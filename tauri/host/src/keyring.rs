@@ -1,0 +1,345 @@
+use std::io::{self, Read, Write};
+use std::path::Path;
+use std::{fmt, fs};
+
+use iroh::SecretKey;
+
+use crate::confirm::{ConfirmKey, Role};
+use crate::crossing::bundle::{new_file, new_folder};
+use crate::crossing::ledger::sync_folder;
+use crate::join::{Accepting, Asks};
+use crate::joining::{JoinKeys, delete_left_keys};
+use crate::peers::{MachineId, OrderKey};
+use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
+
+const IDENTITY: &str = "identity";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListError {
+    Identity,
+    List(RosterError),
+}
+
+impl fmt::Display for ListError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Identity => "não li a identidade deste computador",
+            Self::List(RosterError::Tampered) => {
+                "a lista de computadores não confere: ninguém entra até ela ser refeita"
+            }
+            Self::List(RosterError::CouldNotAsk) => {
+                "não consegui perguntar pelas chaves deste computador: a lista ficou como estava"
+            }
+            Self::List(RosterError::AlreadyOpen) => "outro bridge-host já tem a lista aberta",
+            Self::List(_) => "não consegui ler a lista de computadores",
+        })
+    }
+}
+
+pub fn list_at(folder: &Path, now: u64) -> Result<Option<Roster<Keyring>>, ListError> {
+    if !has_a_list(folder) {
+        return Ok(None);
+    }
+    let keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
+    let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
+    list.drop_the_late(now).map_err(ListError::List)?;
+    let _ = delete_left_keys(&list);
+    Ok(Some(list))
+}
+
+pub const fn role_here() -> Role {
+    if cfg!(any(windows, target_os = "macos")) {
+        Role::Controls
+    } else {
+        Role::Receives
+    }
+}
+
+#[derive(Clone)]
+pub struct Keyring {
+    secret: SecretKey,
+    #[cfg(windows)]
+    making: std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
+}
+
+impl Keyring {
+    pub fn at(folder: &Path) -> io::Result<Self> {
+        Ok(Self {
+            secret: identity_at(folder)?,
+            #[cfg(windows)]
+            making: std::sync::Arc::default(),
+        })
+    }
+
+    pub const fn secret(&self) -> &SecretKey {
+        &self.secret
+    }
+
+    fn sign_as_identity(&self, text: &str) -> Vec<u8> {
+        self.secret.sign(text.as_bytes()).to_bytes().to_vec()
+    }
+}
+
+fn identity_at(folder: &Path) -> io::Result<SecretKey> {
+    let path = folder.join(IDENTITY);
+    match fs::File::open(&path) {
+        Ok(file) => return read_identity(file),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+        Err(why) => return Err(why),
+    }
+    if !folder.is_dir() {
+        if let Some(parent) = folder.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        new_folder(folder)?;
+    }
+    let secret = SecretKey::generate();
+    let next = folder.join("identity.next");
+    match fs::remove_file(&next) {
+        Err(why) if why.kind() != io::ErrorKind::NotFound => return Err(why),
+        _ => {}
+    }
+    let mut file = new_file(&next)?;
+    #[cfg(windows)]
+    bridge_win_sys::restrict_file_to_owner(&next)?;
+    file.write_all(&secret.to_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&next, &path)?;
+    sync_folder(folder)?;
+    Ok(secret)
+}
+
+fn read_identity(file: fs::File) -> io::Result<SecretKey> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let facts = file.metadata()?;
+        let is_ours = facts.uid() == rustix::process::geteuid().as_raw();
+        if !is_ours || facts.mode() & 0o077 != 0 {
+            return Err(io::Error::other("others can reach the identity"));
+        }
+    }
+    let mut bytes = Vec::new();
+    file.take(33).read_to_end(&mut bytes)?;
+    let bytes: [u8; 32] = bytes
+        .try_into()
+        .map_err(|_| io::Error::other("not an identity"))?;
+    Ok(SecretKey::from_bytes(&bytes))
+}
+
+#[cfg(windows)]
+mod here {
+    use std::sync::{Arc, PoisonError};
+
+    use bridge_win_sys::{
+        BridgeName, ChipError, confirm, confirm_public_key, create_confirm_key, delete_confirm_key,
+    };
+
+    use super::{
+        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
+    };
+    use crate::chip::ChipSigner;
+    use crate::net::OrderSigner;
+
+    impl Keys for Keyring {
+        fn asks(&self) -> Asks {
+            Asks::here()
+        }
+
+        fn identity(&self) -> MachineId {
+            MachineId::new(*self.secret.public().as_bytes())
+        }
+
+        fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
+            match ChipSigner::open() {
+                Ok(key) => key.public().map(Some).ok_or(CouldNotAsk),
+                Err(ChipError::NoKey) => Ok(None),
+                Err(_) => Err(CouldNotAsk),
+            }
+        }
+
+        fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
+            let name = BridgeName::new(bridge).ok_or(CouldNotAsk)?;
+            match confirm_public_key(&name).map_err(|_| CouldNotAsk)? {
+                None => Ok(None),
+                Some(spki) => ConfirmKey::hello(spki).map(Some).ok_or(CouldNotAsk),
+            }
+        }
+
+        fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
+            match ChipSigner::open() {
+                Ok(key) => key.sign(text).map(|signature| signature.to_vec()),
+                Err(ChipError::NoKey) => Some(self.sign_as_identity(text)),
+                Err(_) => None,
+            }
+        }
+    }
+
+    impl JoinKeys for Keyring {
+        async fn make_confirm(&self, name: &str) -> Option<Option<ConfirmKey>> {
+            if matches!(ChipSigner::open(), Err(ChipError::NoKey)) {
+                ChipSigner::create().ok()?;
+            }
+            let bridge = BridgeName::new(name)?;
+            let name = name.to_owned();
+            let making = Arc::clone(&self.making);
+            let held = |making: &std::sync::Mutex<_>, change: &dyn Fn(&mut _)| {
+                change(&mut making.lock().unwrap_or_else(PoisonError::into_inner));
+            };
+            held(&making, &|names: &mut std::collections::BTreeSet<
+                String,
+            >| {
+                names.insert(name.clone());
+            });
+            let made = tokio::task::spawn_blocking(move || {
+                let made = create_confirm_key(&bridge);
+                held(&making, &|names: &mut std::collections::BTreeSet<
+                    String,
+                >| {
+                    names.remove(&name);
+                });
+                made
+            });
+            ConfirmKey::hello(made.await.ok()?.ok()?).map(Some)
+        }
+
+        async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+            let bridge = BridgeName::new(name)?;
+            let text = joining.to_sign();
+            let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
+            signed.await.ok()?.ok()
+        }
+
+        fn delete_confirm(&self, name: &str) -> bool {
+            let making = self.making.lock().unwrap_or_else(PoisonError::into_inner);
+            if making.contains(name) {
+                return false;
+            }
+            BridgeName::new(name).is_some_and(|bridge| {
+                delete_confirm_key(&bridge).is_ok() && confirm_public_key(&bridge) == Ok(None)
+            })
+        }
+    }
+}
+
+#[cfg(unix)]
+mod here {
+    use super::{
+        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
+    };
+
+    const IS_MAC: bool = cfg!(target_os = "macos");
+
+    impl Keys for Keyring {
+        fn asks(&self) -> Asks {
+            Asks::here()
+        }
+
+        fn identity(&self) -> MachineId {
+            MachineId::new(*self.secret.public().as_bytes())
+        }
+
+        fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
+            if IS_MAC { Err(CouldNotAsk) } else { Ok(None) }
+        }
+
+        fn confirms(&self, _bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
+            if IS_MAC { Err(CouldNotAsk) } else { Ok(None) }
+        }
+
+        fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
+            (!IS_MAC).then(|| self.sign_as_identity(text))
+        }
+    }
+
+    impl JoinKeys for Keyring {
+        async fn make_confirm(&self, _name: &str) -> Option<Option<ConfirmKey>> {
+            (!IS_MAC).then_some(None)
+        }
+
+        async fn accept(&self, _name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+            (!IS_MAC).then(|| self.sign_as_identity(&joining.to_sign()))
+        }
+
+        fn delete_confirm(&self, _name: &str) -> bool {
+            !IS_MAC
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+
+    use super::*;
+    use crate::roster::tests::Folder;
+
+    #[test]
+    fn the_identity_is_made_once_and_signs_as_the_card_says() {
+        let folder = Folder::new();
+        let first = Keyring::at(&folder.0).unwrap();
+        let again = Keyring::at(&folder.0).unwrap();
+        assert_eq!(first.identity(), again.identity());
+        let signature = again.sign_as_identity("texto");
+        let key = UnparsedPublicKey::new(&ED25519, first.identity().bytes().to_vec());
+        assert!(key.verify(b"texto", &signature).is_ok());
+        assert_eq!(again.asks(), Asks::here());
+    }
+
+    #[test]
+    fn a_spoiled_identity_is_never_replaced_by_a_new_one() {
+        let folder = Folder::new();
+        Keyring::at(&folder.0).unwrap();
+        let path = folder.0.join(IDENTITY);
+        for spoiled in [vec![], vec![1; 31], vec![1; 33]] {
+            fs::write(&path, &spoiled).unwrap();
+            assert!(Keyring::at(&folder.0).is_err());
+            assert_eq!(fs::read(&path).unwrap(), spoiled);
+        }
+    }
+
+    #[test]
+    fn without_a_list_nothing_is_made_and_a_spoiled_one_never_opens() {
+        let folder = Folder::new();
+        assert!(list_at(&folder.0, 1).unwrap().is_none());
+        assert!(!folder.0.exists());
+        Keyring::at(&folder.0).unwrap();
+        fs::write(folder.0.join("computers.json"), "{").unwrap();
+        let why = list_at(&folder.0, 1).err();
+        assert_eq!(why, Some(ListError::List(RosterError::Tampered)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_identity_others_can_read_is_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new();
+        Keyring::at(&folder.0).unwrap();
+        let path = folder.0.join(IDENTITY);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(Keyring::at(&folder.0).is_err());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_opens_its_signed_list_again_with_its_own_keys() {
+        use crate::join::tests::{Computer, NOW};
+        use crate::roster::Roster;
+        let folder = Folder::new();
+        assert_eq!(role_here(), Role::Receives);
+        let mut roster =
+            Roster::open(&folder.0, role_here(), Keyring::at(&folder.0).unwrap()).unwrap();
+        let name = roster.draw_a_name().unwrap();
+        roster.gave_up(&name);
+        crate::joining::delete_left_keys(&roster).unwrap();
+        assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
+        roster.count_a_try(NOW).unwrap();
+        let stranger = Computer::new(Role::Controls).card().identity;
+        assert!(roster.take_out(stranger).is_err());
+    }
+}

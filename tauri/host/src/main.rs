@@ -2,13 +2,15 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
 use bridge_host::hands::CoreHands;
+use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, peers_for, verdict};
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
+use bridge_host::roster::Roster;
 use iroh::SecretKey;
 use tokio::sync::oneshot;
 
@@ -18,24 +20,43 @@ fn main() -> ExitCode {
         eprintln!("bridge-host: argumento desconhecido.");
         return ExitCode::from(2);
     };
-    let peers = peers_for(mode, Peers::default);
-    let verdict = verdict(mode, &is_privileged(), peers.machines().count());
+    let is_privileged = is_privileged();
+    let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
+    let list = match may_read.then(read_list).transpose() {
+        Ok(list) => list.flatten(),
+        Err(why) => {
+            eprintln!("bridge-host: {why}.");
+            return ExitCode::FAILURE;
+        }
+    };
+    let peers = peers_for(mode, || {
+        list.as_ref().map_or_else(Peers::default, Roster::peers)
+    });
+    let verdict = verdict(mode, &is_privileged, peers.machines().count());
     match verdict {
         Verdict::Privileged => {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
         Verdict::NoBridge => say("sem ponte, nada a abrir."),
-        Verdict::Open => return open(mode, peers),
+        Verdict::Open => return open(mode, peers, list),
     }
     ExitCode::from(verdict.exit_code())
 }
 
-fn open(mode: Mode, peers: Peers) -> ExitCode {
+fn read_list() -> Result<Option<Roster<Keyring>>, String> {
+    let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_err(|_| "o relógio deste computador está errado")?;
+    let folder = data.join("KiwiBridge").join("computers");
+    list_at(&folder, now.as_secs()).map_err(|why| why.to_string())
+}
+
+fn open(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     match runtime {
-        Ok(runtime) => runtime.block_on(serve(mode, peers)),
+        Ok(runtime) => runtime.block_on(serve(mode, peers, list)),
         Err(why) => {
             eprintln!("bridge-host: não começou: {why}");
             ExitCode::FAILURE
@@ -43,7 +64,7 @@ fn open(mode: Mode, peers: Peers) -> ExitCode {
     }
 }
 
-async fn serve(mode: Mode, peers: Peers) -> ExitCode {
+async fn serve(mode: Mode, peers: Peers, list: Option<Roster<Keyring>>) -> ExitCode {
     let relays = match mode {
         Mode::Serve => Vec::new(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
@@ -52,15 +73,17 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
         eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
         return ExitCode::FAILURE;
     };
-    let identity = SecretKey::generate();
+    let identity = list
+        .as_ref()
+        .map_or_else(SecretKey::generate, |list| list.keys().secret().clone());
+    let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode == Mode::Serve);
+    if let Some(list) = &list {
+        hands.these_control(list.controllers());
+    }
     hands.turn_on_what_never_left().await;
-    let host = Host::new(
-        Desk::new(here, Role::default(), peers),
-        Box::new(hands),
-        Box::new(say),
-    );
+    let host = Host::new(Desk::new(here, role, peers), Box::new(hands), Box::new(say));
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {

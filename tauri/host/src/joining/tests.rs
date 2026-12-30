@@ -7,6 +7,7 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use super::*;
+use crate::confirm::Role;
 use crate::join::Asks;
 use crate::join::tests::{Computer, NOW, SESSION, point};
 use crate::peers::OrderKey;
@@ -16,6 +17,7 @@ use crate::roster::tests::Folder;
 struct Safe {
     computer: Computer,
     made: RefCell<BTreeMap<String, EcdsaKeyPair>>,
+    accepted: Cell<usize>,
 }
 
 impl Safe {
@@ -23,6 +25,7 @@ impl Safe {
         Rc::new(Self {
             computer: Computer::new(role),
             made: RefCell::default(),
+            accepted: Cell::new(0),
         })
     }
 }
@@ -71,6 +74,7 @@ impl JoinKeys for Rc<Safe> {
     }
 
     async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+        self.accepted.set(self.accepted.get() + 1);
         let text = joining.to_sign();
         let made = self.made.borrow();
         Some(match made.get(name) {
@@ -191,8 +195,7 @@ struct Ends {
 
 async fn run(roles: [Role; 2], meddles: (Meddling, usize, usize), refuses: [bool; 2]) -> Ends {
     let (folders, safes) = ([Folder::new(), Folder::new()], roles.map(Safe::new));
-    let mut rosters =
-        [0, 1].map(|at| Roster::open(&folders[at].0, roles[at], Rc::clone(&safes[at])).unwrap());
+    let rosters = [0, 1].map(|at| list_of(&folders[at], &safes[at]));
     let [(a_out, a_mid), (b_out, b_mid)] = [unbounded_channel(), unbounded_channel()];
     let [(mid_a, a_in), (mid_b, b_in)] = [unbounded_channel(), unbounded_channel()];
     let mut lines = [
@@ -213,7 +216,7 @@ async fn run(roles: [Role; 2], meddles: (Meddling, usize, usize), refuses: [bool
         side,
         refuses: refuses[side],
     });
-    let [roster_a, roster_b] = &mut rosters;
+    let [roster_a, roster_b] = &rosters;
     let [line_a, line_b] = &mut lines;
     let meeting = |side, person| Meeting {
         session: SESSION,
@@ -323,9 +326,9 @@ async fn the_eleventh_try_of_the_day_makes_no_key_and_shows_no_number() {
         }
     }
     let (folder, safe) = (Folder::new(), Safe::new(Role::Controls));
-    let mut roster = Roster::open(&folder.0, Role::Controls, Rc::clone(&safe)).unwrap();
+    let roster = list_of(&folder, &safe);
     for _ in 0..crate::roster::TRIES_A_DAY {
-        roster.count_a_try(NOW).unwrap();
+        held(&roster).count_a_try(NOW).unwrap();
     }
     let ((to, _kept), (_other, from)) = (unbounded_channel(), unbounded_channel());
     let person = Nobody(Cell::new(false));
@@ -335,7 +338,205 @@ async fn the_eleventh_try_of_the_day_makes_no_key_and_shows_no_number() {
         person: &person,
         now: &|| NOW,
     };
-    let refused = join(&mut roster, &mut Line { to, from }, &meeting).await;
+    let refused = join(&roster, &mut Line { to, from }, &meeting).await;
     assert_eq!(refused, Err(JoinError::List(RosterError::TooManyTries)));
     assert!(!person.0.get() && safe.made.borrow().is_empty());
+}
+
+fn list_of(folder: &Folder, safe: &Rc<Safe>) -> Mutex<Roster<Rc<Safe>>> {
+    let role = safe.computer.role;
+    Mutex::new(Roster::open(&folder.0, role, Rc::clone(safe)).unwrap())
+}
+
+fn pair_of_lines() -> (Line, Line) {
+    let ((to_b, from_a), (to_a, from_b)) = (unbounded_channel(), unbounded_channel());
+    (
+        Line {
+            to: to_b,
+            from: from_b,
+        },
+        Line {
+            to: to_a,
+            from: from_a,
+        },
+    )
+}
+
+type Screen = Rc<RefCell<Option<String>>>;
+
+struct Eyes {
+    mine: Screen,
+    reads: Screen,
+    vouches: Option<(Rc<Safe>, Duration)>,
+}
+
+impl Eyes {
+    fn new(mine: &Screen, reads: &Screen) -> Self {
+        Self {
+            mine: Rc::clone(mine),
+            reads: Rc::clone(reads),
+            vouches: None,
+        }
+    }
+}
+
+impl Person for Eyes {
+    async fn type_the_other_number(&self, shown_here: &str) -> Option<String> {
+        *self.mine.borrow_mut() = Some(shown_here.to_owned());
+        loop {
+            if let Some(number) = self.reads.borrow().clone() {
+                return Some(number);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    async fn vouch_for(&self, proof: &Proof) -> Option<Vouch> {
+        let (by, after) = self.vouches.as_ref()?;
+        tokio::time::sleep(*after).await;
+        let card = by.computer.card();
+        let typed = self.reads.borrow().clone()?;
+        let text = proof
+            .vouch_text(card.identity, &proof.ours.card, &typed)
+            .ok()?;
+        let made = by.made.borrow();
+        let key = made.values().next()?;
+        let signed = key.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
+        Some(Vouch {
+            by: card.identity,
+            signature: signed.as_ref().to_vec(),
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thief_that_joins_each_side_whole_with_its_own_keys_gets_no_signature() {
+    let folders = [(); 4].map(|()| Folder::new());
+    let safes = [(); 4].map(|()| Safe::new(Role::Controls));
+    let lists = [0, 1, 2, 3].map(|at| list_of(&folders[at], &safes[at]));
+    let screens: [Screen; 4] = Default::default();
+    let ((mut mac, mut to_mac), (mut windows, mut to_windows)) = (pair_of_lines(), pair_of_lines());
+    let people = [
+        Eyes::new(&screens[0], &screens[1]),
+        Eyes::new(&screens[1], &screens[0]),
+        Eyes::new(&screens[2], &screens[0]),
+        Eyes::new(&screens[3], &screens[1]),
+    ];
+    let started = tokio::time::Instant::now();
+    let now = move || NOW + started.elapsed().as_secs();
+    let at = |side, person| Meeting {
+        session: SESSION,
+        side,
+        person,
+        now: &now,
+    };
+    let meetings = [
+        at(Side::A, &people[0]),
+        at(Side::B, &people[1]),
+        at(Side::B, &people[2]),
+        at(Side::A, &people[3]),
+    ];
+    let (on_mac, on_windows, with_mac, with_windows) = tokio::join!(
+        join(&lists[0], &mut mac, &meetings[0]),
+        join(&lists[1], &mut windows, &meetings[1]),
+        join(&lists[2], &mut to_mac, &meetings[2]),
+        join(&lists[3], &mut to_windows, &meetings[3]),
+    );
+    let wrong = Err(JoinError::Exchange(Failure::WrongNumber));
+    assert_eq!((on_mac, on_windows), (wrong, wrong));
+    assert!(with_mac.is_err() && with_windows.is_err());
+    assert_eq!((safes[0].accepted.get(), safes[1].accepted.get()), (0, 0));
+    assert_eq!((safes[2].accepted.get(), safes[3].accepted.get()), (1, 1));
+    assert!(safes.iter().all(|safe| safe.made.borrow().is_empty()));
+}
+
+type List = Mutex<Roster<Rc<Safe>>>;
+
+async fn joins(
+    (here, vouches): (&List, Option<(Rc<Safe>, Duration)>),
+    there: &List,
+    now: &dyn Fn() -> u64,
+) -> [Result<MachineId, JoinError>; 2] {
+    let (mine, theirs): (Screen, Screen) = Default::default();
+    let (mut line, mut other) = pair_of_lines();
+    let mut person = Eyes::new(&mine, &theirs);
+    person.vouches = vouches;
+    let far = Eyes::new(&theirs, &mine);
+    let at_here = Meeting {
+        session: SESSION,
+        side: Side::A,
+        person: &person,
+        now,
+    };
+    let at_there = Meeting {
+        session: SESSION,
+        side: Side::B,
+        person: &far,
+        now,
+    };
+    tokio::join!(
+        join(here, &mut line, &at_here),
+        join(there, &mut other, &at_there)
+    )
+    .into()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_second_controller_only_enters_with_the_yes_of_the_first_and_in_time() {
+    let refused = JoinError::List(RosterError::NeedsAVouch);
+    let late = JoinError::Exchange(Failure::Expired);
+    for (vouches, after, end) in [
+        (true, 1, None),
+        (false, 1, Some(refused)),
+        (true, LASTS_SECONDS + 1, Some(late)),
+    ] {
+        let folders = [(); 3].map(|()| Folder::new());
+        let safes = [Role::Receives, Role::Controls, Role::Controls].map(Safe::new);
+        let lists = [0, 1, 2].map(|at| list_of(&folders[at], &safes[at]));
+        let started = tokio::time::Instant::now();
+        let clock = move || NOW + started.elapsed().as_secs();
+        let first = safes[1].identity();
+        assert_eq!(
+            joins((&lists[0], None), &lists[1], &clock).await[0],
+            Ok(first)
+        );
+        let said = held(&lists[0]).transcript_of(first).unwrap();
+        held(&lists[0]).met(first, &said, clock()).unwrap();
+        let by = vouches.then(|| (Rc::clone(&safes[1]), Duration::from_secs(after)));
+        let [here, _] = joins((&lists[0], by), &lists[2], &clock).await;
+        assert_eq!(here.err(), end);
+        let count = held(&lists[0]).bridge_names().count();
+        assert_eq!(count, if end.is_none() { 2 } else { 1 });
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_join_left_halfway_frees_the_place_and_never_held_the_list() {
+    let (folder, safe) = (Folder::new(), Safe::new(Role::Controls));
+    let list = list_of(&folder, &safe);
+    let (mut line, mut other) = pair_of_lines();
+    let screens: [Screen; 2] = Default::default();
+    let person = Eyes::new(&screens[0], &screens[1]);
+    let meeting = Meeting {
+        session: SESSION,
+        side: Side::A,
+        person: &person,
+        now: &|| NOW,
+    };
+    let watch = async {
+        assert!(other.receive().await.is_some());
+        assert_eq!(safe.made.borrow().len(), 1);
+        let stranger = Computer::new(Role::Controls).card().identity;
+        let mut list = list.try_lock().unwrap();
+        assert_eq!(list.can_join(NOW), Err(RosterError::AlreadyJoining));
+        assert_eq!(list.forget(stranger), Err(RosterError::NotThere));
+    };
+    tokio::select! {
+        biased;
+        end = join(&list, &mut line, &meeting) => panic!("{end:?}"),
+        () = watch => {}
+    }
+    assert_eq!(held(&list).can_join(NOW), Ok(()));
+    assert_eq!(held(&list).keys_to_delete(), Ok(Vec::new()));
+    assert!(safe.made.borrow().is_empty());
 }

@@ -1,10 +1,11 @@
 use std::future::Future;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
-use crate::confirm::{ConfirmKey, Role};
+use crate::confirm::ConfirmKey;
 use crate::join::{
     Accepting, Card, Commitment, Committed, Failure, LASTS_SECONDS, Opening, Proof, Session, Side,
 };
@@ -49,7 +50,7 @@ pub trait Person {
     fn vouch_for(&self, proof: &Proof) -> impl Future<Output = Option<Vouch>>;
 }
 
-pub trait JoinKeys: Keys {
+pub trait JoinKeys: Keys + Clone {
     fn make_confirm(&self, name: &str) -> impl Future<Output = Option<Option<ConfirmKey>>>;
     fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
     fn delete_confirm(&self, name: &str) -> bool;
@@ -74,24 +75,39 @@ pub struct Meeting<'a, P> {
     pub now: &'a dyn Fn() -> u64,
 }
 
+struct Trying<'a, K: JoinKeys> {
+    roster: &'a Mutex<Roster<K>>,
+    name: String,
+}
+
+impl<K: JoinKeys> Drop for Trying<'_, K> {
+    fn drop(&mut self) {
+        let mut roster = held(self.roster);
+        roster.gave_up(&self.name);
+        let _ = delete_left_keys(&roster);
+    }
+}
+
+fn held<K>(roster: &Mutex<Roster<K>>) -> MutexGuard<'_, Roster<K>> {
+    roster.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub async fn join<K: JoinKeys, P: Person>(
-    roster: &mut Roster<K>,
+    roster: &Mutex<Roster<K>>,
     wire: &mut impl Wire,
     meeting: &Meeting<'_, P>,
 ) -> Result<MachineId, JoinError> {
     let since = (meeting.now)();
-    roster.count_a_try(since)?;
-    let name = roster.draw_a_name()?;
+    let trying = {
+        let mut list = held(roster);
+        list.can_join(since)?;
+        list.count_a_try(since)?;
+        let name = list.draw_a_name()?;
+        Trying { roster, name }
+    };
     let whole = Duration::from_secs(LASTS_SECONDS);
-    let done = timeout(whole, exchange(roster, wire, meeting, &name, since)).await;
-    let done = done.unwrap_or(Err(Failure::Expired.into()));
-    if done.is_err() {
-        roster.gave_up(&name);
-    }
-    let cleaned = delete_left_keys(roster);
-    let machine = done?;
-    cleaned?;
-    Ok(machine)
+    let done = timeout(whole, exchange(&trying, wire, meeting, since)).await;
+    done.unwrap_or(Err(Failure::Expired.into()))
 }
 
 pub fn delete_left_keys<K: JoinKeys>(roster: &Roster<K>) -> Result<(), RosterError> {
@@ -104,26 +120,25 @@ pub fn delete_left_keys<K: JoinKeys>(roster: &Roster<K>) -> Result<(), RosterErr
 }
 
 async fn exchange<K: JoinKeys, P: Person>(
-    roster: &mut Roster<K>,
+    trying: &Trying<'_, K>,
     wire: &mut impl Wire,
     meeting: &Meeting<'_, P>,
-    name: &str,
     since: u64,
 ) -> Result<MachineId, JoinError> {
-    let now = meeting.now;
-    let card = {
-        let keys = roster.keys();
-        let confirms = keys.make_confirm(name).await.ok_or(JoinError::NoKey)?;
-        let orders = keys.orders().map_err(|_| JoinError::NoKey)?;
-        Card {
-            identity: keys.identity(),
-            orders,
-            confirms,
-            role: roster.role(),
-        }
+    let (now, name) = (meeting.now, trying.name.as_str());
+    let (keys, role) = {
+        let list = held(trying.roster);
+        (list.keys().clone(), list.role())
     };
-    let asks = roster.keys().asks();
-    let (committed, ours) = Committed::start(meeting.session, meeting.side, card, asks, since)?;
+    let confirms = keys.make_confirm(name).await.ok_or(JoinError::NoKey)?;
+    let card = Card {
+        identity: keys.identity(),
+        orders: keys.orders().map_err(|_| JoinError::NoKey)?,
+        confirms,
+        role,
+    };
+    let (committed, ours) =
+        Committed::start(meeting.session, meeting.side, card, keys.asks(), since)?;
     send(wire, &Message::Commitment(Bytes(ours.0.to_vec()))).await?;
     let Message::Commitment(Bytes(theirs)) = receive(wire).await? else {
         return Err(JoinError::NotUnderstood);
@@ -142,8 +157,7 @@ async fn exchange<K: JoinKeys, P: Person>(
         .await
         .ok_or(JoinError::NotAccepted)?;
     let accepting = compared.typed(&typed, now())?;
-    let ours = roster
-        .keys()
+    let ours = keys
         .accept(name, &accepting)
         .await
         .ok_or(JoinError::NotAccepted)?;
@@ -157,7 +171,7 @@ async fn exchange<K: JoinKeys, P: Person>(
         return Err(JoinError::NotUnderstood);
     };
     let proof = accepted.receive(&theirs, now())?;
-    let needs_a_vouch = roster.role() == Role::Receives && roster.peers().machines().count() > 0;
+    let needs_a_vouch = held(trying.roster).needs_a_vouch(now());
     let vouch = if needs_a_vouch {
         meeting.person.vouch_for(&proof).await
     } else {
@@ -167,7 +181,7 @@ async fn exchange<K: JoinKeys, P: Person>(
     if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
         return Err(Failure::Expired.into());
     }
-    roster.add(name, &proof, vouch, now())?;
+    held(trying.roster).add(name, &proof, vouch, now())?;
     Ok(proof.machine())
 }
 

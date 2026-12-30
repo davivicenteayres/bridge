@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
-use crate::join::{Asks, Card, LASTS_SECONDS, Opening, Proof, Session, Side};
+use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{LIST_HEADER, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
 
@@ -34,6 +34,7 @@ pub enum RosterError {
     NeedsAPerson,
     NoRandom,
     AlreadyThere,
+    AlreadyJoining,
     Forgotten,
     NeedsAVouch,
     NotThere,
@@ -226,6 +227,10 @@ impl Bridge {
     }
 }
 
+pub fn has_a_list(folder: &Path) -> bool {
+    !matches!(fs::symlink_metadata(folder.join(LIST)), Err(why) if why.kind() == io::ErrorKind::NotFound)
+}
+
 pub struct Roster<K> {
     folder: PathBuf,
     _lock: File,
@@ -233,6 +238,7 @@ pub struct Roster<K> {
     counter: u64,
     body: Body,
     joining: BTreeSet<String>,
+    is_unsure: bool,
 }
 
 impl<K: Keys> Roster<K> {
@@ -265,18 +271,29 @@ impl<K: Keys> Roster<K> {
             counter: 0,
             body: empty,
             joining: BTreeSet::new(),
+            is_unsure: false,
         };
-        let bytes = match fs::read(folder.join(LIST)) {
+        roster.reread()?;
+        Ok(roster)
+    }
+
+    pub fn reread(&mut self) -> Result<(), RosterError> {
+        let bytes = match fs::read(self.folder.join(LIST)) {
             Ok(bytes) => bytes,
-            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(roster),
+            Err(why) if why.kind() == io::ErrorKind::NotFound => {
+                self.is_unsure = false;
+                return Ok(());
+            }
             Err(_) => return Err(RosterError::Disk),
         };
         let sealed: Sealed = serde_json::from_slice(&bytes).map_err(|_| RosterError::Tampered)?;
-        roster.check_seal(&sealed)?;
-        roster.body = serde_json::from_str(&sealed.body).map_err(|_| RosterError::Tampered)?;
-        roster.counter = sealed.counter;
-        roster.check_bridges()?;
-        Ok(roster)
+        self.check_seal(&sealed)?;
+        let body = serde_json::from_str(&sealed.body).map_err(|_| RosterError::Tampered)?;
+        self.check_body(&body)?;
+        self.body = body;
+        self.counter = sealed.counter;
+        self.is_unsure = false;
+        Ok(())
     }
 
     pub fn role(&self) -> Role {
@@ -303,6 +320,13 @@ impl<K: Keys> Roster<K> {
         peers
     }
 
+    pub fn controllers(&self) -> BTreeSet<MachineId> {
+        let met = self.body.bridges.iter().filter(|bridge| {
+            bridge.waiting_since.is_none() && bridge.theirs.role == KeptRole::Controls
+        });
+        met.map(Bridge::machine).collect()
+    }
+
     pub fn waiting(&self, now: u64) -> impl Iterator<Item = MachineId> {
         let waiting = self
             .body
@@ -314,6 +338,11 @@ impl<K: Keys> Roster<K> {
 
     pub fn bridge_names(&self) -> impl Iterator<Item = &str> {
         self.body.bridges.iter().map(|bridge| bridge.name.as_str())
+    }
+
+    pub fn transcript_of(&self, machine: MachineId) -> Option<[u8; 32]> {
+        let bridge = self.body.bridges.get(self.find(machine)?)?;
+        bridge.proof()?.transcript().ok()
     }
 
     pub fn has_forgotten(&self, machine: MachineId) -> bool {
@@ -348,10 +377,10 @@ impl<K: Keys> Roster<K> {
         if !self.keys.asks().allows(&proof.ours.card) {
             return Err(RosterError::NeedsAPerson);
         }
-        if !self.has_its_vouch(&bridge, &kept) {
+        if !has_its_vouch(self.role(), &bridge, &kept) {
             return Err(RosterError::NeedsAVouch);
         }
-        self.check_bridge(&bridge)?;
+        self.check_bridge(self.role(), &bridge)?;
         let mut next = self.body.clone();
         next.bridges = kept;
         next.bridges.push(bridge);
@@ -403,6 +432,38 @@ impl<K: Keys> Roster<K> {
         Ok(names(gone))
     }
 
+    pub fn can_join(&self, now: u64) -> Result<(), RosterError> {
+        if !self.joining.is_empty() {
+            return Err(RosterError::AlreadyJoining);
+        }
+        let has_met = self.peers().machines().next().is_some();
+        if self.needs_a_vouch(now) && !has_met {
+            return Err(RosterError::NeedsAVouch);
+        }
+        Ok(())
+    }
+
+    pub fn needs_a_vouch(&self, now: u64) -> bool {
+        let mut bridges = self.body.bridges.iter();
+        self.role() == Role::Receives && bridges.any(|bridge| !bridge.is_over(now))
+    }
+
+    pub fn vouch_text(
+        &self,
+        proof: &Proof,
+        from: MachineId,
+        typed: &str,
+    ) -> Result<String, Failure> {
+        let met = self
+            .body
+            .bridges
+            .iter()
+            .find(|bridge| bridge.machine() == from && bridge.waiting_since.is_none());
+        let asker = met.and_then(|bridge| bridge.theirs.read());
+        let asker = asker.ok_or(Failure::BadCard)?.card;
+        proof.vouch_text(self.keys.identity(), &asker, typed)
+    }
+
     pub fn draw_a_name(&mut self) -> Result<String, RosterError> {
         let mut bytes = [0; 16];
         aws_lc_rs::rand::fill(&mut bytes).map_err(|_| RosterError::NoRandom)?;
@@ -419,6 +480,9 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn keys_to_delete(&self) -> Result<Vec<String>, RosterError> {
+        if self.is_unsure {
+            return Err(RosterError::Disk);
+        }
         let in_use: BTreeSet<_> = self.bridge_names().collect();
         let mut drawn = self.drawn()?;
         drawn.retain(|name| !in_use.contains(name.as_str()) && !self.joining.contains(name));
@@ -520,46 +584,30 @@ impl<K: Keys> Roster<K> {
             .ok_or(RosterError::Tampered)
     }
 
-    fn check_bridges(&self) -> Result<(), RosterError> {
-        let bridges = &self.body.bridges;
+    fn check_body(&self, body: &Body) -> Result<(), RosterError> {
+        let bridges = &body.bridges;
         let machines: BTreeSet<_> = bridges.iter().map(Bridge::machine).collect();
-        let names: BTreeSet<_> = self.bridge_names().collect();
+        let names: BTreeSet<_> = bridges.iter().map(|bridge| &bridge.name).collect();
         let is_single = machines.len() == bridges.len() && names.len() == bridges.len();
-        if !is_single || !machines.is_disjoint(&self.body.forgotten) {
+        if !is_single || !machines.is_disjoint(&body.forgotten) {
             return Err(RosterError::Tampered);
         }
         bridges.iter().enumerate().try_for_each(|(at, bridge)| {
             let earlier = bridges.get(..at).unwrap_or_default();
-            if !self.has_its_vouch(bridge, earlier) {
+            if !has_its_vouch(body.role.into(), bridge, earlier) {
                 return Err(RosterError::Tampered);
             }
-            self.check_bridge(bridge)
+            self.check_bridge(body.role.into(), bridge)
         })
     }
 
-    fn has_its_vouch(&self, bridge: &Bridge, earlier: &[Bridge]) -> bool {
-        let needs_one = self.role() == Role::Receives && !earlier.is_empty();
-        let Some(vouch) = &bridge.vouched else {
-            return !needs_one;
-        };
-        let voucher = earlier
-            .iter()
-            .find(|known| known.machine() == vouch.by && known.waiting_since.is_none())
-            .and_then(|known| known.theirs.read());
-        needs_one
-            && voucher.is_some_and(|voucher| {
-                let proof = bridge.proof();
-                proof.is_some_and(|proof| proof.is_vouched(&voucher.card, &vouch.signature.0))
-            })
-    }
-
-    fn check_bridge(&self, bridge: &Bridge) -> Result<(), RosterError> {
+    fn check_bridge(&self, role: Role, bridge: &Bridge) -> Result<(), RosterError> {
         let ask = |_| RosterError::CouldNotAsk;
         let proof = bridge.proof().ok_or(RosterError::Tampered)?;
         let ours = &proof.ours.card;
         let is_ours = self.keys.asks().allows(ours)
             && ours.identity == self.keys.identity()
-            && ours.role == self.role()
+            && ours.role == role
             && ours.orders == self.keys.orders().map_err(ask)?
             && ours.confirms == self.keys.confirms(&bridge.name).map_err(ask)?;
         if !is_ours {
@@ -569,6 +617,9 @@ impl<K: Keys> Roster<K> {
     }
 
     fn write(&mut self, next: Body) -> Result<(), RosterError> {
+        if self.is_unsure {
+            return Err(RosterError::Disk);
+        }
         let counter = self.counter.checked_add(1).ok_or(RosterError::Tampered)?;
         let body = serde_json::to_string(&next).map_err(|_| RosterError::Disk)?;
         let text = self.text(counter, &body);
@@ -584,11 +635,29 @@ impl<K: Keys> Roster<K> {
             body,
             signature: Key(signature),
         };
+        self.is_unsure = true;
         replace(&self.folder, LIST, &sealed)?;
+        self.is_unsure = false;
         self.counter = counter;
         self.body = next;
         Ok(())
     }
+}
+
+fn has_its_vouch(role: Role, bridge: &Bridge, earlier: &[Bridge]) -> bool {
+    let needs_one = role == Role::Receives && !earlier.is_empty();
+    let Some(vouch) = &bridge.vouched else {
+        return !needs_one;
+    };
+    let voucher = earlier
+        .iter()
+        .find(|known| known.machine() == vouch.by && known.waiting_since.is_none())
+        .and_then(|known| known.theirs.read());
+    needs_one
+        && voucher.is_some_and(|voucher| {
+            let proof = bridge.proof();
+            proof.is_some_and(|proof| proof.is_vouched(&voucher.card, &vouch.signature.0))
+        })
 }
 
 fn is_key_name(name: &str) -> bool {

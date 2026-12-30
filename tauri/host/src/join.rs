@@ -410,8 +410,15 @@ impl Proof {
         Exchange::new(self.session, self.side, ours, theirs)
     }
 
-    pub fn vouch_text(&self, by: MachineId, typed: &str) -> Result<String, Failure> {
+    pub fn vouch_text(&self, by: MachineId, asker: &Card, typed: &str) -> Result<String, Failure> {
         self.check()?;
+        let ours = &self.ours.card;
+        let is_the_asker = ours.identity == asker.identity
+            && ours.role == asker.role
+            && ours.orders == asker.orders;
+        if !is_the_asker {
+            return Err(Failure::BadCard);
+        }
         let exchange = self.exchange()?;
         if typed != exchange.number(self.side.other()) {
             return Err(Failure::WrongNumber);

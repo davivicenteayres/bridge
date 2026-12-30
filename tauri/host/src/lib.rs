@@ -7,6 +7,7 @@ pub mod disk;
 pub mod hands;
 pub mod join;
 pub mod joining;
+pub mod keyring;
 pub mod launch;
 pub mod net;
 pub mod order;
