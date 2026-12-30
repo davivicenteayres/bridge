@@ -16,7 +16,7 @@ public struct AccountPhoto: Equatable, Sendable {
 
     public static let side = 128
     static let mostBytes = 50 * 1024 * 1024
-    static let mostDots = 100_000_000
+    static let mostDots = 50_000_000
 
     public let dots: Data
     public var packed: String { dots.base64EncodedString() }

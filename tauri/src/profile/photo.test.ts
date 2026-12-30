@@ -34,6 +34,8 @@ test("the middle is kept, and the dots come back as they went", () => {
 
 test("a picture too big, or none at all, is refused without being opened", async () => {
   expect(await readPhoto(new Blob([png(20_000, 20_000)]))).toEqual({ problem: "tooBig" });
+  expect(await readPhoto(new Blob([png(8_200, 6_100)]))).toEqual({ problem: "tooBig" });
+  expect(await readPhoto(new Blob([png(8_064, 6_048)]))).toEqual({ problem: "notOpened" });
   expect(await readPhoto(new Blob(["olá"]))).toEqual({ problem: "notOpened" });
   expect(await readPhoto(new Blob([png(0, 9)]))).toEqual({ problem: "notOpened" });
 });

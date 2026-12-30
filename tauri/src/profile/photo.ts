@@ -1,6 +1,6 @@
 export const SIDE = 128;
 const MOST_BYTES = 50 * 1024 * 1024;
-const MOST_DOTS = 100_000_000;
+const MOST_DOTS = 50_000_000;
 
 export const photoProblems = {
   notOpened: "Não consegui abrir essa imagem. Escolha outra.",
