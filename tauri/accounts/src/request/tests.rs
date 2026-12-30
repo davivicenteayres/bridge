@@ -132,6 +132,7 @@ fn strangers_fill_only_their_own_place() {
     counter.most = Most {
         known: 1,
         stranger: 2,
+        site: 4,
         strangers: 3,
     };
     let from = |last| Source::stranger(IpAddr::V4(Ipv4Addr::new(192, 0, 2, last)));
@@ -170,4 +171,19 @@ fn one_that_became_known_cannot_send_the_same_again() {
     assert_eq!(counter.accept(&request, HOME, now), Ok(()));
     let known = Source::Known(computer.identity());
     assert_eq!(counter.accept(&request, known, now), Err(Refusal::Repeated));
+}
+
+#[test]
+fn many_networks_of_one_place_share_a_ceiling() {
+    let now = Instant::now();
+    let mut counter = Counter::new(SERVER, now).unwrap();
+    counter.most.site = 3;
+    let from = |network: u16| {
+        let address = Ipv6Addr::new(0x2001, 0xdb8, 1, network, 0, 0, 0, 1);
+        Source::stranger(IpAddr::V6(address))
+    };
+    let sent = [1, 2, 3, 4].map(|network| sends(&mut counter, from(network), now));
+    assert_eq!(sent, [Ok(()), Ok(()), Ok(()), Err(Refusal::Busy)]);
+    let elsewhere = Source::stranger("2001:db8:2::1".parse().unwrap());
+    assert_eq!(sends(&mut counter, elsewhere, now), Ok(()));
 }

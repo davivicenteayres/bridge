@@ -1,3 +1,5 @@
+use std::net::{IpAddr, Ipv4Addr};
+
 use super::*;
 
 const BRIDGE: Identity = [1; 32];
@@ -10,7 +12,12 @@ fn wish(from: Identity) -> Wish {
         provider: Provider::GitHub,
         secret_hash: hash(&SECRET),
         port: 50_000,
+        site: site(1),
     }
+}
+
+fn site(last: u8) -> Site {
+    Site::of(IpAddr::V4(Ipv4Addr::new(192, 0, 2, last)))
 }
 
 fn home(logins: &mut Logins, from: Identity, now: Instant) -> Home {
@@ -98,4 +105,36 @@ fn a_port_of_the_system_is_refused() {
         ..wish(BRIDGE)
     };
     assert_eq!(logins.ask(asked, Instant::now()), Err(Refused::BadPort));
+}
+
+#[test]
+fn one_place_cannot_take_every_open_login() {
+    let (mut logins, now) = (Logins::default(), Instant::now());
+    for byte in 0..MOST_BY_SITE {
+        let from = [u8::try_from(byte).unwrap(); 32];
+        assert!(logins.ask(wish(from), now).is_ok());
+    }
+    let one_more = wish([200; 32]);
+    assert_eq!(logins.ask(one_more, now), Err(Refused::Busy));
+    let elsewhere = Wish {
+        site: site(2),
+        ..one_more
+    };
+    assert!(logins.ask(elsewhere, now).is_ok());
+    assert!(logins.ask(one_more, now + LOGIN_LIFE).is_ok());
+}
+
+#[test]
+fn nothing_secret_is_ever_printed() {
+    let (mut logins, now) = (Logins::default(), Instant::now());
+    let ticket = logins.ask(wish(BRIDGE), now).unwrap();
+    let leaving = logins.leave(&ticket, now).unwrap();
+    assert_eq!(format!("{leaving:?}"), "Leaving");
+    let returned = logins.come_back(&leaving.state, Some(&leaving.cookie), now);
+    let returned = returned.unwrap();
+    assert_eq!(format!("{returned:?}"), "Returned");
+    let home = logins.send_home(&returned, "123".to_owned(), now).unwrap();
+    assert_eq!(format!("{home:?}"), "Home");
+    let account = logins.finish(BRIDGE, &home.pass, &SECRET, now).unwrap();
+    assert_eq!(format!("{account:?}"), "Account");
 }

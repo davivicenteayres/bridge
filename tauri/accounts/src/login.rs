@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
+use std::fmt;
 use std::time::{Duration, Instant};
 
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
 
-use crate::request::Identity;
+use crate::request::{Identity, Site};
 
 #[cfg(test)]
 mod tests;
@@ -12,20 +13,33 @@ mod tests;
 pub const LOGIN_LIFE: Duration = Duration::from_mins(5);
 pub const PASS_LIFE: Duration = Duration::from_mins(1);
 const MOST_OPEN: usize = 10_000;
+const MOST_BY_SITE: usize = 100;
 
 pub type Secret = [u8; 32];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
     GitHub,
     Google,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Account {
     pub provider: Provider,
     pub number: String,
 }
+
+macro_rules! shows_only_its_name {
+    ($($name:ident),+) => {$(
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(stringify!($name))
+            }
+        }
+    )+};
+}
+
+shows_only_its_name!(Account, Leaving, Returned, Home);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -44,9 +58,9 @@ pub struct Wish {
     pub provider: Provider,
     pub secret_hash: Secret,
     pub port: u16,
+    pub site: Site,
 }
 
-#[derive(Debug)]
 pub struct Leaving {
     pub provider: Provider,
     pub state: Secret,
@@ -54,7 +68,6 @@ pub struct Leaving {
     pub verifier: Secret,
 }
 
-#[derive(Debug)]
 pub struct Returned {
     wish: Wish,
     since: Instant,
@@ -67,7 +80,7 @@ impl Returned {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct Home {
     pub port: u16,
     pub pass: Secret,
@@ -106,6 +119,13 @@ impl Logins {
         self.drop_the_old(now);
         self.give_up(wish.from);
         if self.asked.len() + self.away.len() + self.known.len() >= MOST_OPEN {
+            return Err(Refused::Busy);
+        }
+        let asked = self.asked.values().map(|it| it.wish.site);
+        let away = self.away.values().map(|it| it.wish.site);
+        let known = self.known.values().map(|it| it.wish.site);
+        let open = asked.chain(away).chain(known);
+        if open.filter(|site| *site == wish.site).count() >= MOST_BY_SITE {
             return Err(Refused::Busy);
         }
         let ticket = random()?;

@@ -56,13 +56,29 @@ pub enum Source {
 
 impl Source {
     pub fn stranger(address: IpAddr) -> Self {
-        Self::Stranger(match address.to_canonical() {
-            IpAddr::V6(it) => {
-                let [a, b, c, d, ..] = it.segments();
-                IpAddr::V6(Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+        Self::Stranger(cut(address, 4))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Site(IpAddr);
+
+impl Site {
+    pub fn of(address: IpAddr) -> Self {
+        Self(cut(address, 3))
+    }
+}
+
+fn cut(address: IpAddr, kept: usize) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(it) => {
+            let mut segments = it.segments();
+            for segment in segments.iter_mut().skip(kept) {
+                *segment = 0;
             }
-            it @ IpAddr::V4(_) => it,
-        })
+            IpAddr::V6(Ipv6Addr::from(segments))
+        }
+        it @ IpAddr::V4(_) => it,
     }
 }
 
@@ -70,12 +86,14 @@ impl Source {
 struct Most {
     known: usize,
     stranger: usize,
+    site: usize,
     strangers: usize,
 }
 
 const MOST: Most = Most {
     known: 600,
     stranger: 60,
+    site: 600,
     strangers: 50_000,
 };
 
@@ -85,6 +103,7 @@ pub struct Counter {
     opened: Instant,
     used: BTreeMap<[u8; 16], (u64, Source)>,
     by_source: BTreeMap<Source, usize>,
+    by_site: BTreeMap<Site, usize>,
     strangers: usize,
     swept: u64,
     most: Most,
@@ -100,6 +119,7 @@ impl Counter {
             opened: now,
             used: BTreeMap::new(),
             by_source: BTreeMap::new(),
+            by_site: BTreeMap::new(),
             strangers: 0,
             swept: 0,
             most: MOST,
@@ -151,19 +171,27 @@ impl Counter {
             .verify(text.as_bytes(), request.signature)
             .map_err(|_| Refusal::BadSignature)?;
         self.used.insert(drawn, (made_at, source));
+        self.count(source);
+        Ok(())
+    }
+
+    fn count(&mut self, source: Source) {
         *self.by_source.entry(source).or_default() += 1;
-        if matches!(source, Source::Stranger(_)) {
+        if let Source::Stranger(address) = source {
+            *self.by_site.entry(Site::of(address)).or_default() += 1;
             self.strangers += 1;
         }
-        Ok(())
     }
 
     fn is_full_for(&self, source: Source) -> bool {
         let used = self.by_source.get(&source).copied().unwrap_or(0);
         match source {
             Source::Known(_) => used >= self.most.known,
-            Source::Stranger(_) => {
-                used >= self.most.stranger || self.strangers >= self.most.strangers
+            Source::Stranger(address) => {
+                let site = self.by_site.get(&Site::of(address)).copied().unwrap_or(0);
+                used >= self.most.stranger
+                    || site >= self.most.site
+                    || self.strangers >= self.most.strangers
             }
         }
     }
@@ -176,11 +204,10 @@ impl Counter {
         self.used.retain(|_, (made_at, _)| is_alive(*made_at, now));
         self.by_source.clear();
         self.strangers = 0;
-        for (_, source) in self.used.values() {
-            *self.by_source.entry(*source).or_default() += 1;
-            if matches!(source, Source::Stranger(_)) {
-                self.strangers += 1;
-            }
+        self.by_site.clear();
+        let sources: Vec<Source> = self.used.values().map(|(_, source)| *source).collect();
+        for source in sources {
+            self.count(source);
         }
     }
 

@@ -176,3 +176,99 @@ fn a_forgotten_one_stays_forgotten_when_it_enters_again() {
     account.enter(WINDOWS);
     assert!(account.is_forgotten(WINDOWS));
 }
+
+#[test]
+fn the_part_that_entered_first_keeps_the_power_whoever_forgets() {
+    let bridges = [(MAC, WINDOWS), (WINDOWS, ACCOMPLICE)];
+    let mut account = entered(&[MAC, WINDOWS, ACCOMPLICE], &bridges);
+    account.forget(ACCOMPLICE, WINDOWS).unwrap();
+    has_no_power(&mut account, ACCOMPLICE, MAC);
+    assert_eq!(account.deletion_by(MAC), Ok(Deletion::Now));
+}
+
+#[test]
+fn when_the_oldest_group_has_no_power_left_only_who_enters_after_has_it() {
+    let mut account = entered(&[MAC, WINDOWS, THIEF], &[(MAC, WINDOWS)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    account.forget(WINDOWS, MAC).unwrap();
+    has_no_power(&mut account, THIEF, MAC);
+    account.enter(LINUX);
+    has_no_power(&mut account, THIEF, LINUX);
+    assert_eq!(account.deletion_by(LINUX), Ok(Deletion::Now));
+}
+
+#[test]
+fn a_loose_one_takes_the_age_of_the_one_that_gives_it_power() {
+    let mut account = entered(&[MAC, WINDOWS, THIEF], &[(MAC, WINDOWS)]);
+    account.forget(MAC, WINDOWS).unwrap();
+    account.forget(WINDOWS, MAC).unwrap();
+    account.enter(LINUX);
+    account.enter(ACCOMPLICE);
+    join(&mut account, THIEF, ACCOMPLICE);
+    assert_eq!(account.deletion_by(THIEF), Ok(Deletion::AfterAWait));
+    assert_eq!(account.was_not_me(THIEF, LINUX), Err(Refused::NotNewer));
+    assert_eq!(account.was_not_me(LINUX, THIEF), Ok(()));
+}
+
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 >> 33).unwrap() % sides
+    }
+
+    fn one_of(&mut self, all: &[Identity]) -> Identity {
+        all[self.roll(all.len())]
+    }
+}
+
+#[test]
+fn no_sequence_gives_the_thief_the_account_after_the_stolen_one_is_forgotten() {
+    const NEW: Identity = [4; 32];
+    const THIRD: Identity = [7; 32];
+    let thieves = [WINDOWS, THIEF, ACCOMPLICE, THIRD];
+    let everyone = [MAC, NEW, WINDOWS, THIEF, ACCOMPLICE, THIRD];
+    let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
+    let mut had_to_come_back = 0;
+    for round in 0..8_000 {
+        let mut account = entered(&[MAC, WINDOWS], &[(MAC, WINDOWS)]);
+        let is_noticed_at = dice.roll(20);
+        for step in 0..40 {
+            if step == is_noticed_at {
+                account.forget(MAC, WINDOWS).unwrap();
+            }
+            if account.is_forgotten(MAC) && account.is_forgotten(WINDOWS) && !account.has(NEW) {
+                account.enter(NEW);
+                had_to_come_back += 1;
+            }
+            let (by, to) = (dice.one_of(&thieves), dice.one_of(&everyone));
+            let _ = match dice.roll(6) {
+                0 => {
+                    account.enter(by);
+                    Ok(())
+                }
+                1 | 2 => account.say_bridge(by, to),
+                3 => {
+                    account.undo_bridge(by, to);
+                    Ok(())
+                }
+                4 => account.forget(by, to),
+                _ => account.was_not_me(by, to),
+            };
+            assert!(account.has(MAC), "{round} {step}");
+            let both = account.is_forgotten(MAC) && account.is_forgotten(WINDOWS);
+            if step < is_noticed_at || (both && !account.has(NEW)) {
+                continue;
+            }
+            for thief in thieves {
+                let deletion = account.deletion_by(thief);
+                assert_ne!(deletion, Ok(Deletion::Now), "{round} {step} {thief:?}");
+                assert!(!account.may_cancel_a_deletion(thief), "{round} {step}");
+            }
+        }
+    }
+    assert!(had_to_come_back > 500);
+}

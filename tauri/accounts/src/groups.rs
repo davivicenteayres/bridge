@@ -30,6 +30,7 @@ enum Standing {
 
 #[derive(Clone, Copy, Debug)]
 struct Machine {
+    entered: u64,
     age: u64,
     standing: Standing,
 }
@@ -52,8 +53,19 @@ impl Account {
         if !self.machines.contains_key(&machine) {
             let age = self.draw();
             let standing = Standing::Full;
-            self.machines.insert(machine, Machine { age, standing });
+            let new = Machine {
+                entered: age,
+                age,
+                standing,
+            };
+            self.machines.insert(machine, new);
         }
+    }
+
+    pub fn count(&self) -> (usize, usize) {
+        let all = self.machines.values();
+        let forgotten = all.filter(|it| it.standing == Standing::Forgotten).count();
+        (self.machines.len() - forgotten, forgotten)
     }
 
     pub fn has(&self, machine: Identity) -> bool {
@@ -107,19 +119,30 @@ impl Account {
             return Err(Refused::NeverHadABridge);
         }
         self.undo_bridge(by, gone);
-        let before = self.kin_of(gone);
-        let kept_age = self.age_of(&before);
+        if self.is_forgotten(gone) {
+            return Ok(());
+        }
+        let mut left = self.kin_of(gone);
+        let age = self.age_of(&left);
+        let had_power = self.standing(gone) == Some(Standing::Full);
+        let was_the_oldest = self.is_of_the_oldest(gone);
         self.put(gone, Standing::Forgotten);
-        let keepers = if self.is_forgotten(by) {
-            BTreeSet::new()
-        } else {
-            self.kin_of(by)
+        left.remove(&gone);
+        let first = left.iter().min_by_key(|it| self.entered(**it)).copied();
+        let keepers = match first {
+            Some(first) if had_power && !self.is_forgotten(by) => self.kin_of(first),
+            _ => BTreeSet::new(),
         };
-        for &member in before.iter().filter(|&&it| it != gone) {
-            if !keepers.contains(&member) {
-                self.put(member, Standing::Loose);
-            } else if let (Some(it), Some(age)) = (self.machines.get_mut(&member), kept_age) {
-                it.age = age;
+        for &member in left.difference(&keepers) {
+            self.put(member, Standing::Loose);
+        }
+        self.give_age(&keepers, age);
+        if was_the_oldest && keepers.is_empty() {
+            let all: Vec<Identity> = self.machines.keys().copied().collect();
+            for machine in all {
+                if self.standing(machine) == Some(Standing::Full) {
+                    self.put(machine, Standing::Loose);
+                }
             }
         }
         Ok(())
@@ -177,21 +200,38 @@ impl Account {
 
     fn put(&mut self, machine: Identity, standing: Standing) {
         let age = self.draw();
-        self.machines.insert(machine, Machine { age, standing });
+        if let Some(it) = self.machines.get_mut(&machine) {
+            it.age = age;
+            it.standing = standing;
+        }
     }
 
     fn give_power_to_kin_of(&mut self, machine: Identity) {
         let kin = self.kin_of(machine);
-        if kin
-            .iter()
-            .any(|&it| self.standing(it) == Some(Standing::Full))
-        {
-            for member in kin {
-                if let Some(it) = self.machines.get_mut(&member) {
-                    it.standing = Standing::Full;
-                }
+        let has_power = |it: &&Identity| self.standing(**it) == Some(Standing::Full);
+        let with_power: BTreeSet<Identity> = kin.iter().filter(has_power).copied().collect();
+        let age = self.age_of(&with_power);
+        if age.is_none() {
+            return;
+        }
+        for member in &kin {
+            if let Some(it) = self.machines.get_mut(member) {
+                it.standing = Standing::Full;
             }
         }
+        self.give_age(&kin, age);
+    }
+
+    fn give_age(&mut self, machines: &BTreeSet<Identity>, age: Option<u64>) {
+        for machine in machines {
+            if let (Some(it), Some(age)) = (self.machines.get_mut(machine), age) {
+                it.age = age;
+            }
+        }
+    }
+
+    fn entered(&self, machine: Identity) -> Option<u64> {
+        self.machines.get(&machine).map(|it| it.entered)
     }
 
     fn kin_of(&self, machine: Identity) -> BTreeSet<Identity> {
