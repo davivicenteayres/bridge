@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::repo::{CodeWhy, Entry, Repo, Sha, is_a_branch, parts, said};
+use super::repo::{CodeWhy, Entry, Repo, Sha, folded, is_a_branch, parts, said};
 
 const RESERVED: [&str; 4] = ["con", "prn", "aux", "nul"];
 
@@ -49,6 +49,7 @@ pub async fn take(repo: &Repo, scratch: &Path) -> Result<Snapshot, CodeWhy> {
         return Err(CodeWhy::Shallow);
     }
     is_settled(repo).await?;
+    nothing_hidden(repo).await?;
     no_filters(repo).await?;
     let tree = tree_of(repo, scratch).await?;
     if repo.entries(&tree).await?.iter().any(Entry::is_inner_repo) {
@@ -57,7 +58,7 @@ pub async fn take(repo: &Repo, scratch: &Path) -> Result<Snapshot, CodeWhy> {
     let tip = if tree == repo.sha("HEAD^{tree}").await? {
         base.clone()
     } else {
-        committed(repo, &tree, &base).await?
+        committed(repo, &tree, &base, &branch).await?
     };
     Ok(Snapshot {
         branch,
@@ -112,11 +113,16 @@ pub async fn changed_since(
 
 pub async fn shape(repo: &Repo, tree: &Sha) -> Result<Shape, CodeWhy> {
     let entries = repo.entries(tree).await?;
-    let mut seen = BTreeSet::new();
+    let mut seen = BTreeMap::new();
     let mut shape = Shape::default();
     for entry in &entries {
         shape.opened = shape.opened.saturating_add(entry.bytes);
-        shape.differ_only_in_case |= !seen.insert(entry.path.to_lowercase());
+        let ends = entry.path.match_indices('/').map(|(at, _)| at);
+        for end in ends.chain([entry.path.len()]) {
+            let name = entry.path.get(..end).unwrap_or_default();
+            let known = seen.entry(folded(name)).or_insert(name);
+            shape.differ_only_in_case |= *known != name;
+        }
         shape.not_for_windows |= !entry.path.split('/').all(fits_windows);
     }
     Ok(shape)
@@ -152,7 +158,12 @@ pub(super) async fn tree_of(repo: &Repo, scratch: &Path) -> Result<Sha, CodeWhy>
     Sha::new(&written?).ok_or(CodeWhy::Git)
 }
 
-pub(super) async fn committed(repo: &Repo, tree: &Sha, base: &Sha) -> Result<Sha, CodeWhy> {
+pub(super) async fn committed(
+    repo: &Repo,
+    tree: &Sha,
+    base: &Sha,
+    branch: &str,
+) -> Result<Sha, CodeWhy> {
     let commit = said(
         repo.git(&[
             "-c",
@@ -165,6 +176,8 @@ pub(super) async fn committed(repo: &Repo, tree: &Sha, base: &Sha) -> Result<Sha
             base.as_str(),
             "-m",
             "kiwibridge: trabalho por gravar",
+            "-m",
+            branch,
         ])
         .await,
     )?;
@@ -183,7 +196,21 @@ async fn is_settled(repo: &Repo) -> Result<(), CodeWhy> {
             return Err(CodeWhy::Midway);
         }
     }
-    Ok(())
+    if repo.paths(&["ls-files", "-u", "-z"]).await?.is_empty() {
+        Ok(())
+    } else {
+        Err(CodeWhy::Midway)
+    }
+}
+
+async fn nothing_hidden(repo: &Repo) -> Result<(), CodeWhy> {
+    let listed = repo.paths(&["ls-files", "-v", "-z"]).await?;
+    let is_hidden = |line: &String| line.starts_with(|tag: char| tag == 'S' || tag.is_lowercase());
+    if listed.iter().any(is_hidden) {
+        Err(CodeWhy::HiddenChanges)
+    } else {
+        Ok(())
+    }
 }
 
 async fn no_filters(repo: &Repo) -> Result<(), CodeWhy> {

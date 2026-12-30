@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use bridge_core::CommandRunner;
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::guarded::{blob, guarded};
 use super::packing::{arrived_ref, fetch, left_ref};
-use super::repo::{CodeWhy, Repo, Sha, said};
+use super::repo::{CodeWhy, Repo, Sha, folded, said};
 use super::snapshot::{Shape, Snapshot, committed, shape, take, tree_of};
 use crate::crossing::home::TalkId;
 
@@ -30,6 +30,27 @@ struct Before {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotPlaced {
+    pub why: CodeWhy,
+    pub kept_aside: Option<String>,
+}
+
+impl From<CodeWhy> for NotPlaced {
+    fn from(why: CodeWhy) -> Self {
+        Self {
+            why,
+            kept_aside: None,
+        }
+    }
+}
+
+impl From<io::Error> for NotPlaced {
+    fn from(why: io::Error) -> Self {
+        CodeWhy::from(why).into()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Standing {
     Ready(Snapshot),
     Changed(Vec<String>),
@@ -45,7 +66,9 @@ pub async fn standing(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<St
     if let Some(tip) = repo.known(&left).await? {
         let base = repo.known(&format!("{left}^1")).await?;
         let tree = repo.sha(&format!("{left}^{{tree}}")).await?;
-        if tree == now.tree && base.as_ref() == Some(&now.base) {
+        let about = ["log", "-1", "--no-show-signature", "--format=%b", &left];
+        let is_there = base.as_ref() == Some(&now.base) && repo.says(&about).await? == now.branch;
+        if tree == now.tree && is_there {
             return Ok(Standing::Ready(now));
         }
         if base.as_ref() == Some(&now.base) {
@@ -65,18 +88,24 @@ pub async fn standing(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<St
 }
 
 pub async fn may_take(repo: &Repo, branch: &str, base: &Sha) -> Result<(), CodeWhy> {
-    let was = repo.known(&format!("refs/heads/{branch}")).await?;
-    let has_base = repo
-        .known(&format!("{}^{{commit}}", base.as_str()))
-        .await?
-        .is_some();
-    if let Some(was) = was
-        && !(has_base && repo.is_before(&was, base).await?)
-        && was != *base
-    {
-        return Err(CodeWhy::LosesCommits);
-    }
+    follows(repo, branch_of(repo, branch).await?.as_ref(), base).await?;
     is_not_elsewhere(repo, branch).await
+}
+
+pub async fn branch_of(repo: &Repo, branch: &str) -> Result<Option<Sha>, CodeWhy> {
+    repo.known(&format!("refs/heads/{branch}")).await
+}
+
+pub async fn follows(repo: &Repo, was: Option<&Sha>, base: &Sha) -> Result<(), CodeWhy> {
+    let Some(was) = was.filter(|was| *was != base) else {
+        return Ok(());
+    };
+    let is_known = repo.known(&format!("{}^{{commit}}", was.as_str())).await?;
+    if is_known.is_some() && repo.is_before(was, base).await? {
+        Ok(())
+    } else {
+        Err(CodeWhy::LosesCommits)
+    }
 }
 
 pub fn fits_here(shape: Shape) -> Result<(), CodeWhy> {
@@ -111,9 +140,9 @@ pub async fn place(
     agent: &TalkId,
     snapshot: &Snapshot,
     crossing: &Path,
-) -> Result<(), CodeWhy> {
+) -> Result<(), NotPlaced> {
     let Standing::Ready(now) = standing(repo, agent, crossing).await? else {
-        return Err(CodeWhy::FolderChanged);
+        return Err(CodeWhy::FolderChanged.into());
     };
     may_take(repo, &snapshot.branch, &snapshot.base).await?;
     can_open(repo, &snapshot.tree).await?;
@@ -135,23 +164,24 @@ pub async fn place(
         had_index,
     };
     write_down(crossing, &before)?;
-    match put(repo, snapshot, &before).await {
+    match put(repo, snapshot, &before, crossing).await {
         Ok(()) => Ok(()),
-        Err(why) => {
-            undo(repo, agent, crossing).await?;
-            Err(why)
-        }
+        Err(why) => Err(NotPlaced {
+            why,
+            kept_aside: undo(repo, agent, crossing).await?,
+        }),
     }
 }
 
-pub async fn undo(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<(), CodeWhy> {
+pub async fn undo(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<Option<String>, CodeWhy> {
     let Some(before) = written(crossing)? else {
-        return Ok(());
+        return Ok(None);
     };
-    undone(repo, agent, crossing, &before)
+    let kept = undone(repo, agent, crossing, &before)
         .await
         .map_err(|_| CodeWhy::NotUndone)?;
-    forget(crossing)
+    forget(crossing)?;
+    Ok(kept)
 }
 
 pub async fn settle(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<(), CodeWhy> {
@@ -224,7 +254,10 @@ async fn opened(
     ] {
         said(repo.git(words).await)?;
     }
-    stand_on(repo, &snapshot.base).await?;
+    let scratch = apart.into.join(".git").join(SCRATCH);
+    if tree_of(repo, &scratch).await? != snapshot.tree {
+        return Err(CodeWhy::NotTheSame);
+    }
     let here = ["for-each-ref", "--format=%(refname)", "refs/kiwibridge"];
     let drops: String = repo
         .says(&here)
@@ -309,10 +342,7 @@ async fn is_not_elsewhere(repo: &Repo, branch: &str) -> Result<(), CodeWhy> {
 
 async fn nothing_in_the_way(repo: &Repo, now: &Sha, comes: &Sha) -> Result<(), CodeWhy> {
     let entries = repo.entries(now).await?;
-    let known: BTreeSet<String> = entries
-        .iter()
-        .map(|entry| entry.path.to_lowercase())
-        .collect();
+    let known: BTreeSet<String> = entries.iter().map(|entry| folded(&entry.path)).collect();
     let words = [
         "diff-tree",
         "-r",
@@ -324,17 +354,29 @@ async fn nothing_in_the_way(repo: &Repo, now: &Sha, comes: &Sha) -> Result<(), C
         comes.as_str(),
     ];
     for path in repo.paths(&words).await? {
-        let place: PathBuf = path
-            .split('/')
-            .fold(repo.folder().to_owned(), |place, part| place.join(part));
-        if !known.contains(&path.to_lowercase()) && fs::symlink_metadata(place).is_ok() {
-            return Err(CodeWhy::FolderChanged);
+        let mut place = repo.folder().to_owned();
+        let mut name = String::new();
+        for part in path.split('/') {
+            place.push(part);
+            name.push_str(part);
+            let is_last = name.len() == path.len();
+            if !known.contains(&folded(&name))
+                && fs::symlink_metadata(&place).is_ok_and(|it| is_last || !it.is_dir())
+            {
+                return Err(CodeWhy::FolderChanged);
+            }
+            name.push('/');
         }
     }
     Ok(())
 }
 
-async fn put(repo: &Repo, snapshot: &Snapshot, before: &Before) -> Result<(), CodeWhy> {
+async fn put(
+    repo: &Repo,
+    snapshot: &Snapshot,
+    before: &Before,
+    crossing: &Path,
+) -> Result<(), CodeWhy> {
     said(repo.git(&["read-tree", before.tree.as_str()]).await)?;
     refresh(repo).await?;
     let (was, comes) = (before.tree.as_str(), snapshot.tree.as_str());
@@ -344,15 +386,14 @@ async fn put(repo: &Repo, snapshot: &Snapshot, before: &Before) -> Result<(), Co
     let moved = ["update-ref", &branch, snapshot.base.as_str(), old];
     said(repo.git(&moved).await)?;
     said(repo.git(&["symbolic-ref", "HEAD", &branch]).await)?;
-    stand_on(repo, &snapshot.base).await
+    if tree_of(repo, &crossing.join(SCRATCH)).await? == snapshot.tree {
+        Ok(())
+    } else {
+        Err(CodeWhy::NotTheSame)
+    }
 }
 
 const NOBODY: &str = "0000000000000000000000000000000000000000";
-
-async fn stand_on(repo: &Repo, base: &Sha) -> Result<(), CodeWhy> {
-    said(repo.git(&["read-tree", base.as_str()]).await)?;
-    refresh(repo).await
-}
 
 async fn refresh(repo: &Repo) -> Result<(), CodeWhy> {
     let refreshed = repo.git(&["update-index", "-q", "--refresh"]).await;
@@ -367,13 +408,16 @@ async fn undone(
     agent: &TalkId,
     crossing: &Path,
     before: &Before,
-) -> Result<(), CodeWhy> {
+) -> Result<Option<String>, CodeWhy> {
+    let mut aside = None;
     let found = tree_of(repo, &crossing.join(SCRATCH)).await?;
     if found != before.tree && found != before.comes {
         let base = repo.sha("HEAD^{commit}").await?;
-        let kept = committed(repo, &found, &base).await?;
-        let aside = format!("refs/kiwibridge/aside/{}", agent.as_str());
-        said(repo.git(&["update-ref", &aside, kept.as_str()]).await)?;
+        let kept = committed(repo, &found, &base, &before.branch).await?;
+        let kept = kept.as_str();
+        let name = format!("refs/kiwibridge/aside/{}/{kept}", agent.as_str());
+        said(repo.git(&["update-ref", &name, kept]).await)?;
+        aside = Some(name);
     }
     said(repo.git(&["read-tree", before.comes.as_str()]).await)?;
     let back = ["read-tree", "--reset", "-u", before.tree.as_str()];
@@ -394,7 +438,8 @@ async fn undone(
     } else {
         said(repo.git(&["read-tree", "HEAD"]).await)?;
     }
-    refresh(repo).await
+    refresh(repo).await?;
+    Ok(aside)
 }
 
 fn write_down(crossing: &Path, before: &Before) -> Result<(), CodeWhy> {

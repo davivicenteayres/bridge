@@ -9,7 +9,8 @@ use bridge_core::ProcessRunner;
 use super::guarded::{guarded, is_guarded};
 use super::packing::{fetch, haves, left_ref, pack};
 use super::placing::{
-    Apart, Standing, fits_here, may_take, open_apart, place, safe_address, settle, standing, undo,
+    Apart, Standing, branch_of, fits_here, follows, may_take, open_apart, place, safe_address,
+    settle, standing, undo,
 };
 use super::repo::{CodeWhy, Repo, is_a_branch};
 use super::snapshot::{Snapshot, changed_since, shape, take, unsaved};
@@ -96,7 +97,8 @@ impl Two {
 
     async fn put(&self, to: &str, photo: &Snapshot) -> Result<(), CodeWhy> {
         let other = self.repo(to).await;
-        place(&other, &agent(), photo, &self.at("crossing")).await
+        let placed = place(&other, &agent(), photo, &self.at("crossing")).await;
+        placed.map_err(|not| not.why)
     }
 
     fn state(&self, folder: &str) -> [String; 4] {
@@ -231,11 +233,11 @@ async fn undoing_puts_everything_back_even_after_a_fall_midway() {
     two.put("there", &photo).await.unwrap();
     two.write("there/a.txt", "half writ");
     fs::remove_file(two.at("there/b.txt")).unwrap();
-    undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+    let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
     assert_eq!(two.state("there"), before);
     assert_eq!(two.read("there/a.txt"), "a\n");
-    let aside = two.git("there", &["for-each-ref", "refs/kiwibridge/aside"]);
-    assert!(!aside.is_empty());
+    let half = format!("{}:a.txt", kept.unwrap());
+    assert_eq!(two.git("there", &["show", &half]), "half writ");
     undo(&there, &agent(), &two.at("crossing")).await.unwrap();
 }
 
@@ -441,6 +443,7 @@ fn the_names_claude_reads_are_found_however_they_are_written() {
         ".claude./settings.json",
         "CLAUDE~1/settings.json",
         "MCP~1.JSO",
+        ".mcp.jſon",
     ] {
         assert!(is_guarded(path), "{path}");
     }
@@ -493,4 +496,147 @@ fn a_branch_name_is_only_a_name() {
     ] {
         assert!(!is_a_branch(name), "{name}");
     }
+}
+
+#[tokio::test]
+async fn a_change_hidden_from_git_is_refused_and_not_touched() {
+    for flag in ["--assume-unchanged", "--skip-worktree"] {
+        let two = Two::new();
+        two.work();
+        two.git("there", &["update-index", flag, "a.txt"]);
+        two.write("there/a.txt", "mine\n");
+        let photo = two.carry("here", "there").await;
+        assert_eq!(two.put("there", &photo).await, Err(CodeWhy::HiddenChanges));
+        assert_eq!(two.read("there/a.txt"), "mine\n");
+    }
+}
+
+#[tokio::test]
+async fn a_file_added_by_force_goes_and_comes_back() {
+    let two = Two::new();
+    two.work();
+    two.git("here", &["add", "-f", ".env"]);
+    let photo = two.carry("here", "there").await;
+    two.put("there", &photo).await.unwrap();
+    assert_eq!(two.read("there/.env"), "kept here\n");
+    let back = two.carry("there", "here").await;
+    assert_eq!(back.tree, photo.tree);
+    two.put("here", &back).await.unwrap();
+    assert_eq!(two.read("here/.env"), "kept here\n");
+}
+
+#[tokio::test]
+async fn a_script_is_still_a_script_after_a_computer_that_does_not_know_modes() {
+    let two = Two::new();
+    two.write("here/run.sh", "#!/bin/sh\n");
+    two.git("here", &["add", "run.sh"]);
+    two.git("here", &["update-index", "--chmod=+x", "run.sh"]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(two.at("here/run.sh"), mode).unwrap();
+    }
+    two.git("there", &["config", "core.fileMode", "false"]);
+    let photo = two.carry("here", "there").await;
+    two.put("there", &photo).await.unwrap();
+    let back = two.photo("there").await.unwrap();
+    assert_eq!(back.tree, photo.tree);
+    let mode = two.git("there", &["ls-tree", back.tree.as_str(), "run.sh"]);
+    assert!(mode.starts_with("100755"), "{mode}");
+}
+
+#[tokio::test]
+async fn an_ignored_file_is_not_lost_to_a_folder_of_the_same_name() {
+    let two = Two::new();
+    two.write("there/.env", "theirs\n");
+    two.write("here/.gitignore", "\n");
+    two.write("here/.env/x", "comes\n");
+    let photo = two.carry("here", "there").await;
+    assert_eq!(two.put("there", &photo).await, Err(CodeWhy::FolderChanged));
+    assert_eq!(two.read("there/.env"), "theirs\n");
+}
+
+#[tokio::test]
+async fn another_branch_on_the_same_commit_is_not_as_it_was_left() {
+    let two = Two::new();
+    two.work();
+    two.carry("here", "there").await;
+    let here = two.repo("here").await;
+    let stands = standing(&here, &agent(), &two.at("crossing")).await;
+    assert!(matches!(stands, Ok(Standing::Ready(_))));
+    two.git("here", &["switch", "-q", "-c", "other"]);
+    let stands = standing(&here, &agent(), &two.at("crossing")).await;
+    assert_eq!(stands, Ok(Standing::Changed(Vec::new())));
+}
+
+#[tokio::test]
+async fn before_anything_is_sent_the_origin_knows_if_the_other_is_only_behind() {
+    let two = Two::new();
+    two.work();
+    two.git("there", &["branch", "work"]);
+    let (here, there) = (two.repo("here").await, two.repo("there").await);
+    let photo = two.photo("here").await.unwrap();
+    let was = branch_of(&there, "work").await.unwrap();
+    follows(&here, was.as_ref(), &photo.base).await.unwrap();
+    two.git("there", &["switch", "-q", "work"]);
+    two.write("there/mine.txt", "mine\n");
+    two.save("there", "mine");
+    let was = branch_of(&there, "work").await.unwrap();
+    let told = follows(&here, was.as_ref(), &photo.base).await;
+    assert_eq!(told, Err(CodeWhy::LosesCommits));
+}
+
+#[tokio::test]
+async fn a_conflict_left_by_a_stash_is_refused() {
+    let two = Two::new();
+    two.write("here/a.txt", "one\n");
+    two.git("here", &["stash", "push", "-q"]);
+    two.write("here/a.txt", "two\n");
+    two.save("here", "two");
+    let popped = Command::new("git")
+        .args(["stash", "pop", "-q"])
+        .current_dir(two.at("here"))
+        .output();
+    assert!(!popped.unwrap().status.success());
+    assert_eq!(two.photo("here").await, Err(CodeWhy::Midway));
+}
+
+#[tokio::test]
+async fn two_folders_that_differ_only_in_case_are_seen() {
+    let two = Two::new();
+    let blob = two.git("here", &["rev-parse", "HEAD:a.txt"]);
+    for path in ["Dir/a", "dir/b"] {
+        let entry = format!("100644,{blob},{path}");
+        let words = ["-c", "core.ignoreCase=false", "update-index", "--add"];
+        two.git(
+            "here",
+            &[words.as_slice(), &["--cacheinfo", &entry]].concat(),
+        );
+    }
+    let tree = super::repo::Sha::new(&two.git("here", &["write-tree"])).unwrap();
+    let here = two.repo("here").await;
+    assert!(shape(&here, &tree).await.unwrap().differ_only_in_case);
+}
+
+#[tokio::test]
+async fn an_object_git_would_not_make_is_refused_on_the_way_in() {
+    let two = Two::new();
+    let (here, there) = (two.repo("here").await, two.repo("there").await);
+    let good = two.photo("here").await.unwrap();
+    let blob = two.git("here", &["rev-parse", "HEAD:a.txt"]);
+    let mut raw = b"100644 .git\0".to_vec();
+    raw.extend((0..20).map(|at| u8::from_str_radix(&blob[at * 2..at * 2 + 2], 16).unwrap()));
+    fs::write(two.at("raw"), raw).unwrap();
+    let words = ["hash-object", "-t", "tree", "-w", "--literally", "../raw"];
+    let tree = super::repo::Sha::new(&two.git("here", &words)).unwrap();
+    let words = ["commit-tree", tree.as_str(), "-p", good.base.as_str()];
+    let tip = two.git("here", &[words.as_slice(), &["-m", "bad"]].concat());
+    let tip = super::repo::Sha::new(&tip).unwrap();
+    let bad = Snapshot { tip, tree, ..good };
+    let bundle = two.at("bundle");
+    assert!(pack(&here, &agent(), &bad, &[], &bundle).await.unwrap());
+    let got = fetch(&there, &agent(), &bad, Some(&bundle)).await;
+    assert_eq!(got, Err(CodeWhy::Git));
+    assert_eq!(two.git("there", &["for-each-ref", "refs/kiwibridge"]), "");
 }

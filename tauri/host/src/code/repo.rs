@@ -35,6 +35,7 @@ pub enum CodeWhy {
     Shallow,
     Midway,
     Filters,
+    HiddenChanges,
     InnerRepo,
     OddNames,
     OtherRepo,
@@ -255,6 +256,10 @@ impl Repo {
             .map(|line| Sha::new(line.trim()).ok_or(CodeWhy::Git))
             .collect()
     }
+}
+
+pub fn folded(name: &str) -> String {
+    name.to_lowercase().replace('ſ', "s").replace('ß', "ss")
 }
 
 pub fn said(result: CommandResult) -> Result<String, CodeWhy> {

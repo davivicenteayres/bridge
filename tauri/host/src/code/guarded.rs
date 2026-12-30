@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use aws_lc_rs::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
-use super::repo::{CodeWhy, Entry, Repo, Sha};
+use super::repo::{CodeWhy, Entry, Repo, Sha, folded};
 use crate::order::Base64Bytes;
 
 const MOST_SHOWN: usize = 64 * 1024;
@@ -66,7 +66,7 @@ pub async fn guarded(repo: &Repo, here: Option<&Sha>, comes: &Sha) -> Result<Gua
 }
 
 pub fn is_guarded(path: &str) -> bool {
-    let path = path.to_lowercase();
+    let path = folded(path);
     let mut names = path.split('/');
     names.any(|name| {
         let name = name.trim_end_matches(['.', ' ']);
