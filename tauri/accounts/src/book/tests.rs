@@ -317,3 +317,24 @@ fn a_forgotten_one_joins_nobody() {
         Err(Refused::NotThere)
     );
 }
+
+#[test]
+fn one_left_unsure_in_an_account_does_not_enter_another() {
+    let folder = Folder::new();
+    let mut book = folder.book();
+    book.shelf.cannot_sync.set(true);
+    let failed = book.enter(ACCOUNT, MAC, Way::Browser, 0);
+    assert_eq!(failed, Err(Refused::Disk));
+    let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, 0);
+    assert_eq!(
+        elsewhere,
+        Err(Refused::Disk),
+        "nothing changes until it is sure"
+    );
+    book.shelf.cannot_sync.set(false);
+    let elsewhere = book.enter(OTHER, MAC, Way::Browser, 0);
+    assert_eq!(elsewhere, Err(Refused::InAnotherAccount));
+    assert_eq!(book.enter(ACCOUNT, WINDOWS, Way::Browser, 0), Ok(()));
+    drop(book);
+    assert_eq!(folder.book().unreadable(), 0);
+}

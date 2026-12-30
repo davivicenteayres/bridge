@@ -143,7 +143,7 @@ impl Book {
         way: Way,
         now: u64,
     ) -> Result<(), Refused> {
-        self.settle(into)?;
+        self.settle()?;
         if self.unreadable.contains(&into) {
             return Err(Refused::Unreadable);
         }
@@ -184,7 +184,7 @@ impl Book {
     }
 
     pub fn leave(&mut self, machine: Identity) -> Result<(), Refused> {
-        self.settle_home_of(machine)?;
+        self.settle()?;
         let (home, kept) = self.kept_of(machine).ok_or(Refused::NotThere)?;
         let mut kept = kept.clone();
         kept.out.insert(machine);
@@ -216,7 +216,7 @@ impl Book {
         by: Identity,
         act: impl FnOnce(&mut Account) -> Result<T, E>,
     ) -> Result<Result<T, E>, Refused> {
-        self.settle_home_of(by)?;
+        self.settle()?;
         if !self.is_in(by) {
             return Err(Refused::NotThere);
         }
@@ -232,14 +232,14 @@ impl Book {
     }
 
     pub fn delete(&mut self, account: AccountId) -> Result<(), Refused> {
+        self.settle()?;
         if self.shelf.remove(account).is_err() {
             self.unsure.insert(account);
-            self.settle(account)?;
+            self.settle()?;
             let is_there =
                 self.accounts.contains_key(&account) || self.unreadable.contains(&account);
             return if is_there { Err(Refused::Disk) } else { Ok(()) };
         }
-        self.unsure.remove(&account);
         self.take_away(account);
         Ok(())
     }
@@ -247,30 +247,26 @@ impl Book {
     fn write(&mut self, id: AccountId, kept: Kept) -> Result<(), Refused> {
         if self.shelf.write(id, &kept).is_err() {
             self.unsure.insert(id);
-            self.settle(id)?;
+            self.settle()?;
             return Err(Refused::Disk);
         }
         self.put(id, kept);
         Ok(())
     }
 
-    fn settle_home_of(&mut self, machine: Identity) -> Result<(), Refused> {
-        let home = self.home.get(&machine).copied();
-        home.map_or(Ok(()), |home| self.settle(home))
-    }
-
-    fn settle(&mut self, id: AccountId) -> Result<(), Refused> {
-        if !self.unsure.contains(&id) {
+    fn settle(&mut self) -> Result<(), Refused> {
+        if self.unsure.is_empty() {
             return Ok(());
         }
         self.shelf.sync().map_err(|_| Refused::Disk)?;
-        self.unsure.remove(&id);
-        self.take_away(id);
-        match self.shelf.read(id) {
-            Found::This(kept) => self.put(id, kept),
-            Found::Nothing => {}
-            Found::Unreadable => {
-                self.unreadable.insert(id);
+        for id in std::mem::take(&mut self.unsure) {
+            self.take_away(id);
+            match self.shelf.read(id) {
+                Found::This(kept) => self.put(id, kept),
+                Found::Nothing => {}
+                Found::Unreadable => {
+                    self.unreadable.insert(id);
+                }
             }
         }
         Ok(())
