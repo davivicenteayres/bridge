@@ -1,0 +1,58 @@
+name: ensaio-tamanho
+on:
+  push:
+    branches: [ensaio-tamanho]
+permissions:
+  contents: read
+jobs:
+  size:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: main-s, ref: 30ff0aca5b5cd5057285af83bd57fa2d6c1a9876, more: "" }
+          - { name: meu-s, ref: "", more: "" }
+          - { name: meu-z-tudo, ref: "", more: "profile.release.opt-level='z'" }
+          - { name: meu-z-nosso, ref: "", more: "profile.release.package.bridge-host.opt-level='z'" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref || github.sha }}
+      - run: rustup toolchain install
+      - name: build
+        env:
+          MORE: ${{ matrix.more }}
+        run: |
+          args=(--release --locked -p bridge-host --bin bridge-host)
+          [ -z "$MORE" ] || args+=(--config "$MORE")
+          cargo build "${args[@]}"
+          stat -c "TAMANHO ${{ matrix.name }} %s" target/release/bridge-host.exe
+      - name: bloat
+        env:
+          MORE: ${{ matrix.more }}
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+          CARGO_PROFILE_RELEASE_DEBUG: "1"
+        run: |
+          cargo install cargo-bloat --locked --root "$RUNNER_TEMP/bloat"
+          export PATH="$RUNNER_TEMP/bloat/bin:$PATH"
+          args=(--release --locked -p bridge-host --bin bridge-host)
+          [ -z "$MORE" ] || args+=(--config "$MORE")
+          mkdir -p ../fora
+          cargo bloat "${args[@]}" --crates -n 80 | tee ../fora/crates.txt
+          cargo bloat "${args[@]}" -n 6000 --full-fn >../fora/funcoes.txt
+          head -60 ../fora/funcoes.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bloat-${{ matrix.name }}
+          path: fora
+          retention-days: 7
