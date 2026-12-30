@@ -254,7 +254,7 @@ function rule(css: string, selector: string): string {
   return css.slice(start, css.indexOf("}", start));
 }
 
-test("the Ponte's Mac header keeps the name and count whole, and the pills drop below together", () => {
+test("the Ponte's Mac header keeps the name beside the icon at any text size, and the pills drop below together", () => {
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
   const title = /<div class="computer-title">(.*?)<\/div>/.exec(
     html.slice(html.indexOf('aria-label="Mac"')),
@@ -264,13 +264,16 @@ test("the Ponte's Mac header keeps the name and count whole, and the pills drop 
     '<div class="status-pills"><span class="pill gray">na tomada</span><span class="pill gray">tampa aberta</span></div>',
   );
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  expect(rule(css, ".computer-title")).toContain("white-space: nowrap");
+  expect(rule(css, ".computer-title")).toContain("max-width: calc(100% - 42px);");
+  expect(rule(css, ".computer-title")).not.toContain("nowrap");
   expect(rule(css, ".computer-head")).toContain("flex-wrap: wrap");
 });
 
 test("the Ponte has two tall cards of the same size and a middle column as wide as the Mac's", () => {
   const css = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  expect(rule(css, ".stage")).toContain("grid-template-columns: 1fr 250px 1fr");
+  expect(rule(css, ".stage")).toContain(
+    "grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr)",
+  );
   expect(rule(css, ".place")).toContain("min-height: 312px");
   expect(rule(css, ".crossing")).toContain("justify-content: flex-start");
   expect(rule(css, ".capsule.small.free-menu")).toContain("background: var(--fill)");

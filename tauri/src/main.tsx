@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { markAccent, readAccent } from "./design/accent.ts";
+import { startLight } from "./design/light.ts";
 import { firstText, sayFirstText } from "./design/firstText.ts";
 import { firstTheme, sayFirstTheme } from "./design/firstTheme.ts";
 import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
@@ -16,6 +17,7 @@ import "./style.css";
 sayFirstTheme(firstTheme(document.documentElement));
 sayFirstText(firstText(document.documentElement));
 startFollowing(document.documentElement);
+startLight(document);
 
 coreGlass.inUse().then(
   (glass) => markRoot(document.documentElement, glass),

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-sample/
 target/
 src-tauri/gen/
 src-tauri/binaries/

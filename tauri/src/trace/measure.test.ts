@@ -115,12 +115,13 @@ test("the page walks the same route the core accepts, through Presets, a theme a
   );
   const names = [...block.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
   expect(names).toEqual([...ROUTE_STEPS]);
-  expect(ROUTE_STEPS.slice(-5)).toEqual([
+  expect(ROUTE_STEPS.slice(-6)).toEqual([
     "aba Presets",
     "escolher outro preset",
     "aba Ajustes",
     "escolher um tema",
-    "voltar à aba Agentes",
+    "sair pra aba Histórico",
+    "virar pra aba Agentes no meio",
   ]);
 });
 

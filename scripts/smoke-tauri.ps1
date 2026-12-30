@@ -387,6 +387,16 @@ function Find-Named([System.Diagnostics.Process]$app, [string]$name) {
   return $button
 }
 
+function Assert-NoSideScroll([System.Diagnostics.Process]$app, [string]$title, [string]$what) {
+  $panel = Find-Kind $app $title ([System.Windows.Automation.ControlType]::Pane)
+  if ($null -eq $panel) { throw "${what}: a acessibilidade devia ter o painel da aba '$title', e não tem." }
+  $scroll = $null
+  if (-not $panel.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$scroll)) { throw "${what}: o painel da aba '$title' devia dizer se rola, e não diz." }
+  $seen = $scroll.Current
+  Write-Host "${what}: rola pro lado: $($seen.HorizontallyScrollable), à vista na largura: $([math]::Round($seen.HorizontalViewSize, 1))%."
+  if ($seen.HorizontallyScrollable) { throw "${what}: o conteúdo passa da largura da janela, só $([math]::Round($seen.HorizontalViewSize, 1))% dele está à vista." }
+}
+
 function Get-WindowAt([int]$x, [int]$y) {
   $point = New-Object 'Smoke.Snap+Pt'
   $point.X = $x
@@ -1124,6 +1134,24 @@ if ($Demo) {
     }
     finally {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
+    }
+  }
+  $titles = [ordered]@{ agents = "Agentes"; bridge = "Ponte"; presets = "Presets"; requests = "Pedidos"; history = "Hist$([char]0xF3)rico"; settings = "Ajustes" }
+  $hiddenEdge = 8
+  foreach ($section in $titles.Keys) {
+    $narrow = Open-Bridge @("--demo", "--section", $section, "--demo-light", "--demo-text-size", "maximo")
+    try {
+      $page = Wait-Page $narrow { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "no texto Máximo, na aba '$section', antes de estreitar a janela"
+      if (-not $page.Ready) { Fail-Page $page "no texto Máximo, a aba '$section' não mostrou as abas. O que ela diz: $($page.Texts -join ' | ')" }
+      foreach ($wide in @(976, 900)) {
+        $box = Set-ShotFrame $narrow "no texto Máximo, na aba '$section' a $wide" ($wide + 2 * $hiddenEdge)
+        if ($null -ne $box -and [math]::Abs($box.Width - $wide) -gt 2) { throw "no texto Máximo, na aba '$section', a janela à vista devia ter $wide de largura, e tem $($box.Width)." }
+        if ($section -eq "bridge") { Save-Screen (Join-Path $shots "bridge-windows-text-maximo-narrow-$section-$wide-$sha.png") $box }
+        Assert-NoSideScroll $narrow $titles[$section] "no texto Máximo, na aba '$section' a $wide"
+      }
+    }
+    finally {
+      if (-not $narrow.HasExited) { & taskkill /PID $narrow.Id /T /F | Out-Null }
     }
   }
   $said = "Texto na primeira pintura: maximo, movimento reduzido."
