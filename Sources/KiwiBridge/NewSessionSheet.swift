@@ -184,9 +184,12 @@ struct NewSessionSheet: View {
             presets = loaded.presets
             presetProblem = loaded.problem
             if !presets.contains(where: { $0.id == presetID }), let first = presets.first { presetID = first.id }
-            async let models: Void = model.refreshModels()
-            choices = await model.folderChoices(on: computer)
-            await models
+            await model.refreshModels()
+        }
+        .task(id: model.runningFolders(on: computer)) {
+            let read = await model.folderChoices(on: computer)
+            guard !Task.isCancelled else { return }
+            choices = if case .used(let chosen) = place { read.keeping(chosen) } else { read }
         }
     }
 

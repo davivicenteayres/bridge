@@ -608,6 +608,18 @@ dialog > .window-buttons {
   white-space: nowrap;
 }
 
+.token .middle-name {
+  position: relative;
+  display: flex;
+  white-space: pre;
+}
+
+.name-start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .token small {
   line-height: 1.2;
 }

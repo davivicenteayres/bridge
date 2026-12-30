@@ -5,6 +5,7 @@ public struct OpenedPresets: Sendable {
         public var preset: String
         public var openedAt: Double
         public var skipPermissions: Bool?
+        public var readOutside: Bool?
     }
 
     static let kept = 500
@@ -26,10 +27,17 @@ public struct OpenedPresets: Sendable {
     public func load() -> [String: String] { entries().mapValues(\.preset) }
 
     @discardableResult
-    public func remember(_ shortID: String, preset: String, skipPermissions: Bool? = nil, at now: Date = Date()) -> Bool {
+    public func remember(_ started: StartedSession, preset: Preset) -> Bool {
+        remember(
+            started.shortID, preset: preset.id, skipPermissions: preset.skipPermissions,
+            readOutside: preset.readOutside && started.withoutReading == nil)
+    }
+
+    @discardableResult
+    public func remember(_ shortID: String, preset: String, skipPermissions: Bool? = nil, readOutside: Bool? = nil, at now: Date = Date()) -> Bool {
         guard SessionAttach.isShortID(shortID) else { return false }
         var map = entries()
-        map[shortID] = Entry(preset: preset, openedAt: now.timeIntervalSince1970, skipPermissions: skipPermissions)
+        map[shortID] = Entry(preset: preset, openedAt: now.timeIntervalSince1970, skipPermissions: skipPermissions, readOutside: readOutside)
         if map.count > Self.kept {
             let newest = map.sorted { ($0.value.openedAt, $0.key) > ($1.value.openedAt, $1.key) }.prefix(Self.kept)
             map = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })

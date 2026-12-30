@@ -25,10 +25,23 @@ export const outsideTexts = {
   off: "Só abre por aqui. Ligado, a Bridge do Windows também abre, depois do seu Windows Hello.",
 } as const;
 
+export const readTexts = {
+  name: "Pode consultar arquivos fora da pasta",
+  on: "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo de fora segue o modo de permissão do Claude Code. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos. Mudar aqui vale pros agentes abertos daqui em diante.",
+  off: "Vale o modo de permissão do Claude Code: no manual, o agente pede antes de ler algo de fora; no automático, já lê sem pedir. Mudar aqui vale pros agentes abertos daqui em diante.",
+  locked:
+    'Com "Agir sem pedir confirmação" ligado, o agente já lê e muda arquivos de fora sem perguntar.',
+} as const;
+
+export function readSays(draft: Preset): string {
+  if (draft.skipPermissions) return readTexts.locked;
+  return draft.readOutside ? readTexts.on : readTexts.off;
+}
+
 export const skipTexts = {
   name: "Agir sem pedir confirmação",
   on: "O agente roda comandos sozinho. Em preset novo, isso nasce desligado.",
-  off: "O agente pergunta antes de rodar comandos e mudar arquivos.",
+  off: "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
 } as const;
 
 export const keysNote =
@@ -79,12 +92,14 @@ function Switch({
   turn,
   says,
   warn,
+  locked,
 }: {
   name: string;
   on: boolean;
   turn: (on: boolean) => void;
   says: string;
   warn?: boolean;
+  locked?: boolean;
 }) {
   return (
     <div className="preset-switch">
@@ -94,6 +109,7 @@ function Switch({
         aria-checked={on}
         aria-label={name}
         className="switch"
+        disabled={locked}
         onClick={() => turn(!on)}
       />
       <div>
@@ -247,6 +263,15 @@ export function PresetEditor({
             turn={turnSkip}
             says={draft.skipPermissions ? skipTexts.on : skipTexts.off}
             warn
+          />
+        </Row>
+        <Row title="Arquivos de fora" hint="o resto da sua pasta de usuário">
+          <Switch
+            name={readTexts.name}
+            on={draft.readOutside || draft.skipPermissions}
+            turn={(on) => change({ readOutside: on })}
+            says={readSays(draft)}
+            locked={draft.skipPermissions}
           />
         </Row>
         {onMac ? (

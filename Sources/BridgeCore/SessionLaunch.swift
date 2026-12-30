@@ -72,15 +72,15 @@ public enum SessionLaunch {
         if liveNames(in: sessions).contains(where: { $0.lowercased() == name.lowercased() }) { return .failure(.nameTaken(name)) }
         let models = models.opening(on: new.device)
         if let problem = models.problem(new.preset.model) { return .failure(.modelGone(problem)) }
-        let options = options(for: new.preset, mcpConfig: mcpConfig, models: models)
+        let options = options(for: new.preset, mcpConfig: mcpConfig, models: models, on: new.device)
         return .success(SessionStart(name: name, folder: folder, prompt: blank ? nil : new.message, options: options))
     }
 
-    public static func options(for preset: Preset, mcpConfig: String?, models: ModelList) -> [String] {
+    public static func options(for preset: Preset, mcpConfig: String?, models: ModelList, on device: SessionDevice) -> [String] {
         guard preset.tools == .lean, mcpConfig == nil else {
-            return preset.arguments(models: models, mcpConfig: mcpConfig ?? Preset.mcpConfigPath)
+            return preset.arguments(models: models, mcpConfig: mcpConfig ?? Preset.mcpConfigPath, on: device)
         }
-        return preset.arguments(models: models).filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
+        return preset.arguments(models: models, on: device).filter { $0 != "--mcp-config" && $0 != Preset.mcpConfigPath }
     }
 
     public enum PersonStep: Sendable, Hashable, CaseIterable {

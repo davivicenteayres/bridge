@@ -4,6 +4,7 @@ mod fresh;
 mod launch;
 mod message;
 mod pty;
+mod reading;
 #[cfg(test)]
 mod tests;
 
@@ -136,6 +137,7 @@ pub struct StartedSession {
     pub name: Option<String>,
     pub note: Option<String>,
     pub copy: bool,
+    pub without_reading: Option<String>,
 }
 
 impl StartedSession {
@@ -558,6 +560,8 @@ impl Sessions {
         what: &str,
         opened: Opened<'_>,
     ) -> Result<StartedSession, SessionError> {
+        let (arguments, without_reading) = self.reading_checked(arguments).await;
+        let arguments = arguments.as_slice();
         if self.computer() == Computer::Windows
             && windows_command_line(arguments).encode_utf16().count() > MAX_WINDOWS_COMMAND_LINE
         {
@@ -580,7 +584,10 @@ impl Sessions {
             }
             result = self.attempt(arguments, folder, what, opened).await;
         }
-        result
+        result.map(|started| StartedSession {
+            without_reading,
+            ..started
+        })
     }
 
     pub async fn trust(&self, folder: &str) -> bool {
@@ -619,6 +626,7 @@ impl Sessions {
                     name,
                     note: None,
                     copy: false,
+                    without_reading: None,
                 }),
                 _ => Err(SessionError::Failed(format!(
                     "{what} passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."

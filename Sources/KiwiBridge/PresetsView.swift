@@ -163,13 +163,31 @@ struct PresetsView: View {
                         Text(
                             editor.draft.skipPermissions
                                 ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                                : "O agente pergunta antes de rodar comandos e mudar arquivos."
+                                : "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide."
                         )
                         .scaledFont(.callout)
                         .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
                     }
                 }
             }
+            row("Arquivos de fora", "o resto da sua pasta de usuário") {
+                HStack(alignment: .top, spacing: 12) {
+                    Toggle(
+                        ReadOutsideTexts.name,
+                        isOn: Binding(
+                            get: { editor.draft.readOutside || editor.draft.skipPermissions }, set: { editor.draft.readOutside = $0 })
+                    )
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(editor.draft.skipPermissions)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ReadOutsideTexts.name).bold()
+                        Text(ReadOutsideTexts.says(editor.draft))
+                            .scaledFont(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .id("read-outside")
             row("Pelo Windows", "elo com o Windows") {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)

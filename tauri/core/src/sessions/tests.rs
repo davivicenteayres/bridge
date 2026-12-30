@@ -1196,6 +1196,7 @@ async fn opening_goes_in_the_background_with_the_preset_the_name_and_the_invite_
         outcome,
         OpenOutcome::Started {
             name: "side-project-b1".to_owned(),
+            note: None,
             short_id: "7c5dcf5d".to_owned(),
         }
     );
