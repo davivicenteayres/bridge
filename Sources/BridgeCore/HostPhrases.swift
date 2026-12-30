@@ -11,7 +11,7 @@ public struct HostShown: Sendable, Equatable {
 
     static let longestName = 60
 
-    static func clean(_ name: String) -> String {
+    public static func clean(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
         for scalar in name.unicodeScalars where kept.count <= longestName {
             switch scalar.properties.generalCategory {

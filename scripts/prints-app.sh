@@ -99,6 +99,9 @@ for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
+for form in open bring send; do
+  shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
+done
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp

@@ -44,8 +44,8 @@ public struct HostErrands: Sendable, Equatable {
         inSight.removeAll { $0.number == number && $0.isOver }
     }
 
-    public mutating func confirming(_ number: UInt64, _ isOpen: Bool) {
-        change(number) { $0.step = isOpen ? .confirming : .asking }
+    public mutating func confirming(_ number: UInt64) {
+        change(number) { $0.step = .confirming }
     }
 
     public mutating func hear(_ event: HostEvent) {
@@ -54,6 +54,7 @@ public struct HostErrands: Sendable, Equatable {
         case .crosses(let number, let crossing):
             change(number) { $0.crossing = crossing }
             names[crossing] = inSight.first { $0.crossing == crossing }?.shown
+        case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)): change(number) { $0.ended = ended }

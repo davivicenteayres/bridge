@@ -13,6 +13,7 @@ public enum HostEvent: Sendable, Equatable {
     case ready
     case news(errand: UInt64, HostNews)
     case crosses(errand: UInt64, crossing: String)
+    case answered(errand: UInt64)
     case settled(crossing: String, HostMoved)
     case closed(HostClosing, left: Set<UInt64> = [])
 }
@@ -292,6 +293,7 @@ public actor HostTalk {
 
     private func shut(_ number: UInt64, _ signature: Data?) {
         guard let box = boxes.removeValue(forKey: number) else { return }
+        told.yield(.answered(errand: box.errand))
         guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
         reply(.bytes(signature), to: number)
     }

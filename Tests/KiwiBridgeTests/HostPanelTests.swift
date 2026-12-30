@@ -14,15 +14,29 @@ private final class QuietDesk: HostDesk {
     func cancel(_ errand: UInt64) async {}
 }
 
+private actor CountingDesk: HostDesk {
+    nonisolated let events: AsyncStream<HostEvent>
+    private(set) var asked: [UInt64] = []
+    private var last: UInt64 = 0
+    init() { (events, _) = AsyncStream.makeStream() }
+    func start() {}
+    func number() -> UInt64 {
+        last += 1
+        return last
+    }
+    func ask(_ request: HostRequest, as errand: UInt64) { asked.append(errand) }
+    func cancel(_ errand: UInt64) {}
+}
+
 @MainActor @Suite("O painel de outro computador", .serialized)
 struct HostPanelTests {
+    private static let resources = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
     private let phrases: HostPhrases
     private let computer: HostComputer
 
     init() throws {
-        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appending(path: "Resources/host-phrases.json")
-        phrases = try #require(HostPhrases.load(file))
+        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
         computer = try #require(HostComputer.demo)
     }
 
@@ -38,7 +52,8 @@ struct HostPanelTests {
         let model = HostModel(desk: DemoHostDesk { _ in await Task.yield() }, phrases: phrases)
         let following = Task { await model.follow() }
         defer { following.cancel() }
-        model.look(at: computer)
+        let watching = Task { await model.watch(computer, every: .seconds(600)) }
+        defer { watching.cancel() }
         try await until { model.lists[computer.machine]?.agents.count == 4 }
         #expect(model.errands.inSight.isEmpty)
         model.ask(.bringHere(from: computer.machine, agent: "2", landing), HostShown(agent: "web-server-rev", there: "Servidor"))
@@ -60,6 +75,81 @@ struct HostPanelTests {
         #expect(model.errands(with: computer.machine).first.map(model.line)?.hasSuffix("Nada mudou.") == true)
     }
 
+    private func asked(_ desk: CountingDesk, _ count: Int) async throws {
+        for _ in 0..<1000 where await desk.asked.count < count { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await desk.asked.count == count)
+    }
+
+    @Test("a lista é pedida de novo quando o anfitrião volta e quando algo se resolve, nunca duas ao mesmo tempo")
+    func theListIsAskedAgain() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let watching = Task { await model.watch(computer, every: .seconds(600)) }
+        defer { watching.cancel() }
+        try await asked(desk, 1)
+        model.look(at: computer)
+        model.hear(.settled(crossing: "x", .arrived(.awake)))
+        model.hear(.settled(crossing: "y", .arrived(.awake)))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.noRoad)))
+        #expect(model.lookProblems[computer.machine] != nil)
+        try await asked(desk, 2)
+        model.hear(.closed(.hostGone, left: [2]))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 2)
+        model.hear(.ready)
+        try await asked(desk, 3)
+    }
+
+    @Test("com o painel à vista a lista renova-se, e com o anfitrião em baixo não")
+    func theListIsRenewed() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let watching = Task { await model.watch(computer, every: .milliseconds(10)) }
+        defer { watching.cancel() }
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.noRoad)))
+        try await asked(desk, 2)
+        model.hear(.closed(.hostGone, left: [2]))
+        try await Task.sleep(for: .milliseconds(100))
+        try await asked(desk, 2)
+    }
+
+    @Test("um fim que deixa algo por resolver não leva visto verde")
+    func onlyACleanEndIsGood() {
+        func isGood(_ ended: HostEnded) -> Bool {
+            var errands = HostErrands()
+            errands.add(1, .stop(on: computer.machine, agent: "1"), HostShown(agent: "a", there: "b"))
+            errands.hear(.news(errand: 1, .ended(ended)))
+            return errands.inSight.first?.isGood == true
+        }
+        #expect(isGood(.done(.stopped(.init(stillListed: false, seatStuck: false)))))
+        #expect(!isGood(.done(.stopped(.init(stillListed: true, seatStuck: false)))))
+        #expect(!isGood(.done(.stopped(.init(stillListed: false, seatStuck: true)))))
+        #expect(isGood(.done(.opened(.init(name: "a", withoutReading: false)))))
+        #expect(!isGood(.done(.opened(.init(name: "a", withoutReading: true)))))
+    }
+
+    @Test("a folha diz logo que um nome não serve, e só escolhe o preset quando é o único")
+    func theFormSaysWhatIsWrong() {
+        #expect(HostLanding.nameProblem("o meu agente") == nil && HostLanding.nameProblem(String(repeating: "é", count: 80)) == nil)
+        #expect(["-x", String(repeating: "a", count: 81), "a\u{7}b"].allSatisfy { HostLanding.nameProblem($0) != nil })
+        #expect(HostOpening.nameProblem("docs-1") == nil && HostOpening.nameProblem("o meu agente") != nil)
+        let one = HostAgentList.Preset(id: "a", name: "A", skipsPermissions: true)
+        let two = HostAgentList.Preset(id: "b", name: "B", skipsPermissions: false)
+        #expect(HostFormSheet.firstChoice(of: [one, two]) == "" && HostFormSheet.firstChoice(of: [one]) == "a")
+    }
+
+    @Test("dois ligados avisa mesmo sem computador escolhido")
+    func theWarningNeedsNoComputer() {
+        let model = HostModel(desk: QuietDesk(), phrases: phrases)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(model.warnings.count == 1)
+        model.hear(.settled(crossing: "x", .arrived(.awake)))
+        #expect(model.warnings.isEmpty)
+    }
+
     @Test("a caixa só tem frase com o pedido à vista")
     func theBoxNeedsTheRequest() async throws {
         let model = HostModel(desk: DemoHostDesk { _ in try? await Task.sleep(for: .seconds(60)) }, phrases: phrases)
@@ -71,8 +161,53 @@ struct HostPanelTests {
         try await until { model.errands.inSight.count == 1 }
         #expect(model.reason(box) == "levar o agente “docs” para o computador “Servidor”")
         #expect(model.errands.inSight.first?.step == .confirming)
+        model.hear(.answered(errand: 1))
+        #expect(model.errands.inSight.first?.step == .asking)
         model.hear(.news(errand: 1, .ended(.cancelled)))
         #expect(model.reason(box) == nil)
+    }
+
+    @Test("a folha desenha-se, e na demonstração há um agente daqui para levar", arguments: ["open", "bring", "send"])
+    func theFormIsDrawn(name: String) async throws {
+        let story = DemoStory.load(Self.resources.appending(path: "\(DemoStory.fileName).json"))
+        let mine = HostPanel.movable(story.sessions(on: .mac, now: Date()))
+        let session = try #require(mine.first)
+        let model = HostModel(desk: DemoHostDesk(), phrases: phrases)
+        let agent = HostAgentList.Agent(
+            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            messagesWaiting: 0, isMoving: false)
+        let presets = [HostAgentList.Preset(id: "builder", name: "Builder", skipsPermissions: true)]
+        #expect(["open", "bring", "send"].allSatisfy { HostPanel.form(named: $0, theirs: [], mine: mine)?.id == nil })
+        let form = try #require(HostPanel.form(named: name, theirs: [agent], mine: [session]))
+        let sheet = HostFormSheet(form: form, computer: computer, model: model, presets: presets, projects: ["docs"], chosen: "builder")
+        let host = NSHostingView(rootView: sheet.background(.white))
+        host.appearance = NSAppearance(named: .aqua)
+        let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        neverShown.isReleasedWhenClosed = false
+        neverShown.contentView = host
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width == 480)
+        let controls = PresetsWidthTests().controls(in: host)
+        #expect(!controls.isEmpty)
+        for control in controls {
+            let frame = control.convert(control.bounds, to: host)
+            #expect(frame.minX >= 0 && frame.maxX <= 480)
+        }
+        let drawn = try draw(host, "folha-\(name)")
+        #expect(!neverShown.isVisible && drawn.colorAt(x: 4, y: 4)?.alphaComponent == 1)
+    }
+
+    @discardableResult private func draw(_ host: NSView, _ name: String) throws -> NSBitmapImageRep {
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        if let folder = ProcessInfo.processInfo.environment["KB_PANEL_TO"] {
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+        }
+        return bitmap
     }
 
     @Test("cabe na janela mínima", arguments: [1, 1.5])
@@ -94,10 +229,6 @@ struct HostPanelTests {
             let frame = control.convert(control.bounds, to: host)
             #expect(frame.minX >= 0 && frame.maxX <= width)
         }
-        if let folder = ProcessInfo.processInfo.environment["KB_PANEL_TO"] {
-            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
-            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "painel-\(scale).png"))
-        }
+        try draw(host, "painel-\(scale)")
     }
 }

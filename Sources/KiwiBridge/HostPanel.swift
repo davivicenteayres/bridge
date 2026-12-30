@@ -8,13 +8,14 @@ struct HostPanel: View {
     let mine: [BackgroundSession]
     let presetsHere: [Preset]
     let projectsHere: [String]
+    var demoForm: String?
     @State private var form: HostForm?
 
     private var list: HostAgentList? { model.lists[computer.machine] }
 
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
-    private var movable: [BackgroundSession] { mine.filter { $0.kind == .background && $0.isAlive && $0.sessionID != nil } }
+    private var movable: [BackgroundSession] { Self.movable(mine) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -23,7 +24,12 @@ struct HostPanel: View {
                 header
                 ThemeLine()
                 if let problem = model.lookProblems[computer.machine] {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide).padding(16)
+                    HStack(spacing: 12) {
+                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+                        Spacer(minLength: 0)
+                        Button("Tentar de novo") { model.look(at: computer) }.buttonStyle(.glass)
+                    }
+                    .padding(16)
                 } else if let list, !list.agents.isEmpty {
                     ForEach(list.agents, id: \.id) { agent in
                         if agent.id != list.agents.first?.id { ThemeLine() }
@@ -35,10 +41,35 @@ struct HostPanel: View {
             }
             .cardGlass(in: .rect(cornerRadius: 18))
         }
-        .task(id: computer.id) { model.look(at: computer) }
-        .sheet(item: $form) { form in
-            HostFormSheet(form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form))
+        .task(id: computer.id) {
+            await model.watch(computer) { NSApplication.shared.occlusionState.contains(.visible) }
         }
+        .task(id: movable.count + (list == nil ? 0 : 1000)) {
+            guard form == nil, let demoForm else { return }
+            form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
+        }
+        .sheet(item: $form) { form in
+            HostFormSheet(
+                form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
+                chosen: demoForm == "send" ? "builder" : nil)
+        }
+    }
+
+    static func form(named name: String, theirs: [HostAgentList.Agent], mine: [BackgroundSession]) -> HostForm? {
+        switch name {
+        case "open" where !theirs.isEmpty: .open
+        case "bring": theirs.first.map(HostForm.bring)
+        case "send" where !theirs.isEmpty: mine.first.map(HostForm.send)
+        default: nil
+        }
+    }
+
+    static func movable(_ mine: [BackgroundSession]) -> [BackgroundSession] {
+        mine.filter { $0.kind == .background && $0.isAlive && $0.sessionID != nil }
+    }
+
+    private var noPresets: String? {
+        list?.presets.isEmpty == true ? "Nenhum preset de \(computer.name) está marcado para abrir de fora" : nil
     }
 
     private var header: some View {
@@ -55,14 +86,12 @@ struct HostPanel: View {
             .menuStyle(.button)
             .buttonStyle(.glass)
             .fixedSize()
-            .disabled(movable.isEmpty || list == nil)
-            .help(movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.name)")
+            .disabled(movable.isEmpty || list?.presets.isEmpty != false)
+            .help(noPresets ?? (movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.name)"))
             Button("Agente", systemImage: "plus") { form = .open }
                 .buttonStyle(.glass)
                 .disabled(list?.presets.isEmpty != false)
-                .help(
-                    list?.presets.isEmpty == true
-                        ? "Nenhum preset de \(computer.name) está marcado para abrir de fora" : "Abre um agente em \(computer.name)")
+                .help(noPresets ?? "Abre um agente em \(computer.name)")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -78,6 +107,22 @@ struct HostPanel: View {
 
     private func projects(for form: HostForm) -> [String] {
         if case .bring = form { projectsHere } else { list?.projects ?? [] }
+    }
+}
+
+struct HostNotices: View {
+    let model: HostModel
+
+    var body: some View {
+        ForEach(model.warnings, id: \.self) { warning in
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.decide)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .cardGlass(in: .rect(cornerRadius: 14))
+        }
+        ForEach(model.withoutComputer, id: \.number) { HostErrandRow(errand: $0, model: model) }
     }
 }
 
@@ -136,7 +181,7 @@ struct HostAgentRow: View {
     var body: some View {
         HStack(spacing: NameColumn.gap) {
             AgentName(name: shown.agent, width: nameWidth, hint: nil)
-            Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
+            Text(HostShown.clean(agent.project)).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if agent.messagesWaiting > 0 {
                 Label("\(agent.messagesWaiting)", systemImage: "envelope").scaledFont(.callout).foregroundStyle(.secondary)
@@ -230,6 +275,7 @@ struct HostFormSheet: View {
     let model: HostModel
     let presets: [HostAgentList.Preset]
     let projects: [String]
+    var chosen: String?
     @State private var preset = ""
     @State private var project: String?
     @State private var name = ""
@@ -237,19 +283,27 @@ struct HostFormSheet: View {
 
     private var there: String { HostShown(agent: "", there: computer.name).there }
 
+    private var agent: String {
+        switch form {
+        case .open: ""
+        case .bring(let agent): HostShown(agent: agent.name, there: "").agent
+        case .send(let session): HostShown(agent: session.label, there: "").agent
+        }
+    }
+
     private var title: String {
         switch form {
         case .open: "Novo agente em \(there)"
-        case .bring(let agent): "Trazer “\(HostShown(agent: agent.name, there: "").agent)” pra cá"
-        case .send(let session): "Levar “\(session.label)” para \(there)"
+        case .bring: "Trazer “\(agent)” pra cá"
+        case .send: "Levar “\(agent)” para \(there)"
         }
     }
 
     private var note: String {
         switch form {
         case .open: "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
-        case .bring: "Ele para em \(there) e continua aqui, na mesma conversa. O código da pasta não vem junto."
-        case .send: "Ele para aqui e continua em \(there), na mesma conversa. O código da pasta não vai junto."
+        case .bring: "“\(agent)” para em \(there) e continua aqui, na mesma conversa. O código da pasta fica lá."
+        case .send: "“\(agent)” para aqui e continua em \(there), na mesma conversa. O código da pasta fica aqui."
         }
     }
 
@@ -265,13 +319,24 @@ struct HostFormSheet: View {
             }
             Form {
                 Picker("Preset", selection: $preset) {
-                    ForEach(presets, id: \.id) { Text($0.skipsPermissions ? "\($0.name)  ⚡" : $0.name).tag($0.id) }
+                    ForEach(presets, id: \.id) { Text(HostShown.clean($0.name) + ($0.skipsPermissions ? "  ⚡" : "")).tag($0.id) }
+                    if preset.isEmpty { Text("Escolha um").tag("") }
+                }
+                if presets.first(where: { $0.id == preset })?.skipsPermissions == true {
+                    LabeledContent("") {
+                        Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decide)
+                    }
                 }
                 Picker("Pasta", selection: $project) {
                     Text("Pasta padrão").tag(String?.none)
-                    ForEach(projects, id: \.self) { Text($0).tag(String?.some($0)) }
+                    ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(String?.some($0)) }
                 }
                 TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
+                if let nameProblem {
+                    LabeledContent("") {
+                        Text(nameProblem).scaledFont(.caption).foregroundStyle(.decide).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if isOpening {
                     LabeledContent("Mensagem") {
                         VStack(alignment: .leading, spacing: 4) {
@@ -291,7 +356,7 @@ struct HostFormSheet: View {
                 Button(isOpening ? "Abrir" : "Mover", action: go)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(preset.isEmpty || trimmed.isEmpty || problem != nil)
+                    .disabled(preset.isEmpty || trimmed.isEmpty || nameProblem != nil || problem != nil)
             }
         }
         .padding(24)
@@ -301,8 +366,14 @@ struct HostFormSheet: View {
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    static func firstChoice(of presets: [HostAgentList.Preset]) -> String { presets.count == 1 ? presets[0].id : "" }
+
+    private var nameProblem: String? {
+        trimmed.isEmpty ? nil : isOpening ? HostOpening.nameProblem(trimmed) : HostLanding.nameProblem(trimmed)
+    }
+
     private func fill() {
-        preset = presets.first?.id ?? ""
+        preset = chosen ?? Self.firstChoice(of: presets)
         switch form {
         case .open: break
         case .bring(let agent):
@@ -331,7 +402,9 @@ struct HostFormSheet: View {
 extension HostErrand {
     var isGood: Bool {
         switch ended {
-        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .done(.stopped), .done(.opened), .done(.said): true
+        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .done(.said): true
+        case .done(.stopped(let stopped)): !stopped.stillListed && !stopped.seatStuck
+        case .done(.opened(let opened)): !opened.withoutReading
         default: false
         }
     }
@@ -357,15 +430,21 @@ struct HostPanelDemo: View {
     @State private var host = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
         .map { HostModel(desk: DemoHostDesk(), phrases: $0) }
 
+    static var form: String? {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: "--demo-computer-form").flatMap { args.dropFirst($0 + 1).first }
+    }
+
     static var isWanted: Bool { CommandLine.arguments.contains("--demo-computer") }
 
     var body: some View {
         if let host, let computer = HostComputer.demo {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: "Ponte", subtitle: "Os agentes de \(computer.name), vistos daqui.")
+                HostNotices(model: host)
                 HostPanel(
                     computer: computer, model: host, mine: model.sessions(on: .mac)?.sessions ?? [],
-                    presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted())
+                    presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted(), demoForm: Self.form)
             }
             .task { await host.follow() }
             .task {

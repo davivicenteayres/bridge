@@ -132,6 +132,7 @@ extension HostTalk {
         bridge.pipe.say(order(errand, "confirm", number: 1))
         await bridge.pipe.waitFor(2)
         #expect(bridge.pipe.lines[1].contains(#""bytes":"BQ==""#))
+        #expect(await bridge.next() == .answered(errand: errand))
         bridge.pipe.say(order(errand, number: 2))
         bridge.pipe.say(order(errand, number: 3))
         await bridge.pipe.waitFor(4)

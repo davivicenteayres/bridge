@@ -17,6 +17,10 @@ struct HostComputer: Equatable, Identifiable {
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
     private let desk: any HostDesk
+    private var watched: HostComputer?
+    private var looking: Set<HostMachine> = []
+    private var lookAgain: Set<HostMachine> = []
+    private var isDown = false
 
     init(desk: any HostDesk, phrases: HostPhrases) {
         self.desk = desk
@@ -32,7 +36,23 @@ struct HostComputer: Equatable, Identifiable {
         errands.inSight.filter { $0.request.machine == machine && !isLook($0) }
     }
 
+    var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !isLook($0) } }
+
+    var warnings: [String] {
+        errands.warnings.map { phrases.twoAwake($0.shown ?? HostShown(agent: "", there: "outro computador")) }
+    }
+
+    func watch(_ computer: HostComputer, every pause: Duration = .seconds(20), isInSight: () -> Bool = { true }) async {
+        watched = computer
+        look(at: computer)
+        while (try? await Task.sleep(for: pause)) != nil {
+            if !isDown, isInSight() { look(at: computer) }
+        }
+        if watched == computer { watched = nil }
+    }
+
     func look(at computer: HostComputer) {
+        guard looking.insert(computer.machine).inserted else { return }
         ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.name))
     }
 
@@ -57,7 +77,7 @@ struct HostComputer: Equatable, Identifiable {
 
     func reason(_ box: HostBox) -> String? {
         guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else { return nil }
-        errands.confirming(box.errand, true)
+        errands.confirming(box.errand)
         return phrases.reason(box, errand.shown)
     }
 
@@ -70,10 +90,22 @@ struct HostComputer: Equatable, Identifiable {
     func hear(_ event: HostEvent) {
         errands.hear(event)
         closeLooks()
+        switch event {
+        case .closed: isDown = true
+        case .ready:
+            isDown = false
+            if let watched { look(at: watched) }
+        case .settled: if let watched { lookAnew(at: watched) }
+        default: break
+        }
         guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
             let machine = errand.request.machine
         else { return }
-        ask(.agents(on: machine), HostShown(agent: "", there: errand.shown.there))
+        if let watched, watched.machine == machine { lookAnew(at: watched) }
+    }
+
+    private func lookAnew(at computer: HostComputer) {
+        if looking.contains(computer.machine) { lookAgain.insert(computer.machine) } else { look(at: computer) }
     }
 
     private func closeLooks() {
@@ -87,6 +119,10 @@ struct HostComputer: Equatable, Identifiable {
                 }
             }
             errands.dismiss(errand.number)
+            if let machine = errand.request.machine {
+                looking.remove(machine)
+                if lookAgain.remove(machine) != nil, !isDown, let watched, watched.machine == machine { look(at: watched) }
+            }
         }
     }
 
