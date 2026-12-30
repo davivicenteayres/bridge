@@ -134,7 +134,13 @@ async fn one_command_enters_the_account_and_joins() {
     assert_eq!(*people.logins.borrow(), [Provider::GitHub]);
     assert_eq!(*people.typed.borrow(), ["112233"]);
     let said = paper.said.borrow().join("\n");
-    let order = ["AB-CD", "conta de Some One", "042917", "estão juntos"];
+    let order = [
+        "Falando com o servidor…",
+        "AB-CD",
+        "conta de Some One",
+        "042917",
+        "estão juntos",
+    ];
     let places: Vec<usize> = order.iter().map(|it| said.find(it).unwrap()).collect();
     assert!(places.is_sorted(), "{said}");
 }

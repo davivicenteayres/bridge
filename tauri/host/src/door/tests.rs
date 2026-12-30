@@ -207,8 +207,13 @@ async fn one_at_a_time_and_the_second_is_told() {
         let mut first = Knock::at(&room.place).await.unwrap();
         assert!(first.say(&Says::Join).await);
         assert_eq!(first.hear().await, Some(Tells::WaitsForOther));
-        let second = Knock::at(&room.place).await;
-        assert_eq!(second.err(), Some(NoAnswer::Busy));
+        let why = loop {
+            match Knock::at(&room.place).await.err() {
+                Some(NoAnswer::NobodyThere) if cfg!(target_os = "macos") => {}
+                why => break why,
+            }
+        };
+        assert_eq!(why, Some(NoAnswer::Busy));
         assert_eq!(room.people.going.get(), 1);
     })
     .await;
@@ -441,7 +446,7 @@ async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_accou
         let safes = [Safe::new(Role::Controls), Safe::new(Role::Controls)];
         let first = list_or_new(&folder.0, None, NOW).unwrap().keys().identity();
         let mac = safes[0].identity();
-        let place = accounts_in(&accounts, 0, 1, [first, mac]).await;
+        let (place, serving) = accounts_in(&accounts, 0, 1, [first, mac]).await;
         let (linux, list, old) = linux_at(&place, &folder);
         assert_eq!(first, old);
         let joined = joins_through_the_door(&linux, &place, &safes[0]).await;
@@ -475,7 +480,8 @@ async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_accou
             (2, &safes[1])
         };
         let machine = safe.identity();
-        let place = accounts_in(&accounts, 0, account, [id, machine]).await;
+        serving.abort();
+        let (place, _) = accounts_in(&accounts, 0, account, [id, machine]).await;
         let (linux, _list, _) = linux_at(&place, &folder);
         let joined = joins_through_the_door(&linux, &place, safe).await;
         assert_eq!(

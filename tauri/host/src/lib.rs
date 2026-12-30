@@ -2,6 +2,8 @@ pub mod account;
 pub mod called;
 #[cfg(windows)]
 pub mod chip;
+#[cfg(unix)]
+pub mod claude_path;
 pub mod client;
 pub mod computers;
 pub mod confirm;

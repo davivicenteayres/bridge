@@ -374,12 +374,14 @@ mod terminal {
     use std::time::Duration;
 
     use bridge_host::account::Here;
+    use bridge_host::claude_path::{Search, find_and_keep};
     use bridge_host::door::{Door, NoAnswer, NoPlace, place};
     use bridge_host::keyring::list_or_new;
     use bridge_host::launch::{Command, Mode, Verdict, is_privileged};
     use bridge_host::service::{self, Failed};
     use bridge_host::terminal::{
-        Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, start_over, why_not, yes,
+        Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, say_search, start_over,
+        why_not, yes,
     };
 
     use super::{ACCOUNTS, by_the_bridge, list_folder, now, open, say};
@@ -425,6 +427,9 @@ mod terminal {
         if command == Command::Uninstall {
             return uninstall();
         }
+        if command == Command::FindClaude {
+            return find_claude(false);
+        }
         if ACCOUNTS.is_none() {
             eprintln!("bridge-host: esta versão ainda não tem login.");
             return ExitCode::FAILURE;
@@ -443,6 +448,9 @@ mod terminal {
             eprintln!("bridge-host: não começou.");
             return ExitCode::FAILURE;
         };
+        if command == Command::Join {
+            let _ = find_claude(true);
+        }
         let screen = Terminal::open();
         let is_over = command == Command::StartOver;
         if is_over && !runtime.block_on(agrees_to_start_over(&screen)) {
@@ -469,6 +477,41 @@ mod terminal {
         code
     }
 
+    struct Out;
+
+    impl Screen for Out {
+        fn say(&self, line: &str) {
+            println!("{line}");
+        }
+
+        async fn ask(&self, _: &str) -> Option<String> {
+            None
+        }
+    }
+
+    fn find_claude(joins: bool) -> ExitCode {
+        let home = std::env::var("HOME").ok().filter(|it| !it.is_empty());
+        let paths = std::env::var_os("PATH");
+        let Some(folder) = list_folder() else {
+            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            return ExitCode::FAILURE;
+        };
+        match find_and_keep(home.as_deref(), paths.as_deref(), &folder) {
+            Ok(search) => {
+                say_search(&search, joins, &Out);
+                if matches!(search, Search::Found(_)) {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
+            }
+            Err(_) => {
+                eprintln!("bridge-host: achei o Claude, mas não consegui guardar o caminho dele.");
+                ExitCode::FAILURE
+            }
+        }
+    }
+
     fn has_closed() -> bool {
         (0..CLOSES_IN).any(|_| {
             let is_free = list_folder().is_some_and(|it| list_or_new(&it, None, now()).is_ok());
@@ -483,7 +526,7 @@ mod terminal {
         match command {
             Command::Login(with) => login(place, with, screen).await,
             Command::StartOver => start_over(place, screen).await,
-            Command::Join | Command::Uninstall => join(place, screen).await,
+            Command::Join | Command::FindClaude | Command::Uninstall => join(place, screen).await,
         }
     }
 

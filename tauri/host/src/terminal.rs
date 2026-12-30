@@ -7,6 +7,7 @@ use tokio::sync::{Mutex, mpsc};
 use tokio::time::sleep;
 
 use crate::account::{Done, Why};
+use crate::claude_path::Search;
 use crate::client::System;
 use crate::door::{Knock, NoAnswer, Says, Speaks, Tells};
 use crate::login::Provider;
@@ -142,6 +143,23 @@ pub async fn start_over(place: &Path, screen: &impl Screen) -> Ended {
     Ended::StartedOver
 }
 
+pub fn say_search(search: &Search, joins: bool, screen: &impl Screen) {
+    match search {
+        Search::Found(_) if joins => {}
+        Search::Found(place) => screen.say(&format!("Achei o Claude em {}.", place.display())),
+        Search::OthersMayChange(place) => screen.say(&format!(
+            "Achei o Claude em {}, mas outros usuários deste computador podem alterá-lo, e por isso não o uso.",
+            place.display()
+        )),
+        Search::Nowhere if joins => screen.say(
+            "Não achei o Claude neste computador. A ponte fica feita, mas os agentes só aparecem com ele. Depois de o instalar, corra bridge-host find-claude.",
+        ),
+        Search::Nowhere => screen.say(
+            "Não achei o Claude neste computador. Depois de o instalar, corra outra vez: bridge-host find-claude",
+        ),
+    }
+}
+
 async fn provider(screen: &impl Screen) -> Option<Provider> {
     loop {
         let typed = screen.ask("Entrar com: 1 GitHub, 2 Google.").await?;
@@ -200,6 +218,7 @@ async fn one(place: &Path, first: Says, screen: &impl Screen) -> Option<Done> {
             return None;
         }
     };
+    screen.say("Falando com o servidor…");
     let (mut hears, mut speaks) = knock.split();
     let (tells, mut told) = mpsc::unbounded_channel();
     let listens = async move {

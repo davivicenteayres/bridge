@@ -37,7 +37,7 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod window;
 
-pub use claude::ClaudeHost;
+pub use claude::{ClaudeHost, find_claude};
 pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };

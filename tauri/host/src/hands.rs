@@ -288,6 +288,15 @@ impl CoreHands {
 
     pub fn here(data: PathBuf, crosses: bool) -> Self {
         let host = ClaudeHost::detect();
+        #[cfg(target_os = "linux")]
+        let host = {
+            let (home, folder) = (host.home.clone(), data.join("KiwiBridge").join("computers"));
+            host.or_from(move || {
+                bridge_core::find_claude(bridge_core::Computer::Mac, home.as_deref())
+                    .map(PathBuf::from)
+                    .or_else(|| crate::claude_path::kept(&folder))
+            })
+        };
         let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
         let computer = host.computer;
         let kiwi = Kiwi::detect(

@@ -12,6 +12,7 @@ pub enum Command {
     Login(Option<Provider>),
     Join,
     StartOver,
+    FindClaude,
     Uninstall,
 }
 
@@ -79,6 +80,7 @@ pub fn command_of<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Comman
         ("login", Some("google"), None) => Some(Command::Login(Some(Provider::Google))),
         ("join", None, _) => Some(Command::Join),
         ("start-over", None, _) => Some(Command::StartOver),
+        ("find-claude", None, _) => Some(Command::FindClaude),
         ("uninstall", None, _) => Some(Command::Uninstall),
         _ => None,
     }
@@ -179,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_has_four_commands_and_no_other() {
+    fn the_terminal_has_five_commands_and_no_other() {
         let google = Some(Provider::Google);
         for (words, wanted) in [
             (&["login"][..], Some(Command::Login(None))),
@@ -187,6 +189,7 @@ mod tests {
             (&["join"], Some(Command::Join)),
             (&["start-over"], Some(Command::StartOver)),
             (&["start-over", "now"], None),
+            (&["find-claude"], Some(Command::FindClaude)),
             (&["uninstall"], Some(Command::Uninstall)),
             (&["login", "other"], None),
             (&["join", "now"], None),
