@@ -170,6 +170,10 @@ private struct NicknameCard: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
         .cardGlass(in: .rect(cornerRadius: 20))
+        .task {
+            try? await Task.sleep(for: .milliseconds(50))
+            isEditing = false
+        }
     }
 
     private func keep() {

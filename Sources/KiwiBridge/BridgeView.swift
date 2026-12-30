@@ -286,13 +286,13 @@ struct PlaceCard: View {
                     .frame(width: 44, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(computer.name).scaledFont(.title2) { $0.bold() }
+                        Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
                         if isHere {
                             Label("você está aqui", systemImage: "mappin")
                                 .scaledFont(.caption) { $0.bold() }
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 2)
-                                .foregroundStyle(.live)
+                                .foregroundStyle(.liveText)
                                 .background(.live.opacity(0.14), in: .capsule)
                         } else {
                             Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary)
