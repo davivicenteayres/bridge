@@ -262,8 +262,13 @@ async fn it_is_known_when_the_screen_is_seen_and_a_person_asked_another_computer
     assert_eq!(*far.borrow_and_update(), 1);
     link.ended(2, Ended::NoRoad);
     assert_eq!(*far.borrow_and_update(), 0);
+    let mut in_sight = link.in_sight();
+    assert!(!*in_sight.borrow());
+    writeln!(says, "{}", json!({"inSight": true})).unwrap();
+    in_sight.wait_for(|it| *it).await.unwrap();
     writeln!(says, "{}", json!({"watch": false})).unwrap();
     watched.wait_for(|it| !*it).await.unwrap();
+    assert!(*in_sight.borrow());
 }
 
 #[tokio::test]

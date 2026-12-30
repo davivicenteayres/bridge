@@ -30,6 +30,7 @@ pub enum Told {
     Path(Value),
     Reach(Value),
     Standing(Value),
+    VouchAsked(Value),
     You(Value),
     AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
@@ -94,6 +95,7 @@ enum Line {
     Path(Value),
     Reach(Value),
     Standing(Value),
+    VouchAsked(Value),
     You(Value),
     AccountPhoto(Value),
 }
@@ -182,6 +184,7 @@ struct State {
     is_keeping: bool,
     is_stopped: bool,
     is_watched: bool,
+    is_in_sight: bool,
     times_idle: u64,
     last: u64,
 }
@@ -234,6 +237,10 @@ fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opene
 
 fn watch(is_watched: bool) -> String {
     json!({"watch": is_watched}).to_string()
+}
+
+fn in_sight(is_in_sight: bool) -> String {
+    json!({"inSight": is_in_sight}).to_string()
 }
 
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -331,6 +338,17 @@ impl HostKeeper {
         state.is_watched = is_watched;
         if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
             drop(talk.writes.send(watch(is_watched)));
+        }
+    }
+
+    pub fn in_sight(&self, is_in_sight: bool) {
+        let mut state = self.0.held();
+        if state.is_in_sight == is_in_sight {
+            return;
+        }
+        state.is_in_sight = is_in_sight;
+        if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
+            drop(talk.writes.send(in_sight(is_in_sight)));
         }
     }
 
@@ -549,7 +567,7 @@ impl Shared {
     fn hear(&self, line: &[u8]) -> Option<Option<Told>> {
         let line: Line = serde_json::from_slice(line).ok()?;
         let mut state = self.held();
-        let is_watched = state.is_watched;
+        let (is_watched, is_in_sight) = (state.is_watched, state.is_in_sight);
         let Some(talk) = state.talk.as_mut() else {
             return Some(None);
         };
@@ -560,6 +578,9 @@ impl Shared {
             talk.is_ready = true;
             if is_watched {
                 drop(talk.writes.send(watch(true)));
+            }
+            if is_in_sight {
+                drop(talk.writes.send(in_sight(true)));
             }
             self.changed.notify_all();
             return Some(Some(Told::Ready));
@@ -602,6 +623,7 @@ impl Shared {
             Line::Path(path) => Some(Told::Path(path)),
             Line::Reach(reach) => Some(Told::Reach(reach)),
             Line::Standing(standing) => Some(Told::Standing(standing)),
+            Line::VouchAsked(asked) => Some(Told::VouchAsked(asked)),
             Line::You(you) => Some(Told::You(you)),
             Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),

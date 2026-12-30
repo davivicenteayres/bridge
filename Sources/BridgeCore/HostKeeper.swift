@@ -42,6 +42,7 @@ public actor HostKeeper {
     private var isLeaving = false
     private var isStopped = false
     private var isWatched = false
+    private var isInSight = false
 
     public init(
         list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable (_ joining: Bool) -> HostTalk?,
@@ -134,6 +135,12 @@ public actor HostKeeper {
         await talk?.watch(isWatched)
     }
 
+    public func inSight(_ isInSight: Bool) async {
+        guard isInSight != self.isInSight else { return }
+        self.isInSight = isInSight
+        await talk?.inSight(isInSight)
+    }
+
     public func cancel(_ errand: UInt64) async {
         await talk?.cancel(errand)
     }
@@ -189,6 +196,7 @@ public actor HostKeeper {
             default: break
             }
             if event == .ready, isWatched { await talk.watch(true) }
+            if event == .ready, isInSight { await talk.inSight(true) }
             told.yield(event)
         }
         self.talk = nil

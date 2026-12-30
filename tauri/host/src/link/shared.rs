@@ -23,6 +23,7 @@ use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
 use crate::touch::{Answers, Reach};
 use crate::visits::{How, Path};
+use crate::vouching::VouchAsked;
 
 const FROM: MachineId = MachineId::new([1; 32]);
 const TO: MachineId = MachineId::new([2; 32]);
@@ -209,6 +210,14 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             machine: TO,
             name: "Sala".to_owned(),
         },
+        Wanted::Vouch {
+            request: 4,
+            typed: Some("042917".to_owned()),
+        },
+        Wanted::Vouch {
+            request: 4,
+            typed: None,
+        },
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -363,6 +372,16 @@ fn of_joining() -> Vec<News> {
         ends.into_iter()
             .map(|done| News::Ended(Ended::OfAccount(done))),
     );
+    news.extend([vec![TO], Vec::new()].map(|by| News::WaitsForAVouch {
+        seconds_left: 240,
+        by,
+    }));
+    let vouched = [
+        Done::Vouched,
+        Done::NotDone(account::Why::WrongNumberThere),
+        Done::NotDone(account::Why::NotVouched),
+    ];
+    news.extend(vouched.map(|done| News::Ended(Ended::OfAccount(done))));
     news
 }
 
@@ -378,7 +397,13 @@ fn the_number_the_person_types_is_read_as_text() {
 fn the_bridge_says_whether_its_screen_is_seen() {
     let said = shared("watch").into_iter();
     let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
-    assert_eq!(said, [FromBridge::Watch(true), FromBridge::Watch(false)]);
+    let meant = [
+        FromBridge::Watch(true),
+        FromBridge::Watch(false),
+        FromBridge::InSight(true),
+        FromBridge::InSight(false),
+    ];
+    assert_eq!(said, meant);
 }
 
 #[test]
@@ -472,6 +497,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 system: Some(System::Linux),
                 controls: false,
                 waiting: false,
+                vouched: BTreeSet::from([FROM]),
             },
             Listed {
                 machine: FROM,
@@ -479,6 +505,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 system: None,
                 controls: true,
                 waiting: true,
+                vouched: BTreeSet::new(),
             },
         ]),
         ToBridge::Forgotten(vec![Forgotten {
@@ -505,6 +532,21 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
         ToBridge::Standing(Standing::Cut),
         ToBridge::Standing(Standing::AnotherAccount),
     ];
+    let asked = vec![
+        VouchAsked {
+            request: 4,
+            on: TO,
+            seconds_left: 240,
+            joins: Some(FROM),
+        },
+        VouchAsked {
+            request: 5,
+            on: FROM,
+            seconds_left: 9,
+            joins: None,
+        },
+    ];
+    others.extend([asked, Vec::new()].map(ToBridge::VouchAsked));
     let you = [
         You {
             name: Some("Meu".to_owned()),

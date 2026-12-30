@@ -89,6 +89,10 @@ pub enum Wanted {
         machine: MachineId,
         name: String,
     },
+    Vouch {
+        request: u64,
+        typed: Option<String>,
+    },
 }
 
 impl Wanted {
@@ -123,6 +127,10 @@ pub enum News {
         with: Short,
     },
     WaitsForTheirYes,
+    WaitsForAVouch {
+        seconds_left: u64,
+        by: Vec<MachineId>,
+    },
     Ended(Ended),
 }
 
@@ -253,6 +261,7 @@ async fn done(
             let done = |()| account::Done::ComputerNamed;
             Ended::OfAccount(named.map_or_else(account::Done::NotDone, done))
         }
+        Wanted::Vouch { .. } => Ended::OfAccount(account::Done::NotDone(account::Why::NotThere)),
         Wanted::StartAgain => {
             let hands = hands.clone();
             let is_free = Box::new(move || !hands.has_one_open());

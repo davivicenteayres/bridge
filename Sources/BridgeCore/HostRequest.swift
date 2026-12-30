@@ -62,6 +62,7 @@ public enum HostRequest: Sendable, Equatable {
     case choosePhoto(HostPhoto)
     case useAccountPhoto, removePhoto
     case nameComputer(HostMachine, name: String)
+    case vouch(request: UInt64, typed: String?)
 
     public enum Opens: Sendable, Equatable { case onlyWithABridge, withAList, always }
 
@@ -82,7 +83,7 @@ public enum HostRequest: Sendable, Equatable {
             machine
         case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
             .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto,
-            .nameComputer:
+            .nameComputer, .vouch:
             nil
         }
     }
@@ -201,6 +202,11 @@ extension HostRequest: Encodable {
             try inside("nameComputer") {
                 try $0.encode(machine, forKey: HostName("machine"))
                 try $0.encode(name, forKey: HostName("name"))
+            }
+        case .vouch(let request, let typed):
+            try inside("vouch") {
+                try $0.encode(request, forKey: HostName("request"))
+                try $0.encode(typed, forKey: HostName("typed"))
             }
         case .forget(let machine):
             try inside("forget") { try $0.encode(machine, forKey: HostName("machine")) }
