@@ -34,7 +34,7 @@ export function lightFrom(event: PointerEvent, root: HTMLElement, media: Media):
   if (!(pressed instanceof HTMLButtonElement)) return;
   if (!lights(event, pressed.disabled, motionIsReduced(root, media))) return;
   const spot = spotAt(pressed.getBoundingClientRect(), event.clientX, event.clientY);
-  const layer = document.createElement("span");
+  const layer = document.createElement("i");
   layer.className = "light";
   layer.setAttribute("aria-hidden", "true");
   const glow = document.createElement("span");
@@ -47,6 +47,15 @@ export function lightFrom(event: PointerEvent, root: HTMLElement, media: Media):
   glow.addEventListener("animationcancel", gone);
   layer.append(glow);
   pressed.append(layer);
+}
+
+type Lit = { remove: () => void };
+
+export function putOutUnder<Light extends Lit>(
+  layer: { contains: (light: Light) => boolean },
+  lit: Iterable<Light>,
+): void {
+  for (const light of lit) if (!layer.contains(light)) light.remove();
 }
 
 export function startLight(page: Document): void {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { lights, PRESSABLE, spotAt } from "./light.ts";
+import { lights, PRESSABLE, putOutUnder, spotAt } from "./light.ts";
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -76,4 +76,19 @@ test("with reduced motion, the system's or the app's, a pressed button stays its
   expect(rule(':root[data-motion="reduzido"] button:active:not(:disabled)')).toContain(
     "transform: none !important;",
   );
+});
+
+test("a layer that opens puts out the lights under it, so its blur has nothing moving to redo", () => {
+  const out: string[] = [];
+  const light = (name: string) => ({ name, remove: () => out.push(name) });
+  const under = light("under");
+  const inside = light("inside");
+  putOutUnder({ contains: (each) => each === inside }, [under, inside]);
+  expect(out).toEqual(["under"]);
+  const layers = read("../shell/windowLayer.ts");
+  expect(layers).toContain('putOutUnder(layer, document.querySelectorAll(".light"));');
+});
+
+test("the light is not a span, so nothing that reads a button's text by its spans finds it", () => {
+  expect(read("./light.ts")).toContain('const layer = document.createElement("i");');
 });
