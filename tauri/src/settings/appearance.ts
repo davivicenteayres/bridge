@@ -117,6 +117,40 @@ export const coreAppearance: AppearanceSource = {
   chooseMotion: (motion) => checked(invoke("choose_motion", { word: motion })),
 };
 
+const kept = new WeakMap<AppearanceSource, AppearanceView>();
+
+export function keptAppearance(source: AppearanceSource): AppearanceState {
+  const view = kept.get(source);
+  return view ? { state: "read", view, saving: false, problem: null } : { state: "reading" };
+}
+
+export function keepAppearance(source: AppearanceSource, state: AppearanceState): AppearanceState {
+  if (state.state === "read" && !state.saving) kept.set(source, state.view);
+  return state;
+}
+
+export async function readAppearance(source: AppearanceSource): Promise<AppearanceState> {
+  try {
+    const view = await source.read();
+    return { state: "read", view, saving: false, problem: null };
+  } catch (error) {
+    return { state: "unreadable", problem: said(error) };
+  }
+}
+
+export async function warmAppearance(source: AppearanceSource = coreAppearance): Promise<void> {
+  keepAppearance(source, await readAppearance(source));
+}
+
+export function afterReading(
+  first: AppearanceState,
+  now: AppearanceState,
+  read: AppearanceState,
+): AppearanceState {
+  if (now !== first) return now;
+  return JSON.stringify(now) === JSON.stringify(read) ? now : read;
+}
+
 export type AppearanceChoice = {
   next: AppearanceView;
   save: () => Promise<AppearanceView>;

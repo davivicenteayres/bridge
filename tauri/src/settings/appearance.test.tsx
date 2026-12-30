@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppearanceCardView } from "./AppearanceCard.tsx";
+import { AppearanceCard, AppearanceCardView } from "./AppearanceCard.tsx";
 import {
+  afterReading,
   appearanceTexts,
   followChoice,
+  keepAppearance,
+  keptAppearance,
   modeChoice,
   motionChoice,
   paintThenSave,
@@ -20,6 +23,7 @@ import {
   themeBook,
   themeItems,
   themeNow,
+  warmAppearance,
   type AppearanceChoice,
   type AppearanceSource,
   type AppearanceState,
@@ -335,4 +339,31 @@ test("a saved choice ends with what the core answered, and choosing the same aga
   expect(shown.at(-1)).toEqual({ state: "read", view: answered, saving: false, problem: null });
   expect(themeChoice(source, view, "light", "bridge")).toBeNull();
   expect(modeChoice(source, view, "sistema")).toBeNull();
+});
+
+test("an appearance already read is on the card from its first drawing", async () => {
+  const source = { ...refused, read: () => Promise.resolve(view) };
+  const drawn = () => renderToStaticMarkup(<AppearanceCard source={source} />);
+  expect(drawn()).toContain(appearanceTexts.reading);
+  await warmAppearance(source);
+  expect(drawn()).toContain(appearanceTexts.textSize);
+  expect(drawn()).not.toContain(appearanceTexts.reading);
+  expect(drawn()).toContain('class="theme-choice"');
+});
+
+test("a choice still being saved, or a failed read, is not what the next opening shows", async () => {
+  const source = { ...refused, read: () => Promise.reject(new Error("sem disco")) };
+  await warmAppearance(source);
+  keepAppearance(source, { state: "read", view, saving: true, problem: null });
+  expect(keptAppearance(source)).toEqual({ state: "reading" });
+  keepAppearance(source, { state: "read", view, saving: false, problem: "sem disco" });
+  expect(keptAppearance(source)).toEqual({ state: "read", view, saving: false, problem: null });
+});
+
+test("a read that comes late does not undo a choice, and one with news is shown", () => {
+  const first: AppearanceState = { state: "read", view, saving: false, problem: null };
+  const other: AppearanceState = { ...first, view: { ...view, mode: "claro" } };
+  expect(afterReading(first, first, structuredClone(first))).toBe(first);
+  expect(afterReading(first, first, other)).toBe(other);
+  expect(afterReading(first, other, structuredClone(first))).toBe(other);
 });
