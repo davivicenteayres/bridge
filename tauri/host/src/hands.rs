@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,7 +24,7 @@ mod receiving;
 mod shelf;
 mod waiting;
 
-pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, Told};
+pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Told};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
@@ -153,7 +154,7 @@ pub enum Why {
     Parked,
     PresetsUnread,
     PresetClosed,
-    PresetSkipsPermissions,
+
     ProjectOutside,
     NoStandardFolder,
     BadMessage,
@@ -221,6 +222,7 @@ struct Core {
     moves: Moves,
     waits_for_the_rest: AtomicBool,
     conducting: Mutex<()>,
+    controllers: std::sync::Mutex<BTreeSet<MachineId>>,
 }
 
 impl CoreHands {
@@ -256,7 +258,12 @@ impl CoreHands {
             moves,
             waits_for_the_rest: AtomicBool::new(false),
             conducting: Mutex::default(),
+            controllers: std::sync::Mutex::default(),
         }))
+    }
+
+    pub fn these_control(&self, machines: BTreeSet<MachineId>) {
+        *held(&self.0.controllers) = machines;
     }
 
     pub fn here(data: PathBuf, crosses: bool) -> Self {
@@ -596,8 +603,8 @@ impl Hands for CoreHands {
     }
 }
 
-fn held(waiting: &std::sync::Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
-    waiting.lock().unwrap_or_else(PoisonError::into_inner)
+fn held<T>(lock: &std::sync::Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn go(still: Still<'_>) -> Result<(), Why> {

@@ -21,6 +21,7 @@ pub(crate) struct Agent {
     pub(crate) is_listed: bool,
     pub(crate) says_no_room: bool,
     pub(crate) last_words: bool,
+    pub(crate) version: &'static str,
 }
 
 pub(crate) struct There {
@@ -77,6 +78,7 @@ impl There {
             is_listed: true,
             says_no_room: false,
             last_words: false,
+            version: "2.1.358 (Claude Code)",
         }));
         Self::with(place, agent)
     }
@@ -94,6 +96,9 @@ impl There {
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
+            }
+            if has("--version") {
+                return CommandResult::success(now.version);
             }
             if has("agents") {
                 let mut one = serde_json::json!({

@@ -6,10 +6,10 @@ use serde::Serialize;
 use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
-use super::receiving::Taking;
+use super::receiving::{Comes, Taking};
 use super::{Core, CoreHands, Hands, Outcome, Why};
 use crate::crossing::bundle::Total;
-use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, Phase, Proof};
+use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LeftOut, Phase, Proof};
 use crate::crossing::parcel::PIECE;
 use crate::order::Action;
 use crate::peers::MachineId;
@@ -54,10 +54,13 @@ pub enum Because {
 pub type Told<'a> = &'a (dyn Fn(u64, Total) + Send + Sync + 'a);
 pub type Cancelled<'a> = &'a (dyn Fn() -> bool + Send + Sync + 'a);
 
+pub type OpensWithout<'a> = &'a (dyn Fn(LeftOut) + Send + Sync + 'a);
+
 #[derive(Clone, Copy)]
 pub struct Errand<'a> {
     pub told: Told<'a>,
     pub is_cancelled: Cancelled<'a>,
+    pub opens_without: OpensWithout<'a>,
 }
 
 impl Errand<'_> {
@@ -102,12 +105,17 @@ impl CoreHands {
         let Some(crossing) = random_crossing() else {
             return Moved::Stayed(Because::Refused(Why::Failed));
         };
+        let mut landing = landing;
+        landing.through = match core.through_of(agent) {
+            Ok(through) => through,
+            Err(why) => return Moved::Stayed(Because::Refused(why)),
+        };
         let fits = Following::Fits {
             agent: agent.to_owned(),
             landing: landing.clone(),
         };
         match insist(|| far.follow(&fits)).await {
-            Some(Outcome::Followed(Followed::Fits)) => {}
+            Some(Outcome::Followed(Followed::Fits(left_out))) => (errand.opens_without)(left_out),
             Some(Outcome::NotDone(why)) => return Moved::Stayed(Because::Refused(why)),
             _ => return Moved::Stayed(Because::LineLost),
         }
@@ -160,8 +168,9 @@ impl CoreHands {
         let Some(crossing) = random_crossing() else {
             return Moved::Stayed(Because::Refused(Why::Failed));
         };
-        if let Err(why) = core.ask_for(far.machine(), &crossing, agent, landing).await {
-            return Moved::Stayed(Because::Refused(why));
+        match core.ask_for(far.machine(), &crossing, agent, landing).await {
+            Ok(left_out) => (errand.opens_without)(left_out),
+            Err(why) => return Moved::Stayed(Because::Refused(why)),
         }
         let because = self.carry_here(far, &crossing, agent, errand).await.err();
         self.end_of(far, &crossing, because).await
@@ -233,14 +242,17 @@ impl CoreHands {
         if let Err(Lost::NeverSent | Lost::NotConfirmed) = begun {
             self.0.never_asked(id).await;
         }
-        let total = match begun? {
-            Outcome::Leaving(Leaving { total, .. }) => total,
+        let (total, through) = match begun? {
+            Outcome::Leaving(Leaving { total, through, .. }) => (total, through),
             Outcome::NotDone(why) => return Err(Because::Refused(why)),
             _ => return Err(Because::Refused(Why::NotUnderstood)),
         };
         let there = far.machine();
-        let taken = self.0.take_what_was_asked(there, id, total).await;
-        let mut at = taken.map_err(Because::Refused)?;
+        let taken = self.0.take_what_was_asked(there, id, total, through).await;
+        let (mut at, left_out) = taken.map_err(Because::Refused)?;
+        if through.is_some() {
+            (errand.opens_without)(left_out);
+        }
         let mut tries = 0;
         while at < total.bytes {
             errand.goes_on(at, total)?;
@@ -471,6 +483,10 @@ impl CoreHands {
         let known = ledger.holding(agent).map_err(refused)?;
         let known = known.ok_or(Why::CrossingClosed)?;
         core.nobody_awake(&known.agent).await?;
+        if let Some(landing) = &known.landing {
+            core.preset_for(landing, Comes::of(&known))?;
+            core.shelf.folder_of(landing.project.as_deref())?;
+        }
         let wanted = ledger.the_person_wants_it_here(&known.id, known.with, now());
         wanted.map_err(refused)?;
         mover.arrivals.drop_leaving(&known.id);
@@ -529,6 +545,11 @@ impl Core {
         self.mover()?.arrivals.ledger().get(id).map_err(refused)
     }
 
+    fn through_of(&self, agent: &str) -> Result<Option<MachineId>, Why> {
+        let ledger = self.mover()?.arrivals.ledger();
+        ledger.through(agent).map_err(refused)
+    }
+
     fn is_told(&self, id: &CrossingId) {
         if let Ok(mover) = self.mover() {
             let _is_kept = mover.arrivals.ledger().told(id).is_ok();
@@ -550,14 +571,19 @@ impl Core {
         id: &CrossingId,
         agent: &str,
         landing: Landing,
-    ) -> Result<(), Why> {
+    ) -> Result<LeftOut, Why> {
         let _turn = self.changing.lock().await;
         self.close_what_was_waking().await?;
-        self.can_land(agent, &landing, true).await?;
+        let mut landing = landing;
+        landing.through = self.through(there, agent, None)?;
+        let comes = Comes {
+            with: there,
+            is_brought: true,
+        };
+        let left_out = self.can_land(agent, &landing, comes).await?;
         let ledger = self.mover()?.arrivals.ledger();
-        ledger
-            .asking(id, there, agent, landing, now())
-            .map_err(refused)
+        let asking = ledger.asking(id, there, agent, landing, now());
+        asking.map(|()| left_out).map_err(refused)
     }
 
     async fn take_what_was_asked(
@@ -565,13 +591,22 @@ impl Core {
         there: MachineId,
         id: &CrossingId,
         total: Total,
-    ) -> Result<u64, Why> {
+        told: Option<MachineId>,
+    ) -> Result<(u64, LeftOut), Why> {
         let _turn = self.changing.lock().await;
         let mover = self.mover()?;
+        let known = self.known(id)?.ok_or(Why::CrossingClosed)?;
+        let mut landing = known.landing.clone().ok_or(Why::CrossingClosed)?;
+        landing.through = self.through(there, &known.agent, told)?;
+        let left_out = self.preset_for(&landing, Comes::of(&known))?.left_out;
         mover.has_room(total)?;
-        let asked = mover.arrivals.ledger().asked(id, there, total, now());
+        let asked = mover
+            .arrivals
+            .ledger()
+            .asked(id, there, total, landing.through, now());
         let incoming = asked.map_err(refused)?;
-        incoming.have().map_err(|_| Why::CrossingsUnread)
+        let have = incoming.have().map_err(|_| Why::CrossingsUnread)?;
+        Ok((have, left_out))
     }
 }
 
