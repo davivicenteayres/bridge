@@ -839,7 +839,7 @@ if ($Demo) {
   }
   $alike = Open-Bridge @("--demo", "--section", "bridge", "--demo-names", "--demo-no-channels")
   try {
-    $names = @(1, 2, 4 | ForEach-Object { "loja-de-bicicletas-painel-b$_" })
+    $names = @(1, 2 | ForEach-Object { "loja-de-bicicletas-painel-novo-b$_" })
     $page = Wait-Page $alike { param($seen) @($names | Where-Object { $seen -notcontains $_ }).Count -eq 0 } "com --demo-names, na aba Ponte"
     Save-Screen (Join-Path $shots "bridge-windows-bridge-names-$sha.png")
     if (-not $page.Ready) { Fail-Page $page "com --demo-names, a Ponte devia dizer os nomes inteiros $($names -join ', '). O que ela diz: $($page.Texts -join ' | ')" }
@@ -855,6 +855,28 @@ if ($Demo) {
   }
   finally {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
+  }
+  $reading = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $button = [System.Windows.Automation.ControlType]::Button
+    $bolt = "Agir sem pedir confirma$([char]0xE7)$([char]0xE3)o"
+    $box = "Pode consultar arquivos fora da pasta"
+    $page = Wait-Page $reading { param($seen) ($seen -contains $bolt) -and ($seen -contains $box) } "antes de mexer na caixinha dos arquivos de fora"
+    if (-not $page.Ready) { Fail-Page $page "a aba Presets devia ter '$box'. O que ela diz: $($page.Texts -join ' | ')" }
+    if ((Find-Kind $reading $box $button).Current.IsEnabled) { throw "com o preset sem confirma$([char]0xE7)$([char]0xE3)o, '$box' devia estar travada." }
+    Show-Named $page $box $button
+    Start-Sleep -Milliseconds 800
+    Save-Screen (Join-Path $shots "bridge-windows-presets-reading-locked-$sha.png")
+    foreach ($step in @(@{ Press = $bolt; Says = "no manual, o agente pede"; Name = "off" }, @{ Press = $box; Says = "chaves tamb$([char]0xE9)m"; Name = "on" })) {
+      Invoke-Named $page $step.Press
+      $page = Wait-Page $reading { param($seen) @($seen | Where-Object { $_.Contains($step.Says) }).Count -gt 0 } "depois de apertar '$($step.Press)'"
+      if (-not $page.Ready) { Fail-Page $page "depois de apertar '$($step.Press)', a tela devia dizer '$($step.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
+      Start-Sleep -Milliseconds 800
+      Save-Screen (Join-Path $shots "bridge-windows-presets-reading-$($step.Name)-$sha.png")
+    }
+  }
+  finally {
+    if (-not $reading.HasExited) { & taskkill /PID $reading.Id /T /F | Out-Null }
   }
   $drafting = Open-Bridge @("--demo", "--section", "presets")
   try {

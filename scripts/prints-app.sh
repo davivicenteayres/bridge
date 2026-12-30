@@ -107,6 +107,7 @@ for computer in mac windows; do
 done
 list=
 shoot presets light "bridge-mac-presets-leave-$sha.png" --demo-leave-presets
+shoot presets light "bridge-mac-presets-reading-$sha.png" --demo-scroll-to read-outside
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
 shoot settings light "bridge-mac-appearance-light-$sha.png" --demo-scroll-to appearance-light

@@ -187,6 +187,7 @@ struct PresetsView: View {
                     }
                 }
             }
+            .id("read-outside")
             row("Pelo Windows", "elo com o Windows") {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)

@@ -69,7 +69,7 @@ import Testing
 
     @Test func theNamesFlagGivesTheWindowsAgentsNamesThatOnlyDifferAtTheEnd() {
         let alike = story.told(by: ["KiwiBridge", "--demo", "--demo-names"])
-        #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-b" + $0 })
+        #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-novo-b" + $0 })
         #expect(alike.mac == story.mac)
     }
 

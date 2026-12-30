@@ -99,7 +99,7 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     public static let failedFlag = "--demo-failed"
     public static let readyFlag = "--demo-ready"
     public static let namesFlag = "--demo-names"
-    public static let alikeName = "loja-de-bicicletas-painel-b"
+    public static let alikeName = "loja-de-bicicletas-painel-novo-b"
     static let ready = "ready"
 
     public func told(by arguments: [String]) -> DemoStory {

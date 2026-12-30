@@ -404,7 +404,7 @@ pub fn wants_demo_failed<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) 
 
 pub const DEMO_READY_FLAG: &str = "--demo-ready";
 pub const DEMO_NAMES_FLAG: &str = "--demo-names";
-const ALIKE_NAME: &str = "loja-de-bicicletas-painel-b";
+const ALIKE_NAME: &str = "loja-de-bicicletas-painel-novo-b";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DemoTale {
@@ -1542,7 +1542,7 @@ mod tests {
         for (index, session) in sessions.iter().enumerate() {
             assert_eq!(
                 session.name,
-                format!("loja-de-bicicletas-painel-b{}", index + 1)
+                format!("loja-de-bicicletas-painel-novo-b{}", index + 1)
             );
         }
         assert!(sessions.len() >= 3);
