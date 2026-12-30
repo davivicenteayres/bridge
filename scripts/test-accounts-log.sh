@@ -48,15 +48,23 @@ leaks() {
 server=$!
 open_door accounts/front/Caddyfile "$work/door.log"
 visit 400 401
-if timeout 10 "$work/bin/caddy" run --adapter caddyfile --config accounts/front/Caddyfile >"$work/second.log" 2>&1; then
-  fail "duas portas de entrada na mesma porta"
-fi
-grep -q "address already in use" "$work/second.log" || fail "uma porta de entrada que não abre não diz porquê"
 stop "$server"
 server=""
 visit 502 502
 stop "$door"
 door=""
+python3 -m http.server 8443 >"$work/taken.log" 2>&1 &
+server=$!
+for _ in {1..50}; do
+  curl -s -o /dev/null http://127.0.0.1:8443/ && break
+  sleep 0.2
+done
+ended=0
+timeout 10 "$work/bin/caddy" run --adapter caddyfile --config accounts/front/Caddyfile >"$work/second.log" 2>&1 || ended=$?
+[ "$ended" = 1 ] || fail "a porta de entrada não fechou com a porta ocupada: $ended"
+grep -q "address already in use" "$work/second.log" || fail "uma porta de entrada que não abre não diz porquê"
+stop "$server"
+server=""
 grep -q "0 contas" "$work/server.log" || fail "o servidor não disse as contagens"
 for log in "$work/server.log" "$work/door.log" "$work/second.log"; do
   if leaks "$log"; then fail "$(basename "$log") guarda o que não devia"; fi
