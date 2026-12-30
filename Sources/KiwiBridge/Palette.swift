@@ -57,7 +57,11 @@ struct Tone: ShapeStyle {
     let name: Name
 
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.palette[name]
+        if name == .decideText, environment.colorScheme == .light {
+            guard let text = environment.palette.tones?.decideText else { return Color(hex: 0x9A3F00) }
+            return Color(ThemeRGBA(red: text.red * 0.88, green: text.green * 0.88, blue: text.blue * 0.88, alpha: text.alpha))
+        }
+        return environment.palette[name]
     }
 }
 

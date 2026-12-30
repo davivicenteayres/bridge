@@ -25,7 +25,7 @@ struct HostPanel: View {
                 ThemeLine()
                 if let problem = model.lookProblems[computer.machine] {
                     HStack(spacing: 12) {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
                         Spacer(minLength: 0)
                         Button("Tentar de novo") { model.look(at: computer) }.buttonStyle(.glass)
                     }
@@ -116,7 +116,7 @@ struct HostNotices: View {
     var body: some View {
         ForEach(model.warnings, id: \.self) { warning in
             Label(warning, systemImage: "exclamationmark.triangle.fill")
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
@@ -234,7 +234,7 @@ struct HostAgentRow: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Mensagem pra \(shown.agent)").scaledFont(.headline)
             TextEditor(text: $text).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel("Mensagem")
-            if let problem { Text(problem).scaledFont(.callout).foregroundStyle(.decide).fixedSize(horizontal: false, vertical: true) }
+            if let problem { Text(problem).scaledFont(.callout).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer(minLength: 0)
                 Button("Enviar") {
@@ -302,8 +302,16 @@ struct HostFormSheet: View {
     private var note: String {
         switch form {
         case .open: "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
-        case .bring: "“\(agent)” para em \(there) e continua aqui, na mesma conversa. O código da pasta fica lá."
-        case .send: "“\(agent)” para aqui e continua em \(there), na mesma conversa. O código da pasta fica aqui."
+        case .bring: "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa. O código da pasta fica lá."
+        case .send: "“\(agent)” vai parar aqui e continuar em \(there), na mesma conversa. O código da pasta fica aqui."
+        }
+    }
+
+    private var doIt: String {
+        switch form {
+        case .open: "Abrir"
+        case .bring: "Trazer"
+        case .send: "Levar"
         }
     }
 
@@ -324,7 +332,7 @@ struct HostFormSheet: View {
                 }
                 if presets.first(where: { $0.id == preset })?.skipsPermissions == true {
                     LabeledContent("") {
-                        Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decide)
+                        Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decideText)
                     }
                 }
                 Picker("Pasta", selection: $project) {
@@ -334,7 +342,7 @@ struct HostFormSheet: View {
                 TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
                 if let nameProblem {
                     LabeledContent("") {
-                        Text(nameProblem).scaledFont(.caption).foregroundStyle(.decide).fixedSize(horizontal: false, vertical: true)
+                        Text(nameProblem).scaledFont(.caption).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if isOpening {
@@ -344,7 +352,7 @@ struct HostFormSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
                                 .accessibilityLabel("Mensagem inicial")
                             Text(problem ?? "Opcional. Vazia, o agente abre e espera.").scaledFont(.caption)
-                                .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decide))
+                                .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decideText))
                         }
                     }
                 }
@@ -353,7 +361,7 @@ struct HostFormSheet: View {
             HStack {
                 Spacer(minLength: 0)
                 Button("Cancelar") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
-                Button(isOpening ? "Abrir" : "Mover", action: go)
+                Button(doIt, action: go)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(preset.isEmpty || trimmed.isEmpty || nameProblem != nil || problem != nil)
