@@ -1,5 +1,10 @@
 import Foundation
 
+public enum HostConfirmed: Sendable, Equatable {
+    case signed(Data)
+    case refused, failed
+}
+
 public protocol HostKeys: Sendable {
     func orderPoint(of machine: HostMachine) throws -> Data?
     func makeOrderKey(of machine: HostMachine) throws -> Data
@@ -9,7 +14,7 @@ public protocol HostKeys: Sendable {
     func makeConfirmKey(for bridge: BridgeName) throws -> Data
     func keepConfirmKey(of bridge: BridgeName) throws
     func deleteConfirmKey(of bridge: BridgeName) throws
-    func confirm(_ box: HostBox) async -> Data?
+    func confirm(_ box: HostBox) async -> HostConfirmed
 }
 
 public enum HostEvent: Sendable, Equatable {
@@ -431,18 +436,23 @@ public actor HostTalk {
     private func open(_ box: HostBox, as number: UInt64) {
         let keys = keys
         let task = Task { [weak self] in
-            let signature = await keys.confirm(box)
-            await self?.shut(number, signature)
+            let confirmed = await keys.confirm(box)
+            await self?.shut(number, confirmed)
         }
         boxes[number] = (box.errand, task)
     }
 
-    private func shut(_ number: UInt64, _ signature: Data?) {
+    private func shut(_ number: UInt64, _ confirmed: HostConfirmed) {
         guard let box = boxes.removeValue(forKey: number) else { return }
         told.yield(.answered(errand: box.errand))
-        guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
-        kept.accepted(box.errand)
-        reply(.bytes(signature), to: number)
+        guard kept.isKept(box.errand) else { return reply(.nothing, to: number) }
+        switch confirmed {
+        case .refused: reply(.nothing, to: number)
+        case .failed: reply(.failed, to: number)
+        case .signed(let signature):
+            kept.accepted(box.errand)
+            reply(.bytes(signature), to: number)
+        }
     }
 
     private func forget(_ errand: UInt64) {

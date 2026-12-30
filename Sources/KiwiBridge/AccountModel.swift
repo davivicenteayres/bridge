@@ -198,6 +198,13 @@ import Observation
 
     private var isLoggingIn: Bool { (Array(going.values) + starting).contains(where: \.isLogin) }
 
+    func shown(_ box: HostBox) -> HostShown? {
+        guard going[box.errand] == box.request else { return nil }
+        guard case .vouch(let request, _) = box.request else { return HostShown(agent: "", there: HostComputer.another) }
+        guard let vouching, vouching.asked.request == request else { return nil }
+        return HostShown(agent: "", there: names[vouching.asked.on] ?? HostComputer.another)
+    }
+
     private func isGoing(_ request: HostRequest) -> Bool { starting.contains(request) || going.values.contains(request) }
 
     private func giveUp(_ which: (HostRequest) -> Bool) {

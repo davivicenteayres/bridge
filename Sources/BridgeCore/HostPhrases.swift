@@ -77,7 +77,10 @@ public struct HostPhrases: Sendable, Decodable {
                 case .bringHere: .bringHere
                 case .join: .join
                 case .vouch: .vouch
-                default: nil
+                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+                    .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
+                    .removePhoto, .nameComputer:
+                    nil
                 }
             }
         let number = asked.typed.map { "\($0.prefix(3)) \($0.dropFirst(3))" }
