@@ -419,3 +419,35 @@ async fn a_return_from_another_provider_asks_nobody() {
         assert!(open.fake.seen().is_empty());
     }
 }
+
+#[tokio::test]
+async fn two_computers_meet_through_the_server() {
+    let (open, mac, windows, third) = (
+        open().await,
+        Computer::new(1),
+        Computer::new(2),
+        Computer::new(3),
+    );
+    for computer in [&mac, &windows, &third] {
+        open.enter(computer).await;
+    }
+    let role = r#"{"role":"controls"}"#;
+    let waiting = open.ask(&mac, "join", role).await;
+    assert_eq!(waiting.body, r#"{"state":"waiting"}"#);
+    let met = open.ask(&windows, "join", role).await.body;
+    assert!(met.contains(r#""side":"b","with":{"number":1,"#));
+    assert!(
+        !met.contains(&mac.id()),
+        "the identity comes in the opening"
+    );
+    let busy = open.ask(&third, "join", role).await.body;
+    assert!(busy.starts_with(r#"{"state":"twoOthers","others":[{"number":1,"#));
+    let message = BASE64.encode(br#"{"commitment":"AAAA"}"#);
+    let send = format!(r#"{{"turn":0,"message":"{message}"}}"#);
+    assert_eq!(open.ask(&mac, "join-send", &send).await.status, 200);
+    let next = open.ask(&windows, "join-next", r#"{"seen":0}"#).await.body;
+    assert!(next.contains(&message));
+    assert_eq!(open.ask(&mac, "join-give-up", "{}").await.status, 200);
+    let cut = open.ask(&windows, "join-next", r#"{"seen":0}"#).await;
+    assert_eq!(cut.body, r#"{"error":"joinNotOpen"}"#);
+}

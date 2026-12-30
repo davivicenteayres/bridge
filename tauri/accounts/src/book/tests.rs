@@ -15,17 +15,17 @@ fn key() -> AccountKey {
     AccountKey::new(&[42; 32])
 }
 
-struct Folder(PathBuf);
+pub struct Folder(PathBuf);
 
 impl Folder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("kb-accounts-{}-{number}", std::process::id());
         Self(std::env::temp_dir().join(name))
     }
 
-    fn book(&self) -> Book {
+    pub fn book(&self) -> Book {
         Book::open(&self.0, key()).unwrap()
     }
 
@@ -436,4 +436,16 @@ fn one_that_changes_too_much_waits_and_stops_nobody_else() {
     let forgets = book.change(MAC, 60, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Ok(Ok(())), "the owner can still forget it");
     assert_eq!(turn(&mut book, 120), Ok(Err(NotDone::Forgotten)));
+}
+
+#[test]
+fn an_account_with_a_hidden_machine_does_not_open() {
+    let folder = Folder::new();
+    drop(joined(&folder));
+    let written = fs::read(folder.file()).unwrap();
+    let mut file: serde_json::Value = serde_json::from_slice(&written).unwrap();
+    let about = file["account"]["about"].as_array_mut().unwrap();
+    about.pop().unwrap();
+    fs::write(folder.file(), file.to_string()).unwrap();
+    assert_eq!(folder.book().unreadable(), 1);
 }

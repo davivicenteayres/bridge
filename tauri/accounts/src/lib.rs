@@ -12,6 +12,7 @@ pub mod book;
 pub mod codes;
 pub mod groups;
 pub mod login;
+pub mod meet;
 pub mod providers;
 pub mod request;
 mod shelf;

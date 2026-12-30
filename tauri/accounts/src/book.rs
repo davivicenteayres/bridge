@@ -11,7 +11,7 @@ use crate::request::Identity;
 use crate::shelf::{Found, Shelf, pairs};
 
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 pub const MOST_MACHINES: usize = 50;
 pub const MOST_FORGOTTEN: usize = 500;
@@ -70,7 +70,8 @@ pub struct About {
     pub system: System,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Role {
     Controls,
     Receives,
@@ -110,6 +111,12 @@ pub struct Book {
     home: BTreeMap<Identity, AccountId>,
 }
 
+impl Kept {
+    fn is_complete(&self) -> bool {
+        self.account.machines().eq(self.about.keys().copied())
+    }
+}
+
 impl Book {
     pub fn open(folder: &Path, key: AccountKey) -> io::Result<Self> {
         let shelf = Shelf::open(folder)?;
@@ -132,7 +139,9 @@ impl Book {
         let mut homes: BTreeMap<Identity, Vec<AccountId>> = BTreeMap::new();
         let mut read = Vec::new();
         for id in ids {
-            if let Found::This(kept) = book.shelf.read::<Kept>(id) {
+            if let Found::This(kept) = book.shelf.read::<Kept>(id)
+                && kept.is_complete()
+            {
                 for machine in kept.account.machines() {
                     homes.entry(machine).or_default().push(id);
                 }
@@ -219,6 +228,10 @@ impl Book {
     pub fn entered_by_code(&self, machine: Identity) -> bool {
         let kept = self.kept_of(machine);
         kept.is_some_and(|(_, kept)| kept.by_code.contains(&machine))
+    }
+
+    pub fn home_of(&self, machine: Identity) -> Option<AccountId> {
+        self.home.get(&machine).copied()
     }
 
     pub fn about(&self, machine: Identity) -> Option<About> {
@@ -314,10 +327,10 @@ impl Book {
         self.shelf.sync().map_err(|_| Refused::Disk)?;
         for id in std::mem::take(&mut self.unsure) {
             self.take_away(id);
-            match self.shelf.read(id) {
-                Found::This(kept) => self.put(id, kept),
+            match self.shelf.read::<Kept>(id) {
+                Found::This(kept) if kept.is_complete() => self.put(id, kept),
                 Found::Nothing => {}
-                Found::Unreadable => {
+                Found::This(_) | Found::Unreadable => {
                     self.unreadable.insert(id);
                 }
             }

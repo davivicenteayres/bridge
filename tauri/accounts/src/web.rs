@@ -14,15 +14,16 @@ use axum::http::header::{
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use data_encoding::HEXLOWER;
+use data_encoding::{BASE64, HEXLOWER};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::net::TcpListener;
 
-use crate::book::{self, Book, System, Way};
+use crate::book::{self, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
 use crate::login::{self, Logins, Provider, Secret, Wish};
+use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
 use crate::providers::{Failed, Polled, Providers, why};
 use crate::request::{Counter, Identity, Refusal, Request, Site, Source};
 
@@ -48,6 +49,7 @@ pub struct Server {
     counter: Mutex<Counter>,
     logins: Mutex<Logins>,
     codes: Mutex<Codes>,
+    meetings: Mutex<Meetings>,
     book: Mutex<Book>,
 }
 
@@ -115,6 +117,49 @@ struct Other {
 struct Nothing {}
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Join {
+    role: Role,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinNext {
+    seen: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinSend {
+    turn: usize,
+    message: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Short {
+    number: u64,
+    since: u64,
+    says_it_is: System,
+    entered_by_code: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+enum Joining {
+    Waiting,
+    TwoOthers {
+        others: Vec<Short>,
+    },
+    Met {
+        session: String,
+        side: &'static str,
+        with: Short,
+        message: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
 struct CameBack {
     state: String,
     code: Option<String>,
@@ -170,6 +215,7 @@ impl Server {
             counter: Mutex::new(counter),
             logins: Mutex::default(),
             codes: Mutex::default(),
+            meetings: Mutex::default(),
             book: Mutex::new(book),
         }))
     }
@@ -294,8 +340,58 @@ impl Server {
                 };
                 self.changed(who, act).await
             }
+            "join" => {
+                let Join { role } = read(body)?;
+                self.meet(move |book, meetings, now| {
+                    let others = match meetings.open(book, who.from, role, now) {
+                        Err(meet::Refused::TwoOthersAreJoining(others)) => others,
+                        done => {
+                            done?;
+                            return joining(book, meetings, who.from, 0, now);
+                        }
+                    };
+                    let others = others.map(|it| short(book, it));
+                    let others = others.into_iter().collect::<Result<_, _>>()?;
+                    said(&Joining::TwoOthers { others })
+                })
+                .await
+            }
+            "join-next" => {
+                let JoinNext { seen } = read(body)?;
+                self.meet(move |book, meetings, now| joining(book, meetings, who.from, seen, now))
+                    .await
+            }
+            "join-send" => {
+                let JoinSend { turn, message } = read(body)?;
+                let message = BASE64.decode(message.as_bytes()).map_err(|_| BAD_BODY)?;
+                if message.len() > LONGEST_MESSAGE {
+                    return Err(BAD_BODY);
+                }
+                self.meet(move |book, meetings, now| {
+                    meetings.send(book, who.from, turn, message, now)?;
+                    said(&Nothing {})
+                })
+                .await
+            }
+            "join-give-up" => {
+                let Nothing {} = read(body)?;
+                self.meet(move |book, meetings, _| {
+                    meetings.leave(book, who.from);
+                    said(&Nothing {})
+                })
+                .await
+            }
             _ => Err(No(StatusCode::NOT_FOUND, "unknownAction")),
         }
+    }
+
+    async fn meet(
+        self: &Arc<Self>,
+        act: impl FnOnce(&Book, &mut Meetings, Instant) -> Said + Send + 'static,
+    ) -> Said {
+        let (server, now) = (Arc::clone(self), self.now());
+        self.on_disk(move |book| act(book, &mut held(&server.meetings), now))
+            .await
     }
 
     fn ask_browser(&self, who: Who, ask: &AskBrowser) -> Said {
@@ -477,6 +573,46 @@ async fn back(
     }
 }
 
+fn joining(
+    book: &Book,
+    meetings: &mut Meetings,
+    from: Identity,
+    seen: usize,
+    now: Instant,
+) -> Said {
+    let next = meetings.next(book, from, seen, now)?;
+    let Next::Met {
+        session,
+        side,
+        with,
+        message,
+    } = next
+    else {
+        return said(&Joining::Waiting);
+    };
+    said(&Joining::Met {
+        session: HEXLOWER.encode(&session),
+        side: match side {
+            Side::A => "a",
+            Side::B => "b",
+        },
+        with: short(book, with)?,
+        message: message.map(|message| BASE64.encode(&message)),
+    })
+}
+
+fn short(book: &Book, machine: Identity) -> Result<Short, No> {
+    let account = book.account_of(machine);
+    let number = account.and_then(|it| it.number_of(machine));
+    let (number, about) = number.zip(book.about(machine)).ok_or(BROKEN)?;
+    Ok(Short {
+        number,
+        since: about.since,
+        says_it_is: about.system,
+        entered_by_code: book.entered_by_code(machine),
+    })
+}
+
 fn see(book: &Book, from: Identity) -> Said {
     let account = book.account_of(from).filter(|_| book.is_in(from));
     let account = account.ok_or(book::Refused::NotThere)?;
@@ -558,7 +694,7 @@ fn said(what: &impl Serialize) -> Said {
 }
 
 fn read<T: DeserializeOwned>(body: &Bytes) -> Result<T, No> {
-    serde_json::from_slice(body).map_err(|_| No(StatusCode::BAD_REQUEST, "badBody"))
+    serde_json::from_slice(body).map_err(|_| BAD_BODY)
 }
 
 fn unhex(text: &str) -> Option<Secret> {
@@ -578,6 +714,7 @@ async fn apart<T>(task: tokio::task::JoinHandle<Result<T, No>>) -> Result<T, No>
     task.await.unwrap_or(Err(BROKEN))
 }
 
+const BAD_BODY: No = No(StatusCode::BAD_REQUEST, "badBody");
 const BROKEN: No = No(StatusCode::INTERNAL_SERVER_ERROR, "broken");
 
 impl From<Refusal> for No {
@@ -660,5 +797,21 @@ impl From<groups::Refused> for No {
             Why::NeverHadABridge => "neverHadABridge",
         };
         Self(StatusCode::CONFLICT, name)
+    }
+}
+
+impl From<meet::Refused> for No {
+    fn from(why: meet::Refused) -> Self {
+        use meet::Refused as Why;
+        match why {
+            Why::MayNot => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
+            Why::TwoOthersAreJoining(_) => Self(StatusCode::CONFLICT, "twoOthers"),
+            Why::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
+            Why::NoRandom => Self(StatusCode::SERVICE_UNAVAILABLE, "noRandom"),
+            Why::NotOpen => Self(StatusCode::CONFLICT, "joinNotOpen"),
+            Why::OutOfTurn => Self(StatusCode::CONFLICT, "outOfTurn"),
+            Why::NotWhatWasSaid => Self(StatusCode::CONFLICT, "notWhatWasSaid"),
+        }
     }
 }
