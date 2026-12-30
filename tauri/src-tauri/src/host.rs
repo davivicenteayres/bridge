@@ -158,6 +158,16 @@ pub fn host_typed(host: State<'_, Host>, errand: u64, number: String) -> Result<
 }
 
 #[tauri::command]
+pub fn host_opened_photo(
+    host: State<'_, Host>,
+    number: u64,
+    pixels: Option<String>,
+) -> Result<(), Unasked> {
+    let keeper = host.keeper.as_ref().ok_or(Unasked::NotOpen)?;
+    keeper.opened_photo(number, pixels.as_deref())
+}
+
+#[tauri::command]
 pub fn host_watched(host: State<'_, Host>, is_watched: bool) {
     if let Some(keeper) = &host.keeper {
         keeper.watch(is_watched);

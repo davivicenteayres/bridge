@@ -15,6 +15,7 @@ use super::{
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
 use crate::about_you::AboutYou;
+use crate::account;
 use crate::called::Called;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
@@ -24,6 +25,7 @@ use crate::errands::IsFree;
 use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
+use crate::names::Names;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
@@ -56,6 +58,7 @@ pub struct Host {
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
     about_you: OnceLock<Arc<AboutYou>>,
+    names: OnceLock<Arc<Names>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
@@ -97,6 +100,7 @@ impl Host {
             journal,
             members: OnceLock::new(),
             about_you: OnceLock::new(),
+            names: OnceLock::new(),
             door: Mutex::default(),
         })
     }
@@ -192,7 +196,13 @@ impl Host {
         let host = Arc::clone(self);
         let listed = tokio::task::spawn_blocking(move || {
             let members = host.members.get();
-            members.map_or_else(Vec::new, |members| members.listed(host.now()))
+            let mut listed = members.map_or_else(Vec::new, |it| it.listed(host.now()));
+            for one in &mut listed {
+                if let Some(name) = host.names.get().and_then(|it| it.of(one.machine)) {
+                    one.name = Some(name);
+                }
+            }
+            listed
         });
         listed.await.unwrap_or_default()
     }
@@ -388,6 +398,34 @@ impl Host {
 
     pub fn sightings(&self) -> watch::Receiver<BTreeMap<MachineId, u64>> {
         self.seen_at.subscribe()
+    }
+
+    pub async fn keep_names(self: &Arc<Self>, names: Arc<Names>) {
+        let listed = self.listed().await;
+        let still = listed.into_iter().map(|it| it.machine).collect();
+        if names.keep_only(&still).is_err() {
+            (self.journal)("não consegui guardar os nomes dos computadores.");
+        }
+        drop(self.names.set(names));
+    }
+
+    pub fn names(&self) -> Option<Arc<Names>> {
+        self.names.get().map(Arc::clone)
+    }
+
+    pub async fn name_computer(
+        self: &Arc<Self>,
+        machine: MachineId,
+        name: String,
+    ) -> Result<(), account::Why> {
+        let is_there = self.listed().await.iter().any(|it| it.machine == machine);
+        let names = self.names().filter(|_| is_there);
+        let names = names.ok_or(account::Why::NotThere)?;
+        let given = tokio::task::spawn_blocking(move || names.give(machine, &name));
+        match given.await {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(account::Why::Failed),
+        }
     }
 
     pub fn keep_about_you(&self, about: Arc<AboutYou>) {

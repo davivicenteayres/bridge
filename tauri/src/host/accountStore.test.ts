@@ -31,6 +31,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
   const asked: AccountRequest[] = [];
   const typed: [number, string][] = [];
   const cancelled: number[] = [];
+  const opened: [number, string | null][] = [];
   const desk: HostDesk = {
     watch: () => Promise.resolve(),
     number: () => Promise.resolve(asked.length + 1),
@@ -48,14 +49,26 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       return Promise.resolve(types);
     },
     watched: () => Promise.resolve(),
+    openedPhoto: (number, pixels) => {
+      opened.push([number, pixels]);
+      return Promise.resolve();
+    },
   };
-  const store = new AccountStore(desk, "windows", () => 0);
+  const store = new AccountStore(
+    desk,
+    "windows",
+    () => 0,
+    (bytes, kind) => {
+      if (bytes.length === 0) return Promise.reject(new Error("broken"));
+      return Promise.resolve(kind === "jpeg" ? "dots" : null);
+    },
+  );
   store.hear({ kind: "you", you: ana });
   const end = async (ended: AccountEnded) => {
     store.hear({ kind: "account", errand: asked.length, what: { ended } });
     await settle();
   };
-  return { store, asked, typed, cancelled, end };
+  return { store, asked, typed, cancelled, opened, end };
 }
 
 test("entering goes by the browser, and then reads the account", async () => {
@@ -241,4 +254,42 @@ test("changing the photo does not end what else is going on", async () => {
   await settle();
   store.hear({ kind: "account", errand: asked.length, what: { ended: "youChanged" } });
   expect(store.read()).toMatchObject({ doing: "logout", refused: null });
+});
+
+test("the photo of the account is opened here, and an answer always goes back", async () => {
+  const { store, opened } = fake();
+  const hear = (accountPhoto: unknown) => {
+    const event = readEvent({ accountPhoto });
+    if (event) store.hear(event);
+  };
+  const [shared] = link.others.flatMap((line) =>
+    "accountPhoto" in line ? [line.accountPhoto] : [],
+  );
+  hear(shared);
+  hear({ number: 4, kind: "png", bytes: "AAAA" });
+  hear({ number: 5, kind: "png", bytes: "not base64!" });
+  hear({ number: 6, kind: "svg", bytes: "AAAA" });
+  await settle();
+  expect(opened).toEqual([
+    [3, "dots"],
+    [4, null],
+    [5, null],
+  ]);
+  expect(store.read().you).toEqual(ana);
+});
+
+test("a computer gets a name only here, and a name that was not kept says so", async () => {
+  const { store, asked, end } = fake();
+  store.nameComputer("02".repeat(32), "Sala");
+  await settle();
+  expect(asked).toEqual([{ kind: "nameComputer", machine: "02".repeat(32), name: "Sala" }]);
+  await end("computerNamed");
+  expect(store.read().refused).toBeNull();
+  store.nameComputer("02".repeat(32), "Sala");
+  await settle();
+  await end({ notDone: "failed" });
+  expect(store.read()).toMatchObject({
+    you: ana,
+    refused: { kind: "nameComputer", why: "failed" },
+  });
 });

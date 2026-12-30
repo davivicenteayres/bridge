@@ -1,40 +1,51 @@
 use std::fmt;
-use std::io::{Cursor, Read, Write};
-use std::process::Stdio;
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use image::imageops::FilterType;
-use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgb, RgbImage};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Url};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
-use tokio::time::timeout;
 
-use crate::launch::PHOTO;
+use crate::order::encoded;
 
-const SIDE: u32 = 128;
 pub(crate) const BYTES: usize = 128 * 128 * 3;
-const MOST_BYTES: usize = 2 * 1024 * 1024;
-const MOST_SIDE: u32 = 2048;
-const MOST_MEMORY: u64 = 32 * 1024 * 1024;
-const MOST_OF_THE_CHILD: u64 = 256 * 1024 * 1024;
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+const MOST_BYTES: usize = 128 * 1024;
+const MOST_SIDE: u32 = 512;
 const PATIENCE: Duration = Duration::from_secs(10);
-const PLACES: [&str; 2] = ["avatars.githubusercontent.com", "lh3.googleusercontent.com"];
+const GITHUB: &str = "avatars.githubusercontent.com";
+const GOOGLE: &str = "lh3.googleusercontent.com";
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR";
+const JPEG: &[u8] = b"\xff\xd8\xff";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Photo(Box<[u8]>);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Png,
+    Jpeg,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unopened {
+    pub kind: Kind,
+    #[serde(with = "encoded")]
+    pub bytes: Vec<u8>,
+}
+
 impl fmt::Debug for Photo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Photo")
+    }
+}
+
+impl fmt::Debug for Unopened {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Unopened")
     }
 }
 
@@ -46,53 +57,77 @@ impl Photo {
     pub fn pixels(&self) -> &[u8] {
         &self.0
     }
+}
 
-    pub fn read(bytes: &[u8]) -> Option<Self> {
-        let format = image::guess_format(bytes).ok()?;
-        if !matches!(format, ImageFormat::Png | ImageFormat::Jpeg) {
+impl Unopened {
+    pub async fn fetch(place: &str) -> Option<Self> {
+        Self::checked(fetch(small(place)?).await?)
+    }
+
+    pub fn checked(bytes: Vec<u8>) -> Option<Self> {
+        let (kind, sides) = if bytes.starts_with(PNG) {
+            (Kind::Png, png_sides(&bytes)?)
+        } else if bytes.starts_with(JPEG) {
+            (Kind::Jpeg, jpeg_sides(&bytes)?)
+        } else {
+            return None;
+        };
+        let fits = sides.iter().all(|it| (1..=MOST_SIDE).contains(it));
+        (fits && bytes.len() <= MOST_BYTES).then_some(Self { kind, bytes })
+    }
+}
+
+fn png_sides(bytes: &[u8]) -> Option<[u32; 2]> {
+    let sides = bytes.get(PNG.len()..)?;
+    let side = |from: usize| Some(u32::from_be_bytes(*sides.get(from..)?.first_chunk()?));
+    Some([side(0)?, side(4)?])
+}
+
+fn jpeg_sides(bytes: &[u8]) -> Option<[u32; 2]> {
+    let two = |from: usize| Some(u16::from_be_bytes(*bytes.get(from..)?.first_chunk()?));
+    let mut at = 2;
+    loop {
+        let [0xff, mark] = *bytes.get(at..)?.first_chunk()? else {
+            return None;
+        };
+        let length = two(at + 2)?;
+        match mark {
+            0xff => {
+                at += 1;
+                continue;
+            }
+            0xc4 | 0xc8 | 0xcc => {}
+            0xc0..=0xcf => return Some([two(at + 5)?.into(), two(at + 7)?.into()]),
+            0x00..=0x01 | 0xd0..=0xda => return None,
+            _ => {}
+        }
+        if length < 2 {
             return None;
         }
-        let mut limits = Limits::default();
-        limits.max_image_width = Some(MOST_SIDE);
-        limits.max_image_height = Some(MOST_SIDE);
-        limits.max_alloc = Some(MOST_MEMORY);
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
-        reader.limits(limits);
-        let mut decoder = reader.into_decoder().ok()?;
-        let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-        let whole = DynamicImage::from_decoder(decoder).ok()?;
-        let side = whole.width().min(whole.height());
-        let (left, top) = ((whole.width() - side) / 2, (whole.height() - side) / 2);
-        let square = whole.crop_imm(left, top, side, side);
-        let mut small = square.resize_exact(SIDE, SIDE, FilterType::Triangle);
-        small.apply_orientation(turned);
-        let clear = small.to_rgba8();
-        let solid = RgbImage::from_fn(SIDE, SIDE, |x, y| {
-            let [red, green, blue, seen] = clear.get_pixel(x, y).0;
-            Rgb([red, green, blue].map(|it| on_white(it, seen)))
-        });
-        Self::of(solid.into_raw())
-    }
-
-    pub async fn fetch(place: &str) -> Option<Self> {
-        let bytes = fetch(theirs(place)?).await?;
-        let mut program = Command::new(std::env::current_exe().ok()?);
-        program.arg(PHOTO);
-        opened(program, bytes, PATIENCE).await
+        at += 2 + usize::from(length);
     }
 }
 
-fn on_white(colour: u8, seen: u8) -> u8 {
-    let (colour, seen) = (u32::from(colour), u32::from(seen));
-    u8::try_from((colour * seen + 255 * (255 - seen)) / 255).unwrap_or(u8::MAX)
-}
-
-fn theirs(place: &str) -> Option<Url> {
-    let place = Url::parse(place).ok()?;
+fn small(place: &str) -> Option<Url> {
+    let mut place = Url::parse(place).ok()?;
     let is_plain = place.username().is_empty() && place.password().is_none();
-    let is_theirs = place.host_str().is_some_and(|it| PLACES.contains(&it));
     let is_https = place.scheme() == "https" && place.port().is_none();
-    (is_plain && is_theirs && is_https).then_some(place)
+    if !is_plain || !is_https {
+        return None;
+    }
+    match place.host_str()? {
+        GITHUB => {
+            place.set_query(Some("s=128"));
+        }
+        GOOGLE => {
+            let path = place.path();
+            let path = path.rsplit_once('=').map_or(path, |(path, _)| path);
+            let path = format!("{path}=s128-c");
+            place.set_path(&path);
+        }
+        _ => return None,
+    }
+    Some(place)
 }
 
 async fn fetch(place: Url) -> Option<Vec<u8>> {
@@ -111,63 +146,6 @@ async fn fetch(place: Url) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-pub fn read_apart() -> Option<()> {
-    #[cfg(unix)]
-    keep_to(MOST_OF_THE_CHILD);
-    let mut bytes = Vec::new();
-    let most = u64::try_from(MOST_BYTES).ok()?;
-    std::io::stdin()
-        .take(most + 1)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    let photo = Photo::read(&bytes).filter(|_| bytes.len() <= MOST_BYTES)?;
-    std::io::stdout().write_all(&photo.0).ok()
-}
-
-#[cfg(unix)]
-fn keep_to(most: u64) {
-    use rustix::process::{Resource, Rlimit, setrlimit};
-    let most = Some(most);
-    let limit = Rlimit {
-        current: most,
-        maximum: most,
-    };
-    let _ = setrlimit(Resource::As, limit);
-}
-
-async fn opened(mut program: Command, bytes: Vec<u8>, patience: Duration) -> Option<Photo> {
-    program
-        .env_clear()
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    #[cfg(windows)]
-    program.creation_flags(CREATE_NO_WINDOW);
-    let mut child = program.spawn().ok()?;
-    #[cfg(windows)]
-    let _job = {
-        let job = bridge_win_sys::Job::with_memory(usize::try_from(MOST_OF_THE_CHILD).ok()?);
-        let job = job.ok()?;
-        job.assign(child.id()?).ok()?;
-        job
-    };
-    let (mut to, from) = (child.stdin.take()?, child.stdout.take()?);
-    let mut pixels = Vec::new();
-    let most = u64::try_from(BYTES).ok()? + 1;
-    let whole = async {
-        let writes = async move {
-            let _ = to.write_all(&bytes).await;
-        };
-        let mut from = from.take(most);
-        let (read, ()) = tokio::join!(from.read_to_end(&mut pixels), writes);
-        read.ok()?;
-        child.wait().await.ok()?.success().then_some(())
-    };
-    timeout(patience, whole).await.ok()??;
-    Photo::of(pixels)
-}
-
 impl Serialize for Photo {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&STANDARD.encode(&self.0))
@@ -184,71 +162,88 @@ impl<'de> Deserialize<'de> for Photo {
 
 #[cfg(test)]
 mod tests {
-    use image::{ImageFormat, Rgba, RgbaImage};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
     use super::*;
 
-    const RED: [u8; 3] = [255, 0, 0];
-
-    fn file(image: impl Into<DynamicImage>, format: ImageFormat) -> Vec<u8> {
-        let mut bytes = Cursor::new(Vec::new());
-        image.into().write_to(&mut bytes, format).unwrap();
-        bytes.into_inner()
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        [
+            PNG,
+            &width.to_be_bytes(),
+            &height.to_be_bytes(),
+            &[8, 2, 0, 0, 0],
+        ]
+        .concat()
     }
 
-    fn at(photo: &Photo, x: usize, y: usize) -> [u8; 3] {
-        let from = (y * 128 + x) * 3;
-        photo.0[from..from + 3].try_into().unwrap()
-    }
-
-    fn red(width: u32, height: u32) -> RgbImage {
-        RgbImage::from_pixel(width, height, Rgb(RED))
-    }
-
-    #[test]
-    fn it_keeps_the_middle_and_puts_what_is_clear_on_white() {
-        let wide = RgbaImage::from_fn(300, 100, |x, y| match (x, y) {
-            (100..200, 0..50) => Rgba([255, 0, 0, 255]),
-            (100..200, _) => Rgba([0, 0, 0, 0]),
-            _ => Rgba([0, 0, 255, 255]),
-        });
-        let photo = Photo::read(&file(wide, ImageFormat::Png)).unwrap();
-        assert_eq!([at(&photo, 0, 0), at(&photo, 127, 20)], [RED, RED]);
-        assert_eq!(at(&photo, 64, 120), [255, 255, 255]);
-        assert!(Photo::read(&file(red(1, 1), ImageFormat::Jpeg)).is_some());
+    fn jpeg(width: u16, height: u16) -> Vec<u8> {
+        let before =
+            b"\xff\xd8\xff\xe0\x00\x04\xff\xc0\xff\xff\xc4\x00\x03\x00\xff\xc2\x00\x11\x08";
+        let after = [3, 1, 0x22, 0];
+        [
+            &before[..],
+            &height.to_be_bytes(),
+            &width.to_be_bytes(),
+            &after,
+        ]
+        .concat()
     }
 
     #[test]
-    fn one_stored_on_its_side_is_turned() {
-        let half = RgbImage::from_fn(200, 200, |x, _| {
-            Rgb(if x < 100 { RED } else { [0, 0, 255] })
-        });
-        let mut bytes = file(half, ImageFormat::Jpeg);
-        let turned = b"\xff\xe1\x00\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
-        bytes.splice(2..2, turned.iter().copied());
-        let photo = Photo::read(&bytes).unwrap();
-        assert!(at(&photo, 120, 5)[0] > 200 && at(&photo, 5, 5)[0] > 200);
-        assert!(at(&photo, 5, 120)[2] > 200 && at(&photo, 120, 120)[2] > 200);
-    }
-
-    #[test]
-    fn what_is_too_big_or_is_not_a_png_or_jpeg_is_refused() {
-        assert!(Photo::read(&file(red(2048, 1), ImageFormat::Png)).is_some());
-        assert!(Photo::read(&file(red(2049, 1), ImageFormat::Png)).is_none());
-        assert!(Photo::read(&file(red(1, 2049), ImageFormat::Png)).is_none());
-        let mut cut = file(red(200, 200), ImageFormat::Png);
-        cut.truncate(60);
-        let svg = b"<svg xmlns='http://www.w3.org/2000/svg'/>";
-        for bytes in [&cut[..], svg, b"GIF89a\x01\0\x01\0\0\0\0;", b""] {
-            assert!(Photo::read(bytes).is_none());
+    fn only_a_small_png_or_jpeg_goes_to_the_app() {
+        for (bytes, kind) in [
+            (png(128, 128), Kind::Png),
+            (png(512, 1), Kind::Png),
+            (jpeg(128, 128), Kind::Jpeg),
+            (jpeg(1, 512), Kind::Jpeg),
+        ] {
+            let checked = Unopened::checked(bytes.clone()).unwrap();
+            assert_eq!((checked.kind, checked.bytes), (kind, bytes));
+        }
+        let mut long = png(128, 128);
+        long.resize(MOST_BYTES, 0);
+        assert!(Unopened::checked(long.clone()).is_some());
+        long.push(0);
+        let cut = |bytes: Vec<u8>, by: usize| bytes[..bytes.len() - by].to_vec();
+        for bad in [
+            long,
+            png(513, 1),
+            png(1, 513),
+            png(0, 9),
+            png(u32::MAX, u32::MAX),
+            jpeg(513, 1),
+            jpeg(1, 513),
+            jpeg(0, 9),
+            cut(png(9, 9), 6),
+            cut(jpeg(9, 9), 5),
+            b"\xff\xd8\xff\xe0\0\0\xff\xc0".to_vec(),
+            b"\xff\xd8\xff\xda\0\x04\0\0\xff\xc0\0\x11\x08\0\x09\0\x09".to_vec(),
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(),
+            b"GIF89a\x01\0\x01\0\0\0\0;".to_vec(),
+            Vec::new(),
+        ] {
+            assert!(Unopened::checked(bad.clone()).is_none(), "{bad:?}");
         }
     }
 
     #[test]
-    fn only_the_two_places_of_photos_are_asked() {
-        for good in PLACES {
-            assert!(theirs(&format!("https://{good}/u/1?v=4")).is_some());
+    fn only_the_two_places_of_photos_are_asked_and_for_a_small_one() {
+        for (place, asked) in [
+            (
+                "https://avatars.githubusercontent.com/u/1?v=4",
+                "https://avatars.githubusercontent.com/u/1?s=128",
+            ),
+            (
+                "https://lh3.googleusercontent.com/a/one=s96-c",
+                "https://lh3.googleusercontent.com/a/one=s128-c",
+            ),
+            (
+                "https://lh3.googleusercontent.com/a/one",
+                "https://lh3.googleusercontent.com/a/one=s128-c",
+            ),
+        ] {
+            assert_eq!(small(place).unwrap().as_str(), asked);
         }
         for bad in [
             "http://avatars.githubusercontent.com/u/1",
@@ -260,7 +255,7 @@ mod tests {
             "file:///etc/passwd",
             "",
         ] {
-            assert!(theirs(bad).is_none(), "{bad}");
+            assert!(small(bad).is_none(), "{bad}");
         }
     }
 
@@ -294,8 +289,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn it_follows_nobody_and_stops_at_two_megabytes() {
-        let good = file(red(10, 10), ImageFormat::Png);
+    async fn it_follows_nobody_and_stops_at_the_limit() {
+        let good = png(10, 10);
         let ok = "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n".to_owned();
         assert!(answers(ok.clone(), good.clone()).await.is_some());
         let mut long = good.clone();
@@ -305,25 +300,5 @@ mod tests {
         assert!(answers(ok, long).await.is_none());
         let moved = "HTTP/1.1 302 Found\r\nlocation: /b\r\nconnection: close\r\n\r\n";
         assert!(answers(moved.to_owned(), good).await.is_none());
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn only_the_exact_points_of_one_that_ended_well_are_taken() {
-        for (script, is_good) in [
-            ("cat >/dev/null; head -c 49152 /dev/zero", true),
-            ("head -c 49152 /dev/zero", true),
-            ("head -c 49151 /dev/zero", false),
-            ("head -c 49153 /dev/zero", false),
-            ("head -c 49152 /dev/zero; exit 1", false),
-            ("head -c 49152 /dev/zero; kill -ABRT $$", false),
-            ("head -c 49152 /dev/zero; exec sleep 60", false),
-        ] {
-            let mut program = Command::new("/bin/sh");
-            program.args(["-c", &format!("PATH=/usr/bin:/bin; {script}")]);
-            let bytes = vec![1; MOST_BYTES];
-            let photo = opened(program, bytes, Duration::from_secs(1)).await;
-            assert_eq!(photo.is_some(), is_good, "{script}");
-        }
     }
 }

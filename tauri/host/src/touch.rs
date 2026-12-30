@@ -8,6 +8,8 @@ use tokio::sync::{Notify, watch};
 use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 
+use crate::about_you::AboutYou;
+use crate::account::OUT;
 use crate::client::{Line, ServerError};
 use crate::net::{Host, relay_config};
 use crate::peers::MachineId;
@@ -18,6 +20,7 @@ const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
 const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const QUICK_FOR: Duration = Duration::from_mins(2);
+const MOST_HURRIES: u32 = 6;
 const SHORTEST_REST: Duration = Duration::from_secs(1);
 const FIRST_TRY_AGAIN: Duration = Duration::from_secs(5);
 const LAST_TRY_AGAIN: Duration = Duration::from_secs(10 * 60);
@@ -72,6 +75,7 @@ pub struct Touch<L, S, H> {
     pub entered: Arc<Notify>,
     pub watched: watch::Receiver<bool>,
     pub is_relayed: bool,
+    pub about: Option<Arc<AboutYou>>,
 }
 
 #[derive(Default)]
@@ -103,7 +107,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         let mut address = self.endpoint.watch_addr();
         let mut bridged = self.bridges.seen();
         let (mut last, mut failures) = (None, 0);
-        let mut quick_until = Instant::now();
+        let mut quick_until = Instant::now() + QUICK_FOR;
+        let mut hurries = MOST_HURRIES;
         let entered = Arc::clone(&self.entered);
         let mut aside = Aside::default();
         let mut was_watched = false;
@@ -115,7 +120,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             }
             was_watched = *self.watched.borrow();
             let waiting = self.host.waiting().await;
-            let state = self.once(&waiting, &mut aside, unix_millis()).await;
+            let (state, has_news) = self.once(&waiting, &mut aside, unix_millis()).await;
             failures = if state.as_ref().is_some_and(|it| it.failed.is_some()) {
                 failures + 1
             } else {
@@ -130,7 +135,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             self.meet(&waiting, &mut aside);
             let begun = Instant::now();
             let is_quick = begun < quick_until && self.lacks_one();
-            let ends = begun + rest(!waiting.is_empty() || is_quick, failures);
+            let one_waits = is_quick || !waiting.is_empty();
+            let ends = begun + pause(one_waits, has_news, failures, &mut hurries);
             loop {
                 self.settle(&mut aside);
                 self.tell(&mut aside);
@@ -145,6 +151,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                     () = entered.notified() => {
                         self.post.starts_over();
                         quick_until = Instant::now() + QUICK_FOR;
+                        hurries = MOST_HURRIES;
                         failures = 0;
                         break;
                     }
@@ -171,7 +178,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         waiting: &BTreeSet<MachineId>,
         aside: &mut Aside,
         now: u64,
-    ) -> Option<State> {
+    ) -> (Option<State>, bool) {
         let mut bridges = self.bridges.machines();
         bridges.extend(waiting);
         aside.out = self.host.forgotten_by().await.into_iter().collect();
@@ -180,12 +187,20 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         aside
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
+        let login = self.about.as_ref().map(|it| it.login());
         let round = self.trade(&bridges, &aside.out, now).await;
+        if let (Some(round), Some(about), Some(login)) = (&round, &self.about, login)
+            && matches!(&round.failed, Some(ServerError::Refused(why)) if why == OUT)
+        {
+            about.account_is_gone(login);
+        }
         let may_relay = round.as_ref().map_or(Some(false), |it| it.may_relay);
         if let Some(may_relay) = may_relay {
             self.relayed(may_relay).await;
         }
-        let round = round?;
+        let Some(round) = round else {
+            return (None, false);
+        };
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
             for tries in [&mut aside.settling, &mut aside.telling] {
@@ -195,10 +210,11 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             }
         }
         self.addresses.were_searched(&bridges);
-        Some(State {
+        let state = State {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
-        })
+        };
+        (Some(state), round.has_news)
     }
 
     async fn relayed(&mut self, may_relay: bool) {
@@ -218,7 +234,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
 
     fn lacks_one(&self) -> bool {
         let mut bridges = self.bridges.machines().into_iter();
-        bridges.any(|machine| self.addresses.of(machine).is_none())
+        bridges.any(|machine| !self.addresses.is_fresh(machine))
     }
 
     pub(crate) async fn trade(
@@ -360,12 +376,21 @@ fn between(tries: u32) -> Duration {
     longer.min(LAST_TRY_AGAIN)
 }
 
+fn pause(one_waits: bool, has_news: bool, failures: u32, hurries: &mut u32) -> Duration {
+    if one_waits && has_news && failures == 0 && *hurries > 0 {
+        *hurries -= 1;
+        return SHORTEST_REST;
+    }
+    rest(one_waits, failures)
+}
+
 fn rest(one_waits: bool, failures: u32) -> Duration {
     let usual = if one_waits { WHILE_ONE_WAITS } else { AT_REST };
     if failures == 0 {
         return usual;
     }
-    let longer = WHILE_ONE_WAITS.saturating_mul(1 << failures.min(10));
+    let doubled = failures.saturating_sub(u32::from(one_waits)).min(10);
+    let longer = WHILE_ONE_WAITS.saturating_mul(1 << doubled);
     longer.min(if one_waits { AT_REST } else { LONGEST_REST })
 }
 
@@ -379,10 +404,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn it_hurries_only_after_something_new_and_only_a_few_times() {
+        let mut hurries = MOST_HURRIES;
+        for (one_waits, has_news, failures) in [(true, false, 0), (false, true, 0), (true, true, 1)]
+        {
+            let paused = pause(one_waits, has_news, failures, &mut hurries);
+            assert_eq!(paused, rest(one_waits, failures));
+        }
+        let mut next = || pause(true, true, 0, &mut hurries);
+        for _ in 0..MOST_HURRIES {
+            assert_eq!(next(), SHORTEST_REST);
+        }
+        assert_eq!(next(), WHILE_ONE_WAITS);
+    }
+
+    #[test]
     fn it_asks_less_when_the_server_does_not_answer() {
         let seconds = |one_waits, failures| rest(one_waits, failures).as_secs();
         let waiting: Vec<u64> = (0..7).map(|it| seconds(true, it)).collect();
-        assert_eq!(waiting, [3, 6, 12, 24, 48, 60, 60]);
+        assert_eq!(waiting, [3, 3, 6, 12, 24, 48, 60]);
         assert_eq!((seconds(false, 0), seconds(false, 1)), (60, 6));
         assert_eq!(seconds(false, u32::MAX), 300);
         let tries = [1, 2, 3, 8, u32::MAX].map(|it| between(it).as_secs());

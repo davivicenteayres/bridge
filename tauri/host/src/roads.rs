@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
+use crate::account;
 use crate::confirm::Role;
 use crate::errands::{self, IsFree, Roads};
 use crate::hands::CoreHands;
@@ -78,6 +79,18 @@ impl Bridges {
 pub struct Found {
     addresses: BTreeMap<MachineId, EndpointAddr>,
     searched: BTreeSet<MachineId>,
+    fresh: BTreeSet<MachineId>,
+    letters: BTreeMap<MachineId, u64>,
+}
+
+impl Found {
+    pub fn addresses(&self) -> impl Iterator<Item = (MachineId, &EndpointAddr)> {
+        self.addresses.iter().map(|(machine, it)| (*machine, it))
+    }
+
+    pub fn letters(&self, machine: MachineId) -> u64 {
+        self.letters.get(&machine).copied().unwrap_or(0)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -91,9 +104,34 @@ impl Addresses {
         self.0.send_if_modified(|all| {
             let is_new = all.addresses.get(&machine) != Some(&address);
             all.addresses.insert(machine, address);
+            all.fresh.insert(machine);
+            *all.letters.entry(machine).or_default() += 1;
             is_new
         });
         true
+    }
+
+    pub fn put_old(&self, machine: MachineId, address: EndpointAddr) {
+        self.0.send_modify(|all| {
+            all.addresses.entry(machine).or_insert(address);
+        });
+    }
+
+    pub fn drop_expired(&self, expired: &BTreeMap<MachineId, u64>) {
+        self.0.send_if_modified(|all| {
+            let before = all.addresses.len();
+            for (machine, letters) in expired {
+                if all.letters(*machine) == *letters {
+                    all.addresses.remove(machine);
+                    all.fresh.remove(machine);
+                }
+            }
+            all.addresses.len() != before
+        });
+    }
+
+    pub fn is_fresh(&self, machine: MachineId) -> bool {
+        self.0.borrow().fresh.contains(&machine)
     }
 
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
@@ -102,6 +140,7 @@ impl Addresses {
             all.addresses
                 .retain(|machine, _| machines.contains(machine));
             all.searched.retain(|machine| machines.contains(machine));
+            all.fresh.retain(|machine| machines.contains(machine));
             all.addresses.len() != before
         });
     }
@@ -182,7 +221,15 @@ impl Roads for Ways {
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
-        self.host.leave(machine, Leaving::Forgotten).await
+        let has_left = self.host.leave(machine, Leaving::Forgotten).await;
+        if let Some(names) = self.host.names().filter(|_| has_left) {
+            drop(names.give(machine, ""));
+        }
+        has_left
+    }
+
+    async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {
+        self.host.name_computer(machine, name).await
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {

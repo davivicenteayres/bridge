@@ -15,15 +15,17 @@ use bridge_host::errands;
 use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
+use bridge_host::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
 use bridge_host::launch::{
-    Mode, PHOTO, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of,
-    open_until, peers_for, verdict,
+    Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
+    peers_for, verdict,
 };
 use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
+use bridge_host::names::Names;
 use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
-use bridge_host::photo::{Photo, read_apart};
+use bridge_host::photo::Unopened;
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
@@ -39,9 +41,6 @@ fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(command) = command_of(words.iter().map(String::as_str)) {
         return commanded(command);
-    }
-    if words == [PHOTO] {
-        return read_apart().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
         eprintln!("bridge-host: argumento desconhecido.");
@@ -158,11 +157,12 @@ async fn serve(
         .filter(|list| list.role() == Role::Controls)
         .map(|list| {
             let fetches = |place: String| -> Pin<Box<dyn Future<Output = _> + Send>> {
-                Box::pin(async move { Photo::fetch(&place).await })
+                Box::pin(async move { Unopened::fetch(&place).await })
             };
             let here = MachineId::new(*identity.public().as_bytes());
             AboutYou::at(list.folder(), here, Box::new(now), Box::new(fetches))
         });
+    let folder = list.as_ref().map(|list| list.folder().to_owned());
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode != Mode::Weigh);
@@ -185,19 +185,30 @@ async fn serve(
     if let Some(about) = &about {
         host.keep_about_you(Arc::clone(about));
     }
-    let signs = identity.clone();
-    let mut builder = secured(identity, &relays, host.guests());
-    if mode != Mode::Weigh && !relays.is_empty() {
-        builder = with_relays_later(builder);
+    if let Some(folder) = &folder {
+        host.keep_names(Names::at(folder)).await;
     }
-    let endpoint = match builder.bind().await {
-        Ok(endpoint) => endpoint,
-        Err(_) => {
-            eprintln!("bridge-host: não abriu a rede.");
-            return ExitCode::FAILURE;
+    let signs = identity.clone();
+    let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));
+    let build = || {
+        let builder = secured(identity.clone(), &relays, host.guests());
+        if mode == Mode::Weigh || relays.is_empty() {
+            builder
+        } else {
+            with_relays_later(builder)
         }
     };
+    let ports = last_seen.as_ref().map(LastSeenAt::ports);
+    let Some(endpoint) = bind(build, EVERYWHERE, ports.unwrap_or_default()).await else {
+        eprintln!("bridge-host: não abriu a rede.");
+        return ExitCode::FAILURE;
+    };
     let addresses = Addresses::default();
+    if let Some(mut last_seen) = last_seen {
+        last_seen.tell(&addresses, &relays, now());
+        let sightings = host.sightings();
+        tokio::spawn(last_seen.keep(addresses.clone(), endpoint.clone(), sightings, now));
+    }
     let to_server = || {
         let place = ACCOUNTS?;
         let secret = signs.clone();
@@ -260,7 +271,9 @@ async fn serve(
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
         if let Some(about) = about.clone() {
             let tells = Arc::clone(&link);
-            tokio::spawn(about.keep_telling(move |what| tells.unasked(&what)));
+            tokio::spawn(Arc::clone(&about).keep_telling(move |what| tells.unasked(&what)));
+            let (tells, opened) = (Arc::clone(&link), link.opened());
+            tokio::spawn(about.keep_opening(move |what| tells.unasked(&what), opened));
         }
         settles = Some(Settler {
             hands: hands.clone(),
@@ -280,6 +293,7 @@ async fn serve(
             entered,
             watched,
             is_relayed: false,
+            about: about.clone(),
         })
     });
     let says = |state: &State| {

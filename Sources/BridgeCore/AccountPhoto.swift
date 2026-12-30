@@ -14,24 +14,6 @@ extension HostPhoto {
         }
     }
 
-    public enum Kind: String, Sendable, Decodable {
-        case png, jpeg
-
-        fileprivate var start: [UInt8] {
-            switch self {
-            case .png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-            case .jpeg: [0xff, 0xd8, 0xff]
-            }
-        }
-
-        fileprivate var type: String {
-            switch self {
-            case .png: "public.png"
-            case .jpeg: "public.jpeg"
-            }
-        }
-    }
-
     static let accountBytes = 128 * 1024
     static let accountSide = 512
     static let mostBytes = 50 * 1024 * 1024
@@ -44,13 +26,13 @@ extension HostPhoto {
         try self.init(data: data)
     }
 
-    public init?(ofAccount data: Data, _ kind: Kind) {
+    public init?(ofAccount data: Data, _ kind: HostUnopenedPhoto.Kind) {
         guard data.count <= Self.accountBytes, data.starts(with: kind.start) else { return nil }
         guard let photo = try? Self(data: data, only: kind, mostSide: Self.accountSide) else { return nil }
         self = photo
     }
 
-    init(data: Data, only kind: Kind? = nil, mostSide: Int = .max) throws(Problem) {
+    init(data: Data, only kind: HostUnopenedPhoto.Kind? = nil, mostSide: Int = .max) throws(Problem) {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
             kind == nil || CGImageSourceGetType(source) as String? == kind?.type,
             let about = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as NSDictionary?,
@@ -96,5 +78,21 @@ extension HostPhoto {
             width: Self.side, height: Self.side, bitsPerComponent: 8, bitsPerPixel: 24, bytesPerRow: Self.side * 3, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: from, decode: nil, shouldInterpolate: true,
             intent: .defaultIntent)
+    }
+}
+
+extension HostUnopenedPhoto.Kind {
+    fileprivate var start: [UInt8] {
+        switch self {
+        case .png: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+        case .jpeg: [0xff, 0xd8, 0xff]
+        }
+    }
+
+    fileprivate var type: String {
+        switch self {
+        case .png: "public.png"
+        case .jpeg: "public.jpeg"
+        }
     }
 }

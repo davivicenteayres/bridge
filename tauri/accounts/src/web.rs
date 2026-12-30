@@ -20,7 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::net::TcpListener;
 
-use crate::book::{self, Book, Role, System, Way};
+use crate::book::{self, AccountId, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
 use crate::guests::Undo;
@@ -230,13 +230,23 @@ enum Wants {
     ToDelete,
 }
 
+fn word_of(account: AccountId) -> String {
+    let word = login::hash(&[b"kiwibridge-account-word\n", &account[..]].concat());
+    HEXLOWER.encode(&word)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 enum Ended {
     NotYet,
-    Entered { profile: login::Profile },
+    Entered {
+        profile: login::Profile,
+        account: String,
+    },
     Deleted,
-    DeletedLater { at: u64 },
+    DeletedLater {
+        at: u64,
+    },
 }
 
 #[derive(Deserialize)]
@@ -765,7 +775,8 @@ impl Server {
                 return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
             };
             book.enter_if_allowed(account, machine, way, system, (now, at))?;
-            Ok(Ended::Entered { profile })
+            let account = word_of(account);
+            Ok(Ended::Entered { profile, account })
         };
         said(&self.on_disk(ending).await?)
     }

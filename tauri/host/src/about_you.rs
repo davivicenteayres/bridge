@@ -1,29 +1,33 @@
 use std::future::Future;
-use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use std::{fmt, fs};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
+use tokio::time::{sleep, timeout};
 
 use crate::called::clean;
-use crate::crossing::bundle::new_file;
-use crate::crossing::ledger::sync_folder;
+use crate::kept;
 use crate::link::ToBridge;
 use crate::login::Provider;
 use crate::peers::MachineId;
-use crate::photo::Photo;
+use crate::photo::{Photo, Unopened};
 
 const FILE: &str = "you.json";
-const NEXT: &str = "you.next";
-const LONGEST_FILE: u64 = 256 * 1024;
 const LONGEST_NAME: usize = 40;
+const TRIES_AFTER: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_mins(1),
+    Duration::from_mins(10),
+];
+const OPENS_IN: Duration = Duration::from_mins(1);
 const CLOCKS_DIFFER_BY: u64 = 5 * 60;
 
 pub type Fetches =
-    Box<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Photo>> + Send>> + Send + Sync>;
+    Box<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Unopened>> + Send>> + Send + Sync>;
 pub type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -44,6 +48,7 @@ pub struct Dated<T> {
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Told {
+    pub account: Option<String>,
     pub name: Option<Dated<String>>,
     pub has_photo: Option<Dated<bool>>,
 }
@@ -70,6 +75,27 @@ impl fmt::Debug for You {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToOpen {
+    pub number: u64,
+    #[serde(flatten)]
+    pub photo: Unopened,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenedPhoto {
+    pub number: u64,
+    pub pixels: Option<Photo>,
+}
+
+pub struct Entered<'a> {
+    pub account: Option<String>,
+    pub with: Provider,
+    pub name: Option<&'a str>,
+    pub photo: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotKept {
     NoName,
@@ -81,11 +107,21 @@ pub enum NotKept {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Kept {
     owner: MachineId,
-    is_out: bool,
+    account: Option<String>,
+    is_in: bool,
     provider: Option<Provider>,
     name: Option<Dated<String>>,
     photo: Option<Dated<Option<Photo>>>,
     account_photo: Option<Photo>,
+    coming: Option<Coming>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Coming {
+    place: String,
+    failed: usize,
+    shown: usize,
 }
 
 struct State {
@@ -106,22 +142,36 @@ impl Kept {
     const fn nothing(owner: MachineId) -> Self {
         Self {
             owner,
-            is_out: false,
+            account: None,
+            is_in: false,
             provider: None,
             name: None,
             photo: None,
             account_photo: None,
+            coming: None,
         }
+    }
+
+    fn gives_up_on_the_photo(&mut self) {
+        let most = TRIES_AFTER.len();
+        let still = |it: &Coming| it.failed < most && it.shown < most;
+        self.coming = self.coming.take().filter(still);
+    }
+
+    fn is_of(&self, told: &Told) -> bool {
+        self.account.is_some() && self.account == told.account
     }
 }
 
 impl AboutYou {
     pub fn at(folder: &Path, here: MachineId, clock: Clock, fetches: Fetches) -> Arc<Self> {
-        let kept = read(folder).filter(|it| it.owner == here);
+        let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == here);
+        let mut kept = kept.unwrap_or_else(|| Kept::nothing(here));
+        kept.gives_up_on_the_photo();
         Arc::new(Self {
             folder: folder.to_owned(),
             state: Mutex::new(State {
-                kept: kept.unwrap_or_else(|| Kept::nothing(here)),
+                kept,
                 login: 0,
                 is_over: false,
             }),
@@ -143,25 +193,112 @@ impl AboutYou {
     }
 
     pub async fn keep_telling(self: Arc<Self>, tells: impl Fn(ToBridge)) {
-        let mut changed = self.changed.subscribe();
+        let (mut changed, mut last) = (self.changed.subscribe(), None);
         loop {
             changed.mark_unchanged();
-            tells(ToBridge::You(self.you()));
+            let you = self.you();
+            if last.as_ref() != Some(&you) {
+                tells(ToBridge::You(you.clone()));
+                last = Some(you);
+            }
             if changed.changed().await.is_err() {
                 return;
             }
         }
     }
 
-    pub fn entered(self: &Arc<Self>, with: Provider, name: Option<&str>, photo: Option<String>) {
+    pub async fn keep_opening(
+        self: Arc<Self>,
+        tells: impl Fn(ToBridge),
+        mut opened: watch::Receiver<Option<OpenedPhoto>>,
+    ) {
+        let (mut changed, mut number) = (self.changed.subscribe(), 0);
+        loop {
+            changed.mark_unchanged();
+            let (login, coming) = {
+                let state = self.held();
+                (state.login, state.kept.coming.clone())
+            };
+            let Some(Coming { place, failed, .. }) = coming else {
+                if changed.changed().await.is_err() {
+                    return;
+                }
+                continue;
+            };
+            number += 1;
+            let opens = async {
+                sleep(TRIES_AFTER.get(failed).copied().unwrap_or_default()).await;
+                let photo = (self.fetches)(place).await?;
+                self.is_shown(login).ok()?;
+                opened.mark_unchanged();
+                tells(ToBridge::AccountPhoto(ToOpen { number, photo }));
+                let is_it =
+                    |it: &Option<OpenedPhoto>| it.as_ref().is_some_and(|it| it.number == number);
+                let answer = timeout(OPENS_IN, opened.wait_for(is_it)).await.ok()?;
+                answer.ok()?.clone()?.pixels
+            };
+            let photo = tokio::select! {
+                photo = opens => photo,
+                () = self.is_another_login(login) => continue,
+            };
+            let kept = match photo {
+                Some(photo) => self.account_photo_came(login, photo),
+                None => self.did_not_come(login),
+            };
+            if kept == Err(NotKept::Disk) {
+                return;
+            }
+        }
+    }
+
+    async fn is_another_login(&self, login: u64) {
+        let mut changed = self.changed.subscribe();
+        while self.login() == login {
+            if changed.changed().await.is_err() {
+                return;
+            }
+        }
+    }
+
+    fn is_shown(&self, login: u64) -> Result<(), NotKept> {
+        self.change(|state, _| {
+            let coming = state.kept.coming.as_mut().filter(|_| state.login == login);
+            coming.ok_or(NotKept::NoAccountPhoto)?.shown += 1;
+            Ok(())
+        })
+    }
+
+    fn did_not_come(&self, login: u64) -> Result<(), NotKept> {
+        self.change(|state, _| {
+            let coming = state.kept.coming.as_mut().filter(|_| state.login == login);
+            coming.ok_or(NotKept::NoAccountPhoto)?.failed += 1;
+            state.kept.gives_up_on_the_photo();
+            Ok(())
+        })
+    }
+
+    pub fn entered(&self, who: Entered<'_>) {
+        let Entered {
+            account,
+            with,
+            name,
+            photo,
+        } = who;
         let name = name.and_then(short);
-        let mut login = 0;
-        let kept = self.change(|state, now| {
+        let _ = self.change(|state, now| {
             state.login += 1;
-            login = state.login;
             let kept = &mut state.kept;
             let stamp = stamp(kept.owner, false, now);
-            (kept.is_out, kept.provider, kept.account_photo) = (false, Some(with), None);
+            if kept.account.is_some() && kept.account != account {
+                *kept = Kept::nothing(kept.owner);
+            }
+            (kept.account, kept.is_in) = (account, true);
+            (kept.provider, kept.account_photo) = (Some(with), None);
+            kept.coming = photo.map(|place| Coming {
+                place,
+                failed: 0,
+                shown: 0,
+            });
             if !is_chosen(kept.name.as_ref()) {
                 kept.name = name.map(|what| Dated { stamp, what });
             }
@@ -170,19 +307,11 @@ impl AboutYou {
             }
             Ok(())
         });
-        if let (Ok(()), Some(place)) = (kept, photo) {
-            let about = Arc::clone(self);
-            tokio::spawn(async move {
-                if let Some(photo) = (about.fetches)(place).await {
-                    about.account_photo_came(login, photo);
-                }
-            });
-        }
     }
 
-    fn account_photo_came(&self, login: u64, photo: Photo) {
-        let _ = self.change(|state, now| {
-            if state.login != login {
+    fn account_photo_came(&self, login: u64, photo: Photo) -> Result<(), NotKept> {
+        self.change(|state, now| {
+            if state.login != login || state.kept.coming.is_none() {
                 return Err(NotKept::NoAccountPhoto);
             }
             let kept = &mut state.kept;
@@ -192,9 +321,9 @@ impl AboutYou {
                     what: Some(photo.clone()),
                 });
             }
-            kept.account_photo = Some(photo);
+            (kept.account_photo, kept.coming) = (Some(photo), None);
             Ok(())
-        });
+        })
     }
 
     pub fn rename(&self, name: &str) -> Result<(), NotKept> {
@@ -224,13 +353,22 @@ impl AboutYou {
         })
     }
 
-    pub fn account_was_deleted(&self) {
+    pub fn leaves(&self, is_leaving: bool) {
+        let _ = self.change(|State { kept, .. }, _| {
+            kept.is_in = !is_leaving && kept.account.is_some();
+            if is_leaving {
+                kept.coming = None;
+            }
+            Ok(())
+        });
+    }
+
+    pub fn account_is_gone(&self, login: u64) {
         let _ = self.change(|state, _| {
-            state.login += 1;
-            state.kept = Kept {
-                is_out: true,
-                ..Kept::nothing(state.kept.owner)
-            };
+            if state.login == login && state.kept.is_in {
+                state.login += 1;
+                state.kept = Kept::nothing(state.kept.owner);
+            }
             Ok(())
         });
     }
@@ -248,7 +386,11 @@ impl AboutYou {
 
     pub fn told(&self) -> Told {
         let kept = &self.held().kept;
+        if kept.account.is_none() {
+            return Told::default();
+        }
         Told {
+            account: kept.account.clone(),
             name: kept.name.clone(),
             has_photo: kept.photo.as_ref().map(|it| Dated {
                 stamp: it.stamp,
@@ -263,40 +405,35 @@ impl AboutYou {
         photo.what.clone()
     }
 
-    pub fn wants(&self, photo: Option<Dated<bool>>) -> Option<Dated<bool>> {
+    pub fn wants(&self, told: &Told) -> Option<Dated<bool>> {
         let now = (self.clock)();
         let State { kept, .. } = &*self.held();
-        photo.filter(|it| !kept.is_out && is_newer(it.stamp, kept.photo.as_ref(), now))
+        let photo = told.has_photo.clone().filter(|_| kept.is_of(told));
+        photo.filter(|it| is_newer(it.stamp, kept.photo.as_ref(), now))
     }
 
-    pub fn take(
-        &self,
-        login: u64,
-        name: Option<Dated<String>>,
-        photo: Option<Dated<Option<Photo>>>,
-    ) {
-        let _ = self.change(
-            |State {
-                 kept, login: ours, ..
-             },
-             now| {
-                if *ours != login || kept.is_out {
-                    return Ok(());
-                }
-                if let Some(Dated { stamp, what }) = name
-                    && let Some(what) = short(&what)
-                    && is_newer(stamp, kept.name.as_ref(), now)
-                {
-                    kept.name = Some(Dated { stamp, what });
-                }
-                if let Some(photo) = photo
-                    && is_newer(photo.stamp, kept.photo.as_ref(), now)
-                {
-                    kept.photo = Some(photo);
-                }
-                Ok(())
-            },
-        );
+    pub fn take(&self, login: u64, told: &Told, photo: Option<Dated<Option<Photo>>>) {
+        let _ = self.change(|state, now| {
+            let State {
+                kept, login: ours, ..
+            } = state;
+            if *ours != login || !kept.is_of(told) {
+                return Ok(());
+            }
+            if let Some(Dated { stamp, what }) = told.name.as_ref()
+                && let Some(what) = short(what)
+                && is_newer(*stamp, kept.name.as_ref(), now)
+            {
+                let stamp = *stamp;
+                kept.name = Some(Dated { stamp, what });
+            }
+            if let Some(photo) = photo
+                && is_newer(photo.stamp, kept.photo.as_ref(), now)
+            {
+                kept.photo = Some(photo);
+            }
+            Ok(())
+        });
     }
 
     fn change(
@@ -313,12 +450,17 @@ impl AboutYou {
             ..*state
         };
         how(&mut next, now)?;
+        let is_another = state.login != next.login;
         state.login = next.login;
         let bytes = serde_json::to_vec(&next.kept).map_err(|_| NotKept::Disk)?;
         if serde_json::to_vec(&state.kept).is_ok_and(|old| old == bytes) {
+            drop(state);
+            if is_another {
+                self.changed.send_replace(());
+            }
             return Ok(());
         }
-        write(&self.folder, &bytes).map_err(|_| NotKept::Disk)?;
+        kept::write(&self.folder, FILE, &bytes).map_err(|_| NotKept::Disk)?;
         *state = next;
         drop(state);
         self.changed.send_replace(());
@@ -355,29 +497,6 @@ fn is_newer<T>(stamp: Stamp, ours: Option<&Dated<T>>, now: u64) -> bool {
 fn short(name: &str) -> Option<String> {
     let name: String = clean(name)?.chars().take(LONGEST_NAME).collect();
     Some(name.trim_end().to_owned())
-}
-
-fn read(folder: &Path) -> Option<Kept> {
-    let file = fs::File::open(folder.join(FILE)).ok()?;
-    let mut bytes = Vec::new();
-    file.take(LONGEST_FILE).read_to_end(&mut bytes).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-fn write(folder: &Path, bytes: &[u8]) -> io::Result<()> {
-    let next = folder.join(NEXT);
-    match fs::remove_file(&next) {
-        Err(why) if why.kind() != io::ErrorKind::NotFound => return Err(why),
-        _ => {}
-    }
-    let mut file = new_file(&next)?;
-    #[cfg(windows)]
-    bridge_win_sys::restrict_file_to_owner(&next)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&next, folder.join(FILE))?;
-    sync_folder(folder)
 }
 
 #[cfg(test)]

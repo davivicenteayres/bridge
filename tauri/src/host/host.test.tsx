@@ -66,6 +66,7 @@ function fakeDesk(unasked: Unasked | null = null) {
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
     watched: () => Promise.resolve(),
+    openedPhoto: () => Promise.resolve(),
   };
   const store = new HostStore(desk);
   const end = (errand: number, ended: Ended) =>
@@ -99,7 +100,7 @@ const settled = () => new Promise((done) => setTimeout(done, 5));
 const ofAccounts = new Set(
   [
     "openPage waitsForOther waitsForTheirYes met entered account accountDeletedLater joined",
-    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged",
+    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged computerNamed",
   ].flatMap((names) => names.split(" ")),
 );
 const nameIn = (word: unknown): string =>

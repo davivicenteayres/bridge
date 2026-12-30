@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -9,6 +10,7 @@ private actor AskedDesk: HostDesk {
     private(set) var asked: [HostRequest] = []
     private(set) var typed: [String] = []
     private(set) var cancelled: [UInt64] = []
+    private(set) var opened: [UInt64: HostPhoto?] = [:]
     private let isOpen: Bool
     private let types: Bool
     private var last: UInt64 = 0
@@ -34,6 +36,7 @@ private actor AskedDesk: HostDesk {
         return types
     }
     func watch(_ isWatched: Bool) {}
+    func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) { opened[number] = .some(pixels) }
 }
 
 @MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
@@ -292,5 +295,34 @@ struct AccountModelTests {
         #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: true, isIntroduced: false))
         #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: true))
         #expect(!FirstAccount.isWanted(isDemo: true, hasAnswered: false, isIntroduced: false))
+    }
+
+    @Test("a foto da conta é aberta aqui, e a resposta volta sempre, mesmo quando não abre")
+    func opensThePhoto() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        let png = try #require(DemoProfile.photo?.image.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .png, properties: [:]) })
+        model.hear(.accountPhoto(HostUnopenedPhoto(number: 3, kind: .png, bytes: png)))
+        model.hear(.accountPhoto(HostUnopenedPhoto(number: 4, kind: .jpeg, bytes: Data([0xff, 0xd8, 0xff]))))
+        for _ in 0..<400 where await desk.opened.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        let opened = await desk.opened
+        #expect(opened.count == 2 && opened[3]??.pixels.count == 49_152 && opened[4] == .some(nil))
+        #expect(model.owner.name == "Ana" && model.owner.photo == nil)
+    }
+
+    @Test("o nome de um computador fica só neste, e um que não ficou diz-se")
+    func namesAComputer() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        let there = try #require(HostMachine(String(repeating: "02", count: 32)))
+        model.name(there, "Sala")
+        try await asked(desk, 1)
+        #expect(await desk.asked == [.nameComputer(there, name: "Sala")])
+        model.hear(.news(errand: 1, .ended(.computerNamed)))
+        #expect(model.forgottenLines.isEmpty)
+        model.name(there, "Sala")
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.notDone(.failed))))
+        #expect(model.forgottenLines == [AccountProfile.unsure] && model.owner.name == "Ana")
     }
 }

@@ -479,6 +479,17 @@
     "errand": 7,
     "what": "removePhoto"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "nameComputer": {
+      "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+      "name": "Sala"
+     }
+    }
+   }
   }
  ],
  "news": [
@@ -1174,6 +1185,14 @@
      "ended": "youChanged"
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "computerNamed"
+    }
+   }
   }
  ],
  "others": [
@@ -1348,6 +1367,13 @@
     "photo": null,
     "hasAccountPhoto": false
    }
+  },
+  {
+   "accountPhoto": {
+    "number": 3,
+    "kind": "jpeg",
+    "bytes": "/9j/"
+   }
   }
  ],
  "windows": [
@@ -1378,6 +1404,20 @@
   },
   {
    "watch": false
+  }
+ ],
+ "opened": [
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": "PHOTO"
+   }
+  },
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": null
+   }
   }
  ],
  "joins": [

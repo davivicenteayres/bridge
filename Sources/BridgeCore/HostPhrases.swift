@@ -128,7 +128,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .forgotten: say(.forgotten, shown)
         case .joinAgain: say(.joinAgain, shown)
         case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .youChanged, .givenUp, .unknown,
-            .forgot, .notForgot, .startAgain, .switchedAccount:
+            .computerNamed, .forgot, .notForgot, .startAgain, .switchedAccount:
             nil
         }
     }

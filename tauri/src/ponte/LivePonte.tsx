@@ -142,6 +142,9 @@ export function LivePonte({
             accounts.join();
           },
           onClose: close,
+          onRename: (given) => {
+            if (machine !== null) accounts.nameComputer(machine, given);
+          },
           onAccount: () => {
             close();
             onProfile();

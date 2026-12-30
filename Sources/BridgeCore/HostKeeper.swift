@@ -132,6 +132,8 @@ public actor HostKeeper {
         await talk?.typed(number, for: errand) ?? false
     }
 
+    public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async { await talk?.openedPhoto(number, pixels) }
+
     public func watch(_ isWatched: Bool) async {
         guard isWatched != self.isWatched else { return }
         self.isWatched = isWatched
