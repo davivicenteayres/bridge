@@ -15,6 +15,7 @@ use crate::order::Action;
 use crate::peers::MachineId;
 
 const TRIES: usize = 4;
+const MOST_SHOWN: usize = 300;
 const BETWEEN_TRIES: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,6 +120,9 @@ impl CoreHands {
             Some(Outcome::NotDone(why)) => return Moved::Stayed(Because::Refused(why)),
             _ => return Moved::Stayed(Because::LineLost),
         }
+        if (errand.is_cancelled)() {
+            return Moved::Stayed(Because::Cancelled);
+        }
         let giving = Moving::Give(Giving {
             crossing: crossing.clone(),
             agent: agent.to_owned(),
@@ -137,12 +141,21 @@ impl CoreHands {
             total,
             landing,
         };
+        if (errand.is_cancelled)() {
+            let back = core.never_sent(&crossing).await;
+            return stayed(back, Because::Cancelled);
+        }
         let begun = far.begin(&Moving::Take(taking.clone())).await;
         let at = match begun {
             Ok(answer) => have(answer),
             Err(why @ (Lost::NeverSent | Lost::NotConfirmed)) => {
                 let back = core.never_sent(&crossing).await;
-                return stayed(back, why.into());
+                let why = if (errand.is_cancelled)() {
+                    Because::Cancelled
+                } else {
+                    why.into()
+                };
+                return stayed(back, why);
             }
             Err(why) => Err(why.into()),
         };
@@ -238,9 +251,16 @@ impl CoreHands {
             crossing: id.clone(),
             agent: agent.to_owned(),
         });
-        let begun = far.begin(&giving).await;
+        let begun = if (errand.is_cancelled)() {
+            Err(Lost::NeverSent)
+        } else {
+            far.begin(&giving).await
+        };
         if let Err(Lost::NeverSent | Lost::NotConfirmed) = begun {
             self.0.never_asked(id).await;
+            if (errand.is_cancelled)() {
+                return Err(Because::Cancelled);
+            }
         }
         let (total, through) = match begun? {
             Outcome::Leaving(Leaving { total, through, .. }) => (total, through),
@@ -493,13 +513,10 @@ impl CoreHands {
         Ok(core.turn_on(&known).await)
     }
 
-    pub fn unreadable(&self) -> Result<usize, Why> {
-        self.0
-            .mover()?
-            .arrivals
-            .ledger()
-            .unreadable()
-            .map_err(refused)
+    pub fn crossings(&self) -> Result<(Vec<Crossing>, usize), Why> {
+        let ledger = self.0.mover()?.arrivals.ledger();
+        let all = ledger.shown(MOST_SHOWN).map_err(refused)?;
+        Ok((all, ledger.unreadable().map_err(refused)?))
     }
 
     pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {

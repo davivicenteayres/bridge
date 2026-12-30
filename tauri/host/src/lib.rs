@@ -4,6 +4,7 @@ pub mod confirm;
 pub mod crossing;
 pub mod desk;
 pub mod disk;
+pub mod errands;
 pub mod hands;
 pub mod join;
 pub mod joining;

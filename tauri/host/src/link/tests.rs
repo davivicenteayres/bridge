@@ -25,7 +25,7 @@ impl Bridge {
     fn new() -> (Self, Arc<Link>, oneshot::Receiver<End>) {
         let (read, says) = pipe().unwrap();
         let (reads, write) = pipe().unwrap();
-        let (link, end) = Link::over(read, write);
+        let (link, end, _wishes) = Link::over(read, write);
         let mut bridge = Self {
             reads: BufReader::new(reads),
             says,
@@ -185,4 +185,26 @@ async fn a_bridge_that_closes_ends_it_and_signs_nothing() {
     assert_eq!(link.signer(None).sign(&order()).await, None);
     assert_eq!(end.await, Ok(End::BridgeGone));
     bridge.join().unwrap();
+}
+
+#[tokio::test]
+async fn an_errand_is_heard_given_up_and_never_numbered_twice() {
+    let (read, mut says) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (link, end, mut wishes) = Link::over(read, write);
+    let wants = b"{\"wants\":{\"errand\":3,\"what\":\"crossings\"}}\n";
+    says.write_all(wants).unwrap();
+    let wish = wishes.recv().await.unwrap();
+    assert_eq!((wish.errand, wish.is_given_up()), (3, false));
+    says.write_all(b"{\"givesUp\":{\"errand\":3}}\n{\"givesUp\":{\"errand\":9}}\n")
+        .unwrap();
+    while !wish.is_given_up() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    link.ended(3, Ended::NoRoad);
+    says.write_all(wants).unwrap();
+    assert!(!wishes.recv().await.unwrap().is_given_up());
+    says.write_all(wants).unwrap();
+    assert_eq!(end.await, Ok(End::NotUnderstood));
+    assert!(wishes.recv().await.is_none());
 }

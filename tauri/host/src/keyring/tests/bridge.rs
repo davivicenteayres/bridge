@@ -56,7 +56,7 @@ impl Bridge {
     fn link(&self) -> Arc<Link> {
         let (read, mut says) = pipe().unwrap();
         let (reads, write) = pipe().unwrap();
-        let (link, _end) = Link::over(read, write);
+        let (link, _end, _wishes) = Link::over(read, write);
         let bridge = self.clone();
         std::thread::spawn(move || {
             for line in BufReader::new(reads).lines().map_while(Result::ok) {

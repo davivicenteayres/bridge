@@ -10,13 +10,13 @@ use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{
     Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
 };
-use bridge_host::link::{End, Link};
+use bridge_host::link::{End, Link, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::roster::{Roster, has_a_list};
 use iroh::SecretKey;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -32,7 +32,7 @@ fn main() -> ExitCode {
     let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
     let read = may_read.then(|| read_list(until)).transpose();
-    let (list, end) = match read.map(Option::unwrap_or_default) {
+    let (list, heard) = match read.map(Option::unwrap_or_default) {
         Ok(read) => read,
         Err(why) => {
             eprintln!("bridge-host: {why}.");
@@ -50,7 +50,7 @@ fn main() -> ExitCode {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
         Verdict::NoBridge => say("sem ponte, nada a abrir."),
-        Verdict::Open => return open(mode, peers, list, told_to_close(until, end)),
+        Verdict::Open => return open(mode, peers, list, told_to_close(until, heard)),
     }
     ExitCode::from(verdict.exit_code())
 }
@@ -60,16 +60,19 @@ fn now() -> u64 {
     since.map_or(0, |since| since.as_secs())
 }
 
-type ListRead = (Option<Roster<Keyring>>, Option<oneshot::Receiver<End>>);
+type Heard = (oneshot::Receiver<End>, mpsc::Receiver<Wish>);
+type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
 fn read_list(until: Until) -> Result<ListRead, String> {
     let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let folder = data.join("KiwiBridge").join("computers");
     let talks = until == Until::Bridge && has_a_list(&folder);
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
-    let (link, end) = link.unzip();
+    let (link, heard) = link
+        .map(|(link, end, wishes)| (link, (end, wishes)))
+        .unzip();
     let list = list_at(&folder, link, now()).map_err(|why| why.to_string())?;
-    Ok((list, end))
+    Ok((list, heard))
 }
 
 fn open(
@@ -155,12 +158,12 @@ fn say(line: &str) {
     drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
 }
 
-async fn told_to_close(until: Until, end: Option<oneshot::Receiver<End>>) {
+async fn told_to_close(until: Until, heard: Option<Heard>) {
     match until {
         Until::Parent => parent_gone().await,
         Until::System => std::future::pending().await,
         Until::Bridge => {
-            let Some(end) = end else { return };
+            let Some((end, _wishes)) = heard else { return };
             if end.await == Ok(End::NotUnderstood) {
                 eprintln!("bridge-host: não entendi a Bridge, e fechei.");
             }
