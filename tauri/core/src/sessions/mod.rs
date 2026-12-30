@@ -182,13 +182,14 @@ pub enum SessionError {
     NotFound(String),
     NotBack(String),
     TimedOut(String),
+    MayHaveOpened(String),
     Failed(String),
 }
 
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(why) | Self::Failed(why) => f.write_str(why),
+            Self::Invalid(why) | Self::MayHaveOpened(why) | Self::Failed(why) => f.write_str(why),
             Self::ClaudeMissing => f.write_str("Não achei o Claude Code nesse computador."),
             Self::NotBack(why) => write!(f, "O agente não voltou: {why}."),
             Self::FolderMissing(folder) => {
@@ -620,7 +621,7 @@ impl Sessions {
                     note: None,
                     copy: false,
                 }),
-                _ => Err(SessionError::Failed(format!(
+                _ => Err(SessionError::MayHaveOpened(format!(
                     "{what} passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 ))),
             };
@@ -629,7 +630,7 @@ impl Sessions {
             return Err(error);
         }
         checks::parse_started(&result.stdout).ok_or_else(|| {
-            SessionError::Failed(format!(
+            SessionError::MayHaveOpened(format!(
                 "{what}: o Claude Code não disse qual agente abriu."
             ))
         })

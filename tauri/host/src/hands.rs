@@ -15,11 +15,13 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
 use crate::order::Action;
+use crate::peers::MachineId;
 
 mod shelf;
 mod waiting;
 
 pub use shelf::Shelf;
+pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
 
 pub const MAX_ANSWER_BYTES: usize = 64 * 1024;
@@ -30,7 +32,9 @@ pub type Doing<'a> = Pin<Box<dyn Future<Output = Outcome> + Send + 'a>>;
 pub type Parked = Box<dyn Fn() -> ParkedRead + Send + Sync>;
 
 pub trait Hands: Send + Sync {
-    fn act<'a>(&'a self, action: Action, data: &'a str) -> Doing<'a>;
+    fn act<'a>(&'a self, from: MachineId, action: Action, data: &'a str) -> Doing<'a>;
+    fn forget(&self, from: MachineId);
+    fn forget_everyone(&self);
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -53,6 +57,7 @@ pub struct AgentList {
     pub left_out: usize,
     pub presets: Vec<OpenPreset>,
     pub projects: Vec<String>,
+    pub last_messages: Vec<LastMessage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +134,9 @@ pub enum Why {
     NotDelivered,
     Unsure,
     StoppedNotBack,
+    Stopped,
+    Forgotten,
+    WaitedTooLong,
     Failed,
     NotYet,
 }
@@ -221,6 +229,7 @@ impl Core {
                 .filter(|name| name.chars().count() <= LONGEST_NAME)
                 .take(MOST_CHOICES)
                 .collect(),
+            last_messages: held(&self.waiting).endings(),
         })))
     }
 
@@ -234,6 +243,7 @@ impl Core {
             EndState::StoppedButListed(_) => true,
             EndState::Failed(_) => return Err(Why::Failed),
         };
+        held(&self.waiting).lose_all(&which.agent, Why::Stopped);
         Ok(Outcome::Stopped(Stopped {
             still_listed,
             seat_stuck: ended.seat_problem.is_some(),
@@ -272,11 +282,15 @@ impl Core {
                 Ok(Outcome::Opened(Opened { name: short(&name) }))
             }
             OpenOutcome::NeedsPerson { .. } => Err(Why::NeedsPerson),
+            OpenOutcome::Refused {
+                may_have_opened: true,
+                ..
+            } => Err(Why::Unsure),
             OpenOutcome::Refused { .. } => Err(Why::Failed),
         }
     }
 
-    async fn message(self: &Arc<Self>, data: &str) -> Result<Outcome, Why> {
+    async fn message(self: &Arc<Self>, from: MachineId, data: &str) -> Result<Outcome, Why> {
         let saying: Saying = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         if message_problem(&saying.text).is_some() {
             return Err(Why::BadMessage);
@@ -287,6 +301,9 @@ impl Core {
             let said = self.sessions.send(&saying.text, &saying.agent).await;
             return delivered(&said);
         }
+        if !session.is_alive() {
+            held(&self.waiting).lose_all(&saying.agent, Why::Stopped);
+        }
         let is_first = held(&self.waiting).count(&saying.agent) == 0;
         if is_first && !is_busy(&session) {
             return self.restart_with(&session, &saying.text).await;
@@ -294,7 +311,7 @@ impl Core {
         if session.status == Some(Status::Waiting) {
             return Err(Why::NeedsAnswer);
         }
-        if !held(&self.waiting).keep(&saying.agent, saying.text) {
+        if !held(&self.waiting).keep(from, &saying.agent, saying.text) {
             return Err(Why::TooManyWaiting);
         }
         self.watch();
@@ -343,7 +360,7 @@ impl Core {
         let session = match self.background(agent).await {
             Ok(session) => session,
             Err(Why::NotFound) => {
-                held(&self.waiting).drop_all(agent);
+                held(&self.waiting).lose_all(agent, Why::NotFound);
                 return;
             }
             Err(_) => return,
@@ -351,10 +368,19 @@ impl Core {
         if is_busy(&session) {
             return;
         }
-        let text = held(&self.waiting).first(agent).map(str::to_owned);
-        if let Some(text) = text {
-            drop(self.restart_with(&session, &text).await);
-            held(&self.waiting).drop_first(agent);
+        if !session.is_alive() && !held(&self.waiting).was_stopped_by_us(agent) {
+            held(&self.waiting).lose_all(agent, Why::Stopped);
+            return;
+        }
+        let Some(text) = held(&self.waiting).first(agent) else {
+            return;
+        };
+        let said = self.restart_with(&session, &text).await;
+        let mut waiting = held(&self.waiting);
+        match said {
+            Ok(_) => waiting.end_first(agent, Ending::Delivered),
+            Err(Why::Unsure) => waiting.end_first(agent, Ending::Lost(Why::Unsure)),
+            Err(why) => waiting.try_again(agent, why),
         }
     }
 
@@ -403,14 +429,22 @@ impl Core {
 }
 
 impl Hands for CoreHands {
-    fn act<'a>(&'a self, action: Action, data: &'a str) -> Doing<'a> {
+    fn forget(&self, from: MachineId) {
+        held(&self.0.waiting).forget(from);
+    }
+
+    fn forget_everyone(&self) {
+        held(&self.0.waiting).forget_everyone();
+    }
+
+    fn act<'a>(&'a self, from: MachineId, action: Action, data: &'a str) -> Doing<'a> {
         let core = &self.0;
         Box::pin(async move {
             match action {
                 Action::Agents => core.agents().await,
                 Action::Stop => core.stop(data).await,
                 Action::Open => core.open(data).await,
-                Action::Message => core.message(data).await,
+                Action::Message => core.message(from, data).await,
                 Action::See | Action::Move => Err(Why::NotYet),
             }
             .unwrap_or_else(Outcome::NotDone)

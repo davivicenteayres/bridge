@@ -64,6 +64,8 @@ pub struct Desk {
     peers: Peers,
     given: VecDeque<Given>,
     passes: BTreeMap<MachineId, (Allows, Moment)>,
+    changes: BTreeMap<MachineId, u64>,
+    roles: u64,
 }
 
 impl Desk {
@@ -74,6 +76,8 @@ impl Desk {
             peers,
             given: VecDeque::new(),
             passes: BTreeMap::new(),
+            changes: BTreeMap::new(),
+            roles: 0,
         }
     }
 
@@ -172,10 +176,15 @@ impl Desk {
             .ok_or(Refusal::NeedsPass)
     }
 
+    pub fn standing(&self, peer: MachineId) -> (u64, u64) {
+        (self.roles, self.changes.get(&peer).copied().unwrap_or(0))
+    }
+
     pub fn set_role(&mut self, role: Role) {
         if self.role != role {
             self.role = role;
             self.passes.clear();
+            self.roles += 1;
         }
     }
 
@@ -187,6 +196,7 @@ impl Desk {
     pub fn forget(&mut self, peer: MachineId) {
         self.peers.forget(peer);
         self.passes.remove(&peer);
+        *self.changes.entry(peer).or_default() += 1;
         self.given.retain(|given| given.to.peer != peer);
     }
 

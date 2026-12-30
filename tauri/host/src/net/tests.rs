@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
@@ -82,13 +82,20 @@ struct Work {
     began: Notify,
     go: Notify,
     done: Notify,
+    forgotten: Mutex<Vec<MachineId>>,
 }
 
 #[derive(Default)]
 struct Worker(Arc<Work>);
 
 impl Hands for Worker {
-    fn act<'a>(&'a self, action: Action, _data: &'a str) -> Doing<'a> {
+    fn forget(&self, from: MachineId) {
+        self.0.forgotten.lock().unwrap().push(from);
+    }
+
+    fn forget_everyone(&self) {}
+
+    fn act<'a>(&'a self, _from: MachineId, action: Action, _data: &'a str) -> Doing<'a> {
         Box::pin(async move {
             if action != Action::Stop {
                 return Outcome::NotDone(Why::NotYet);
@@ -613,4 +620,29 @@ async fn an_action_may_take_longer_than_a_number() {
         house.work.go.notify_one();
     });
     assert_eq!(told, Ok(Answer::Outcome(STOPPED)));
+}
+
+#[tokio::test]
+async fn what_ends_after_a_computer_is_forgotten_leaves_nothing_of_it_behind() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (_, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        house.host.forget(id_of(&house.mac));
+        house.work.go.notify_one();
+    });
+    let twice = async {
+        while house.work.forgotten.lock().unwrap().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let twice = tokio::time::timeout(Duration::from_secs(5), twice).await;
+    assert!(twice.is_ok());
+    assert_eq!(
+        *house.work.forgotten.lock().unwrap(),
+        [id_of(&house.mac), id_of(&house.mac)]
+    );
 }

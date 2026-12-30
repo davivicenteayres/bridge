@@ -1068,7 +1068,7 @@ async fn a_model_out_of_the_list_is_refused_with_a_reason_and_nothing_runs() {
         },
     )
     .await;
-    assert!(matches!(outcome, OpenOutcome::Refused { why } if why.contains("Saga")));
+    assert!(matches!(outcome, OpenOutcome::Refused { why, .. } if why.contains("Saga")));
     assert!(runner.calls().is_empty());
     assert!(
         options(&preset, None, &ModelList::in_code())
@@ -1243,7 +1243,7 @@ async fn a_taken_name_starts_nothing() {
     let preset = builder();
     let (sessions, runner) = opening(CommandResult::success(STARTED));
     match open(&sessions, ask(&preset, "Side-Project-Rev", "")).await {
-        OpenOutcome::Refused { why } => assert!(
+        OpenOutcome::Refused { why, .. } => assert!(
             why.starts_with("Já existe um agente rodando com o nome Side-Project-Rev"),
             "{why}"
         ),
@@ -1286,7 +1286,9 @@ async fn a_warning_asks_the_person_with_the_powershell_line_and_says_if_the_brid
         "not trusted: the home directory can't be trusted",
     ));
     match open(&sessions, ask(&preset, "b1", "kiwi join abc")).await {
-        OpenOutcome::Refused { why } => assert!(why.contains("pasta pessoal do Windows"), "{why}"),
+        OpenOutcome::Refused { why, .. } => {
+            assert!(why.contains("pasta pessoal do Windows"), "{why}")
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -1365,7 +1367,7 @@ async fn a_message_claude_would_run_is_refused_here_too_and_nothing_starts() {
     let (sessions, runner) = opening(CommandResult::success(STARTED));
     for message in ["/rename x", "\n!ls", "- x", "a\u{202E}b"] {
         match open(&sessions, ask(&preset, "b1", message)).await {
-            OpenOutcome::Refused { why } => {
+            OpenOutcome::Refused { why, .. } => {
                 assert_eq!(crate::elo::message_problem(message.trim()), Some(why));
             }
             other => panic!("{other:?}"),

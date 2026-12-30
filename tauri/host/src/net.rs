@@ -104,6 +104,10 @@ impl Guests {
         std::mem::take(&mut held(&self.missed))
     }
 
+    pub fn add(&self, machine: MachineId) {
+        held(&self.machines).insert(machine);
+    }
+
     pub fn remove(&self, machine: MachineId) {
         held(&self.machines).remove(&machine);
     }

@@ -261,7 +261,7 @@ pub async fn open_session(
     let folder = if ask.standard {
         match folders.standard.ready() {
             Ok(folder) => folder,
-            Err(why) => return Ok(OpenOutcome::Refused { why }),
+            Err(why) => return Ok(OpenOutcome::refused(why)),
         }
     } else {
         ask.folder.trim().to_owned()

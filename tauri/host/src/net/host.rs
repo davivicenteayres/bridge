@@ -12,10 +12,11 @@ use super::{
     Answer, Asked, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, Seen, TELL_EVERY, held,
     peer_of,
 };
+use crate::confirm::Role;
 use crate::desk::{Desk, Line, Moment, Refusal};
 use crate::hands::{Hands, Outcome, Why};
 use crate::order::{Action, MAX_ORDER_BYTES};
-use crate::peers::MachineId;
+use crate::peers::{MachineId, Peer};
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
@@ -124,11 +125,23 @@ impl Host {
     pub fn forget(&self, peer: MachineId) {
         self.guests.remove(peer);
         held(&self.desk).forget(peer);
+        self.worker.forget(peer);
         for line in held(&self.open).values() {
             if peer_of(line) == peer {
                 line.close(FORGOTTEN.into(), b"forgotten");
             }
         }
+    }
+
+    pub fn change_peer(&self, machine: MachineId, peer: Peer) {
+        self.forget(machine);
+        held(&self.desk).change_peer(machine, peer);
+        self.guests.add(machine);
+    }
+
+    pub fn set_role(&self, role: Role) {
+        held(&self.desk).set_role(role);
+        self.worker.forget_everyone();
     }
 
     async fn shake(&self, incoming: Incoming) -> Option<Connection> {
@@ -203,7 +216,9 @@ impl Host {
         let asked = Asked::read(bytes)?;
         Some(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,
-            Ok(Next::Act(action, data)) => self.act(action, data).await,
+            Ok(Next::Act(action, data, standing)) => {
+                self.act(line.peer, action, data, standing).await
+            }
             Err(why) => {
                 self.guests.miss(|tally| tally.orders.count_of(why));
                 match why {
@@ -224,23 +239,39 @@ impl Host {
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)
                 .map(|()| Next::Say(Answer::PassTaken)),
-            Asked::Order(order) => desk.accept(line, order, now).map(|action| match action {
-                Action::See => Next::Say(Answer::Seen(seen())),
-                action => Next::Act(action, order.data.clone()),
-            }),
+            Asked::Order(order) => match desk.accept(line, order, now)? {
+                Action::See => Ok(Next::Say(Answer::Seen(seen()))),
+                action => Ok(Next::Act(
+                    action,
+                    order.data.clone(),
+                    desk.standing(line.peer),
+                )),
+            },
         }
     }
 
-    async fn act(self: &Arc<Self>, action: Action, data: String) -> Answer {
+    async fn act(
+        self: &Arc<Self>,
+        from: MachineId,
+        action: Action,
+        data: String,
+        standing: (u64, u64),
+    ) -> Answer {
         let host = Arc::clone(self);
-        let doing = tokio::spawn(async move { host.worker.act(action, &data).await });
+        let doing = tokio::spawn(async move {
+            let outcome = host.worker.act(from, action, &data).await;
+            if held(&host.desk).standing(from) != standing {
+                host.worker.forget(from);
+            }
+            outcome
+        });
         Answer::Outcome(doing.await.unwrap_or(Outcome::NotDone(Why::Failed)))
     }
 }
 
 enum Next {
     Say(Answer),
-    Act(Action, String),
+    Act(Action, String, (u64, u64)),
 }
 
 fn seen() -> Seen {
