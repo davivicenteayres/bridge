@@ -97,6 +97,14 @@ final class FakeCrossingOps: CrossingOps {
         try call("undoCommit", .commitWork)
         return state.withLock { $0.commitWarning }
     }
+    func undoUnnotedCommit(_ agent: CrossingAgent) async throws(CrossingError) -> String? {
+        try call("undoUnnoted", .commitWork)
+        return state.withLock { $0.commitWarning }
+    }
+    func undoUnnotedCommitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? {
+        try call("undoUnnotedMac")
+        return state.withLock { $0.commitWarning }
+    }
     func bringCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {
         try call("bring", .bringCode)
         return MacCheckout(head: "refs/heads/main")
@@ -211,7 +219,7 @@ let forward = [
     @Test(arguments: [
         ("hold", ["versions", "preflight", "hold"]),
         ("stop", ["versions", "preflight", "hold", "stop", "giveBack:token-0123456789abcdefghij"]),
-        ("commit", ["versions", "preflight", "hold", "stop", "commit", "restart", "giveBack:token-0123456789abcdefghij"]),
+        ("commit", ["versions", "preflight", "hold", "stop", "commit", "undoUnnoted", "restart", "giveBack:token-0123456789abcdefghij"]),
         (
             "toMac:key",
             [
@@ -349,7 +357,7 @@ let forward = [
 
         let ops = FakeCrossingOps()
         let result = await engine(ops, store).recover()
-        #expect(ops.calls == ["restart", "giveBack:tok-halfway-0123456789"])
+        #expect(ops.calls == ["undoUnnoted", "restart", "giveBack:tok-halfway-0123456789"])
         #expect(result[crossingAgent.sessionID] == [])
         #expect(store.load(crossingAgent.sessionID) == nil)
         #expect(store.load(other.sessionID)?.seatToken == "tok-arrived-0123456789")
