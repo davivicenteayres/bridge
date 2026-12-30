@@ -87,6 +87,10 @@ pub enum Wanted {
     },
     UseAccountPhoto,
     RemovePhoto,
+    NameComputer {
+        machine: MachineId,
+        name: String,
+    },
 }
 
 impl Wanted {
@@ -163,6 +167,11 @@ pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
     fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
+    fn name(
+        &self,
+        machine: MachineId,
+        name: String,
+    ) -> impl Future<Output = Result<(), account::Why>> + Send;
     fn start_again(&self, is_free: IsFree) -> impl Future<Output = Result<(), RosterError>> + Send;
 }
 
@@ -255,6 +264,11 @@ async fn done(
             } else {
                 Ended::NotForgot
             }
+        }
+        Wanted::NameComputer { machine, name } => {
+            let named = roads.name(machine, name).await;
+            let done = |()| account::Done::ComputerNamed;
+            Ended::OfAccount(named.map_or_else(account::Done::NotDone, done))
         }
         Wanted::StartAgain => {
             let hands = hands.clone();

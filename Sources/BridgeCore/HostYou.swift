@@ -28,6 +28,14 @@ extension HostPhoto: Codable {
     }
 }
 
+public struct HostUnopenedPhoto: Sendable, Equatable, Decodable {
+    public enum Kind: String, Sendable, Decodable { case png, jpeg }
+
+    public let number: UInt64
+    public let kind: Kind
+    public let bytes: Data
+}
+
 public struct HostYou: Sendable, Equatable, Decodable {
     public let machine: HostMachine?
     public let name: String?

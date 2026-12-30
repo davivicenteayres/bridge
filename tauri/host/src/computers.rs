@@ -36,9 +36,13 @@ pub async fn keep_telling(
     mut seen: watch::Receiver<BTreeMap<MachineId, Bridged>>,
     tells: impl Fn(ToBridge),
 ) {
+    let mut named = host.names().map(|it| it.seen());
     let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
     loop {
         seen.mark_unchanged();
+        if let Some(named) = &mut named {
+            named.mark_unchanged();
+        }
         let now = host.listed().await;
         let one_waits = now.iter().any(|it| it.waiting);
         if last.as_ref() != Some(&now) {
@@ -61,7 +65,18 @@ pub async fn keep_telling(
                     return;
                 }
             }
+            () = renamed(&mut named) => {}
             () = sleep(WHILE_ONE_WAITS), if one_waits => {}
         }
+    }
+}
+
+async fn renamed(named: &mut Option<watch::Receiver<()>>) {
+    let is_known = match named {
+        Some(named) => named.changed().await.is_ok(),
+        None => false,
+    };
+    if !is_known {
+        std::future::pending().await
     }
 }

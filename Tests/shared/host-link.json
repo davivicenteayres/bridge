@@ -480,6 +480,17 @@
     "errand": 7,
     "what": "removePhoto"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "nameComputer": {
+      "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+      "name": "Sala"
+     }
+    }
+   }
   }
  ],
  "news": [
@@ -1203,6 +1214,14 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": "computerNamed"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "isBig": {
       "bytes": 94371841
      }
@@ -1394,6 +1413,13 @@
     "photo": null,
     "hasAccountPhoto": false
    }
+  },
+  {
+   "accountPhoto": {
+    "number": 3,
+    "kind": "jpeg",
+    "bytes": "/9j/"
+   }
   }
  ],
  "windows": [
@@ -1431,6 +1457,20 @@
   },
   {
    "watch": false
+  }
+ ],
+ "opened": [
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": "PHOTO"
+   }
+  },
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": null
+   }
   }
  ],
  "joins": [

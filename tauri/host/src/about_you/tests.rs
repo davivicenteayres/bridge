@@ -1,11 +1,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use tokio::sync::oneshot;
-use tokio::time::timeout;
+use tokio::task::JoinHandle;
 
 use super::*;
-use crate::photo::BYTES;
+use crate::photo::{BYTES, Kind};
 
 struct Computer {
     about: Arc<AboutYou>,
@@ -45,9 +44,11 @@ impl Computer {
     }
 
     fn opens_again(self) -> Self {
-        let folder = self.folder.with_extension("again");
-        fs::rename(&self.folder, &folder).unwrap();
-        Self::on(folder, self.here, never())
+        self.opens_with(never())
+    }
+
+    fn opens_with(mut self, fetches: Fetches) -> Self {
+        Self::on(std::mem::take(&mut self.folder), self.here, fetches)
     }
 
     fn enters(&self, account: &str, name: Option<&str>) {
@@ -154,50 +155,142 @@ fn a_change_from_far_ahead_is_refused_and_a_clock_set_right_lets_the_person_chan
     assert_eq!(b.name().as_deref(), Some("Certo de vez"));
 }
 
-#[tokio::test]
-async fn a_login_does_not_wait_for_the_photo_nor_undo_what_the_person_chose() {
-    let (sends, comes) = oneshot::channel();
-    let comes = Mutex::new(Some(comes));
-    let fetches: Fetches = Box::new(move |place| {
+struct App {
+    shown: Arc<Mutex<Vec<u64>>>,
+    opens: watch::Sender<Option<OpenedPhoto>>,
+    runs: JoinHandle<()>,
+}
+
+impl App {
+    fn of(a: &Computer) -> Self {
+        let (shown, opens) = (Arc::<Mutex<Vec<u64>>>::default(), watch::Sender::default());
+        let told = Arc::clone(&shown);
+        let tells = move |what| {
+            if let ToBridge::AccountPhoto(ToOpen { number, .. }) = what {
+                told.lock().unwrap().push(number);
+            }
+        };
+        let about = Arc::clone(&a.about);
+        let runs = tokio::spawn(about.keep_opening(tells, opens.subscribe()));
+        Self { shown, opens, runs }
+    }
+
+    fn shown(&self) -> Vec<u64> {
+        self.shown.lock().unwrap().clone()
+    }
+
+    async fn answers(&self, number: u64, pixels: Option<Photo>) {
+        self.opens
+            .send_replace(Some(OpenedPhoto { number, pixels }));
+        sleep(SOON).await;
+    }
+
+    async fn closes(self) {
+        self.runs.abort();
+        drop(self.runs.await);
+    }
+}
+
+const SOON: Duration = Duration::from_millis(10);
+
+fn unopened() -> Unopened {
+    Unopened {
+        kind: Kind::Png,
+        bytes: vec![1],
+    }
+}
+
+fn always() -> Fetches {
+    Box::new(|place| {
         assert_eq!(place, "there");
-        let comes = comes.lock().unwrap().take().unwrap();
-        Box::pin(async move { comes.await.ok() })
-    });
-    let new = Computer::new(1);
-    let a = Computer::on(new.folder.clone(), new.here, fetches);
-    let mut changed = a.about.changed.subscribe();
+        Box::pin(std::future::ready(Some(unopened())))
+    })
+}
+
+fn with_photos(fetches: Fetches) -> Computer {
+    let a = Computer::new(1).opens_with(fetches);
     a.enters_with("one", Some("Conta"), Some("there".into()));
+    a
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_app_opens_the_photo_of_the_account_and_what_the_person_chose_stays() {
+    let a = with_photos(always());
+    sleep(Duration::from_hours(5)).await;
+    let app = App::of(&a);
+    sleep(SOON).await;
     let you = a.about.you();
     assert_eq!((you.name.as_deref(), you.photo), (Some("Conta"), None));
-    assert_eq!(you.provider, Some(Provider::GitHub));
-    changed.mark_unchanged();
-    sends.send(photo(3)).unwrap();
-    timeout(Duration::from_secs(5), changed.changed())
-        .await
-        .unwrap()
-        .unwrap();
+    assert_eq!(app.shown(), [1]);
+    app.answers(9, Some(photo(9))).await;
+    assert_eq!(a.photo(), None);
+    app.answers(1, Some(photo(3))).await;
     assert_eq!(a.photo(), Some(photo(3)));
+    app.answers(1, Some(photo(9))).await;
     a.about.rename("Meu").unwrap();
     a.about.choose_photo(None).unwrap();
     a.about.use_account_photo().unwrap();
     assert_eq!(a.photo(), Some(photo(3)));
-    a.about.choose_photo(Some(photo(4))).unwrap();
     a.is_at(5000);
-    a.enters("one", Some("Outra"));
-    assert_eq!(
-        (a.name().as_deref(), a.photo()),
-        (Some("Meu"), Some(photo(4)))
-    );
-    assert_eq!(a.about.use_account_photo(), Err(NotKept::NoAccountPhoto));
-    let b = Computer::new(2);
-    b.is_at(5000);
-    b.enters("one", Some("Conta"));
-    b.hears(&a);
-    a.hears(&b);
-    assert_eq!(
-        (a.name(), b.name()),
-        (Some("Meu".into()), Some("Meu".into()))
-    );
+    a.enters_with("one", Some("Outra"), Some("there".into()));
+    sleep(SOON).await;
+    a.about.choose_photo(Some(photo(4))).unwrap();
+    app.answers(2, Some(photo(5))).await;
+    assert_eq!(a.name().as_deref(), Some("Meu"));
+    assert_eq!(a.photo(), Some(photo(4)));
+    a.about.use_account_photo().unwrap();
+    assert_eq!((a.photo(), app.shown()), (Some(photo(5)), vec![1, 2]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_to_a_login_that_ended_is_of_nobody() {
+    for ends in [
+        (|it| it.enters("one", None)) as fn(&Computer),
+        |it| it.about.leaves(true),
+        |it| it.about.account_is_gone(it.about.login()),
+        |it| it.about.is_over(),
+    ] {
+        let a = with_photos(always());
+        let app = App::of(&a);
+        sleep(SOON).await;
+        assert_eq!(app.shown(), [1]);
+        ends(&a);
+        app.answers(1, Some(photo(1))).await;
+        sleep(Duration::from_hours(5)).await;
+        assert_eq!((a.photo(), app.shown()), (None, vec![1]));
+        assert!(!a.about.you().has_account_photo);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_does_not_open_is_tried_three_times() {
+    let a = with_photos(always());
+    let app = App::of(&a);
+    sleep(SOON).await;
+    app.answers(1, None).await;
+    assert_eq!(app.shown(), [1]);
+    sleep(Duration::from_mins(1)).await;
+    assert_eq!(app.shown(), [1, 2]);
+    sleep(OPENS_IN + Duration::from_mins(10)).await;
+    assert_eq!(app.shown(), [1, 2, 3]);
+    app.answers(3, None).await;
+    sleep(Duration::from_hours(5)).await;
+    assert_eq!((app.shown().len(), a.photo()), (3, None));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_app_that_closes_midway_is_asked_again_when_it_opens_but_not_forever() {
+    let mut a = with_photos(always());
+    for _ in 0..3 {
+        let app = App::of(&a);
+        sleep(SOON).await;
+        assert_eq!(app.shown(), [1]);
+        app.closes().await;
+        a = a.opens_with(always());
+    }
+    let app = App::of(&a);
+    sleep(Duration::from_hours(5)).await;
+    assert!(app.shown().is_empty());
 }
 
 #[test]
@@ -214,7 +307,7 @@ fn what_was_on_its_way_before_another_login_a_deletion_or_a_switch_is_dropped() 
         a.enters("one", Some("Conta"));
         let login = a.about.login();
         ends(&a);
-        a.about.account_photo_came(login, photo(1));
+        assert!(a.about.account_photo_came(login, photo(1)).is_err());
         a.about.take(login, &told, None);
         assert_eq!((a.name(), a.photo()), (None, None));
         assert!(!a.about.you().has_account_photo);
@@ -265,23 +358,16 @@ fn leaving_keeps_it_for_the_same_account_and_an_old_answer_ends_nothing() {
 async fn a_photo_that_does_not_come_is_asked_for_three_times() {
     let tries = Arc::new(AtomicU64::new(0));
     let counted = Arc::clone(&tries);
-    let fetches: Fetches = Box::new(move |_| {
-        let before = counted.fetch_add(1, Ordering::Relaxed);
-        Box::pin(std::future::ready((before == 4).then(|| photo(1))))
-    });
-    let new = Computer::new(1);
-    let a = Computer::on(new.folder.clone(), new.here, fetches);
-    a.enters_with("one", None, Some("there".into()));
+    let a = with_photos(Box::new(move |_| {
+        counted.fetch_add(1, Ordering::Relaxed);
+        Box::pin(std::future::ready(None))
+    }));
+    let app = App::of(&a);
     sleep(Duration::from_secs(1)).await;
     a.enters_with("one", None, Some("there".into()));
     sleep(Duration::from_hours(5)).await;
-    assert_eq!((tries.load(Ordering::Relaxed), a.photo()), (4, None));
-    a.enters_with("one", None, Some("there".into()));
-    sleep(Duration::from_secs(1)).await;
-    assert_eq!(
-        (tries.load(Ordering::Relaxed), a.photo()),
-        (5, Some(photo(1)))
-    );
+    assert_eq!(tries.load(Ordering::Relaxed), 4);
+    assert_eq!((app.shown().len(), a.photo()), (0, None));
 }
 
 #[test]

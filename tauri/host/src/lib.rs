@@ -27,6 +27,7 @@ pub mod letter;
 pub mod link;
 pub mod login;
 pub mod members;
+pub mod names;
 pub mod net;
 pub mod order;
 pub mod peers;
