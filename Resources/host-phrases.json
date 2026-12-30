@@ -38,7 +38,7 @@
     "notConfirmed": "Não foi confirmado. Nada mudou.",
     "cancelled": "Você cancelou.",
     "unsure": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
-    "forgotten": "{there} já não está ligado a este computador.",
+    "forgotten": "{there} não está mais ligado a este computador.",
     "notAnswered": "{there} não respondeu.",
     "tooLong": "A mensagem é comprida demais. Nada foi mandado.",
     "notOpen": "A Bridge não conseguiu abrir a ligação aos outros computadores. Nada mudou."
@@ -48,7 +48,7 @@
     "lineLost": "a ligação com {there} caiu",
     "cancelled": "você cancelou",
     "twoAwake": "ele está ligado nos dois computadores",
-    "forgotten": "{there} já não está ligado a este computador"
+    "forgotten": "{there} não está mais ligado a este computador"
   },
   "leftOut": {
     "skipsPermissions": "Abriu sem o ⚡.",
@@ -60,7 +60,7 @@
   "why": {
     "notUnderstood": "o outro computador não entendeu o pedido",
     "listUnread": "não consegui ler a lista de agentes",
-    "notFound": "esse agente já não está na lista",
+    "notFound": "esse agente não está mais na lista",
     "inTerminal": "o agente está aberto num terminal, e só dá pra mexer nele por lá",
     "notRunning": "o agente não está ligado",
     "parked": "o agente está guardado pelo modo jogo",
@@ -79,7 +79,7 @@
     "unsure": "o outro computador não disse se foi feito",
     "stoppedNotBack": "ele parou e não voltou a ligar",
     "stopped": "o agente foi parado",
-    "forgotten": "os dois computadores já não estão ligados",
+    "forgotten": "os dois computadores não estão mais ligados",
     "waitedTooLong": "o agente não ficou livre a tempo",
     "busy": "o agente está trabalhando",
     "hasSeat": "o agente está num canal, e ainda não dá pra mover um agente com o canal",
@@ -92,16 +92,16 @@
     "talkChanged": "a conversa mudou no meio do caminho",
     "didNotLeave": "o agente não parou",
     "noRoom": "falta espaço no disco",
-    "talkTwice": "essa conversa está em mais de uma pasta lá",
-    "talkNotTheSame": "já há lá outra conversa com o mesmo número",
+    "talkTwice": "essa conversa está em mais de uma pasta nesse computador",
+    "talkNotTheSame": "já existe lá outra conversa com o mesmo identificador",
     "folderName": "o nome da pasta não serve para guardar a conversa",
     "copyAwake": "o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia",
     "stillRunning": "o agente ainda está ligado",
     "moving": "o agente está mudando de computador",
-    "oneAtATime": "já há outra mudança a meio, e só dá uma de cada vez",
+    "oneAtATime": "já há outra mudança em andamento, e só dá uma de cada vez",
     "crossingClosed": "essa mudança já acabou",
     "crossingsUnread": "não consegui ler o registro das mudanças",
     "failed": "algo falhou nesse computador",
-    "notYet": "esse pedido ainda não existe"
+    "notYet": "a Bridge desse computador ainda não sabe fazer isso"
   }
 }
