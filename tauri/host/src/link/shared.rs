@@ -72,6 +72,18 @@ fn which() -> Which {
 }
 
 #[test]
+fn every_refusal_has_a_phrase_and_every_phrase_a_refusal() {
+    let phrases = include_str!("../../../../Resources/host-phrases.json");
+    let phrases: Value = serde_json::from_str(phrases).unwrap();
+    let phrases = phrases["why"].as_object().unwrap().keys();
+    let phrases: BTreeSet<&str> = phrases.map(String::as_str).collect();
+    let all = serde_json::from_str::<crate::hands::Why>("\"nobody\"").unwrap_err();
+    let all = all.to_string();
+    let refusals: BTreeSet<&str> = all.split('`').skip(3).step_by(2).collect();
+    assert_eq!(refusals, phrases);
+}
+
+#[test]
 fn both_sides_read_and_sign_the_same_words() {
     let crossing = CrossingId::new(&"a".repeat(32)).unwrap();
     let agent = AGENT.to_owned();
