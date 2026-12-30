@@ -61,7 +61,7 @@ struct HostBoxTests {
         case .join: Opened("juntar este computador ao que mostra o número 042 917", typed: "042917")
         case .vouch(_, let typed):
             typed.map { Opened("autorizar em “Servidor” o computador que mostra o número 042 917", typed: $0) }
-        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+        case .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
             .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto, .nameComputer:
             nil
         }

@@ -31,6 +31,7 @@ import {
   clean,
   manyLine,
   isLook,
+  keptAsideLine,
   leftLines,
   machineOf,
   nameProblem,
@@ -144,7 +145,8 @@ export function HostNotices({
   const warnings = warningsOf(view);
   const stuck = stuckOf(view);
   const unreadable = unreadableOf(view);
-  if (warnings.length + alone.length + stuck.length === 0 && unreadable === null) return null;
+  if (warnings.length + alone.length + stuck.length + view.kept.length === 0 && unreadable === null)
+    return null;
   return (
     <div className={className}>
       {warnings.map(({ crossing, line }) => (
@@ -153,6 +155,16 @@ export function HostNotices({
             ⚠ {line}
           </p>
         </Glass>
+      ))}
+      {view.kept.map((kept) => (
+        <StuckCard
+          key={kept.crossing}
+          line={keptAsideLine(kept)}
+          button="Já vi"
+          act={() =>
+            void store.ask({ kind: "sawKeptAside", crossing: kept.crossing }, shownAs("", another))
+          }
+        />
       ))}
       {stuck.length > 1 ? (
         <StuckCard

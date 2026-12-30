@@ -1,4 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
+use crate::crossing::ledger::KeptAside;
+use crate::hands::KeptHere;
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -263,6 +265,9 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
         },
         Wanted::Crossings,
+        Wanted::SawKeptAside {
+            crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+        },
         Wanted::SetUnreadableAside,
         Wanted::Login {
             with: Provider::GitHub,
@@ -377,6 +382,14 @@ fn news() -> Vec<News> {
             stuck: [May::TurnOn, May::TurnOnAnyway, May::Cancel]
                 .map(stuck)
                 .to_vec(),
+            kept: vec![KeptHere {
+                crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+                name: Some("docs-1".to_owned()),
+                kept: KeptAside {
+                    folder: "/work/docs".to_owned(),
+                    commit: tree(),
+                },
+            }],
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),

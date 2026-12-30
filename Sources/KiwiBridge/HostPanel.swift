@@ -234,6 +234,9 @@ struct HostNotices: View {
         ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
             HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
         }
+        ForEach(model.keptAside, id: \.crossing) { kept in
+            HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
+        }
         if model.unreadable > 0 {
             HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
         }

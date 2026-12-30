@@ -53,6 +53,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     private static let unreadable = "unreadable"
     private static let many = "many"
+    private static let keptAside = "keptAside"
     private static let linux = "linux"
     private static let other = "other"
 
@@ -68,7 +69,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside])
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
@@ -94,7 +95,7 @@ public struct HostPhrases: Sendable, Decodable {
                 case .bringHere: .bringHere
                 case .join: .join
                 case .vouch: .vouch
-                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
                     .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
                     .removePhoto, .nameComputer, .code:
                     nil
@@ -201,6 +202,11 @@ public struct HostPhrases: Sendable, Decodable {
     }
 
     public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func keptAside(_ kept: HostKeptAside) -> String {
+        let shown = HostShown(agent: kept.name ?? "um agente", there: "")
+        return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": kept.commit.text])
+    }
 
     public func noPresets(on system: HostAccount.System?, _ there: String) -> String {
         fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))

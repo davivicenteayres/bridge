@@ -47,6 +47,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var codes: [HostCodeKey: HostCodeSeen] = [:]
     private var kept: [HostStuck] = []
     private var keptUnreadable = 0
+    private(set) var keptAside: [HostKeptAside] = []
     private var isAsking = false
     private var asksAgain = false
     private let desk: any HostDesk
@@ -140,6 +141,8 @@ struct HostWarning: Equatable, Identifiable {
     func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
 
     func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
+
+    func saw(_ kept: HostKeptAside) { ask(.sawKeptAside(crossing: kept.crossing), HostShown(agent: "", there: HostComputer.another)) }
 
     enum Doing {
         case waits, going, over, draft
@@ -318,7 +321,7 @@ struct HostWarning: Equatable, Identifiable {
                 }
             }
             if case .crossings(let known) = errand.ended {
-                (kept, keptUnreadable) = (known.stuck, known.unreadable)
+                (kept, keptUnreadable, keptAside) = (known.stuck, known.unreadable, known.kept)
                 for crossing in known.known {
                     let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))

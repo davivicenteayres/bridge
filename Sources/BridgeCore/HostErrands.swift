@@ -137,7 +137,7 @@ extension HostRequest {
 
     public var isLook: Bool {
         switch self {
-        case .agents, .crossings, .code: true
+        case .agents, .crossings, .sawKeptAside, .code: true
         default: false
         }
     }

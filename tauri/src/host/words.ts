@@ -48,6 +48,12 @@ export type Stuck = {
   name: string | null;
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
+export type KeptAside = {
+  crossing: string;
+  name: string | null;
+  folder: string;
+  commit: string;
+};
 export type HostSystem = "mac" | "windows" | "linux";
 export type HostListed = {
   machine: string;
@@ -80,7 +86,7 @@ export type HostCode = {
 export type Ended =
   | { moved: Moved }
   | { here: HereNow }
-  | { crossings: KnownCrossing[]; stuck: Stuck[]; unreadable: number }
+  | { crossings: KnownCrossing[]; stuck: Stuck[]; unreadable: number; kept: KeptAside[] }
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
@@ -115,6 +121,7 @@ export type Request =
   | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
   | { kind: "cancelComing"; crossing: string }
   | { kind: "setUnreadableAside" }
+  | { kind: "sawKeptAside"; crossing: string }
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
@@ -134,7 +141,8 @@ export const isMove = (request: Request) =>
   request.kind === "sendAway" || request.kind === "bringHere";
 export const changesCrossings = (request: Request) =>
   isMove(request) || ["turnOnHere", "cancelComing", "setUnreadableAside"].includes(request.kind);
-export const isLook = (request: Request) => ["agents", "crossings", "code"].includes(request.kind);
+export const isLook = (request: Request) =>
+  ["agents", "crossings", "sawKeptAside", "code"].includes(request.kind);
 
 function landingOf<T extends Landing>({ project, ...rest }: T) {
   return project === null ? rest : { ...rest, project };
@@ -149,6 +157,8 @@ export function wireOf(request: Request): unknown {
       return request.kind;
     case "turnOnHere":
       return { turnOnHere: { crossing: request.crossing, may: request.may } };
+    case "sawKeptAside":
+      return { sawKeptAside: { crossing: request.crossing } };
     case "cancelComing":
       return { cancelComing: { crossing: request.crossing } };
     case "agents":
@@ -329,6 +339,16 @@ export const unstick = (it: Stuck): Request =>
     ? { kind: "cancelComing", crossing: it.crossing }
     : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
 
+function keptAside(value: unknown): KeptAside {
+  const read = fields(value);
+  return {
+    crossing: text(read["crossing"]),
+    name: orNull(text, read["name"]),
+    folder: text(read["folder"]),
+    commit: text(read["commit"]),
+  };
+}
+
 function codeThere(value: unknown): HostCode {
   const read = fields(value);
   return {
@@ -374,6 +394,7 @@ function ended(value: unknown): Ended {
         crossings: list(read["known"]).map(crossing),
         stuck: list(read["stuck"]).map(stuck),
         unreadable: count(read["unreadable"]),
+        kept: list(read["kept"]).map(keptAside),
       };
     }
     case "setAside":
@@ -630,6 +651,9 @@ export const manyLine = (howMany: number) =>
 
 export const unreadableLine = (howMany: number) =>
   fill(bundled.stuck.unreadable, shownAs("", ""), { count: String(howMany) });
+
+export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
+  fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

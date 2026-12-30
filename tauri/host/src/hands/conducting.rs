@@ -13,6 +13,7 @@ use super::receiving::{Comes, Taking};
 use super::stuck::May;
 use super::{Core, CoreHands, Hands, Outcome, Why};
 use crate::crossing::bundle::Total;
+use crate::crossing::ledger::KeptAside;
 use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LeftOut, Phase, Proof};
 use crate::crossing::parcel::PIECE;
 use crate::order::Action;
@@ -171,6 +172,14 @@ pub enum Moved {
     Arrived(Arrival),
     Stayed(Because),
     Unsettled(Because),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct KeptHere {
+    pub crossing: CrossingId,
+    pub name: Option<String>,
+    #[serde(flatten)]
+    pub kept: KeptAside,
 }
 
 #[derive(Clone, Copy)]
@@ -804,6 +813,24 @@ impl CoreHands {
         let ledger = self.0.mover()?.arrivals.ledger();
         let all = ledger.shown(MOST_SHOWN).map_err(refused)?;
         Ok((all, ledger.unreadable().map_err(refused)?))
+    }
+
+    pub fn kept_aside(&self) -> Result<Vec<KeptHere>, Why> {
+        let all = self.0.mover()?.arrivals.ledger().all_readable();
+        let kept = all.map_err(refused)?.into_iter().filter_map(|known| {
+            Some(KeptHere {
+                crossing: known.id,
+                name: known.landing.map(|landing| landing.name),
+                kept: known.kept_aside?,
+            })
+        });
+        Ok(kept.take(MOST_SHOWN).collect())
+    }
+
+    pub async fn saw_kept_aside(&self, id: &CrossingId) -> Result<(), Why> {
+        let _turn = self.0.changing.lock().await;
+        let ledger = self.0.mover()?.arrivals.ledger();
+        ledger.kept_aside(id, None).map_err(refused)
     }
 
     pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {

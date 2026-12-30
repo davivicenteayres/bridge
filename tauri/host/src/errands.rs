@@ -12,8 +12,8 @@ use crate::code::repo::Sha;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
-    Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, Looking, Lost, May,
-    Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
+    Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
+    Lost, May, Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
@@ -58,6 +58,9 @@ pub enum Wanted {
         crossing: CrossingId,
     },
     Crossings,
+    SawKeptAside {
+        crossing: CrossingId,
+    },
     SetUnreadableAside,
     Agents {
         on: MachineId,
@@ -166,6 +169,7 @@ pub enum Ended {
         known: Vec<Crossing>,
         unreadable: usize,
         stuck: Vec<Stuck>,
+        kept: Vec<KeptHere>,
     },
     SetAside(usize),
     NoRoad,
@@ -303,12 +307,9 @@ async fn done(
             turns_on(hands, roads, wish.errand, &crossing, may).await
         }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
-        Wanted::Crossings => match hands.crossings() {
-            Ok((known, unreadable)) => Ended::Crossings {
-                known,
-                unreadable,
-                stuck: hands.stuck().await.unwrap_or_default(),
-            },
+        Wanted::Crossings => crossings(hands).await,
+        Wanted::SawKeptAside { crossing } => match hands.saw_kept_aside(&crossing).await {
+            Ok(()) => crossings(hands).await,
             Err(why) => Ended::Refused(why),
         },
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
@@ -366,6 +367,18 @@ async fn done(
         | Wanted::ChoosePhoto { .. }
         | Wanted::UseAccountPhoto
         | Wanted::RemovePhoto) => Ended::OfAccount(of_account(people, what, wish, news).await),
+    }
+}
+
+async fn crossings(hands: &CoreHands) -> Ended {
+    match hands.crossings() {
+        Ok((known, unreadable)) => Ended::Crossings {
+            known,
+            unreadable,
+            stuck: hands.stuck().await.unwrap_or_default(),
+            kept: hands.kept_aside().unwrap_or_default(),
+        },
+        Err(why) => Ended::Refused(why),
     }
 }
 

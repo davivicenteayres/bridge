@@ -449,11 +449,13 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         public let known: [HostCrossing]
         public let unreadable: Int
         public let stuck: [HostStuck]
+        public let kept: [HostKeptAside]
 
-        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck]) {
+        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = []) {
             self.known = known
             self.unreadable = unreadable
             self.stuck = stuck
+            self.kept = kept
         }
     }
 

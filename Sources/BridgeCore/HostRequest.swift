@@ -49,6 +49,7 @@ public enum HostRequest: Sendable, Equatable {
     case turnOnHere(crossing: String, may: HostStuck.May)
     case cancelComing(crossing: String)
     case crossings
+    case sawKeptAside(crossing: String)
     case setUnreadableAside
     case login(with: HostProvider)
     case logout
@@ -83,7 +84,7 @@ public enum HostRequest: Sendable, Equatable {
             .sendAway(let machine, _, _, _), .bringHere(let machine, _, _, _):
             machine
         case .code(let machine, _): machine
-        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+        case .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
             .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto,
             .nameComputer, .vouch:
             nil
@@ -203,6 +204,8 @@ extension HostRequest: Encodable {
         case .cancelComing(let crossing):
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
+        case .sawKeptAside(let crossing):
+            try inside("sawKeptAside") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .setUnreadableAside: try alone("setUnreadableAside")
         case .login(let provider):
             try inside("login") { try $0.encode(provider, forKey: HostName("with")) }

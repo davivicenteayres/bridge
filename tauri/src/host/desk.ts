@@ -308,8 +308,9 @@ export function demoDesk(
         return { said: "delivered" };
       case "code":
         return { code: demoCode };
+      case "sawKeptAside":
       case "crossings":
-        return { crossings: [], stuck: [...stuck], unreadable };
+        return { crossings: [], stuck: [...stuck], unreadable, kept: [] };
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };

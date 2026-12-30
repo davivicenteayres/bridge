@@ -18,6 +18,7 @@ use crate::code::repo::{CodeWhy, Repo, Sha, is_a_branch};
 use crate::code::snapshot::{Shape, Snapshot, shape, take, unsaved};
 use crate::crossing::bundle::{PHOTO, WORK, new_folder};
 use crate::crossing::home::TalkId;
+use crate::crossing::ledger::KeptAside;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, Phase};
 use crate::order::Base64Bytes;
 use crate::peers::MachineId;
@@ -349,7 +350,7 @@ impl Core {
         }
         let placed = place(&ready.repo, &agent, &ready.snapshot, &crossing).await;
         placed.map_err(|NotPlaced { why, kept_aside }| {
-            self.is_kept_aside(&known.id, kept_aside.as_deref());
+            self.is_kept_aside(&known.id, &ready.repo, kept_aside);
             why.into()
         })
     }
@@ -363,7 +364,7 @@ impl Core {
         let agent = TalkId::new(&known.agent).ok_or(Why::NotFound)?;
         let repo = Repo::new(mover.repo_runner(), &folder);
         let kept = undo(&repo, &agent, &crossing).await?;
-        self.is_kept_aside(&known.id, kept.as_deref());
+        self.is_kept_aside(&known.id, &repo, kept);
         Ok(())
     }
 
@@ -392,13 +393,19 @@ impl Core {
         }
     }
 
-    fn is_kept_aside(&self, id: &CrossingId, name: Option<&str>) {
-        let Some(name) = name else { return };
-        let kept = self
+    fn is_kept_aside(&self, id: &CrossingId, repo: &Repo, commit: Option<Sha>) {
+        let Some(commit) = commit else { return };
+        let folder = repo.folder().to_string_lossy().into_owned();
+        eprintln!(
+            "bridge-host: uma cópia do código ficou em {}.",
+            commit.as_str()
+        );
+        let kept = KeptAside { folder, commit };
+        let written = self
             .mover()
-            .map(|mover| mover.arrivals.ledger().kept_aside(id, name));
-        if !matches!(kept, Ok(Ok(()))) {
-            eprintln!("bridge-host: uma cópia do código ficou em {name}.");
+            .map(|mover| mover.arrivals.ledger().kept_aside(id, Some(kept)));
+        if !matches!(written, Ok(Ok(()))) {
+            eprintln!("bridge-host: não consegui anotar essa cópia.");
         }
     }
 

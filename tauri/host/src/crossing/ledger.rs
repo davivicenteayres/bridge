@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bundle::{MAX_TOTAL, Total, new_file, new_folder};
 use super::parcel::{Incoming, PieceError};
+use crate::code::repo::Sha;
 use crate::disk::lock_soon;
 use crate::peers::MachineId;
 
@@ -108,7 +109,14 @@ pub struct Crossing {
     #[serde(default)]
     pub left_out: LeftOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept_aside: Option<String>,
+    pub kept_aside: Option<KeptAside>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptAside {
+    pub folder: String,
+    pub commit: Sha,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -509,10 +517,10 @@ impl Ledger {
         self.write(&known)
     }
 
-    pub fn kept_aside(&self, id: &CrossingId, name: &str) -> Result<(), LedgerError> {
+    pub fn kept_aside(&self, id: &CrossingId, kept: Option<KeptAside>) -> Result<(), LedgerError> {
         let _turn = self.turn();
         let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
-        known.kept_aside = Some(name.to_owned());
+        known.kept_aside = kept;
         self.write(&known)
     }
 

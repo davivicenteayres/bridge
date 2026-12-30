@@ -33,7 +33,7 @@ struct Before {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotPlaced {
     pub why: CodeWhy,
-    pub kept_aside: Option<String>,
+    pub kept_aside: Option<Sha>,
 }
 
 impl From<CodeWhy> for NotPlaced {
@@ -179,7 +179,7 @@ pub fn folder_in(crossing: &Path) -> Result<Option<PathBuf>, CodeWhy> {
     Ok(written(crossing)?.map(|before| before.folder))
 }
 
-pub async fn undo(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<Option<String>, CodeWhy> {
+pub async fn undo(repo: &Repo, agent: &TalkId, crossing: &Path) -> Result<Option<Sha>, CodeWhy> {
     let Some(before) = written(crossing)? else {
         return Ok(None);
     };
@@ -414,16 +414,15 @@ async fn undone(
     agent: &TalkId,
     crossing: &Path,
     before: &Before,
-) -> Result<Option<String>, CodeWhy> {
+) -> Result<Option<Sha>, CodeWhy> {
     let mut aside = None;
     let found = tree_of(repo, &crossing.join(SCRATCH)).await?;
     if found != before.tree && found != before.comes {
         let base = repo.sha("HEAD^{commit}").await?;
         let kept = committed(repo, &found, &base, &before.branch).await?;
-        let kept = kept.as_str();
-        let name = format!("refs/kiwibridge/aside/{}/{kept}", agent.as_str());
-        said(repo.git(&["update-ref", &name, kept]).await)?;
-        aside = Some(name);
+        let name = format!("refs/kiwibridge/aside/{}/{}", agent.as_str(), kept.as_str());
+        said(repo.git(&["update-ref", &name, kept.as_str()]).await)?;
+        aside = Some(kept);
     }
     said(repo.git(&["read-tree", before.comes.as_str()]).await)?;
     let back = ["read-tree", "--reset", "-u", before.tree.as_str()];

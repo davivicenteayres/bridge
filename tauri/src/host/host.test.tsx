@@ -285,6 +285,7 @@ test("two awake warns without any computer chosen and learns the name", async ()
     crossings: [{ id: "x", machine: on, name: "docs-1" }],
     stuck: [],
     unreadable: 0,
+    kept: [],
   });
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
@@ -329,6 +330,7 @@ test("the list of computers gives its names to the warnings", async () => {
     crossings: [{ id: "x", machine: on, name: "docs-1" }],
     stuck: [],
     unreadable: 0,
+    kept: [],
   });
   store.hear(event);
   expect(nameOf(store.read(), on)).toBe("Some Computer");
@@ -444,6 +446,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
+  expect(cards()).toContain(`terminal em /work/docs e rode: git branch recuperado ${tree}`);
   expect(drawn(false)).toContain("3 agentes pararam no meio de uma mudança.");
   expect(drawn(false)).toContain(">Ver<");
   expect(drawn(false)).not.toContain("Ligar aqui mesmo assim");
@@ -462,7 +465,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   end(2, { here: "neverArrives" });
   await settled();
   expect(asked.at(-1)).toEqual({ kind: "crossings" });
-  end(3, { crossings: [], stuck: [], unreadable: 0 });
+  end(3, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   store.dismiss(2);
   expect(cards()).toBe("");
 });
@@ -476,11 +479,11 @@ test("while the window is in sight the stuck ones are asked again on their own",
   const stop = store.watchAll(page, timers);
   await settled();
   expect(asked).toEqual([{ kind: "crossings" }]);
-  end(1, { crossings: [], stuck: [], unreadable: 0 });
+  end(1, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   again();
   await settled();
   expect(asked.length).toBe(2);
-  end(2, { crossings: [], stuck: [], unreadable: 0 });
+  end(2, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   store.hear({ kind: "closed", left: [] });
   again();
   await settled();

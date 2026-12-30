@@ -9,6 +9,7 @@ use super::moving::{AGENT, There};
 use super::receiving::receiver;
 use super::*;
 use crate::code::repo::Sha;
+use crate::crossing::ledger::KeptAside;
 use crate::crossing::ledger::Phase;
 
 const HOOKS: &str = ".claude/settings.json";
@@ -256,6 +257,27 @@ async fn one_that_cannot_open_there_leaves_the_folder_as_it_was() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn what_the_person_changed_meanwhile_is_told_until_it_is_seen() {
+    let (here, there) = with_code(false);
+    let seen = seen(&here).await;
+    let wire = Wire::new(&there, None);
+    go_with(&here, &wire, false, Some((&seen, false))).await;
+    let known = there.arrivals.ledger().all().unwrap().remove(0);
+    let ledger = there.arrivals.ledger();
+    let kept = KeptAside {
+        folder: "/work/docs".to_owned(),
+        commit: seen,
+    };
+    ledger.kept_aside(&known.id, Some(kept.clone())).unwrap();
+    let there = there.reopen();
+    let told = there.hands.kept_aside().unwrap();
+    assert_eq!(told.len(), 1);
+    assert_eq!((&told[0].crossing, &told[0].kept), (&known.id, &kept));
+    there.hands.saw_kept_aside(&known.id).await.unwrap();
+    assert!(there.hands.kept_aside().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn whatever_is_lost_the_folder_is_whole_or_as_it_was() {
     for brings in [false, true] {
         let steps = {

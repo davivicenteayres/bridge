@@ -540,6 +540,14 @@
        "name": null,
        "may": "cancel"
       }
+     ],
+     "kept": [
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/docs",
+       "commit": "abababababababababababababababababababab"
+      }
      ]
     }
    }
@@ -598,6 +606,14 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      }
+     ],
+     "kept": [
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/docs",
+       "commit": "abababababababababababababababababababab"
       }
      ]
     }
@@ -658,6 +674,14 @@
        "name": null,
        "may": "cancel"
       }
+     ],
+     "kept": [
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/docs",
+       "commit": "abababababababababababababababababababab"
+      }
      ]
     }
    }
@@ -716,6 +740,14 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      }
+     ],
+     "kept": [
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/docs",
+       "commit": "abababababababababababababababababababab"
       }
      ]
     }

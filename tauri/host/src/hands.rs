@@ -29,7 +29,7 @@ mod waiting;
 
 pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};
 pub use conducting::{
-    BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
+    BIG, Because, Cancelled, Errand, Far, KeptHere, Lost, Moved, OpensWithout, Orders, Told,
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;

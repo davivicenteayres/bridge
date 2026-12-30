@@ -236,7 +236,7 @@ async fn undoing_puts_everything_back_even_after_a_fall_midway() {
     let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
     assert_eq!(two.state("there"), before);
     assert_eq!(two.read("there/a.txt"), "a\n");
-    let half = format!("{}:a.txt", kept.unwrap());
+    let half = format!("{}:a.txt", kept.unwrap().as_str());
     assert_eq!(two.git("there", &["show", &half]), "half writ");
     undo(&there, &agent(), &two.at("crossing")).await.unwrap();
 }
