@@ -39,11 +39,17 @@ struct HostPanel: View {
                 ThemeLine()
                 if let problem {
                     HStack(spacing: 12) {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
+                        Label {
+                            WithCommand(problem).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                        }
+                        .foregroundStyle(.decideText)
                         Spacer(minLength: 0)
+                        CopyCommand(problem)
                         if cut == nil {
                             if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
-                            Button("Tentar de novo") { model.look(at: computer) }
+                            GrowingButton("Tentar de novo") { model.look(at: computer) }
                                 .buttonStyle(.glass)
                                 .disabled(model.looking.contains(computer.machine))
                         }
@@ -52,7 +58,12 @@ struct HostPanel: View {
                     if list != nil { ThemeLine() }
                 }
                 if let noPresets {
-                    Text(noPresets).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(16)
+                    HStack(spacing: 12) {
+                        WithCommand(noPresets).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        CopyCommand(noPresets)
+                    }
+                    .padding(16)
                     ThemeLine()
                 }
                 if let list, !list.agents.isEmpty {
@@ -99,6 +110,8 @@ struct HostPanel: View {
         mine.filter { $0.kind == .background && $0.isAlive && $0.sessionID != nil }
     }
 
+    var canOpen: Bool { !model.withoutClaude.contains(computer.machine) && list?.presets.isEmpty == false }
+
     private var noPresets: String? {
         list?.presets.isEmpty == true ? model.phrases.noPresets(on: computer.system, computer.called) : nil
     }
@@ -117,11 +130,11 @@ struct HostPanel: View {
             .menuStyle(.button)
             .buttonStyle(.glass)
             .fixedSize()
-            .disabled(movable.isEmpty || list?.presets.isEmpty != false)
+            .disabled(movable.isEmpty || !canOpen)
             .help(noPresets ?? (movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.called)"))
             Button("Agente", systemImage: "plus") { form = .open }
                 .buttonStyle(.glass)
-                .disabled(list?.presets.isEmpty != false)
+                .disabled(!canOpen)
                 .help(noPresets ?? "Abre um agente em \(computer.called)")
             if forget != nil { Button("Esquecer…") { isForgetting = true }.buttonStyle(.glass) }
         }
@@ -288,7 +301,7 @@ struct HostErrandRow: View {
                 ProgressView().controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.line(errand)).fixedSize(horizontal: false, vertical: true)
+                WithCommand(model.line(errand)).fixedSize(horizontal: false, vertical: true)
                 if case .going(let at, let total) = errand.step, !errand.isOver, total > 0 {
                     ProgressView(value: Double(min(at, total)), total: Double(total))
                 }
@@ -298,6 +311,7 @@ struct HostErrandRow: View {
                 }
             }
             Spacer(minLength: 0)
+            CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {

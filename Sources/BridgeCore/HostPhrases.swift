@@ -31,6 +31,17 @@ public struct HostShown: Sendable, Equatable {
     private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
 }
 
+public enum HostCommand: String, CaseIterable, Sendable {
+    case allow = "bridge-host allow"
+    case findClaude = "bridge-host find-claude"
+    case join = "bridge-host join"
+
+    public static func within(_ line: String) -> String? {
+        let found = allCases.compactMap { one in line.range(of: one.rawValue, options: .backwards).map { (one.rawValue, $0.lowerBound) } }
+        return found.max { $0.1 < $1.1 }?.0
+    }
+}
+
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 

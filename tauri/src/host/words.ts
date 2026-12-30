@@ -500,6 +500,14 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
 
+const commands = ["bridge-host allow", "bridge-host find-claude", "bridge-host join"];
+
+export const commandIn = (line: string): string | null =>
+  commands
+    .map((command) => ({ command, at: line.lastIndexOf(command) }))
+    .filter(({ at }) => at >= 0)
+    .toSorted((before, after) => after.at - before.at)[0]?.command ?? null;
+
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
 
