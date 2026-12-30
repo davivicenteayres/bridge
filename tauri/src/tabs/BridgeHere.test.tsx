@@ -333,3 +333,23 @@ test("a stuck crossing the Mac reported shows as an orange card on the Windows P
   );
   expect(onTheMac).not.toContain("ficou no meio");
 });
+
+const under = (keepsMine: boolean) =>
+  renderToStaticMarkup(
+    <BridgeTab
+      here={windows}
+      demo={demo}
+      sessions={seen([])}
+      modeButtons={marked}
+      isAway
+      keepsMine={keepsMine}
+      other={<p>o painel do Mac</p>}
+    />,
+  );
+
+test("with the Mac linked only through the account, the buttons of this Windows stay under its panel", () => {
+  const html = under(true);
+  expect(html.indexOf("data-mode-buttons")).toBeGreaterThan(html.indexOf("o painel do Mac"));
+  expect(html).toContain("O Mac está ligado pela internet");
+  expect(under(false)).not.toContain("data-mode-buttons");
+});

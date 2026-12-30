@@ -29,6 +29,7 @@ extension HostPhoto: Codable {
 }
 
 public struct HostYou: Sendable, Equatable, Decodable {
+    public let machine: HostMachine?
     public let name: String?
     public let provider: HostProvider?
     public let photo: HostPhoto?

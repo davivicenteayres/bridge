@@ -1,6 +1,11 @@
 import BridgeCore
 import SwiftUI
 
+struct PanelAsks: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct HostPanel: View {
     @Environment(\.textScale) private var scale
     let computer: HostComputer
@@ -59,6 +64,7 @@ struct HostPanel: View {
             form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
         }
         .onChange(of: computer.id) { form = nil }
+        .transformPreference(PanelAsks.self) { [form, isForgetting] in $0 = $0 || form != nil || isForgetting }
         .task { if asksToForget { isForgetting = true } }
         .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, forget: forget ?? {}) }
         .sheet(item: $form) { form in
@@ -121,6 +127,25 @@ struct HostPanel: View {
 
     private func projects(for form: HostForm) -> [String] {
         if case .bring = form { projectsHere } else { list?.projects ?? [] }
+    }
+}
+
+struct AlsoInTheAccount: View {
+    var entered: String?
+    let mayBeHome: Bool
+    let forget: () -> Void
+    @State private var isAsking = false
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text("O Windows também está na sua conta: a Bridge chega a ele fora de casa.")
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Esquecer…") { isAsking = true }.buttonStyle(.glass)
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, mayBeHome: mayBeHome, forget: forget) }
     }
 }
 
@@ -288,6 +313,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 
     private var buttons: some View {

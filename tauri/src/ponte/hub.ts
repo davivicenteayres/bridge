@@ -165,6 +165,37 @@ const alone = (machine: AccountMachine, now: Date): Spoke => ({
   opens: "join",
 });
 
+export function twinOf(
+  heard: string | null,
+  mine: string | null,
+  computers: readonly Pick<HostListed, "machine" | "waiting" | "system">[],
+  there: System,
+): string | null {
+  if (heard === mine) return null;
+  const isIt = (one: (typeof computers)[number]) =>
+    one.machine === heard && one.system === there && !one.waiting;
+  return computers.some(isIt) ? heard : null;
+}
+
+type Reaches = Pick<Home, "isWell" | "isLinked">;
+
+export function opensInstead(home: Reaches, twin: Reaches | undefined): boolean {
+  return !home.isLinked && twin?.isLinked === true;
+}
+
+export function placeOf(chosen: string, twin: string | null, isAway: boolean): string {
+  if (twin === null) return chosen;
+  if (isAway) return chosen === HOME ? twin : chosen;
+  return chosen === twin ? HOME : chosen;
+}
+
+export function asOne(all: readonly Spoke[], twin: string | null, isAway: boolean): Spoke[] {
+  if (twin === null) return [...all];
+  if (!isAway) return all.filter(({ key }) => key !== twin);
+  const [same] = all.filter(({ key }) => key === twin);
+  return all.flatMap((one) => (one.key === twin ? [] : one.key === HOME && same ? [same] : [one]));
+}
+
 export function spokesOf(
   home: Home | null,
   view: Pick<HostView, "computers" | "lists" | "problems"> & Partial<Pick<HostView, "paths">>,

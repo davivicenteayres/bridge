@@ -206,7 +206,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 30] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 32] = [
     "list",
     "moving",
     "open",
@@ -216,6 +216,8 @@ pub const DEMO_COMPUTER_WORDS: [&str; 30] = [
     "hubOther",
     "hubFull",
     "hubForget",
+    "hubOne",
+    "hubAway",
     "hubForgot",
     "startAgain",
     "startAgainAll",
@@ -1009,6 +1011,7 @@ impl DemoMac {
                     open_from_outside: false,
                 },
             ]),
+            computer: None,
             stuck: Some(if self.stuck {
                 vec![Self::stuck_crossing()]
             } else {

@@ -22,7 +22,7 @@ export type JoinActs = {
   onClose: () => void;
   onAccount: () => void;
   onOpenAgent: () => void;
-  onRename: (name: string) => void;
+  onRename?: (name: string) => void;
 };
 
 const drawings = {
@@ -185,7 +185,7 @@ function Joined({ name, acts }: { name: string | null; acts: JoinActs }) {
   const [edited, setEdited] = useState<string | null>(null);
   const mine = edited ?? name ?? "";
   const keep = () => {
-    if (mine.trim() !== "" && mine !== name) acts.onRename(mine.trim());
+    if (mine.trim() !== "" && mine !== name) acts.onRename?.(mine.trim());
   };
   return (
     <>
@@ -195,23 +195,25 @@ function Joined({ name, acts }: { name: string | null; acts: JoinActs }) {
       <h2>Os dois estão ligados</h2>
       <p>
         {name === null ? (
-          "Ele ainda não disse como se chama. Você pode dar um nome; ele muda só neste computador."
+          `Ele ainda não disse como se chama.${acts.onRename ? " Você pode dar um nome; ele muda só neste computador." : ""}`
         ) : (
           <>
-            O outro diz chamar-se <b>“{name}”</b>. Você pode dar outro nome; ele muda só neste
-            computador.
+            O outro diz chamar-se <b>“{name}”</b>.
+            {acts.onRename ? " Você pode dar outro nome; ele muda só neste computador." : null}
           </>
         )}
       </p>
-      <input
-        type="text"
-        className="join-name"
-        aria-label="Nome do outro computador"
-        maxLength={64}
-        value={mine}
-        onChange={(event) => setEdited(event.target.value)}
-        onBlur={keep}
-      />
+      {acts.onRename ? (
+        <input
+          type="text"
+          className="join-name"
+          aria-label="Nome do outro computador"
+          maxLength={64}
+          value={mine}
+          onChange={(event) => setEdited(event.target.value)}
+          onBlur={keep}
+        />
+      ) : null}
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={acts.onClose}>
           Ver na Ponte

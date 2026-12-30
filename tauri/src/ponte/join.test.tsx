@@ -27,7 +27,7 @@ const numbers = told(waiting, { met });
 const confirming = send(numbers, "730264");
 const ends = (ended: AccountEnded) => told(confirming, { ended });
 const nothing = () => undefined;
-const shown = (joining: Joining, name: string | null = "Torre") =>
+const shown = (joining: Joining, name: string | null = "Torre", renames = true) =>
   renderToStaticMarkup(
     <Join
       joining={joining}
@@ -39,7 +39,7 @@ const shown = (joining: Joining, name: string | null = "Torre") =>
         onClose: nothing,
         onAccount: nothing,
         onOpenAgent: nothing,
-        onRename: nothing,
+        ...(renames ? { onRename: nothing } : {}),
       }}
     />,
   );
@@ -192,4 +192,13 @@ test("joined before the other says its name, the screen does not make one up", (
   expect(page).toContain('value=""');
   expect(page).not.toContain("null");
   expect(shown(joined)).toContain('value="Torre"');
+});
+
+test("another name is offered only where it can be kept", () => {
+  const joined: Joining = { at: "joined", machine: "03".repeat(32) };
+  expect(shown(joined)).toContain("Você pode dar outro nome");
+  for (const name of ["Torre", null]) {
+    expect(shown(joined, name, false)).not.toContain("Você pode dar");
+    expect(shown(joined, name, false)).not.toContain("<input");
+  }
 });

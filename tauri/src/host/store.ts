@@ -152,6 +152,16 @@ const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 export const draftOf = (view: HostView, machine: string, agent: string) =>
   view.drafts[draftKey(machine, agent)] ?? "";
 
+export const isDoingWith = (
+  view: Pick<HostView, "errands" | "drafts">,
+  machine: string | null,
+): boolean =>
+  machine !== null &&
+  (view.errands.some(({ request }) => machineOf(request) === machine && !isLook(request)) ||
+    Object.entries(view.drafts).some(
+      ([key, text]) => text !== "" && key.startsWith(draftKey(machine, "")),
+    ));
+
 const listEvery = 20_000;
 const crossingsEvery = 60_000;
 

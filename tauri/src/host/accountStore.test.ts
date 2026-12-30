@@ -18,7 +18,13 @@ const met: Met = {
   secondsLeft: 300,
   with: { number: 2, since: 5, saysItIs: "mac", enteredByCode: false },
 };
-const ana: You = { name: "Ana", provider: "github", photo: null, hasAccountPhoto: true };
+const ana: You = {
+  machine: "07".repeat(32),
+  name: "Ana",
+  provider: "github",
+  photo: null,
+  hasAccountPhoto: true,
+};
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
 function fake(unasked: (request: AccountRequest) => Unasked | null = () => null, types = true) {

@@ -51,7 +51,14 @@ const ways = (page: string) => page.split("Apagar…").length + page.split("Apag
 const shown = (rest: Partial<Account>, start: ProfileAsk | null = null, owner: Partial<You> = {}) =>
   renderToStaticMarkup(
     <Profile
-      owner={{ name: "Ana", provider: "google", photo: null, hasAccountPhoto: false, ...owner }}
+      owner={{
+        machine: null,
+        name: "Ana",
+        provider: "google",
+        photo: null,
+        hasAccountPhoto: false,
+        ...owner,
+      }}
       account={account(rest)}
       computers={known}
       here="windows"

@@ -23,11 +23,32 @@ struct HubAround {
     var notices: [String] = []
     var forget: ((HostMachine) -> Void)?
     var asksToForget = false
+    var twin: HostMachine?
+    var isDemoAway = false
     let join: () -> Void
 
-    @MainActor var other: HostComputer? { computers.first { !$0.waiting && $0.machine.text == chosen } }
+    @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
+        let at = place(home)
+        return computers.first { !$0.waiting && $0.machine.text == at }
+    }
+
+    @MainActor func same(_ home: ComputerHub.Home) -> HostComputer? {
+        isAway(home) || other(home) != nil ? nil : computers.first { $0.machine == twin && !$0.waiting }
+    }
+
+    @MainActor func place(_ home: ComputerHub.Home) -> String { ComputerHub.place(chosen, twin: twin, isAway: isAway(home)) }
+
+    @MainActor func showsAway(_ home: ComputerHub.Home) -> Bool { isAway(home) && place(home) == twin?.text }
+
+    @MainActor private func isAway(_ home: ComputerHub.Home) -> Bool {
+        isDemoAway || ComputerHub.opensInstead(all(home), twin: twin, home: home.reach)
+    }
 
     @MainActor func spokes(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
+        ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+    }
+
+    @MainActor private func all(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
             account: account)
@@ -261,7 +282,7 @@ struct ComputersHubDemo: View {
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
                     notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },
-                    asksToForget: demo.asksToForget
+                    asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway
                 ) { joins = .join }
             )
             .task { await host.follow() }

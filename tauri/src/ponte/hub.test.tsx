@@ -11,7 +11,11 @@ import {
   enteredAt,
   HOME,
   macState,
+  asOne,
   nameOf,
+  opensInstead,
+  placeOf,
+  twinOf,
   spokesOf,
   type Home,
   type Spoke,
@@ -226,4 +230,54 @@ test("the labels borrow no class from the rest of the app", async () => {
     );
     expect({ name, others }).toEqual({ name, others: [] });
   }
+});
+
+const twin = one(1).machine;
+const paired = (isWell: boolean) =>
+  spokesOf(
+    { ...home, isWell, isLinked: isWell },
+    {
+      ...quiet,
+      computers: [one(1), one(2)],
+      paths: { [twin]: { machine: twin, how: "internet", lastSeen: null } },
+    },
+  );
+
+test("only a computer with a bridge, of the home system and not this one, can be the home one", () => {
+  const all = [one(1, { system: "mac" }), one(2, { system: "mac", waiting: true }), one(4)];
+  expect(twinOf(twin, null, all, "mac")).toBe(twin);
+  expect(twinOf(twin, null, all, "windows")).toBeNull();
+  expect(twinOf(twin, twin, all, "mac")).toBeNull();
+  for (const at of [2, 3, 4]) expect(twinOf(one(at).machine, null, all, "mac")).toBeNull();
+  expect(twinOf(null, null, all, "mac")).toBeNull();
+});
+
+test("with home answering there is one computer, and it opens the home bridge", () => {
+  const all = paired(true);
+  expect(opensInstead({ isWell: true, isLinked: true }, all[1])).toBe(false);
+  expect(asOne(all, twin, false).map(({ key }) => key)).toEqual([HOME, one(2).machine]);
+  expect(placeOf(twin, twin, false)).toBe(HOME);
+});
+
+test("away from home the same computer stays linked through the account", () => {
+  const all = paired(false);
+  expect(opensInstead({ isWell: false, isLinked: false }, all[1])).toBe(true);
+  const shown = asOne(all, twin, true);
+  expect(shown.map(({ key }) => key)).toEqual([twin, one(2).machine]);
+  expect(shown[0]).toMatchObject({ line: "Ligado pela internet", isLinked: true });
+  expect(placeOf(HOME, twin, true)).toBe(twin);
+});
+
+test("while home is still looked for, the account is shown at once", () => {
+  expect(opensInstead(macState(null, 0), { isWell: true, isLinked: true })).toBe(true);
+});
+
+test("when neither answers the home one stays", () => {
+  const silent = { isWell: false, isLinked: false };
+  expect(opensInstead(silent, silent)).toBe(false);
+});
+
+test("without knowing who is at home, both are shown", () => {
+  expect(asOne(paired(true), null, false)).toHaveLength(3);
+  expect(placeOf(one(2).machine, null, false)).toBe(one(2).machine);
 });

@@ -85,6 +85,11 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
     }
 
+    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway"])
+    func homeIsAlsoInTheAccount(word: String) async throws {
+        for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
+    }
+
     @Test("juntar cabe na janela mínima, em cada passo", arguments: DemoJoin.allCases, [1, 1.5])
     func joiningFits(demo: DemoJoin, scale: Double) async throws {
         let isDark = demo != .joinNumbers && demo != .joinWrong

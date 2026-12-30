@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { computerName, type Computer } from "../computer.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
@@ -61,6 +62,29 @@ export function homeLine(one: HostListed, here: Computer, hasHome: boolean): str
   return hasHome && one.system === there
     ? `Se este é o ${computerName(there)} de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele pela rede de casa.`
     : null;
+}
+
+export function AlsoInTheAccount({
+  name,
+  home,
+  onForget,
+}: {
+  name: string;
+  home: string | null;
+  onForget: () => void;
+}) {
+  const [isAsking, setAsking] = useState(false);
+  return (
+    <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
+      <p>O {name} também está na sua conta: a Bridge chega a ele fora de casa.</p>
+      <button type="button" className="capsule" onClick={() => setAsking(true)}>
+        Esquecer…
+      </button>
+      {isAsking ? (
+        <ForgetAsk name={name} home={home} onDone={() => setAsking(false)} onForget={onForget} />
+      ) : null}
+    </Glass>
+  );
 }
 
 export function ForgetAsk({

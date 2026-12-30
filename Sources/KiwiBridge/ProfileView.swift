@@ -337,7 +337,7 @@ struct ProfileDemo: View {
         _owner = State(initialValue: demo.owner)
     }
 
-    static var asked: DemoProfile? {
+    nonisolated static var asked: DemoProfile? {
         let args = CommandLine.arguments
         guard args.contains("--demo") else { return nil }
         return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap(DemoProfile.init)

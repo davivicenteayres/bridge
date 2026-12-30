@@ -582,6 +582,48 @@ function Open-List($page, [string]$name) {
   throw "cliquei na lista '$name' e ela n$([char]0xE3)o abriu em 5 s (estado: $state)."
 }
 
+function Test-PhotoChoice([System.Diagnostics.Process]$app) {
+  $swap = "Trocar foto$([char]0x2026)"
+  $remove = "Tirar a foto"
+  $page = Wait-Page $app { param($seen) $seen -contains $swap } "antes de escolher uma foto" -Visible
+  if (-not $page.Ready) { Fail-Page $page "o Perfil devia ter o bot$([char]0xE3)o '$swap'. O que ela diz: $($page.Texts -join ' | ')" }
+  if ($page.Texts -contains $remove) { throw "sem foto, o Perfil n$([char]0xE3)o devia ter '$remove'." }
+  $file = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-photo-$PID.png"
+  $drawn = [System.Drawing.Bitmap]::new(400, 200)
+  $brush = [System.Drawing.Graphics]::FromImage($drawn)
+  try {
+    $brush.Clear([System.Drawing.Color]::OrangeRed)
+    $drawn.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+  }
+  finally {
+    $brush.Dispose()
+    $drawn.Dispose()
+  }
+  $button = Find-Named $app $swap
+  if ($null -eq $button) { throw "o bot$([char]0xE3)o '$swap' devia estar $([char]0xE0) vista." }
+  $box = $button.Current.BoundingRectangle
+  Set-Pointer ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 100
+  Send-Mouse 0x0004
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $isOpen = $false
+  while (-not $isOpen -and $clock.Elapsed.TotalSeconds -lt 20) {
+    Start-Sleep -Milliseconds 200
+    $asking = [Smoke.Snap]::FindWindow("#32770", [IntPtr]::Zero)
+    $isOpen = $asking -ne [IntPtr]::Zero -and [Smoke.Snap]::IsWindowVisible($asking)
+  }
+  if (-not $isOpen) { throw "o '$swap' devia abrir a janela do Windows de escolher um arquivo, e em 20 s n$([char]0xE3)o abriu." }
+  Start-Sleep -Milliseconds 1500
+  [System.Windows.Forms.SendKeys]::SendWait(($file -replace '[+^%~(){}\[\]]', '{$0}') + "{ENTER}")
+  $page = Wait-Page $app { param($seen) $seen -contains $remove } "depois de escolher a foto" -Visible
+  Save-Screen (Join-Path $shots "bridge-windows-photo-chosen-$sha.png")
+  Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+  if (-not $page.Ready) { Fail-Page $page "depois de escolher a foto, o Perfil devia ter '$remove'. O que ela diz: $($page.Texts -join ' | ')" }
+  Write-Host "a foto escolhida na janela do Windows chegou ao Perfil."
+}
+
 function Get-WebViewCount {
   return @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue).Count
 }
@@ -1002,6 +1044,8 @@ if ($Demo) {
       @{ Word = "hubOther"; Says = "docs-b2" },
       @{ Word = "hubFull"; Says = "Loja" },
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
+      @{ Word = "hubOne"; Says = "na sua conta" },
+      @{ Word = "hubAway"; Says = "docs-b2" },
       @{ Word = "hubForgot"; Says = "foi esquecido" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
@@ -1026,6 +1070,11 @@ if ($Demo) {
     finally {
       if (-not $ponte.HasExited) { & taskkill /PID $ponte.Id /T /F | Out-Null }
     }
+  }
+  $chooser = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "profile")
+  try { Test-PhotoChoice $chooser }
+  finally {
+    if (-not $chooser.HasExited) { & taskkill /PID $chooser.Id /T /F | Out-Null }
   }
   $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
   try {

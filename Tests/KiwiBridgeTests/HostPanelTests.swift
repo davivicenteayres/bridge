@@ -255,7 +255,8 @@ struct HostPanelTests {
         try await Task.sleep(for: .milliseconds(400))
         #expect(!FileManager.default.fileExists(atPath: mark.path))
         try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
-        without.wake()
+        let within = try #require(HostModel.here(in: folder, program: program, phrases: phrases))
+        within.start()
         try await until { FileManager.default.fileExists(atPath: mark.path) }
     }
 

@@ -209,6 +209,8 @@ export function BridgeTab({
   asks = noTrayAsks,
   dayEnd = null,
   renderHub = null,
+  isAway = false,
+  keepsMine = false,
   other: another = null,
 }: {
   here: Here;
@@ -221,6 +223,8 @@ export function BridgeTab({
   asks?: TrayAsks;
   dayEnd?: DayEnd | null;
   renderHub?: ((home: Home) => ReactNode) | null;
+  isAway?: boolean;
+  keepsMine?: boolean;
   other?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
@@ -247,6 +251,7 @@ export function BridgeTab({
     computer === "windows"
       ? ponteHeading({
           mac: fromMac === null ? null : mac,
+          isAway,
           free: mode !== null && isFree(mode.view),
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
@@ -301,9 +306,12 @@ export function BridgeTab({
         <>
           <MoveNoteLine moves={moves} />
           {another}
+          {keepsMine && computer === "windows" ? (
+            <div className="crossing">{windowsButtons(countOf(sessions, mine.place))}</div>
+          ) : null}
         </>
       )}
-      {computer === "windows" && dayEnd && another === null ? (
+      {computer === "windows" && dayEnd && (another === null || keepsMine) ? (
         <DayEndCard
           facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
           dayEnd={dayEnd}
@@ -319,12 +327,16 @@ export function LiveBridgeTab({
   demo,
   asks = noTrayAsks,
   renderHub = null,
+  isAway = false,
+  keepsMine = false,
   other: another = null,
 }: {
   here: Here;
   demo: Demo;
   asks?: TrayAsks;
   renderHub?: ((home: Home) => ReactNode) | null;
+  isAway?: boolean;
+  keepsMine?: boolean;
   other?: ReactNode;
 }) {
   const mac = useSharedMacView();
@@ -342,6 +354,8 @@ export function LiveBridgeTab({
       mode={mode}
       dayEnd={dayEnd}
       renderHub={renderHub}
+      isAway={isAway}
+      keepsMine={keepsMine}
       other={another}
     />
   );

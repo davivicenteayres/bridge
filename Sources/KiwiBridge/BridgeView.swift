@@ -5,12 +5,17 @@ struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
     var hub: HubAround?
+    @State private var isHeld = false
+    @State private var isAsking = false
 
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
+        let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
+        let isBusy = isAsking || hub?.twin.map { hub?.host.isDoing(with: $0) == true } == true
+        let staysOpen = !isAway && isHeld && isBusy
         VStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: scene.title, subtitle: scene.subtitle)
+            PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host) }
             if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
 
@@ -40,11 +45,11 @@ struct BridgeView: View {
 
             if let hub {
                 ComputersHub(
-                    spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, hasNotices: !hub.notices.isEmpty, choose: { hub.chosen = $0 },
-                    join: hub.join)
+                    spokes: hub.spokes(scene.asSpoke), chosen: hub.place(scene.asSpoke), book: hub.book, hasNotices: !hub.notices.isEmpty,
+                    choose: { (isHeld, hub.chosen) = (false, $0) }, join: hub.join)
             }
 
-            if let hub, let other = hub.other {
+            if let hub, let other = hub.other(scene.asSpoke) ?? (staysOpen ? hub.same(scene.asSpoke) : nil) {
                 if scene.kind == .crossing {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -61,8 +66,19 @@ struct BridgeView: View {
                     asksToForget: hub.asksToForget
                 )
                 .id(other.id)
+                if isAway || staysOpen {
+                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0).frame(maxWidth: 320).frame(maxWidth: .infinity) }
+                    ShutdownCard()
+                }
             } else {
                 homeBridge(scene, plan)
+                if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
+                    AlsoInTheAccount(
+                        entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
+                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true)
+                    ) { forget(same.machine) }
+                    .id("account")
+                }
             }
 
             if let run = model.modeRun {
@@ -79,6 +95,9 @@ struct BridgeView: View {
             }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
+        .preference(key: QuietFooter.self, value: isAway)
+        .onPreferenceChange(PanelAsks.self) { [$isAsking] in $isAsking.wrappedValue = $0 }
+        .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
         .task { await model.refreshPonte(force: true) }
     }
 
@@ -378,6 +397,7 @@ struct BridgeColumn: View {
     @Environment(AppModel.self) private var model
     let scene: PonteScene
     let plan: CrossingPlan
+    var top = 54.0
     @State private var confirmFree: ModeTarget?
     @State private var details = false
 
@@ -415,7 +435,7 @@ struct BridgeColumn: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 54)
+        .padding(.top, top)
         .disabled(!model.busy.canSwitchMode)
         .confirmationDialog(
             "Liberar o Windows?",

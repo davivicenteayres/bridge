@@ -25,6 +25,7 @@ public enum Elo {
         case eloChallenge = "elo.challenge"
         case eloPing = "elo.ping"
         case eloPair = "elo.pair"
+        case eloComputer = "elo.computer"
         case sessionStart = "session.start"
         case sessionStop = "session.stop"
         case sessionMessage = "session.message"
@@ -39,7 +40,7 @@ public enum Elo {
         public var changesTheMac: Bool {
             switch self {
             case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge, .eloPing,
-                .eloPair:
+                .eloPair, .eloComputer:
                 false
             case .sessionStart, .sessionStop, .sessionMessage, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch,
                 .buildApprove,
@@ -158,6 +159,27 @@ public enum Elo {
         var isWellFormed: Bool { Elo.isName(key) && Elo.isBase64(publicKey, max: 4096) }
     }
 
+    public struct OfComputer: Sendable, Equatable, Codable {
+        public var isKnown: Bool
+        public var computer: String?
+
+        public init(isKnown: Bool = true, computer: String?) { (self.isKnown, self.computer) = (isKnown, computer) }
+
+        public init(from decoder: any Decoder) throws {
+            try Strict.only(["computer"], in: decoder)
+            let c = try decoder.container(keyedBy: Strict.Key.self)
+            isKnown = c.contains("computer")
+            computer = try c.decodeIfPresent(String.self, forKey: "computer")
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var c = encoder.container(keyedBy: Strict.Key.self)
+            if isKnown { try c.encode(computer, forKey: "computer") }
+        }
+
+        var isWellFormed: Bool { computer.map { HostMachine($0) != nil } ?? true }
+    }
+
     public struct Approval: Sendable, Equatable, Decodable {
         public var key: String
         public var nonce: String
@@ -187,6 +209,7 @@ public enum Elo {
         case eloChallenge(Command)
         case eloPing
         case eloPair(Pair)
+        case eloComputer(OfComputer)
         case sessionStart(Start)
         case sessionStop(session: String)
         case sessionMessage(Said)
@@ -211,6 +234,7 @@ public enum Elo {
             case .eloChallenge: .eloChallenge
             case .eloPing: .eloPing
             case .eloPair: .eloPair
+            case .eloComputer: .eloComputer
             case .sessionStart: .sessionStart
             case .sessionStop: .sessionStop
             case .sessionMessage: .sessionMessage
@@ -325,6 +349,9 @@ public enum Elo {
             case .eloPair:
                 let pair = try decoder.decode(Body<Pair>.self, from: data).args
                 return pair.isWellFormed ? .eloPair(pair) : nil
+            case .eloComputer:
+                let said = try decoder.decode(Body<OfComputer>.self, from: data).args
+                return said.isWellFormed ? .eloComputer(said) : nil
             case .eloChallenge:
                 let inner = try decoder.decode(Body<ChallengeArgs>.self, from: data).args
                 guard let asked = Action(rawValue: inner.action), asked.changesTheMac else { return nil }

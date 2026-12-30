@@ -84,10 +84,6 @@ struct HostWarning: Equatable, Identifiable {
         account?.look()
     }
 
-    func wake() {
-        Task { await desk.start() }
-    }
-
     func follow() async {
         await desk.start()
         for await event in desk.events { hear(event) }
@@ -127,6 +123,8 @@ struct HostWarning: Equatable, Identifiable {
     func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
 
     func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
+
+    func isDoing(with machine: HostMachine) -> Bool { !errands(with: machine).isEmpty || drafts[machine]?.isEmpty == false }
 
     func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
 

@@ -54,8 +54,8 @@ test("the name and the photo are read as the host says them, and a photo out of 
   const photo = "BwcH".repeat(16_384);
   const said = link.others.flatMap((one) => ("you" in one && one.you ? [one.you] : []));
   expect(said.map((you) => readYou({ ...you, photo: you.photo && photo }))).toEqual([
-    { name: "Meu", provider: "github", photo, hasAccountPhoto: true },
-    { name: "", provider: null, photo: null, hasAccountPhoto: false },
+    { machine: "02".repeat(32), name: "Meu", provider: "github", photo, hasAccountPhoto: true },
+    { machine: "02".repeat(32), name: "", provider: null, photo: null, hasAccountPhoto: false },
   ]);
   for (const wrong of ["PHOTO", photo.slice(4), 3])
     expect(() => readYou({ ...said[0], photo: wrong })).toThrow();

@@ -502,12 +502,14 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
     ];
     let you = [
         You {
+            machine: TO,
             name: Some("Meu".to_owned()),
             provider: Some(Provider::GitHub),
             photo: Some(photo()),
             has_account_photo: true,
         },
         You {
+            machine: TO,
             name: None,
             provider: None,
             photo: None,
