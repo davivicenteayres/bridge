@@ -83,7 +83,7 @@ function Drawing({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef(at ?? 0);
-  const look = useRef({ layers, colors, onTime });
+  const look = useRef({ layers, colors, onTime, fonts: { text: "", mono: "" } });
   const paint = useCallback(
     (t: number) => {
       shown.current = t;
@@ -93,7 +93,7 @@ function Drawing({
           look.current.layers(t),
           view,
           look.current.colors,
-          fontsNow(),
+          look.current.fonts,
           covers ? pageNow() : null,
         );
       look.current.onTime?.(t);
@@ -101,7 +101,7 @@ function Drawing({
     [view, covers],
   );
   useEffect(() => {
-    look.current = { layers, colors, onTime };
+    look.current = { layers, colors, onTime, fonts: fontsNow() };
     paint(shown.current);
   }, [layers, colors, onTime, paint]);
   useEffect(() => {

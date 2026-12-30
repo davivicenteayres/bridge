@@ -49,6 +49,8 @@ const CROSSING = 7.8;
 const SWAP = 12.6;
 const SWAP_BACK = 17.6;
 
+const SPANS = SPOKES.map(({ x, y }) => span([0, 0], [x, y], CENTRE, SPOKE));
+
 export const LOOP = { from: SWAP, to: 21.5 } as const;
 
 export function hubTime(elapsed: number): number {
@@ -152,8 +154,8 @@ export function hub(t: number, clock: number, calm: boolean): Shape[] {
       continue;
     }
     const spoke = SPOKES[place];
-    if (!spoke) continue;
-    const over = span([0, 0], [spoke.x, spoke.y], CENTRE, SPOKE);
+    const over = SPANS[place];
+    if (!spoke || !over) continue;
     const built = calm ? ramp(t, spoke.start, 0.5) : inOut(ramp(t, spoke.start, 1.05));
     const lights =
       !calm && still && t > spoke.start + 1.5 ? [(clock * 0.5 + place * 0.19) % 1] : [];

@@ -158,6 +158,15 @@ function Get-TaskbarButton {
   return @($bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, $kind) | Where-Object { $_.Current.Name -like "Bridge*" }) | Select-Object -First 1
 }
 
+function Push-Taskbar([System.Windows.Automation.AutomationElement]$button) {
+  $spot = $button.Current.BoundingRectangle
+  Write-Host "clique na barra de tarefas, em '$($button.Current.Name)' ($spot)."
+  Set-Pointer ([int]($spot.X + $spot.Width / 2)) ([int]($spot.Y + $spot.Height / 2))
+  Start-Sleep -Milliseconds 400
+  Send-Mouse 0x0002
+  Send-Mouse 0x0004
+}
+
 function Wait-Until([scriptblock]$ready, [string]$what) {
   $clock = [System.Diagnostics.Stopwatch]::StartNew()
   while (-not (& $ready)) {
@@ -180,15 +189,18 @@ function Test-MinimizeAndBack {
     $handle = $app.MainWindowHandle
     $how = "pela barra de tarefas"
     $button = Get-TaskbarButton
-    $press = $null
-    if ($null -ne $button -and $button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke() }
+    if ($null -ne $button) {
+      Push-Taskbar $button
+      Start-Sleep -Seconds 3
+      if (-not [Smoke.Snap]::IsIconic($handle)) { Push-Taskbar $button }
+    }
     else {
       $how = "pelo Alt+Tab, porque a barra de tarefas deste runner não mostra o botão da Bridge"
       [void][Smoke.Snap]::PostMessage($handle, 0x0112, [IntPtr]0xF020, [IntPtr]::Zero)
     }
     Wait-Until { [Smoke.Snap]::IsIconic($handle) } "a janela devia minimizar ($how)"
     Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("parou: a janela") }).Count -eq 1 } "a página devia dizer que parou, com a janela minimizada"
-    if ($null -ne $press) { $press.Invoke() } else { [Smoke.Snap]::SwitchToThisWindow($handle, $true) }
+    if ($null -ne $button) { Push-Taskbar $button } else { [Smoke.Snap]::SwitchToThisWindow($handle, $true) }
     Wait-Until { -not [Smoke.Snap]::IsIconic($handle) } "a janela devia voltar ($how)"
     Wait-Until { @(Get-LinesSince $page.Log $app.StartTime | Where-Object { $_.Contains("voltou: a janela") }).Count -eq 1 } "a página devia dizer que voltou, com a janela à vista"
     Start-Sleep -Seconds 1

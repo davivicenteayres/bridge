@@ -52,12 +52,11 @@ function gradientOf(pen: Pen, paint: Line | null, colors: Colors): CanvasGradien
   return gradient;
 }
 
-function along(pen: Pen, { from, to }: Line, draw: (length: number) => void): void {
+function moveAlong(pen: Pen, { from, to }: Line): number {
   const x = to[0] - from[0];
   const y = to[1] - from[1];
   moved(pen, x, y, -y, x, from[0], from[1]);
-  draw(Math.hypot(x, y));
-  setBase(pen);
+  return Math.hypot(x, y);
 }
 
 type Dots = Extract<Shape, { kind: "dots" }>;
@@ -102,15 +101,12 @@ function paintLines(pen: Pen, shape: Extract<Shape, { kind: "lines" }>, colors: 
 }
 
 function strokeWith(pen: Pen, paint: Paint, width: number, colors: Colors, path?: Path2D): void {
-  const draw = (length: number) => {
-    pen.lineWidth = width / length;
-    if (path) pen.stroke(path);
-    else pen.stroke();
-  };
   pen.globalAlpha = paint.alpha;
   pen.strokeStyle = styleOf(pen, paint, colors);
-  if (paint.kind === "line") along(pen, paint, draw);
-  else draw(1);
+  pen.lineWidth = paint.kind === "line" ? width / moveAlong(pen, paint) : width;
+  if (path) pen.stroke(path);
+  else pen.stroke();
+  if (paint.kind === "line") setBase(pen);
 }
 
 function styleOf(pen: Pen, paint: Paint, colors: Colors): string | CanvasGradient {
@@ -166,8 +162,11 @@ function fillAndStroke(
         ? colors.plateTop
         : styleOf(pen, shape.fill, colors);
     if (path) pen.fill(path);
-    else if (shape.fill.kind === "line") along(pen, shape.fill, () => pen.fill());
-    else if (shape.fill.kind === "plate" && shape.kind === "ellipse") {
+    else if (shape.fill.kind === "line") {
+      moveAlong(pen, shape.fill);
+      pen.fill();
+      setBase(pen);
+    } else if (shape.fill.kind === "plate" && shape.kind === "ellipse") {
       moved(pen, shape.rx, 0, 0, shape.ry, shape.x, shape.y);
       pen.beginPath();
       pen.arc(0, 0, 1, 0, 2 * Math.PI);
