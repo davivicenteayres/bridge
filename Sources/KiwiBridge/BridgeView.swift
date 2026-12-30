@@ -17,7 +17,7 @@ struct BridgeView: View {
         let staysOpen = !isAway && isHeld && isBusy
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
-            if let host = hub?.host ?? host { HostNotices(model: host) }
+            if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
 
             if !model.recoveryProblems.isEmpty {

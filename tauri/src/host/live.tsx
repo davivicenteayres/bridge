@@ -24,6 +24,7 @@ const words = [
   "hubAway",
   "hubForgot",
   "hubStuck",
+  "hubStuckAll",
   "hubBig",
   "startAgain",
   "startAgainAll",

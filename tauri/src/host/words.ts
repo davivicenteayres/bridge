@@ -392,6 +392,8 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 const { steps, ends, leftOut: left, because: reasons } = bundled;
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
+  const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
+  if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
   if ("big" in step) {
     const size = Math.ceil(step.big / 1048576);
@@ -487,6 +489,9 @@ export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
 
 export const stuckLine = ({ may }: Stuck, shown: HostShown) => fill(bundled.stuck[may], shown);
+
+export const manyLine = (howMany: number) =>
+  fill(bundled.stuck.many, shownAs("", ""), { count: String(howMany) });
 
 export const unreadableLine = (howMany: number) =>
   fill(bundled.stuck.unreadable, shownAs("", ""), { count: String(howMany) });

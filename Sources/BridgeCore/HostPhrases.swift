@@ -35,7 +35,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, confirming, going, coming, big }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
@@ -45,6 +45,7 @@ public struct HostPhrases: Sendable, Decodable {
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     private static let unreadable = "unreadable"
+    private static let many = "many"
 
     private let box: [String: String]
     private let stuck: [String: String]
@@ -56,7 +57,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
@@ -90,7 +91,9 @@ public struct HostPhrases: Sendable, Decodable {
 
     public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {
         switch at {
-        case .asking: return fill(steps[Step.asking.rawValue], shown)
+        case .asking:
+            let which: Step = if case .turnOnHere(_, .turnOnAnyway) = request { .askingFirst } else { .asking }
+            return fill(steps[which.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
         case .big(let bytes):
             let size = (bytes + 1_048_575) / 1_048_576
@@ -148,6 +151,10 @@ public struct HostPhrases: Sendable, Decodable {
     }
 
     public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func many(_ count: Int) -> String {
+        fill(stuck[Self.many], HostShown(agent: "", there: ""), ["count": String(count)])
+    }
 
     public func unreadable(_ count: Int) -> String {
         fill(stuck[Self.unreadable], HostShown(agent: "", there: ""), ["count": String(count)])

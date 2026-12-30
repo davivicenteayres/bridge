@@ -265,19 +265,23 @@ public struct DemoHub: Sendable {
     public let wasForgottenByAll: Bool
     public let news: [HostEvent]
     public let shows: DemoHostDesk.Shows?
+    public let showsAllStuck: Bool
     public let twin: HostMachine?
     public let isAway: Bool
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
-        guard ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "hubStuck", "hubBig", "startAgain", "startAgainAll"].contains(word)
+        guard
+            ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "startAgain", "startAgainAll"]
+                .contains(word)
         else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
-        shows = word == "hubStuck" ? .stuck : word == "hubBig" ? .big : nil
+        shows = word.hasPrefix("hubStuck") ? .stuck : word == "hubBig" ? .big : nil
+        showsAllStuck = word == "hubStuckAll"
         choosesAnother = ["hubOther", "hubForget", "hubBig"].contains(word)
         asksToForget = word == "hubForget"
         forgets = word == "hubForgot"

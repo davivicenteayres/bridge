@@ -127,7 +127,7 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
     }
 
-    @Test("um agente parado e uma conversa grande cabem na janela", arguments: ["hubStuck", "hubBig"], [1, 1.5])
+    @Test("um agente parado e uma conversa grande cabem na janela", arguments: ["hubStuck", "hubStuckAll", "hubBig"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)

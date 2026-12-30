@@ -194,6 +194,12 @@ struct ForgetSheet: View {
 
 struct HostNotices: View {
     let model: HostModel
+    @State private var showsAll: Bool
+
+    init(model: HostModel, showsAll: Bool = false) {
+        self.model = model
+        _showsAll = State(initialValue: showsAll)
+    }
 
     var body: some View {
         ForEach(model.warnings) { warning in
@@ -204,7 +210,10 @@ struct HostNotices: View {
                 .padding(14)
                 .cardGlass(in: .rect(cornerRadius: 14))
         }
-        ForEach(model.stuck, id: \.crossing) { stuck in
+        if model.stuck.count > 1 {
+            HostStuckRow(text: model.phrases.many(model.stuck.count), button: showsAll ? "Fechar" : "Ver") { showsAll.toggle() }
+        }
+        ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
             HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
         }
         if model.unreadable > 0 {

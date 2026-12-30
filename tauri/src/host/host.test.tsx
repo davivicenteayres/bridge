@@ -391,7 +391,11 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
 
 test("a stuck agent has its button, that goes away while it is asked", async () => {
   const { asked, store, end } = fakeDesk();
-  const cards = () => renderToStaticMarkup(<HostNotices store={store} className="host-notices" />);
+  const drawn = (startsOpen: boolean) =>
+    renderToStaticMarkup(
+      <HostNotices store={store} className="host-notices" startsOpen={startsOpen} />,
+    );
+  const cards = () => drawn(true);
   const known = link.news
     .map(({ news }) => news.what)
     .find((what) => nameIn(endedOf(what)) === "crossings");
@@ -404,9 +408,21 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
+  expect(drawn(false)).toContain("3 agentes pararam no meio de uma mudança.");
+  expect(drawn(false)).toContain(">Ver<");
+  expect(drawn(false)).not.toContain("Ligar aqui mesmo assim");
   expect(cards()).toContain("“um agente” vinha de outro computador e parou no caminho.");
   await store.ask({ kind: "cancelComing", crossing: "a".repeat(32) }, shown);
   expect(cards()).not.toContain("Cancelar a mudança");
+  const crossing = "b".repeat(32);
+  const asking = (may: "turnOn" | "turnOnAnyway") =>
+    stepLine(
+      "asking",
+      { kind: "turnOnHere", crossing, may },
+      { agent: "docs-1", there: "Servidor" },
+    );
+  expect(asking("turnOnAnyway")).toBe("Perguntando a Servidor se “docs-1” está lá…");
+  expect(asking("turnOn")).toBe("“docs-1”: falando com Servidor…");
   end(2, { here: "neverArrives" });
   await settled();
   expect(asked.at(-1)).toEqual({ kind: "crossings" });

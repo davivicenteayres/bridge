@@ -27,6 +27,7 @@ import {
 import {
   another,
   clean,
+  manyLine,
   isLook,
   leftLines,
   machineOf,
@@ -105,8 +106,17 @@ function StuckCard({ line, button, act }: { line: string; button: string; act: (
   );
 }
 
-export function HostNotices({ store, className }: { store: HostStore; className: string }) {
+export function HostNotices({
+  store,
+  className,
+  startsOpen = false,
+}: {
+  store: HostStore;
+  className: string;
+  startsOpen?: boolean;
+}) {
   const view = useHost(store);
+  const [showsAll, setShowsAll] = useState(startsOpen);
   const alone = view.errands.filter(
     ({ request }) => machineOf(request) === null && !isLook(request),
   );
@@ -123,7 +133,14 @@ export function HostNotices({ store, className }: { store: HostStore; className:
           </p>
         </Glass>
       ))}
-      {stuck.map(({ stuck: one, line }) => (
+      {stuck.length > 1 ? (
+        <StuckCard
+          line={manyLine(stuck.length)}
+          button={showsAll ? "Fechar" : "Ver"}
+          act={() => setShowsAll(!showsAll)}
+        />
+      ) : null}
+      {(showsAll || stuck.length === 1 ? stuck : []).map(({ stuck: one, line }) => (
         <StuckCard
           key={one.crossing}
           line={line}

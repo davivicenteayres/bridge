@@ -26,6 +26,7 @@ const hubWords = [
   "hubAway",
   "hubForgot",
   "hubStuck",
+  "hubStuckAll",
   "hubBig",
   "startAgain",
   "startAgainAll",
@@ -81,7 +82,7 @@ const reach: Reach = { server: "ok", wrongClocks: [lost] };
 
 const laptop = "06".repeat(32);
 const shows = (word: DemoComputer) =>
-  word === "hubStuck" ? "stuck" : word === "hubBig" ? "big" : null;
+  word.startsWith("hubStuck") ? "stuck" : word === "hubBig" ? "big" : null;
 
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
@@ -113,10 +114,10 @@ export function DemoHub({
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
     if (word === "hubBig") {
-      const landing = { name: "docs-b2", preset: "builder", project: null };
+      const landing = { name: "side-project-b1", preset: "builder", project: null };
       void store.ask(
-        { kind: "bringHere", on: server.machine, agent: "3", landing },
-        shownAs("docs-b2", "Servidor"),
+        { kind: "sendAway", on: server.machine, agent: "9", landing },
+        shownAs("side-project-b1", "Servidor"),
       );
     }
     for (const one of [
@@ -173,7 +174,7 @@ export function DemoHub({
   return (
     <>
       <Notices lines={notices} />
-      <HostNotices store={store} className="host-notices" />
+      <HostNotices store={store} className="host-notices" startsOpen={word === "hubStuckAll"} />
       <LiveBridgeTab
         here={here}
         demo={demo}

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -239,7 +240,7 @@ async fn done(
             None => Ended::NoRoad,
         },
         Wanted::TurnOnHere { crossing, may } => {
-            turns_on(link, hands, roads, wish, &crossing, may).await
+            turns_on(link, hands, roads, wish.errand, &crossing, may).await
         }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Crossings => match hands.crossings() {
@@ -409,12 +410,12 @@ async fn turns_on(
     link: &Link,
     hands: &CoreHands,
     roads: &impl Roads,
-    wish: &Wish,
+    errand: u64,
     crossing: &CrossingId,
     may: May,
 ) -> Ended {
     let said = if may == May::TurnOnAnyway {
-        told_first(link, hands, roads, wish, crossing).await
+        told_first(link, hands, roads, errand, crossing).await
     } else {
         None
     };
@@ -433,20 +434,23 @@ async fn turns_on(
     }
 }
 
+const ASKS_FOR: Duration = Duration::from_secs(15);
+
 async fn told_first(
     link: &Link,
     hands: &CoreHands,
     roads: &impl Roads,
-    wish: &Wish,
+    errand: u64,
     crossing: &CrossingId,
 ) -> Option<Moved> {
     let known = hands.crossing(crossing)?;
     if known.phase != Phase::Sent {
         return None;
     }
-    let road = roads.to(known.with, Some(wish.errand))?;
+    let road = roads.to(known.with, Some(errand))?;
     let mut said = None;
-    for (id, how) in hands.settle(&road).await {
+    let settled = tokio::time::timeout(ASKS_FOR, hands.settle(&road)).await;
+    for (id, how) in settled.unwrap_or_default() {
         if id == *crossing {
             said = Some(how);
         } else {

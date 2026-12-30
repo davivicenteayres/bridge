@@ -25,6 +25,7 @@ struct HubAround {
     var asksToForget = false
     var twin: HostMachine?
     var isDemoAway = false
+    var showsAllStuck = false
     let join: () -> Void
 
     @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
@@ -282,7 +283,7 @@ struct ComputersHubDemo: View {
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
                     notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },
-                    asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway
+                    asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway, showsAllStuck: demo.showsAllStuck
                 ) { joins = .join }
             )
             .task { await host.follow() }
@@ -290,8 +291,8 @@ struct ComputersHubDemo: View {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
                 guard demo.shows == .big, let server = demo.computers.first else { return }
                 host.ask(
-                    .bringHere(from: server.machine, agent: "3", HostLanding(name: "docs-b2", preset: "builder")),
-                    HostShown(agent: "docs-b2", there: "Servidor"))
+                    .sendAway(to: server.machine, agent: "9", HostLanding(name: "side-project-b1", preset: "builder")),
+                    HostShown(agent: "side-project-b1", there: "Servidor"))
             }
             .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }

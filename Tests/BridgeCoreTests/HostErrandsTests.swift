@@ -42,6 +42,8 @@ import Testing
             #expect(said.hasSuffix(".") && !said.contains("{") && !said.contains("  ") && !said.contains(": .") && !said.contains(".."), "\(ended)")
         }
         #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown)?.isEmpty == false)
+        let first = phrases.step(.asking, of: .turnOnHere(crossing: "a", may: .turnOnAnyway), HostShown(agent: "docs-1", there: "Servidor"))
+        #expect(first == "Perguntando a Servidor se “docs-1” está lá…")
     }
 
     @Test func whereTheAgentIsDependsOnTheWayItGoes() {

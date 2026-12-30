@@ -225,6 +225,20 @@ async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn one_whose_line_is_down_is_given_up_on_in_15_seconds() {
+    let (here, there) = pair(false);
+    left_unsure(&here, &there, 3).await;
+    let (link, _end, _wishes) = Link::over(pipe().unwrap().0, pipe().unwrap().1);
+    let road = OneRoad(there.hands.clone(), Some(Lost::Line));
+    let crossing = here.arrivals.ledger().all().unwrap().remove(0).id;
+    let begun = tokio::time::Instant::now();
+    let may = May::TurnOnAnyway;
+    let ended = turns_on(&link, &here.hands, &road, 7, &crossing, may).await;
+    assert_eq!(ended, Ended::Here(Followed::Back));
+    assert!(begun.elapsed() <= ASKS_FOR + Duration::from_secs(1));
+}
+
 #[tokio::test]
 async fn a_computer_with_no_road_never_stops_the_agent() {
     let (here, there) = pair(false);
