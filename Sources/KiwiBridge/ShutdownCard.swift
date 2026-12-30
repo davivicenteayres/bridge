@@ -75,8 +75,10 @@ struct ParkRunState: Equatable {
 }
 
 struct ShutdownCard: View {
+    var isAway = false
     @Environment(AppModel.self) private var model
     @State private var confirming = false
+    @State private var asksOnlyMac = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -97,19 +99,19 @@ struct ShutdownCard: View {
                     .tint(Tone.live)
                 }
                 Button {
-                    confirming = true
+                    (asksOnlyMac, confirming) = (isAway, true)
                 } label: {
-                    Label("Desligar tudo", systemImage: "moon.zzz.fill")
+                    Label(isAway ? "Desligar só o Mac" : "Desligar tudo", systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)
-                .disabled(macCount + windowsCount == 0)
+                .disabled(running == 0)
             }
             .controlSize(.large)
             .disabled(!model.busy.canPark)
 
             if let problem = model.parkedProblem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
+                Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
             }
             if let run = model.parkRun {
                 ParkRunPanel(run: run)
@@ -118,9 +120,9 @@ struct ShutdownCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
-        .confirmationDialog("Desligar todos os agentes?", isPresented: $confirming) {
-            Button("Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
-            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true) }
+        .confirmationDialog(asksOnlyMac ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
+            Button(asksOnlyMac ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(now: false, onlyMac: asksOnlyMac) }
+            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true, onlyMac: asksOnlyMac) }
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
@@ -131,15 +133,17 @@ struct ShutdownCard: View {
     private var macAgents: [Agent] { model.macAgents?.agents ?? [] }
     private var macCount: Int { macAgents.count }
     private var windowsCount: Int { model.windowsAgents.count }
+    private var running: Int { isAway ? macCount : macCount + windowsCount }
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 
     private var headline: String {
         if !model.parked.isEmpty { return "\(Format.plural(model.parked.count, "agente estacionado", "agentes estacionados")) no Mac" }
-        if macCount + windowsCount == 0 { return "Nenhum agente rodando" }
-        return "\(Format.plural(macCount + windowsCount, "agente rodando", "agentes rodando"))"
+        let count = running == 0 ? "Nenhum agente rodando" : Format.plural(running, "agente rodando", "agentes rodando")
+        return isAway ? "\(count) neste Mac" : count
     }
 
     private var detail: String {
+        if isAway { return "O Windows está ligado pela internet: \"Desligar só o Mac\" desliga só os daqui, e os do Windows continuam." }
         let windows =
             switch model.mode {
             case .code: "Windows: \(windowsCount)"
@@ -162,7 +166,8 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
+        if asksOnlyMac { parts.append("O Windows está ligado pela internet, e os agentes de lá continuam.") }
+        if windowsCount > 0, !asksOnlyMac { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
         parts.append("São os agentes em segundo plano (claude --bg).")
         if !model.macTerminalAgents.isEmpty {
             parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")
@@ -193,7 +198,7 @@ struct ParkRunPanel: View {
                     icon(row.state).frame(width: 18)
                     Text(row.tab).bold().frame(width: 70, alignment: .leading)
                     Text(row.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).frame(width: 150, alignment: .leading)
-                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+                    Text(label(row.state)).scaledFont(.callout).foregroundStyle(row.isProblem ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

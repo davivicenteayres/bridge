@@ -2,13 +2,15 @@ use std::time::Duration;
 
 use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep, timeout};
 
 use super::frame::{Frame, MARK};
 use super::{
     ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
     stays_in,
 };
+use crate::about_you::{Stamp, Told};
+use crate::called::Called;
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
@@ -17,7 +19,9 @@ use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
-use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
+use crate::photo::{BYTES, Photo};
+use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
+use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 const LONGEST_CONFIRMATION: usize = 1024;
 
@@ -47,6 +51,16 @@ impl From<CallError> for NoPiece {
         Self::Line(why)
     }
 }
+
+const fn without_a_yes(why: NoYes) -> CallError {
+    match why {
+        NoYes::SaidNo => CallError::NotConfirmed,
+        NoYes::Failed => CallError::NotSigned,
+    }
+}
+
+const DIRECT_PATIENCE: Duration = Duration::from_secs(3);
+const DIRECT_LOOK: Duration = Duration::from_millis(100);
 
 pub struct Caller {
     connection: Connection,
@@ -121,6 +135,57 @@ impl Caller {
         }
     }
 
+    pub async fn who_are_you(&self) -> Result<Called, CallError> {
+        match self.ask(&Asked::WhoAreYou).await? {
+            Answer::IAm(called) => Ok(called.as_told()),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn about_you(&self) -> Result<Told, CallError> {
+        match self.ask(&Asked::AboutYou).await? {
+            Answer::AboutYou(told) => Ok(told),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn petitions(&self) -> Result<Petitions, CallError> {
+        match self.ask(&Asked::Petitions).await? {
+            Answer::Petitions(all) => Ok(all),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn vouch(&self, of: Of, says: Verdict) -> Result<Landed, CallError> {
+        match self.ask(&Asked::Vouch { of, says }).await? {
+            Answer::Vouched(landed) => Ok(landed),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn photo_of_you(&self, stamp: Stamp) -> Result<Photo, CallError> {
+        let words = serde_json::to_vec(&Asked::PhotoOfYou(stamp));
+        let words = words.map_err(|_| CallError::NotUnderstood)?;
+        let bytes = self.exchange(&[&words], BYTES + 1).await?;
+        let pixels = bytes.strip_prefix(&[MARK]).map(<[u8]>::to_vec);
+        pixels.and_then(Photo::of).ok_or(CallError::NotUnderstood)
+    }
+
+    pub async fn is_direct(&self) -> bool {
+        let is_direct = || {
+            let paths = self.connection.paths();
+            paths.iter().any(|path| path.is_selected() && path.is_ip())
+        };
+        let until = Instant::now() + DIRECT_PATIENCE;
+        while !is_direct() {
+            if Instant::now() >= until || self.connection.close_reason().is_some() {
+                return false;
+            }
+            sleep(DIRECT_LOOK).await;
+        }
+        true
+    }
+
     pub const fn shown_out(&self) -> Option<OrderSignature> {
         self.shown_out
     }
@@ -172,7 +237,7 @@ impl Caller {
         let nonce = self.number().await?;
         let order = self.unsigned(action, data, nonce);
         let confirmation = confirmer.confirm(&ToConfirm::Order(order.clone())).await;
-        let confirmation = confirmation.ok_or(CallError::NotConfirmed)?;
+        let confirmation = confirmation.map_err(without_a_yes)?;
         let mut order = signed(signer, order).await?;
         order.confirmation = Some(Confirmation(confirmation));
         Ok(order)
@@ -191,7 +256,7 @@ impl Caller {
             nonce,
         });
         let signature = confirmer.confirm(&pass).await;
-        let signature = signature.ok_or(CallError::NotConfirmed)?;
+        let signature = signature.map_err(without_a_yes)?;
         self.ask(&Asked::Pass(Pass {
             to: self.there,
             allows,
@@ -254,7 +319,15 @@ impl Caller {
             return Err(closed(&self.connection));
         }
         let patience = match asked {
-            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } | Asked::SameBridge(_) => PATIENCE,
+            Asked::Number
+            | Asked::Pass(_)
+            | Asked::Piece { .. }
+            | Asked::SameBridge(_)
+            | Asked::WhoAreYou
+            | Asked::AboutYou
+            | Asked::PhotoOfYou(_)
+            | Asked::Petitions
+            | Asked::Vouch { .. } => PATIENCE,
             Asked::Order(_) | Asked::Forgot(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await

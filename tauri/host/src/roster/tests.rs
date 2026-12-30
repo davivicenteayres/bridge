@@ -6,6 +6,7 @@ use aws_lc_rs::rand::SystemRandom;
 use serde_json::Value;
 
 use super::*;
+use crate::client::System;
 use crate::join::tests::{Computer, NOW, joined, point, with_another};
 use crate::order::is_order_text;
 
@@ -272,7 +273,7 @@ fn forgetting_gives_back_the_name_of_the_key_and_the_computer_never_returns() {
     );
 }
 
-fn vouch(by: &Computer, proof: &Proof) -> Vouch {
+pub(crate) fn vouch(by: &Computer, proof: &Proof) -> Vouch {
     let by_id = by.card().identity;
     let shown = proof.shown_there();
     let text = proof.vouch_text(by_id, &proof.ours.card, &shown).unwrap();
@@ -965,4 +966,31 @@ fn the_mail_answers_first_about_those_it_knew() {
     roster.forget(from).unwrap();
     let mail = roster.mail().remove(&from).unwrap().notices;
     assert_eq!([mail[0].gone, mail[1].gone], [from, gone]);
+}
+
+#[test]
+fn the_first_name_a_computer_gives_stays_also_on_the_disk() {
+    let (here, there) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, proof) = with_a_bridge(&here, &there);
+    let machine = proof.machine();
+    let called = |name: Option<&str>| Called {
+        name: name.map(str::to_owned),
+        system: System::Linux,
+    };
+    let mut list = open(&folder, &chip).unwrap();
+    assert_eq!(list.is_called(machine, called(None)), Ok(true));
+    assert_eq!(list.is_called(machine, called(None)), Ok(false));
+    assert_eq!(list.is_called(machine, called(Some("Torre"))), Ok(true));
+    assert_eq!(list.is_called(machine, called(Some("Mac"))), Ok(false));
+    let stranger = MachineId::new([9; 32]);
+    assert!(list.is_called(stranger, called(Some("Mac"))).is_err());
+    drop(list);
+    let mut list = open(&folder, &chip).unwrap();
+    let listed = list.listed(NOW).next().unwrap();
+    assert_eq!(listed.name.as_deref(), Some("Torre"));
+    assert_eq!(listed.system, Some(System::Linux));
+    let (again, _) = joined(&here, &there);
+    list.add("another", &again, None, NOW).unwrap();
+    let listed = list.listed(NOW).next().unwrap();
+    assert_eq!(listed.name.as_deref(), Some("Torre"));
 }

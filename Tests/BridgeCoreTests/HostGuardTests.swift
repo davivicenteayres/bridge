@@ -32,10 +32,13 @@ import Testing
         case text(String)
         case number(UInt64)
         case object([String: JSON])
+        case nothing
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
-            if let text = try? container.decode(String.self) {
+            if container.decodeNil() {
+                self = .nothing
+            } else if let text = try? container.decode(String.self) {
                 self = .text(text)
             } else if let number = try? container.decode(UInt64.self) {
                 self = .number(number)
@@ -97,12 +100,18 @@ import Testing
     }
 
     @Test func whatThePersonAsksGoesInTheWordsTheHostReads() throws {
-        let wants = try JSONDecoder().decode(Wants.self, from: Data(contentsOf: Self.file)).wants
+        let text = try String(contentsOf: Self.file, encoding: .utf8)
+        let pixels = Data(repeating: 7, count: 49_152)
+        let photo = try #require(HostPhoto(pixels: pixels))
+        let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
+        let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
         let all =
             requests + [
-                .turnOnHere(agent: Self.agent), .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings, .setUnreadableAside,
+                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway), .cancelComing(crossing: String(repeating: "a", count: 32)),
+                .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain,
+                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
+                .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
             ]
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {

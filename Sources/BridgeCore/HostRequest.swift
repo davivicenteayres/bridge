@@ -34,7 +34,7 @@ public struct HostOpening: Sendable, Equatable, Encodable {
     public static func nameProblem(_ name: String) -> String? { BackgroundSessions.nameProblem(name) }
 }
 
-public enum HostProvider: String, Sendable, Encodable {
+public enum HostProvider: String, Sendable, Codable {
     case github, google
 }
 
@@ -45,7 +45,7 @@ public enum HostRequest: Sendable, Equatable {
     case say(on: HostMachine, agent: String, text: String)
     case sendAway(to: HostMachine, agent: String, HostLanding)
     case bringHere(from: HostMachine, agent: String, HostLanding)
-    case turnOnHere(agent: String)
+    case turnOnHere(crossing: String, may: HostStuck.May)
     case cancelComing(crossing: String)
     case crossings
     case setUnreadableAside
@@ -57,14 +57,21 @@ public enum HostRequest: Sendable, Equatable {
     case cancelDeletion
     case join
     case forget(HostMachine)
-    case startAgain
+    case startAgain, switchAccount
+    case renameMe(String)
+    case choosePhoto(HostPhoto)
+    case useAccountPhoto, removePhoto
+    case nameComputer(HostMachine, name: String)
+    case vouch(request: UInt64, typed: String?)
 
     public enum Opens: Sendable, Equatable { case onlyWithABridge, withAList, always }
 
     public var opens: Opens {
         switch self {
         case .login, .join: .always
-        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain: .withAList
+        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain, .switchAccount, .renameMe,
+            .choosePhoto, .useAccountPhoto, .removePhoto:
+            .withAList
         default: .onlyWithABridge
         }
     }
@@ -75,7 +82,8 @@ public enum HostRequest: Sendable, Equatable {
             .sendAway(let machine, _, _), .bringHere(let machine, _, _):
             machine
         case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
-            .cancelDeletion, .join, .forget, .startAgain:
+            .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto,
+            .nameComputer, .vouch:
             nil
         }
     }
@@ -166,8 +174,11 @@ extension HostRequest: Encodable {
                 try $0.encode(agent, forKey: HostName("agent"))
                 try $0.encode(landing, forKey: HostName("landing"))
             }
-        case .turnOnHere(let agent):
-            try inside("turnOnHere") { try $0.encode(agent, forKey: HostName("agent")) }
+        case .turnOnHere(let crossing, let may):
+            try inside("turnOnHere") {
+                try $0.encode(crossing, forKey: HostName("crossing"))
+                try $0.encode(may.rawValue, forKey: HostName("may"))
+            }
         case .cancelComing(let crossing):
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
@@ -183,6 +194,23 @@ extension HostRequest: Encodable {
         case .cancelDeletion: try alone("cancelDeletion")
         case .join: try alone("join")
         case .startAgain: try alone("startAgain")
+        case .switchAccount: try alone("switchAccount")
+        case .renameMe(let name):
+            try inside("renameMe") { try $0.encode(name, forKey: HostName("name")) }
+        case .choosePhoto(let photo):
+            try inside("choosePhoto") { try $0.encode(photo, forKey: HostName("pixels")) }
+        case .useAccountPhoto: try alone("useAccountPhoto")
+        case .removePhoto: try alone("removePhoto")
+        case .nameComputer(let machine, let name):
+            try inside("nameComputer") {
+                try $0.encode(machine, forKey: HostName("machine"))
+                try $0.encode(name, forKey: HostName("name"))
+            }
+        case .vouch(let request, let typed):
+            try inside("vouch") {
+                try $0.encode(request, forKey: HostName("request"))
+                try $0.encode(typed, forKey: HostName("typed"))
+            }
         case .forget(let machine):
             try inside("forget") { try $0.encode(machine, forKey: HostName("machine")) }
         }

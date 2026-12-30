@@ -335,7 +335,8 @@
     "errand": 7,
     "what": {
      "turnOnHere": {
-      "agent": "4c86d518-b982-4015-a022-6f47f914e501"
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "may": "turnOnAnyway"
      }
     }
    }
@@ -440,6 +441,77 @@
    "wants": {
     "errand": 7,
     "what": "startAgain"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "switchAccount"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "renameMe": {
+      "name": "Meu"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "choosePhoto": {
+      "pixels": "PHOTO"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "useAccountPhoto"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "removePhoto"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "nameComputer": {
+      "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+      "name": "Sala"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "vouch": {
+      "request": 4,
+      "typed": "042917"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "vouch": {
+      "request": 4,
+      "typed": null
+     }
+    }
    }
   }
  ],
@@ -587,7 +659,30 @@
          }
         }
        ],
-       "unreadable": 1
+       "unreadable": 1,
+       "stuck": [
+        {
+         "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "name": "docs-1",
+         "may": "turnOn"
+        },
+        {
+         "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "name": "docs-1",
+         "may": "turnOnAnyway"
+        },
+        {
+         "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "name": null,
+         "may": "cancel"
+        }
+       ]
       }
      }
     }
@@ -707,6 +802,18 @@
     "what": {
      "ended": {
       "done": {
+       "said": "queuedBehindPermission"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
        "notDone": "presetClosed"
       }
      }
@@ -790,6 +897,30 @@
     "errand": 7,
     "what": {
      "ended": "startAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": false
+      }
+     }
     }
    }
   },
@@ -1094,6 +1225,116 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notOpenYet"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "youChanged"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "computerNamed"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "waitsForAVouch": {
+      "secondsLeft": 240,
+      "by": [
+       "0202020202020202020202020202020202020202020202020202020202020202"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "waitsForAVouch": {
+      "secondsLeft": 240,
+      "by": []
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "vouched"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "wrongNumberThere"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notVouched"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "answeredElsewhere"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "isBig": {
+      "bytes": 94371841
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": "noAnswer"
+      }
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -1122,14 +1363,18 @@
      "name": "Some Computer",
      "system": "linux",
      "controls": false,
-     "waiting": false
+     "waiting": false,
+     "vouched": [
+      "0101010101010101010101010101010101010101010101010101010101010101"
+     ]
     },
     {
      "machine": "0101010101010101010101010101010101010101010101010101010101010101",
      "name": null,
      "system": null,
      "controls": true,
-     "waiting": true
+     "waiting": true,
+     "vouched": []
     }
    ]
   },
@@ -1147,6 +1392,63 @@
    "forgotYou": [
     "0202020202020202020202020202020202020202020202020202020202020202"
    ]
+  },
+  {
+   "path": {
+    "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+    "how": "direct",
+    "lastSeen": 9
+   }
+  },
+  {
+   "path": {
+    "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+    "how": "none",
+    "lastSeen": null
+   }
+  },
+  {
+   "reach": {
+    "server": "noAnswer",
+    "wrongClocks": [
+     "0202020202020202020202020202020202020202020202020202020202020202"
+    ]
+   }
+  },
+  {
+   "standing": "fine"
+  },
+  {
+   "standing": {
+    "loosensAt": 1798000000
+   }
+  },
+  {
+   "standing": "cut"
+  },
+  {
+   "standing": "anotherAccount"
+  },
+  {
+   "vouchAsked": [
+    {
+     "request": 4,
+     "on": "0202020202020202020202020202020202020202020202020202020202020202",
+     "secondsLeft": 240,
+     "joins": "0101010101010101010101010101010101010101010101010101010101010101",
+     "answered": false
+    },
+    {
+     "request": 5,
+     "on": "0101010101010101010101010101010101010101010101010101010101010101",
+     "secondsLeft": 9,
+     "joins": null,
+     "answered": true
+    }
+   ]
+  },
+  {
+   "vouchAsked": []
   },
   {
    "asks": {
@@ -1228,6 +1530,33 @@
      }
     }
    }
+  },
+  {
+   "you": {
+    "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+    "name": "Meu",
+    "provider": "github",
+    "photo": "PHOTO",
+    "hasAccountPhoto": true,
+    "usesAccountPhoto": false
+   }
+  },
+  {
+   "you": {
+    "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+    "name": null,
+    "provider": null,
+    "photo": null,
+    "hasAccountPhoto": false,
+    "usesAccountPhoto": false
+   }
+  },
+  {
+   "accountPhoto": {
+    "number": 3,
+    "kind": "jpeg",
+    "bytes": "/9j/"
+   }
   }
  ],
  "windows": [
@@ -1249,6 +1578,41 @@
    "typed": {
     "errand": 7,
     "number": "042917"
+   }
+  }
+ ],
+ "goesOn": [
+  {
+   "goesOn": {
+    "errand": 7
+   }
+  }
+ ],
+ "watch": [
+  {
+   "watch": true
+  },
+  {
+   "watch": false
+  },
+  {
+   "inSight": true
+  },
+  {
+   "inSight": false
+  }
+ ],
+ "opened": [
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": "PHOTO"
+   }
+  },
+  {
+   "openedPhoto": {
+    "number": 3,
+    "pixels": null
    }
   }
  ],
@@ -1322,6 +1686,80 @@
     }
    },
    "text": "kiwibridge-host-join-v1\nside:b\ntranscript:6970fea5ffdc0208c25ea003ef8f018ab34685b35e0946d6b802d1a905c48e1a\na:abababababababababababababababababababababababababababababababab\nb:0101010101010101010101010101010101010101010101010101010101010101\naccepted\n"
+  }
+ ],
+ "vouches": [
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "vouch": {
+       "bridge": "abababababababababababababababab",
+       "by": "0303030303030303030303030303030303030303030303030303030303030303",
+       "joining": {
+        "isSideA": true,
+        "ours": {
+         "confirms": null,
+         "identity": "abababababababababababababababababababababababababababababababab",
+         "orders": null,
+         "role": "receives",
+         "salt": "r6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr68="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nvouch:0303030303030303030303030303030303030303030303030303030303030303\ntranscript:f31cb30e2366b5ea61d42cbc0798e61a6f63c28139e37624796cb0fc9caf5b6d\na:abababababababababababababababababababababababababababababababab\nb:0101010101010101010101010101010101010101010101010101010101010101\nvouched\n",
+   "typed": "025052"
+  },
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "vouch": {
+       "bridge": "abababababababababababababababab",
+       "by": "0303030303030303030303030303030303030303030303030303030303030303",
+       "joining": {
+        "isSideA": false,
+        "ours": {
+         "confirms": null,
+         "identity": "abababababababababababababababababababababababababababababababab",
+         "orders": null,
+         "role": "receives",
+         "salt": "r6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr68="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nvouch:0303030303030303030303030303030303030303030303030303030303030303\ntranscript:95ac6d99ff958838037a66f2454409eb19ef6aa89b1f3909fe8e2aeaf587dba5\na:0101010101010101010101010101010101010101010101010101010101010101\nb:abababababababababababababababababababababababababababababababab\nvouched\n",
+   "typed": "029188"
   }
  ]
 }

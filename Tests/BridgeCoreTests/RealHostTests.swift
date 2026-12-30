@@ -34,7 +34,7 @@ private struct TestKeys: HostKeys, Decodable {
     func makeConfirmKey(for bridge: BridgeName) throws -> Data { throw CocoaError(.featureUnsupported) }
     func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
-    func confirm(_ box: HostBox) async -> Data? { nil }
+    func confirm(_ box: HostBox) async -> HostConfirmed { .refused }
 }
 
 @Suite(
@@ -90,6 +90,18 @@ private struct TestKeys: HostKeys, Decodable {
                 #expect(all.isEmpty)
                 continue
             }
+            if case .you(let you) = event {
+                #expect(you.name == nil && you.photo == nil)
+                continue
+            }
+            if case .standing(let standing) = event {
+                #expect(standing == .fine)
+                continue
+            }
+            if case .vouchAsked(let all) = event {
+                #expect(all.isEmpty)
+                continue
+            }
             if case .closed = event {
                 Issue.record("fechou: \(said.withLock { $0 })")
                 break
@@ -106,11 +118,18 @@ private struct TestKeys: HostKeys, Decodable {
         var events = keeper.events.makeAsyncIterator()
         await keeper.start()
         #expect(await events.next() == .ready, "\(said.withLock { $0 })")
-        guard case .computers(let computers) = await events.next() else {
-            Issue.record("não disse os computadores: \(said.withLock { $0 })")
-            return await keeper.stop()
+        var (computers, you): ([HostComputer]?, HostYou?) = (nil, nil)
+        while computers == nil || you == nil, let event = await events.next() {
+            switch event {
+            case .computers(let all): computers = all
+            case .you(let one): you = one
+            case .closed:
+                Issue.record("fechou: \(said.withLock { $0 })")
+                return await keeper.stop()
+            default: break
+            }
         }
-        #expect(computers.count == 1)
+        #expect(computers?.count == 1 && you?.name == nil && you?.photo == nil)
         try await closes(keeper)
     }
 }

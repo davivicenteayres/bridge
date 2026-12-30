@@ -6,28 +6,36 @@ import {
   type Timers,
 } from "../shell/looking.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
+import type { Path, Reach } from "./people.ts";
 import {
   another,
   endLine,
   isLook,
+  changesCrossings,
   isMove,
+  stuckLine,
+  unreadableLine,
+  unstick,
   machineOf,
   notAskedLine,
   shownAs,
   stepLine,
   twoAwakeLine,
   type Ended,
+  type HereNow,
   type HostList,
   type HostListed,
   type HostShown,
+  type HostSystem,
   type LeftOut,
   type Moved,
   type Request,
   type Step,
+  type Stuck,
   type Unasked,
 } from "./words.ts";
 
-export type HostComputer = { machine: string; name: string };
+export type HostComputer = { machine: string; name: string; system?: HostSystem | null };
 
 export type Errand = {
   number: number;
@@ -51,6 +59,10 @@ export type HostView = {
   twoAwake: readonly string[];
   names: Readonly<Record<string, Who>>;
   drafts: Readonly<Record<string, string>>;
+  paths: Readonly<Record<string, Path>>;
+  reach: Reach | null;
+  stuck: readonly Stuck[];
+  unreadable: number;
 };
 
 export const isOver = (errand: Errand) => errand.ended !== null || errand.notAsked !== null;
@@ -70,12 +82,19 @@ function mayStillChange(ended: Ended | null): boolean {
   return (moved !== null && "unsettled" in moved) || saysTwoAwake(ended);
 }
 
+const isHere = (here: HereNow) =>
+  typeof here === "object"
+    ? here.arrived === "awake"
+    : ["back", "thePersonTurnedItOn", "neverArrives"].includes(here);
+
 export function isGood({ ended }: Errand): boolean {
   if (ended === null || typeof ended === "string") return false;
   if ("moved" in ended) return "arrived" in ended.moved && ended.moved.arrived === "awake";
   if ("stopped" in ended) return !ended.stopped.stillListed && !ended.stopped.seatStuck;
   if ("opened" in ended) return !ended.opened.withoutReading;
-  return "said" in ended;
+  if ("here" in ended) return isHere(ended.here);
+  if ("said" in ended) return ended.said !== "queuedBehindPermission";
+  return "setAside" in ended;
 }
 
 export function surelyNotSent({ ended, notAsked }: Errand): boolean {
@@ -84,6 +103,8 @@ export function surelyNotSent({ ended, notAsked }: Errand): boolean {
     return "refused" in ended && ended.refused !== "unsure";
   return ended === "noRoad" || ended === "notSent" || ended === "cancelled";
 }
+
+export const isBig = (step: Step): boolean => typeof step === "object" && "big" in step;
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
@@ -96,6 +117,24 @@ function whoOf(view: HostView, who: Who | undefined): HostShown {
   const there = view.computers.find((one) => one.machine === who.machine)?.name;
   return shownAs(who.shown.agent, there ?? who.shown.there);
 }
+
+const isGoing = (view: HostView, request: Request) =>
+  view.errands.some(
+    (one) => !isOver(one) && JSON.stringify(one.request) === JSON.stringify(request),
+  );
+
+export const stuckOf = (view: HostView): { stuck: Stuck; line: string }[] =>
+  view.stuck
+    .filter((stuck) => !isGoing(view, unstick(stuck)))
+    .map((stuck) => ({ stuck, line: stuckLine(stuck, shownOf(view, stuck)) }));
+
+export const unreadableOf = (view: HostView): string | null =>
+  view.unreadable === 0 || isGoing(view, { kind: "setUnreadableAside" })
+    ? null
+    : unreadableLine(view.unreadable);
+
+export const shownOf = (view: HostView, { name, machine }: Stuck): HostShown =>
+  whoOf(view, { shown: shownAs(name ?? "um agente", another), machine });
 
 export function warningsOf(view: HostView): { crossing: string; line: string }[] {
   const seen = view.errands.filter((one) => saysTwoAwake(one.ended)).map((one) => one.crossing);
@@ -115,7 +154,28 @@ const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 export const draftOf = (view: HostView, machine: string, agent: string) =>
   view.drafts[draftKey(machine, agent)] ?? "";
 
+export type Doing = "waits" | "going" | "over" | "draft";
+
+export function doingWith(
+  view: Pick<HostView, "errands" | "drafts">,
+  machine: string | null,
+): Doing | null {
+  if (machine === null) return null;
+  const errands = view.errands.filter(
+    ({ request }) => machineOf(request) === machine && !isLook(request),
+  );
+  const going = errands.filter((one) => !isOver(one));
+  if (going.some(({ step }) => step === "confirming" || isBig(step))) return "waits";
+  if (going.length > 0) return "going";
+  if (errands.length > 0) return "over";
+  const hasDraft = Object.entries(view.drafts).some(
+    ([key, text]) => text !== "" && key.startsWith(draftKey(machine, "")),
+  );
+  return hasDraft ? "draft" : null;
+}
+
 const listEvery = 20_000;
+const crossingsEvery = 60_000;
 
 const nothing: HostView = {
   computers: [],
@@ -124,6 +184,10 @@ const nothing: HostView = {
   problems: {},
   looking: [],
   twoAwake: [],
+  paths: {},
+  reach: null,
+  stuck: [],
+  unreadable: 0,
   names: {},
   drafts: {},
 };
@@ -132,11 +196,18 @@ export class HostStore {
   private view = nothing;
   private readonly listeners = new Set<() => void>();
   private watched: HostComputer | null = null;
+  private isAsking = false;
+  private asksAgain = false;
   private readonly lookAgain = new Set<string>();
   private isDown = false;
   private isFollowing = false;
+  private readonly others = new Set<(event: HostEvent) => void>();
 
-  constructor(private readonly desk: HostDesk) {}
+  constructor(readonly desk: HostDesk) {}
+
+  alsoTell(hears: (event: HostEvent) => void): void {
+    this.others.add(hears);
+  }
 
   readonly read = () => this.view;
 
@@ -151,7 +222,10 @@ export class HostStore {
     if (this.isFollowing) return;
     this.isFollowing = true;
     this.desk
-      .watch((event) => this.hear(event))
+      .watch((event) => {
+        this.hear(event);
+        for (const hears of this.others) hears(event);
+      })
       .catch(() => {
         this.isFollowing = false;
       });
@@ -206,6 +280,11 @@ export class HostStore {
     this.closeLooks();
   }
 
+  goesOn(number: number): void {
+    this.change(number, ({ step }) => (isBig(step) ? { step: "asking" } : {}));
+    this.desk.goesOn(number).catch(() => {});
+  }
+
   cancel(number: number): void {
     this.desk.cancel(number).catch(() => {});
   }
@@ -214,6 +293,33 @@ export class HostStore {
     this.put({
       errands: this.view.errands.filter((one) => one.number !== number || !isOver(one)),
     });
+  }
+
+  watchAll(page: Page = documentPage, timers: Timers = windowTimers): () => void {
+    const stop = this.sees((isWatched) => this.desk.watched(isWatched), page);
+    const ask = () => {
+      if (!this.isDown && !this.isAsking && this.view.computers.length > 0) this.askCrossings();
+    };
+    const stopAsking = lookWhileShown(ask, page, crossingsEvery, timers);
+    return () => {
+      stopAsking();
+      stop();
+    };
+  }
+
+  seeAll(page: Page = documentPage): () => void {
+    return this.sees((isInSight) => this.desk.inSight(isInSight), page);
+  }
+
+  private sees(says: (isSeen: boolean) => Promise<void>, page: Page): () => void {
+    const tell = (isSeen: boolean) => void says(isSeen).catch(() => {});
+    const follow = () => tell(!page.hidden());
+    follow();
+    const stop = page.onChange(follow);
+    return () => {
+      stop();
+      tell(false);
+    };
   }
 
   keepDraft(machine: string, agent: string, text: string): void {
@@ -225,9 +331,13 @@ export class HostStore {
       case "ready":
         this.isDown = false;
         if (this.watched) this.look(this.watched);
-        return;
+        return this.askCrossings();
       case "computers":
         return this.put({ computers: event.all });
+      case "path":
+        return this.put({ paths: { ...this.view.paths, [event.path.machine]: event.path } });
+      case "reach":
+        return this.put({ reach: event.reach });
       case "crosses":
         return this.crosses(event.errand, event.crossing);
       case "confirming":
@@ -238,6 +348,7 @@ export class HostStore {
         return this.settle(event.crossing, event.how);
       case "closed":
         this.isDown = true;
+        this.put({ paths: {}, reach: null });
         for (const number of event.left) {
           this.change(number, ({ request }) => ({
             ended: isMove(request) ? { moved: { unsettled: "lineLost" } } : "unsure",
@@ -249,11 +360,17 @@ export class HostStore {
           const step = event.what.goes;
           return this.change(event.errand, () => ({ step }));
         }
+        if ("isBig" in event.what) {
+          const step = { big: event.what.isBig };
+          return this.change(event.errand, () => ({ step }));
+        }
         if ("opensWithout" in event.what) {
           const leftOut = event.what.opensWithout;
           return this.change(event.errand, () => ({ leftOut }));
         }
         return this.end(event.errand, event.what.ended);
+      default:
+        return;
     }
   }
 
@@ -290,6 +407,7 @@ export class HostStore {
     const crossing = errand?.crossing;
     if (crossing && saysTwoAwake(ended) && !this.view.twoAwake.includes(crossing))
       this.put({ twoAwake: [...this.view.twoAwake, crossing] });
+    if (errand && changesCrossings(errand.request)) this.askCrossings();
     if (errand && this.watched && this.watched.machine === machineOf(errand.request))
       this.lookAnew(this.watched);
   }
@@ -306,9 +424,14 @@ export class HostStore {
       ),
     });
     if (this.watched) this.lookAnew(this.watched);
-    const isAsking = this.view.errands.some((one) => one.request.kind === "crossings");
-    if (isTwice && !isAsking && !this.view.names[crossing])
-      void this.ask({ kind: "crossings" }, shownAs("", another));
+    this.askCrossings();
+  }
+
+  private askCrossings(): void {
+    this.asksAgain = this.isAsking;
+    if (this.isAsking) return;
+    this.isAsking = true;
+    void this.ask({ kind: "crossings" }, shownAs("", another));
   }
 
   private lookAnew(computer: HostComputer): void {
@@ -334,7 +457,16 @@ export class HostStore {
           id,
           this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
         ]);
-        this.put({ names: { ...this.view.names, ...Object.fromEntries(names) } });
+        const { stuck, unreadable } = read;
+        this.put({
+          names: { ...this.view.names, ...Object.fromEntries(names) },
+          stuck,
+          unreadable,
+        });
+      }
+      if (errand.request.kind === "crossings") {
+        this.isAsking = false;
+        if (this.asksAgain && !this.isDown) this.askCrossings();
       }
       const machine = machineOf(errand.request);
       if (machine !== null)

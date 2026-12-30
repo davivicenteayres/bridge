@@ -169,7 +169,8 @@ test("empty lists, an unreadable list and the bridge switched off are said in wo
 test("a Mac that does not announce its settings, or no link, keeps today's sentence", () => {
   const silent: MacView = { ...live, settings: null };
   for (const view of [silent, unlinked, null]) {
-    for (const id of macOnly) {
+    expect(group("project-folders", view)).toBeUndefined();
+    for (const id of ["ponte", "stay-here"]) {
       expect(group(id, view)?.says).toBe(texts.onMac);
       expect(group(id, view)?.rows).toEqual([]);
       expect(group(id, view)?.seen).toBeUndefined();

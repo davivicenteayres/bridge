@@ -220,6 +220,8 @@ public actor EloConversation {
     let keys: EloKeyStore
     let pairings: EloPairings?
     let builds: BuildApprovals?
+    let computer: HomeComputer?
+    private var saidWho = false
     let now: @Sendable () -> Date
     var nonces = EloNonces()
     private var greeted = false
@@ -228,7 +230,7 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
-        pairings: EloPairings? = nil, builds: BuildApprovals? = nil,
+        pairings: EloPairings? = nil, builds: BuildApprovals? = nil, computer: HomeComputer? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
@@ -237,6 +239,7 @@ public actor EloConversation {
         self.keys = keys
         self.pairings = pairings
         self.builds = builds
+        self.computer = computer
         self.now = now
     }
 
@@ -245,7 +248,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair])))
+                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair]) + (computer == nil ? [] : [.eloComputer])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -285,6 +288,7 @@ public actor EloConversation {
         }
         switch request.command {
         case .macStatus:
+            if !saidWho { _ = computer?.hear(Elo.OfComputer(computer: nil)) }
             return EloOut.ok(id, EloOut.MacStatus(bridge: mac.bridgeVersion, host: await mac.host(), parkWait: mac.parkWait))
         case .macSessions:
             let list = await mac.sessions()
@@ -311,6 +315,10 @@ public actor EloConversation {
             return await move(request, emit: emit)
         case .eloPair(let pair):
             return await paired(id, pair)
+        case .eloComputer(let said):
+            guard let computer else { return EloOut.failure(id, .notServed) }
+            saidWho = true
+            return EloOut.ok(id, computer.hear(said))
         case .buildPending, .buildApprove, .buildDeny:
             return buildsAnswer(id, request.command)
         }

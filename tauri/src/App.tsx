@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
+import { Vouch } from "./ponte/Vouch.tsx";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  useSyncExternalStore,
+} from "react";
 import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
@@ -9,10 +18,23 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
+import { FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
-import { HostNotices } from "./host/HostPanel.tsx";
-import { DemoPonte, hostStore, parseDemoComputer, type DemoComputer } from "./host/live.tsx";
+import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
+import { isJoinWord } from "./ponte/DemoJoin.tsx";
+import { LivePonte } from "./ponte/LivePonte.tsx";
+import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
+import { cutWord } from "./ponte/hub.ts";
+import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
+import { HostNotices, useHost } from "./host/HostPanel.tsx";
+import {
+  accountStore,
+  DemoPonte,
+  hostStore,
+  parseDemoComputer,
+  type DemoComputer,
+} from "./host/live.tsx";
 import { asksBefore, drafts } from "./presets/drafts.ts";
 import { LeaveDrafts } from "./presets/LeaveDrafts.tsx";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
@@ -46,6 +68,9 @@ function Content({
   marked,
   asks,
   demoComputer,
+  hasAccounts,
+  onProfile,
+  onAway,
 }: {
   tab: TabId;
   here: Here;
@@ -54,12 +79,32 @@ function Content({
   marked: string | null;
   asks: TrayAsks;
   demoComputer: DemoComputer | null;
+  hasAccounts: boolean;
+  onProfile: () => void;
+  onAway: (isAway: boolean) => void;
 }) {
+  const { computers } = useHost(hostStore);
+  const { standing } = useAccount(accountStore);
+  const answers = cutWord(standing) === null && computers.some(({ waiting }) => !waiting);
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
+      if (isHubWord(demoComputer) || isJoinWord(demoComputer) || isVouchWord(demoComputer))
+        return <DemoHub here={here} asks={asks} word={demoComputer} onAway={onAway} />;
+      if (demoComputer !== null && !isProfileWord(demoComputer))
+        return <DemoPonte word={demoComputer} />;
+      if (hasAccounts)
+        return (
+          <LivePonte
+            here={here}
+            asks={asks}
+            hosts={hostStore}
+            accounts={accountStore}
+            onProfile={onProfile}
+            onAway={onAway}
+          />
+        );
       return (
         <>
           <HostNotices store={hostStore} className="host-notices" />
@@ -73,7 +118,16 @@ function Content({
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
-      return <SettingsTab here={here} link={link} />;
+      return <SettingsTab here={here} link={link} answersOthers={answers} />;
+    case "profile":
+      if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
+      return hasAccounts ? (
+        <LiveProfile
+          store={accountStore}
+          computers={computers}
+          here={hereComputer(here) ?? "windows"}
+        />
+      ) : null;
   }
 }
 
@@ -86,6 +140,7 @@ export function Shell({
   focus = null,
   asks = noTrayAsks,
   demoComputer = null,
+  hasAccounts = false,
 }: {
   here: Here;
   link?: EloLinkState | null;
@@ -95,6 +150,7 @@ export function Shell({
   focus?: BuildFocus | null;
   asks?: TrayAsks;
   demoComputer?: DemoComputer | null;
+  hasAccounts?: boolean;
 }) {
   const [open, setOpen] = useState(() => opening(start, focus !== null));
   if (start !== open.start) setOpen(arrived(open, start));
@@ -116,9 +172,13 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
+  const { you, isIn } = useAccount(accountStore);
+  const isDemoProfile = isProfileWord(demoComputer);
+  const hasProfile = isDemoProfile || hasAccounts;
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
   const waiting = waitingBuilds(useSharedMacView());
+  const [isAway, setAway] = useState(false);
 
   const cover = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -130,14 +190,14 @@ export function Shell({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (covered || leaving !== null) return;
-      const next = tabForKeys(event, mac);
+      const next = tabForKeys(event, mac, hasProfile);
       if (!next) return;
       event.preventDefault();
       choose(next);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, covered, leaving, choose]);
+  }, [mac, covered, leaving, choose, hasProfile]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
@@ -145,7 +205,20 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <WindowRow own={ownFrame}>
-          <Tabs selected={tab} onSelect={choose} badges={{ requests: waiting }} />
+          <Tabs
+            selected={tab}
+            onSelect={choose}
+            badges={{ requests: waiting }}
+            profile={
+              isDemoProfile
+                ? demoYou(demoComputer)
+                : hasAccounts
+                  ? isIn === false
+                    ? { name: "", photo: null }
+                    : you
+                  : null
+            }
+          />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
         </WindowRow>
@@ -158,10 +231,24 @@ export function Shell({
             marked={focus?.request ?? null}
             asks={asks}
             demoComputer={demoComputer}
+            hasAccounts={hasAccounts}
+            onProfile={() => choose("profile")}
+            onAway={setAway}
           />
         </main>
-        <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
+        <Footer
+          isAboutHome={tab !== "profile" && !isAway}
+          here={here}
+          link={link}
+          demo={status.demo}
+          channels={status.channels}
+        />
       </div>
+      {isVouchWord(demoComputer) ? (
+        <DemoVouch word={demoComputer} here={hereComputer(here) ?? "windows"} />
+      ) : hasAccounts && !covered ? (
+        <LiveVouch here={here} />
+      ) : null}
       {leaving !== null && !covered ? (
         <LeaveDrafts
           name={drafts.read()?.name ?? ""}
@@ -183,9 +270,29 @@ export function Shell({
   );
 }
 
+function LiveVouch({ here }: { here: Here }) {
+  const { vouching, names } = useAccount(accountStore);
+  useEffect(() => hostStore.seeAll(), []);
+  return vouching ? (
+    <Vouch
+      vouching={vouching}
+      here={hereComputer(here) ?? "windows"}
+      names={names}
+      acts={{
+        onAnswer: (typed) => accountStore.vouch(typed),
+        onType: (hasTyped) => accountStore.typesVouch(hasTyped),
+        onRetry: () => accountStore.retryVouch(),
+        onClose: () => accountStore.closeVouch(),
+      }}
+    />
+  ) : null;
+}
+
+const readsIn = () => accountStore.read().isIn === true;
+
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
-  const [start, setStart] = useState<TabId>(firstTab);
+  const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
   const status = useShellStatus();
@@ -194,11 +301,31 @@ export function App() {
   const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
+  const [hasAccounts, setHasAccounts] = useState<boolean | null>(null);
+  const [introduced, setIntroduced] = useState<"no" | "app" | "profile">("no");
+  const [isOwed, setOwed] = useState(() => owesFilm(localStorage));
+  const isIn = useSyncExternalStore(accountStore.subscribe, readsIn, readsIn);
+  const introduce = (to: "app" | "profile", owes: boolean) => {
+    oweFilm(localStorage, owes);
+    setOwed(owes);
+    setIntroduced(to);
+  };
   const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
+  const start = isProfileWord(demoComputer) || introduced === "profile" ? "profile" : startAsked;
 
   useEffect(() => {
     hostStore.follow();
     let current = true;
+    invoke("host_accounts").then(
+      (has) => {
+        if (!current) return;
+        setHasAccounts(has === true);
+        if (has === true) accountStore.look();
+      },
+      () => {
+        if (current) setHasAccounts(false);
+      },
+    );
     invoke("demo_computer").then(
       (word) => {
         if (current) setDemoComputer(parseDemoComputer(word));
@@ -296,10 +423,23 @@ export function App() {
         onDone={() => setFirst(null)}
       />
     );
+  const isNew = ask.state === "asking" && introduced === "no" && !isOwed;
+  if (hasAccounts && (isNew || (isOwed && isIn)))
+    return (
+      <FirstAccount
+        store={accountStore}
+        here={hereComputer(here) === "mac" ? "mac" : "windows"}
+        linked={link === "ligado"}
+        onProfile={() => introduce("profile", true)}
+        onOpenLog={() => void invoke("open_log").catch(() => {})}
+        onLater={() => introduce("app", true)}
+        onDone={() => introduce(introduced === "no" ? "app" : introduced, false)}
+      />
+    );
   const over =
     approval !== null ? (
       <LiveApprovalCard key={approval.id} card={approval} />
-    ) : ask.state === "asking" ? (
+    ) : ask.state === "asking" && hasAccounts !== null ? (
       <FirstQuestion saving={ask.saving} problem={ask.problem} onAnswer={answerFirst} />
     ) : undefined;
   return (
@@ -314,6 +454,7 @@ export function App() {
           focus={focus}
           asks={asks}
           demoComputer={demoComputer}
+          hasAccounts={hasAccounts === true}
         />
       </MacViewProvider>
     </RefreshContext>

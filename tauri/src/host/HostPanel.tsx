@@ -1,5 +1,7 @@
+import { useAsking, type Asks } from "./homeComputer.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
+import { ForgetAsk } from "../ponte/Forget.tsx";
 import { sendsNow } from "../sessions/message.ts";
 import { ActionIcon } from "../shell/ActionIcon.tsx";
 import { Glass } from "../shell/Glass.tsx";
@@ -8,9 +10,13 @@ import { Modal } from "../shell/Modal.tsx";
 import { ShownIcon } from "../shell/StateIcon.tsx";
 import {
   draftOf,
+  isBig,
   isGood,
   isOver,
   lineOf,
+  shownOf,
+  stuckOf,
+  unreadableOf,
   warningsOf,
   type Errand,
   type HostComputer,
@@ -19,12 +25,16 @@ import {
   nameOf,
 } from "./store.ts";
 import {
+  another,
   clean,
+  manyLine,
   isLook,
   leftLines,
   machineOf,
   nameProblem,
+  noPresetsLine,
   shownAs,
+  unstick,
   type HostAgent,
   type HostPreset,
 } from "./words.ts";
@@ -54,14 +64,25 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
         {over ? (isGood(errand) ? "✓ " : "⚠ ") : ""}
         {lineOf(errand)}
       </p>
-      <button
-        type="button"
-        className="capsule"
-        onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
-      >
-        {over ? "Ok" : "Cancelar"}
-      </button>
-      {!over && typeof step === "object" && step.of > 0 ? (
+      <div className="host-errand-acts">
+        {!over && isBig(step) ? (
+          <button
+            type="button"
+            className="capsule primary"
+            onClick={() => store.goesOn(errand.number)}
+          >
+            Continuar
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="capsule"
+          onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
+        >
+          {over ? "Ok" : "Cancelar"}
+        </button>
+      </div>
+      {!over && typeof step === "object" && "of" in step && step.of > 0 ? (
         <progress value={Math.min(step.at, step.of)} max={step.of} />
       ) : null}
       {left.length > 0 ? <p className="secondary">{left.join(" ")}</p> : null}
@@ -69,13 +90,41 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
   );
 }
 
-export function HostNotices({ store, className }: { store: HostStore; className: string }) {
+const stuckButtons = {
+  turnOn: "Ligar",
+  turnOnAnyway: "Ligar aqui mesmo assim",
+  cancel: "Cancelar a mudança",
+};
+
+function StuckCard({ line, button, act }: { line: string; button: string; act: () => void }) {
+  return (
+    <Glass className="host-errand">
+      <p role="status">{line}</p>
+      <button type="button" className="capsule" onClick={act}>
+        {button}
+      </button>
+    </Glass>
+  );
+}
+
+export function HostNotices({
+  store,
+  className,
+  startsOpen = false,
+}: {
+  store: HostStore;
+  className: string;
+  startsOpen?: boolean;
+}) {
   const view = useHost(store);
+  const [showsAll, setShowsAll] = useState(startsOpen);
   const alone = view.errands.filter(
     ({ request }) => machineOf(request) === null && !isLook(request),
   );
   const warnings = warningsOf(view);
-  if (warnings.length === 0 && alone.length === 0) return null;
+  const stuck = stuckOf(view);
+  const unreadable = unreadableOf(view);
+  if (warnings.length + alone.length + stuck.length === 0 && unreadable === null) return null;
   return (
     <div className={className}>
       {warnings.map(({ crossing, line }) => (
@@ -85,6 +134,28 @@ export function HostNotices({ store, className }: { store: HostStore; className:
           </p>
         </Glass>
       ))}
+      {stuck.length > 1 ? (
+        <StuckCard
+          line={manyLine(stuck.length)}
+          button={showsAll ? "Fechar" : "Ver"}
+          act={() => setShowsAll(!showsAll)}
+        />
+      ) : null}
+      {(showsAll || stuck.length === 1 ? stuck : []).map(({ stuck: one, line }) => (
+        <StuckCard
+          key={one.crossing}
+          line={line}
+          button={stuckButtons[one.may]}
+          act={() => void store.ask(unstick(one), shownOf(view, one))}
+        />
+      ))}
+      {unreadable === null ? null : (
+        <StuckCard
+          line={unreadable}
+          button="Deixar de lado"
+          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another))}
+        />
+      )}
       {alone.map((errand) => (
         <ErrandCard key={errand.number} errand={errand} store={store} />
       ))}
@@ -188,14 +259,17 @@ function AgentRow({
   store,
   text,
   onBring,
+  onAsk,
 }: {
   agent: HostAgent;
   computer: HostComputer;
   store: HostStore;
   text: string;
   onBring: () => void;
+  onAsk: Asks | undefined;
 }) {
   const [open, setOpen] = useState<"message" | "stop" | null>(null);
+  useAsking(open !== null, onAsk);
   const shown = shownAs(agent.name, computer.name);
   const button = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
     <button
@@ -435,23 +509,45 @@ type PanelProps = {
   here: HostHere;
   startForm?: HostForm | null;
   chosen?: string;
+  onForget?: () => void;
+  homeAccess?: string | null;
+  entered?: string | null;
+  asksToForget?: boolean;
+  onAsk?: Asks;
+  cut?: string | null;
+  leaves?: readonly string[];
 };
 
 export function HostPanel(props: PanelProps) {
   return <OnePanel key={props.computer.machine} {...props} />;
 }
 
-function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProps) {
+function OnePanel({
+  computer,
+  store,
+  here,
+  startForm = null,
+  chosen,
+  onForget,
+  homeAccess = null,
+  entered = null,
+  asksToForget = false,
+  onAsk,
+  cut = null,
+  leaves,
+}: PanelProps) {
+  const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
   const [form, setForm] = useState(startForm);
+  useAsking(isForgetting || form !== null, onAsk);
   useEffect(() => store.watch(computer), [store, computer]);
   const { machine } = computer;
   const there = clean(computer.name);
-  const list = view.lists[machine];
-  const problem = view.problems[machine];
+  const list = cut === null ? view.lists[machine] : undefined;
+  const problem = cut ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
   const noPresets =
-    list?.presets.length === 0 ? `Nenhum preset de ${there} está marcado para abrir de fora` : null;
+    list?.presets.length === 0 ? noPresetsLine(computer.system ?? null, computer.name) : null;
   const cannot = !list || noPresets !== null;
   const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
   return (
@@ -498,22 +594,30 @@ function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProp
           >
             <SymbolIcon name="plus" /> Agente
           </button>
+          {onForget ? (
+            <button type="button" className="capsule" onClick={() => setForgetting(true)}>
+              Esquecer…
+            </button>
+          ) : null}
         </div>
         {problem ? (
           <div className="host-problem">
             <span className="host-warning" role="status">
               ⚠ {problem}
             </span>
-            <button
-              type="button"
-              className="capsule"
-              disabled={isLooking}
-              onClick={() => store.look(computer)}
-            >
-              Tentar de novo
-            </button>
+            {cut === null ? (
+              <button
+                type="button"
+                className="capsule"
+                disabled={isLooking}
+                onClick={() => store.look(computer)}
+              >
+                Tentar de novo
+              </button>
+            ) : null}
           </div>
         ) : null}
+        {noPresets ? <p className="secondary">{noPresets}</p> : null}
         {list && list.agents.length > 0 ? (
           <ul className="host-rows">
             {list.agents.map((agent) => (
@@ -523,6 +627,7 @@ function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProp
                 computer={computer}
                 store={store}
                 text={draftOf(view, machine, agent.id)}
+                onAsk={onAsk}
                 onBring={() => setForm({ kind: "bring", agent })}
               />
             ))}
@@ -531,6 +636,16 @@ function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProp
           <p className="secondary">{list ? "Nenhum agente aberto." : "Procurando os agentes…"}</p>
         ) : null}
       </Glass>
+      {isForgetting && onForget ? (
+        <ForgetAsk
+          name={there}
+          home={homeAccess}
+          entered={entered}
+          {...(leaves ? { leaves } : {})}
+          onDone={() => setForgetting(false)}
+          onForget={onForget}
+        />
+      ) : null}
       {form ? (
         <Modal onCancel={() => setForm(null)}>
           <HostFormCard

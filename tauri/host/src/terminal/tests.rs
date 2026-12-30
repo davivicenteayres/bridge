@@ -1,0 +1,248 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+
+use tokio::time::timeout;
+
+use super::*;
+use crate::client::Short;
+use crate::door::tests::READY;
+use crate::door::{Door, People};
+use crate::errands::News;
+use crate::joins::Asked;
+use crate::login::Code;
+use crate::peers::MachineId;
+use crate::readiness::Ready;
+use crate::roster::tests::Folder;
+
+pub(crate) struct Paper {
+    types: RefCell<VecDeque<&'static str>>,
+    pub(crate) said: RefCell<Vec<String>>,
+}
+
+impl Paper {
+    pub(crate) fn that_types(types: &[&'static str]) -> Self {
+        Self {
+            types: RefCell::new(types.iter().copied().collect()),
+            said: RefCell::default(),
+        }
+    }
+}
+
+impl Screen for Paper {
+    fn say(&self, line: &str) {
+        self.said.borrow_mut().push(line.to_owned());
+    }
+
+    async fn ask(&self, line: &str) -> Option<String> {
+        self.say(line);
+        let typed = self.types.borrow_mut().pop_front();
+        match typed {
+            Some("never") => pending().await,
+            typed => typed.map(str::to_owned),
+        }
+    }
+}
+
+struct Fake {
+    joins: RefCell<VecDeque<Done>>,
+    logins: RefCell<Vec<Provider>>,
+    typed: RefCell<Vec<String>>,
+    waits: bool,
+    over: Result<bool, Why>,
+}
+
+impl People for Fake {
+    async fn login(&self, with: Provider, shows: impl Fn(Code), _: impl Fn() -> bool) -> Done {
+        self.logins.borrow_mut().push(with);
+        shows(Code {
+            code: "AB-CD".to_owned(),
+            page: "https://github.com/login/device".to_owned(),
+            life: 900,
+            wait: 5,
+        });
+        let name = Some("Some One".to_owned());
+        Done::Entered { name }
+    }
+
+    async fn join(&self, mut asked: Asked<impl Fn(News)>, is_given_up: impl Fn() -> bool) -> Done {
+        let done = self.joins.borrow_mut().pop_front().unwrap();
+        if done == Done::NotDone(Why::NotInAnAccount) {
+            return done;
+        }
+        (asked.news)(News::Met {
+            number: "042917".to_owned(),
+            seconds_left: 300,
+            with: Short {
+                number: 2,
+                since: 5,
+                says_it_is: System::Mac,
+                entered_by_code: false,
+            },
+        });
+        if !self.waits {
+            return done;
+        }
+        let gone = async {
+            while !is_given_up() {
+                sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::select! {
+            Ok(number) = asked.typed.take().unwrap() => {
+                self.typed.borrow_mut().push(number);
+                done
+            }
+            () = gone => Done::GivenUp,
+        }
+    }
+
+    async fn start_over(&self) -> Result<bool, Why> {
+        self.over
+    }
+
+    async fn ready(&self) -> Ready {
+        READY
+    }
+}
+
+async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended, Paper, Fake) {
+    let folder = Folder::new();
+    fs::create_dir(&folder.0).unwrap();
+    fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o700)).unwrap();
+    let place: PathBuf = folder.0.join("door");
+    let door = Door::open(&place).unwrap();
+    let people = Fake {
+        joins: RefCell::new(joins.iter().cloned().collect()),
+        logins: RefCell::default(),
+        typed: RefCell::default(),
+        waits,
+        over: Err(Why::Failed),
+    };
+    let paper = Paper::that_types(types);
+    let both = async {
+        tokio::select! {
+            () = door.keep(&people) => unreachable!(),
+            ended = join(&place, &paper) => ended,
+        }
+    };
+    let ended = timeout(Duration::from_secs(5), both).await.unwrap();
+    (ended, paper, people)
+}
+
+fn joined() -> Done {
+    let machine = MachineId::new([1; 32]);
+    Done::Joined { machine }
+}
+
+#[tokio::test]
+async fn one_command_enters_the_account_and_joins() {
+    let joins = [Done::NotDone(Why::NotInAnAccount), joined()];
+    let types = ["3", "github", "04291", "11 22 33"];
+    let (ended, paper, people) = joining(&joins, &types, true).await;
+    assert_eq!(ended, Ended::Joined);
+    assert_eq!(*people.logins.borrow(), [Provider::GitHub]);
+    assert_eq!(*people.typed.borrow(), ["112233"]);
+    let said = paper.said.borrow().join("\n");
+    let order = [
+        "Falando com o servidor…",
+        "AB-CD",
+        "conta de Some One",
+        "042917",
+        "estão juntos",
+    ];
+    let places: Vec<usize> = order.iter().map(|it| said.find(it).unwrap()).collect();
+    assert!(places.is_sorted(), "{said}");
+}
+
+#[tokio::test]
+async fn it_asks_for_the_account_once_and_then_says_why_not() {
+    let out = Done::NotDone(Why::NotInAnAccount);
+    let (ended, _, people) = joining(&[out.clone(), out], &["1"], true).await;
+    assert_eq!(ended, Ended::Not);
+    assert_eq!(people.logins.borrow().len(), 1);
+}
+
+#[tokio::test]
+async fn a_closed_input_gives_up_and_joins_nothing() {
+    let (ended, paper, people) = joining(&[joined()], &[], true).await;
+    assert_eq!(ended, Ended::Not);
+    assert!(people.typed.borrow().is_empty());
+    assert_eq!(paper.said.borrow().last().unwrap(), "Desistiu. Nada mudou.");
+}
+
+#[tokio::test]
+async fn the_end_is_said_even_with_the_person_still_to_type() {
+    let wrong = Done::NotDone(Why::OtherStopped);
+    let (ended, paper, _) = joining(&[wrong], &["never"], false).await;
+    assert_eq!(ended, Ended::Not);
+    let last = paper.said.borrow().last().unwrap().clone();
+    assert_eq!(last, said(Why::OtherStopped));
+}
+
+#[tokio::test]
+async fn with_nobody_at_the_door_it_says_so() {
+    let paper = Paper {
+        types: RefCell::default(),
+        said: RefCell::default(),
+    };
+    let ended = join(Path::new("/nowhere/door"), &paper).await;
+    assert_eq!(ended, Ended::Not);
+    assert_eq!(paper.said.borrow().len(), 1);
+}
+
+#[tokio::test]
+async fn only_a_whole_yes_starts_over() {
+    for (typed, agrees) in [
+        (vec!["sim"], true),
+        (vec![" Sim "], true),
+        (vec!["s"], false),
+        (vec![""], false),
+        (vec![], false),
+    ] {
+        let paper = Paper {
+            types: RefCell::new(typed.into()),
+            said: RefCell::default(),
+        };
+        assert_eq!(agrees_to_start_over(&paper).await, agrees);
+        let said = paper.said.borrow();
+        assert!(said[0].contains("As pontes deste computador caem"));
+        assert_eq!(said.last().unwrap() == "Nada mudou.", !agrees);
+    }
+}
+
+#[tokio::test]
+async fn starting_over_says_what_is_left_to_do() {
+    for over in [Ok(true), Ok(false), Err(Why::Moving)] {
+        let folder = Folder::new();
+        fs::create_dir(&folder.0).unwrap();
+        let place = folder.0.join("door");
+        let door = Door::open(&place).unwrap();
+        let people = Fake {
+            joins: RefCell::default(),
+            logins: RefCell::default(),
+            typed: RefCell::default(),
+            waits: false,
+            over,
+        };
+        let paper = Paper {
+            types: RefCell::default(),
+            said: RefCell::default(),
+        };
+        let both = async {
+            tokio::select! {
+                biased;
+                ended = start_over(&place, &paper) => ended,
+                () = async { door.keep(&people).await; pending().await } => unreachable!(),
+            }
+        };
+        let ended = timeout(Duration::from_secs(5), both).await.unwrap();
+        let text = paper.said.borrow().join("\n");
+        assert_eq!(ended == Ended::StartedOver, over.is_ok());
+        assert_eq!(text.contains("Escolha Esquecer nele"), over.is_ok());
+        assert_eq!(text.contains("ainda aparece na conta"), over == Ok(false));
+        assert_eq!(text.contains("mudando de computador"), over.is_err());
+    }
+}

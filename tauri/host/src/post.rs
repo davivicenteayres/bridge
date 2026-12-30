@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{Bytes, Line, Nothing, Server, ServerError};
 use crate::forgetting::{Mail, mailed};
+use crate::inside::Word;
 use crate::letter::{LIFE_MILLIS, LONGEST_ADDRESS, LetterBox, LetterError, TheirKey};
 use crate::peers::MachineId;
 
@@ -20,7 +21,11 @@ pub struct Round {
     pub arrived: Vec<(MachineId, EndpointAddr)>,
     pub wrong_clocks: BTreeSet<MachineId>,
     pub mail: Vec<(MachineId, Vec<u8>)>,
+    pub may_relay: Option<bool>,
     pub failed: Option<ServerError>,
+    pub word: Option<Word>,
+    pub account: Option<String>,
+    pub has_news: bool,
 }
 
 pub struct Post<L, S> {
@@ -93,6 +98,8 @@ struct Other {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Addresses {
+    #[serde(default)]
+    account: Option<String>,
     has_your_key: bool,
     has_notices: bool,
     with: Vec<One>,
@@ -144,13 +151,18 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         now: u64,
         round: &mut Round,
     ) -> Result<(), ServerError> {
+        let said = self.server.ask("addresses", &Nothing {}).await;
+        round.word = Word::of(&said);
         let Addresses {
+            account,
             has_your_key,
             has_notices,
             with,
-        } = self.server.ask("addresses", &Nothing {}).await?;
+        } = said?;
+        round.account = account;
         let with = with.into_iter().filter(|it| wanted.has(it.machine));
         let with: Vec<One> = with.collect();
+        round.may_relay = Some(!with.is_empty());
         for one in &with {
             if let Some(Bytes(letter)) = &one.letter {
                 self.read(one.machine, letter, now, round);
@@ -162,14 +174,16 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
             round.mail = notices.collect();
         }
         if !has_your_key || is_due(self.key_sent, AGAIN_AFTER, now) {
+            round.has_news |= self.key_sent.is_none();
             self.send_key(now).await?;
         }
         for machine in wanted.bridges {
             if with.iter().all(|it| it.machine != *machine) {
+                round.has_news |= !self.said.contains_key(machine);
                 self.say_bridge(*machine, now).await?;
             }
         }
-        let address = packed(ours);
+        let address = serde_json::to_vec(&packed(ours)).unwrap_or_default();
         for one in with {
             let Some(Bytes(key)) = &one.key else {
                 continue;
@@ -177,7 +191,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
             match TheirKey::read(key, one.machine, now) {
                 Ok(key) => {
                     let write = self.write(one.machine, key, &address, one.has_yours, now);
-                    write.await?;
+                    round.has_news |= write.await?;
                 }
                 Err(LetterError::OutOfTime) => {
                     round.wrong_clocks.insert(one.machine);
@@ -218,6 +232,12 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         Ok(())
     }
 
+    pub fn starts_over(&mut self) {
+        self.said.clear();
+        self.left.clear();
+        self.key_sent = None;
+    }
+
     pub async fn was_read(&self, machine: MachineId, text: Vec<u8>) {
         let notice = Bytes(text);
         let read = Leave { machine, notice };
@@ -231,9 +251,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         match self.letters.open(letter, from, now) {
             Ok(address) => {
                 self.opened.insert(from, letter.to_vec());
+                let all: Vec<String> = serde_json::from_slice(&address).unwrap_or_default();
                 round
                     .arrived
-                    .extend(unpacked(from, &address).map(|it| (from, it)));
+                    .extend(unpacked(from, &all).map(|it| (from, it)));
             }
             Err(LetterError::OutOfTime) => {
                 round.wrong_clocks.insert(from);
@@ -249,13 +270,14 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         address: &[u8],
         is_there: bool,
         now: u64,
-    ) -> Result<(), ServerError> {
+    ) -> Result<bool, ServerError> {
         let is_the_same = self.sent.get(&to).is_some_and(|last| {
             last.key == key && last.address == address && !is_due(Some(last.at), AGAIN_AFTER, now)
         });
         if is_there && is_the_same {
-            return Ok(());
+            return Ok(false);
         }
+        let is_new = self.sent.get(&to).is_none_or(|last| last.key != key);
         let server = &self.server;
         let letter = self
             .letters
@@ -275,7 +297,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
                 },
             );
         }
-        Ok(())
+        Ok(is_new)
     }
 
     async fn send_key(&mut self, now: u64) -> Result<(), ServerError> {
@@ -300,8 +322,9 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         if !is_due(self.said.get(&machine).copied(), SAY_AGAIN_AFTER, now) {
             return Ok(());
         }
-        is_done(self.server.ask("say-bridge", &Other { machine }).await)?;
-        self.said.insert(machine, now);
+        if is_done(self.server.ask("say-bridge", &Other { machine }).await)? {
+            self.said.insert(machine, now);
+        }
         Ok(())
     }
 }
@@ -318,7 +341,7 @@ fn is_due(last: Option<u64>, after: u64, now: u64) -> bool {
     last.is_none_or(|last| now.abs_diff(last) >= after)
 }
 
-fn packed(address: &EndpointAddr) -> Vec<u8> {
+pub(crate) fn packed(address: &EndpointAddr) -> Vec<String> {
     let relays = address.relay_urls().map(ToString::to_string);
     let direct = address.ip_addrs().map(ToString::to_string);
     let mut kept: Vec<String> = Vec::new();
@@ -330,11 +353,10 @@ fn packed(address: &EndpointAddr) -> Vec<u8> {
             kept.push(one);
         }
     }
-    serde_json::to_vec(&kept).unwrap_or_default()
+    kept
 }
 
-fn unpacked(of: MachineId, address: &[u8]) -> Option<EndpointAddr> {
-    let all: Vec<String> = serde_json::from_slice(address).ok()?;
+pub(crate) fn unpacked(of: MachineId, all: &[String]) -> Option<EndpointAddr> {
     let id = PublicKey::from_bytes(of.bytes()).ok()?;
     let read = |one: &String| {
         let direct = one.parse::<SocketAddr>().map(TransportAddr::Ip);

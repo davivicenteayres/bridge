@@ -1,0 +1,25 @@
+[Unit]
+Description=Bridge relay
+After=network-online.target bridge-accounts.service bridge-door.service
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=/etc/bridge-accounts/place
+ExecStart=/usr/local/bin/bridge-relay
+LoadCredential=relay-key:/etc/bridge-accounts/relay-key
+LoadCredential=certificates:/var/lib/private/bridge-door/caddy/certificates
+DynamicUser=yes
+UMask=0077
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+LimitCORE=0
+Restart=always
+RestartSec=10
+RuntimeMaxSec=7d
+
+[Install]
+WantedBy=multi-user.target

@@ -2,7 +2,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-checks tauri-smoke tauri-weigh"
+parts="tauri-build tauri-checks tauri-login tauri-smoke tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end))},
@@ -158,6 +158,9 @@ grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || br
 [ "$(grep -c '^      - ' <<<"${mac_body#*the tree that passed}")" = 1 ] || broken "a prova do mac / tests and app é o último passo: nada pode falhar depois dela (T13062)"
 awk '/the tree that passed/ { on = 1 } on && /^        if:/ { found = 1 } END { exit !found }' <<<"$mac_body" && broken "a prova só sai com todos os passos verdes: sem if próprio (T13062)"
 in_job changes 'scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA"'
+kept="\${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}"
+in_job changes "MAC_KEEPS: mac-host-macOS-ARM64-$kept"
+in_job mac "key: mac-host-\${{ runner.os }}-\${{ runner.arch }}-$kept"
 for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 \
   "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
   in_job tauri-checks "run: $run"
@@ -183,13 +186,16 @@ host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
 grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$host_job" || broken "o host / linux só é pulado quando o PR não mexe no tauri"
 grep -q 'continue-on-error' <<<"$host_job" && broken "nenhum passo do host / linux esconde a falha com continue-on-error"
-for run in "cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh; do
+for run in "cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh ../scripts/test-host-terminal.sh; do
   in_job host "run: $run"
 done
 for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+in_job host "run: ../scripts/two-computers.sh"
+in_job host "../scripts/check-test-role.sh linux"
+in_job tauri-build "run: ../scripts/check-test-role.sh windows"
 prints_job=$(job prints)
 grep -q 'needs: \[changes, mac, tauri-smoke\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
 grep -qF "    if: \${{ !cancelled() && needs.tauri-smoke.result == 'success' && (needs.mac.outputs.prints == 'success' || (needs.mac.result == 'skipped' && needs.changes.outputs.mac == 'false')) }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063), ou quando o changes dispensou o Mac (T13062)"
@@ -271,6 +277,7 @@ mkdir -p "$box/bin" "$box/repo" "$box/api"
 cat >"$box/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
 [ -z "${GH_DOWN:-}" ] || exit 1
+case $2 in */caches\?*) [ -z "${NO_CACHES:-}" ] || exit 1; echo "{\"actions_caches\":[{\"key\":\"${GH_KEPT:-}\"}]}"; exit ;; esac
 name=${2#*name=}
 name=${name%%&*}
 if [ -f "$GH_API/$name" ]; then cat "$GH_API/$name"; else echo '{"artifacts":[]}'; fi
@@ -312,6 +319,9 @@ decide true "a prova veio de um fork" push "$first"
 prove "$first"
 decide false "o main com o conteúdo idêntico ao que passou" push "$first"
 GH_DOWN=1 decide true "o GitHub não respondeu" push "$first"
+MAC_KEEPS=k1 GH_KEPT=k1 decide false "o main já guardou esta compilação" push "$first"
+MAC_KEEPS=k1 GH_KEPT=k1-outra decide true "o main só guardou a de outras dependências" push "$first"
+MAC_KEEPS=k1 NO_CACHES=1 decide false "sem resposta sobre o que está guardado, não gasta um Mac" push "$first"
 windows=$(commit tauri/src/a.tsx dois)
 decide false "desde a prova, só mudou o Windows" push "$windows"
 decide false "um PR só do Windows" pull_request "$first" "$windows"

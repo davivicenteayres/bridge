@@ -1,31 +1,52 @@
+pub mod about_you;
 pub mod account;
+#[cfg(unix)]
+pub mod allowing;
+pub mod called;
 #[cfg(windows)]
 pub mod chip;
+#[cfg(unix)]
+pub mod claude_path;
 pub mod client;
 pub mod computers;
 pub mod confirm;
 pub mod crossing;
 pub mod desk;
 pub mod disk;
+#[cfg(unix)]
+pub mod door;
 pub mod errands;
 pub mod forgetting;
 pub mod hands;
+pub mod inside;
 pub mod join;
 pub mod joining;
 pub mod joins;
+pub mod kept;
 pub mod keyring;
+pub mod last_seen_at;
 pub mod launch;
 pub mod letter;
 pub mod link;
 pub mod login;
 pub mod members;
+pub mod names;
 pub mod net;
 pub mod order;
 pub mod peers;
+pub mod photo;
 pub mod post;
 pub mod process;
+#[cfg(unix)]
+pub mod readiness;
 pub mod roads;
 pub mod roster;
+#[cfg(unix)]
+pub mod service;
 pub mod signing;
 pub mod starting_again;
+#[cfg(unix)]
+pub mod terminal;
 pub mod touch;
+pub mod visits;
+pub mod vouching;

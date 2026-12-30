@@ -1,0 +1,378 @@
+import BridgeCore
+import Foundation
+import Observation
+
+@MainActor @Observable final class AccountModel {
+    enum Login: Equatable {
+        case asking(HostProvider)
+        case browser(HostProvider)
+        case failed(HostProvider, LoginFailure)
+    }
+
+    enum Problem: Equatable {
+        case refused(HostAccountWhy)
+        case noAccountPhoto
+        case unsure
+
+        var line: String {
+            switch self {
+            case .refused(let why): AccountProfile.refusal(why)
+            case .noAccountPhoto: AccountProfile.noAccountPhoto
+            case .unsure: AccountProfile.unsure
+            }
+        }
+    }
+
+    private(set) var isIn: Bool?
+    private(set) var account: HostAccount?
+    private(set) var owner = AccountOwner.nobody
+    private(set) var login: Login?
+    private(set) var joining: Joining?
+    private(set) var doing: HostRequest?
+    private(set) var isInBrowser = false
+    private(set) var hasRemoved = false
+    private(set) var problem: Problem?
+    private(set) var forgotten: [HostForgotten] = []
+    private(set) var forgotYou: [HostMachine] = []
+    private(set) var standing = HostStanding.fine
+    private(set) var vouching: Vouching?
+    private(set) var here: HostMachine?
+    @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
+    private(set) var names: [HostMachine: String] = [:]
+    private(set) var since: [HostMachine: UInt64] = [:]
+    private(set) var justForgot: HostMachine?
+    private(set) var hasFailedToForget = false
+    private(set) var hasFailedToName = false
+    private(set) var hasLeftOld: Bool?
+
+    private let desk: any HostDesk
+    private var told = AccountOwner.nobody
+    private let now: () -> Date
+    private var going: [UInt64: HostRequest] = [:]
+    private var starting: [HostRequest] = []
+    private var failures = 0
+    private var asked: [Vouching.Asked] = []
+    private var replied: Set<UInt64> = []
+    private var typing: UInt64?
+    @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
+    @ObservationIgnored var comeToFront: () -> Void = {}
+
+    init(desk: any HostDesk, now: @escaping () -> Date) {
+        self.desk = desk
+        self.now = now
+    }
+
+    func look() {
+        if !isGoing(.account) { ask(.account) }
+    }
+
+    func enter(_ provider: HostProvider) {
+        guard !isLoggingIn else { return }
+        login = .asking(provider)
+        ask(.login(with: provider))
+    }
+
+    func join() {
+        guard !isGoing(.join) else { return }
+        joining = .calling
+        ask(.join)
+    }
+
+    func act(_ request: HostRequest) {
+        guard doing == nil else { return }
+        doing = request
+        dismiss()
+        ask(request)
+    }
+
+    func type(_ number: String) {
+        guard let joining, let errand = going.first(where: { $0.value == .join })?.key else { return }
+        let sent = joining.sending(number)
+        guard sent != joining else { return }
+        self.joining = sent
+        Task {
+            if await !desk.typed(number, for: errand), self.joining == sent { self.joining = joining }
+        }
+    }
+
+    func giveUpLogin() {
+        giveUp { $0.isLogin }
+        login = nil
+        look()
+    }
+
+    func closeJoining() {
+        giveUp { $0 == .join }
+        joining = nil
+    }
+
+    func dismiss() {
+        hasRemoved = false
+        problem = nil
+        justForgot = nil
+        hasFailedToForget = false
+        hasFailedToName = false
+    }
+
+    var forgottenLines: [String] {
+        (hasFailedToForget || hasFailedToName ? [AccountProfile.unsure] : [])
+            + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot, since: since)
+    }
+
+    func rename(_ name: String) {
+        owner.name = name
+        change(.renameMe(name))
+    }
+
+    func name(_ machine: HostMachine, _ name: String) {
+        dismiss()
+        ask(.nameComputer(machine, name: name))
+    }
+
+    func vouch(_ typed: String?) {
+        guard let vouching, vouching.step == .asking || (vouching.hasFailed && typed == nil) else { return }
+        let asked = vouching.asked
+        replied.insert(asked.request)
+        self.vouching = typed.map { Vouching(asked, .confirming(typed: $0)) }
+        ask(.vouch(request: asked.request, typed: typed))
+        showAsked()
+    }
+
+    func retryVouch() {
+        if let vouching, vouching.hasFailed { self.vouching = Vouching(vouching.asked) }
+    }
+
+    func typesVouch(_ hasTyped: Bool) {
+        typing = hasTyped && vouching?.step == .asking ? vouching?.asked.request : nil
+    }
+
+    func closeVouch() {
+        guard vouching?.isOver == true else { return }
+        vouching = nil
+        showAsked()
+    }
+
+    private func showAsked() {
+        let next = Vouching.next(
+            after: vouching, among: asked, replied: replied, isTyping: typing != nil && typing == vouching?.asked.request, at: now())
+        if next != vouching { vouching = next }
+    }
+
+    private func vouched(_ request: UInt64, _ ended: HostEnded) {
+        guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
+        let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
+        self.vouching = vouching.answered(ended, among: asked, on: server)
+        if self.vouching?.hasFailed == true { replied.remove(request) }
+        showAsked()
+    }
+
+    func change(_ request: HostRequest) {
+        problem = nil
+        ask(request)
+    }
+
+    func hear(_ event: HostEvent) {
+        switch event {
+        case .forgotten(let all): forgotten = all
+        case .forgotYou(let by): forgotYou = by
+        case .standing(let now): standing = now
+        case .vouchAsked(let all):
+            asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
+            replied.formIntersection(all.map(\.request))
+            showAsked()
+        case .you(let you):
+            know(AccountOwner(you))
+            here = you.machine
+            tellsHere(you.machine)
+        case .opens(let errand, let page):
+            guard let request = going[errand] else { return }
+            guard openPage(page) else {
+                Task { await desk.cancel(errand) }
+                return lost(errand, request, .noPage)
+            }
+            if case .login(let provider) = request { login = .browser(provider) } else { isInBrowser = true }
+        case .pageRefused(let errand):
+            if let request = going[errand] { lost(errand, request, .noPage) }
+        case .news(let errand, let news):
+            if let request = going[errand] { hear(news, of: request, errand) }
+        case .closed(_, let left):
+            for errand in left { if let request = going[errand] { lost(errand, request, .lost) } }
+        case .computers(let all): for one in all { names[one.machine] = ComputerHub.name(of: one) }
+        case .accountPhoto(let photo):
+            Task { [desk] in
+                let opened = await Task.detached(priority: .utility) { HostPhoto(ofAccount: photo.bytes, photo.kind) }.value
+                await desk.openedPhoto(photo.number, opened)
+            }
+        case .ready, .crosses, .answered, .settled, .path, .reach: break
+        }
+    }
+
+    private var isLoggingIn: Bool { (Array(going.values) + starting).contains(where: \.isLogin) }
+
+    func shown(_ box: HostBox) -> HostShown? {
+        guard going[box.errand] == box.request else { return nil }
+        guard case .vouch(let request, _) = box.request else { return HostShown(agent: "", there: HostComputer.another) }
+        guard let vouching, vouching.asked.request == request else { return nil }
+        return HostShown(agent: "", there: names[vouching.asked.on] ?? HostComputer.another)
+    }
+
+    private func isGoing(_ request: HostRequest) -> Bool { starting.contains(request) || going.values.contains(request) }
+
+    private func giveUp(_ which: (HostRequest) -> Bool) {
+        starting.removeAll(where: which)
+        for (errand, request) in going where which(request) {
+            going[errand] = nil
+            Task { await desk.cancel(errand) }
+        }
+    }
+
+    private func know(_ owner: AccountOwner) { (told, self.owner) = (owner, owner) }
+
+    private func unchanged(_ why: Problem) { (owner, problem) = (told, why) }
+
+    private func changed(_ request: HostRequest, _ ended: HostEnded) {
+        switch ended {
+        case .youChanged: break
+        case .notDone(.notThere) where request == .useAccountPhoto: unchanged(.noAccountPhoto)
+        case .notDone(let why): unchanged(.refused(why))
+        default: unchanged(.unsure)
+        }
+    }
+
+    private func ask(_ request: HostRequest) {
+        starting.append(request)
+        Task {
+            let errand = await desk.number()
+            guard let at = starting.firstIndex(of: request) else { return }
+            starting.remove(at: at)
+            going[errand] = request
+            do throws(HostUnasked) {
+                try await desk.ask(request, as: errand)
+                if going[errand] == nil { await desk.cancel(errand) }
+            } catch {
+                guard going[errand] != nil else { return }
+                if request == .account {
+                    going[errand] = nil
+                    return out()
+                }
+                lost(errand, request, .lost)
+            }
+        }
+    }
+
+    private func out() {
+        isIn = false
+        account = nil
+    }
+
+    private func hear(_ news: HostNews, of request: HostRequest, _ errand: UInt64) {
+        if request == .join {
+            joining = joining?.hearing(news, now: now())
+            guard case .ended = news else { return }
+            going[errand] = nil
+            return look()
+        }
+        guard case .ended(let ended) = news else { return }
+        going[errand] = nil
+        switch request {
+        case .account: found(ended)
+        case .login(let provider): entered(provider, ended)
+        case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: changed(request, ended)
+        case .nameComputer: hasFailedToName = ended != .computerNamed
+        case .vouch(let number, _): vouched(number, ended)
+        default: finished(request, ended)
+        }
+    }
+
+    private func found(_ ended: HostEnded) {
+        switch ended {
+        case .account(let account):
+            isIn = true
+            self.account = account
+            since.merge(ComputerHub.since(account.machines)) { $1 }
+            if case .failed(_, let failure) = login, failure.why == .lost { login = nil }
+        case .notDone(.notInAnAccount): out()
+        default: break
+        }
+    }
+
+    private func entered(_ provider: HostProvider, _ ended: HostEnded) {
+        switch ended {
+        case .entered:
+            failures = 0
+            hasLeftOld = nil
+            if login != nil { comeToFront() }
+            login = nil
+            isIn = true
+            look()
+        case .cancelled, .givenUp:
+            login = nil
+            look()
+        case .notDone(let why): failed(provider, .said(why))
+        default: failed(provider, .lost)
+        }
+    }
+
+    private func failed(_ provider: HostProvider, _ why: LoginFailure.Why) {
+        failures += 1
+        login = .failed(provider, LoginFailure(why: why, times: failures))
+        look()
+    }
+
+    private func finished(_ request: HostRequest, _ ended: HostEnded) {
+        doing = nil
+        isInBrowser = false
+        switch ended {
+        case .leftAccount, .accountDeleted, .startAgain:
+            if ended == .startAgain { startedOver() }
+            return out()
+        case .switchedAccount(let hasLeft):
+            startedOver()
+            (hasLeftOld, login) = (hasLeft, nil)
+            return out()
+        case .accountChanged: hasRemoved = request.isRemoval
+        case .forgot: if case .forget(let machine) = request { justForgot = machine }
+        case .notForgot: hasFailedToForget = true
+        case .accountDeletedLater, .cancelled, .givenUp: break
+        case .notDone(let why): problem = .refused(why)
+        default: problem = .unsure
+        }
+        look()
+    }
+
+    private func startedOver() {
+        know(.nobody)
+        (forgotYou, forgotten, joining) = ([], [], nil)
+    }
+
+    private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
+        going[errand] = nil
+        switch request {
+        case .account: break
+        case .login(let provider): failed(provider, why)
+        case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
+        case .nameComputer: hasFailedToName = true
+        case .vouch(let number, _): vouched(number, .unsure)
+        case .join:
+            guard let joining else { return }
+            let mayHaveJoined = joining.step == 3
+            self.joining = joining.hearing(.ended(mayHaveJoined ? .unsure : .notDone(.failed)), now: now())
+            look()
+        default:
+            doing = nil
+            isInBrowser = false
+            problem = .unsure
+            look()
+        }
+    }
+}
+
+extension HostRequest {
+    fileprivate var isLogin: Bool {
+        if case .login = self { true } else { false }
+    }
+
+    fileprivate var isRemoval: Bool {
+        if case .wasNotMe = self { true } else { false }
+    }
+}

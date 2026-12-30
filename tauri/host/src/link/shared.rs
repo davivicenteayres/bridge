@@ -1,3 +1,5 @@
+use crate::about_you::{OpenedPhoto, ToOpen, You};
+use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
@@ -11,13 +13,17 @@ use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
 use crate::hands::{
-    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
-    Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
+    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, May, Moving,
+    OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking, Which, Why,
 };
+use crate::inside::Standing;
 use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
+use crate::touch::{Answers, Reach};
+use crate::visits::{How, Path};
+use crate::vouching::VouchAsked;
 
 const FROM: MachineId = MachineId::new([1; 32]);
 const TO: MachineId = MachineId::new([2; 32]);
@@ -25,8 +31,13 @@ const AGENT: &str = "4c86d518-b982-4015-a022-6f47f914e501";
 
 fn shared(part: &str) -> Vec<Value> {
     let cases = include_str!("../../../../Tests/shared/host-link.json");
-    let cases: Value = serde_json::from_str(cases).unwrap();
+    let cases = cases.replace("\"PHOTO\"", &format!("\"{}\"", "BwcH".repeat(16_384)));
+    let cases: Value = serde_json::from_str(&cases).unwrap();
     cases[part].as_array().unwrap().clone()
+}
+
+fn photo() -> Photo {
+    Photo::of(vec![7; 128 * 128 * 3]).unwrap()
 }
 
 fn landing(through: Option<MachineId>) -> Landing {
@@ -133,6 +144,26 @@ fn both_sides_sign_the_same_words_to_join() {
     assert_eq!(said.to_vec(), shared("joins"));
 }
 
+#[test]
+fn both_sides_sign_the_same_words_to_vouch() {
+    let said = crate::join::tests::known_vouching().map(|proof| {
+        let by = MachineId::new([3; 32]);
+        let typed = proof.shown_there();
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::Vouch {
+                bridge: "ab".repeat(16),
+                by,
+                joining: Box::new(Joining::of_proof(&proof)),
+            },
+        };
+        let text = proof.text_to_vouch(by);
+        serde_json::json!({"line": line, "typed": typed, "text": text})
+    });
+    assert_eq!(said.to_vec(), shared("vouches"));
+}
+
 fn confirms(what: ToConfirm) -> (Question, String) {
     let text = what.text();
     let bridge = "ab".repeat(16);
@@ -166,7 +197,10 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             agent: agent.clone(),
             landing: landing(None),
         },
-        Wanted::TurnOnHere { agent },
+        Wanted::TurnOnHere {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            may: May::TurnOnAnyway,
+        },
         Wanted::CancelComing {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
         },
@@ -188,6 +222,25 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::Join,
         Wanted::Forget { machine: TO },
         Wanted::StartAgain,
+        Wanted::SwitchAccount,
+        Wanted::RenameMe {
+            name: "Meu".to_owned(),
+        },
+        Wanted::ChoosePhoto { pixels: photo() },
+        Wanted::UseAccountPhoto,
+        Wanted::RemovePhoto,
+        Wanted::NameComputer {
+            machine: TO,
+            name: "Sala".to_owned(),
+        },
+        Wanted::Vouch {
+            request: 4,
+            typed: Some("042917".to_owned()),
+        },
+        Wanted::Vouch {
+            request: 4,
+            typed: None,
+        },
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -218,6 +271,7 @@ fn news() -> Vec<News> {
         phase: Phase::Arrived,
         since: 5,
         is_asleep: true,
+        has_woken: false,
         back_by: None,
         process: None,
         code: None,
@@ -261,6 +315,9 @@ fn news() -> Vec<News> {
         Ended::Crossings {
             known: vec![known],
             unreadable: 1,
+            stuck: [May::TurnOn, May::TurnOnAnyway, May::Cancel]
+                .map(stuck)
+                .to_vec(),
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
@@ -274,6 +331,7 @@ fn news() -> Vec<News> {
             without_reading: true,
         })),
         Ended::Done(Outcome::Said(Said::Queued)),
+        Ended::Done(Outcome::Said(Said::QueuedBehindPermission)),
         Ended::Done(Outcome::NotDone(Why::PresetClosed)),
         Ended::NoRoad,
         Ended::NotSent,
@@ -285,6 +343,8 @@ fn news() -> Vec<News> {
         Ended::Forgot,
         Ended::NotForgot,
         Ended::StartAgain,
+        Ended::SwitchedAccount { has_left: true },
+        Ended::SwitchedAccount { has_left: false },
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -298,6 +358,8 @@ fn news() -> Vec<News> {
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
+    news.push(News::IsBig { bytes: 94_371_841 });
+    news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     news
 }
 
@@ -331,13 +393,26 @@ fn of_joining() -> Vec<News> {
             account::Why::TooManyTries,
             account::Why::NoKey,
             account::Why::ForgottenHere,
+            account::Why::NotOpenYet,
         ]
         .map(Done::NotDone),
     );
+    ends.extend([Done::YouChanged, Done::ComputerNamed]);
     news.extend(
         ends.into_iter()
             .map(|done| News::Ended(Ended::OfAccount(done))),
     );
+    news.extend([vec![TO], Vec::new()].map(|by| News::WaitsForAVouch {
+        seconds_left: 240,
+        by,
+    }));
+    let vouched = [
+        Done::Vouched,
+        Done::NotDone(account::Why::WrongNumberThere),
+        Done::NotDone(account::Why::NotVouched),
+        Done::NotDone(account::Why::AnsweredElsewhere),
+    ];
+    news.extend(vouched.map(|done| News::Ended(Ended::OfAccount(done))));
     news
 }
 
@@ -347,6 +422,34 @@ fn the_number_the_person_types_is_read_as_text() {
     let number = "042917".to_owned();
     let typed: FromBridge = serde_json::from_value(line).unwrap();
     assert_eq!(typed, FromBridge::Typed { errand: 7, number });
+}
+
+#[test]
+fn the_yes_to_a_big_talk_names_its_errand() {
+    let [line] = shared("goesOn").try_into().unwrap();
+    let goes_on: FromBridge = serde_json::from_value(line).unwrap();
+    assert_eq!(goes_on, FromBridge::GoesOn { errand: 7 });
+}
+
+#[test]
+fn the_bridge_says_whether_its_screen_is_seen() {
+    let said = shared("watch").into_iter();
+    let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
+    let meant = [
+        FromBridge::Watch(true),
+        FromBridge::Watch(false),
+        FromBridge::InSight(true),
+        FromBridge::InSight(false),
+    ];
+    assert_eq!(said, meant);
+}
+
+#[test]
+fn the_bridge_says_what_it_opened() {
+    let said = shared("opened").into_iter();
+    let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
+    let opened = |pixels| FromBridge::OpenedPhoto(OpenedPhoto { number: 3, pixels });
+    assert_eq!(said, [opened(Some(photo())), opened(None)]);
 }
 
 fn of_account() -> [Done; 11] {
@@ -378,6 +481,7 @@ fn of_account() -> [Done; 11] {
         Done::Entered { name: None },
         Done::LeftAccount,
         Done::Account(Seen {
+            account: None,
             has_no_owner: false,
             deletes_now: true,
             may_cancel: false,
@@ -431,6 +535,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 system: Some(System::Linux),
                 controls: false,
                 waiting: false,
+                vouched: BTreeSet::from([FROM]),
             },
             Listed {
                 machine: FROM,
@@ -438,6 +543,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 system: None,
                 controls: true,
                 waiting: true,
+                vouched: BTreeSet::new(),
             },
         ]),
         ToBridge::Forgotten(vec![Forgotten {
@@ -445,11 +551,72 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             not_told: BTreeSet::from([TO]),
         }]),
         ToBridge::ForgotYou(vec![TO]),
+        ToBridge::Path(Path {
+            machine: TO,
+            how: How::Direct,
+            last_seen: Some(9),
+        }),
+        ToBridge::Path(Path {
+            machine: FROM,
+            how: How::None,
+            last_seen: None,
+        }),
+        ToBridge::Reach(Reach {
+            server: Answers::NoAnswer,
+            wrong_clocks: BTreeSet::from([TO]),
+        }),
+        ToBridge::Standing(Standing::Fine),
+        ToBridge::Standing(Standing::LoosensAt(1_798_000_000)),
+        ToBridge::Standing(Standing::Cut),
+        ToBridge::Standing(Standing::AnotherAccount),
+    ];
+    let asked = vec![
+        VouchAsked {
+            request: 4,
+            on: TO,
+            seconds_left: 240,
+            joins: Some(FROM),
+            answered: false,
+        },
+        VouchAsked {
+            request: 5,
+            on: FROM,
+            seconds_left: 9,
+            joins: None,
+            answered: true,
+        },
+    ];
+    others.extend([asked, Vec::new()].map(ToBridge::VouchAsked));
+    let you = [
+        You {
+            machine: TO,
+            name: Some("Meu".to_owned()),
+            provider: Some(Provider::GitHub),
+            photo: Some(photo()),
+            has_account_photo: true,
+            uses_account_photo: false,
+        },
+        You {
+            machine: TO,
+            name: None,
+            provider: None,
+            photo: None,
+            has_account_photo: false,
+            uses_account_photo: false,
+        },
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,
         errand: None,
         what,
+    }));
+    others.extend(you.map(ToBridge::You));
+    others.push(ToBridge::AccountPhoto(ToOpen {
+        number: 3,
+        photo: Unopened {
+            kind: Kind::Jpeg,
+            bytes: vec![0xff, 0xd8, 0xff],
+        },
     }));
     let news = news()
         .into_iter()
@@ -476,5 +643,15 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             .map(|line| serde_json::to_value(line).unwrap())
             .collect();
         assert_eq!(said, shared(part), "{part}");
+    }
+}
+
+fn stuck(may: May) -> Stuck {
+    Stuck {
+        crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+        with: TO,
+        agent: AGENT.to_owned(),
+        name: (may != May::Cancel).then(|| "docs-1".to_owned()),
+        may,
     }
 }

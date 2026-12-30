@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
+use std::time::Instant;
 
 use aws_lc_rs::hmac::{self, HMAC_SHA256, Key};
 use serde::{Deserialize, Serialize};
 
 use crate::clock::Clock;
 use crate::groups::{Account, Deletion};
+use crate::guests::{Guests, List, Undo};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
 use crate::shelf::{Found, Shelf, encoded, table, words};
@@ -19,9 +21,11 @@ pub const MOST_FORGOTTEN: usize = 500;
 pub const ENTRIES_A_DAY: usize = 10;
 pub const CHANGES_A_MINUTE: usize = 30;
 pub const DELETED_AFTER: u64 = 7 * DAY_SECONDS;
+pub const ENDED_FOR: u64 = 30 * DAY_SECONDS;
 pub const LONGEST_NOTICE: usize = 1024;
 pub const MOST_NOTICES: usize = 5;
 const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
+const ADMIN_TEXT: &[u8] = b"kiwibridge-accounts-v1 who runs the server";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 pub type AccountId = [u8; 32];
@@ -42,6 +46,12 @@ impl AccountKey {
         let mut id = [0; 32];
         id.copy_from_slice(hmac::sign(&self.0, text.as_bytes()).as_ref());
         id
+    }
+
+    pub fn admin(&self) -> [u8; 32] {
+        let mut admin = [0; 32];
+        admin.copy_from_slice(hmac::sign(&self.0, ADMIN_TEXT).as_ref());
+        admin
     }
 
     fn mark(&self) -> Vec<u8> {
@@ -89,10 +99,13 @@ pub enum Refused {
     TooManyToday,
     TooManyNow,
     NotThere,
+    Ended,
+    Left,
     AnotherAccount,
     MayNotCancel,
     TooLong,
     TooManyNotices,
+    NotOpenYet,
     Unreadable,
     Disk,
 }
@@ -128,6 +141,10 @@ struct Notice {
     delivered: bool,
 }
 
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+struct Ended(#[serde(with = "table")] BTreeMap<Identity, u64>);
+
 pub struct Book {
     shelf: Shelf,
     key: AccountKey,
@@ -140,6 +157,8 @@ pub struct Book {
     unreadable: BTreeSet<AccountId>,
     accounts: BTreeMap<AccountId, Kept>,
     home: BTreeMap<Identity, AccountId>,
+    guests: Guests,
+    ended: Ended,
 }
 
 impl Kept {
@@ -162,7 +181,18 @@ impl Book {
             _ => return Err(io::Error::other("not the key of these accounts")),
         }
         let clock = shelf.clock().or((!ids.is_empty()).then(Clock::default));
+        let list = match shelf.guests() {
+            Found::Nothing => Some(List::default()),
+            Found::This(list) => Some(list),
+            Found::Unreadable => None,
+        };
+        let ended = match shelf.ended() {
+            Found::This(ended) => ended,
+            Found::Nothing | Found::Unreadable => Ended::default(),
+        };
         let mut book = Self {
+            ended,
+            guests: Guests { list, since: None },
             clock,
             kept_clock: clock.unwrap_or_default(),
             shelf,
@@ -211,6 +241,84 @@ impl Book {
         self.unreadable.len()
     }
 
+    pub fn admin(&self) -> [u8; 32] {
+        self.key.admin()
+    }
+
+    #[cfg(test)]
+    pub fn put_on_the_list(&mut self, account: AccountId) {
+        let list = self.guests.list.clone().unwrap().with(account, 0);
+        self.keep_guests(list).unwrap();
+    }
+
+    pub fn allow_next(&mut self, at: Instant) -> Result<(), Refused> {
+        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
+        let kept = list.keeping_the_last();
+        if *list != kept {
+            self.keep_guests(kept)?;
+        }
+        self.guests.since = Some(at);
+        Ok(())
+    }
+
+    pub fn undo_the_last(
+        &mut self,
+        agreed: Option<u64>,
+        (now, at): (u64, Instant),
+    ) -> Result<Undo, Refused> {
+        let was_open = self.guests.is_open(at);
+        self.guests.since = None;
+        if was_open {
+            return Ok(Undo::Closed);
+        }
+        let list = self.guests.list.as_ref().ok_or(Refused::Unreadable)?;
+        let Some((last, seconds)) = list.last(now) else {
+            return Ok(Undo::Nobody);
+        };
+        let entered_at = list.entered_at();
+        if agreed != Some(entered_at) {
+            return Ok(Undo::Entered {
+                at: entered_at,
+                seconds,
+            });
+        }
+        let list = list.without_the_last();
+        self.delete(last, now)?;
+        self.keep_guests(list)?;
+        Ok(Undo::Undone)
+    }
+
+    fn keep_guests(&mut self, list: List) -> Result<(), Refused> {
+        self.shelf.keep_guests(&list).map_err(|_| Refused::Disk)?;
+        self.guests.list = Some(list);
+        Ok(())
+    }
+
+    pub fn enter_if_allowed(
+        &mut self,
+        into: AccountId,
+        machine: Identity,
+        way: Way,
+        system: System,
+        (now, at): (u64, Instant),
+    ) -> Result<(), Refused> {
+        let list = self.guests.list.clone().ok_or(Refused::NotOpenYet)?;
+        if list.has(into) {
+            return self.enter(into, machine, way, system, now);
+        }
+        if !self.guests.is_open(at) {
+            return Err(Refused::NotOpenYet);
+        }
+        self.keep_guests(list.with(into, now))?;
+        let entered = self.enter(into, machine, way, system, now);
+        if entered.is_ok() {
+            self.guests.since = None;
+        } else {
+            self.keep_guests(list)?;
+        }
+        entered
+    }
+
     pub fn enter(
         &mut self,
         into: AccountId,
@@ -235,6 +343,9 @@ impl Book {
             }
             return self.write(into, kept);
         }
+        let mut ended = self.ended.clone();
+        ended.0.remove(&machine);
+        self.keep_ended(ended)?;
         kept.entries
             .retain(|at| now.saturating_sub(*at) < DAY_SECONDS);
         let (standing, forgotten) = kept.account.count();
@@ -258,6 +369,36 @@ impl Book {
         kept.is_some_and(|(home, kept)| {
             !self.unsure.contains(&home) && !kept.out.contains(&machine)
         })
+    }
+
+    pub fn why_not_in(&self, machine: Identity) -> Option<Refused> {
+        if self.is_in(machine) {
+            return None;
+        }
+        Some(match self.home.get(&machine) {
+            Some(home) if self.unsure.contains(home) => Refused::Disk,
+            Some(_) => Refused::Left,
+            None if self.ended.0.contains_key(&machine) => Refused::Ended,
+            None => Refused::NotThere,
+        })
+    }
+
+    fn keep_ended(&mut self, ended: Ended) -> Result<(), Refused> {
+        if self.ended != ended {
+            self.shelf.keep_ended(&ended).map_err(|_| Refused::Disk)?;
+            self.ended = ended;
+        }
+        Ok(())
+    }
+
+    fn end(
+        &mut self,
+        machines: impl IntoIterator<Item = Identity>,
+        now: u64,
+    ) -> Result<(), Refused> {
+        let mut ended = self.ended.clone();
+        ended.0.extend(machines.into_iter().map(|it| (it, now)));
+        self.keep_ended(ended)
     }
 
     pub fn leave(&mut self, machine: Identity, now: u64) -> Result<(), Refused> {
@@ -313,6 +454,9 @@ impl Book {
         });
         let done = act(&mut kept.account);
         if done.is_ok() {
+            let before = self.account_of(by).into_iter().flat_map(Account::machines);
+            let gone: Vec<Identity> = before.filter(|it| !kept.account.has(*it)).collect();
+            self.end(gone, now)?;
             let account = &kept.account;
             if asked_by.is_some_and(|it| !account.has(it) || account.forgot(by, it)) {
                 kept.deletion = None;
@@ -346,7 +490,7 @@ impl Book {
         let power = power.map_err(|_| Refused::NotThere)?;
         let is_alone = kept.account.is_alone(by);
         if is_alone || (power == Deletion::Now && way == Way::Browser) {
-            self.delete(home)?;
+            self.delete(home, now)?;
             return Ok(None);
         }
         if let Some(waiting) = kept.deletion {
@@ -390,9 +534,11 @@ impl Book {
         }
         let due = self.to_delete.iter().take_while(|(at, _)| *at <= now);
         let due: Vec<AccountId> = due.map(|(_, id)| *id).collect();
-        let mut failed = Ok(());
+        let mut ended = self.ended.clone();
+        ended.0.retain(|_, at| now.saturating_sub(*at) < ENDED_FOR);
+        let mut failed = self.keep_ended(ended);
         for id in &due {
-            failed = failed.and(self.delete(*id));
+            failed = failed.and(self.delete(*id, now));
         }
         failed.map(|()| due.len())
     }
@@ -476,8 +622,11 @@ impl Book {
             .collect()
     }
 
-    pub fn delete(&mut self, account: AccountId) -> Result<(), Refused> {
+    pub fn delete(&mut self, account: AccountId, now: u64) -> Result<(), Refused> {
         self.settle()?;
+        let kept = self.accounts.get(&account).into_iter();
+        let machines: Vec<Identity> = kept.flat_map(|it| it.account.machines()).collect();
+        self.end(machines, now)?;
         if self.shelf.remove(account).is_err() {
             self.unsure.insert(account);
             self.settle()?;

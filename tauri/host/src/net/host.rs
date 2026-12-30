@@ -5,15 +5,18 @@ use std::time::UNIX_EPOCH;
 
 use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
-    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
-    PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
+    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT, NOT_AN_ORDER,
+    PATIENCE, PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
+use crate::about_you::AboutYou;
+use crate::account;
+use crate::called::Called;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
@@ -22,9 +25,13 @@ use crate::errands::IsFree;
 use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
+use crate::names::Names;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
+use crate::starting_again::Again;
+use crate::vouching::going::GoesWith;
+use crate::vouching::{Doorbell, Landed, Petitions};
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
@@ -52,7 +59,12 @@ pub struct Host {
     rules: Rules,
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
+    about_you: OnceLock<Arc<AboutYou>>,
+    names: OnceLock<Arc<Names>>,
+    bell: Doorbell,
+    goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
+    seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
 
 const fn is_of_the_disk(why: RosterError) -> bool {
@@ -79,6 +91,7 @@ impl Host {
     ) -> Arc<Self> {
         Arc::new(Self {
             here: desk.here(),
+            seen_at: watch::Sender::default(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -90,12 +103,33 @@ impl Host {
             rules,
             journal,
             members: OnceLock::new(),
+            about_you: OnceLock::new(),
+            names: OnceLock::new(),
+            bell: Doorbell::default(),
+            goes_with: OnceLock::new(),
             door: Mutex::default(),
         })
     }
 
+    pub fn bell(&self) -> Doorbell {
+        self.bell.clone()
+    }
+
     pub fn guests(&self) -> Guests {
         self.guests.clone()
+    }
+
+    pub fn closes(&self, is_closed: bool) {
+        self.guests.close(is_closed);
+        if is_closed {
+            for line in held(&self.open).values() {
+                line.close(NO_ACCOUNT.into(), b"no account");
+            }
+        }
+    }
+
+    pub async fn has_computers(self: &Arc<Self>) -> bool {
+        !self.listed().await.is_empty()
     }
 
     pub async fn serve(self: Arc<Self>, endpoint: Endpoint) {
@@ -185,7 +219,16 @@ impl Host {
         let host = Arc::clone(self);
         let listed = tokio::task::spawn_blocking(move || {
             let members = host.members.get();
-            members.map_or_else(Vec::new, |members| members.listed(host.now()))
+            let mut listed = members.map_or_else(Vec::new, |it| it.listed(host.now()));
+            for one in &mut listed {
+                if let Some(name) = host.names.get().and_then(|it| it.of(one.machine)) {
+                    one.name = Some(name);
+                }
+                if let Some(goes_with) = host.goes_with.get() {
+                    one.vouched = goes_with.of(one.machine);
+                }
+            }
+            listed
         });
         listed.await.unwrap_or_default()
     }
@@ -368,13 +411,94 @@ impl Host {
         Ok(ours)
     }
 
-    pub async fn start_again(self: &Arc<Self>, is_free: IsFree) -> Result<(), RosterError> {
+    pub fn saw(&self, machine: MachineId) {
+        let now = self.now();
+        self.seen_at.send_modify(|all| {
+            all.insert(machine, now);
+        });
+    }
+
+    pub fn last_seen(&self, machine: MachineId) -> Option<u64> {
+        self.seen_at.borrow().get(&machine).copied()
+    }
+
+    pub fn sightings(&self) -> watch::Receiver<BTreeMap<MachineId, u64>> {
+        self.seen_at.subscribe()
+    }
+
+    pub async fn keep_names(self: &Arc<Self>, names: Arc<Names>) {
+        let listed = self.listed().await;
+        let still = listed.into_iter().map(|it| it.machine).collect();
+        if names.keep_only(&still).is_err() {
+            (self.journal)("não consegui guardar os nomes dos computadores.");
+        }
+        drop(self.names.set(names));
+    }
+
+    pub async fn keep_who_goes_with(self: &Arc<Self>, goes_with: Arc<GoesWith>) {
+        let listed = self.listed().await;
+        goes_with.keep_only(&listed.into_iter().map(|it| it.machine).collect());
+        drop(self.goes_with.set(goes_with));
+    }
+
+    pub fn goes_with(&self) -> Option<Arc<GoesWith>> {
+        self.goes_with.get().map(Arc::clone)
+    }
+
+    pub fn names(&self) -> Option<Arc<Names>> {
+        self.names.get().map(Arc::clone)
+    }
+
+    pub async fn name_computer(
+        self: &Arc<Self>,
+        machine: MachineId,
+        name: String,
+    ) -> Result<(), account::Why> {
+        let is_there = self.listed().await.iter().any(|it| it.machine == machine);
+        let names = self.names().filter(|_| is_there);
+        let names = names.ok_or(account::Why::NotThere)?;
+        let given = tokio::task::spawn_blocking(move || names.give(machine, &name));
+        match given.await {
+            Ok(Ok(())) => Ok(()),
+            _ => Err(account::Why::Failed),
+        }
+    }
+
+    pub fn keep_about_you(&self, about: Arc<AboutYou>) {
+        drop(self.about_you.set(about));
+    }
+
+    pub async fn about_you_with(self: &Arc<Self>, machine: MachineId) -> Option<Arc<AboutYou>> {
+        let about = Arc::clone(self.about_you.get()?);
+        let host = Arc::clone(self);
+        let controls = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.is_some_and(|it| it.controls(machine))
+        });
+        controls.await.unwrap_or(false).then_some(about)
+    }
+
+    pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
+        let host = Arc::clone(self);
+        let kept = tokio::task::spawn_blocking(move || {
+            if let Some(members) = host.members.get() {
+                members.is_called(machine, called);
+            }
+        });
+        drop(kept.await);
+    }
+
+    pub async fn start_again(
+        self: &Arc<Self>,
+        again: Again,
+        is_free: IsFree,
+    ) -> Result<(), RosterError> {
         let host = Arc::clone(self);
         let done = tokio::task::spawn_blocking(move || {
             let _one_at_a_time = held(&host.door);
             let members = host.members.get().ok_or(RosterError::NotThere)?;
             let is_free = || held(&host.doing).is_empty() && is_free();
-            let left = members.start_again(&is_free)?;
+            let left = members.start_again(again, &is_free)?;
             host.guests.only_these_are_out([]);
             host.guests.only_these_are_called([]);
             for machine in left {
@@ -415,18 +539,27 @@ impl Host {
 
     fn welcome(&self, machine: MachineId, said: &[u8; 32]) -> Option<[u8; 32]> {
         let _one_at_a_time = held(&self.door);
+        if self.guests.is_closed() {
+            return None;
+        }
         let members = self.members.get()?;
         let ours = members.transcript_of(machine)?;
         if self.guests.has(machine) {
-            return (ours == *said).then_some(ours);
+            let ours = (ours == *said).then_some(ours)?;
+            self.saw(machine);
+            return Some(ours);
         }
         let peer = members.met(machine, said, self.now()).ok()?;
+        self.saw(machine);
         held(&self.desk).change_peer(machine, peer);
         self.guests.add(machine);
         Some(ours)
     }
 
     pub fn forget(&self, peer: MachineId) {
+        self.seen_at.send_modify(|all| {
+            all.remove(&peer);
+        });
         self.hang_up(peer);
         if !self.worker.forget(peer) {
             (self.journal)("não apaguei tudo o que era do computador esquecido.");
@@ -664,6 +797,15 @@ impl Host {
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }
+        if asked == Asked::WhoAreYou {
+            return Some(Reply::Words(Answer::IAm(Called::here())));
+        }
+        if matches!(asked, Asked::AboutYou | Asked::PhotoOfYou(_)) {
+            return Some(self.about_the_person(asked, line.peer).await);
+        }
+        if matches!(asked, Asked::Petitions | Asked::Vouch { .. }) {
+            return Some(Reply::Words(self.about_a_vouch(asked, line.peer).await));
+        }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
             return Some(Reply::Words(answer));
@@ -685,11 +827,51 @@ impl Host {
         }))
     }
 
+    async fn about_a_vouch(self: &Arc<Self>, asked: Asked, from: MachineId) -> Answer {
+        let host = Arc::clone(self);
+        let goes_with = tokio::task::spawn_blocking(move || {
+            let members = host.members.get().filter(|it| it.controls(from));
+            members.map(|it| it.goes_with(from))
+        });
+        let goes_with = goes_with.await.ok().flatten();
+        match (goes_with, asked) {
+            (Some(leave_with_you), Asked::Petitions) => Answer::Petitions(Petitions {
+                leave_with_you,
+                ..self.bell.seen_by(from, self.now())
+            }),
+            (Some(_), Asked::Vouch { of, says }) => {
+                Answer::Vouched(self.bell.hear(from, of, says, self.now()).await)
+            }
+            (None, Asked::Vouch { .. }) => Answer::Vouched(Landed::NotThere),
+            _ => Answer::Refused,
+        }
+    }
+
+    async fn about_the_person(self: &Arc<Self>, asked: Asked, from: MachineId) -> Reply {
+        let about = self.about_you_with(from).await;
+        match (about, asked) {
+            (Some(about), Asked::AboutYou) => Reply::Words(Answer::AboutYou(about.told())),
+            (Some(about), Asked::PhotoOfYou(stamp)) => about
+                .photo_of(stamp)
+                .map_or(Reply::Words(Answer::Refused), |photo| {
+                    Reply::Piece(photo.pixels().to_vec())
+                }),
+            _ => Reply::Words(Answer::Refused),
+        }
+    }
+
     fn check(&self, asked: &Asked, line: Line) -> Result<Next, Refusal> {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) => Err(Refusal::NotAPeer),
+            Asked::Piece { .. }
+            | Asked::SameBridge(_)
+            | Asked::Forgot(_)
+            | Asked::WhoAreYou
+            | Asked::AboutYou
+            | Asked::PhotoOfYou(_)
+            | Asked::Petitions
+            | Asked::Vouch { .. } => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)
@@ -717,9 +899,10 @@ impl Host {
         };
         let host = Arc::clone(self);
         let doing = tokio::spawn(async move {
-            let still = || held(&host.desk).standing(from) == standing;
+            let is_the_same = || held(&host.desk).standing(from) == standing;
+            let still = || !host.guests.is_closed() && is_the_same();
             let outcome = host.worker.act(from, action, &data, &still).await;
-            if !still() {
+            if !is_the_same() {
                 let _stopped = host.worker.change(from);
             }
             drop(place);

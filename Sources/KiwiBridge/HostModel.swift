@@ -1,5 +1,5 @@
+import AppKit
 import BridgeCore
-import Foundation
 import Observation
 
 extension HostComputer: Identifiable {
@@ -31,47 +31,67 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var paths: [HostMachine: HostPath] = [:]
+    private(set) var reach: HostReach?
+    private var kept: [HostStuck] = []
+    private var keptUnreadable = 0
+    private var isAsking = false
+    private var asksAgain = false
     private let desk: any HostDesk
-    private var watched: HostComputer?
+    private(set) var watched: HostComputer?
     private(set) var looking: Set<HostMachine> = []
     private var drafts: [HostMachine: [String: String]] = [:]
     private var lookAgain: Set<HostMachine> = []
     private var isDown = false
     private var following: Task<Void, Never>?
+    private var watching: Task<Void, Never>?
+    private var askingAgain: Task<Void, Never>?
+    @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
         self.desk = desk
         self.phrases = phrases
     }
 
+    func hasAccounts(now: @escaping () -> Date = { .now }) {
+        account = AccountModel(desk: desk, now: now)
+    }
+
     static func here(
         in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
         program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json")),
+        accounts: HostAccounts? = HostAccounts(Bundle.main.object(forInfoDictionaryKey: "KBAccounts") as? String)
     ) -> HostModel? {
         guard let program, let phrases else { return nil }
         let asker = Asker()
-        let keys = HostChipKeys { box in await asker.model?.reason(box) }
+        let keys = HostChipKeys(says: { BridgeLog.write(.error, .elo, $0) }, reason: { box in await asker.model?.reason(box) })
         let keeper = HostKeeper(
             list: { HostList.read(in: folder) },
-            open: { joining in HostTalk.open(program, joining: joining, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+            open: { joining in HostTalk.open(program, joining: joining, keys: keys, accounts: accounts) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
+        if accounts != nil {
+            model.hasAccounts()
+            model.account?.openPage = { NSWorkspace.shared.open($0) }
+            model.account?.comeToFront = { NSApp.activate() }
+        }
         return model
     }
 
     func start() {
         guard following == nil else { return }
         following = Task { await follow() }
-    }
-
-    func wake() {
-        Task { await desk.start() }
+        account?.look()
     }
 
     func follow() async {
         await desk.start()
         for await event in desk.events { hear(event) }
+    }
+
+    var answersOthers: Bool {
+        computers.contains { !$0.waiting } && ComputerHub.cutWord(account?.standing ?? .fine) == nil
     }
 
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
@@ -94,6 +114,43 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
+    var stuck: [HostStuck] {
+        let going = errands.inSight.filter { !$0.isOver }.map(\.request)
+        return kept.filter { !going.contains($0.request) }
+    }
+
+    var unreadable: Int { errands.inSight.contains { !$0.isOver && $0.request == .setUnreadableAside } ? 0 : keptUnreadable }
+
+    func shown(_ stuck: HostStuck) -> HostShown {
+        HostShown(agent: stuck.name ?? "um agente", there: name(of: stuck.with))
+    }
+
+    func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
+
+    func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
+
+    enum Doing {
+        case waits, going, over, draft
+
+        var line: String {
+            switch self {
+            case .waits: "Um pedido no Windows espera a sua resposta."
+            case .going: "Um pedido no Windows ainda está em andamento."
+            case .over: "Um pedido no Windows terminou. Veja o resultado."
+            case .draft: "Você começou uma mensagem para um agente do Windows."
+            }
+        }
+    }
+
+    func doing(with machine: HostMachine) -> Doing? {
+        let errands = errands(with: machine)
+        let going = errands.filter { !$0.isOver }
+        if going.contains(where: \.waitsForThePerson) { return .waits }
+        if !going.isEmpty { return .going }
+        if !errands.isEmpty { return .over }
+        return drafts[machine]?.isEmpty == false ? .draft : nil
+    }
+
     func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
 
     func keepDraft(_ text: String, to agent: String, on machine: HostMachine) {
@@ -107,6 +164,29 @@ struct HostWarning: Equatable, Identifiable {
             if !isDown, isInSight() { look(at: computer) }
         }
         if watched == computer { watched = nil }
+    }
+
+    func watchAll(_ isWatched: Bool, every pause: Duration = .seconds(60)) {
+        say { await $0.watch(isWatched) }
+        askingAgain?.cancel()
+        askingAgain = nil
+        guard isWatched else { return }
+        askingAgain = Task { [weak self] in
+            repeat {
+                guard let self else { return }
+                if !isDown, !isAsking, !computers.isEmpty { askCrossings() }
+            } while (try? await Task.sleep(for: pause)) != nil
+        }
+    }
+
+    func seeAll(_ isInSight: Bool) { say { await $0.inSight(isInSight) } }
+
+    private func say(_ says: @escaping @Sendable (any HostDesk) async -> Void) {
+        let before = watching
+        watching = Task { [desk] in
+            await before?.value
+            await says(desk)
+        }
     }
 
     func look(at computer: HostComputer) {
@@ -132,10 +212,17 @@ struct HostWarning: Equatable, Identifiable {
         Task { await desk.cancel(errand.number) }
     }
 
+    func goesOn(_ errand: HostErrand) {
+        errands.goesOn(errand.number)
+        Task { await desk.goesOn(errand.number) }
+    }
+
     func dismiss(_ errand: HostErrand) { errands.dismiss(errand.number) }
 
     func reason(_ box: HostBox) -> String? {
-        guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else { return nil }
+        guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else {
+            return account?.shown(box).flatMap { phrases.reason(box, $0) }
+        }
         errands.confirming(box.errand)
         return phrases.reason(box, errand.shown)
     }
@@ -147,18 +234,26 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func hear(_ event: HostEvent) {
+        account?.hear(event)
         errands.hear(event)
         if case .news(let number, .ended) = event { giveBack(number) }
         closeLooks()
         switch event {
-        case .closed: isDown = true
+        case .closed:
+            isDown = true
+            (paths, reach) = ([:], nil)
+        case .path(let path): paths[path.machine] = path
+        case .reach(let reach): self.reach = reach
         case .computers(let all): computers = all
         case .ready:
             isDown = false
             if let watched { look(at: watched) }
+            askCrossings()
+        case .news(let number, .ended):
+            if let errand = errands.inSight.first(where: { $0.number == number }), errand.request.changesCrossings { askCrossings() }
         case .settled:
             if let watched { lookAnew(at: watched) }
-            if errands.warnings.contains(where: { $0.who == nil }) { askNames() }
+            askCrossings()
         default: break
         }
         guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
@@ -178,8 +273,12 @@ struct HostWarning: Equatable, Identifiable {
         keepDraft(text, to: agent, on: machine)
     }
 
-    private func askNames() {
-        guard !errands.inSight.contains(where: { $0.request == .crossings }) else { return }
+    private func askCrossings() {
+        guard !isAsking else {
+            asksAgain = true
+            return
+        }
+        (isAsking, asksAgain) = (true, false)
         ask(.crossings, HostShown(agent: "", there: HostComputer.another))
     }
 
@@ -194,12 +293,17 @@ struct HostWarning: Equatable, Identifiable {
                 }
             }
             if case .crossings(let known) = errand.ended {
+                (kept, keptUnreadable) = (known.stuck, known.unreadable)
                 for crossing in known.known {
                     let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))
                 }
             }
             errands.dismiss(errand.number)
+            if errand.request == .crossings {
+                isAsking = false
+                if asksAgain, !isDown { askCrossings() }
+            }
             if let machine = errand.request.machine {
                 looking.remove(machine)
                 if lookAgain.remove(machine) != nil, !isDown, let watched, watched.machine == machine { look(at: watched) }

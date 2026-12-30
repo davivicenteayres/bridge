@@ -1,0 +1,366 @@
+[
+  {
+    "here": "mac",
+    "why": "wrongNumber",
+    "title": "Os números não são iguais. Nada foi ligado.",
+    "lines": [
+      "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "mac",
+    "why": "otherStopped",
+    "title": "O outro computador parou",
+    "lines": [
+      "Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "expired",
+    "title": "Passaram os 5 minutos",
+    "lines": [
+      "Os números venceram. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "notAccepted",
+    "title": "Você não confirmou",
+    "lines": [
+      "O Touch ID foi cancelado. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "twoOthers",
+    "title": "Há outros dois se juntando agora",
+    "lines": [
+      "Só dá um par de cada vez nesta conta. Se não é você, veja os computadores da conta."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "tooManyTries",
+    "title": "Chega por hoje",
+    "lines": [
+      "Foram muitas tentativas neste computador. Tente amanhã."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "tooManyToday",
+    "title": "Chega por hoje",
+    "lines": [
+      "Foram muitas tentativas neste computador. Tente amanhã."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "noServer",
+    "title": "Sem ligação com o servidor",
+    "lines": [
+      "Quem já está ligado continua ligado. Confira a internet."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "noAnswer",
+    "title": "Sem ligação com o servidor",
+    "lines": [
+      "Quem já está ligado continua ligado. Confira a internet."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "moving",
+    "title": "Há um agente mudando de computador",
+    "lines": [
+      "Nada foi ligado. Espere ele chegar e junte de novo."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "noKey",
+    "title": "O Touch ID não respondeu",
+    "lines": [
+      "Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "forgottenHere",
+    "title": "Este computador foi esquecido",
+    "lines": [
+      "Outro computador seu esqueceu este. Nada foi ligado."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "needsAVouch",
+    "title": "Falta o sim de um computador seu",
+    "lines": [
+      "Os dois já têm pontes diferentes. Nada foi ligado."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "notInAnAccount",
+    "title": "Entre na conta primeiro",
+    "lines": [
+      "Os dois computadores precisam da mesma conta."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "failed",
+    "title": "Não deu para juntar",
+    "lines": [
+      "Nada foi ligado. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "wrongNumber",
+    "title": "Os números não são iguais. Nada foi ligado.",
+    "lines": [
+      "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "otherStopped",
+    "title": "O outro computador parou",
+    "lines": [
+      "Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "expired",
+    "title": "Passaram os 5 minutos",
+    "lines": [
+      "Os números venceram. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "notAccepted",
+    "title": "Você não confirmou",
+    "lines": [
+      "O Windows Hello foi cancelado. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "twoOthers",
+    "title": "Há outros dois se juntando agora",
+    "lines": [
+      "Só dá um par de cada vez nesta conta. Se não é você, veja os computadores da conta."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "tooManyTries",
+    "title": "Chega por hoje",
+    "lines": [
+      "Foram muitas tentativas neste computador. Tente amanhã."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "tooManyToday",
+    "title": "Chega por hoje",
+    "lines": [
+      "Foram muitas tentativas neste computador. Tente amanhã."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "noServer",
+    "title": "Sem ligação com o servidor",
+    "lines": [
+      "Quem já está ligado continua ligado. Confira a internet."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "noAnswer",
+    "title": "Sem ligação com o servidor",
+    "lines": [
+      "Quem já está ligado continua ligado. Confira a internet."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "moving",
+    "title": "Há um agente mudando de computador",
+    "lines": [
+      "Nada foi ligado. Espere ele chegar e junte de novo."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "noKey",
+    "title": "O Windows Hello não respondeu",
+    "lines": [
+      "Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "forgottenHere",
+    "title": "Este computador foi esquecido",
+    "lines": [
+      "Outro computador seu esqueceu este. Nada foi ligado."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "needsAVouch",
+    "title": "Falta o sim de um computador seu",
+    "lines": [
+      "Os dois já têm pontes diferentes. Nada foi ligado."
+    ],
+    "first": "close",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "notInAnAccount",
+    "title": "Entre na conta primeiro",
+    "lines": [
+      "Os dois computadores precisam da mesma conta."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "failed",
+    "title": "Não deu para juntar",
+    "lines": [
+      "Nada foi ligado. Comece de novo nos dois."
+    ],
+    "first": "again",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "anotherAccount",
+    "title": "As pontes daqui são de outra conta",
+    "lines": [
+      "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "anotherAccount",
+    "title": "As pontes daqui são de outra conta",
+    "lines": [
+      "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "mac",
+    "why": "wrongNumberThere",
+    "title": "O número digitado no outro não é este. Nada foi ligado.",
+    "lines": [
+      "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "mac",
+    "why": "notVouched",
+    "title": "Você disse que não no outro computador",
+    "lines": [
+      "Nada foi ligado."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "wrongNumberThere",
+    "title": "O número digitado no outro não é este. Nada foi ligado.",
+    "lines": [
+      "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "notVouched",
+    "title": "Você disse que não no outro computador",
+    "lines": [
+      "Nada foi ligado."
+    ],
+    "first": "close",
+    "second": "again"
+  }
+]

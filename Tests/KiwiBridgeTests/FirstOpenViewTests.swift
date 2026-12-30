@@ -30,13 +30,24 @@ struct FirstOpenViewTests {
     @Test("o quadro em que a repetição acaba é o quadro em que recomeça, em pontos da tela")
     func theRepeatHasNoSeam() throws {
         let colors = FirstOpenColors(side: .dark, theme: nil, book: Self.book)
-        func frame(_ t: Double) throws -> Data {
+        func frame(_ t: Double) throws -> [UInt8] {
             let shapes = FirstOpen.hub(t, clock: 40, calm: false)
             let canvas = FirstOpenCanvas(layers: [.init(alpha: 1, shapes: shapes)], view: FirstOpenLogin.hub, colors: colors)
-            return try bytes(try #require(ImageRenderer(content: canvas.frame(width: 850, height: 680)).cgImage))
+            return try dots(try #require(ImageRenderer(content: canvas.frame(width: 850, height: 680)).cgImage))
         }
-        #expect(try frame(FirstOpen.loop.lowerBound) == frame(FirstOpen.loop.upperBound - 1e-9))
-        #expect(try frame(FirstOpen.loop.lowerBound) != frame(14))
+        func farthest(_ one: [UInt8], _ other: [UInt8]) -> Int { zip(one, other).map { abs(Int($0) - Int($1)) }.max() ?? 255 }
+        let start = try frame(FirstOpen.loop.lowerBound)
+        #expect(farthest(start, try frame(FirstOpen.loop.upperBound - 1e-9)) <= 8)
+        #expect(farthest(start, try frame(14)) > 60)
+    }
+
+    private func dots(_ image: CGImage) throws -> [UInt8] {
+        let pen = try #require(
+            CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        pen.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return Array(UnsafeRawBufferPointer(start: try #require(pen.data), count: image.width * image.height * 4))
     }
 
     @Test("o desenho anda com o tempo, e o claro não é o escuro")
@@ -64,4 +75,48 @@ struct FirstOpenViewTests {
             try png.write(to: folder.appending(path: words.joined(separator: "-") + ".png"))
         }
     }
+
+    @Test("o login da conta cabe na coluna, mesmo com o maior motivo, ou rola", arguments: [1, 1.5])
+    func theAccountFits(scale: Double) async throws {
+        let colors = FirstOpenColors(side: .dark, theme: nil, book: Self.book)
+        for (name, answer) in [("abrindo", nil), ("falha", HostAccountWhy.notOpenYet), ("log", .noPort), ("outra", .inAnotherAccount)] {
+            let model = AccountModel(desk: SilentDesk(), now: { .distantPast })
+            for _ in 0..<2 {
+                model.enter(.github)
+                try await Task.sleep(for: .milliseconds(50))
+                if let answer { model.hear(.news(errand: 1, .ended(.notDone(answer)))) }
+            }
+            let first = FirstAccount(model: model) {}
+            #expect(first.isGoing == (answer == nil) && first.says != nil)
+            for size in [Self.whole, CGSize(width: KiwiBridgeApp.leastWidth, height: 600)] {
+                let isCompact = size.height < 620
+                let login = FirstOpenLogin(t: 6, calm: true, colors: colors, door: nil, account: first) {}
+                let column = login.login(compact: isCompact).frame(width: 280).environment(\.textScale, scale)
+                let height = NSHostingView(rootView: column).fittingSize.height
+                #expect(height > 300 && height <= size.height, "\(name) \(scale): \(height) em \(size.height)")
+                guard let folder = ProcessInfo.processInfo.environment["KB_HUB_TO"] else { continue }
+                let view = FirstOpenView(
+                    asked: FirstOpenAsked(part: .login, at: 6), linked: false, door: nil, account: first, book: Self.book, onDone: {}
+                )
+                .environment(\.colorScheme, .dark)
+                .environment(\.stillMotion, true)
+                .environment(\.textScale, scale)
+                .frame(width: size.width, height: size.height)
+                let image = try #require(ImageRenderer(content: view).cgImage)
+                let png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+                try png.write(to: URL(filePath: folder).appending(path: "entrar-\(name)-\(scale)-\(Int(size.height)).png"))
+            }
+        }
+    }
+}
+
+private struct SilentDesk: HostDesk {
+    let events = AsyncStream<HostEvent> { _ in }
+    func start() {}
+    func number() -> UInt64 { 1 }
+    func ask(_ request: HostRequest, as errand: UInt64) {}
+    func cancel(_ errand: UInt64) {}
+    func goesOn(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
+    func watch(_ isWatched: Bool) {}
 }

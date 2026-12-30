@@ -14,7 +14,7 @@ private struct NoKeys: HostKeys {
     func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteOrderKey(of machine: HostMachine) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
-    func confirm(_ box: HostBox) async -> Data? { nil }
+    func confirm(_ box: HostBox) async -> HostConfirmed { .refused }
 }
 
 extension HostKeeper {
@@ -276,6 +276,26 @@ extension HostKeeper {
         await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
     }
 
+    @Test func aProgramThatOpensAgainStillKnowsTheScreenIsSeen() async {
+        let computer = Computer(closingAfter: 1)
+        let keeper = computer.keeper()
+        await keeper.watch(true)
+        await keeper.inSight(true)
+        await keeper.start()
+        var ready = 0
+        for await event in keeper.events where event == .ready {
+            ready += 1
+            if ready == 2 { break }
+        }
+        await keeper.watch(true)
+        await keeper.watch(false)
+        await keeper.inSight(true)
+        await keeper.inSight(false)
+        let said = computer.pipes.withLock { $0.map(\.lines) }
+        #expect(said.last == [#"{"watch":true}"#, #"{"inSight":true}"#, #"{"watch":false}"#, #"{"inSight":false}"#])
+        await keeper.stop()
+    }
+
     @Test func aProgramThatNeverStartsIsTriedLessAndLess() async {
         let computer = Computer(closingAfter: 0)
         let keeper = computer.keeper(starts: false)
@@ -319,16 +339,20 @@ extension HostKeeper {
         await keeper.stop()
     }
 
-    @Test func startingAgainLetsTheNextLoginReachTheNewProgram() async throws {
+    @Test(arguments: [
+        (HostRequest.startAgain, HostEnded.startAgain, #""startAgain""#),
+        (.switchAccount, .switchedAccount(hasLeft: true), #"{"switchedAccount":{"hasLeft":true}}"#),
+    ])
+    func startingAgainLetsTheNextLoginReachTheNewProgram(asked: HostRequest, ended: HostEnded, said: String) async throws {
         let computer = Computer(closingAfter: 0, hasNothingToDo: true)
         let keeper = computer.keeper()
         var events = keeper.events.makeAsyncIterator()
         await keeper.start()
         #expect(await events.next() == .ready)
-        let errand = try await keeper.ask(.startAgain)
+        let errand = try await keeper.ask(asked)
         let old = try #require(computer.pipes.withLock { $0.first })
-        old.say(#"{"news":{"errand":\#(errand),"what":{"ended":"startAgain"}}}"#)
-        #expect(await events.next() == .news(errand: errand, .ended(.startAgain)))
+        old.say(#"{"news":{"errand":\#(errand),"what":{"ended":\#(said)}}}"#)
+        #expect(await events.next() == .news(errand: errand, .ended(ended)))
         async let login = keeper.ask(.login(with: .github))
         try await Task.sleep(for: .milliseconds(60))
         #expect(old.lines.count == 1)

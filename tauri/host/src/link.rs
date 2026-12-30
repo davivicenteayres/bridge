@@ -5,21 +5,29 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc as threads};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::time::timeout;
 
+use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
-use crate::hands::Moved;
+use crate::hands::{Because, Moved};
+use crate::inside::Standing;
 use crate::order::encoded;
 use crate::peers::MachineId;
-use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
+use crate::signing::{Confirmer, Joining, NoYes, OrderSigner, ToConfirm, Unsigned};
+use crate::touch::Reach;
+use crate::visits::Path;
+use crate::vouching::VouchAsked;
 
 pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
 pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
 const MOST_ERRANDS: usize = 32;
+const TO_GO_ON: Duration = Duration::from_mins(2);
+const GLANCE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -55,6 +63,12 @@ pub enum ToBridge {
     Computers(Vec<Listed>),
     Forgotten(Vec<Forgotten>),
     ForgotYou(Vec<MachineId>),
+    Path(Path),
+    You(You),
+    AccountPhoto(ToOpen),
+    Reach(Reach),
+    Standing(Standing),
+    VouchAsked(Vec<VouchAsked>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -82,6 +96,11 @@ pub enum Question {
         bridge: String,
         joining: Box<Joining>,
     },
+    Vouch {
+        bridge: String,
+        by: MachineId,
+        joining: Box<Joining>,
+    },
     MakeConfirmKey {
         bridge: String,
     },
@@ -107,6 +126,10 @@ pub enum FromBridge {
     Wants { errand: u64, what: Wanted },
     GivesUp { errand: u64 },
     Typed { errand: u64, number: String },
+    GoesOn { errand: u64 },
+    Watch(bool),
+    InSight(bool),
+    OpenedPhoto(OpenedPhoto),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -122,6 +145,7 @@ pub enum Answer {
 pub enum End {
     BridgeGone,
     NotUnderstood,
+    StartsAgain,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,11 +156,14 @@ pub struct Wish {
     pub what: Wanted,
     given_up: Arc<AtomicBool>,
     typed: Mutex<Option<oneshot::Receiver<String>>>,
+    goes_on: Arc<Notify>,
 }
 
 struct Going {
+    goes_far: bool,
     given_up: Arc<AtomicBool>,
     types: Option<oneshot::Sender<String>>,
+    goes_on: Arc<Notify>,
 }
 
 impl Wish {
@@ -146,6 +173,19 @@ impl Wish {
 
     pub fn is_given_up(&self) -> bool {
         self.given_up.load(Ordering::Acquire)
+    }
+
+    pub async fn is_told_to_go_on(&self) -> Result<(), Because> {
+        let told = timeout(TO_GO_ON, async {
+            while !self.is_given_up() {
+                let said = timeout(GLANCE, self.goes_on.notified()).await;
+                if said.is_ok() && !self.is_given_up() {
+                    return Ok(());
+                }
+            }
+            Err(Because::Cancelled)
+        });
+        told.await.unwrap_or(Err(Because::NoAnswer))
     }
 }
 
@@ -163,6 +203,10 @@ pub struct Link {
     ended: Mutex<Option<oneshot::Sender<End>>>,
     wishes: Mutex<Option<mpsc::Sender<Wish>>>,
     errands: Mutex<BTreeMap<u64, Going>>,
+    watched: watch::Sender<bool>,
+    in_sight: watch::Sender<bool>,
+    opened: watch::Sender<Option<OpenedPhoto>>,
+    far: watch::Sender<usize>,
 }
 
 impl Link {
@@ -172,10 +216,12 @@ impl Link {
         let (reader, writer) = (Arc::downgrade(&link), Arc::downgrade(&link));
         std::thread::spawn(move || read_lines(read, &reader));
         std::thread::spawn(move || {
-            write_lines(write, said);
+            let mut write = write;
+            let end = write_lines(&mut write, said);
             if let Some(link) = writer.upgrade() {
-                link.end(End::BridgeGone);
+                link.end(end);
             }
+            drop(write);
         });
         (link, end, wishes)
     }
@@ -190,6 +236,10 @@ impl Link {
             ended: Mutex::new(Some(ended)),
             wishes: Mutex::new(Some(wish)),
             errands: Mutex::default(),
+            watched: watch::Sender::default(),
+            in_sight: watch::Sender::default(),
+            opened: watch::Sender::default(),
+            far: watch::Sender::default(),
         });
         link.say(&ToBridge::Ready { version: VERSION });
         (link, end, wishes)
@@ -203,8 +253,32 @@ impl Link {
         }
     }
 
+    pub fn watched(&self) -> watch::Receiver<bool> {
+        self.watched.subscribe()
+    }
+
+    pub fn in_sight(&self) -> watch::Receiver<bool> {
+        self.in_sight.subscribe()
+    }
+
+    pub fn opened(&self) -> watch::Receiver<Option<OpenedPhoto>> {
+        self.opened.subscribe()
+    }
+
+    pub fn far_errands(&self) -> watch::Receiver<usize> {
+        self.far.subscribe()
+    }
+
+    fn count_the_far(&self, errands: &BTreeMap<u64, Going>) {
+        let far = errands.values().filter(|it| it.goes_far).count();
+        self.far.send_replace(far);
+    }
+
     pub fn ended(&self, errand: u64, how: Ended) {
-        held(&self.errands).remove(&errand);
+        let mut errands = held(&self.errands);
+        errands.remove(&errand);
+        self.count_the_far(&errands);
+        drop(errands);
         let what = News::Ended(how);
         self.say_or_end(&ToBridge::News { errand, what });
     }
@@ -281,6 +355,24 @@ impl Link {
                 }
                 true
             }
+            Ok(FromBridge::GoesOn { errand }) => {
+                if let Some(going) = held(&self.errands).get(&errand) {
+                    going.goes_on.notify_one();
+                }
+                true
+            }
+            Ok(FromBridge::Watch(is_watched)) => {
+                self.watched.send_replace(is_watched);
+                true
+            }
+            Ok(FromBridge::InSight(is_in_sight)) => {
+                self.in_sight.send_replace(is_in_sight);
+                true
+            }
+            Ok(FromBridge::OpenedPhoto(opened)) => {
+                self.opened.send_replace(Some(opened));
+                true
+            }
             Err(_) => false,
         }
     }
@@ -292,17 +384,22 @@ impl Link {
             return false;
         }
         let (types, typed) = oneshot::channel();
+        let goes_on = Arc::new(Notify::new());
         let going = Going {
+            goes_far: what.goes_far(),
             given_up: Arc::clone(&given_up),
             types: Some(types),
+            goes_on: Arc::clone(&goes_on),
         };
         errands.insert(errand, going);
+        self.count_the_far(&errands);
         drop(errands);
         let wish = Wish {
             errand,
             what,
             given_up,
             typed: Mutex::new(Some(typed)),
+            goes_on,
         };
         held(&self.wishes)
             .as_ref()
@@ -359,6 +456,14 @@ impl Drop for Asked<'_> {
     }
 }
 
+pub(crate) fn yes_of<E>(answer: Result<Answer, E>) -> Result<Vec<u8>, NoYes> {
+    match answer {
+        Ok(Answer::Bytes(signature)) => Ok(signature),
+        Ok(Answer::Nothing) => Err(NoYes::SaidNo),
+        _ => Err(NoYes::Failed),
+    }
+}
+
 #[derive(Clone)]
 pub struct LinkSigner {
     link: Arc<Link>,
@@ -383,21 +488,23 @@ impl OrderSigner for LinkSigner {
 }
 
 impl Confirmer for LinkSigner {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         let (bridge, what) = (self.bridge.clone(), what.clone());
-        self.bytes(Question::Confirm { bridge, what }).await
+        let asked = Question::Confirm { bridge, what };
+        yes_of(self.link.ask(self.errand, asked).await)
     }
 }
 
-fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
+fn write_lines(write: &mut impl Write, mut said: mpsc::Receiver<Vec<u8>>) -> End {
     while let Some(line) = said.blocking_recv() {
         if line.is_empty() {
-            return;
+            return End::StartsAgain;
         }
         if write.write_all(&line).and_then(|()| write.flush()).is_err() {
-            return;
+            return End::BridgeGone;
         }
     }
+    End::BridgeGone
 }
 
 fn read_lines(read: impl Read, link: &Weak<Link>) {

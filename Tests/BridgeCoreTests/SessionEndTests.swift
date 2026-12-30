@@ -194,7 +194,7 @@ import Testing
         let asked = SessionEnd.confirmation(Self.session(pid: nil), on: .mac)
         #expect(asked.title == "Tirar da lista o agente side-project-b1?")
         #expect(asked.action == "Tirar da lista")
-        #expect(asked.message.contains("já não está rodando no Mac"))
+        #expect(asked.message.contains("não está mais rodando no Mac"))
         #expect(!asked.message.contains("assento"))
     }
 

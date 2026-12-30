@@ -11,6 +11,7 @@ import {
   dayEndLabel,
   offButton,
   offNowButton,
+  questionOf,
   runningLine,
   type DayEnd,
   type DayEndAsk,
@@ -63,7 +64,8 @@ export function DayEndCard({
   dayEnd: DayEnd;
   busy: boolean;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [asked, setAsked] = useState<DayEndFacts | null>(null);
+  const question = questionOf(asked, facts);
   const blocked = busy || dayEnd.running !== null;
   return (
     <>
@@ -89,7 +91,7 @@ export function DayEndCard({
               type="button"
               className="capsule danger"
               disabled={blocked || !canTurnOff(facts)}
-              onClick={() => setConfirming(true)}
+              onClick={() => setAsked(facts)}
             >
               {offButton(facts)}
             </button>
@@ -97,7 +99,7 @@ export function DayEndCard({
         </div>
         {dayEnd.running ? (
           <p className="secondary small" role="status">
-            {runningLine(dayEnd.running)}
+            {runningLine(dayEnd.running, dayEnd.progress?.mac !== null)}
           </p>
         ) : null}
         {dayEnd.progress?.mac ? (
@@ -112,14 +114,14 @@ export function DayEndCard({
           </p>
         ) : null}
       </Glass>
-      {confirming ? (
+      {question ? (
         <ConfirmDayEnd
-          facts={facts}
+          facts={question.facts}
           onPick={(ask) => {
-            setConfirming(false);
-            dayEnd.run(ask, facts.withMac);
+            setAsked(null);
+            dayEnd.run(...question.request(ask));
           }}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => setAsked(null)}
         />
       ) : null}
     </>

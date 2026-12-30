@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -9,12 +10,15 @@ use rustls::NamedGroup;
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use serde::{Deserialize, Serialize};
 
+use crate::about_you::{Stamp, Told};
+use crate::called::Called;
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
 use crate::forgetting::Notice;
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
 mod frame;
@@ -36,6 +40,7 @@ pub const WEAK_GROUP: u32 = 42;
 pub const NOT_AN_ORDER: u32 = 43;
 pub const FORGOTTEN: u32 = 44;
 pub const NEWER_LINE: u32 = 45;
+pub const NO_ACCOUNT: u32 = 46;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 pub const LONGEST_ACTION: Duration = Duration::from_mins(4);
 pub const PIECE_PATIENCE: Duration = Duration::from_mins(1);
@@ -58,6 +63,10 @@ pub enum Answer {
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
     ShownOut(OrderSignature),
+    IAm(Called),
+    AboutYou(Told),
+    Petitions(Petitions),
+    Vouched(Landed),
     NeedsPass,
     NeedsConfirmation,
     Outcome(Outcome),
@@ -74,6 +83,11 @@ pub enum Asked {
     Piece { crossing: CrossingId, at: u64 },
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
+    WhoAreYou,
+    AboutYou,
+    PhotoOfYou(Stamp),
+    Petitions,
+    Vouch { of: Of, says: Verdict },
 }
 
 impl Asked {
@@ -95,6 +109,7 @@ pub struct Guests {
     shown_out: Arc<Mutex<BTreeSet<MachineId>>>,
     only_called: Arc<Mutex<BTreeSet<MachineId>>>,
     missed: Arc<Mutex<Tally>>,
+    is_closed: Arc<AtomicBool>,
 }
 
 impl Guests {
@@ -105,11 +120,20 @@ impl Guests {
             shown_out: Arc::default(),
             only_called: Arc::default(),
             missed: Arc::default(),
+            is_closed: Arc::default(),
         }
     }
 
+    fn close(&self, is_closed: bool) {
+        self.is_closed.store(is_closed, Ordering::SeqCst);
+    }
+
+    fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::SeqCst)
+    }
+
     pub fn has(&self, machine: MachineId) -> bool {
-        held(&self.machines).contains(&machine)
+        !self.is_closed() && held(&self.machines).contains(&machine)
     }
 
     pub fn expect(&self, machine: MachineId) {
@@ -117,11 +141,14 @@ impl Guests {
     }
 
     pub fn may_knock(&self, machine: MachineId) -> bool {
-        self.has(machine) || held(&self.waiting).contains(&machine) || self.was_shown_out(machine)
+        !self.is_closed()
+            && (self.has(machine)
+                || held(&self.waiting).contains(&machine)
+                || self.was_shown_out(machine))
     }
 
     fn was_shown_out(&self, machine: MachineId) -> bool {
-        held(&self.shown_out).contains(&machine)
+        !self.is_closed() && held(&self.shown_out).contains(&machine)
     }
 
     fn only_these_are_out(&self, machines: impl IntoIterator<Item = MachineId>) {
@@ -129,7 +156,7 @@ impl Guests {
     }
 
     fn may_be_called(&self, machine: MachineId) -> bool {
-        self.may_knock(machine) || held(&self.only_called).contains(&machine)
+        !self.is_closed() && (self.may_knock(machine) || held(&self.only_called).contains(&machine))
     }
 
     fn only_these_are_called(&self, machines: impl IntoIterator<Item = MachineId>) {
@@ -211,11 +238,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
     } else {
-        RelayMode::Custom(RelayMap::from_iter(
-            relays
-                .iter()
-                .map(|url| RelayConfig::new(url.clone(), Some(Default::default()))),
-        ))
+        RelayMode::Custom(RelayMap::from_iter(relays.iter().map(relay_config)))
     };
     Endpoint::builder(presets::Empty)
         .crypto_provider(Arc::new(provider))
@@ -224,6 +247,14 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .relay_mode(relay_mode)
         .max_tls_tickets(0)
         .hooks(Gate(guests))
+}
+
+pub fn relay_config(url: &RelayUrl) -> RelayConfig {
+    RelayConfig::new(url.clone(), Some(Default::default()))
+}
+
+pub fn with_relays_later(builder: Builder) -> Builder {
+    builder.relay_mode(RelayMode::Custom(RelayMap::empty()))
 }
 
 pub fn stays_in(relays: &[RelayUrl], address: &EndpointAddr) -> bool {

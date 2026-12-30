@@ -27,11 +27,11 @@ private final class FakeHostKeys: HostKeys {
         return hasKeys ? Data([4]) : nil
     }
 
-    func confirm(_ box: HostBox) async -> Data? {
-        guard !answersBox else { return Data([5]) }
+    func confirm(_ box: HostBox) async -> HostConfirmed {
+        guard !answersBox else { return .signed(Data([5])) }
         try? await Task.sleep(for: .seconds(60))
         signed.withLock { $0.append("box closed: \(Task.isCancelled)") }
-        return Data([6])
+        return .signed(Data([6]))
     }
 }
 
@@ -49,6 +49,11 @@ extension HostTalk {
     private static let old = String(repeating: "01", count: 32)
     private static let ready = #"{"ready":{"version":1}}"#
 
+    private static func shared() throws -> Data {
+        let text = try String(contentsOf: Self.file, encoding: .utf8)
+        return Data(text.replacing("\"PHOTO\"", with: "\"\(String(repeating: "BwcH", count: 16_384))\"").utf8)
+    }
+
     private struct Shared: Decodable {
         struct News: Decodable {
             let news: HostLine.News
@@ -62,8 +67,8 @@ extension HostTalk {
         let talk: HostTalk
         let running: Task<Void, Never>
 
-        init(_ keys: FakeHostKeys = FakeHostKeys(), isReady: Bool = true) async {
-            let talk = HostTalk(pipe: pipe, keys: keys)
+        init(_ keys: FakeHostKeys = FakeHostKeys(), accounts: String? = nil, isReady: Bool = true) async {
+            let talk = HostTalk(pipe: pipe, keys: keys, accounts: HostAccounts(accounts))
             self.talk = talk
             running = Task { await talk.run() }
             guard isReady else { return }
@@ -94,17 +99,87 @@ extension HostTalk {
         return #"{"asks":{"number":\#(number),"errand":\#(errand),"what":{"\#(word)":\#(what)}}}"#
     }
 
+    private static let ours = "https://ours.example"
+    private static let ticket = String(repeating: "ab", count: 32)
+
+    private func page(_ url: String) -> String { #"{"news":{"errand":1,"what":{"openPage":{"url":"\#(url)"}}}}"# }
+
+    @Test(arguments: [HostRequest.login(with: .github), .deleteAccount(with: .google)])
+    func onlyOurPageOpensAndOnlyOnce(request: HostRequest) async throws {
+        let bridge = await Bridge(accounts: Self.ours)
+        _ = try await bridge.talk.ask(request)
+        let url = "\(Self.ours)/go/\(Self.ticket)"
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .opens(errand: 1, try #require(URL(string: url))))
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .pageRefused(errand: 1))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines.last?.contains("givesUp") == true)
+    }
+
+    private struct Pages: Decodable {
+        struct Addresses: Decodable {
+            let good: [String]
+            let bad: [String]
+        }
+        let address: String
+        let opens: [String]
+        let refused: [String]
+        let addresses: Addresses
+    }
+
+    @Test func theTwoBridgesOpenTheSamePages() throws {
+        let file = Self.file.deletingLastPathComponent().appending(path: "host-pages.json")
+        let pages = try JSONDecoder().decode(Pages.self, from: Data(contentsOf: file))
+        let accounts = try #require(HostAccounts(pages.address))
+        #expect(!pages.opens.isEmpty && !pages.refused.isEmpty && !pages.addresses.bad.isEmpty)
+        for url in pages.opens { #expect(accounts.page(url)?.absoluteString == url) }
+        for url in pages.refused { #expect(accounts.page(url) == nil, "\(url)") }
+        for address in pages.addresses.good { #expect(HostAccounts(address) != nil, "\(address)") }
+        for address in pages.addresses.bad { #expect(HostAccounts(address) == nil, "\(address)") }
+    }
+
+    @Test(arguments: ["https://evil.example/go/\(ticket)", "http://ours.example/go/\(ticket)", ""])
+    func anotherPageIsRefusedAndTheErrandGivenUp(url: String) async throws {
+        let bridge = await Bridge(accounts: Self.ours)
+        _ = try await bridge.talk.ask(.login(with: .github))
+        bridge.pipe.say(page(url))
+        #expect(await bridge.next() == .pageRefused(errand: 1))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines.last?.contains("givesUp") == true)
+    }
+
+    @Test func noPageOpensForAnotherErrandOrWithoutAnAddress() async throws {
+        let url = "\(Self.ours)/go/\(Self.ticket)"
+        for request in [HostRequest.account, .logout, .join, .cancelDeletion, stop] {
+            let bridge = await Bridge(accounts: Self.ours)
+            _ = try await bridge.talk.ask(request)
+            bridge.pipe.say(page(url))
+            #expect(await bridge.next() == .pageRefused(errand: 1))
+        }
+        let given = await Bridge(accounts: Self.ours)
+        _ = try await given.talk.ask(.login(with: .github))
+        await given.talk.cancel(1)
+        given.pipe.say(page(url))
+        #expect(await given.next() == .pageRefused(errand: 1))
+        let unknown = await Bridge()
+        _ = try await unknown.talk.ask(.login(with: .github))
+        unknown.pipe.say(page(url))
+        #expect(await unknown.next() == .pageRefused(errand: 1))
+        #expect(HostAccounts(nil) == nil)
+    }
+
     @Test func everyLineOfTheHostIsRead() throws {
-        let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
+        let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 54 && shared.others.count == 14)
+        #expect(news.count == 68 && shared.others.count == 26)
         #expect(
-            Array(news[27..<30]) == [
+            Array(news[30..<33]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[32..<39]) == [
+            Array(news[35..<42]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
@@ -117,22 +192,56 @@ extension HostTalk {
             if case .forgotten(let all) = line { all } else { nil }
         }
         #expect(gone.first?.map(\.notTold) == [[there]])
+        let paths = shared.others.compactMap { line in
+            if case .path(let path) = line { path } else { nil }
+        }
+        let photos = shared.others.compactMap { line in
+            if case .accountPhoto(let photo) = line { photo } else { nil }
+        }
+        #expect(photos.map(\.number) == [3] && photos[0].kind == .jpeg && photos[0].bytes == Data([0xff, 0xd8, 0xff]))
+        #expect(paths.map(\.how) == [.direct, .noAnswer] && paths.map(\.lastSeen) == [9, nil])
+        let reaches = shared.others.compactMap { line in
+            if case .reach(let reach) = line { reach } else { nil }
+        }
+        #expect(reaches.map(\.server) == [.noAnswer] && reaches[0].wrongClocks == [paths[0].machine])
+        let standings = shared.others.compactMap { line in
+            if case .standing(let standing) = line { standing } else { nil }
+        }
+        #expect(standings == [.fine, .loosens(at: 1_798_000_000), .cut, .anotherAccount])
+        let here = paths[1].machine
+        #expect(listed.first?.map(\.vouched) == [[here], []])
+        let vouches = shared.others.compactMap { line in
+            if case .vouchAsked(let all) = line { all } else { nil }
+        }
+        #expect(vouches.map(\.count) == [2, 0] && vouches[0].map(\.request) == [4, 5] && vouches[0].map(\.on) == [there, here])
+        #expect(vouches[0].map(\.joins) == [here, nil] && vouches[0].map(\.secondsLeft) == [240, 9])
+        #expect(vouches[0].map(\.answered) == [false, true])
+        let waits = news[60...61].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
+        #expect(waits == [[there], []])
+        #expect(news[62] == .ended(.vouched))
+        #expect(Array(news[63..<66]) == [.wrongNumberThere, .notVouched, .answeredElsewhere].map { .ended(.notDone($0)) })
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
         #expect(shutOut == [[there]])
-        guard case .met(let met) = news[40] else {
+        guard case .met(let met) = news[43] else {
             Issue.record("nobody met")
             return
         }
         #expect(met.number == "042917" && met.secondsLeft == 300 && met.with.saysItIs == .linux && met.with.enteredByCode)
         let whys: [HostAccountWhy] = [
             .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
-            .noKey, .forgottenHere,
+            .noKey, .forgottenHere, .notOpenYet,
         ]
-        #expect([news[39], news[41], news[42]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[43...]) == whys.map { .ended(.notDone($0)) })
-        guard case .ended(.account(let account)) = news[31] else {
+        #expect([news[42], news[44], news[45]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[46..<60]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
+        #expect(Array(news[66...]) == [.isBig(bytes: 94_371_841), .ended(.moved(.stayed(.noAnswer)))])
+        let you = shared.others.compactMap { line in
+            if case .you(let you) = line { you } else { nil }
+        }
+        #expect(you.map(\.name) == ["Meu", nil] && you.map(\.provider) == [.github, nil] && you.map(\.hasAccountPhoto) == [true, false])
+        #expect(you.map(\.photo) == [HostPhoto(pixels: Data(repeating: 7, count: 49_152)), nil])
+        guard case .ended(.account(let account)) = news[34] else {
             Issue.record("no account")
             return
         }
@@ -160,11 +269,13 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            Array(news[13..<27]) == [
+            Array(news[13..<30]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
+                .ended(.done(.said(.queuedBehindPermission))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
                 .ended(.unsure), .ended(.forgotten), .ended(.joinAgain), .ended(.forgot), .ended(.notForgot), .ended(.startAgain),
+                .ended(.switchedAccount(hasLeft: true)), .ended(.switchedAccount(hasLeft: false)),
             ])
     }
 
@@ -188,6 +299,19 @@ extension HostTalk {
         #expect(await bridge.next() == .closed(.notUnderstood))
         #expect(bridge.pipe.closed)
         await #expect(throws: HostUnasked.notOpen) { try await bridge.talk.ask(stop) }
+    }
+
+    @Test func theYesToABigTalkNamesItsErrandAndNoneAfterGivingUp() async throws {
+        let bridge = await Bridge()
+        let errand = try await bridge.talk.ask(stop)
+        await bridge.talk.goesOn(errand + 1)
+        #expect(bridge.pipe.lines.last?.contains("goesOn") == false)
+        await bridge.talk.goesOn(errand)
+        #expect(bridge.pipe.lines.last == #"{"goesOn":{"errand":\#(errand)}}"#)
+        await bridge.talk.cancel(errand)
+        let said = bridge.pipe.lines.count
+        await bridge.talk.goesOn(errand)
+        #expect(bridge.pipe.lines.count == said)
     }
 
     @Test func cancellingClosesTheBoxAndNothingIsSigned() async throws {
@@ -249,6 +373,15 @@ extension HostTalk {
         #expect(bridge.pipe.lines.isEmpty)
         #expect(try await bridge.talk.ask(say(String(repeating: "😀", count: 4000))) == 1)
         #expect(bridge.pipe.lines.count == 1)
+        #expect(HostPhoto(pixels: Data(count: 49_151)) == nil && HostPhoto(pixels: Data(count: 49_153)) == nil)
+        let photo = try #require(HostPhoto(pixels: Data(repeating: 255, count: 49_152)))
+        try await bridge.talk.ask(.choosePhoto(photo), as: 2)
+        #expect(bridge.pipe.lines.last?.contains("choosePhoto") == true)
+        await bridge.talk.openedPhoto(3, photo)
+        let opened = try #require(bridge.pipe.lines.last)
+        #expect(opened.contains(#""openedPhoto""#) && opened.contains(#""number":3"#) && opened.count > 65_536)
+        await bridge.talk.openedPhoto(4, nil)
+        #expect(bridge.pipe.lines.last == #"{"openedPhoto":{"number":4}}"#)
         await bridge.talk.stop()
     }
 

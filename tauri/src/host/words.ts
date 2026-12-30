@@ -11,7 +11,8 @@ export type Because =
   | "cancelled"
   | "twoAwake"
   | "forgotten"
-  | "joinAgain";
+  | "joinAgain"
+  | "noAnswer";
 export type Moved = { arrived: Arrival } | { stayed: Because } | { unsettled: Because };
 export type HereNow =
   | { arrived: Arrival }
@@ -40,6 +41,13 @@ export type LeftOut = {
   readsOutside: boolean;
 };
 export type KnownCrossing = { id: string; machine: string; name: string | null };
+export type Stuck = {
+  crossing: string;
+  machine: string;
+  agent: string;
+  name: string | null;
+  may: "turnOn" | "turnOnAnyway" | "cancel";
+};
 export type HostSystem = "mac" | "windows" | "linux";
 export type HostListed = {
   machine: string;
@@ -47,18 +55,19 @@ export type HostListed = {
   system: HostSystem | null;
   controls: boolean;
   waiting: boolean;
+  vouched?: string[];
 };
 
 export type Ended =
   | { moved: Moved }
   | { here: HereNow }
-  | { crossings: KnownCrossing[] }
+  | { crossings: KnownCrossing[]; stuck: Stuck[]; unreadable: number }
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
   | { stopped: { stillListed: boolean; seatStuck: boolean } }
   | { opened: { name: string; withoutReading: boolean } }
-  | { said: "delivered" | "queued" }
+  | { said: "delivered" | "queued" | "queuedBehindPermission" }
   | "noRoad"
   | "notSent"
   | "notConfirmed"
@@ -70,6 +79,7 @@ export type Ended =
 export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
+  | { isBig: number }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null };
@@ -80,18 +90,23 @@ export type Request =
   | { kind: "say"; on: string; agent: string; text: string }
   | { kind: "sendAway"; on: string; agent: string; landing: Landing }
   | { kind: "bringHere"; on: string; agent: string; landing: Landing }
+  | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
+  | { kind: "cancelComing"; crossing: string }
+  | { kind: "setUnreadableAside" }
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
-export type Step = "asking" | "confirming" | { at: number; of: number };
+export type Step = "asking" | "confirming" | { at: number; of: number } | { big: number };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
-  return request.kind === "crossings" ? null : request.on;
+  return "on" in request ? request.on : null;
 }
 
 export const isMove = (request: Request) =>
   request.kind === "sendAway" || request.kind === "bringHere";
+export const changesCrossings = (request: Request) =>
+  isMove(request) || ["turnOnHere", "cancelComing", "setUnreadableAside"].includes(request.kind);
 export const isLook = (request: Request) =>
   request.kind === "agents" || request.kind === "crossings";
 
@@ -102,7 +117,12 @@ function landingOf<T extends Landing>({ project, ...rest }: T) {
 export function wireOf(request: Request): unknown {
   switch (request.kind) {
     case "crossings":
-      return "crossings";
+    case "setUnreadableAside":
+      return request.kind;
+    case "turnOnHere":
+      return { turnOnHere: { crossing: request.crossing, may: request.may } };
+    case "cancelComing":
+      return { cancelComing: { crossing: request.crossing } };
     case "agents":
       return { agents: { on: request.on } };
     case "stop":
@@ -124,31 +144,31 @@ export function wireOf(request: Request): unknown {
 
 class NotRead extends Error {}
 
-function refuse(): never {
+export function refuse(): never {
   throw new NotRead("not a word of the host");
 }
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
-function fields(value: unknown): Fields {
+export function fields(value: unknown): Fields {
   if (typeof value !== "object" || value === null || Array.isArray(value)) refuse();
   return value as Fields;
 }
 
-function one(value: unknown): [string, unknown] {
+export function one(value: unknown): [string, unknown] {
   if (typeof value === "string") return [value, undefined];
   const entries = Object.entries(fields(value));
   const only = entries[0];
   return entries.length === 1 && only ? only : refuse();
 }
 
-const text = (value: unknown) => (typeof value === "string" ? value : refuse());
-const flag = (value: unknown) => (typeof value === "boolean" ? value : refuse());
-const count = (value: unknown) =>
+export const text = (value: unknown) => (typeof value === "string" ? value : refuse());
+export const flag = (value: unknown) => (typeof value === "boolean" ? value : refuse());
+export const count = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : refuse();
-const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : refuse());
+export const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : refuse());
 
-function among<const T extends string>(all: readonly T[], value: unknown): T {
+export function among<const T extends string>(all: readonly T[], value: unknown): T {
   return all.find((known) => known === value) ?? refuse();
 }
 
@@ -160,7 +180,7 @@ function because(value: unknown): Because {
   const [name, inside] = one(value);
   if (name === "refused") return { refused: why(inside) };
   return among(
-    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain"],
+    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain", "noAnswer"],
     value,
   );
 }
@@ -235,7 +255,7 @@ function outcome(value: unknown): Ended {
       return { opened: { name: text(read["name"]), withoutReading: flag(read["withoutReading"]) } };
     }
     case "said":
-      return { said: among(["delivered", "queued"], inside) };
+      return { said: among(["delivered", "queued", "queuedBehindPermission"], inside) };
     case "notDone":
       return { refused: why(inside) };
     default:
@@ -253,6 +273,22 @@ function crossing(value: unknown): KnownCrossing {
   };
 }
 
+function stuck(value: unknown): Stuck {
+  const read = fields(value);
+  return {
+    crossing: text(read["crossing"]),
+    machine: text(read["with"]),
+    agent: text(read["agent"]),
+    name: orNull(text, read["name"]),
+    may: among(["turnOn", "turnOnAnyway", "cancel"], read["may"]),
+  };
+}
+
+export const unstick = (it: Stuck): Request =>
+  it.may === "cancel"
+    ? { kind: "cancelComing", crossing: it.crossing }
+    : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
+
 function ended(value: unknown): Ended {
   const [name, inside] = one(value);
   switch (name) {
@@ -260,8 +296,14 @@ function ended(value: unknown): Ended {
       return { moved: readMoved(inside) };
     case "here":
       return { here: hereNow(inside) };
-    case "crossings":
-      return { crossings: list(fields(inside)["known"]).map(crossing) };
+    case "crossings": {
+      const read = fields(inside);
+      return {
+        crossings: list(read["known"]).map(crossing),
+        stuck: list(read["stuck"]).map(stuck),
+        unreadable: count(read["unreadable"]),
+      };
+    }
     case "setAside":
       return { setAside: count(inside) };
     case "refused":
@@ -300,6 +342,7 @@ export function readComputers(value: unknown): HostListed[] {
       system: orNull((system) => among(["mac", "windows", "linux"], system), read["system"]),
       controls: flag(read["controls"]),
       waiting: flag(read["waiting"]),
+      vouched: list(read["vouched"]).map(text),
     };
   });
 }
@@ -311,6 +354,8 @@ export function readNews(value: unknown): News {
       const read = fields(inside);
       return { goes: { at: count(read["at"]), of: count(fields(read["total"])["bytes"]) } };
     }
+    case "isBig":
+      return { isBig: count(fields(inside)["bytes"]) };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -321,6 +366,7 @@ export function readNews(value: unknown): News {
 }
 
 const longestName = 60;
+export const NAMELESS = "sem nome";
 
 export function clean(name: string): string {
   const kept = [...name]
@@ -331,7 +377,7 @@ export function clean(name: string): string {
     .replace(/^ /, "");
   const letters = [...kept];
   const words = letters.slice(0, longestName).join("").trim();
-  if (words === "") return "sem nome";
+  if (words === "") return NAMELESS;
   return letters.length > longestName ? `${words}…` : words;
 }
 
@@ -348,7 +394,15 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 const { steps, ends, leftOut: left, because: reasons } = bundled;
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
+  const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
+  if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
+  if ("big" in step) {
+    const size = Math.ceil(step.big / 1048576);
+    const minutes = Math.max(1, Math.ceil(size / 60));
+    const time = minutes === 1 ? "1 minuto" : `${minutes} minutos`;
+    return fill(steps.big, shown, { size: String(size), time });
+  }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
     percent: String(percent),
@@ -428,12 +482,24 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
     const named = shownAs(end.opened.name, shown.there);
     return fill(end.opened.withoutReading ? ends.openedNotRead : ends.opened, named);
   }
+  if ("setAside" in end) return fill(ends.setAside, shown);
   if ("said" in end) return fill(ends[end.said], shown);
   return "";
 }
 
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
+
+export const noPresetsLine = (system: HostSystem | null, there: string) =>
+  fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
+
+export const stuckLine = ({ may }: Stuck, shown: HostShown) => fill(bundled.stuck[may], shown);
+
+export const manyLine = (howMany: number) =>
+  fill(bundled.stuck.many, shownAs("", ""), { count: String(howMany) });
+
+export const unreadableLine = (howMany: number) =>
+  fill(bundled.stuck.unreadable, shownAs("", ""), { count: String(howMany) });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

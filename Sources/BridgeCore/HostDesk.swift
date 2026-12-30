@@ -6,6 +6,16 @@ public protocol HostDesk: Sendable {
     func number() async -> UInt64
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked)
     func cancel(_ errand: UInt64) async
+    func typed(_ number: String, for errand: UInt64) async -> Bool
+    func goesOn(_ errand: UInt64) async
+    func watch(_ isWatched: Bool) async
+    func inSight(_ isInSight: Bool) async
+    func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async
+}
+
+extension HostDesk {
+    public func inSight(_ isInSight: Bool) async {}
+    public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async {}
 }
 
 extension HostKeeper: HostDesk {}
@@ -13,12 +23,22 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
+    public enum Shows: Sendable { case stuck, big }
+    private static let big: UInt64 = 180 * 1024 * 1024
+
+    private let shows: Shows?
+    private var stuck: [HostStuck]
+    private var unreadable: Int
+    private var waits: [UInt64: CheckedContinuation<Void, Never>] = [:]
     private let pause: @Sendable (Duration) async -> Void
     private var last: UInt64 = 0
     private var going: [UInt64: Task<Void, Never>] = [:]
     private var list = DemoHostDesk.agents
 
-    public init(pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    public init(shows: Shows? = nil, pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+        self.shows = shows
+        stuck = shows == .stuck ? Self.stuckOnes : []
+        unreadable = shows == .stuck ? 2 : 0
         self.pause = pause
         (events, told) = AsyncStream.makeStream()
     }
@@ -34,15 +54,27 @@ public actor DemoHostDesk: HostDesk {
         going[errand] = Task { await self.play(request, errand) }
     }
 
+    public func typed(_ number: String, for errand: UInt64) -> Bool { going[errand] != nil }
+
+    public func goesOn(_ errand: UInt64) { waits.removeValue(forKey: errand)?.resume() }
+
+    public func watch(_ isWatched: Bool) {}
+
     public func cancel(_ errand: UInt64) {
         guard let task = going.removeValue(forKey: errand) else { return }
         task.cancel()
+        waits.removeValue(forKey: errand)?.resume()
         told.yield(.news(errand: errand, .ended(.cancelled)))
     }
 
     private func play(_ request: HostRequest, _ errand: UInt64) async {
         if case .agents = request { return end(errand, .done(.agents(list))) }
+        if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
+        if shows == .big, request.isMove, going[errand] != nil {
+            told.yield(.news(errand: errand, .isBig(bytes: Self.big)))
+            await withCheckedContinuation { waits[errand] = $0 }
+        }
         if request.isMove {
             for step in 1...10 where !Task.isCancelled {
                 told.yield(.news(errand: errand, .goes(at: UInt64(step), of: 10)))
@@ -64,6 +96,16 @@ public actor DemoHostDesk: HostDesk {
         case .sendAway: return .moved(.arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say: return .done(.said(.delivered))
+        case .crossings: return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
+        case .turnOnHere(let crossing, _):
+            stuck.removeAll { $0.crossing == crossing }
+            return .here(.back)
+        case .cancelComing(let crossing):
+            stuck.removeAll { $0.crossing == crossing }
+            return .here(.neverArrives)
+        case .setUnreadableAside:
+            defer { unreadable = 0 }
+            return .setAside(unreadable)
         default: return .noRoad
         }
     }
@@ -72,6 +114,14 @@ public actor DemoHostDesk: HostDesk {
         guard going.removeValue(forKey: errand) != nil else { return }
         told.yield(.news(errand: errand, .ended(ended)))
     }
+
+    private static let stuckOnes: [HostStuck] = {
+        guard let server = HostMachine(String(repeating: "02", count: 32)) else { return [] }
+        let names = ["docs-1", "web-server-b1", "side-project-b1"]
+        return zip(names, HostStuck.May.allCases).enumerated().map { at, one in
+            HostStuck(crossing: String(repeating: "\(at + 1)", count: 32), with: server, agent: "\(at + 1)", name: one.0, may: one.1)
+        }
+    }()
 
     private static let agents: HostAgentList = {
         func agent(_ id: String, _ name: String, _ project: String, _ shown: HostAgentList.Shown, terminal: Bool = false) -> HostAgentList.Agent {

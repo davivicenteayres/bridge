@@ -21,8 +21,8 @@ O app fala com o Windows só pelas conexões `ssh` que já existem; não abre po
 ```sh
 swift build
 swift test                        # sem rede: Windows, kiwi e Touch ID são falsos
-scripts/build-app.sh              # gera "build/Bridge.app"
-open "build/Bridge.app"
+scripts/build-app.sh              # gera "build/app.noindex/Bridge.app"
+open "build/app.noindex/Bridge.app"
 ```
 
 `KIWIBRIDGE_LIVE=1 swift test` inclui os testes que falam com um Windows de verdade (veja [`docs/teste-ao-vivo.md`](docs/teste-ao-vivo.md)).
@@ -32,8 +32,8 @@ open "build/Bridge.app"
 O app abre com dados falsos e não mexe em nenhum computador:
 
 ```sh
-open "build/Bridge.app" --args --demo
-open "build/Bridge.app" --args --demo --section bridge --demo-bring
+open "build/app.noindex/Bridge.app" --args --demo
+open "build/app.noindex/Bridge.app" --args --demo --section bridge --demo-bring
 ```
 
 - `--section agents|bridge|presets|requests|history|settings` abre numa aba.

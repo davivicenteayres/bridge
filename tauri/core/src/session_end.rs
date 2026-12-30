@@ -280,7 +280,7 @@ pub fn confirmation(
     let mut lines = vec![if session.is_alive() {
         format!("O agente para no {here} e sai da lista.")
     } else {
-        format!("O agente já não está rodando no {here}. Ele sai da lista.")
+        format!("O agente não está mais rodando no {here}. Ele sai da lista.")
     }];
     lines.push("A conversa fica guardada: dá pra voltar a ela com claude --resume.".to_owned());
     lines.push("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.".to_owned());

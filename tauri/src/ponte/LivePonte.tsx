@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import { useAgents } from "../agents.ts";
+import { computerName } from "../computer.ts";
+import { demo } from "../demo.ts";
+import { hereComputer, type Here } from "../here.ts";
+import type { AccountStore } from "../host/accountStore.ts";
+import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
+import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
+import { doingWith, type HostStore } from "../host/store.ts";
+import { other as otherOf } from "../shell/places.ts";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
+import { usePresets } from "../presets/presets.ts";
+import { useAccount } from "../profile/LiveProfile.tsx";
+import { refusalLine } from "../profile/profile.ts";
+import type { TrayAsks } from "../shell/trayAsk.ts";
+import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import {
+  asOne,
+  cutWord,
+  enterWord,
+  drawnAs,
+  enteredOf,
+  HOME,
+  macState,
+  nameOf,
+  opensInstead,
+  placeOf,
+  pontesLines,
+  spokesOf,
+  twinOf,
+  type Home,
+} from "./hub.ts";
+import { Hub } from "./Hub.tsx";
+import { Join } from "./Join.tsx";
+import { wasForgotten } from "./join.ts";
+import { StartAgain } from "./StartAgain.tsx";
+import { leavesToo, whereToVouch } from "./vouch.ts";
+
+function useMine(): HostHere {
+  const { agents } = useAgents();
+  const { presets } = usePresets();
+  const seen = agents.state === "seen" ? agents.view.background : [];
+  return {
+    agents: seen.flatMap(({ sessionId, label }) =>
+      sessionId === null ? [] : [{ sessionId, name: label }],
+    ),
+    presets:
+      presets.state === "seen"
+        ? presets.presets.map(({ id, name, skipPermissions }) => ({
+            id,
+            name,
+            skipsPermissions: skipPermissions,
+          }))
+        : [],
+    projects: [],
+  };
+}
+
+export function LivePonte({
+  here,
+  asks,
+  hosts,
+  accounts,
+  onProfile,
+  onAway,
+}: {
+  here: Here;
+  asks: TrayAsks;
+  hosts: HostStore;
+  accounts: AccountStore;
+  onProfile: () => void;
+  onAway: (isAway: boolean) => void;
+}) {
+  const view = useHost(hosts);
+  const people = useAccount(accounts);
+  const { account, joining, isIn } = people;
+  const [chosen, setChosen] = useState(HOME);
+  const [isAsking, setAsking] = useState(false);
+  const mine = hereComputer(here) ?? "windows";
+  const ours = useMine();
+  const mac = useSharedMacView();
+  const hasHome = mac !== null && mac.link !== "notLinked";
+  const known = view.computers.filter(({ waiting }) => !waiting);
+  const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
+  useEffect(() => accounts.look(), [accounts]);
+  useEffect(() => hosts.watchAll(), [hosts]);
+  useEffect(() => {
+    for (const line of names.split("\n").filter((one) => one !== "")) {
+      const at = line.indexOf(" ");
+      hosts.look({ machine: line.slice(0, at), name: line.slice(at + 1) });
+    }
+  }, [hosts, names]);
+  const heard = useHomeComputer(mac);
+  const twin = twinOf(heard, people.you.machine, view.computers, otherOf(mine));
+  const spokes = (home: Home | null) =>
+    spokesOf(home, { ...view, standing: people.standing }, account?.machines ?? []);
+  const isAway = opensInstead(
+    macState(mac, 0),
+    spokes(null).find(({ key }) => key === twin),
+  );
+  const at = placeOf(chosen, twin, isAway);
+  const showsAway = isAway && at === twin;
+  useAway(showsAway, onAway);
+  const doing = doingWith(view, twin);
+  const { isHeld, letGo, showAgain, onAsk } = useHeld(showsAway, doing !== null);
+  const isSame = showsAway || isHeld;
+  const picked = known.find(({ machine }) => machine === (isHeld ? twin : at));
+  const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
+  const cut = cutWord(people.standing);
+  const close = () => accounts.closeJoining();
+  const [by] = people.forgotYou;
+  const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
+  if (by !== undefined && isForgotten) {
+    const isAll = view.computers.every(({ machine }) => people.forgotYou.includes(machine));
+    const leave = () => {
+      setAsking(false);
+      close();
+    };
+    return (
+      <StartAgain
+        by={{ machine: by, name: people.names[by] ?? null }}
+        isAll={isAll}
+        problem={people.refused ? refusalLine(people.refused) : null}
+        isBusy={people.doing !== null}
+        onForget={() => {
+          accounts.do({ kind: "forget", machine: by });
+          if (!isAll) leave();
+        }}
+        onStart={() => accounts.do({ kind: "startAgain" })}
+        onClose={leave}
+      />
+    );
+  }
+  if (joining !== null) {
+    const machine = joining.at === "joined" ? joining.machine : null;
+    const other = view.computers.find((one) => one.machine === machine);
+    return (
+      <Join
+        joining={joining}
+        here={mine}
+        name={other ? nameOf(other) : null}
+        askWhere={(who) => whereToVouch(who, people.names, account?.machines ?? [])}
+        acts={{
+          onSend: (typed) => accounts.type(typed),
+          onAgain: () => {
+            close();
+            accounts.join();
+          },
+          onClose: close,
+          onRename: (given) => {
+            if (machine !== null) accounts.nameComputer(machine, given);
+          },
+          onAccount: () => {
+            close();
+            onProfile();
+          },
+          onOpenAgent: () => {
+            if (machine !== null) setChosen(machine);
+            close();
+          },
+        }}
+      />
+    );
+  }
+  const notices = [
+    ...forgetNotices(people),
+    ...pontesLines(people.standing, view.reach, view.computers, people.since),
+  ];
+  return (
+    <>
+      <HostNotices store={hosts} className="host-notices" />
+      <Notices
+        lines={notices}
+        enter={enterWord(people.standing, view.computers)}
+        onEnter={onProfile}
+      />
+      <LiveBridgeTab
+        here={here}
+        demo={demo}
+        asks={asks}
+        isAway={showsAway}
+        keepsMine={isSame}
+        renderHub={(home) => (
+          <Hub
+            here={{
+              name: computerName(mine),
+              line: "você está aqui",
+              drawn: drawnAs(mine),
+            }}
+            spokes={asOne(spokes(home), twin, isAway)}
+            chosen={known.some(({ machine }) => machine === at) ? at : HOME}
+            hasNotices={notices.length > 0}
+            onChoose={(key) => {
+              letGo();
+              setChosen(key);
+            }}
+            onJoin={() => {
+              if (by !== undefined) setAsking(true);
+              else if (isIn) accounts.join();
+              else onProfile();
+            }}
+          />
+        )}
+        other={
+          picked ? (
+            <HostPanel
+              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
+              store={hosts}
+              here={ours}
+              entered={enteredOf(nameOf(picked), people.since[picked.machine])}
+              homeAccess={homeLine(picked, mine, hasHome)}
+              onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
+              onAsk={onAsk}
+              cut={cut}
+              leaves={leavesToo(picked.vouched ?? [], people.names, nameOf(picked))}
+            />
+          ) : null
+        }
+      />
+      {same && !picked ? (
+        <AlsoInTheAccount
+          name={computerName(otherOf(mine))}
+          home={homeLine(same, mine, hasHome)}
+          onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
+          doing={doing}
+          isCut={cut !== null}
+          leaves={leavesToo(same.vouched ?? [], people.names, nameOf(same))}
+          onShow={showAgain}
+        />
+      ) : null}
+    </>
+  );
+}

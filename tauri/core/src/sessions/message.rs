@@ -56,11 +56,11 @@ impl MessageOutcome {
             Self::Queued => (Tone::Waiting, "Na fila: ele lê quando terminar.".to_owned()),
             Self::QueuedBehindPermission => (
                 Tone::Waiting,
-                "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente para responder.".to_owned(),
+                "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder.".to_owned(),
             ),
             Self::QueuedBehindPermissionOnTheMac => (
                 Tone::Waiting,
-                "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder.".to_owned(),
+                "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder.".to_owned(),
             ),
             Self::NeedsAnswer => (
                 Tone::Waiting,
@@ -446,7 +446,7 @@ mod tests {
             assert!(runner.calls().iter().all(is_list));
         }
         let answer = MessageOutcome::QueuedBehindPermission.answer();
-        assert!(answer.says.contains("pedido de licença"));
+        assert!(answer.says.contains("pedido de permissão"));
         assert!(answer.needs_answer && !answer.keeps_text);
     }
 

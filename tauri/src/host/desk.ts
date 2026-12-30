@@ -11,12 +11,45 @@ import {
   type Moved,
   type News,
   type Request,
+  type Stuck,
   type Unasked,
 } from "./words.ts";
+import {
+  readAccountNews,
+  readForgotten,
+  readMachines,
+  readPath,
+  readReach,
+  readStanding,
+  readVouchAsked,
+  readUnopened,
+  readYou,
+  type Path,
+  type Reach,
+  wireOfAccount,
+  type AccountNews,
+  type AccountRequest,
+  type Forgotten,
+  type Unopened,
+  type Standing,
+  type VouchAsked,
+  type You,
+} from "./people.ts";
 
 export type HostEvent =
   | { kind: "ready" }
   | { kind: "news"; errand: number; what: News }
+  | { kind: "account"; errand: number; what: AccountNews }
+  | { kind: "opens"; errand: number }
+  | { kind: "pageRefused"; errand: number }
+  | { kind: "forgotten"; all: Forgotten[] }
+  | { kind: "path"; path: Path }
+  | { kind: "reach"; reach: Reach }
+  | { kind: "forgotYou"; by: string[] }
+  | { kind: "standing"; standing: Standing }
+  | { kind: "vouchAsked"; all: VouchAsked[] }
+  | { kind: "you"; you: You }
+  | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
   | { kind: "settled"; crossing: string; how: Moved }
@@ -28,6 +61,12 @@ export type HostDesk = {
   number: () => Promise<number>;
   ask: (request: Request, errand: number) => Promise<Unasked | null>;
   cancel: (errand: number) => Promise<void>;
+  askAccount: (request: AccountRequest, errand: number) => Promise<Unasked | null>;
+  typed: (errand: number, number: string) => Promise<boolean>;
+  goesOn: (errand: number) => Promise<void>;
+  watched: (isWatched: boolean) => Promise<void>;
+  inSight: (isInSight: boolean) => Promise<void>;
+  openedPhoto: (number: number, pixels: string | null) => Promise<void>;
 };
 
 const isNumber = (value: unknown): value is number =>
@@ -37,12 +76,37 @@ export function readEvent(value: unknown): HostEvent | null {
   if (value === "ready") return { kind: "ready" };
   if (typeof value !== "object" || value === null) return null;
   const [name, inside] = Object.entries(value)[0] ?? [];
+  if (name === "standing") {
+    try {
+      return { kind: "standing", standing: readStanding(inside) };
+    } catch {
+      return null;
+    }
+  }
   if (typeof inside !== "object" || inside === null) return null;
   const { errand, crossing, what, how, isOpen, left } = inside as Record<string, unknown>;
   try {
     switch (name) {
       case "news":
-        return isNumber(errand) ? { kind: "news", errand, what: readNews(what) } : null;
+        return isNumber(errand) ? newsOf(errand, what) : null;
+      case "opens":
+        return isNumber(errand) ? { kind: "opens", errand } : null;
+      case "pageRefused":
+        return isNumber(errand) ? { kind: "pageRefused", errand } : null;
+      case "forgotten":
+        return { kind: "forgotten", all: readForgotten(inside) };
+      case "vouchAsked":
+        return { kind: "vouchAsked", all: readVouchAsked(inside) };
+      case "path":
+        return { kind: "path", path: readPath(inside) };
+      case "reach":
+        return { kind: "reach", reach: readReach(inside) };
+      case "forgotYou":
+        return { kind: "forgotYou", by: readMachines(inside) };
+      case "you":
+        return { kind: "you", you: readYou(inside) };
+      case "accountPhoto":
+        return { kind: "accountPhoto", photo: readUnopened(inside) };
       case "crosses":
         return isNumber(errand) && typeof crossing === "string"
           ? { kind: "crosses", errand, crossing }
@@ -70,9 +134,26 @@ export function readEvent(value: unknown): HostEvent | null {
   }
 }
 
+function newsOf(errand: number, what: unknown): HostEvent {
+  try {
+    return { kind: "news", errand, what: readNews(what) };
+  } catch {
+    return { kind: "account", errand, what: readAccountNews(what) };
+  }
+}
+
 const isEnd = (what: unknown) => typeof what === "object" && what !== null && "ended" in what;
 
 const unaskedWords: readonly Unasked[] = ["notOpen", "tooLong", "alreadyAsked"];
+
+async function askHost(what: unknown, errand: number): Promise<Unasked | null> {
+  try {
+    await invoke("host_ask", { errand, what });
+    return null;
+  } catch (why) {
+    return unaskedWords.find((word) => word === why) ?? "notOpen";
+  }
+}
 
 export const coreDesk: HostDesk = {
   watch: async (on) => {
@@ -83,15 +164,18 @@ export const coreDesk: HostDesk = {
     await invoke("host_watch", { onEvent });
   },
   number: () => invoke<number>("host_number"),
-  ask: async (request, errand) => {
-    try {
-      await invoke("host_ask", { errand, what: wireOf(request) });
-      return null;
-    } catch (why) {
-      return unaskedWords.find((word) => word === why) ?? "notOpen";
-    }
-  },
+  ask: (request, errand) => askHost(wireOf(request), errand),
   cancel: (errand) => invoke("host_cancel", { errand }),
+  askAccount: (request, errand) => askHost(wireOfAccount(request), errand),
+  typed: (errand, number) =>
+    invoke("host_typed", { errand, number }).then(
+      () => true,
+      () => false,
+    ),
+  goesOn: (errand) => invoke("host_goes_on", { errand }),
+  watched: (isWatched) => invoke("host_watched", { isWatched }),
+  inSight: (isInSight) => invoke("host_in_sight", { isInSight }),
+  openedPhoto: (number, pixels) => invoke("host_opened_photo", { number, pixels }),
 };
 
 const agentOf = (
@@ -132,7 +216,27 @@ const sleep = (ms: number) =>
 
 const unheard: (event: HostEvent) => void = () => {};
 
-export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk {
+const demoBig = 180 * 1024 * 1024;
+const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
+  (may, at) => ({
+    crossing: `${at + 1}`.repeat(32),
+    machine: "02".repeat(32),
+    agent: `${at + 1}`,
+    name: ["docs-1", "web-server-b1", "side-project-b1"][at] ?? null,
+    may,
+  }),
+);
+
+export function demoDesk(
+  pause: (ms: number) => Promise<void> = sleep,
+  shows: "stuck" | "big" | null = null,
+): HostDesk {
+  let stuck = shows === "stuck" ? demoStuck : [];
+  let unreadable = shows === "stuck" ? 2 : 0;
+  const waits = new Map<number, () => void>();
+  const unstuck = (crossing: string) => {
+    stuck = stuck.filter((one) => one.crossing !== crossing);
+  };
   let tell = unheard;
   let last = 0;
   let known = demoList;
@@ -157,14 +261,28 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
       case "say":
         return { said: "delivered" };
       case "crossings":
-        return { crossings: [] };
+        return { crossings: [], stuck: [...stuck], unreadable };
+      case "turnOnHere":
+        unstuck(request.crossing);
+        return { here: "back" };
+      case "cancelComing":
+        unstuck(request.crossing);
+        return { here: "neverArrives" };
+      case "setUnreadableAside":
+        unreadable = 0;
+        return { setAside: 2 };
     }
   };
   const end = (errand: number, ended: () => Ended) => {
     if (going.delete(errand)) tell({ kind: "news", errand, what: { ended: ended() } });
   };
   const play = async (request: Request, errand: number) => {
-    if (request.kind !== "agents") await pause(1000);
+    if (request.kind !== "agents" && request.kind !== "crossings") await pause(1000);
+    if (shows === "big" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { isBig: demoBig } });
+      await said;
+    }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {
       tell({ kind: "news", errand, what: { goes: { at, of: 10 } } });
       await pause(600);
@@ -182,6 +300,15 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
       void play(request, errand);
       return Promise.resolve(null);
     },
+    askAccount: () => Promise.resolve("notOpen"),
+    typed: () => Promise.resolve(false),
+    goesOn: (errand) => {
+      waits.get(errand)?.();
+      return Promise.resolve();
+    },
+    watched: () => Promise.resolve(),
+    inSight: () => Promise.resolve(),
+    openedPhoto: () => Promise.resolve(),
     cancel: (errand) => {
       end(errand, () => "cancelled");
       return Promise.resolve();

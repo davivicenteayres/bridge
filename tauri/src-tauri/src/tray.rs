@@ -7,7 +7,7 @@ use bridge_core::autostart::{
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level, exit_reason};
-use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks};
+use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks, quit_text};
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, State, Webview, WebviewWindow, Window, WindowEve
 
 use crate::closing::Closing;
 use crate::game_mode::WindowsGameMode;
+use crate::host::Host;
 
 const WINDOW: &str = "main";
 const OPEN: &str = "abrir";
@@ -38,6 +39,9 @@ impl PageHidden {
 
 #[derive(Default)]
 pub struct ModeItem(Mutex<Option<MenuItem<Wry>>>);
+
+#[derive(Default)]
+pub struct QuitItem(Mutex<Option<MenuItem<Wry>>>);
 
 #[derive(Default)]
 pub struct Asks(Mutex<TrayAsks<Channel<TrayAskMessage>>>);
@@ -76,6 +80,27 @@ pub fn refresh_mode(app: &AppHandle) {
             Level::Error,
             Area::App,
             &format!("Não deu pra trocar o item do modo na bandeja: {error}"),
+        );
+    }
+}
+
+fn refresh_quit(app: &AppHandle) {
+    let answers = app
+        .try_state::<Host>()
+        .is_some_and(|host| host.answers_others());
+    let item = app.try_state::<QuitItem>().and_then(|item| {
+        item.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    });
+    if let Some(item) = item
+        && let Err(error) = item.set_text(quit_text(answers))
+    {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("Não deu pra trocar o item Sair da bandeja: {error}"),
         );
     }
 }
@@ -148,10 +173,10 @@ fn begin_closing(app: &AppHandle) {
     }
 }
 
-fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
+fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, MenuItem<Wry>)> {
     let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
     let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, QUIT, "Sair", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, quit_text(false), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &mode, &quit])?;
     let mut tray = TrayIconBuilder::with_id("bridge")
         .tooltip("Bridge")
@@ -177,6 +202,7 @@ fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
                     (MouseButton::Left, MouseButtonState::Up) => show(tray.app_handle()),
                     (MouseButton::Right, MouseButtonState::Down) => {
                         refresh_mode(tray.app_handle());
+                        refresh_quit(tray.app_handle());
                     }
                     _ => {}
                 }
@@ -186,7 +212,7 @@ fn install(app: &AppHandle) -> tauri::Result<MenuItem<Wry>> {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok(mode)
+    Ok((mode, quit))
 }
 
 pub fn start(app: &AppHandle, demo: bool) {
@@ -196,10 +222,12 @@ pub fn start(app: &AppHandle, demo: bool) {
         starts_in_the_tray(std::env::args()),
     );
     let mode_item = ModeItem::default();
+    let quit_item = QuitItem::default();
     let has_tray = wanted
         && match install(app) {
-            Ok(item) => {
-                *mode_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(item);
+            Ok((mode, quit)) => {
+                *mode_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(mode);
+                *quit_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(quit);
                 true
             }
             Err(error) => {
@@ -216,6 +244,7 @@ pub fn start(app: &AppHandle, demo: bool) {
     app.manage(Tray(AtomicBool::new(has_tray)));
     app.manage(PageHidden::default());
     app.manage(mode_item);
+    app.manage(quit_item);
     app.manage(Asks::default());
     if wanted && !has_tray && starts_in_the_tray(std::env::args()) {
         show(app);

@@ -82,12 +82,14 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public var channelsRole: String?
     public var builtIn: Bool
     public var openFromOutside: Bool
+    public var openFromOthers: Bool
     public var readOutside: Bool
 
     public init(
         id: String, name: String, shortcut: String, program: String = "claude", model: PresetModel, effort: PresetEffort,
         contextWindow: Int, tools: PresetTools = .lean, extraInstructions: String = "", skipPermissions: Bool,
-        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false, readOutside: Bool = false
+        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false, openFromOthers: Bool = false,
+        readOutside: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -102,12 +104,13 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         self.channelsRole = channelsRole
         self.builtIn = builtIn
         self.openFromOutside = openFromOutside
+        self.openFromOthers = openFromOthers
         self.readOutside = readOutside
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, shortcut, program, model, effort, contextWindow, tools, extraInstructions, skipPermissions, channelsRole, builtIn
-        case openFromOutside, readOutside
+        case openFromOutside, openFromOthers, readOutside
     }
 
     public init(from decoder: any Decoder) throws {
@@ -125,8 +128,16 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         channelsRole = try c.decodeIfPresent(String.self, forKey: .channelsRole)
         builtIn = try c.decode(Bool.self, forKey: .builtIn)
         openFromOutside = try c.decodeIfPresent(Bool.self, forKey: .openFromOutside) ?? false
+        openFromOthers = try c.decodeIfPresent(Bool.self, forKey: .openFromOthers) ?? false
         readOutside = try c.decodeIfPresent(Bool.self, forKey: .readOutside) ?? false
     }
+
+    public var opensElsewhere: Bool {
+        get { openFromOutside || openFromOthers }
+        set { (openFromOutside, openFromOthers) = (newValue, newValue) }
+    }
+
+    public var opensOnlyFromHome: Bool { openFromOutside && !openFromOthers }
 
     public static let windowRange = 50_000...1_000_000
 
@@ -320,6 +331,7 @@ public struct PresetStore: Sendable {
         copy.shortcut = ""
         copy.skipPermissions = false
         copy.openFromOutside = false
+        copy.openFromOthers = false
         copy.readOutside = false
         copy.builtIn = false
         try save(copy)

@@ -22,7 +22,7 @@ extension MessageOutcome {
         switch self {
         case .delivered: "Entregue."
         case .queued: "Na fila: ele lê quando terminar."
-        case .queuedBehindPermission: "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente para responder."
+        case .queuedBehindPermission: "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder."
         case .needsAnswer: "Não entregue. Ele está esperando uma resposta tua."
         case .notDelivered(let why): "Não entregue: \(why)"
         case .unsure(let why): "Não sei se chegou: \(why) Confere no agente antes de mandar de novo."

@@ -176,7 +176,7 @@ struct ComputerSection: View {
                         .scaledFont(.caption) { $0.bold() }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
-                        .foregroundStyle(.live)
+                        .foregroundStyle(.liveText)
                         .background(.live.opacity(0.14), in: .capsule)
                 }
                 Spacer(minLength: 0)
@@ -220,7 +220,7 @@ struct ComputerSection: View {
                 HStack(spacing: 8) {
                     Text(agents.isEmpty ? "Em segundo plano" : "Outros agentes").scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
-                        Text(problem).scaledFont(.caption).foregroundStyle(.decide).lineLimit(2)
+                        Text(problem).scaledFont(.caption).foregroundStyle(.decideText).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -405,7 +405,7 @@ struct AgentStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
+            .foregroundStyle(state == .waiting && seat.needsPerson ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
             .background(color.opacity(0.14), in: .capsule)
             .contentShape(.capsule)
     }
@@ -526,7 +526,7 @@ struct EndSessionButton: View {
         .help(
             session.isAlive
                 ? "Para o agente e tira da lista. A conversa fica guardada."
-                : "Tira da lista o agente que já não roda. A conversa fica guardada."
+                : "Tira da lista o agente que não roda mais. A conversa fica guardada."
         )
         .confirmationDialog(confirmation.title, isPresented: $asking) {
             Button(confirmation.action, role: .destructive) {
@@ -552,7 +552,7 @@ struct SessionStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
+            .foregroundStyle(shown == .needsYou ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
             .background(color.opacity(0.14), in: .capsule)
             .fixedSize()
             .help(stateHelp)

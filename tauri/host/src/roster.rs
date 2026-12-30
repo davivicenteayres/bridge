@@ -8,6 +8,7 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::called::Called;
 use crate::computers::Listed;
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
@@ -112,6 +113,7 @@ struct Bridge {
     signed_there: Key,
     vouched: Option<KeptVouch>,
     waiting_since: Option<u64>,
+    called: Option<Called>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +206,41 @@ impl KeptCard {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptProof {
+    session: Key,
+    is_side_a: bool,
+    ours: KeptCard,
+    theirs: KeptCard,
+    signed_here: Key,
+    signed_there: Key,
+}
+
+impl KeptProof {
+    pub fn keep(proof: &Proof) -> Self {
+        Self {
+            session: Key(proof.session.0.to_vec()),
+            is_side_a: proof.side == Side::A,
+            ours: KeptCard::keep(&proof.ours),
+            theirs: KeptCard::keep(&proof.theirs),
+            signed_here: Key(proof.signed_here.clone()),
+            signed_there: Key(proof.signed_there.clone()),
+        }
+    }
+
+    pub fn read(&self) -> Option<Proof> {
+        Some(Proof {
+            session: Session(self.session.0.as_slice().try_into().ok()?),
+            side: if self.is_side_a { Side::A } else { Side::B },
+            ours: self.ours.read()?,
+            theirs: self.theirs.read()?,
+            signed_here: self.signed_here.0.clone(),
+            signed_there: self.signed_there.0.clone(),
+        })
+    }
+}
+
 impl Bridge {
     fn keep(name: &str, proof: &Proof, vouch: Option<Vouch>, now: u64) -> Self {
         Self {
@@ -219,6 +256,7 @@ impl Bridge {
                 signature: Key(signature),
             }),
             waiting_since: Some(now),
+            called: None,
         }
     }
 
@@ -382,10 +420,11 @@ impl<K: Keys> Roster<K> {
         let still = still.filter(move |bridge| !bridge.is_over(now));
         still.map(|bridge| Listed {
             machine: bridge.machine(),
-            name: None,
-            system: None,
+            name: bridge.called.as_ref().and_then(|it| it.name.clone()),
+            system: bridge.called.as_ref().map(|it| it.system),
             controls: Role::from(bridge.theirs.role) == Role::Controls,
             waiting: bridge.waiting_since.is_some(),
+            vouched: BTreeSet::new(),
         })
     }
 
@@ -438,7 +477,9 @@ impl<K: Keys> Roster<K> {
         if self.bridge_names().any(|known| known == name) {
             return Err(RosterError::AlreadyThere);
         }
-        let bridge = Bridge::keep(name, proof, vouch, now);
+        let mut bridge = Bridge::keep(name, proof, vouch, now);
+        let old = self.find(machine).and_then(|at| self.body.bridges.get(at));
+        bridge.called = old.and_then(|old| old.called.clone());
         if !self.keys.asks().allows(&proof.ours.card) {
             return Err(RosterError::NeedsAPerson);
         }
@@ -475,6 +516,20 @@ impl<K: Keys> Roster<K> {
             return Ok(());
         }
         self.write(next)
+    }
+
+    pub fn is_called(&mut self, machine: MachineId, called: Called) -> Result<bool, RosterError> {
+        self.settle()?;
+        let at = self.find(machine).ok_or(RosterError::NotThere)?;
+        let mut next = self.body.clone();
+        let bridge = next.bridges.get_mut(at).ok_or(RosterError::NotThere)?;
+        let has_name = |it: &Called| it.name.is_some();
+        if bridge.called.as_ref().is_some_and(has_name) || bridge.called.as_ref() == Some(&called) {
+            return Ok(false);
+        }
+        bridge.called = Some(called);
+        self.write(next)?;
+        Ok(true)
     }
 
     pub fn drop_the_late(&mut self, now: u64) -> Result<Vec<String>, RosterError> {
@@ -734,7 +789,12 @@ impl<K: Keys> Roster<K> {
         Ok((next, left))
     }
 
-    fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
+    pub fn is_vouched(&self, proof: &Proof, vouch: &Vouch) -> bool {
+        let bridge = Bridge::keep("", proof, Some(vouch.clone()), 0);
+        has_its_vouch(self.role(), &bridge, &self.body.bridges)
+    }
+
+    pub fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
         let mut leaving = BTreeSet::from([machine]);
         for bridge in &self.body.bridges {
             if let Some(vouch) = &bridge.vouched

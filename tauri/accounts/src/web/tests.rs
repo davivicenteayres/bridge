@@ -6,11 +6,19 @@ use reqwest::redirect::Policy;
 
 use super::*;
 use crate::book::AccountKey;
-use crate::providers::tests::{Fake, GOOD, proof, providers};
+use crate::providers::tests::{Fake, GOOD, bare, proof, providers};
 use crate::request::signed_text;
 
 const LINUX: &str = r#"{"system":"linux"}"#;
-const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null}}"#;
+const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null},"account":""#;
+
+fn word(body: &str) -> &str {
+    let word = body
+        .strip_prefix(ENTERED)
+        .and_then(|it| it.strip_suffix("\"}"));
+    word.filter(|it| it.len() == 64)
+        .unwrap_or_else(|| panic!("{body}"))
+}
 const OURS: &str = "https://ours.example";
 
 struct Folder(PathBuf);
@@ -49,16 +57,25 @@ struct Got {
 }
 
 async fn open() -> Open {
+    open_to(true).await
+}
+
+async fn open_to(is_open: bool) -> Open {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("kb-accounts-web-{}-{number}", std::process::id());
     let folder = Folder(std::env::temp_dir().join(name));
     let (fake, providers) = providers().await;
-    let book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
+    let key = AccountKey::new(&[42; 32]);
+    let mut book = Book::open(&folder.0, key).unwrap();
+    if is_open {
+        let account = book.id_of(&bare(Provider::Google, "42"));
+        book.put_on_the_list(account);
+    }
     let (ahead, start) = (Arc::new(AtomicU64::new(0)), Instant::now());
     let hand = Arc::clone(&ahead);
     let clock = move || start + Duration::from_secs(hand.load(Ordering::Relaxed));
-    let server = Server::new(OURS, providers, book, Box::new(clock)).unwrap();
+    let server = Server::new(OURS, [43; 32], providers, book, Box::new(clock)).unwrap();
     let door = Server::door(0).await.unwrap();
     assert!(door.local_addr().unwrap().ip().is_loopback());
     let address = format!("http://{}", door.local_addr().unwrap());
@@ -152,7 +169,7 @@ impl Open {
         let pass = self.pass(by).await;
         let finish = finish(&pass);
         let entered = self.ask(by, "login-finish", &finish).await;
-        assert_eq!(entered.body, ENTERED);
+        word(&entered.body);
         let again = self.ask(by, "login-finish", &finish).await;
         assert_eq!(again.status, 409, "a pass is good once");
     }
@@ -190,7 +207,13 @@ async fn the_button_enters_the_account_and_leaving_leaves() {
     let seen = open.ask(&mac, "account", "{}").await.body;
     assert!(seen.contains(&mac.id()) && seen.contains(r#""enteredByCode":false"#));
     assert_eq!(open.ask(&mac, "leave", "{}").await.status, 200);
-    assert_eq!(open.ask(&mac, "account", "{}").await.status, 409);
+    for action in ["account", "addresses"] {
+        let after = open.ask(&mac, action, "{}").await;
+        assert_eq!(
+            (after.status, after.body.as_str()),
+            (409, r#"{"error":"leftTheAccount"}"#)
+        );
+    }
 }
 
 #[tokio::test]
@@ -258,7 +281,7 @@ async fn a_code_enters_and_only_receives() {
     open.fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     open.wait(5);
     let entered = open.ask(&linux, "code-ask", LINUX).await;
-    assert_eq!(entered.body, ENTERED);
+    word(&entered.body);
     let mac = Computer::new(1);
     open.enter(&mac).await;
     let seen = open.ask(&mac, "account", "{}").await.body;
@@ -447,8 +470,12 @@ async fn a_letter_passes_only_between_two_with_a_bridge() {
     assert_eq!(open.ask(&mac, "address-put", &put).await.status, 200);
     let got = open.ask(&windows, "addresses", "{}").await.body;
     let id = mac.id();
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
+    let account = seen["account"].as_str().unwrap();
+    assert_eq!(account.len(), 64);
     let wanted = format!(
-        r#"{{"hasYourKey":false,"hasNotices":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
+        r#"{{"account":"{account}","hasYourKey":false,"hasNotices":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
     );
     assert_eq!(got, wanted);
 }
@@ -504,7 +531,15 @@ async fn deleting_asks_for_a_new_login_and_waits_unless_it_is_the_owner() {
     assert!(seen.contains(r#""deletion":null"#));
     let now = open.delete(&mac).await;
     assert_eq!(now.body, r#"{"state":"deleted"}"#);
-    assert_eq!(open.ask(&windows, "account", "{}").await.status, 409);
+    for computer in [&mac, &windows] {
+        for action in ["account", "addresses"] {
+            let after = open.ask(computer, action, "{}").await;
+            assert_eq!(
+                (after.status, after.body.as_str()),
+                (409, r#"{"error":"accountEnded"}"#)
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -611,4 +646,118 @@ async fn one_forgotten_may_still_leave_its_word_to_who_forgot_it() {
     assert_eq!(left.status, 200);
     let got = open.ask(&other_one, "notices", "{}").await.body;
     assert!(got.contains(&mac.id()) && got.contains("Ynll"));
+}
+
+#[tokio::test]
+async fn our_relay_hears_only_who_has_a_bridge() {
+    let (open, mac, windows, alone) = (
+        open().await,
+        Computer::new(1),
+        Computer::new(2),
+        Computer::new(3),
+    );
+    for computer in [&mac, &windows, &alone] {
+        open.enter(computer).await;
+    }
+    let other = |it: &Computer| format!(r#"{{"machine":"{}"}}"#, it.id());
+    let all = [&mac, &windows, &alone, &Computer::new(4)].map(|it| format!(r#""{}""#, it.id()));
+    let body = format!(r#"{{"machines":[{}]}}"#, all.join(","));
+    let asks = |key: [u8; 32]| {
+        let request = open.client.post(format!("{}/relay-may", open.door));
+        request
+            .header(RELAY, HEXLOWER.encode(&key))
+            .body(body.clone())
+    };
+    open.ask(&mac, "say-bridge", &other(&windows)).await;
+    assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
+    open.ask(&windows, "say-bridge", &other(&mac)).await;
+    let may = got(asks([43; 32])).await.body;
+    assert_eq!(may, format!(r#"{{"may":[{},{}]}}"#, all[0], all[1]));
+    assert_eq!(got(asks([42; 32])).await.status, 404);
+    let from_outside = asks([43; 32]).header(ADDRESS, "192.0.2.1");
+    assert_eq!(got(from_outside).await.status, 404);
+    open.ask(&mac, "forget", &other(&windows)).await;
+    assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
+}
+
+const NOBODY: &str = r#"{"state":"nobody"}"#;
+const NOT_YET: &str = r#"{"error":"notOpenYet"}"#;
+
+impl Open {
+    fn inside(&self, action: &str, key: [u8; 32]) -> reqwest::RequestBuilder {
+        let request = self.client.post(format!("{}/{action}", self.door));
+        request.header(ADMIN, HEXLOWER.encode(&key))
+    }
+
+    async fn allows(&self, action: &str) -> String {
+        let admin = AccountKey::new(&[42; 32]).admin();
+        let request = self.inside(action, admin);
+        got(request.body(r#"{"at":null}"#)).await.body
+    }
+
+    async fn undoes(&self) -> String {
+        let seen: serde_json::Value =
+            serde_json::from_str(&self.allows("allow-undo").await).unwrap();
+        assert_eq!(seen["state"], "entered");
+        let admin = AccountKey::new(&[42; 32]).admin();
+        let agreed = format!(r#"{{"at":{}}}"#, seen["at"]);
+        got(self.inside("allow-undo", admin).body(agreed))
+            .await
+            .body
+    }
+
+    async fn enters(&self, by: &Computer, number: &str) -> Got {
+        let device = r#"{"device_code":"d","user_code":"AB-CD","verification_url":"https://g.example","expires_in":900,"interval":5}"#;
+        self.fake.says("/google/device", 200, device);
+        self.fake
+            .says("/google/token", 200, r#"{"access_token":"t0k"}"#);
+        let person = format!(r#"{{"sub":"{number}"}}"#);
+        self.fake.says("/google/user", 200, &person);
+        let shown = self.ask(by, "code", r#"{"provider":"google"}"#).await;
+        assert_eq!(shown.status, 200);
+        self.wait(5);
+        self.ask(by, "code-ask", LINUX).await
+    }
+}
+
+#[tokio::test]
+async fn nobody_new_enters_until_one_is_let_in_and_then_it_closes() {
+    let (open, one, other) = (open_to(false).await, Computer::new(1), Computer::new(2));
+    assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
+    assert_eq!(open.allows("allow-next").await, "{}");
+    word(&open.enters(&one, "42").await.body);
+    assert_eq!(open.enters(&other, "43").await.body, NOT_YET);
+    word(&open.enters(&other, "42").await.body);
+    open.allows("allow-next").await;
+    open.wait(10 * 60);
+    assert_eq!(open.enters(&Computer::new(3), "44").await.body, NOT_YET);
+}
+
+#[tokio::test]
+async fn who_came_first_is_undone_and_its_account_is_deleted() {
+    let (open, thief, person) = (open_to(false).await, Computer::new(1), Computer::new(2));
+    assert_eq!(open.allows("allow-undo").await, NOBODY);
+    open.allows("allow-next").await;
+    word(&open.enters(&thief, "66").await.body);
+    assert_eq!(open.enters(&person, "42").await.body, NOT_YET);
+    assert_eq!(open.undoes().await, r#"{"state":"undone"}"#);
+    assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
+    assert_eq!(open.enters(&thief, "66").await.body, NOT_YET);
+    assert_eq!(open.allows("allow-undo").await, NOBODY);
+    open.allows("allow-next").await;
+    word(&open.enters(&person, "42").await.body);
+}
+
+#[tokio::test]
+async fn only_who_runs_the_server_changes_the_list() {
+    let (open, one) = (open_to(false).await, Computer::new(1));
+    let admin = AccountKey::new(&[42; 32]).admin();
+    for action in ["allow-next", "allow-undo"] {
+        for key in [[43; 32], [42; 32]] {
+            assert_eq!(got(open.inside(action, key)).await.status, 404);
+        }
+        let outside = open.inside(action, admin).header(ADDRESS, "192.0.2.1");
+        assert_eq!(got(outside).await.status, 404);
+    }
+    assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
 }

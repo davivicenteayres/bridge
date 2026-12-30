@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Builder, Connection};
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 use tokio::sync::Notify;
@@ -23,7 +23,7 @@ use crate::desk::{Desk, Moment, NONCE_LIFE};
 use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
-use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned};
 
 struct TestKey(EcdsaKeyPair, Vec<u8>);
 
@@ -51,16 +51,17 @@ impl TestKey {
 }
 
 impl Confirmer for TestKey {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-        self.signs(&what.text()).map(|signature| signature.to_vec())
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        let signed = self.signs(&what.text());
+        signed.map(|it| it.to_vec()).ok_or(NoYes::Failed)
     }
 }
 
-struct Nobody;
+struct Nobody(NoYes);
 
 impl Confirmer for Nobody {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
-        None
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        Err(self.0)
     }
 }
 
@@ -81,7 +82,7 @@ fn id_of(identity: &SecretKey) -> MachineId {
     MachineId::new(*identity.public().as_bytes())
 }
 
-async fn at_home(builder: iroh::endpoint::Builder) -> Endpoint {
+async fn at_home(builder: Builder) -> Endpoint {
     builder
         .clear_ip_transports()
         .bind_addr("127.0.0.1:0")
@@ -105,6 +106,7 @@ struct Work {
     forgotten: Mutex<Vec<MachineId>>,
     is_closed: AtomicBool,
     kept: Mutex<Vec<u8>>,
+    still: Mutex<Vec<bool>>,
 }
 
 #[derive(Default)]
@@ -162,7 +164,7 @@ impl Hands for Worker {
         _from: MachineId,
         action: Action,
         _data: &'a str,
-        _still: Still<'a>,
+        still: Still<'a>,
     ) -> Doing<'a> {
         Box::pin(async move {
             if action != Action::Stop {
@@ -170,6 +172,7 @@ impl Hands for Worker {
             }
             self.0.began.notify_one();
             self.0.go.notified().await;
+            self.0.still.lock().unwrap().push(still());
             self.0.done.notify_one();
             STOPPED
         })
@@ -202,6 +205,22 @@ impl House {
     }
 
     async fn hosting(rules: Rules, worker: Box<dyn Hands>, work: Arc<Work>) -> Self {
+        let bound = async |builder| {
+            let endpoint = at_home(builder).await;
+            let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
+            let address = EndpointAddr::from_parts(endpoint.id(), sockets);
+            (endpoint, address)
+        };
+        Self::hosting_at(rules, worker, work, &[], bound).await
+    }
+
+    async fn hosting_at(
+        rules: Rules,
+        worker: Box<dyn Hands>,
+        work: Arc<Work>,
+        relays: &[RelayUrl],
+        bound: impl AsyncFnOnce(Builder) -> (Endpoint, EndpointAddr),
+    ) -> Self {
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
@@ -217,11 +236,7 @@ impl House {
             Box::new(|_: &str| {}),
             rules,
         );
-        let endpoint = at_home(secured(identity, &[], host.guests())).await;
-        let address = EndpointAddr::from_parts(
-            endpoint.id(),
-            endpoint.bound_sockets().into_iter().map(TransportAddr::Ip),
-        );
+        let (endpoint, address) = bound(secured(identity, relays, host.guests())).await;
         tokio::spawn(Arc::clone(&host).serve(endpoint));
         Self {
             host,
@@ -598,8 +613,16 @@ async fn on_a_computer_that_controls_each_open_needs_the_person() {
         caller.act(key, Action::Open, data).await,
         Ok(Answer::NeedsConfirmation)
     );
-    let nobody = caller.act_confirmed(key, &Nobody, Action::Open, data).await;
-    assert_eq!(nobody, Err(CallError::NotConfirmed));
+    for (why, end) in [
+        (NoYes::SaidNo, CallError::NotConfirmed),
+        (NoYes::Failed, CallError::NotSigned),
+    ] {
+        let nobody = Nobody(why);
+        let opened = caller.act_confirmed(key, &nobody, Action::Open, data);
+        assert_eq!(opened.await, Err(end));
+        let pass = caller.day_pass(&nobody, Allows::Everything).await;
+        assert_eq!(pass, Err(end));
+    }
     let by_the_order_key = caller.act_confirmed(key, key, Action::Open, data).await;
     assert_eq!(by_the_order_key, Ok(Answer::Refused));
     let by_the_person = caller.act_confirmed(key, finger, Action::Open, data).await;
@@ -632,7 +655,7 @@ async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
 struct Counting<'a>(&'a TestKey, AtomicU64);
 
 impl Confirmer for Counting<'_> {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.fetch_add(1, Ordering::Relaxed);
         self.0.confirm(what).await
     }
@@ -720,6 +743,30 @@ async fn what_ends_after_a_computer_is_forgotten_leaves_nothing_of_it_behind() {
 }
 
 #[tokio::test]
+async fn an_order_under_way_when_the_account_ends_is_not_carried_out_and_nothing_is_thrown_away() {
+    for ends in [false, true] {
+        let house = House::new().await;
+        let endpoint = house.door(house.mac.clone()).await;
+        let caller = house.call(&endpoint).await.unwrap();
+        let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+        assert_eq!(passed, Ok(Answer::PassTaken));
+        let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+            house.work.began.notified().await;
+            house.host.closes(ends);
+            house.work.go.notify_one();
+        });
+        assert_eq!(told.is_err(), ends);
+        let ended = tokio::time::timeout(Duration::from_secs(5), house.work.done.notified());
+        assert!(ended.await.is_ok());
+        assert_eq!(*house.work.still.lock().unwrap(), [!ends]);
+        assert!(house.work.forgotten.lock().unwrap().is_empty());
+        assert_eq!(house.call(&endpoint).await.is_err(), ends);
+        house.host.closes(false);
+        assert!(house.call(&endpoint).await.is_ok());
+    }
+}
+
+#[tokio::test]
 async fn a_computer_cannot_pile_up_orders_by_calling_again() {
     let house = House::new().await;
     let endpoint = house.door(house.mac.clone()).await;
@@ -785,6 +832,7 @@ async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
     }
 }
 
+mod far;
 mod meeting;
 mod road;
 #[cfg(unix)]

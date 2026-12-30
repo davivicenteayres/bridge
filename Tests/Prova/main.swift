@@ -23,7 +23,7 @@ func ready(_ world: World, _ lines: Lines) async throws -> [Others] {
 func readsNothingOutside() throws {
     for device in [SessionDevice.mac, .windows] {
         let options = SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: device)
-        try check(!options.contains { $0.contains("Read(") }, "o agente de teste ia abrir com licença pra ler fora da pasta")
+        try check(!options.contains { $0.contains("Read(") }, "o agente de teste ia abrir com permissão pra ler fora da pasta")
     }
 }
 

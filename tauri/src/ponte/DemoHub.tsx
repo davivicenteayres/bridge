@@ -1,0 +1,230 @@
+import { useEffect, useState } from "react";
+import { computerName } from "../computer.ts";
+import { demo } from "../demo.ts";
+import { hereComputer, type Here } from "../here.ts";
+import { demoDesk } from "../host/desk.ts";
+import { useAway } from "../host/homeComputer.ts";
+import { HostNotices, HostPanel, useHost } from "../host/HostPanel.tsx";
+import { demoHere, type DemoComputer } from "../host/live.tsx";
+import type { AccountMachine, Path, Reach } from "../host/people.ts";
+import { HostStore } from "../host/store.ts";
+import { shownAs, type HostListed } from "../host/words.ts";
+import type { TrayAsks } from "../shell/trayAsk.ts";
+import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
+import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord, enterWord } from "./hub.ts";
+import { Hub } from "./Hub.tsx";
+import { StartAgain } from "./StartAgain.tsx";
+
+const hubWords = [
+  "hub",
+  "hubOther",
+  "hubFull",
+  "hubForget",
+  "hubOne",
+  "hubAway",
+  "hubCut",
+  "hubForgot",
+  "hubStuck",
+  "hubStuckAll",
+  "hubBig",
+  "startAgain",
+  "startAgainAll",
+] as const;
+type HubWord = (typeof hubWords)[number];
+
+export const isHubWord = (word: DemoComputer | null): word is HubWord =>
+  hubWords.some((one) => one === word);
+
+const listed = (at: number, rest: Partial<HostListed>): HostListed => ({
+  machine: `${at}`.padStart(2, "0").repeat(32),
+  name: null,
+  system: null,
+  controls: false,
+  waiting: false,
+  ...rest,
+});
+
+const server = listed(2, { name: "Servidor", system: "linux" });
+const more = [
+  listed(3, { name: "Computador da sala de reuniões", system: "windows", waiting: true }),
+  listed(4, { system: "mac" }),
+  listed(5, { name: "Loja", system: "windows" }),
+];
+
+const loose: AccountMachine = {
+  number: 3,
+  since: Math.floor(Date.now() / 1000) - 600,
+  saysItIs: "mac",
+  machine: null,
+  isYou: false,
+  isLinkedToYou: false,
+  isLoose: false,
+  isForgotten: false,
+  enteredByCode: false,
+};
+
+const away = { line: "Não responde agora", isWell: false, isLinked: false };
+
+const lost = listed(4, {}).machine;
+const homeToo = listed(7, {}).machine;
+const threeHoursAgo = Math.floor(Date.now() / 1000) - 3 * 3600 - 60;
+const paths: Readonly<Record<string, Path>> = {
+  [server.machine]: { machine: server.machine, how: "direct", lastSeen: null },
+  [homeToo]: { machine: homeToo, how: "internet", lastSeen: null },
+  [lost]: { machine: lost, how: "none", lastSeen: threeHoursAgo },
+};
+const slowPaths = {
+  ...paths,
+  [server.machine]: { machine: server.machine, how: "internet", lastSeen: null },
+} satisfies typeof paths;
+const reach: Reach = { server: "ok", wrongClocks: [lost] };
+
+const laptop = "06".repeat(32);
+const shows = (word: DemoComputer) =>
+  word.startsWith("hubStuck") ? "stuck" : word === "hubBig" ? "big" : null;
+
+const forgot = {
+  forgotten: [{ machine: server.machine, notTold: [laptop] }],
+  names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
+  since: {},
+  done: null,
+  refused: null,
+};
+
+export function DemoHub({
+  here,
+  asks,
+  word,
+  onAway,
+}: {
+  here: Here;
+  asks: TrayAsks;
+  word: DemoComputer;
+  onAway: (isAway: boolean) => void;
+}) {
+  const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
+  const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
+  const [chosen, setChosen] = useState(
+    ["hubOther", "hubForget", "hubBig", "hubCut"].includes(word) ? server.machine : HOME,
+  );
+  const view = useHost(store);
+  useEffect(() => {
+    store.follow();
+    store.hear({ kind: "computers", all: [server] });
+    store.hear({ kind: "ready" });
+    if (word === "hubBig") {
+      const landing = { name: "side-project-b1", preset: "builder", project: null };
+      void store.ask(
+        { kind: "sendAway", on: server.machine, agent: "9", landing },
+        shownAs("side-project-b1", "Servidor"),
+      );
+    }
+    for (const one of [
+      server,
+      listed(7, { name: "Mac" }),
+      ...more.filter(({ waiting }) => !waiting),
+    ])
+      store.look({ machine: one.machine, name: nameOf(one) });
+  }, [store, word]);
+  const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
+  const [forgets, setForgets] = useState(word === "hubForgot");
+  const mine = hereComputer(here) ?? "windows";
+  const theirs = mine === "windows" ? "mac" : "windows";
+  const isAway = word === "hubAway";
+  const standing = word === "hubCut" ? "cut" : "fine";
+  const same = listed(7, { name: computerName(theirs), system: theirs });
+  const twin = isAway || word === "hubOne" ? same.machine : null;
+  const at = placeOf(chosen, twin, isAway);
+  const showsAway = isAway && at === twin;
+  useAway(showsAway, onAway);
+  const rest = word === "hubFull" ? [server, ...more] : twin ? [same, server] : [server];
+  const computers = forgets ? [] : rest;
+  const inTheAccount =
+    word === "hubFull"
+      ? [
+          loose,
+          {
+            ...loose,
+            number: 4,
+            machine: more[1]?.machine ?? null,
+            isLinkedToYou: true,
+            since: loose.since - 1_500_000,
+          },
+        ]
+      : [];
+  const picked = computers.find(({ machine }) => machine === at);
+  if (starts)
+    return (
+      <StartAgain
+        by={{ machine: server.machine, name: "Servidor" }}
+        isAll={word === "startAgainAll"}
+        onForget={() => setStarts(false)}
+        onStart={() => setStarts(false)}
+        onClose={() => setStarts(false)}
+      />
+    );
+  if (joins) return <DemoJoin here={mine} word={joins} onClose={() => setJoins(null)} />;
+  const since = Object.fromEntries(
+    inTheAccount.flatMap((one) => (one.machine === null ? [] : [[one.machine, one.since]])),
+  );
+  const notices = [
+    ...(forgets ? forgetNotices(forgot) : []),
+    ...pontesLines(standing, reach, computers, since),
+  ];
+  return (
+    <>
+      <Notices lines={notices} enter={enterWord(standing, computers)} />
+      <HostNotices store={store} className="host-notices" startsOpen={word === "hubStuckAll"} />
+      <LiveBridgeTab
+        here={here}
+        demo={demo}
+        asks={asks}
+        isAway={showsAway}
+        keepsMine={showsAway}
+        renderHub={(home) => (
+          <Hub
+            here={{
+              name: computerName(mine),
+              line: "você está aqui",
+              drawn: mine === "mac" ? "note" : "desk",
+            }}
+            hasNotices={notices.length > 0}
+            spokes={asOne(
+              spokesOf(
+                isAway ? { ...home, ...away } : home,
+                { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
+                inTheAccount,
+              ),
+              twin,
+              isAway,
+            )}
+            chosen={at}
+            onChoose={setChosen}
+            onJoin={() => setJoins("join")}
+          />
+        )}
+        other={
+          picked ? (
+            <HostPanel
+              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
+              store={store}
+              here={demoHere}
+              asksToForget={word === "hubForget"}
+              cut={cutWord(standing)}
+              onForget={() => setForgets(true)}
+            />
+          ) : null
+        }
+      />
+      {word === "hubOne" && !picked ? (
+        <AlsoInTheAccount
+          name={computerName(theirs)}
+          home={homeLine(same, mine, true)}
+          onForget={() => setForgets(true)}
+        />
+      ) : null}
+    </>
+  );
+}

@@ -11,6 +11,7 @@ pub trait CurrentMac: Send + Sync {
     type Mac: MacAsk + Send + Sync;
 
     fn current(&self) -> Option<Self::Mac>;
+    fn ours(&self) -> Option<Option<String>>;
 }
 
 impl CurrentMac for EloLink {
@@ -18,6 +19,10 @@ impl CurrentMac for EloLink {
 
     fn current(&self) -> Option<EloClient> {
         self.client()
+    }
+
+    fn ours(&self) -> Option<Option<String>> {
+        EloLink::ours(self)
     }
 }
 
@@ -60,9 +65,10 @@ impl<C> OverElo<C> {
 impl<C: CurrentMac> MacSource for OverElo<C> {
     fn read(&self) -> MacFuture<'_> {
         let mac = self.link.current();
+        let ours = self.link.ours();
         Box::pin(async move {
             let read = match mac {
-                Some(mac) => read_traced(&mac)
+                Some(mac) => read_traced(&mac, ours)
                     .await
                     .map_err(|missed| (why_missed(&missed), problem_of(missed.error))),
                 None => Err((NO_ELO.to_owned(), MacProblem::NotLinked)),
@@ -158,6 +164,10 @@ mod tests {
 
     impl CurrentMac for Link {
         type Mac = FixtureMac;
+
+        fn ours(&self) -> Option<Option<String>> {
+            None
+        }
 
         fn current(&self) -> Option<FixtureMac> {
             self.asked.fetch_add(1, Ordering::SeqCst);

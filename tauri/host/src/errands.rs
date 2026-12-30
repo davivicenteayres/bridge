@@ -1,20 +1,24 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::about_you::{AboutYou, NotKept};
 use crate::account::{self, Here};
 use crate::client::Short;
 use crate::crossing::bundle::Total;
-use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
+use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
-    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
+    Arrival, Because, CoreHands, Errand, Far, Followed, Lost, May, Moved, Opening, Orders, Outcome,
+    Saying, Stuck, Which, Why,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
+use crate::photo::Photo;
 use crate::roster::RosterError;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -35,7 +39,8 @@ pub enum Wanted {
         landing: Landing,
     },
     TurnOnHere {
-        agent: String,
+        crossing: CrossingId,
+        may: May,
     },
     CancelComing {
         crossing: CrossingId,
@@ -74,6 +79,37 @@ pub enum Wanted {
         machine: MachineId,
     },
     StartAgain,
+    SwitchAccount,
+    RenameMe {
+        name: String,
+    },
+    ChoosePhoto {
+        pixels: Photo,
+    },
+    UseAccountPhoto,
+    RemovePhoto,
+    NameComputer {
+        machine: MachineId,
+        name: String,
+    },
+    Vouch {
+        request: u64,
+        typed: Option<String>,
+    },
+}
+
+impl Wanted {
+    pub const fn goes_far(&self) -> bool {
+        matches!(
+            self,
+            Self::SendAway { .. }
+                | Self::BringHere { .. }
+                | Self::Agents { .. }
+                | Self::Stop { .. }
+                | Self::Open { .. }
+                | Self::Say { .. }
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -84,6 +120,9 @@ pub enum News {
         total: Total,
     },
     OpensWithout(LeftOut),
+    IsBig {
+        bytes: u64,
+    },
     OpenPage {
         url: String,
     },
@@ -94,6 +133,10 @@ pub enum News {
         with: Short,
     },
     WaitsForTheirYes,
+    WaitsForAVouch {
+        seconds_left: u64,
+        by: Vec<MachineId>,
+    },
     Ended(Ended),
 }
 
@@ -105,6 +148,7 @@ pub enum Ended {
     Crossings {
         known: Vec<Crossing>,
         unreadable: usize,
+        stuck: Vec<Stuck>,
     },
     SetAside(usize),
     NoRoad,
@@ -119,6 +163,9 @@ pub enum Ended {
     Forgot,
     NotForgot,
     StartAgain,
+    SwitchedAccount {
+        has_left: bool,
+    },
     #[serde(untagged)]
     OfAccount(account::Done),
 }
@@ -129,6 +176,11 @@ pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
     fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
+    fn name(
+        &self,
+        machine: MachineId,
+        name: String,
+    ) -> impl Future<Output = Result<(), account::Why>> + Send;
     fn start_again(&self, is_free: IsFree) -> impl Future<Output = Result<(), RosterError>> + Send;
 }
 
@@ -144,7 +196,7 @@ pub async fn serve(
         let people = people.clone();
         tokio::spawn(async move {
             let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
-            let is_over = ended == Ended::StartAgain;
+            let is_over = matches!(ended, Ended::StartAgain | Ended::SwitchedAccount { .. });
             link.ended(wish.errand, ended);
             if is_over {
                 link.closes();
@@ -176,6 +228,11 @@ async fn done(
         told: &|at, total| news(News::Goes { at, total }),
         is_cancelled: &|| wish.is_given_up(),
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
+        big: crate::hands::BIG,
+        goes_big: &|bytes| {
+            news(News::IsBig { bytes });
+            Box::pin(wish.is_told_to_go_on())
+        },
     };
     match wish.what.clone() {
         Wanted::SendAway { to, agent, landing } => match roads.to(to, Some(wish.errand)) {
@@ -190,10 +247,16 @@ async fn done(
             Some(road) => Ended::Moved(hands.bring_here(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
         },
-        Wanted::TurnOnHere { agent } => here(hands.turn_on_here_anyway(&agent).await),
+        Wanted::TurnOnHere { crossing, may } => {
+            turns_on(hands, roads, wish.errand, &crossing, may).await
+        }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Crossings => match hands.crossings() {
-            Ok((known, unreadable)) => Ended::Crossings { known, unreadable },
+            Ok((known, unreadable)) => Ended::Crossings {
+                known,
+                unreadable,
+                stuck: hands.stuck().await.unwrap_or_default(),
+            },
             Err(why) => Ended::Refused(why),
         },
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
@@ -211,12 +274,32 @@ async fn done(
                 Ended::NotForgot
             }
         }
+        Wanted::NameComputer { machine, name } => {
+            let named = roads.name(machine, name).await;
+            let done = |()| account::Done::ComputerNamed;
+            Ended::OfAccount(named.map_or_else(account::Done::NotDone, done))
+        }
         Wanted::StartAgain => {
             let hands = hands.clone();
             let is_free = Box::new(move || !hands.has_one_open());
             match roads.start_again(is_free).await {
-                Ok(()) => Ended::StartAgain,
+                Ok(()) => {
+                    if let Some(about) = people.and_then(|it| it.about.as_ref()) {
+                        about.is_over();
+                    }
+                    Ended::StartAgain
+                }
                 Err(why) => Ended::OfAccount(account::Done::NotDone(of_list(why))),
+            }
+        }
+        Wanted::SwitchAccount => {
+            let switched = match people {
+                Some(people) => people.switch_account().await,
+                None => Err(account::Why::NoServer),
+            };
+            match switched {
+                Ok(has_left) => Ended::SwitchedAccount { has_left },
+                Err(why) => Ended::OfAccount(account::Done::NotDone(why)),
             }
         }
         what @ (Wanted::Login { .. }
@@ -225,7 +308,12 @@ async fn done(
         | Wanted::WasNotMe { .. }
         | Wanted::DeleteAccount { .. }
         | Wanted::CancelDeletion
-        | Wanted::Join) => Ended::OfAccount(of_account(people, what, wish, news).await),
+        | Wanted::Join
+        | Wanted::Vouch { .. }
+        | Wanted::RenameMe { .. }
+        | Wanted::ChoosePhoto { .. }
+        | Wanted::UseAccountPhoto
+        | Wanted::RemovePhoto) => Ended::OfAccount(of_account(people, what, wish, news).await),
     }
 }
 
@@ -241,6 +329,10 @@ async fn of_account(
     let Here {
         account: people,
         joins,
+        entered,
+        about,
+        vouches,
+        ..
     } = people;
     let is_given_up = || wish.is_given_up();
     let opens = |url| news(News::OpenPage { url });
@@ -253,12 +345,41 @@ async fn of_account(
             };
             joins.join(asked, is_given_up).await
         }
-        Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
+        Wanted::Vouch { request, typed } => match vouches {
+            Some(vouches) => vouches.give(request, typed.as_deref(), wish.errand).await,
+            None => account::Done::NotDone(account::Why::NotThere),
+        },
+        Wanted::Login { with } => {
+            let done = people.enter(with, opens, is_given_up).await;
+            if matches!(done, account::Done::Entered { .. }) {
+                entered.notify_one();
+            }
+            done
+        }
         Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
+        Wanted::RenameMe { name } => you(about.as_deref(), |it| it.rename(&name)),
+        Wanted::ChoosePhoto { pixels } => you(about.as_deref(), |it| it.choose_photo(Some(pixels))),
+        Wanted::UseAccountPhoto => you(about.as_deref(), AboutYou::use_account_photo),
+        Wanted::RemovePhoto => you(about.as_deref(), |it| it.choose_photo(None)),
         Wanted::Logout => people.leave().await,
         Wanted::WasNotMe { number } => people.was_not_me(number).await,
         Wanted::CancelDeletion => people.cancel_the_deletion().await,
         _ => people.see().await,
+    }
+}
+
+fn you(
+    about: Option<&AboutYou>,
+    changes: impl FnOnce(&AboutYou) -> Result<(), NotKept>,
+) -> account::Done {
+    use account::{Done, Why};
+    let Some(about) = about else {
+        return Done::NotDone(Why::OnlyReceives);
+    };
+    match changes(about) {
+        Ok(()) => Done::YouChanged,
+        Err(NotKept::NoAccountPhoto) => Done::NotDone(Why::NotThere),
+        Err(NotKept::NoName | NotKept::Disk) => Done::NotDone(Why::Failed),
     }
 }
 
@@ -296,6 +417,72 @@ async fn order(
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,
+    }
+}
+
+async fn turns_on(
+    hands: &CoreHands,
+    roads: &impl Roads,
+    errand: u64,
+    crossing: &CrossingId,
+    may: May,
+) -> Ended {
+    let said = if may == May::TurnOnAnyway {
+        match told_first(hands, roads, errand, crossing).await {
+            Some(Err(why)) => return Ended::Refused(why),
+            Some(Ok(said)) => Some(said),
+            None => None,
+        }
+    } else {
+        None
+    };
+    if let Some(Moved::Unsettled(because)) = said
+        && matches!(because, Because::Refused(why) if why != Why::Forgotten)
+            | matches!(because, Because::TwoAwake)
+    {
+        return Ended::Moved(Moved::Unsettled(because));
+    }
+    match hands.turn_on_here(crossing, may).await {
+        Err(Why::CrossingClosed) => said
+            .and_then(closed_as)
+            .or_else(|| closed(&hands.crossing(crossing)?))
+            .unwrap_or(Ended::Refused(Why::CrossingClosed)),
+        done => here(done),
+    }
+}
+
+const ASKS_FOR: Duration = Duration::from_secs(15);
+
+async fn told_first(
+    hands: &CoreHands,
+    roads: &impl Roads,
+    errand: u64,
+    crossing: &CrossingId,
+) -> Option<Result<Moved, Why>> {
+    let known = hands.crossing(crossing)?;
+    if known.phase != Phase::Sent {
+        return None;
+    }
+    let road = roads.to(known.with, Some(errand))?;
+    Some(hands.settle_one(&road, crossing, ASKS_FOR).await)
+}
+
+const fn closed_as(said: Moved) -> Option<Ended> {
+    match said {
+        Moved::Arrived(_)
+        | Moved::Stayed(Because::Refused(Why::StoppedNotBack) | Because::TwoAwake) => {
+            Some(Ended::Moved(said))
+        }
+        Moved::Stayed(_) => Some(Ended::Here(Followed::Back)),
+        Moved::Unsettled(_) => None,
+    }
+}
+
+fn closed(known: &Crossing) -> Option<Ended> {
+    match known.phase {
+        Phase::Released => Some(Ended::Moved(Moved::Arrived(Arrival::Awake))),
+        Phase::Back if known.has_woken => Some(Ended::Here(Followed::Back)),
+        _ => None,
     }
 }
 

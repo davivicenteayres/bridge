@@ -152,6 +152,28 @@ private func tempURL(_ name: String) -> URL {
         #expect(ProjectFoldersStore.guess(project: "side-project", macAgents: mac) == nil)
     }
 
+    @Test func aNewProjectNeverTakesThePlaceOfAnotherNorOfAListItCannotRead() throws {
+        let store = ProjectFoldersStore(url: tempURL("folders.json"))
+        let home = FileManager.default.temporaryDirectory.appending(path: "kb-home-\(UUID().uuidString)")
+        let standard = DefaultFolderStore(url: tempURL("default.json"), home: home)
+        let docs = home.appending(path: "code/docs").path
+        try store.add(" docs ", macFolder: docs, standard: standard)
+        #expect(store.load() == ["docs": docs])
+        func refused(_ name: String, _ folder: String) -> String? {
+            do { try store.add(name, macFolder: folder, standard: standard) } catch { return error.description }
+            return nil
+        }
+        #expect(refused("Docs", home.appending(path: "other/docs").path) == ProjectFoldersStore.nameTaken)
+        #expect(refused("home", home.path) == DefaultFolderStore.wholeHome)
+        for name in ["", " ", "a\nb", String(repeating: "a", count: 121)] { #expect(refused(name, docs) == ProjectFoldersStore.nameBad) }
+        #expect(store.load() == ["docs": docs])
+        try Data("{".utf8).write(to: store.url)
+        #expect(refused("site", docs) == ProjectFoldersStore.unread)
+        #expect(throws: ProjectFolderRefusal(ProjectFoldersStore.unread)) { try store.set("docs", macFolder: home.path) }
+        #expect(throws: ProjectFolderRefusal(ProjectFoldersStore.unread)) { try store.set("docs", macFolder: nil) }
+        #expect(try String(contentsOf: store.url, encoding: .utf8) == "{")
+    }
+
     let seatAnswer = CommandResult(exitCode: 0, stdout: "code=mc2-CODE_1\r\nroom=room0123\r\n")
 
     func builder(_ answer: CommandResult, folders: [String: String]) throws -> (CrossingAgentBuilder, FakeRunner) {

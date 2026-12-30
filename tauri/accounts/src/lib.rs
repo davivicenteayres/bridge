@@ -12,6 +12,7 @@ pub mod book;
 mod clock;
 pub mod codes;
 pub mod groups;
+pub mod guests;
 pub mod letters;
 pub mod login;
 pub mod meet;

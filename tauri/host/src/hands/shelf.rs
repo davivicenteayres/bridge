@@ -37,7 +37,7 @@ impl Shelf {
         let all = self.presets.load().map_err(|_| Why::PresetsUnread)?;
         Ok(all
             .into_iter()
-            .filter(|preset| preset.open_from_outside)
+            .filter(|preset| preset.open_from_others)
             .collect())
     }
 

@@ -110,6 +110,26 @@ pub(crate) fn known_accepting() -> [Accepting; 2] {
     })
 }
 
+pub(crate) fn known_vouching() -> [Proof; 2] {
+    let [_, known] = known_accepting();
+    let Exchange { ours, theirs, .. } = known.exchange;
+    [Side::A, Side::B].map(|side| {
+        let salted = |salt: u8| Proof {
+            session: SESSION,
+            side,
+            ours: theirs.clone(),
+            theirs: Opening {
+                salt: [salt; 32],
+                ..ours.clone()
+            },
+            signed_here: Vec::new(),
+            signed_there: Vec::new(),
+        };
+        let starts_with_zero = |it: &Proof| it.shown_there().starts_with('0');
+        (0..=u8::MAX).map(salted).find(starts_with_zero).unwrap()
+    })
+}
+
 pub(crate) fn accepting(a: &Computer, b: &Computer) -> (Accepting, Accepting) {
     let (at_a, at_b) = compared(a, b);
     let (shown_a, shown_b) = (at_a.shown_here(), at_b.shown_here());
@@ -398,6 +418,10 @@ pub(crate) fn joined(a: &Computer, b: &Computer) -> (Proof, Proof) {
 impl Proof {
     pub(crate) fn shown_there(&self) -> String {
         self.exchange().unwrap().number(self.side.other())
+    }
+
+    pub(crate) fn text_to_vouch(&self, by: MachineId) -> String {
+        self.exchange().unwrap().vouch_text(by)
     }
 }
 

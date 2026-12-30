@@ -548,10 +548,23 @@ function Test-RowDrag([System.Diagnostics.Process]$app) {
   Write-Host "o duplo clique maximiza, e arrastar a maximizada restaura e segue o ponteiro: $loose."
 }
 
+function Find-Pressable([System.Diagnostics.Process]$app, [string]$name) {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $window = $automation::FromHandle($app.MainWindowHandle)
+  $named = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, $name)
+  $invokes = [System.Windows.Automation.PropertyCondition]::new($automation::IsInvokePatternAvailableProperty, $true)
+  $toggles = [System.Windows.Automation.PropertyCondition]::new($automation::IsTogglePatternAvailableProperty, $true)
+  $presses = [System.Windows.Automation.OrCondition]::new($invokes, $toggles)
+  $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $presses))
+  if ($null -eq $button) { return $null }
+  if (-not (Test-OnScreen $button.Current.IsOffscreen $button.Current.BoundingRectangle $window.Current.BoundingRectangle)) { return $null }
+  return $button
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
-  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Pressable $app $name)) }
   $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
   if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
   $press = $null
@@ -580,6 +593,48 @@ function Open-List($page, [string]$name) {
     Start-Sleep -Milliseconds 200
   }
   throw "cliquei na lista '$name' e ela n$([char]0xE3)o abriu em 5 s (estado: $state)."
+}
+
+function Test-PhotoChoice([System.Diagnostics.Process]$app) {
+  $swap = "Trocar foto$([char]0x2026)"
+  $remove = "Tirar a foto"
+  $page = Wait-Page $app { param($seen) $seen -contains $swap } "antes de escolher uma foto" -Visible
+  if (-not $page.Ready) { Fail-Page $page "o Perfil devia ter o bot$([char]0xE3)o '$swap'. O que ela diz: $($page.Texts -join ' | ')" }
+  if ($page.Texts -contains $remove) { throw "sem foto, o Perfil n$([char]0xE3)o devia ter '$remove'." }
+  $file = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-photo-$PID.png"
+  $drawn = [System.Drawing.Bitmap]::new(400, 200)
+  $brush = [System.Drawing.Graphics]::FromImage($drawn)
+  try {
+    $brush.Clear([System.Drawing.Color]::OrangeRed)
+    $drawn.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+  }
+  finally {
+    $brush.Dispose()
+    $drawn.Dispose()
+  }
+  $button = Find-Named $app $swap
+  if ($null -eq $button) { throw "o bot$([char]0xE3)o '$swap' devia estar $([char]0xE0) vista." }
+  $box = $button.Current.BoundingRectangle
+  Set-Pointer ([int]($box.X + $box.Width / 2)) ([int]($box.Y + $box.Height / 2))
+  Start-Sleep -Milliseconds 300
+  Send-Mouse 0x0002
+  Start-Sleep -Milliseconds 100
+  Send-Mouse 0x0004
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  $isOpen = $false
+  while (-not $isOpen -and $clock.Elapsed.TotalSeconds -lt 20) {
+    Start-Sleep -Milliseconds 200
+    $asking = [Smoke.Snap]::FindWindow("#32770", [IntPtr]::Zero)
+    $isOpen = $asking -ne [IntPtr]::Zero -and [Smoke.Snap]::IsWindowVisible($asking)
+  }
+  if (-not $isOpen) { throw "o '$swap' devia abrir a janela do Windows de escolher um arquivo, e em 20 s n$([char]0xE3)o abriu." }
+  Start-Sleep -Milliseconds 1500
+  [System.Windows.Forms.SendKeys]::SendWait(($file -replace '[+^%~(){}\[\]]', '{$0}') + "{ENTER}")
+  $page = Wait-Page $app { param($seen) $seen -contains $remove } "depois de escolher a foto" -Visible
+  Save-Screen (Join-Path $shots "bridge-windows-photo-chosen-$sha.png")
+  Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+  if (-not $page.Ready) { Fail-Page $page "depois de escolher a foto, o Perfil devia ter '$remove'. O que ela diz: $($page.Texts -join ' | ')" }
+  Write-Host "a foto escolhida na janela do Windows chegou ao Perfil."
 }
 
 function Get-WebViewCount {
@@ -843,7 +898,7 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
-        $title = "Seus agentes est$([char]0xE3)o no Mac"
+        $title = "Seus agentes est$([char]0xE3)o nos dois computadores"
         $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "bridge" -or $seen -contains $title) } "na demonstração, na aba '$section' ($theme)"
         $box = if ($page.Ready) { Set-ShotFrame $tab "na aba '$section' ($theme)" } else { $null }
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
@@ -945,6 +1000,50 @@ if ($Demo) {
   finally {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
   }
+  $folders = Open-Bridge @("--demo", "--section", "settings")
+  try {
+    $add = "Adicionar pasta$([char]0x2026)"
+    $page = Wait-Page $folders { param($seen) ($seen -contains $add) -and ($seen -contains "side-project") } "com as Pastas dos projetos"
+    if (-not $page.Ready) { Fail-Page $page "a Ajustes devia ter as Pastas dos projetos, com '$add'. O que ela diz: $($page.Texts -join ' | ')" }
+    Show-Named $page $add ([System.Windows.Automation.ControlType]::Button)
+    Start-Sleep -Milliseconds 800
+    Save-Screen (Join-Path $shots "bridge-windows-project-folders-$sha.png")
+    $stays = "A pasta e os arquivos continuam no computador."
+    Invoke-Named $page "Esquecer"
+    $page = Wait-Page $folders { param($seen) $seen -contains $stays } "depois de apertar 'Esquecer'"
+    if (-not $page.Ready) { Fail-Page $page "depois de apertar 'Esquecer', a tela devia dizer '$stays'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Milliseconds 500
+    Save-Screen (Join-Path $shots "bridge-windows-project-folders-forget-$sha.png")
+    Invoke-Named $page "Cancelar"
+    $page = Wait-Page $folders { param($seen) ($seen -contains $add) -and ($seen -notcontains $stays) } "depois de cancelar o 'Esquecer'"
+    if (-not $page.Ready) { Fail-Page $page "depois de cancelar, a tela devia voltar ao '$add'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $add
+    $edit = [System.Windows.Automation.ControlType]::Edit
+    $typed = "C:\code\docs"
+    $path = "Caminho da pasta"
+    $page = Wait-Page $folders { param($seen) $null -ne (Find-Kind $folders $path $edit) } "depois de apertar '$add'"
+    if (-not $page.Ready) { Fail-Page $page "depois de apertar '$add', devia haver um campo '$path'. O que ela diz: $($page.Texts -join ' | ')" }
+    (Find-Kind $folders $path $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($typed)
+    Start-Sleep -Milliseconds 300
+    $panel = Find-Kind $folders "Ajustes" ([System.Windows.Automation.ControlType]::Pane)
+    if ($null -eq $panel) { throw "a acessibilidade devia ter o painel da aba 'Ajustes', e n$([char]0xE3)o tem." }
+    $roll = $panel.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    $same = [System.Windows.Automation.ScrollPattern]::NoScroll
+    foreach ($place in @(100, 0, 100, 50, 0, 50)) {
+      $roll.SetScrollPercent($same, $place)
+      Start-Sleep -Milliseconds 120
+      $first = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      Start-Sleep -Milliseconds 600
+      $later = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      Write-Host "Ajustes rolada a $place%: o campo '$path' estava em $first e ficou em $later."
+      if ([math]::Abs($first - $later) -gt 2) { throw "a Ajustes saltou sozinha depois de rolar a $place%: o campo '$path' passou de $first para $later." }
+    }
+    $kept = (Find-Kind $folders $path $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+    if ($kept -ne $typed) { throw "o texto escrito no campo '$path' devia continuar l$([char]0xE1) depois de rolar, e ficou '$kept'." }
+  }
+  finally {
+    if (-not $folders.HasExited) { & taskkill /PID $folders.Id /T /F | Out-Null }
+  }
   foreach ($size in @("padrao", "maximo")) {
     $reading = Open-Bridge @("--demo", "--section", "presets", "--demo-text-size", $size)
     try {
@@ -997,7 +1096,33 @@ if ($Demo) {
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
-      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" }
+      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
+      @{ Word = "hub"; Says = "Juntar computador" },
+      @{ Word = "hubOther"; Says = "docs-b2" },
+      @{ Word = "hubFull"; Says = "Loja" },
+      @{ Word = "hubForget"; Says = "Vai vender ou dar" },
+      @{ Word = "hubOne"; Says = "na sua conta" },
+      @{ Word = "hubAway"; Says = "docs-b2" },
+      @{ Word = "hubCut"; Says = "sem conta" },
+      @{ Word = "hubForgot"; Says = "foi esquecido" },
+      @{ Word = "hubStuck"; Says = "3 agentes pararam" },
+      @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
+      @{ Word = "hubBig"; Says = "Continuar" },
+      @{ Word = "startAgain"; Says = "do zero" },
+      @{ Word = "joinNumbers"; Says = "no outro" },
+      @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
+      @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "joinVouch"; Says = "Falta o sim de um computador seu" },
+      @{ Word = "vouch"; Says = "Autorizar mais um computador" },
+      @{ Word = "vouchWrong"; Says = "pode estar no meio" },
+      @{ Word = "profile"; Says = "Computadores nesta conta" },
+      @{ Word = "profileMarked"; Says = "Quem pediu foi" },
+      @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
+      @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
+      @{ Word = "profilePhoto"; Says = "Tirar a foto" },
+      @{ Word = "enter"; Says = "Entrar com GitHub" },
+      @{ Word = "enterOther"; Says = "outra conta" },
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {
@@ -1009,6 +1134,28 @@ if ($Demo) {
     finally {
       if (-not $ponte.HasExited) { & taskkill /PID $ponte.Id /T /F | Out-Null }
     }
+  }
+  $chooser = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "profile")
+  try { Test-PhotoChoice $chooser }
+  finally {
+    if (-not $chooser.HasExited) { & taskkill /PID $chooser.Id /T /F | Out-Null }
+  }
+  $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
+  try {
+    $bring = "Trazer o @exp pra c$([char]0xE1)"
+    $page = Wait-Page $tight { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_.Contains("batem") }).Count -gt 0 } "com seis computadores e um aviso, no texto Máximo"
+    $box = Set-ShotFrame $tight "com seis computadores e um aviso, no texto Máximo" 916 600
+    Save-Screen (Join-Path $shots "bridge-windows-computer-hubFull-maximo-900-$sha.png") $box
+    if (-not $page.Ready) { Fail-Page $page "com seis computadores e um aviso, no texto Máximo, a Ponte devia dizer '$bring' e o aviso dos relógios. O que ela diz: $($page.Texts -join ' | ')" }
+    $button = Find-Named $tight $bring
+    if ($null -eq $button) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia estar à vista sem rolar." }
+    if ($null -ne $box) {
+      $low = $button.Current.BoundingRectangle.Bottom
+      if ($low -gt $box.Bottom - 75) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia acabar acima do esmaecido do rodapé, e acaba em $low numa janela que acaba em $($box.Bottom)." }
+    }
+  }
+  finally {
+    if (-not $tight.HasExited) { & taskkill /PID $tight.Id /T /F | Out-Null }
   }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
@@ -1405,8 +1552,8 @@ if ($Demo) {
   }
   $closing = Open-Bridge @("--demo", "--section", "bridge")
   try {
-    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o no Mac" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
-    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão no Mac' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
+    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o nos dois computadores" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
+    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão nos dois computadores' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
     Invoke-Named $page "Desligar tudo"
     $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "depois do Desligar tudo" -Visible
     if (-not $page.Ready) { Fail-Page $page "o 'Desligar tudo' devia abrir a confirmação 'Desligar todos os agentes?'. O que ela diz: $($page.Texts -join ' | ')" }

@@ -1,0 +1,746 @@
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use bridge_core::Preset;
+use serde_json::{Value, json};
+
+use super::bridge::Bridge;
+
+const PATIENCE: Duration = Duration::from_secs(90);
+const AFTER_REOPENING: Duration = Duration::from_secs(15);
+const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
+const PROJECT: &str = "side-project";
+
+struct Place {
+    root: PathBuf,
+    name: &'static str,
+    controls: bool,
+    bridge: Bridge,
+    preset: String,
+}
+
+struct Typed {
+    place: Place,
+    program: Child,
+    keyboard: ChildStdin,
+    said: Arc<Mutex<String>>,
+}
+
+struct Computer {
+    place: Place,
+    program: Child,
+    says: Arc<Mutex<ChildStdin>>,
+    heard: mpsc::Receiver<Value>,
+    unread: Vec<Value>,
+    errands: u64,
+}
+
+fn given(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("no {name}")))
+}
+
+impl Place {
+    fn new(name: &'static str, controls: bool) -> Self {
+        let root = given("KB_TWO_FOLDER").join(name);
+        let project = root.join(PROJECT);
+        std::fs::create_dir_all(&project).unwrap();
+        let bin = root.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::copy(given("KB_FAKE_CLAUDE"), bin.join("claude")).unwrap();
+        let place = Self {
+            root,
+            name,
+            controls,
+            bridge: Bridge::default(),
+            preset: Preset::built_ins().remove(0).id,
+        };
+        place.claude(&["--settings", "{}"]);
+        let project = project.to_str().unwrap();
+        let said = place.types(&["folder", "add", project], "");
+        assert!(said.contains(PROJECT), "{said}");
+        place
+    }
+
+    fn types(&self, words: &[&str], answers: &str) -> String {
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .args(words)
+            .env("HOME", &self.root)
+            .env("XDG_DATA_HOME", self.root.join("data"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut program = program.spawn().unwrap();
+        let mut keyboard = program.stdin.take().unwrap();
+        keyboard.write_all(answers.as_bytes()).unwrap();
+        drop(keyboard);
+        let said = program.wait_with_output().unwrap();
+        assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn claude(&self, words: &[&str]) -> String {
+        let mut claude = Command::new(self.root.join(".local/bin/claude"));
+        let claude = claude
+            .args(words)
+            .env("KB_FAKE_CLAUDE_HOME", &self.root)
+            .current_dir(self.root.join(PROJECT))
+            .stdin(Stdio::null());
+        let said = claude.output().unwrap();
+        assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn agents(&self) -> Vec<Value> {
+        serde_json::from_str(&self.claude(&["agents", "--json", "--all"])).unwrap()
+    }
+
+    fn talk(&self, agent: &str) -> String {
+        let projects = std::fs::read_dir(self.root.join(".claude/projects")).unwrap();
+        let mut files = projects.map(|it| it.unwrap().path().join(format!("{agent}.jsonl")));
+        let file = files.find(|it| it.is_file());
+        file.map(|it| std::fs::read_to_string(it).unwrap())
+            .unwrap_or_default()
+    }
+
+    fn opens(self) -> Computer {
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .arg("--join")
+            .env("HOME", &self.root)
+            .env("XDG_DATA_HOME", self.root.join("data"))
+            .env("KB_FAKE_CLAUDE_HOME", &self.root)
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        if self.controls {
+            program.env("KB_TEST_THIS_LINUX_CONTROLS", "1");
+        }
+        let mut program = program.spawn().unwrap();
+        let says = Arc::new(Mutex::new(program.stdin.take().unwrap()));
+        let hears = BufReader::new(program.stdout.take().unwrap());
+        let (tells, heard) = mpsc::channel();
+        let (bridge, answers) = (self.bridge.clone(), Arc::clone(&says));
+        std::thread::spawn(move || {
+            for line in hears.lines().map_while(Result::ok) {
+                let line: Value = serde_json::from_str(&line).unwrap();
+                if let Some(answer) = bridge.answers(&line) {
+                    let sent = writeln!(answers.lock().unwrap(), "{answer}");
+                    if sent.is_err() {
+                        return;
+                    }
+                } else if tells.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut computer = Computer {
+            place: self,
+            program,
+            says,
+            heard,
+            unread: Vec::new(),
+            errands: 0,
+        };
+        computer.until("it is ready", |line| line.get("ready").cloned());
+        if computer.place.controls {
+            computer.tells(&json!({"watch": true}));
+        }
+        computer
+    }
+}
+
+impl Typed {
+    fn at(place: Place, words: &[&str]) -> Self {
+        let session = session_folder(&place.root);
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .args(words)
+            .env("HOME", &place.root)
+            .env("XDG_DATA_HOME", place.root.join("data"))
+            .env("XDG_RUNTIME_DIR", session)
+            .env("KB_FAKE_CLAUDE_HOME", &place.root)
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        let mut program = program.spawn().unwrap();
+        let keyboard = program.stdin.take().unwrap();
+        let mut screen = program.stdout.take().unwrap();
+        let said = Arc::new(Mutex::new(String::new()));
+        let hears = Arc::clone(&said);
+        std::thread::spawn(move || {
+            let mut whole = Vec::new();
+            let mut piece = [0; 1024];
+            while let Ok(count @ 1..) = screen.read(&mut piece) {
+                whole.extend_from_slice(&piece[..count]);
+                *hears.lock().unwrap() = String::from_utf8_lossy(&whole).into_owned();
+            }
+        });
+        Self {
+            place,
+            program,
+            keyboard,
+            said,
+        }
+    }
+
+    fn shows(&self, what: &str) -> String {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let said = self.said.lock().unwrap().clone();
+            if let Some((_, after)) = said.split_once(what) {
+                return after.to_owned();
+            }
+            assert!(Instant::now() < until, "never showed {what}: {said}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn types(&mut self, line: &str) {
+        writeln!(self.keyboard, "{line}").unwrap();
+    }
+
+    fn closes(mut self) {
+        self.program.kill().unwrap();
+        self.program.wait().unwrap();
+    }
+}
+
+fn session_folder(root: &Path) -> PathBuf {
+    let folder = root.join("run");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    folder
+}
+
+fn joins_by_the_terminal(home: &mut Computer) -> (Typed, String) {
+    let mut third = Typed::at(Place::new("third", false), &["join"]);
+    third.shows("Entrar com: 1 GitHub, 2 Google.");
+    third.types("1");
+    third.shows("digite este código: AB-CD");
+    third.shows("À espera do outro computador");
+    let here = home.wants(&json!("join"));
+    let shown_here = shown(&home.news(here, "met"));
+    let after = third.shows("Digite no outro computador este número: ");
+    let shown_there: String = after.chars().take(6).collect();
+    third.shows("O número que o outro mostra:");
+    third.types(&shown_here);
+    types(home, here, &shown_there);
+    let joined = home.news(here, "ended");
+    let machine = text(&joined["joined"]["machine"]);
+    third.shows("Os dois computadores estão juntos.");
+    third.shows("Eles agem sem pedir confirmação");
+    third.types("s");
+    third.shows("já podem abrir agentes aqui");
+    third.shows("A Bridge pode aceitar sozinha os avisos do Claude Code?");
+    third.types("s");
+    third.shows("como serviço do seu usuário?");
+    third.types("n");
+    third.shows("enquanto este terminal estiver aberto");
+    for done in [
+        "A Bridge está aberta",
+        "Achei o Claude",
+        "O Claude está na conta dele",
+        "Os seus outros computadores podem",
+        "A Bridge responde aos avisos",
+    ] {
+        third.shows(&format!("✓ {done}"));
+    }
+    (third, machine)
+}
+
+impl Computer {
+    fn until(&mut self, what: &str, wants: impl Fn(&Value) -> Option<Value>) -> Value {
+        self.until_within(PATIENCE, what, wants)
+    }
+
+    fn until_within(
+        &mut self,
+        patience: Duration,
+        what: &str,
+        wants: impl Fn(&Value) -> Option<Value>,
+    ) -> Value {
+        if let Some(at) = self.unread.iter().position(|line| wants(line).is_some()) {
+            return wants(&self.unread.remove(at)).unwrap();
+        }
+        let until = Instant::now() + patience;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let line = self.heard.recv_timeout(left);
+            let name = self.place.name;
+            let line = line.unwrap_or_else(|why| {
+                panic!("{name}, until {what}: {why}; unread {:?}", self.unread)
+            });
+            if let Some(found) = wants(&line) {
+                return found;
+            }
+            self.unread.push(line);
+        }
+    }
+
+    fn tells(&self, what: &Value) {
+        writeln!(self.says.lock().unwrap(), "{what}").unwrap();
+    }
+
+    fn wants(&mut self, what: &Value) -> u64 {
+        self.errands += 1;
+        self.tells(&json!({"wants": {"errand": self.errands, "what": what}}));
+        self.errands
+    }
+
+    fn news(&mut self, errand: u64, name: &str) -> Value {
+        self.until(name, |line| {
+            let news = &line["news"];
+            let what = &news["what"];
+            if news["errand"] == json!(errand) && *what == json!(name) {
+                return Some(json!(null));
+            }
+            let ended = &what["ended"];
+            assert!(
+                news["errand"] != json!(errand) || name == "ended" || ended.is_null(),
+                "it ended before {name}: {ended}"
+            );
+            let is_it = news["errand"] == json!(errand);
+            is_it.then(|| what.get(name).cloned()).flatten()
+        })
+    }
+
+    fn has_ended(&mut self, errand: u64, within: Duration) -> Option<Value> {
+        let until = Instant::now() + within;
+        while let Ok(line) = self
+            .heard
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+        {
+            self.unread.push(line);
+        }
+        let ended = |line: &Value| {
+            let (news, what) = (&line["news"], &line["news"]["what"]["ended"]);
+            news["errand"] == json!(errand) && !what.is_null()
+        };
+        let at = self.unread.iter().position(ended)?;
+        Some(self.unread.remove(at)["news"]["what"]["ended"].clone())
+    }
+
+    fn does(&mut self, what: &Value) -> Value {
+        let errand = self.wants(what);
+        self.news(errand, "ended")
+    }
+
+    fn enters(&mut self) {
+        let errand = self.wants(&json!({"login": {"with": "github"}}));
+        let page = self.news(errand, "openPage");
+        let jar = self.place.root.join("cookies");
+        let mut browser = Command::new("curl");
+        browser
+            .args(["-sSfL", "--max-time", "30"])
+            .args(["--resolve", "github.com:443:127.0.0.2"])
+            .arg("--cacert")
+            .arg(given("KB_TWO_ROOT"))
+            .args(["-b", "", "-c"])
+            .arg(jar)
+            .arg(page["url"].as_str().unwrap());
+        let said = browser.output().unwrap();
+        assert!(said.status.success(), "{said:?}");
+        let ended = self.news(errand, "ended");
+        assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
+    }
+
+    fn reopens(mut self) -> Self {
+        let keeps_none = Command::new("true")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap()
+            .stdin
+            .take()
+            .unwrap();
+        drop(std::mem::replace(
+            &mut *self.says.lock().unwrap(),
+            keeps_none,
+        ));
+        assert!(self.program.wait().unwrap().success());
+        self.place.opens()
+    }
+
+    fn agent(&self, name: &str) -> Option<Value> {
+        let mut agents = self.place.agents().into_iter();
+        agents.find(|it| it["name"] == name)
+    }
+
+    fn id_of(&self, name: &str) -> String {
+        let agent = self.agent(name);
+        let agent = agent.unwrap_or_else(|| panic!("no {name} in {:?}", self.place.agents()));
+        agent["sessionId"].as_str().unwrap().to_owned()
+    }
+
+    fn declines(&self, does: bool) {
+        self.place.bridge.chip.lock().unwrap().declines = does;
+    }
+
+    fn is_held_until_the_person_says_yes(&mut self, other: &str) {
+        self.declines(true);
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            if ended == "notConfirmed" {
+                return;
+            }
+            assert!(ended["done"].is_null(), "it saw without a yes: {ended}");
+            assert!(Instant::now() < until, "it never asked the person: {ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn comes_back_to(&mut self, other: &str, agent: &str) -> Duration {
+        let since = Instant::now();
+        assert!(is_listed(&self.reaches(other), agent));
+        let took = since.elapsed();
+        step(&format!("voltou a chegar em {took:.1?}"));
+        assert!(took < AFTER_REOPENING, "too slow for a person: {took:?}");
+        took
+    }
+
+    fn reaches(&mut self, other: &str) -> Value {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            if ended["done"]["agents"].is_object() {
+                return ended["done"]["agents"].clone();
+            }
+            assert!(
+                Instant::now() < until,
+                "it never reached the other: {ended}"
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+}
+
+fn shown(met: &Value) -> String {
+    text(&met["number"])
+}
+
+fn types(one: &Computer, errand: u64, number: &str) {
+    one.tells(&json!({"typed": {"errand": errand, "number": number}}));
+}
+
+fn join(one: &mut Computer, here: u64, other: &mut Computer, is_right: bool) -> [Value; 2] {
+    let there = other.wants(&json!("join"));
+    let shown_there = shown(&other.news(there, "met"));
+    let shown_here = shown(&one.news(here, "met"));
+    assert_ne!(shown_here, shown_there);
+    let number = if is_right { &shown_there } else { &shown_here };
+    types(one, here, number);
+    types(other, there, &shown_here);
+    [one.news(here, "ended"), other.news(there, "ended")]
+}
+
+struct AsksForAYes {
+    at_server: u64,
+    at_new: u64,
+    request: Value,
+    shown_by_new: String,
+}
+
+fn asks_for_a_yes(
+    home: &mut Computer,
+    server: &mut Computer,
+    new: &mut Computer,
+    on: &str,
+) -> AsksForAYes {
+    let (at_server, at_new) = (server.wants(&json!("join")), new.wants(&json!("join")));
+    let shown_by_server = shown(&server.news(at_server, "met"));
+    let shown_by_new = shown(&new.news(at_new, "met"));
+    types(server, at_server, &shown_by_new);
+    types(new, at_new, &shown_by_server);
+    server.news(at_server, "waitsForAVouch");
+    new.news(at_new, "waitsForAVouch");
+    let request = home.until("it is asked for a yes", |line| {
+        let asked = line["vouchAsked"].as_array()?.first()?;
+        assert_eq!(asked["on"], on, "{asked}");
+        (asked["answered"] == false).then(|| asked["request"].clone())
+    });
+    AsksForAYes {
+        at_server,
+        at_new,
+        request,
+        shown_by_new,
+    }
+}
+
+fn is_asked_nothing(home: &mut Computer) {
+    home.until("nothing is asked any more", |line| {
+        let asked = line["vouchAsked"].as_array()?;
+        asked.is_empty().then_some(Value::Null)
+    });
+}
+
+fn a_second_one_that_controls_needs_a_yes(home: &mut Computer, server: &mut Computer, on: &str) {
+    let mut second = Place::new("second", true).opens();
+    second.enters();
+
+    step("um segundo que controla: o número errado não o deixa entrar");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    let number = &asks.shown_by_new;
+    let wrong = if number == "000000" {
+        "000001"
+    } else {
+        "000000"
+    };
+    let answer = json!({"vouch": {"request": asks.request, "typed": wrong}});
+    assert_eq!(home.does(&answer)["notDone"], "wrongNumber");
+    let ended = server.news(asks.at_server, "ended");
+    assert_eq!(ended["notDone"], "wrongNumberThere", "{ended}");
+    let ended = second.news(asks.at_new, "ended");
+    assert_eq!(ended["notDone"], "wrongNumberThere", "{ended}");
+    is_asked_nothing(home);
+
+    step("um segundo que controla: sem resposta, o tempo acaba e nada fica ligado");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    for (one, errand) in [(&mut *server, asks.at_server), (&mut second, asks.at_new)] {
+        let ended = one.until_within(UNTIL_NOBODY_ANSWERS, "nobody answered", |line| {
+            let news = &line["news"];
+            let ended = &news["what"]["ended"];
+            (news["errand"] == json!(errand) && !ended.is_null()).then(|| ended.clone())
+        });
+        let why = &ended["notDone"];
+        assert!(why == "expired" || why == "otherStopped", "{ended}");
+    }
+    is_asked_nothing(home);
+    let refused = second.does(&json!({"agents": {"on": on}}));
+    assert!(refused["done"].is_null(), "it saw without a yes: {refused}");
+
+    step("um segundo que controla: com o sim, entra, e o primeiro continua");
+    let asks = asks_for_a_yes(home, server, &mut second, on);
+    let answer = json!({"vouch": {"request": asks.request, "typed": asks.shown_by_new}});
+    assert_eq!(home.does(&answer), "vouched");
+    let ended = server.news(asks.at_server, "ended");
+    assert!(ended["joined"].is_object(), "{ended}");
+    let ended = second.news(asks.at_new, "ended");
+    assert_eq!(ended["joined"]["machine"], on, "{ended}");
+    is_asked_nothing(home);
+    second.reaches(on);
+    home.reaches(on);
+}
+
+fn gives_up(one: &mut Computer, errand: u64) {
+    one.tells(&json!({"givesUp": {"errand": errand}}));
+    assert_eq!(one.news(errand, "ended"), "givenUp");
+}
+
+fn waits_while_the_other_gives_up(one: &mut Computer, other: &mut Computer) -> u64 {
+    for _ in 0..5 {
+        let here = one.wants(&json!("join"));
+        one.news(here, "waitsForOther");
+        let there = other.wants(&json!("join"));
+        gives_up(other, there);
+        match one.has_ended(here, Duration::from_secs(4)) {
+            None => return here,
+            Some(ended) => assert_eq!(ended["notDone"], "otherStopped"),
+        }
+    }
+    panic!("it never waited for another try");
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap().to_owned()
+}
+
+fn the_server_answers(does: bool) {
+    let signal = if does { "-CONT" } else { "-STOP" };
+    let mut kill = Command::new("kill");
+    let told = kill.arg(signal).arg(given("KB_TWO_DOOR")).status();
+    assert!(told.unwrap().success());
+}
+
+fn step(what: &str) {
+    eprintln!("dois computadores: {what}");
+}
+
+fn is_listed(list: &Value, agent: &str) -> bool {
+    let agents = list["agents"].as_array().unwrap();
+    agents.iter().any(|it| it["id"] == agent)
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and the accounts server: only the CI runs it"]
+fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
+    let mut home = Place::new("home", true).opens();
+    let mut server = Place::new("server", false).opens();
+
+    step("entrar na mesma conta");
+    home.enters();
+    server.enters();
+
+    step("um número errado não junta");
+    let here = home.wants(&json!("join"));
+    let [wrong, _] = join(&mut home, here, &mut server, false);
+    assert_eq!(wrong["notDone"], "wrongNumber");
+
+    step("um desiste depois de o outro ver o número");
+    let (here, there) = (home.wants(&json!("join")), server.wants(&json!("join")));
+    home.news(here, "met");
+    server.news(there, "met");
+    gives_up(&mut server, there);
+    assert_eq!(home.news(here, "ended")["notDone"], "otherStopped");
+
+    step("um desiste antes, o outro espera, e a segunda tentativa junta-os");
+    let here = waits_while_the_other_gives_up(&mut home, &mut server);
+    let [here, there] = join(&mut home, here, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    let ours = text(&there["joined"]["machine"]);
+    assert_ne!(on, ours);
+
+    step("sem o sim da pessoa, nem ver nem abrir");
+    let preset = server.place.preset.clone();
+    let open = |name: &str| {
+        let opening = json!({"preset": preset, "project": PROJECT, "name": name, "message": "olá"});
+        json!({"open": {"on": on, "opening": opening}})
+    };
+    home.is_held_until_the_person_says_yes(&on);
+    assert_eq!(home.does(&open("recusado")), "notConfirmed");
+    assert_eq!(server.agent("recusado"), None);
+    home.declines(false);
+
+    step("com o sim do dia, ver; abrir, só depois do sim dado no terminal do outro");
+    let list = home.reaches(&on);
+    assert_eq!(list["agents"], json!([]));
+    assert_eq!(list["presets"], json!([]));
+    assert_eq!(
+        home.does(&open("cedo")),
+        json!({"done": {"notDone": "presetClosed"}})
+    );
+    let said = server.place.types(&["allow"], "\nn\n");
+    assert!(said.contains("Eles agem sem pedir confirmação"), "{said}");
+    assert_eq!(home.reaches(&on)["presets"], json!([]));
+    server.place.types(&["allow"], "s\ns\n");
+    let list = home.reaches(&on);
+    let presets = list["presets"].as_array().unwrap();
+    assert!(
+        presets.iter().any(|it| it["id"] == preset.as_str()),
+        "{list}"
+    );
+    assert_eq!(list["projects"], json!([PROJECT]));
+    let opened = home.does(&open("docs-1"));
+    assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");
+    let first = server.id_of("docs-1");
+    assert!(is_listed(&home.reaches(&on), &first));
+
+    step("mandar mensagem");
+    let words = "duas linhas\ne um é";
+    let say = json!({"say": {"on": on, "saying": {"agent": first, "text": words}}});
+    let said = home.does(&say);
+    assert_eq!(said["done"]["said"], "delivered", "{said}");
+    assert!(server.place.talk(&first).contains("e um é"));
+
+    step("trazer");
+    let landing = json!({"name": "docs-1", "preset": home.place.preset, "project": PROJECT});
+    let bring = json!({"bringHere": {"from": on, "agent": first, "landing": landing}});
+    let moved = home.does(&bring);
+    assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
+    assert_eq!(server.agent("docs-1"), None);
+    assert_eq!(home.id_of("docs-1"), first);
+    assert!(home.place.talk(&first).contains("e um é"));
+
+    step("levar de volta");
+    let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
+    let send = json!({"sendAway": {"to": on, "agent": first, "landing": landing}});
+    let moved = home.does(&send);
+    assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
+    assert_eq!(home.agent("docs-1"), None);
+    assert_eq!(server.id_of("docs-1"), first);
+
+    step("fechar e reabrir os dois");
+    let (mut home, mut server) = (home.reopens(), server.reopens());
+    let since = Instant::now();
+    home.is_held_until_the_person_says_yes(&on);
+    let took = since.elapsed();
+    step(&format!("os dois acharam-se em {took:.1?}"));
+    assert!(took < AFTER_REOPENING, "too slow for a person: {took:?}");
+    home.declines(false);
+    assert!(is_listed(&home.reaches(&on), &first));
+
+    let mut slowest = took;
+    for (is_up, how) in [(true, "com o servidor"), (false, "com o servidor calado")] {
+        the_server_answers(is_up);
+        step(&format!("reabrir só quem controla, {how}"));
+        home = home.reopens();
+        slowest = slowest.max(home.comes_back_to(&on, &first));
+        step(&format!("reabrir só quem recebe, {how}"));
+        server = server.reopens();
+        slowest = slowest.max(home.comes_back_to(&on, &first));
+        step(&format!("reabrir os dois, {how}"));
+        (home, server) = (home.reopens(), server.reopens());
+        slowest = slowest.max(home.comes_back_to(&on, &first));
+    }
+    the_server_answers(true);
+
+    step("parar");
+    let stop = json!({"stop": {"on": on, "agent": {"agent": first}}});
+    let stopped = home.does(&stop);
+    assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
+    let left = server.agent("docs-1");
+    assert!(left.is_none_or(|it| it["pid"].is_null()));
+
+    step("um terceiro entra e junta-se só pelo terminal, e abre na pasta padrão");
+    let (third, by_terminal) = joins_by_the_terminal(&mut home);
+    let list = home.reaches(&by_terminal);
+    let presets = list["presets"].as_array().unwrap();
+    assert!(
+        presets.iter().any(|it| it["id"] == preset.as_str()),
+        "{list}"
+    );
+    let opening = json!({"preset": preset, "name": "novo", "message": "olá"});
+    let opened = home.does(&json!({"open": {"on": by_terminal, "opening": opening}}));
+    assert_eq!(opened["done"]["opened"]["name"], "novo", "{opened}");
+    let agents = third.place.agents();
+    let opened = agents.iter().find(|it| it["name"] == "novo").unwrap();
+    let folder = opened["cwd"].as_str().unwrap();
+    assert!(folder.ends_with("/Bridge"), "{agents:?}");
+    third.closes();
+
+    a_second_one_that_controls_needs_a_yes(&mut home, &mut server, &on);
+
+    step("sair da conta: não atende, e o outro continua");
+    assert_eq!(server.does(&json!("logout")), "leftAccount");
+    let until = Instant::now() + AFTER_REOPENING;
+    while Instant::now() < until {
+        let refused = home.does(&open("fora"));
+        assert!(refused["done"].is_null(), "{refused}");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert_eq!(server.agent("fora"), None);
+    let still = home.does(&json!("account"));
+    assert!(still["account"].is_object(), "{still}");
+
+    step("entrar outra vez na mesma conta: volta sem juntar");
+    server.enters();
+    home.reaches(&on);
+
+    step("esquecer");
+    assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
+    let refused = home.does(&open("depois"));
+    assert_eq!(refused, "forgotten");
+    let (mut home, server) = (home.reopens(), server.reopens());
+    let until = Instant::now() + slowest + AFTER_REOPENING;
+    let mut said = Vec::new();
+    while Instant::now() < until {
+        let refused = home.does(&open("depois"));
+        assert!(refused == "noRoad" || refused == "forgotten", "{refused}");
+        if said.last() != Some(&refused) {
+            said.push(refused);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    assert_eq!(server.agent("depois"), None);
+    step(&format!(
+        "recusado sempre, por {:.0?}: {said:?}",
+        slowest + AFTER_REOPENING
+    ));
+}

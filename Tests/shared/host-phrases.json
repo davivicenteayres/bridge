@@ -517,7 +517,30 @@
        }
       }
      ],
-     "unreadable": 1
+     "unreadable": 1,
+     "stuck": [
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOn"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOnAnyway"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": null,
+       "may": "cancel"
+      }
+     ]
     }
    }
   },
@@ -553,7 +576,30 @@
        }
       }
      ],
-     "unreadable": 1
+     "unreadable": 1,
+     "stuck": [
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOn"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOnAnyway"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": null,
+       "may": "cancel"
+      }
+     ]
     }
    }
   },
@@ -589,7 +635,30 @@
        }
       }
      ],
-     "unreadable": 1
+     "unreadable": 1,
+     "stuck": [
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOn"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOnAnyway"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": null,
+       "may": "cancel"
+      }
+     ]
     }
    }
   },
@@ -625,7 +694,30 @@
        }
       }
      ],
-     "unreadable": 1
+     "unreadable": 1,
+     "stuck": [
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOn"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "turnOnAnyway"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": null,
+       "may": "cancel"
+      }
+     ]
     }
    }
   },
@@ -638,7 +730,9 @@
     "setAside": 2
    }
   },
-  "says": []
+  "says": [
+   "Pronto: os agentes podem voltar a mudar de computador."
+  ]
  },
  {
   "request": "stop",
@@ -647,7 +741,9 @@
     "setAside": 2
    }
   },
-  "says": []
+  "says": [
+   "Pronto: os agentes podem voltar a mudar de computador."
+  ]
  },
  {
   "request": "sendAway",
@@ -656,7 +752,9 @@
     "setAside": 2
    }
   },
-  "says": []
+  "says": [
+   "Pronto: os agentes podem voltar a mudar de computador."
+  ]
  },
  {
   "request": "bringHere",
@@ -665,7 +763,9 @@
     "setAside": 2
    }
   },
-  "says": []
+  "says": [
+   "Pronto: os agentes podem voltar a mudar de computador."
+  ]
  },
  {
   "request": "agents",
@@ -1069,6 +1169,58 @@
   },
   "says": [
    "“docs-1” está trabalhando. A mensagem é entregue quando ele terminar."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de permissão. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de permissão. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de permissão. Responda em Servidor, e a mensagem é entregue depois."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queuedBehindPermission"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está parado, à espera da resposta a um pedido de permissão. Responda em Servidor, e a mensagem é entregue depois."
   ]
  },
  {
@@ -1373,6 +1525,102 @@
   },
   "says": [
    "A ligação com Servidor ficou pela metade. Junte os dois de novo."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "isBig": {
+    "bytes": 94371841
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "isBig": {
+    "bytes": 94371841
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "isBig": {
+    "bytes": 94371841
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "isBig": {
+    "bytes": 94371841
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: ninguém respondeu em 2 minutos."
   ]
  }
 ]

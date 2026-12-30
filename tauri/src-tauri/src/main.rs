@@ -353,7 +353,7 @@ fn main() -> ExitCode {
             app.manage(if demo {
                 host::Host::demo()
             } else {
-                host::Host::at(&bridge_folder)
+                host::Host::at(&bridge_folder, link.link())
             });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
@@ -370,7 +370,15 @@ fn main() -> ExitCode {
                     bridge_core::ClaudeHost::detect().home,
                 )
             };
+            let projects =
+                bridge_core::ProjectFolders::at(bridge_folder.join("project-folders.json"));
+            if demo {
+                for (project, folder) in bridge_core::demo::projects_here(here) {
+                    drop(projects.keep(None, project, &folder, &standard));
+                }
+            }
             app.manage(agents::Folders {
+                projects,
                 standard,
                 opened: bridge_core::OpenedFolders::at(
                     bridge_folder.join("opened-folders.json"),
@@ -459,6 +467,14 @@ fn main() -> ExitCode {
             host::host_number,
             host::host_ask,
             host::host_cancel,
+            host::host_typed,
+            host::host_goes_on,
+            host::host_opened_photo,
+            host::host_watched,
+            host::host_in_sight,
+            host::host_accounts,
+            host::come_to_front,
+            host::open_provider,
             first_open,
             first_open_passage,
             agents::list_agents,
@@ -472,6 +488,9 @@ fn main() -> ExitCode {
             agents::folder_choices,
             agents::default_folder,
             agents::choose_default_folder,
+            agents::project_folders,
+            agents::keep_project_folder,
+            agents::forget_project_folder,
             game_mode::windows_mode,
             mac_view::mac_view,
             mac_view::look_at_mac,

@@ -10,6 +10,7 @@ public struct HostShown: Sendable, Equatable {
     }
 
     static let longestName = 60
+    static let nameless = "sem nome"
 
     public static func clean(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
@@ -24,7 +25,7 @@ public struct HostShown: Sendable, Equatable {
         }
         let isLong = kept.count > longestName
         let words = String(String.UnicodeScalarView(kept.prefix(longestName))).trimmingCharacters(in: .whitespaces)
-        return words.isEmpty ? "sem nome" : isLong ? words + "…" : words
+        return words.isEmpty ? nameless : isLong ? words + "…" : words
     }
 
     private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
@@ -33,17 +34,24 @@ public struct HostShown: Sendable, Equatable {
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
-    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, confirming, going, coming }
+    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
-        case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
+        case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
         case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
-    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain }
+    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
+    private static let unreadable = "unreadable"
+    private static let many = "many"
+    private static let linux = "linux"
+    private static let other = "other"
+
     private let box: [String: String]
+    private let stuck: [String: String]
+    private let noPresets: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
     private let because: [String: String]
@@ -52,6 +60,8 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
+            && Set(noPresets.keys) == [Self.linux, Self.other]
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
@@ -75,18 +85,29 @@ public struct HostPhrases: Sendable, Decodable {
                 case .sendAway: .sendAway
                 case .bringHere: .bringHere
                 case .join: .join
-                default: nil
+                case .vouch: .vouch
+                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+                    .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
+                    .removePhoto, .nameComputer:
+                    nil
                 }
             }
         let number = asked.typed.map { "\($0.prefix(3)) \($0.dropFirst(3))" }
-        guard which != .join || number != nil else { return nil }
+        guard (which != .join && which != .vouch) || number != nil else { return nil }
         return which.map { fill(box[$0.rawValue], shown, ["number": number ?? ""]) }
     }
 
     public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {
         switch at {
-        case .asking: return fill(steps[Step.asking.rawValue], shown)
+        case .asking:
+            let which: Step = if case .turnOnHere(_, .turnOnAnyway) = request { .askingFirst } else { .asking }
+            return fill(steps[which.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
+        case .big(let bytes):
+            let size = (bytes + 1_048_575) / 1_048_576
+            let minutes = max(1, (size + 59) / 60)
+            let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
+            return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }
@@ -112,28 +133,43 @@ public struct HostPhrases: Sendable, Decodable {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
-        case .crossings, .setAside, .done(.agents): nil
+        case .crossings, .done(.agents): nil
+        case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
         case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
             say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
-        case .done(.said(let said)): say(said == .delivered ? .delivered : .queued, shown)
+        case .done(.said(let said)): say(said == .delivered ? .delivered : said == .queued ? .queued : .queuedBehindPermission, shown)
         case .noRoad: say(.noRoad, shown)
         case .notSent: say(.notSent, shown)
         case .notConfirmed: say(.notConfirmed, shown)
         case .cancelled: say(.cancelled, shown)
         case .forgotten: say(.forgotten, shown)
         case .joinAgain: say(.joinAgain, shown)
-        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown, .forgot,
-            .notForgot, .startAgain:
+        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .youChanged, .givenUp, .unknown,
+            .computerNamed, .vouched, .forgot, .notForgot, .startAgain, .switchedAccount:
             nil
         }
     }
 
     public func notAsked(_ why: HostUnasked, _ shown: HostShown) -> String {
         say(why == .tooLong ? .tooLong : .notOpen, shown)
+    }
+
+    public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func noPresets(on system: HostAccount.System?, _ there: String) -> String {
+        fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))
+    }
+
+    public func many(_ count: Int) -> String {
+        fill(stuck[Self.many], HostShown(agent: "", there: ""), ["count": String(count)])
+    }
+
+    public func unreadable(_ count: Int) -> String {
+        fill(stuck[Self.unreadable], HostShown(agent: "", there: ""), ["count": String(count)])
     }
 
     public func twoAwake(_ shown: HostShown) -> String { say(.twoAwake, shown) }
@@ -179,6 +215,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .twoAwake: which = .twoAwake
         case .forgotten: which = .forgotten
         case .joinAgain: which = .joinAgain
+        case .noAnswer: which = .noAnswer
         }
         return fill(self.because[which.rawValue], shown)
     }

@@ -8,7 +8,13 @@ use tokio::net::TcpStream;
 use super::*;
 use crate::client::{Call, Said};
 use crate::confirm::Role;
+use crate::hands::CoreHands;
+use crate::inside::Standing;
 use crate::joining::tests::server::{Loses, NAME, Scene, scene};
+use crate::net::Host;
+use crate::peers::Peers;
+use crate::roads::Bridges;
+use crate::roster::tests::Folder;
 
 type Answers = Box<dyn Fn(&str, &Value) -> Option<Result<Value, &'static str>>>;
 
@@ -60,7 +66,7 @@ fn desk(answers: Answers) -> Desk<Fake> {
     };
     let signs: Signs = Box::new(|_| vec![0; 64]);
     let ours = MachineId::new([1; 32]);
-    Desk::new(Server::new(line, NAME.to_owned(), ours, signs))
+    Desk::new(Server::new(line, NAME.to_owned(), ours, signs), None, None)
 }
 
 async fn comes_back(desk: &Desk<Fake>, with: &str) {
@@ -80,6 +86,8 @@ async fn comes_back(desk: &Desk<Fake>, with: &str) {
 fn pass() -> String {
     format!("pass={}", "cd".repeat(32))
 }
+
+const OUT: &str = "accountEnded";
 
 const SEEN: &str = r#"{"hasNoOwner":false,"deletesNow":true,"mayCancel":true,"deletion":{"at":9,"askedBy":1},"notDelivered":[],"machines":[]}"#;
 
@@ -222,7 +230,11 @@ fn real(scene: &Scene, at: usize, lost: Option<&'static str>) -> Desk<Loses> {
     let safe = scene.safes[at].secret_for_tests();
     let signs: Signs = Box::new(move |text| safe.sign(text.as_bytes()).to_bytes().to_vec());
     let ours = MachineId::new(*safe_id(scene, at).bytes());
-    Desk::new(Server::new(scene.line(lost), NAME.to_owned(), ours, signs))
+    Desk::new(
+        Server::new(scene.line(lost), NAME.to_owned(), ours, signs),
+        None,
+        None,
+    )
 }
 
 fn safe_id(scene: &Scene, at: usize) -> MachineId {
@@ -252,6 +264,62 @@ async fn the_real_server_is_understood() {
     assert_eq!(linux.see().await, out);
     assert_eq!(mac.leave().await, Done::LeftAccount);
     assert_eq!(mac.see().await, out);
+}
+
+fn about(folder: &Folder, account: &str) -> Arc<AboutYou> {
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let fetches = Box::new(|_| -> Pin<Box<dyn Future<Output = _> + Send>> {
+        Box::pin(std::future::pending())
+    });
+    let here = MachineId::new([1; 32]);
+    let about = AboutYou::at(&folder.0, here, Box::new(|| 1000), fetches);
+    about.entered(Entered {
+        account: Some(account.to_owned()),
+        with: Provider::GitHub,
+        name: None,
+        photo: None,
+    });
+    about.rename("Meu").unwrap();
+    about
+}
+
+#[tokio::test]
+async fn the_name_goes_when_the_account_is_gone_and_stays_when_the_person_only_leaves() {
+    let is_gone = json!({"state": "deletedLater", "at": 9});
+    for leaves in [false, true] {
+        let folder = Folder::new();
+        let about = about(&folder, "one");
+        let later = is_gone.clone();
+        let is_out = Cell::new(false);
+        let mut desk = desk(Box::new(move |action, _| match action {
+            "leave" => {
+                is_out.set(true);
+                Some(Ok(json!({})))
+            }
+            "delete" => {
+                is_out.set(true);
+                Some(Ok(later.clone()))
+            }
+            "account" if is_out.get() && leaves => Some(Err("leftTheAccount")),
+            "account" if is_out.get() => Some(Err("accountEnded")),
+            "account" => Some(Ok(serde_json::from_str(SEEN).unwrap())),
+            _ => Some(Ok(json!({}))),
+        }));
+        desk.about = Some(Arc::clone(&about));
+        assert!(matches!(desk.see().await, Done::Account(_)));
+        assert_eq!(about.you().name.as_deref(), Some("Meu"));
+        if leaves {
+            assert_eq!(desk.leave().await, Done::LeftAccount);
+        } else {
+            let with = pass();
+            let deletes = desk.delete(Provider::GitHub, |_| (), || false);
+            let (done, ()) = tokio::join!(deletes, comes_back(&desk, &with));
+            assert_eq!(done, Done::AccountDeletedLater { at: 9 });
+            assert_eq!(about.you().name.as_deref(), Some("Meu"));
+        }
+        assert_eq!(desk.see().await, Done::NotDone(Why::NotInAnAccount));
+        assert_eq!(about.you().name.is_some(), leaves);
+    }
 }
 
 #[tokio::test]
@@ -298,4 +366,183 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
         assert_eq!(desk.cancel_the_deletion().await, *changes);
         assert_eq!(desk.leave().await, *leaves);
     }
+}
+
+type Answered = Option<Result<Value, &'static str>>;
+
+fn by_code(says: Vec<Answered>, account: Answered) -> Desk<Fake> {
+    let says = RefCell::new(says.into_iter());
+    desk(Box::new(move |action, body| match action {
+        "code" => {
+            assert_eq!(*body, json!({"provider": "github"}));
+            let page = "https://github.com/login/device";
+            Some(Ok(
+                json!({"code": "AB-CD", "page": page, "life": 900, "wait": 5}),
+            ))
+        }
+        "code-ask" => {
+            assert_eq!(*body, json!({"system": System::here()}));
+            says.borrow_mut().next().unwrap()
+        }
+        "account" => account.clone(),
+        _ => Some(Ok(json!({}))),
+    }))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_code_is_shown_and_asked_about_until_the_person_enters() {
+    let entered = json!({"state": "entered", "profile": {"name": "Some One", "photo": null}});
+    let not_yet = json!({"state": "notYet"});
+    let seen = serde_json::from_str::<Value>(SEEN).unwrap();
+    let all = Done::Entered { name: None };
+    let no = |why| Done::NotDone(why);
+    let ways: [(Vec<Answered>, Answered, Done, u64); 6] = [
+        (
+            vec![Some(Ok(not_yet.clone())), Some(Ok(entered.clone()))],
+            None,
+            all.clone(),
+            10,
+        ),
+        (
+            vec![
+                Some(Err("tooSoon")),
+                Some(Err("providerNoAnswer")),
+                Some(Ok(entered)),
+            ],
+            None,
+            all,
+            25,
+        ),
+        (vec![Some(Err("saidNo"))], None, no(Why::SaidNo), 5),
+        (vec![Some(Err("expired"))], None, no(Why::Expired), 5),
+        (
+            vec![None, Some(Err("unknownLogin"))],
+            Some(Ok(seen)),
+            Done::Unknown,
+            10,
+        ),
+        (
+            vec![None, Some(Err("unknownLogin"))],
+            Some(Err(OUT)),
+            no(Why::NoAnswer),
+            10,
+        ),
+    ];
+    for (says, account, wanted, seconds) in ways {
+        let desk = by_code(says, account);
+        let shown = RefCell::new(Vec::new());
+        let shows = |code: Code| shown.borrow_mut().push(code.code);
+        let start = Instant::now();
+        let done = desk.enter_by_code(Provider::GitHub, shows, || false).await;
+        assert_eq!(done, wanted);
+        assert_eq!(start.elapsed().as_secs(), seconds, "{wanted:?}");
+        assert_eq!(*shown.borrow(), ["AB-CD"]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_code_given_up_is_given_back_and_one_nobody_types_runs_out() {
+    let not_yet = || Some(Ok(json!({"state": "notYet"})));
+    let desk = by_code(vec![not_yet(); 200], None);
+    let start = Instant::now();
+    let closes = || start.elapsed() > Duration::from_secs(12);
+    let done = desk.enter_by_code(Provider::GitHub, |_| (), closes).await;
+    assert_eq!(done, Done::GivenUp);
+    let asked = desk.server.line().asked.borrow().clone();
+    assert_eq!(asked, ["code", "code-ask", "code-ask", "login-give-up"]);
+    let done = desk.enter_by_code(Provider::GitHub, |_| (), || false).await;
+    assert_eq!(done, Done::NotDone(Why::Expired));
+}
+
+#[test]
+fn only_the_page_of_the_provider_is_shown() {
+    let shown = |code: &str, page: &str| Code {
+        code: code.to_owned(),
+        page: page.to_owned(),
+        life: 900,
+        wait: 5,
+    };
+    let (github, google) = (
+        "https://github.com/login/device",
+        "https://www.google.com/device",
+    );
+    assert!(shown("AB-CD", github).is_of(Provider::GitHub));
+    assert!(shown("AB-CD", google).is_of(Provider::Google));
+    for (code, page) in [
+        ("AB-CD", google),
+        ("AB-CD", "https://github.com.example/login/device"),
+        ("AB-CD", "http://github.com/login/device"),
+        ("AB CD\u{1b}[2J", github),
+        ("", github),
+    ] {
+        assert!(!shown(code, page).is_of(Provider::GitHub), "{code} {page}");
+    }
+}
+
+#[tokio::test]
+async fn a_code_with_a_page_that_is_not_the_providers_is_never_shown() {
+    let desk = desk(Box::new(|action, _| match action {
+        "code" => {
+            let page = "https://ours.example/device";
+            Some(Ok(
+                json!({"code": "AB-CD", "page": page, "life": 900, "wait": 5}),
+            ))
+        }
+        "login-give-up" => Some(Ok(json!({}))),
+        _ => unreachable!("{action}"),
+    }));
+    let shows = |code| unreachable!("{code:?}");
+    let done = desk.enter_by_code(Provider::GitHub, shows, || false).await;
+    assert_eq!(done, Done::NotDone(Why::Failed));
+}
+
+#[tokio::test]
+async fn the_bridges_follow_what_the_person_does_with_the_account() {
+    let folder = Folder::new();
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let here = MachineId::new([1; 32]);
+    let keys = crate::desk::Desk::new(here, Role::Controls, Peers::default());
+    let hands = Box::new(CoreHands::here(folder.0.join("data"), false));
+    let host = Host::new(keys, hands, Box::new(|_| ()));
+    let inside = Inside::at(&folder.0, here, Box::new(|| 9), host, Bridges::default());
+    let mut desk = desk(Box::new(|action, _| match action {
+        "login-finish" => Some(Ok(
+            json!({"state": "entered", "profile": {}, "account": "one"}),
+        )),
+        "delete" => Some(Ok(json!({"state": "deleted"}))),
+        _ => Some(Ok(json!({}))),
+    }));
+    desk.inside = Some(Arc::clone(&inside));
+    let mut told = vec![inside.standing()];
+    assert_eq!(desk.leave().await, Done::LeftAccount);
+    told.push(inside.standing());
+    assert_eq!(
+        both(&desk, false, || false).await,
+        Done::Entered { name: None }
+    );
+    told.push(inside.standing());
+    desk.server.line().port.set(0);
+    assert_eq!(both(&desk, true, || false).await, Done::AccountDeleted);
+    told.push(inside.standing());
+    let wanted = [Standing::Fine, Standing::Cut, Standing::Fine, Standing::Cut];
+    assert_eq!(told, wanted);
+    desk.server.line().port.set(0);
+    desk.server = lost_login().server;
+    assert_eq!(both(&desk, false, || false).await, Done::Unknown);
+    assert_eq!(
+        inside.standing(),
+        Standing::Fine,
+        "the server says it entered"
+    );
+}
+
+fn lost_login() -> Desk<Fake> {
+    desk(Box::new(|action, _| match action {
+        "account" => {
+            let mut seen: Value = serde_json::from_str(SEEN).unwrap();
+            seen["account"] = json!("one");
+            Some(Ok(seen))
+        }
+        _ => None,
+    }))
 }

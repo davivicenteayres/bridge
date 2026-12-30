@@ -8,11 +8,13 @@ use serde::{Deserialize, Serialize};
 pub use serde_json::Value;
 use serde_json::json;
 
+use crate::host_page::Accounts;
 use crate::tunnel::{GOODBYE, Hears, PROGRAM, listen, start};
 
 const VERSION: u32 = 1;
 const LONGEST_LINE: usize = 256 * 1024;
 const LONGEST_REQUEST: usize = 32 * 1024;
+const PHOTO_LETTERS: usize = 64 * 1024;
 const LIST: &str = "computers.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -20,12 +22,20 @@ const LIST: &str = "computers.json";
 pub enum Told {
     Ready,
     News { errand: u64, what: Value },
+    Opens { errand: u64, url: String },
+    PageRefused { errand: u64 },
     Crosses { errand: u64, crossing: String },
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
     Computers(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
+    Path(Value),
+    Reach(Value),
+    Standing(Value),
+    VouchAsked(Value),
+    You(Value),
+    AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -85,6 +95,12 @@ enum Line {
     Computers(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
+    Path(Value),
+    Reach(Value),
+    Standing(Value),
+    VouchAsked(Value),
+    You(Value),
+    AccountPhoto(Value),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,6 +110,15 @@ pub struct Pace {
     pub long_enough: Duration,
     pub resting: Duration,
     pub patience: Duration,
+}
+
+fn fits(what: &Value) -> bool {
+    let Some(photo) = what.get("choosePhoto") else {
+        return what.to_string().len() <= LONGEST_REQUEST;
+    };
+    let pixels = photo["pixels"].as_str();
+    pixels.is_some_and(|it| it.len() == PHOTO_LETTERS)
+        && *what == json!({"choosePhoto": {"pixels": pixels}})
 }
 
 impl Default for Pace {
@@ -143,6 +168,7 @@ struct Talk {
     is_ready: bool,
     is_leaving: bool,
     going: BTreeSet<u64>,
+    may_open: BTreeSet<u64>,
 }
 
 impl Talk {
@@ -161,6 +187,8 @@ struct State {
     times_joined: u64,
     is_keeping: bool,
     is_stopped: bool,
+    is_watched: bool,
+    is_in_sight: bool,
     times_idle: u64,
     last: u64,
 }
@@ -171,6 +199,7 @@ struct Shared {
     folder: PathBuf,
     pace: Pace,
     open: Open,
+    accounts: Option<Accounts>,
     tell: Tell,
 }
 
@@ -211,6 +240,14 @@ fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opene
     })
 }
 
+fn watch(is_watched: bool) -> String {
+    json!({"watch": is_watched}).to_string()
+}
+
+fn in_sight(is_in_sight: bool) -> String {
+    json!({"inSight": is_in_sight}).to_string()
+}
+
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -220,6 +257,7 @@ impl HostKeeper {
         folder: PathBuf,
         pace: Pace,
         open: Open,
+        accounts: Option<Accounts>,
         tell: impl Fn(Told) + Send + Sync + 'static,
     ) -> Self {
         Self(Arc::new(Shared {
@@ -228,6 +266,7 @@ impl HostKeeper {
             folder,
             pace,
             open,
+            accounts,
             tell: Box::new(tell),
         }))
     }
@@ -244,7 +283,7 @@ impl HostKeeper {
 
     pub fn ask(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
         let line = json!({"wants": {"errand": errand, "what": what}}).to_string();
-        if what.to_string().len() > LONGEST_REQUEST || line.len() >= LONGEST_LINE {
+        if !fits(what) || line.len() >= LONGEST_LINE {
             return Err(Unasked::TooLong);
         }
         let shared = &self.0;
@@ -264,8 +303,12 @@ impl HostKeeper {
                 if !talk.going.insert(errand) {
                     return Err(Unasked::AlreadyAsked);
                 }
+                if opens_a_page(what) {
+                    talk.may_open.insert(errand);
+                }
                 return talk.writes.send(line).map_err(|_| {
                     talk.going.remove(&errand);
+                    talk.may_open.remove(&errand);
                     Unasked::NotOpen
                 });
             }
@@ -288,13 +331,60 @@ impl HostKeeper {
     }
 
     pub fn cancel(&self, errand: u64) {
-        if let Some(talk) = &self.0.held().talk
-            && talk.going.contains(&errand)
-        {
-            drop(
-                talk.writes
-                    .send(json!({"givesUp": {"errand": errand}}).to_string()),
-            );
+        if let Some(talk) = &mut self.0.held().talk {
+            talk.gives_up(errand);
+        }
+    }
+
+    pub fn typed(&self, errand: u64, number: &str) -> Result<(), Unasked> {
+        let is_number = number.len() == 6 && number.bytes().all(|it| it.is_ascii_digit());
+        let mut state = self.0.held();
+        let talk = state.talk.as_mut();
+        let talk = talk.filter(|talk| is_number && talk.going.contains(&errand));
+        let line = json!({"typed": {"errand": errand, "number": number}}).to_string();
+        talk.and_then(|talk| talk.writes.send(line).ok())
+            .ok_or(Unasked::NotOpen)
+    }
+
+    pub fn goes_on(&self, errand: u64) {
+        let mut state = self.0.held();
+        let talk = state.talk.as_mut();
+        if let Some(talk) = talk.filter(|talk| talk.going.contains(&errand)) {
+            let line = json!({"goesOn": {"errand": errand}}).to_string();
+            drop(talk.writes.send(line));
+        }
+    }
+
+    pub fn opened_photo(&self, number: u64, pixels: Option<&str>) -> Result<(), Unasked> {
+        if pixels.is_some_and(|it| it.len() != PHOTO_LETTERS) {
+            return Err(Unasked::TooLong);
+        }
+        let line = json!({"openedPhoto": {"number": number, "pixels": pixels}}).to_string();
+        let state = self.0.held();
+        let talk = state.talk.as_ref().filter(|talk| talk.is_ready);
+        talk.and_then(|talk| talk.writes.send(line).ok())
+            .ok_or(Unasked::NotOpen)
+    }
+
+    pub fn watch(&self, is_watched: bool) {
+        let mut state = self.0.held();
+        if state.is_watched == is_watched {
+            return;
+        }
+        state.is_watched = is_watched;
+        if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
+            drop(talk.writes.send(watch(is_watched)));
+        }
+    }
+
+    pub fn in_sight(&self, is_in_sight: bool) {
+        let mut state = self.0.held();
+        if state.is_in_sight == is_in_sight {
+            return;
+        }
+        state.is_in_sight = is_in_sight;
+        if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
+            drop(talk.writes.send(in_sight(is_in_sight)));
         }
     }
 
@@ -312,6 +402,35 @@ impl HostKeeper {
             drop(shared.until_it_leaves(state));
         }
     }
+}
+
+impl Talk {
+    fn gives_up(&mut self, errand: u64) {
+        self.may_open.remove(&errand);
+        if self.going.contains(&errand) {
+            let line = json!({"givesUp": {"errand": errand}}).to_string();
+            drop(self.writes.send(line));
+        }
+    }
+
+    fn opens(&mut self, errand: u64, page: &Value, accounts: Option<&Accounts>) -> Told {
+        let page = page.get("url").and_then(Value::as_str);
+        let ours = page.filter(|page| accounts.is_some_and(|ours| ours.is_ours(page)));
+        match ours {
+            Some(url) if self.may_open.remove(&errand) => Told::Opens {
+                errand,
+                url: url.to_owned(),
+            },
+            _ => {
+                self.gives_up(errand);
+                Told::PageRefused { errand }
+            }
+        }
+    }
+}
+
+fn opens_a_page(what: &Value) -> bool {
+    what.get("login").is_some() || what.get("deleteAccount").is_some()
 }
 
 impl Drop for HostKeeper {
@@ -352,7 +471,7 @@ impl Shared {
             Some("login" | "join") => true,
             Some(
                 "account" | "logout" | "wasNotMe" | "deleteAccount" | "cancelDeletion"
-                | "startAgain",
+                | "startAgain" | "switchAccount",
             ) => self.list().is_some(),
             _ => false,
         }
@@ -465,6 +584,7 @@ impl Shared {
                     is_ready: false,
                     is_leaving: false,
                     going: BTreeSet::new(),
+                    may_open: BTreeSet::new(),
                 });
             }
         }
@@ -513,6 +633,7 @@ impl Shared {
     fn hear(&self, line: &[u8]) -> Option<Option<Told>> {
         let line: Line = serde_json::from_slice(line).ok()?;
         let mut state = self.held();
+        let (is_watched, is_in_sight) = (state.is_watched, state.is_in_sight);
         let Some(talk) = state.talk.as_mut() else {
             return Some(None);
         };
@@ -521,6 +642,12 @@ impl Shared {
                 return None;
             }
             talk.is_ready = true;
+            if is_watched {
+                drop(talk.writes.send(watch(true)));
+            }
+            if is_in_sight {
+                drop(talk.writes.send(in_sight(true)));
+            }
             self.changed.notify_all();
             return Some(Some(Told::Ready));
         }
@@ -536,8 +663,10 @@ impl Shared {
                 None
             }
             Line::News { errand, what } => {
-                talk.is_leaving |= what == json!({"ended": "startAgain"});
+                let ended = &what["ended"];
+                talk.is_leaving |= ended == "startAgain" || ended.get("switchedAccount").is_some();
                 let is_known = if what.get("ended").is_some() {
+                    talk.may_open.remove(&errand);
                     talk.going.remove(&errand)
                 } else {
                     talk.going.contains(&errand)
@@ -545,7 +674,10 @@ impl Shared {
                 if !is_known {
                     return None;
                 }
-                Some(Told::News { errand, what })
+                Some(match what.get("openPage") {
+                    Some(page) => talk.opens(errand, page, self.accounts.as_ref()),
+                    None => Told::News { errand, what },
+                })
             }
             Line::Crosses { errand, crossing } => talk
                 .going
@@ -558,6 +690,12 @@ impl Shared {
             Line::Computers(all) => Some(Told::Computers(all)),
             Line::Forgotten(all) => Some(Told::Forgotten(all)),
             Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
+            Line::Path(path) => Some(Told::Path(path)),
+            Line::Reach(reach) => Some(Told::Reach(reach)),
+            Line::Standing(standing) => Some(Told::Standing(standing)),
+            Line::VouchAsked(asked) => Some(Told::VouchAsked(asked)),
+            Line::You(you) => Some(Told::You(you)),
+            Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

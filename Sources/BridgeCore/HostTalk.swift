@@ -1,5 +1,10 @@
 import Foundation
 
+public enum HostConfirmed: Sendable, Equatable {
+    case signed(Data)
+    case refused, failed
+}
+
 public protocol HostKeys: Sendable {
     func orderPoint(of machine: HostMachine) throws -> Data?
     func makeOrderKey(of machine: HostMachine) throws -> Data
@@ -9,7 +14,7 @@ public protocol HostKeys: Sendable {
     func makeConfirmKey(for bridge: BridgeName) throws -> Data
     func keepConfirmKey(of bridge: BridgeName) throws
     func deleteConfirmKey(of bridge: BridgeName) throws
-    func confirm(_ box: HostBox) async -> Data?
+    func confirm(_ box: HostBox) async -> HostConfirmed
 }
 
 public enum HostEvent: Sendable, Equatable {
@@ -17,10 +22,18 @@ public enum HostEvent: Sendable, Equatable {
     case news(errand: UInt64, HostNews)
     case crosses(errand: UInt64, crossing: String)
     case answered(errand: UInt64)
+    case opens(errand: UInt64, URL)
+    case pageRefused(errand: UInt64)
     case settled(crossing: String, HostMoved)
     case computers([HostComputer])
     case forgotten([HostForgotten])
     case forgotYou(by: [HostMachine])
+    case path(HostPath)
+    case reach(HostReach)
+    case standing(HostStanding)
+    case vouchAsked([HostVouchAsked])
+    case you(HostYou)
+    case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
 }
 
@@ -41,6 +54,7 @@ struct HostAsk: Decodable {
         case signOrder(HostOrder)
         case confirm(BridgeName, HostToConfirm)
         case acceptJoin(BridgeName, HostJoining)
+        case vouch(BridgeName, by: HostMachine, HostJoining)
         case makeConfirmKey(BridgeName)
         case keepConfirmKey(BridgeName)
         case orderKey(HostMachine)
@@ -57,6 +71,12 @@ struct HostAsk: Decodable {
 
         private struct Accept: Decodable {
             let bridge: BridgeName
+            let joining: HostJoining
+        }
+
+        private struct Vouch: Decodable {
+            let bridge: BridgeName
+            let by: HostMachine
             let joining: HostJoining
         }
 
@@ -86,6 +106,9 @@ struct HostAsk: Decodable {
             case "acceptJoin":
                 let accept: Accept = try one.read()
                 self = .acceptJoin(accept.bridge, accept.joining)
+            case "vouch":
+                let vouch: Vouch = try one.read()
+                self = .vouch(vouch.bridge, by: vouch.by, vouch.joining)
             case "signList":
                 let list: List = try one.read()
                 self = .signList(list.text, by: list.of)
@@ -140,6 +163,12 @@ enum HostLine: Decodable {
     case computers([HostComputer])
     case forgotten([HostForgotten])
     case forgotYou([HostMachine])
+    case path(HostPath)
+    case reach(HostReach)
+    case standing(HostStanding)
+    case vouchAsked([HostVouchAsked])
+    case you(HostYou)
+    case accountPhoto(HostUnopenedPhoto)
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -153,6 +182,12 @@ enum HostLine: Decodable {
             case "computers": .computers(try one.read())
             case "forgotten": .forgotten(try one.read())
             case "forgotYou": .forgotYou(try one.read())
+            case "path": .path(try one.read())
+            case "reach": .reach(try one.read())
+            case "standing": .standing(try one.read())
+            case "vouchAsked": .vouchAsked(try one.read())
+            case "you": .you(try one.read())
+            case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
             }
     }
@@ -178,10 +213,19 @@ private struct HostSays: Encodable {
         let number: String
     }
 
+    struct OpenedPhoto: Encodable {
+        let number: UInt64
+        let pixels: HostPhoto?
+    }
+
     var answers: Answers?
     var wants: Wants?
     var givesUp: GivesUp?
+    var goesOn: GivesUp?
+    var watch: Bool?
+    var inSight: Bool?
     var typed: Typed?
+    var openedPhoto: OpenedPhoto?
 }
 
 private enum HostAnswer: Encodable {
@@ -217,14 +261,19 @@ public actor HostTalk {
     private let told: AsyncStream<HostEvent>.Continuation
     private let pipe: any EloPipe
     private let keys: any HostKeys
+    private let accounts: HostAccounts?
     private let hadNothingToDo: @Sendable () async -> Bool
+    private var mayOpen: Set<UInt64> = []
     private var kept = HostGuard()
     private var going: Set<UInt64> = []
     private var boxes: [UInt64: (errand: UInt64, task: Task<Void, Never>)] = [:]
     private var isReady = false
     private var isClosed = false
 
-    public init(pipe: any EloPipe, keys: any HostKeys, hadNothingToDo: @escaping @Sendable () async -> Bool = { false }) {
+    public init(
+        pipe: any EloPipe, keys: any HostKeys, accounts: HostAccounts? = nil, hadNothingToDo: @escaping @Sendable () async -> Bool = { false }
+    ) {
+        self.accounts = accounts
         self.hadNothingToDo = hadNothingToDo
         self.pipe = pipe
         self.keys = keys
@@ -249,6 +298,7 @@ public actor HostTalk {
         else { throw .tooLong }
         guard !going.contains(errand), kept.keep(request, as: errand) else { throw .alreadyAsked }
         going.insert(errand)
+        if request.opensAPage { mayOpen.insert(errand) }
         pipe.send(line)
     }
 
@@ -256,6 +306,26 @@ public actor HostTalk {
         guard going.contains(errand), kept.isKept(errand) else { return }
         forget(errand)
         say(HostSays(givesUp: .init(errand: errand)))
+    }
+
+    public func goesOn(_ errand: UInt64) {
+        guard isReady, !isClosed, going.contains(errand), kept.isKept(errand) else { return }
+        say(HostSays(goesOn: .init(errand: errand)))
+    }
+
+    public func watch(_ isWatched: Bool) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(watch: isWatched))
+    }
+
+    public func inSight(_ isInSight: Bool) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(inSight: isInSight))
+    }
+
+    public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(openedPhoto: .init(number: number, pixels: pixels)))
     }
 
     public func typed(_ number: String, for errand: UInt64) -> Bool {
@@ -284,6 +354,10 @@ public actor HostTalk {
         case .neverMind(let given): boxes.removeValue(forKey: given.number)?.task.cancel()
         case .news(let news):
             guard going.contains(news.errand) else { return false }
+            if case .openPage(let text) = news.what {
+                open(text, for: news.errand)
+                return true
+            }
             if case .ended = news.what {
                 going.remove(news.errand)
                 forget(news.errand)
@@ -294,8 +368,22 @@ public actor HostTalk {
         case .computers(let all): told.yield(.computers(all))
         case .forgotten(let all): told.yield(.forgotten(all))
         case .forgotYou(let by): told.yield(.forgotYou(by: by))
+        case .path(let path): told.yield(.path(path))
+        case .reach(let reach): told.yield(.reach(reach))
+        case .standing(let standing): told.yield(.standing(standing))
+        case .vouchAsked(let asked): told.yield(.vouchAsked(asked))
+        case .you(let you): told.yield(.you(you))
+        case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }
         return true
+    }
+
+    private func open(_ text: String, for errand: UInt64) {
+        guard mayOpen.remove(errand) != nil, kept.isKept(errand), let page = accounts?.page(text) else {
+            told.yield(.pageRefused(errand: errand))
+            return cancel(errand)
+        }
+        told.yield(.opens(errand: errand, page))
     }
 
     private func answer(_ ask: HostAsk) {
@@ -327,6 +415,11 @@ public actor HostTalk {
                 let point = try keys.makeConfirmKey(for: bridge)
                 kept.made(point, of: bridge, for: ask.errand)
                 answer = .bytes(point)
+            case .vouch(let bridge, let machine, let joining):
+                guard try keys.orderPoint(of: machine) != nil,
+                    case .ask(let box) = kept.judge(vouching: joining, by: machine, with: bridge, for: ask.errand)
+                else { return reply(.failed, to: ask.number) }
+                return open(box, as: ask.number)
             case .acceptJoin(let bridge, let joining):
                 guard let orders = try keys.orderPoint(of: joining.ours.identity),
                     case .ask(let box) = kept.judge(accepting: joining, with: bridge, orders: orders, for: ask.errand)
@@ -349,22 +442,28 @@ public actor HostTalk {
     private func open(_ box: HostBox, as number: UInt64) {
         let keys = keys
         let task = Task { [weak self] in
-            let signature = await keys.confirm(box)
-            await self?.shut(number, signature)
+            let confirmed = await keys.confirm(box)
+            await self?.shut(number, confirmed)
         }
         boxes[number] = (box.errand, task)
     }
 
-    private func shut(_ number: UInt64, _ signature: Data?) {
+    private func shut(_ number: UInt64, _ confirmed: HostConfirmed) {
         guard let box = boxes.removeValue(forKey: number) else { return }
         told.yield(.answered(errand: box.errand))
-        guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
-        kept.accepted(box.errand)
-        reply(.bytes(signature), to: number)
+        guard kept.isKept(box.errand) else { return reply(.nothing, to: number) }
+        switch confirmed {
+        case .refused: reply(.nothing, to: number)
+        case .failed: reply(.failed, to: number)
+        case .signed(let signature):
+            kept.accepted(box.errand)
+            reply(.bytes(signature), to: number)
+        }
     }
 
     private func forget(_ errand: UInt64) {
         kept.drop(errand)
+        mayOpen.remove(errand)
         for box in boxes.values where box.errand == errand { box.task.cancel() }
     }
 
@@ -395,9 +494,9 @@ public actor HostTalk {
 
 extension HostTalk {
     public static func open(
-        _ program: URL, joining: Bool = false, keys: any HostKeys, says: @escaping @Sendable (String) -> Void
+        _ program: URL, joining: Bool = false, keys: any HostKeys, accounts: HostAccounts? = nil, says: @escaping @Sendable (String) -> Void
     ) -> HostTalk? {
         let pipe = ProcessEloPipe.start(program.path, joining ? ["--join"] : [], limit: maxLineBytes, says: says)
-        return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys) { await pipe.leftWell() } }
+        return pipe.map { pipe in HostTalk(pipe: pipe, keys: keys, accounts: accounts) { await pipe.leftWell() } }
     }
 }

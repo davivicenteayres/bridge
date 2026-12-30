@@ -13,6 +13,7 @@ export type DayEndFacts = {
   windowsFree: boolean;
   windowsParked: number;
   withMac: boolean;
+  isMacAway?: boolean;
 };
 
 export type DayEndResult = { windows: boolean | null; message: string };
@@ -60,12 +61,20 @@ export function dayEndHeadline(facts: DayEndFacts): string {
   if (facts.windowsFree && facts.windowsParked > 0) {
     return `${plural(facts.windowsParked, "agente estacionado", "agentes estacionados")} no Windows`;
   }
+  if (facts.isMacAway) {
+    const here = facts.windows.length;
+    const count =
+      here === 0 ? "Nenhum agente rodando" : plural(here, "agente rodando", "agentes rodando");
+    return `${count} neste Windows`;
+  }
   const running = facts.mac.length + facts.windows.length;
   if (running === 0) return "Nenhum agente rodando";
   return plural(running, "agente rodando", "agentes rodando");
 }
 
 export function dayEndDetail(facts: DayEndFacts): string {
+  if (facts.isMacAway)
+    return 'O Mac está ligado pela internet: "Liberar só o Windows" desliga só os daqui, e os do Mac continuam.';
   const mac = facts.withMac ? `Mac: ${facts.mac.length}` : "Mac sem resposta";
   const windows = facts.windowsFree ? "Windows livre" : `Windows: ${facts.windows.length}`;
   const open = facts.macTerminal.length;
@@ -105,9 +114,20 @@ export function confirmMessage(facts: DayEndFacts): string {
   parts.push(
     facts.withMac
       ? "Primeiro o Mac pede o Windows Hello. Se você recusar, ou se o Mac disser não, nada muda em lado nenhum."
-      : "O Mac não responde, então ele fica como está.",
+      : facts.isMacAway
+        ? "O Mac está ligado pela internet, e os agentes de lá continuam."
+        : "O Mac não responde, então ele fica como está.",
   );
   return parts.join("\n\n");
+}
+
+export type DayEndQuestion = {
+  facts: DayEndFacts;
+  request: (ask: DayEndAsk) => [ask: DayEndAsk, withMac: boolean];
+};
+
+export function questionOf(asked: DayEndFacts | null, _now: DayEndFacts): DayEndQuestion | null {
+  return asked && { facts: asked, request: (ask) => [ask, asked.withMac] };
 }
 
 export function canTurnOff(facts: DayEndFacts): boolean {
@@ -168,7 +188,8 @@ export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void =
   return { running, progress, message, ok, run };
 }
 
-export function runningLine(ask: DayEndAsk): string {
+export function runningLine(ask: DayEndAsk, withMac = true): string {
+  if (!withMac) return ask === "resume" ? "Retomando os do Windows…" : "Liberando só o Windows…";
   return ask === "resume"
     ? "Retomando: o Mac primeiro, depois o Windows…"
     : "Desligando: o Mac primeiro, depois o Windows…";

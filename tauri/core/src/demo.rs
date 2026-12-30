@@ -206,7 +206,47 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 5] = ["list", "moving", "open", "bring", "send"];
+pub const DEMO_COMPUTER_WORDS: [&str; 39] = [
+    "list",
+    "moving",
+    "open",
+    "bring",
+    "send",
+    "hub",
+    "hubOther",
+    "hubFull",
+    "hubForget",
+    "hubOne",
+    "hubAway",
+    "hubCut",
+    "hubForgot",
+    "hubStuck",
+    "hubStuckAll",
+    "hubBig",
+    "startAgain",
+    "startAgainAll",
+    "join",
+    "joinNumbers",
+    "joinConfirm",
+    "joinTheirs",
+    "joinDone",
+    "joinWrong",
+    "joinUnsure",
+    "joinVouch",
+    "vouch",
+    "vouchWrong",
+    "profile",
+    "profileMarked",
+    "profileElsewhere",
+    "profileBlocked",
+    "profileDelete",
+    "profileRemoved",
+    "profileSwitch",
+    "profilePhoto",
+    "enter",
+    "enterOther",
+    "enterSwitched",
+];
 
 pub fn demo_computer<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
     demo_word(arguments, DEMO_COMPUTER_FLAG)
@@ -522,6 +562,16 @@ pub fn write_demo_ready(home: &Path) -> std::io::Result<()> {
 
 pub fn prepare_demo_ready() -> std::io::Result<()> {
     write_demo_ready(&demo_job_home())
+}
+
+pub fn projects_here(computer: Computer) -> [(&'static str, String); 2] {
+    let home = demo_home(computer);
+    let slash = match computer {
+        Computer::Windows => '\\',
+        Computer::Mac => '/',
+    };
+    ["side-project", "web-server"]
+        .map(|project| (project, format!("{home}{slash}code{slash}{project}")))
 }
 
 pub const fn demo_home(computer: Computer) -> &'static str {
@@ -978,6 +1028,7 @@ impl DemoMac {
                     open_from_outside: false,
                 },
             ]),
+            computer: None,
             stuck: Some(if self.stuck {
                 vec![Self::stuck_crossing()]
             } else {
@@ -1078,7 +1129,7 @@ impl DemoRunner {
     }
 
     fn answer(&self, request: &CommandRequest) -> CommandResult {
-        let words: Vec<&str> = if request.executable == "/bin/zsh" {
+        let words: Vec<&str> = if request.executable == crate::claude::LOGIN_SHELL {
             request
                 .arguments
                 .iter()

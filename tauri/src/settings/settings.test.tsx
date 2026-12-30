@@ -114,7 +114,10 @@ test("what is the Bridge's own on this Windows has its card on top, and the conn
 });
 
 test("what belongs to the Mac only says so, with no switch and no made-up data", () => {
-  for (const id of ["ponte", "stay-here", "project-folders"]) {
+  const ids = settingsGroups(windows, read(true), windowsLog).map((group) => group.id);
+  expect(ids).toContain("projects-here");
+  expect(ids).not.toContain("project-folders");
+  for (const id of ["ponte", "stay-here"]) {
     const group = settingsGroups(windows, read(true), windowsLog).find((item) => item.id === id);
     expect(group?.says).toBe(texts.onMac);
     expect(group?.rows).toEqual([]);
@@ -192,6 +195,14 @@ test("opening with Windows is a switch on the Windows side only, off until someo
     opensWithWindows: true,
   });
   expect(parseSaved({ abreComWindows: "sim" })).toBeNull();
+});
+
+const firstRows = (answers: boolean) =>
+  settingsGroups(windows, read(true), windowsLog, null, answers)[0]?.rows.map(({ name }) => name);
+
+test("leaving is said to stop answering only when there are other computers", () => {
+  expect(firstRows(false)).toEqual([opensName]);
+  expect(firstRows(true)).toEqual([opensName, texts.leavesOthers]);
 });
 
 test("a switch that fails says so under itself, not under the other one", () => {

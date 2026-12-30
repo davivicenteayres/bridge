@@ -68,9 +68,9 @@ struct GameModeCard: View {
         return "\(session.returnedCount) de \(session.agents.count) voltaram"
     }
 
-    private var summaryColor: Color {
-        if session.isOpen { return .secondary }
-        return session.returnedCount == session.agents.count ? palette[.live] : palette[.decide]
+    private var summaryColor: AnyShapeStyle {
+        if session.isOpen { return AnyShapeStyle(.secondary) }
+        return session.returnedCount == session.agents.count ? AnyShapeStyle(palette[.live]) : AnyShapeStyle(.decideText)
     }
 }
 
@@ -89,7 +89,8 @@ struct FlowRow: View {
                             Text(item.agent.project).scaledFont(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 4)
-                        Text(label(item.state)).scaledFont(.caption).foregroundStyle(color(item.state))
+                        Text(label(item.state)).scaledFont(.caption)
+                            .foregroundStyle(item.state == .notSeen ? AnyShapeStyle(.decideText) : AnyShapeStyle(color(item.state)))
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)

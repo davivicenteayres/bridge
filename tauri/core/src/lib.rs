@@ -14,6 +14,7 @@ pub mod glass;
 mod history;
 mod history_screen;
 pub mod host_keeper;
+pub mod host_page;
 pub mod instance;
 pub mod log;
 pub mod mac_view;
@@ -22,6 +23,7 @@ mod opened_presets;
 mod parked;
 mod preset_choices;
 mod presets;
+mod project_folders;
 mod roles;
 mod seats;
 pub mod session_end;
@@ -37,13 +39,14 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod window;
 
-pub use claude::ClaudeHost;
+pub use claude::{ClaudeHost, find_claude};
 pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
 };
 pub use computer::Computer;
 pub use default_folder::{
-    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, folder_choices,
+    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, NOT_THERE, OpenedFolders,
+    folder_choices,
 };
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
@@ -67,6 +70,7 @@ pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,
 };
+pub use project_folders::{NAME_TAKEN, ProjectFolders, ProjectFoldersView, ProjectKept};
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,

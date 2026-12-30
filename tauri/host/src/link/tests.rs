@@ -233,3 +233,88 @@ async fn only_the_first_number_typed_counts_and_only_while_it_was_asked() {
     assert_eq!(typed.await, Ok("042917".to_owned()));
     link.ended(3, Ended::NoRoad);
 }
+
+#[tokio::test]
+async fn it_is_known_when_the_screen_is_seen_and_a_person_asked_another_computer() {
+    let (read, says) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (link, _end, mut wishes) = Link::over(read, write);
+    let mut says = says;
+    let (mut watched, mut far) = (link.watched(), link.far_errands());
+    assert!(!*watched.borrow());
+    writeln!(says, "{}", json!({"watch": true})).unwrap();
+    watched.wait_for(|it| *it).await.unwrap();
+    let on = MachineId::new([2; 32]);
+    let there = json!({"agents": {"on": on}});
+    for (errand, what) in [(1, json!("account")), (2, there)] {
+        writeln!(
+            says,
+            "{}",
+            json!({"wants": {"errand": errand, "what": what}})
+        )
+        .unwrap();
+    }
+    for _ in 0..2 {
+        wishes.recv().await.unwrap();
+    }
+    assert_eq!(*far.borrow_and_update(), 1);
+    link.ended(1, Ended::NoRoad);
+    assert_eq!(*far.borrow_and_update(), 1);
+    link.ended(2, Ended::NoRoad);
+    assert_eq!(*far.borrow_and_update(), 0);
+    let mut in_sight = link.in_sight();
+    assert!(!*in_sight.borrow());
+    writeln!(says, "{}", json!({"inSight": true})).unwrap();
+    in_sight.wait_for(|it| *it).await.unwrap();
+    writeln!(says, "{}", json!({"watch": false})).unwrap();
+    watched.wait_for(|it| !*it).await.unwrap();
+    assert!(*in_sight.borrow());
+}
+
+#[tokio::test]
+async fn starting_again_is_known_before_the_bridge_sees_the_end() {
+    let (read, mut says) = pipe().unwrap();
+    let (mut reads, write) = pipe().unwrap();
+    let (link, end, _wishes) = Link::over(read, write);
+    let bridge = std::thread::spawn(move || {
+        let mut left = Vec::new();
+        reads.read_to_end(&mut left).unwrap();
+        drop(says.write_all(b"\n"));
+    });
+    link.closes();
+    assert_eq!(end.await, Ok(End::StartsAgain));
+    bridge.join().unwrap();
+}
+
+async fn told_to_go_on(says: &str) -> Result<(), Because> {
+    let (read, mut to_host) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (_link, _end, mut wishes) = Link::over(read, write);
+    writeln!(to_host, r#"{{"wants":{{"errand":3,"what":"crossings"}}}}"#).unwrap();
+    let wish = wishes.recv().await.unwrap();
+    writeln!(to_host, "{says}").unwrap();
+    wish.is_told_to_go_on().await
+}
+
+#[tokio::test]
+async fn a_big_talk_goes_on_with_a_yes_and_stops_when_given_up() {
+    let said = told_to_go_on(r#"{"goesOn":{"errand":3}}"#).await;
+    assert_eq!(said, Ok(()));
+    let said = told_to_go_on(r#"{"givesUp":{"errand":3}}"#).await;
+    assert_eq!(said, Err(Because::Cancelled));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_another_errand_is_no_yes_and_the_wait_ends() {
+    let said = told_to_go_on(r#"{"goesOn":{"errand":9}}"#).await;
+    assert_eq!(said, Err(Because::NoAnswer));
+}
+
+#[test]
+fn only_a_box_the_person_closed_counts_as_a_no() {
+    assert_eq!(yes_of::<()>(Ok(Answer::Bytes(vec![7]))), Ok(vec![7]));
+    assert_eq!(yes_of::<()>(Ok(Answer::Nothing)), Err(NoYes::SaidNo));
+    for broken in [Ok(Answer::Failed), Ok(Answer::Done), Err(())] {
+        assert_eq!(yes_of(broken), Err(NoYes::Failed));
+    }
+}

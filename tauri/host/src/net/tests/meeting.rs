@@ -1,4 +1,6 @@
+use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::pin::Pin;
 use std::sync::atomic::AtomicU64;
 use std::time::UNIX_EPOCH;
 
@@ -16,13 +18,19 @@ use crate::order::is_list_text;
 use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
+use crate::signing::NoYes;
+use crate::starting_again::Again;
+use crate::vouching::giving::ToVouch;
 
 #[derive(Clone)]
 struct Locker(Arc<Computer>);
 
 impl Keys for Locker {
     fn asks(&self) -> Asks {
-        Asks::APerson
+        match self.0.role {
+            Role::Controls => Asks::APerson,
+            Role::Receives => Asks::TheTerminal,
+        }
     }
 
     fn identity(&self) -> MachineId {
@@ -39,9 +47,16 @@ impl Keys for Locker {
 
     fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
         assert!(is_list_text(text));
+        if self.0.role == Role::Receives {
+            return Some(self.0.sign(text));
+        }
         let signed = self.0.orders.sign(&SystemRandom::new(), text.as_bytes());
         Some(signed.ok()?.as_ref().to_vec())
     }
+}
+
+thread_local! {
+    static GIVES_NO_YES: Cell<Option<NoYes>> = const { Cell::new(None) };
 }
 
 impl JoinKeys for Locker {
@@ -49,8 +64,14 @@ impl JoinKeys for Locker {
         None
     }
 
-    async fn accept(&self, _name: &str, _joining: &Accepting) -> Option<Vec<u8>> {
-        None
+    async fn accept(&self, _name: &str, _joining: &Accepting) -> Result<Vec<u8>, NoYes> {
+        Err(NoYes::Failed)
+    }
+
+    async fn vouch(&self, _name: &str, what: &ToVouch<'_>) -> Result<Vec<u8>, NoYes> {
+        GIVES_NO_YES
+            .get()
+            .map_or_else(|| Ok(self.0.sign(what.text)), Err)
     }
 
     async fn keep_confirm(&self, _name: &str) -> bool {
@@ -61,7 +82,11 @@ impl JoinKeys for Locker {
         true
     }
 
-    fn start_again(list: &mut Roster<Self>, is_free: &dyn Fn() -> bool) -> Result<(), RosterError> {
+    fn start_again(
+        list: &mut Roster<Self>,
+        _: Again,
+        is_free: &dyn Fn() -> bool,
+    ) -> Result<(), RosterError> {
         is_free().then_some(()).ok_or(RosterError::Moving)?;
         list.was_replaced();
         Ok(())
@@ -76,7 +101,10 @@ impl OrderSigner for Locker {
     }
 }
 
+mod leaving;
 mod touching;
+mod visiting;
+mod vouching;
 
 type Told = Arc<Mutex<Vec<(BTreeSet<MachineId>, bool)>>>;
 
@@ -91,6 +119,8 @@ struct Side {
     list: Arc<Mutex<Roster<Locker>>>,
 }
 
+type Opens = fn(Builder) -> Pin<Box<dyn Future<Output = Endpoint> + Send>>;
+
 struct Pair {
     sides: [Side; 2],
     clock: Arc<AtomicU64>,
@@ -101,9 +131,11 @@ impl Side {
         computer: (Arc<Computer>, SecretKey),
         proof: &Proof,
         clock: &Arc<AtomicU64>,
+        opens: Opens,
     ) -> Self {
+        let role = computer.0.role;
         let (folder, keys) = (Folder::new(), Locker(computer.0));
-        let mut list = Roster::open(&folder.0, Role::Controls, keys.clone()).unwrap();
+        let mut list = Roster::open(&folder.0, role, keys.clone()).unwrap();
         list.add("one", proof, None, NOW).unwrap();
         let seconds = Arc::clone(clock);
         let rules = Rules {
@@ -113,7 +145,7 @@ impl Side {
             }),
             unproven_addresses: 8,
         };
-        let desk = Desk::new(keys.identity(), Role::Controls, list.peers());
+        let desk = Desk::new(keys.identity(), role, list.peers());
         let host = Host::with(
             desk,
             Box::new(Worker::default()),
@@ -130,7 +162,7 @@ impl Side {
         let book = Book::new(Arc::clone(&list), Box::new(tell));
         let bridges = book.bridges();
         host.keep_members(Box::new(book));
-        let endpoint = at_home(secured(computer.1, &[], host.guests())).await;
+        let endpoint = opens(secured(computer.1, &[], host.guests())).await;
         let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
         let address = EndpointAddr::from_parts(endpoint.id(), sockets);
         tokio::spawn(Arc::clone(&host).serve(endpoint.clone()));
@@ -173,19 +205,30 @@ impl Side {
 }
 
 fn computer() -> (Arc<Computer>, SecretKey) {
+    computer_that(Role::Controls)
+}
+
+fn computer_that(role: Role) -> (Arc<Computer>, SecretKey) {
     let secret = SecretKey::generate();
-    let computer = Computer::of(Role::Controls, &secret.to_bytes());
+    let computer = Computer::of(role, &secret.to_bytes());
     (Arc::new(computer), secret)
 }
 
 async fn pair(is_same: bool) -> Pair {
+    pair_that(is_same, |builder| Box::pin(at_home(builder))).await
+}
+
+async fn pair_that(is_same: bool, opens: Opens) -> Pair {
+    pair_of([computer(), computer()], is_same, opens).await
+}
+
+async fn pair_of([a, b]: [(Arc<Computer>, SecretKey); 2], is_same: bool, opens: Opens) -> Pair {
     let clock = Arc::new(AtomicU64::new(NOW));
-    let (a, b) = (computer(), computer());
     let (of_a, of_b) = joined(&a.0, &b.0);
     let of_b = if is_same { of_b } else { joined(&a.0, &b.0).1 };
     let sides = [
-        Side::new(a, &of_a, &clock).await,
-        Side::new(b, &of_b, &clock).await,
+        Side::new(a, &of_a, &clock, opens).await,
+        Side::new(b, &of_b, &clock, opens).await,
     ];
     Pair { sides, clock }
 }
@@ -278,7 +321,7 @@ impl Side {
 }
 
 impl Confirmer for Locker {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         unreachable!("the person was asked")
     }
 }
@@ -472,13 +515,13 @@ async fn the_bridge_is_told_of_every_change_and_never_twice_the_same() {
 struct Finger(Locker);
 
 impl Confirmer for Finger {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         let signed = self
             .0
             .0
             .confirms
             .sign(&SystemRandom::new(), what.text().as_bytes());
-        Some(signed.ok()?.as_ref().to_vec())
+        Ok(signed.unwrap().as_ref().to_vec())
     }
 }
 
@@ -609,10 +652,18 @@ async fn one_that_starts_again_has_no_bridge_left_open() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     a.goes_to_meet(&b).await.unwrap();
     let there = b.keys.identity();
-    let refused = a.host.start_again(Box::new(|| false)).await;
+    let refused = a
+        .host
+        .start_again(Again::WasForgotten, Box::new(|| false))
+        .await;
     assert_eq!(refused, Err(RosterError::Moving));
     assert!(a.bridges.of(there).is_some() && a.has(&b));
-    assert_eq!(a.host.start_again(Box::new(|| true)).await, Ok(()));
+    assert_eq!(
+        a.host
+            .start_again(Again::WasForgotten, Box::new(|| true))
+            .await,
+        Ok(())
+    );
     assert!(a.bridges.machines().is_empty() && !a.has(&b));
     assert!(b.sees(&a).await.is_err());
     assert!(!a.host.leave(there, Leaving::Forgotten).await);

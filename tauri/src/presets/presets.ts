@@ -13,6 +13,7 @@ export type Preset = {
   id: string;
   model: string;
   name: string;
+  openFromOthers: boolean;
   openFromOutside: boolean;
   program: string;
   readOutside: boolean;
@@ -56,11 +57,13 @@ export function parsePreset(value: unknown): Preset | null {
   if (flags.some((key) => typeof v[key] !== "boolean")) return null;
   const role = v["channelsRole"] ?? null;
   const outside = v["openFromOutside"] ?? false;
+  const others = v["openFromOthers"] ?? false;
   const reads = v["readOutside"] ?? false;
   const tools = v["tools"];
   const window = v["contextWindow"];
   if (role !== null && typeof role !== "string") return null;
-  if (typeof outside !== "boolean" || typeof reads !== "boolean") return null;
+  if (typeof others !== "boolean" || typeof outside !== "boolean" || typeof reads !== "boolean")
+    return null;
   if (tools !== "lean" && tools !== "full") return null;
   if (typeof window !== "number" || !Number.isInteger(window)) return null;
   return {
@@ -72,6 +75,7 @@ export function parsePreset(value: unknown): Preset | null {
     id: String(v["id"]),
     model: String(v["model"]),
     name: String(v["name"]),
+    openFromOthers: others,
     openFromOutside: outside,
     program: String(v["program"]),
     readOutside: reads,
@@ -135,6 +139,7 @@ const fields = [
   "id",
   "model",
   "name",
+  "openFromOthers",
   "openFromOutside",
   "program",
   "readOutside",

@@ -1,0 +1,176 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Computer } from "../computer.ts";
+import type { AccountStore, AccountView, Login, LoginFailure } from "../host/accountStore.ts";
+import type { Provider } from "../host/people.ts";
+import type { HostListed } from "../host/words.ts";
+import { Glass, Page } from "../shell/Glass.tsx";
+import { Profile, SwitchAsk } from "./Profile.tsx";
+import { standingLine } from "../ponte/hub.ts";
+import { loginLines, providerName, refusalLine } from "./profile.ts";
+
+export const useAccount = (store: AccountStore): AccountView =>
+  useSyncExternalStore(store.subscribe, store.read, store.read);
+
+const IN_BROWSER = "Termine de entrar no navegador. Esta tela espera por você.";
+
+const run = (command: string, what?: Record<string, unknown>) => {
+  invoke(command, what).catch(() => {});
+};
+
+export function loginSays(login: Login): string[] {
+  if (login.at === "asking") return [`Abrindo o ${providerName[login.with]}…`];
+  return login.at === "browser" ? [IN_BROWSER] : loginLines(login.failure, login.with);
+}
+
+export const mayNeedTheLog = ({ why, times }: LoginFailure): boolean =>
+  times > 1 && ["lost", "noPage", "noPort"].includes(why);
+
+function LoginSays({ login }: { login: Login }) {
+  return (
+    <div role="status">
+      {loginSays(login).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  );
+}
+
+export function Enter({
+  login,
+  hasLeftOld = null,
+  standing = null,
+  onEnter,
+  onGiveUp,
+  onSwitch,
+  onOpenLog,
+}: {
+  login: Login | null;
+  hasLeftOld?: boolean | null;
+  standing?: string | null;
+  onEnter: (provider: Provider) => void;
+  onGiveUp: () => void;
+  onSwitch: () => void;
+  onOpenLog: () => void;
+}) {
+  const [isSwitching, setSwitching] = useState(false);
+  const isGoing = login !== null && login.at !== "failed";
+  const failure = login?.at === "failed" ? login.failure : null;
+  return (
+    <Page title="Perfil" lines={[]}>
+      {hasLeftOld === null ? null : (
+        <Glass className="card profile-alert" label="Este computador saiu da conta antiga">
+          <h2>Este computador saiu da conta antiga</h2>
+          <p>
+            {hasLeftOld
+              ? "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
+              : "O servidor não respondeu, e ele ainda aparece na conta antiga. Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."}
+          </p>
+        </Glass>
+      )}
+      <Glass className="card profile-alert" label="Entre na sua conta">
+        <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
+        {standing ? <p>{standing}</p> : null}
+        <p>Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.</p>
+        {login ? <LoginSays login={login} /> : null}
+        <div className="profile-buttons">
+          {isGoing ? (
+            <button type="button" className="capsule" onClick={onGiveUp}>
+              Cancelar
+            </button>
+          ) : (
+            (["github", "google"] as const).map((provider) => (
+              <button
+                key={provider}
+                type="button"
+                className="capsule"
+                onClick={() => onEnter(provider)}
+              >
+                Entrar com {providerName[provider]}
+              </button>
+            ))
+          )}
+          {failure?.why === "inAnotherAccount" ? (
+            <button type="button" className="capsule" onClick={() => setSwitching(true)}>
+              Trocar de conta…
+            </button>
+          ) : null}
+          {failure !== null && mayNeedTheLog(failure) ? (
+            <button type="button" className="capsule" onClick={onOpenLog}>
+              Abrir o log
+            </button>
+          ) : null}
+        </div>
+      </Glass>
+      {isSwitching ? (
+        <SwitchAsk
+          onDone={() => setSwitching(false)}
+          onSwitch={() => {
+            setSwitching(false);
+            onSwitch();
+          }}
+        />
+      ) : null}
+    </Page>
+  );
+}
+
+export function LiveProfile({
+  store,
+  computers,
+  here,
+}: {
+  store: AccountStore;
+  computers: readonly HostListed[];
+  here: Computer;
+}) {
+  const view = useAccount(store);
+  useEffect(() => store.look(), [store]);
+  if (view.isIn === null)
+    return (
+      <Page title="Perfil" lines={[{ text: "Falando com o servidor…" }]}>
+        {null}
+      </Page>
+    );
+  const standing = computers.length > 0 ? standingLine(view.standing) : null;
+  if (view.account === null)
+    return (
+      <Enter
+        login={view.login}
+        hasLeftOld={view.done?.kind === "switched" ? view.done.hasLeft : null}
+        standing={standing}
+        onEnter={(provider) => store.login(provider)}
+        onGiveUp={() => store.giveUp("login")}
+        onSwitch={() => store.do({ kind: "switchAccount" })}
+        onOpenLog={() => run("open_log")}
+      />
+    );
+  const failed = view.login?.at === "failed" ? view.login : null;
+  const refused = view.refused ? refusalLine(view.refused) : null;
+  return (
+    <Profile
+      owner={view.you}
+      account={view.account}
+      computers={computers}
+      here={here}
+      problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : standing)}
+      busy={view.isInBrowser ? IN_BROWSER : view.doing === null ? null : "Falando com o servidor…"}
+      hasRemoved={view.done?.kind === "removed"}
+      onSeen={() => store.dismiss()}
+      acts={{
+        onRename: (name) => store.rename(name),
+        onLeave: () => store.do({ kind: "logout" }),
+        onSwitch: () => store.do({ kind: "switchAccount" }),
+        onRemove: (number) => store.do({ kind: "wasNotMe", number }),
+        onDelete: (provider) => store.do({ kind: "deleteAccount", with: provider }),
+        onKeep: () => store.do({ kind: "cancelDeletion" }),
+        onOpenProvider: (provider) => run("open_provider", { with: provider }),
+        photo: {
+          onChoose: (pixels) => store.change({ kind: "choosePhoto", pixels }),
+          onUseAccount: () => store.change({ kind: "useAccountPhoto" }),
+          onRemove: () => store.change({ kind: "removePhoto" }),
+        },
+      }}
+    />
+  );
+}

@@ -5,21 +5,26 @@ export type PonteHeading = { title: string; line: string };
 
 export type PonteState = {
   mac: MacView | null;
+  isAway?: boolean;
   free: boolean;
   bringing: number | null;
   coming: number;
   here: number;
+  hereInTerminal?: number;
   there: number;
 };
 
-export const quickLine = "Leva menos de 1 minuto. Ninguém perde o que estava fazendo.";
+export const timeLine = (agents: number): string =>
+  `${agents === 1 ? "Costuma levar menos de 1 minuto." : "Um de cada vez, cerca de 1 minuto cada um."} Ninguém perde o que estava fazendo.`;
 
 export function ponteHeading({
   mac,
+  isAway = false,
   free,
   bringing,
   coming,
   here,
+  hereInTerminal = 0,
   there,
 }: PonteState): PonteHeading {
   if (bringing !== null) {
@@ -34,6 +39,12 @@ export function ponteHeading({
       line: "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
     };
   }
+  if (isAway) {
+    return {
+      title: "O Mac está ligado pela internet",
+      line: "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo.",
+    };
+  }
   if (mac === null) {
     return { title: "Procurando o Mac…", line: "Esperando ele responder." };
   }
@@ -44,6 +55,15 @@ export function ponteHeading({
     return {
       title: "O Mac não responde",
       line: "Os agentes de lá continuam de onde pararam quando o elo voltar.",
+    };
+  }
+  if (here + hereInTerminal > 0 && coming + there > 0) {
+    return {
+      title: "Seus agentes estão nos dois computadores",
+      line:
+        coming > 0
+          ? "Traga pra cá os do Mac, ou deixe cada um onde está."
+          : "Nenhum dos que estão no Mac pode vir agora: estão num terminal ou parados.",
     };
   }
   if (coming > 0) {

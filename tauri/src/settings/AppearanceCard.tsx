@@ -15,6 +15,10 @@ import {
   themeBook,
   themeItems,
   modeChoice,
+  afterReading,
+  keepAppearance,
+  keptAppearance,
+  readAppearance,
   motionChoice,
   paintThenSave,
   textSizeChoice,
@@ -27,10 +31,6 @@ import {
   type Motion,
   type ThemeItem,
 } from "./appearance.ts";
-
-function problemOf(error: unknown): string {
-  return error instanceof Error ? error.message : "erro sem texto";
-}
 
 const thumbDots = ["accent", "live", "decide", "alert"];
 
@@ -200,7 +200,8 @@ export function AppearanceCard({
   onChosen?: (view: AppearanceView) => void;
   scrollTarget?: () => Promise<unknown>;
 }) {
-  const [state, setState] = useState<AppearanceState>({ state: "reading" });
+  const [first] = useState(() => keptAppearance(source));
+  const [state, setState] = useState(first);
   const read = state.state === "read";
 
   useEffect(() => {
@@ -221,23 +222,21 @@ export function AppearanceCard({
 
   useEffect(() => {
     let current = true;
-    source.read().then(
-      (view) => {
-        if (current) setState({ state: "read", view, saving: false, problem: null });
-      },
-      (error: unknown) => {
-        if (current) setState({ state: "unreadable", problem: problemOf(error) });
-      },
-    );
+    void readAppearance(source).then((next) => {
+      if (current) setState((now) => keepAppearance(source, afterReading(first, now, next)));
+    });
     return () => {
       current = false;
     };
-  }, [source]);
+  }, [source, first]);
 
   function choose(choiceFrom: (now: AppearanceView) => AppearanceChoice | null) {
     if (state.state !== "read" || state.saving) return;
     const choice = choiceFrom(state.view);
-    if (choice !== null) void paintThenSave(state.view, choice, setState, onChosen);
+    if (choice !== null) {
+      const show = (next: AppearanceState) => setState(keepAppearance(source, next));
+      void paintThenSave(state.view, choice, show, onChosen);
+    }
   }
 
   return (

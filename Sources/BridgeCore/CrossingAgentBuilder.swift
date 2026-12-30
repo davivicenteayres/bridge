@@ -16,6 +16,12 @@ public struct CrossingAgentProblem: Error, Sendable, Equatable, CustomStringConv
     }
 }
 
+public struct ProjectFolderRefusal: Error, Sendable, Equatable, CustomStringConvertible {
+    public var description: String
+
+    init(_ description: String) { self.description = description }
+}
+
 public struct ProjectFoldersStore: Sendable {
     public let url: URL
 
@@ -25,20 +31,36 @@ public struct ProjectFoldersStore: Sendable {
         URL.applicationSupportDirectory.appending(path: "KiwiBridge/project-folders.json")
     }
 
-    public func load() -> [String: String] {
-        guard let data = try? Data(contentsOf: url),
-            let map = try? JSONDecoder().decode([String: String].self, from: data)
-        else { return [:] }
-        return map
+    public func load() -> [String: String] { (try? read()) ?? [:] }
+
+    public func read() throws(ProjectFolderRefusal) -> [String: String] {
+        do { return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url)) } catch {
+            guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+            throw ProjectFolderRefusal(Self.unread)
+        }
     }
 
     public func set(_ project: String, macFolder: String?) throws {
-        var map = load()
+        var map = try read()
         map[project] = macFolder
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(map).write(to: url, options: .atomic)
+    }
+
+    public static let nameTaken = "Já existe um projeto com esse nome. Dê outro nome a este."
+    public static let nameBad = "Escreva um nome curto para o projeto, numa linha só."
+    public static let unread = "Não consegui ler a lista das pastas dos projetos, e por isso não mexi nela."
+
+    public func add(_ name: String, macFolder: String, standard: DefaultFolderStore = DefaultFolderStore()) throws(ProjectFolderRefusal) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 120, !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+            throw ProjectFolderRefusal(Self.nameBad)
+        }
+        if let why = standard.refusal(macFolder) { throw ProjectFolderRefusal(why) }
+        guard try !read().keys.contains(where: { $0.lowercased() == name.lowercased() }) else { throw ProjectFolderRefusal(Self.nameTaken) }
+        do { try set(name, macFolder: macFolder) } catch { throw ProjectFolderRefusal("Não consegui gravar: \(error.localizedDescription)") }
     }
 
     public static func guess(project: String, macAgents: [Agent]) -> String? {

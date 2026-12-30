@@ -182,7 +182,7 @@ impl DefaultFolder {
     }
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(value)?;
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;

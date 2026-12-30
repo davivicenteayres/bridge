@@ -3,9 +3,13 @@ use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::crossing::ledger::{LeftOut, Phase, WhyLeftOut};
+use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
+use crate::hands::May;
+use crate::hands::moving::now;
+use crate::hands::stuck::MAY_STILL_GO;
 
 const THERE: MachineId = OTHER;
+const BIG: u64 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
@@ -23,6 +27,9 @@ struct Wire<'a> {
     refuses_the_box: bool,
     is_off_for_orders: bool,
     cancels_at: Option<usize>,
+    is_direct: Result<bool, Lost>,
+    says: Result<(), Because>,
+    asked_big: StdMutex<Vec<u64>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,
@@ -38,6 +45,9 @@ impl<'a> Wire<'a> {
             refuses_the_box: false,
             is_off_for_orders: false,
             cancels_at: None,
+            is_direct: Ok(true),
+            says: Ok(()),
+            asked_big: StdMutex::default(),
             presses_on: None,
             pressed: StdMutex::default(),
             left_out: StdMutex::default(),
@@ -112,6 +122,10 @@ impl Far for Wire<'_> {
             .keep(self.ids[0], crossing, at, piece.to_vec());
         self.carry(kept).await
     }
+
+    async fn is_direct(&self) -> Result<bool, Lost> {
+        self.is_direct
+    }
 }
 
 async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
@@ -119,6 +133,11 @@ async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
         told: &|_, _| {},
         is_cancelled: &|| wire.is_cancelled(),
         opens_without: &|left_out| wire.left_out.lock().unwrap().push(left_out),
+        big: BIG,
+        goes_big: &|bytes| {
+            wire.asked_big.lock().unwrap().push(bytes);
+            Box::pin(std::future::ready(wire.says))
+        },
     };
     if brings {
         let hands = &here.hands;
@@ -362,6 +381,69 @@ async fn a_computer_that_opens_again_alone_frees_what_it_was_bringing() {
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
 }
 
+async fn may(there: &There, now: u64) -> Vec<May> {
+    let stuck = there.hands.stuck_at(now).await.unwrap();
+    stuck.into_iter().map(|one| one.may).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_went_and_was_never_heard_of_may_be_turned_on_here() {
+    let here = There::new();
+    let later = now() + MAY_STILL_GO;
+    here.left('a').await;
+    assert_eq!(may(&here, now()).await, []);
+    assert_eq!(may(&here, later + 5).await, [May::TurnOnAnyway]);
+    let begun = now() - 2 * MAY_STILL_GO;
+    here.started('a', begun);
+    assert_eq!(may(&here, now()).await, [May::TurnOnAnyway]);
+    let piece = here.hands.piece(MAC, &super::moving::id('a'), 0).await;
+    assert!(piece.is_ok());
+    assert_eq!(may(&here, now()).await, []);
+    let on = here.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert_eq!(may(&here, later + 5).await, []);
+    here.agent().status = None;
+    assert_eq!(may(&here, now()).await, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_came_back_without_waking_has_a_button_until_it_wakes() {
+    for by_the_terminal in [false, true] {
+        let here = There::new();
+        here.left('a').await;
+        here.agent().comes_back = false;
+        let ledger = here.arrivals.ledger();
+        let id = super::moving::id('a');
+        let proof = Some(Proof::NeverArrives);
+        ledger.back(&id, MAC, proof, now()).unwrap();
+        assert_eq!(may(&here, now()).await, [May::TurnOn]);
+        if by_the_terminal {
+            here.agent().status = Some("idle");
+        } else {
+            here.agent().comes_back = true;
+            let on = here.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(on, Ok(Followed::Back));
+        }
+        assert_eq!(may(&here, now()).await, []);
+        here.agent().status = None;
+        assert_eq!(may(&here, now()).await, [], "{by_the_terminal}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_arrived_asleep_may_be_turned_on_until_it_is_awake() {
+    let (here, there) = pair(true);
+    here.agent().comes_back = false;
+    let moved = go(&here, &Wire::new(&there, None), true).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Asleep));
+    let stuck = here.hands.stuck_at(now()).await.unwrap();
+    assert_eq!((stuck.len(), stuck[0].may), (1, May::TurnOn));
+    assert_eq!(stuck[0].name.as_deref(), Some(landing().name.as_str()));
+    here.agent().comes_back = true;
+    here.hands.turn_on_here_anyway(AGENT).await.unwrap();
+    assert_eq!(may(&here, now()).await, []);
+}
+
 #[tokio::test(start_paused = true)]
 async fn whoever_receives_can_cancel_what_stopped_halfway() {
     let (from, to) = (There::new(), receiver());
@@ -377,7 +459,11 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     hands.act(MAC, Action::Move, &take('a'), &|| true).await;
     let busy = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(busy, Outcome::NotDone(Why::OneAtATime));
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(may(&to, now()).await, []);
+    assert_eq!(may(&to, later).await, [May::Cancel]);
     let cancelled = hands.cancel_coming(&super::moving::id('a')).await;
+    assert_eq!(may(&to, later).await, []);
     assert_eq!(cancelled, Ok(Followed::NeverArrives));
     let free = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));
@@ -390,6 +476,12 @@ pub(crate) async fn cut_short(here: &There, there: &There, ids: [MachineId; 2]) 
     let moved = go(here, &wire, false).await;
     assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
     assert!(here.hands.is_open_with(ids[1]));
+}
+
+pub(crate) async fn left_unsure(here: &There, there: &There, step: usize) {
+    let wire = Wire::new(there, Some((step, Fault::AnswerAndAllAfter)));
+    let moved = go(here, &wire, false).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
 }
 
 pub(crate) async fn two_awake(brings: bool) -> (There, There) {
@@ -496,7 +588,7 @@ async fn an_agent_locked_on_both_sides_is_turned_on_by_the_person_on_either() {
             let on = wanted.hands.turn_on_here_anyway(AGENT).await;
             assert_eq!(on, Ok(Followed::Back), "{case}");
             let again = wanted.hands.turn_on_here_anyway(AGENT).await;
-            assert_eq!(again, Err(Why::StillRunning), "{case}");
+            assert_eq!(again, Err(Why::CrossingClosed), "{case}");
             let whole = Wire::new(&there, None);
             for (_, end) in here.hands.settle(&whole).await {
                 assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");
@@ -540,7 +632,8 @@ fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     for preset in all["presets"].as_array_mut().unwrap() {
         preset["skipPermissions"] = skips.into();
         preset["readOutside"] = reads.into();
-        preset["openFromOutside"] = is_marked.into();
+        preset["openFromOthers"] = is_marked.into();
+        preset["openFromOutside"] = true.into();
     }
     fs::write(&file, all.to_string()).unwrap();
 }
@@ -682,11 +775,50 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         told: &|_, _| {},
         is_cancelled: &has_stopped,
         opens_without: &|_| {},
+        big: BIG,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Cancelled));
     assert_eq!((here.did("stop"), wire.steps()), (1, 1));
     check(&here, &there, moved, false, "after it stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_big_talk_without_a_direct_way_goes_only_with_a_yes() {
+    let no = [Because::Cancelled, Because::NoAnswer];
+    let cut = [Lost::Line, Lost::Forgotten, Lost::JoinAgain];
+    let mut cases = vec![
+        (BIG + 1, Ok(false), Ok(()), 1, None),
+        (BIG + 1, Ok(true), Err(no[0]), 0, None),
+        (BIG / 2, Ok(false), Err(no[0]), 0, None),
+    ];
+    cases.extend(no.map(|why| (BIG + 1, Ok(false), Err(why), 1, Some(why))));
+    cases.extend(cut.map(|why| (BIG + 1, Err(why), Ok(()), 0, Some(why.into()))));
+    for brings in [false, true] {
+        for (size, is_direct, says, times, stays) in cases.clone() {
+            let (here, there) = pair(brings);
+            let (from, to) = if brings {
+                (&there, &here)
+            } else {
+                (&here, &there)
+            };
+            let line = "a".repeat(usize::try_from(size).unwrap());
+            fs::write(talk_of(&from.place), format!("{line}\n")).unwrap();
+            let mut wire = Wire::new(&there, None);
+            (wire.is_direct, wire.says) = (is_direct, says);
+            let moved = go(&here, &wire, brings).await;
+            let asked = wire.asked_big.lock().unwrap().clone();
+            assert_eq!(asked.len(), times);
+            assert!(asked.iter().all(|bytes| *bytes > BIG));
+            let expected = stays.map_or(Moved::Arrived(Arrival::Awake), Moved::Stayed);
+            assert_eq!(moved, expected, "{brings} {size} {is_direct:?} {says:?}");
+            assert_eq!((awake(from), awake(to)), (stays.is_some(), stays.is_none()));
+            let holder = if stays.is_some() { from } else { to };
+            let kept = fs::metadata(talk_of(&holder.place)).unwrap().len();
+            assert_eq!(kept, size + 1);
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -1,6 +1,11 @@
 import BridgeCore
 import SwiftUI
 
+struct PanelAsks: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct HostPanel: View {
     @Environment(\.textScale) private var scale
     let computer: HostComputer
@@ -9,9 +14,18 @@ struct HostPanel: View {
     let presetsHere: [Preset]
     let projectsHere: [String]
     var demoForm: String?
+    var forget: (() -> Void)?
+    var entered: String?
+    var mayBeHome = false
+    var asksToForget = false
+    var cut: String?
+    var leaves: [String] = []
     @State private var form: HostForm?
+    @State private var isForgetting = false
 
-    private var list: HostAgentList? { model.lists[computer.machine] }
+    private var list: HostAgentList? { cut == nil ? model.lists[computer.machine] : nil }
+
+    private var problem: String? { cut ?? model.lookProblems[computer.machine] }
 
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
@@ -23,24 +37,30 @@ struct HostPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ThemeLine()
-                if let problem = model.lookProblems[computer.machine] {
+                if let problem {
                     HStack(spacing: 12) {
                         Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
                         Spacer(minLength: 0)
-                        if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
-                        Button("Tentar de novo") { model.look(at: computer) }
-                            .buttonStyle(.glass)
-                            .disabled(model.looking.contains(computer.machine))
+                        if cut == nil {
+                            if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
+                            Button("Tentar de novo") { model.look(at: computer) }
+                                .buttonStyle(.glass)
+                                .disabled(model.looking.contains(computer.machine))
+                        }
                     }
                     .padding(16)
                     if list != nil { ThemeLine() }
+                }
+                if let noPresets {
+                    Text(noPresets).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(16)
+                    ThemeLine()
                 }
                 if let list, !list.agents.isEmpty {
                     ForEach(list.agents, id: \.id) { agent in
                         if agent.id != list.agents.first?.id { ThemeLine() }
                         HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
                     }
-                } else if list != nil || model.lookProblems[computer.machine] == nil {
+                } else if list != nil || problem == nil {
                     Text(list == nil ? "Procurando os agentes…" : "Nenhum agente aberto.").foregroundStyle(.secondary).padding(16)
                 }
             }
@@ -54,6 +74,11 @@ struct HostPanel: View {
             form = Self.form(named: demoForm, theirs: list?.agents ?? [], mine: movable)
         }
         .onChange(of: computer.id) { form = nil }
+        .transformPreference(PanelAsks.self) { [form, isForgetting] in $0 = $0 || form != nil || isForgetting }
+        .task { if asksToForget { isForgetting = true } }
+        .sheet(isPresented: $isForgetting) {
+            ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget ?? {})
+        }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
@@ -75,7 +100,7 @@ struct HostPanel: View {
     }
 
     private var noPresets: String? {
-        list?.presets.isEmpty == true ? "Nenhum preset de \(computer.called) está marcado para abrir de fora" : nil
+        list?.presets.isEmpty == true ? model.phrases.noPresets(on: computer.system, computer.called) : nil
     }
 
     private var header: some View {
@@ -98,6 +123,7 @@ struct HostPanel: View {
                 .buttonStyle(.glass)
                 .disabled(list?.presets.isEmpty != false)
                 .help(noPresets ?? "Abre um agente em \(computer.called)")
+            if forget != nil { Button("Esquecer…") { isForgetting = true }.buttonStyle(.glass) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -116,8 +142,82 @@ struct HostPanel: View {
     }
 }
 
+struct AlsoInTheAccount: View {
+    var entered: String?
+    let mayBeHome: Bool
+    let forget: () -> Void
+    var doing: HostModel.Doing?
+    var show: () -> Void = {}
+    var isCut = false
+    var leaves: [String] = []
+    @State private var isAsking = false
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(
+                doing?.line
+                    ?? (isCut
+                        ? "A ponte pela internet com o Windows está parada." : "O Windows também está na sua conta: a Bridge chega a ele fora de casa.")
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if doing != nil { Button("Ver", action: show).buttonStyle(.glass) }
+            Button("Esquecer…") { isAsking = true }.buttonStyle(.glass)
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget) }
+    }
+}
+
+struct ForgetSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    var entered: String?
+    var mayBeHome = false
+    var leaves: [String] = []
+    let forget: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Esquecer “\(name)”?").scaledFont(.title2) { $0.bold() }
+            if let entered { Text("É o que \(entered).") }
+            Text("A ligação cai agora, e ele só volta se você juntar os dois de novo.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("• Os agentes já abertos nele continuam lá.")
+                Text("• Os seus outros computadores também o esquecem, assim que souberem.")
+                ForEach(leaves, id: \.self) { Text("• \($0)") }
+                if mayBeHome { Text("• Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa.") }
+            }
+            Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                GrowingButton("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                GrowingButton("Esquecer", role: .destructive) {
+                    dismiss()
+                    forget()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Tone.alert)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+        .frame(width: 480)
+    }
+}
+
 struct HostNotices: View {
     let model: HostModel
+    @State private var showsAll: Bool
+
+    init(model: HostModel, showsAll: Bool = false) {
+        self.model = model
+        _showsAll = State(initialValue: showsAll)
+    }
 
     var body: some View {
         ForEach(model.warnings) { warning in
@@ -128,7 +228,43 @@ struct HostNotices: View {
                 .padding(14)
                 .cardGlass(in: .rect(cornerRadius: 14))
         }
+        if model.stuck.count > 1 {
+            HostStuckRow(text: model.phrases.many(model.stuck.count), button: showsAll ? "Fechar" : "Ver") { showsAll.toggle() }
+        }
+        ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
+            HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
+        }
+        if model.unreadable > 0 {
+            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
+        }
         ForEach(model.withoutComputer, id: \.number) { HostErrandRow(errand: $0, model: model) }
+    }
+}
+
+struct HostStuckRow: View {
+    let text: String
+    let button: String
+    let act: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(text, systemImage: "pause.circle.fill")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            GrowingButton(button, action: act).buttonStyle(.glass).controlSize(.small)
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+    }
+}
+
+extension HostStuck.May {
+    var button: String {
+        switch self {
+        case .turnOn: "Ligar"
+        case .turnOnAnyway: "Ligar aqui mesmo assim"
+        case .cancel: "Cancelar a mudança"
+        }
     }
 }
 
@@ -146,6 +282,8 @@ struct HostErrandRow: View {
             if errand.isOver {
                 Image(systemName: errand.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(errand.isGood ? palette[.live] : palette[.decide])
+            } else if case .big = errand.step {
+                Image(systemName: "questionmark.circle.fill").foregroundStyle(palette[.decide])
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -161,9 +299,12 @@ struct HostErrandRow: View {
             }
             Spacer(minLength: 0)
             if errand.isOver {
-                Button("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
-                Button("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
+                if case .big = errand.step {
+                    GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                }
+                GrowingButton("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
             }
         }
         .padding(14)
@@ -206,6 +347,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 
     private var buttons: some View {
@@ -425,7 +567,8 @@ struct HostFormSheet: View {
 extension HostErrand {
     var isGood: Bool {
         switch ended {
-        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .done(.said): true
+        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside: true
+        case .done(.said(let said)): said != .queuedBehindPermission
         case .done(.stopped(let stopped)): !stopped.stillListed && !stopped.seatStuck
         case .done(.opened(let opened)): !opened.withoutReading
         default: false

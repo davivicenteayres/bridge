@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nextTab, parseTab, tabForKeys } from "./tabs.ts";
+import { nextTab, parseTab, tabForKeys, tabsShown } from "./tabs.ts";
 
 const keys = (
   key: string,
@@ -33,4 +33,14 @@ test("a start tab from outside is only one of the six", () => {
   expect(parseTab("presets")).toBe("presets");
   expect(parseTab("history")).toBe("history");
   for (const wrong of [null, "", "Presets", "nope", 3]) expect(parseTab(wrong)).toBeNull();
+});
+
+test("the profile tab is there only when the app has an account to show", () => {
+  const seven = { key: "7", ctrlKey: true, metaKey: false, altKey: false };
+  expect(tabsShown(false).map(({ id }) => id)).not.toContain("profile");
+  expect(tabForKeys(seven, false)).toBeNull();
+  expect(tabForKeys(seven, false, true)).toBe("profile");
+  expect(nextTab("settings", 1)).toBe("agents");
+  expect(nextTab("settings", 1, true)).toBe("profile");
+  expect(parseTab("profile")).toBeNull();
 });

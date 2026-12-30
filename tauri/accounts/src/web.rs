@@ -3,6 +3,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use aws_lc_rs::constant_time::verify_slices_are_equal;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -19,10 +20,11 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use tokio::net::TcpListener;
 
-use crate::book::{self, Book, Role, System, Way};
+use crate::book::{self, AccountId, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
-use crate::letters::{self, Letters};
+use crate::guests::Undo;
+use crate::letters::{self, Letters, has_any_bridge};
 use crate::login::{self, Logins, Provider, Secret, Wish};
 use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
 use crate::providers::{Failed, Polled, Providers, why};
@@ -34,6 +36,8 @@ mod tests;
 pub const FROM: &str = "x-bridge-from";
 pub const NONCE: &str = "x-bridge-nonce";
 pub const SIGNATURE: &str = "x-bridge-signature";
+pub const ADMIN: &str = "x-bridge-admin";
+pub const RELAY: &str = "x-bridge-relay";
 pub const ADDRESS: &str = "x-forwarded-for";
 pub const LONGEST_BODY: usize = 8 * 1024;
 const TIDIES_EVERY: Duration = Duration::from_secs(60);
@@ -52,6 +56,8 @@ pub struct Counts {
 
 pub struct Server {
     origin: String,
+    relay: Secret,
+    admin: Secret,
     clock: Clock,
     providers: Providers,
     counter: Mutex<Counter>,
@@ -64,6 +70,8 @@ pub struct Server {
 
 #[derive(Debug, PartialEq, Eq)]
 struct No(StatusCode, &'static str);
+
+const NOT_IN: &str = "notInAnAccount";
 
 #[derive(Clone, Copy)]
 struct Who {
@@ -184,6 +192,7 @@ struct AddressPut {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Addresses {
+    account: Option<String>,
     has_your_key: bool,
     has_notices: bool,
     with: Vec<Letter>,
@@ -224,13 +233,23 @@ enum Wants {
     ToDelete,
 }
 
+fn word_of(account: AccountId) -> String {
+    let word = login::hash(&[b"kiwibridge-account-word\n", &account[..]].concat());
+    HEXLOWER.encode(&word)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 enum Ended {
     NotYet,
-    Entered { profile: login::Profile },
+    Entered {
+        profile: login::Profile,
+        account: String,
+    },
     Deleted,
-    DeletedLater { at: u64 },
+    DeletedLater {
+        at: u64,
+    },
 }
 
 #[derive(Deserialize)]
@@ -238,6 +257,32 @@ enum Ended {
 struct Proof {
     pass: Hex,
     secret: Hex,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Relayed {
+    machines: Vec<Hex>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Undoing {
+    at: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+enum AfterUndo {
+    Closed,
+    Nobody,
+    Entered { at: u64, seconds: u64 },
+    Undone,
+}
+
+#[derive(Serialize)]
+struct May {
+    may: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -261,6 +306,7 @@ struct Notices {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Seen {
+    account: Option<String>,
     has_no_owner: bool,
     deletes_now: bool,
     may_cancel: bool,
@@ -285,10 +331,18 @@ struct Machine {
 }
 
 impl Server {
-    pub fn new(origin: &str, providers: Providers, book: Book, clock: Clock) -> Option<Arc<Self>> {
+    pub fn new(
+        origin: &str,
+        relay: Secret,
+        providers: Providers,
+        book: Book,
+        clock: Clock,
+    ) -> Option<Arc<Self>> {
         let counter = Counter::new(origin, clock())?;
         Some(Arc::new(Self {
             origin: origin.to_owned(),
+            relay,
+            admin: book.admin(),
             clock,
             providers,
             counter: Mutex::new(counter),
@@ -313,6 +367,9 @@ impl Server {
         Router::new()
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
+            .route("/relay-may", post(relay_may))
+            .route("/allow-next", post(allow_next))
+            .route("/allow-undo", post(allow_undo))
             .route("/go/{ticket}", get(go))
             .route("/back/{provider}", get(back))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
@@ -335,6 +392,40 @@ impl Server {
             ended = async { axum::serve(door, self.router()).await } => ended,
             () = tidying => Ok(()),
         }
+    }
+
+    async fn may_relay(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        from_inside(headers, RELAY, &self.relay)?;
+        let Relayed { machines } = read(body)?;
+        let may = self.on_disk(move |book| {
+            let may = machines.into_iter().filter(|it| has_any_bridge(book, it.0));
+            Ok(may.map(|it| HEXLOWER.encode(&it.0)).collect())
+        });
+        said(&May { may: may.await? })
+    }
+
+    async fn allow_next(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let at = self.now();
+        self.on_disk(move |book| Ok(book.allow_next(at)?)).await?;
+        said(&Nothing {})
+    }
+
+    async fn allow_undo(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let Undoing { at: agreed } = read(body)?;
+        let server = Arc::clone(self);
+        let undo = move |book: &mut Book| {
+            let undone = book.undo_the_last(agreed, (unix_now(), server.now()))?;
+            held(&server.letters).forget_the_cut(book);
+            Ok(undone)
+        };
+        said(&match self.on_disk(undo).await? {
+            Undo::Closed => AfterUndo::Closed,
+            Undo::Nobody => AfterUndo::Nobody,
+            Undo::Entered { at, seconds } => AfterUndo::Entered { at, seconds },
+            Undo::Undone => AfterUndo::Undone,
+        })
     }
 
     async fn tidy(self: &Arc<Self>) {
@@ -390,6 +481,11 @@ impl Server {
         held(&self.counter).accept(&request, source, self.now())?;
         let site = Site::of(address);
         Ok(Who { from, site })
+    }
+
+    async fn why_not_in(self: &Arc<Self>, from: Identity) -> Option<No> {
+        let why = self.on_disk(move |book| Ok(book.why_not_in(from))).await;
+        why.map_or_else(Some, |why| why.map(No::from))
     }
 
     async fn answer(self: &Arc<Self>, who: Who, action: &str, body: &Bytes) -> Said {
@@ -566,6 +662,7 @@ impl Server {
                         has_yours: it.has_yours,
                     });
                     said(&Addresses {
+                        account: book.home_of(who.from).map(word_of),
                         with: with.collect(),
                         has_your_key: letters.has_key_of(who.from),
                         has_notices: book.has_unread(who.from),
@@ -680,14 +777,16 @@ impl Server {
         let server = Arc::clone(self);
         let ending = move |book: &mut Book| {
             let (profile, now) = (account.profile.clone(), unix_now());
+            let at = server.now();
             let account = book.id_of(&account);
             let Wants::ToEnter(system) = wants else {
                 let at = book.ask_to_delete(machine, account, way, now)?;
                 held(&server.letters).forget_the_cut(book);
                 return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
             };
-            book.enter(account, machine, way, system, now)?;
-            Ok(Ended::Entered { profile })
+            book.enter_if_allowed(account, machine, way, system, (now, at))?;
+            let account = word_of(account);
+            Ok(Ended::Entered { profile, account })
         };
         said(&self.on_disk(ending).await?)
     }
@@ -753,6 +852,32 @@ async fn nonce(State(server): State<Arc<Server>>) -> Response {
     answered(nonce.map(|nonce| HEXLOWER.encode(&nonce)))
 }
 
+async fn allow_next(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    answered(server.allow_next(&headers).await)
+}
+
+async fn allow_undo(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    answered(server.allow_undo(&headers, &body).await)
+}
+
+fn from_inside(headers: &HeaderMap, name: &str, ours: &Secret) -> Result<(), No> {
+    let key = headers.get(name).map(|value| value.as_bytes());
+    let key = key.and_then(|text| HEXLOWER.decode(text).ok());
+    let is_ours = key.is_some_and(|key| verify_slices_are_equal(&key, ours).is_ok());
+    if !is_ours || headers.contains_key(ADDRESS) {
+        return Err(No(StatusCode::NOT_FOUND, "unknownAction"));
+    }
+    Ok(())
+}
+
+async fn relay_may(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
+    answered(server.may_relay(&headers, &body).await)
+}
+
 async fn asked(
     State(server): State<Arc<Server>>,
     Path(action): Path<String>,
@@ -763,7 +888,11 @@ async fn asked(
         Ok(who) => who,
         Err(no) => return answered(Err(no)),
     };
-    answered(server.answer(who, &action, &body).await)
+    let said = server.answer(who, &action, &body).await;
+    answered(match said {
+        Err(no) if no.1 == NOT_IN => Err(server.why_not_in(who.from).await.unwrap_or(no)),
+        said => said,
+    })
 }
 
 async fn go(State(server): State<Arc<Server>>, Path(ticket): Path<String>) -> Response {
@@ -863,6 +992,7 @@ fn see(book: &Book, from: Identity) -> Said {
     let not_delivered = book.not_delivered(from).into_iter();
     let not_delivered = not_delivered.filter_map(|it| account.number_of(it));
     said(&Seen {
+        account: book.home_of(from).map(word_of),
         has_no_owner: account.has_no_owner(),
         deletes_now: account.deletes_now(from),
         may_cancel: account.may_cancel_a_deletion(from),
@@ -1010,11 +1140,14 @@ impl From<book::Refused> for No {
             Why::TooManyMachines => Self(StatusCode::CONFLICT, "tooManyMachines"),
             Why::TooManyNow => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
             Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
-            Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::NotThere => Self(StatusCode::CONFLICT, NOT_IN),
+            Why::Ended => Self(StatusCode::CONFLICT, "accountEnded"),
+            Why::Left => Self(StatusCode::CONFLICT, "leftTheAccount"),
             Why::AnotherAccount => Self(StatusCode::CONFLICT, "anotherAccount"),
             Why::TooManyNotices => Self(StatusCode::CONFLICT, "tooManyNotices"),
             Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
             Why::TooLong => BAD_BODY,
+            Why::NotOpenYet => Self(StatusCode::FORBIDDEN, "notOpenYet"),
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),
             Why::Disk => Self(StatusCode::SERVICE_UNAVAILABLE, "disk"),
         }
@@ -1040,7 +1173,7 @@ impl From<meet::Refused> for No {
     fn from(why: meet::Refused) -> Self {
         use meet::Refused as Why;
         match why {
-            Why::MayNot => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::MayNot => Self(StatusCode::CONFLICT, NOT_IN),
             Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
             Why::TwoOthersAreJoining(_) => Self(StatusCode::CONFLICT, "twoOthers"),
             Why::NoRandom => Self(StatusCode::SERVICE_UNAVAILABLE, "noRandom"),
@@ -1056,7 +1189,7 @@ impl From<letters::Refused> for No {
         use letters::Refused as Why;
         match why {
             Why::TooLong => BAD_BODY,
-            Why::NotInAnAccount => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::NotInAnAccount => Self(StatusCode::CONFLICT, NOT_IN),
             Why::NoBridge => Self(StatusCode::CONFLICT, "noBridge"),
         }
     }

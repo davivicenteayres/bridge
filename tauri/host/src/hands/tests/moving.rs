@@ -222,6 +222,18 @@ impl There {
         calls.iter().filter(has).count()
     }
 
+    pub(crate) fn started(&self, digit: char, since: u64) {
+        let state = self
+            .arrivals
+            .ledger()
+            .folder_of(&id(digit))
+            .join("state.json");
+        let mut known: serde_json::Value =
+            serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+        known["since"] = since.into();
+        fs::write(state, known.to_string()).unwrap();
+    }
+
     pub(crate) fn phase(&self, digit: char) -> Option<Phase> {
         let known = self.arrivals.ledger().get(&id(digit)).unwrap();
         known.map(|known| known.phase)
@@ -356,6 +368,26 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
         let phase = if was_sent { Phase::Sent } else { Phase::Back };
         assert_eq!(there.phase('a'), Some(phase));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_paused_halfway_is_turned_on_by_its_card_and_by_no_other() {
+    let there = There::new();
+    let ledger = there.arrivals.ledger();
+    let paused = ledger.paused(&id('a'), MAC, AGENT, stopped(Code::AllSent), 100);
+    paused.unwrap();
+    there.agent().status = None;
+    let stuck = there.hands.stuck().await.unwrap();
+    assert_eq!((stuck.len(), stuck[0].may), (1, May::TurnOn));
+    let closed = Err(Why::CrossingClosed);
+    let on = |digit, may| {
+        let (hands, id) = (&there.hands, id(digit));
+        async move { hands.turn_on_here(&id, may).await }
+    };
+    assert_eq!(on('b', May::TurnOn).await, closed);
+    assert_eq!(on('a', May::TurnOnAnyway).await, closed);
+    assert_eq!(on('a', May::TurnOn).await, Ok(Followed::Back));
+    assert!(there.hands.stuck().await.unwrap().is_empty());
 }
 
 #[tokio::test(start_paused = true)]

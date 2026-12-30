@@ -106,7 +106,7 @@ impl Core {
         let only_receives = (!self.controls(comes.with)).then_some(comes.with);
         let why = match landing.through.or(only_receives) {
             Some(through) => Some(WhyLeftOut::Through(through)),
-            None => (!preset.open_from_outside).then_some(WhyLeftOut::NotOpenFromOutside),
+            None => (!preset.open_from_others).then_some(WhyLeftOut::NotOpenFromOutside),
         };
         let is_trusted = why.is_none();
         if is_trusted || !(preset.skip_permissions || preset.read_outside) {
@@ -174,9 +174,11 @@ impl Core {
         piece: Vec<u8>,
     ) -> Result<u64, Why> {
         let arrivals = Arc::clone(&self.mover()?.arrivals);
-        let id = id.clone();
-        let kept = off_the_line(move || arrivals.keep(&id, from, at, &piece)).await?;
-        kept.map_err(|why| not_placed(&why))
+        let of = id.clone();
+        let kept = off_the_line(move || arrivals.keep(&of, from, at, &piece)).await?;
+        let kept = kept.map_err(|why| not_placed(&why))?;
+        self.advances(id);
+        Ok(kept)
     }
 
     pub(super) async fn land(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {

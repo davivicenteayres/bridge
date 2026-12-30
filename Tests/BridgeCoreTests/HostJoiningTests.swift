@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Synchronization
 import Testing
 
@@ -9,15 +10,17 @@ private final class JoinKeys: HostKeys {
     let orders: Data
     let made: Data
     let answersBox: Bool
+    let fails: Bool
     let owner: String
     let said = Mutex<[String]>([])
     let boxes = Mutex<[HostBox]>([])
 
-    init(orders: Data, made: Data, answersBox: Bool = true, owner: String = String(repeating: "01", count: 32)) {
+    init(orders: Data, made: Data, answersBox: Bool = true, fails: Bool = false, owner: String = String(repeating: "01", count: 32)) {
         self.owner = owner
         self.orders = orders
         self.made = made
         self.answersBox = answersBox
+        self.fails = fails
     }
 
     private func note(_ what: String) { said.withLock { $0.append(what) } }
@@ -35,12 +38,13 @@ private final class JoinKeys: HostKeys {
         return made
     }
 
-    func confirm(_ box: HostBox) async -> Data? {
+    func confirm(_ box: HostBox) async -> HostConfirmed {
         note(box.text)
         boxes.withLock { $0.append(box) }
-        guard !answersBox else { return Data([5]) }
+        if fails { return .failed }
+        guard !answersBox else { return .signed(Data([5])) }
         try? await Task.sleep(for: .seconds(60))
-        return Task.isCancelled ? nil : Data([6])
+        return Task.isCancelled ? .refused : .signed(Data([6]))
     }
 }
 
@@ -50,7 +54,13 @@ private final class JoinKeys: HostKeys {
             let line: HostLine
             let text: String
         }
+        struct Vouch: Decodable {
+            let line: HostLine
+            let typed: String
+            let text: String
+        }
         let joins: [Case]
+        let vouches: [Vouch]
     }
 
     private static let repo = URL(filePath: #filePath)
@@ -58,24 +68,29 @@ private final class JoinKeys: HostKeys {
     private static let file = repo.appending(path: "Tests/shared/host-link.json")
     private static let bridge = String(repeating: "ab", count: 16)
     private let cases: [Shared.Case]
+    private let vouches: [Shared.Vouch]
     private let lines: [String]
+    private let vouchLines: [String]
     private let joining: HostJoining
     private let made: Data
 
     init() throws {
         let data = try Data(contentsOf: Self.file)
-        cases = try JSONDecoder().decode(Shared.self, from: data).joins
+        let shared = try JSONDecoder().decode(Shared.self, from: data)
+        (cases, vouches) = (shared.joins, shared.vouches)
         guard case .asks(let ask) = cases.first?.line, case .acceptJoin(_, let joining) = ask.what,
             case .enclave(let made) = joining.ours.confirms
         else { throw CocoaError(.coderInvalidValue) }
         self.joining = joining
         self.made = made
         let whole = try #require(try JSONSerialization.jsonObject(with: data) as? NSDictionary)
-        let joins = try #require(whole["joins"] as? [NSDictionary])
-        lines = try joins.map { one in
-            let line = try #require(one["line"] as? NSDictionary)
-            return String(decoding: try JSONSerialization.data(withJSONObject: line), as: UTF8.self)
+        let read = { (part: String) in
+            try #require(whole[part] as? [NSDictionary]).map { one in
+                let line = try #require(one["line"] as? NSDictionary)
+                return String(decoding: try JSONSerialization.data(withJSONObject: line), as: UTF8.self)
+            }
         }
+        (lines, vouchLines) = (try read("joins"), try read("vouches"))
     }
 
     private func talk(_ keys: JoinKeys, asks request: HostRequest = .join) async throws -> (HostTalk, FakeEloPipe) {
@@ -172,6 +187,67 @@ private final class JoinKeys: HostKeys {
             #expect(pipe.lines[3].contains(#""failed""#) && keys.said.withLock { $0 } == ["make"])
             await talk.stop()
         }
+    }
+
+    @Test func theYesIsSignedOnceWithTheWordsMadeHereFromTheTypedNumber() async throws {
+        let owner = String(repeating: "03", count: 32)
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        #expect(vouches.count == 2)
+        for (one, line) in zip(vouches, vouchLines) {
+            #expect(one.typed.hasPrefix("0") && one.typed.count == 6 && ConfirmChipKey.isConfirmation(one.text))
+            let keys = JoinKeys(orders: Data([4]), made: made, owner: owner)
+            let (talk, pipe) = try await talk(keys, asks: .vouch(request: 3, typed: one.typed))
+            pipe.say(line)
+            await pipe.waitFor(2)
+            #expect(pipe.lines[1].contains(#""bytes":"BQ==""#))
+            pipe.say(line)
+            await pipe.waitFor(3)
+            #expect(pipe.lines[2].contains(#""failed""#) && keys.said.withLock { $0 } == [one.text])
+            let box = try #require(keys.boxes.withLock { $0.first })
+            let number = "\(one.typed.prefix(3)) \(one.typed.suffix(3))"
+            #expect(phrases.reason(box, HostShown(agent: "", there: "Servidor")) == "autorizar em “Servidor” o computador que mostra o número \(number)")
+            await talk.stop()
+        }
+    }
+
+    @Test func noYesIsSignedForAnotherNumberAnotherRequestOrAnotherComputer() async throws {
+        let owner = String(repeating: "03", count: 32)
+        let (typed, line) = (vouches[0].typed, vouchLines[0])
+        let theirs = String(repeating: "01", count: 32)
+        let wrong: [(HostRequest, String, String)] = [
+            (.vouch(request: 3, typed: "999999"), owner, line),
+            (.vouch(request: 3, typed: nil), owner, line),
+            (.join, owner, line),
+            (.vouch(request: 3, typed: typed), theirs, line),
+            (.vouch(request: 3, typed: typed), theirs, line.replacing(owner, with: theirs)),
+            (.vouch(request: 3, typed: typed), owner, line.replacing(#""errand":7"#, with: #""errand":8"#)),
+            (.vouch(request: 3, typed: typed), owner, line.replacing(#""role":"receives""#, with: #""role":"controls""#)),
+        ]
+        for (request, owner, line) in wrong {
+            let keys = JoinKeys(orders: Data([4]), made: made, owner: owner)
+            let (talk, pipe) = try await talk(keys, asks: request)
+            pipe.say(line)
+            await pipe.waitFor(2)
+            #expect(pipe.lines[1].contains(#""failed""#) && keys.said.withLock { $0.isEmpty })
+            await talk.stop()
+        }
+    }
+
+    @Test func aBoxThatDidNotOpenIsOurFailureAndNotARefusal() async throws {
+        let owner = String(repeating: "03", count: 32)
+        let keys = JoinKeys(orders: Data([4]), made: made, fails: true, owner: owner)
+        let (talk, pipe) = try await talk(keys, asks: .vouch(request: 3, typed: vouches[0].typed))
+        pipe.say(vouchLines[0])
+        await pipe.waitFor(2)
+        #expect(pipe.lines[1].contains(#""failed""#))
+        await talk.stop()
+        for code in [LAError.Code.userCancel, .systemCancel, .appCancel, .authenticationFailed] {
+            #expect(HostConfirmed(notThere: LAError(code)) == .refused)
+        }
+        for code in [LAError.Code.passcodeNotSet, .notInteractive, .invalidContext] {
+            #expect(HostConfirmed(notThere: LAError(code)) == .failed)
+        }
+        #expect(HostConfirmed(notThere: nil) == .failed)
     }
 
     @Test func givingUpWithTheBoxOpenSignsAndKeepsNothing() async throws {

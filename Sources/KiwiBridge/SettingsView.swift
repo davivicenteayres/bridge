@@ -4,6 +4,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(HostModel.self) private var host: HostModel?
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
     @AppStorage(EloSwitch.key) private var elo = false
@@ -34,6 +35,9 @@ struct SettingsView: View {
                     Text(model.isDemo ? SettingsTexts.ponteDemo : SettingsTexts.ponte)
                 }
             }
+            if host?.answersOthers == true {
+                SettingsCard("Os seus outros computadores", note: SettingsTexts.leavesOthers) { EmptyView() }
+            }
             StayHereSection()
             ProjectFoldersSection()
             SettingsCard("Conexão com o Windows", note: SettingsTexts.connection) {
@@ -61,7 +65,7 @@ struct SettingsView: View {
             }
             .onChange(of: elo) { _, on in model.setElo(on) }
             SettingsCard("No terminal") {
-                Text(LocalizedStringKey(SettingsTexts.terminal))
+                withCommands(SettingsTexts.terminal)
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -84,15 +88,7 @@ struct SettingsView: View {
 }
 
 extension SettingsView {
-    private func openLog() {
-        let file = LogFile()
-        try? FileManager.default.createDirectory(at: file.folder, withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: file.url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([file.url])
-        } else {
-            NSWorkspace.shared.open(file.folder)
-        }
-    }
+    private func openLog() { LogFile().show() }
 }
 
 struct SettingsCard<Content: View>: View {
@@ -217,5 +213,23 @@ struct EloKeysRows: View {
         if let notice = model.eloNotice, model.pairCard == nil {
             Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
         }
+    }
+}
+
+extension LogFile {
+    @MainActor func show() {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(folder)
+        }
+    }
+}
+
+private func withCommands(_ words: String) -> Text {
+    words.split(separator: "`", omittingEmptySubsequences: false).enumerated().reduce(Text(verbatim: "")) { before, part in
+        let words = Text(verbatim: String(part.element))
+        return Text("\(before)\(part.offset.isMultiple(of: 2) ? words : words.monospaced())")
     }
 }

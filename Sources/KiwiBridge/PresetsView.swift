@@ -143,7 +143,7 @@ struct PresetsView: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     if let gone = model.models.problem(editor.draft.model) {
                         Label(gone, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.decide).scaledFont(.callout)
+                            .foregroundStyle(.decideText).scaledFont(.callout)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -197,11 +197,16 @@ struct PresetsView: View {
                     choiceText(ReadOutsideTexts.name, ReadOutsideTexts.says(editor.draft))
                 }
             }
-            row("Pelo Windows", "elo com o Windows") {
+            row("De fora", "os seus outros computadores") {
                 HStack(alignment: .top, spacing: 12) {
-                    Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)
+                    Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.opensElsewhere)
                         .toggleStyle(.switch).labelsHidden()
-                    choiceText(EloSessionTexts.presetSwitch, editor.draft.openFromOutside ? EloSessionTexts.presetOn : EloSessionTexts.presetOff)
+                    VStack(alignment: .leading, spacing: 8) {
+                        choiceText(EloSessionTexts.presetSwitch, EloSessionTexts.says(editor.draft))
+                        if editor.draft.opensOnlyFromHome {
+                            GrowingButton(EloSessionTexts.presetAlsoOthers) { editor.draft.openFromOthers = true }.buttonStyle(.glass)
+                        }
+                    }
                 }
             }
             row("Instruções extras", "o que ele ouve ao nascer", divider: model.channelsConnected) {
@@ -228,7 +233,7 @@ struct PresetsView: View {
             }
             if let why = editor.draft.problem, editor.hasChanges {
                 Label(why, systemImage: "exclamationmark.circle.fill")
-                    .foregroundStyle(.decide).scaledFont(.callout).padding(.top, 10)
+                    .foregroundStyle(.decideText).scaledFont(.callout).padding(.top, 10)
             }
             Label(
                 "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
@@ -248,7 +253,7 @@ struct PresetsView: View {
                 HStack(spacing: 8) {
                     Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).scaledFont(.title) { $0.bold() }
                     if editor.hasChanges {
-                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
+                        Text("não salvo").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(.decide.opacity(0.15), in: .capsule)
                     }
@@ -290,7 +295,7 @@ struct PresetsView: View {
             Text(name).bold()
             Text(says)
                 .scaledFont(.callout)
-                .foregroundStyle(warns ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+                .foregroundStyle(warns ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -394,8 +399,8 @@ struct PresetCard: View {
                 if edited {
                     Circle().fill(.decide).frame(width: 7, height: 7).accessibilityLabel("não salvo")
                 }
-                if preset.openFromOutside {
-                    Image(systemName: "pc").scaledFont(.caption).foregroundStyle(.secondary)
+                if preset.opensElsewhere {
+                    Image(systemName: preset.opensOnlyFromHome ? "pc" : "network").scaledFont(.caption).foregroundStyle(.secondary)
                         .help(EloSessionTexts.presetSwitch)
                         .accessibilityLabel(EloSessionTexts.presetSwitch)
                 }
@@ -426,7 +431,7 @@ extension PresetCard {
             "esforço \(preset.effort.label)", WindowSlider.text(preset.contextWindow),
         ]
         if preset.skipPermissions { parts.append("age sem pedir confirmação") }
-        if preset.openFromOutside { parts.append(EloSessionTexts.presetSwitch.lowercased()) }
+        if preset.opensElsewhere { parts.append(EloSessionTexts.presetSwitch.lowercased()) }
         if edited { parts.append("não salvo") }
         return parts.joined(separator: ", ")
     }

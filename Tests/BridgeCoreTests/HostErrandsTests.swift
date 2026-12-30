@@ -26,14 +26,15 @@ import Testing
 
     @Test func everyEndSaysSomethingWhole() {
         var ends: [HostEnded] = [
-            .noRoad, .notSent, .notConfirmed, .cancelled, .unsure, .forgotten,
+            .noRoad, .notSent, .notConfirmed, .cancelled, .unsure, .forgotten, .joinAgain,
             .done(.stopped(.init(stillListed: false, seatStuck: false))), .done(.stopped(.init(stillListed: true, seatStuck: false))),
             .done(.stopped(.init(stillListed: true, seatStuck: true))), .done(.opened(.init(name: "b1", withoutReading: false))),
             .done(.opened(.init(name: "b1", withoutReading: true))), .done(.said(.delivered)), .done(.said(.queued)),
+            .done(.said(.queuedBehindPermission)),
         ]
         ends += [.back, .backAsleep, .copyAwake, .neverArrives, .thePersonTurnedItOn, .gaveWay].map { .here($0) }
         for arrival in [HostArrival.awake, .asleep, .copyAwake] { ends += [.moved(.arrived(arrival)), .here(.arrived(arrival))] }
-        var because: [HostBecause] = [.notConfirmed, .lineLost, .cancelled, .twoAwake, .forgotten]
+        var because: [HostBecause] = [.notConfirmed, .lineLost, .cancelled, .twoAwake, .forgotten, .joinAgain]
         because += HostWhy.allCases.map { .refused($0) }
         ends += because.flatMap { [.moved(.stayed($0)), .moved(.unsettled($0))] }
         ends += HostWhy.allCases.flatMap { [.refused($0), .done(.notDone($0))] }
@@ -41,7 +42,9 @@ import Testing
             let said = phrases.end(ended, of: request, shown) ?? ""
             #expect(said.hasSuffix(".") && !said.contains("{") && !said.contains("  ") && !said.contains(": .") && !said.contains(".."), "\(ended)")
         }
-        #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown) == nil)
+        #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown)?.isEmpty == false)
+        let first = phrases.step(.asking, of: .turnOnHere(crossing: "a", may: .turnOnAnyway), HostShown(agent: "docs-1", there: "Servidor"))
+        #expect(first == "Perguntando a Servidor se “docs-1” está lá…")
     }
 
     @Test func whereTheAgentIsDependsOnTheWayItGoes() {
@@ -109,6 +112,13 @@ import Testing
             #expect(changed != whole && HostPhrases.load(file) == nil)
         }
         #expect(HostPhrases.load(nil) == nil)
+    }
+
+    @Test func noPresetsSaysWhereToTurnOneOn() {
+        #expect(phrases.noPresets(on: .linux, "Servidor") == "Nenhum preset pode abrir em Servidor. No terminal dele, rode: bridge-host allow")
+        for system in [HostAccount.System.mac, .windows, nil] {
+            #expect(phrases.noPresets(on: system, "Sala").hasSuffix("Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”."))
+        }
     }
 
     @Test func aRequestIsFollowedToItsEndAndNothingChangesItAfter() {
@@ -185,6 +195,17 @@ import Testing
             errands.hear(.settled(crossing: "x", .arrived(.awake)))
             #expect(errands.warnings.isEmpty)
         }
+    }
+
+    @Test func aBigTalkAsksUntilThePersonGoesOn() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.goesOn(1)
+        #expect(errands.inSight[0].step == .asking)
+        errands.hear(.news(errand: 1, .isBig(bytes: 6_291_456)))
+        #expect(errands.inSight[0].step == .big(bytes: 6_291_456))
+        errands.goesOn(1)
+        #expect(errands.inSight[0].step == .asking)
     }
 
     @Test func theWarningIsOnlySilentWhileTheRequestSaysTheSame() {

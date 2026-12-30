@@ -5,6 +5,10 @@ use super::*;
 const READY: &str = r#"echo '{"ready":{"version":1}}'"#;
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+fn accounts() -> Option<Accounts> {
+    Accounts::new("https://ours.example")
+}
+
 struct Kept {
     keeper: HostKeeper,
     told: mpsc::Receiver<Told>,
@@ -48,7 +52,7 @@ impl Kept {
             opened(Path::new(program), &arguments, &deaf)
         });
         let (says, told) = mpsc::channel();
-        let keeper = HostKeeper::new(folder.clone(), pace, open, move |what| {
+        let keeper = HostKeeper::new(folder.clone(), pace, open, accounts(), move |what| {
             drop(says.send(what));
         });
         Self {
@@ -119,6 +123,75 @@ fn a_request_goes_out_and_its_news_come_back() {
 }
 
 #[test]
+fn the_number_typed_reaches_only_the_join_that_is_going() {
+    let script = format!(
+        r#"{READY}; read asked; read typed
+        case "$typed" in *'"typed"'*'"errand":1'*'"number":"042917"'*) ;; *) exit 3;; esac
+        echo '{{"news":{{"errand":1,"what":"waitsForTheirYes"}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.typed(errand, "042917"), Err(Unasked::NotOpen));
+    assert_eq!(kept.keeper.ask(errand, &json!("join")), Ok(()));
+    for wrong in ["", "42917", "04291７", "042 917", "0429171"] {
+        assert_eq!(kept.keeper.typed(errand, wrong), Err(Unasked::NotOpen));
+    }
+    assert_eq!(
+        kept.keeper.typed(errand + 1, "042917"),
+        Err(Unasked::NotOpen)
+    );
+    assert_eq!(kept.keeper.typed(errand, "042917"), Ok(()));
+    assert_eq!(kept.next(), Told::Ready);
+    let what = json!("waitsForTheirYes");
+    assert_eq!(kept.next(), Told::News { errand, what });
+}
+
+#[test]
+fn the_yes_to_a_big_talk_reaches_only_the_errand_that_is_going() {
+    let script = format!(
+        r#"{READY}; read asked; read said
+        case "$said" in *'"goesOn":{{"errand":1}}'*) ;; *) exit 3;; esac
+        echo '{{"news":{{"errand":1,"what":"waitsForTheirYes"}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.ask(errand, &json!("crossings")), Ok(()));
+    kept.keeper.goes_on(errand + 1);
+    kept.keeper.goes_on(errand);
+    assert_eq!(kept.next(), Told::Ready);
+    let what = json!("waitsForTheirYes");
+    assert_eq!(kept.next(), Told::News { errand, what });
+}
+
+#[test]
+fn the_photo_of_the_account_goes_to_the_screen_and_its_dots_come_back() {
+    let photo = r#"{"number":3,"kind":"jpeg","bytes":"/9j/"}"#;
+    let script = format!(
+        r#"{READY}; echo '{{"accountPhoto":{photo}}}'; read opened; read broken
+        case "$opened" in *'"openedPhoto"'*'"number":3'*'"pixels":"AAAA'*) ;; *) exit 3;; esac
+        case "$broken" in *'"number":4,"pixels":null'*) ;; *) exit 3;; esac
+        echo '{{"computers":[]}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let pixels = "A".repeat(PHOTO_LETTERS);
+    assert_eq!(
+        kept.keeper.opened_photo(3, Some(&pixels)),
+        Err(Unasked::NotOpen)
+    );
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    let seen: Value = serde_json::from_str(photo).unwrap();
+    assert_eq!(kept.next(), Told::AccountPhoto(seen));
+    assert_eq!(
+        kept.keeper.opened_photo(3, Some("AAAA")),
+        Err(Unasked::TooLong)
+    );
+    assert_eq!(kept.keeper.opened_photo(3, Some(&pixels)), Ok(()));
+    assert_eq!(kept.keeper.opened_photo(4, None), Ok(()));
+    assert_eq!(kept.next(), Told::Computers(vec![]));
+}
+
+#[test]
 fn nothing_opens_without_a_list_until_there_is_one() {
     let kept = Kept::with(&format!("{READY}; cat"), false);
     kept.keeper.wake();
@@ -182,6 +255,15 @@ fn a_request_is_refused_when_too_long_or_repeated() {
     let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
     let long = json!("a".repeat(LONGEST_REQUEST));
     assert_eq!(kept.keeper.ask(1, &long), Err(Unasked::TooLong));
+    let photo = |letters| json!({"choosePhoto": {"pixels": "A".repeat(letters)}});
+    for letters in [0, PHOTO_LETTERS - 1, PHOTO_LETTERS + 1] {
+        let asked = kept.keeper.ask(2, &photo(letters));
+        assert_eq!(asked, Err(Unasked::TooLong));
+    }
+    let mut more = photo(PHOTO_LETTERS);
+    more["choosePhoto"]["path"] = json!("there");
+    assert_eq!(kept.keeper.ask(2, &more), Err(Unasked::TooLong));
+    assert_eq!(kept.keeper.ask(2, &photo(PHOTO_LETTERS)), Ok(()));
     assert_eq!(kept.keeper.ask(1, &json!("crossings")), Ok(()));
     assert_eq!(
         kept.keeper.ask(1, &json!("crossings")),
@@ -219,6 +301,41 @@ fn a_host_that_ignores_the_goodbye_is_killed() {
         .args(["-0", pid.trim()])
         .output();
     assert!(!alive.unwrap().status.success());
+}
+
+#[test]
+fn only_our_own_page_opens_and_only_once_for_whoever_asked() {
+    let good = format!("https://ours.example/go/{}", "ab".repeat(32));
+    let page = |url: &str| {
+        format!(r#"echo '{{"news":{{"errand":1,"what":{{"openPage":{{"url":"{url}"}}}}}}}}'"#)
+    };
+    let gives_up = r#"read line; case "$line" in *givesUp*) ;; *) exit 3;; esac"#;
+    let refused = Told::PageRefused { errand: 1 };
+    let opens = Told::Opens {
+        errand: 1,
+        url: good.clone(),
+    };
+    let login = json!({"login": {"with": "github"}});
+    let bad = "https://ours.example.bad/go/ab";
+    for (asked, pages, expected) in [
+        (&login, vec![good.as_str(), &good], vec![&opens, &refused]),
+        (&login, vec![bad], vec![&refused]),
+        (&json!("account"), vec![good.as_str()], vec![&refused]),
+    ] {
+        let pages: Vec<String> = pages.into_iter().map(page).collect();
+        let script = format!(
+            "{READY}; read line; {}; {gives_up}; exec sleep 60",
+            pages.join("; ")
+        );
+        let kept = Kept::with(&script, true);
+        kept.keeper.wake();
+        assert_eq!(kept.next(), Told::Ready);
+        kept.keeper.ask(1, asked).unwrap();
+        for told in expected {
+            assert_eq!(&kept.next(), told);
+        }
+        assert!(kept.told.recv_timeout(Duration::from_millis(200)).is_err());
+    }
 }
 
 #[test]
@@ -263,34 +380,40 @@ fn with_a_list_but_no_bridge_the_account_still_answers() {
 }
 
 #[test]
-fn starting_again_lets_the_next_login_reach_the_new_program() {
-    let script = format!(
-        r#"{READY}; if [ "$1" = --join ]; then read line; echo "$line" > "$KEPT/new"; cat >/dev/null; exit 0; fi
-        read line; echo '{{"news":{{"errand":1,"what":{{"ended":"startAgain"}}}}}}'; sleep 0.3"#
-    );
-    let kept = Kept::with(&script, true);
-    kept.keeper.wake();
-    assert_eq!(kept.next(), Told::Ready);
-    assert_eq!(kept.keeper.ask(1, &json!("startAgain")), Ok(()));
-    let ended = json!({"ended": "startAgain"});
-    assert_eq!(
-        kept.next(),
-        Told::News {
-            errand: 1,
-            what: ended
+fn starting_again_or_in_another_account_lets_the_next_login_reach_the_new_program() {
+    let switched = json!({"switchedAccount": {"hasLeft": true}});
+    for (asked, ended) in [
+        ("startAgain", json!("startAgain")),
+        ("switchAccount", switched),
+    ] {
+        let ended = json!({"ended": ended});
+        let script = format!(
+            r#"{READY}; if [ "$1" = --join ]; then read line; echo "$line" > "$KEPT/new"; cat >/dev/null; exit 0; fi
+        read line; echo '{{"news":{{"errand":1,"what":{ended}}}}}';  sleep 0.3"#
+        );
+        let kept = Kept::with(&script, true);
+        kept.keeper.wake();
+        assert_eq!(kept.next(), Told::Ready);
+        assert_eq!(kept.keeper.ask(1, &json!(asked)), Ok(()));
+        assert_eq!(
+            kept.next(),
+            Told::News {
+                errand: 1,
+                what: ended
+            }
+        );
+        let login = json!({"login": {"with": "github"}});
+        assert_eq!(kept.keeper.ask(2, &login), Ok(()));
+        assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
+        assert_eq!(kept.next(), Told::Ready);
+        let started = Instant::now();
+        let arrived = || std::fs::read_to_string(kept.folder.join("new")).unwrap_or_default();
+        while !arrived().contains("login") && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(20));
         }
-    );
-    let login = json!({"login": {"with": "github"}});
-    assert_eq!(kept.keeper.ask(2, &login), Ok(()));
-    assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
-    assert_eq!(kept.next(), Told::Ready);
-    let started = Instant::now();
-    let arrived = || std::fs::read_to_string(kept.folder.join("new")).unwrap_or_default();
-    while !arrived().contains("login") && started.elapsed() < Duration::from_secs(5) {
-        std::thread::sleep(Duration::from_millis(20));
+        assert!(arrived().contains("login"));
+        assert_eq!(kept.openings().last().map(String::as_str), Some("x--join"));
     }
-    assert!(arrived().contains("login"));
-    assert_eq!(kept.openings().last().map(String::as_str), Some("x--join"));
 }
 
 #[test]
@@ -311,4 +434,43 @@ fn a_program_that_is_not_there_answers_without_waiting() {
         assert_eq!(kept.keeper.ask(1, &json!("join")), Err(Unasked::NotOpen));
         assert!(asked.elapsed() < Duration::from_secs(5), "{has_list}");
     }
+}
+
+#[test]
+fn a_program_that_opens_again_still_knows_the_screen_is_seen() {
+    let script = format!(
+        r#"{READY}; for i in 1 2; do read line; echo "$line" >> "$KEPT/heard"; done; exit 1"#
+    );
+    let kept = Kept::with(&script, true);
+    kept.keeper.watch(true);
+    kept.keeper.watch(true);
+    kept.keeper.in_sight(true);
+    kept.keeper.wake();
+    for _ in 0..2 {
+        assert_eq!(kept.next(), Told::Ready);
+        assert_eq!(kept.next(), closed(Closing::HostGone, &[]));
+    }
+    kept.keeper.stop();
+    let heard = std::fs::read_to_string(kept.folder.join("heard")).unwrap();
+    assert!(heard.starts_with(&"{\"watch\":true}\n{\"inSight\":true}\n".repeat(2)));
+}
+
+#[test]
+fn leaving_the_screen_is_said_once_to_the_open_program() {
+    let script = format!(
+        r#"{READY}; for i in 1 2 3 4; do read line; echo "$line" >> "$KEPT/heard"; done
+        echo '{{"path":{{"how":"none"}}}}'; echo '{{"reach":{{"server":"ok"}}}}'; cat >/dev/null"#
+    );
+    let kept = Kept::with(&script, true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    for is_watched in [true, true, false] {
+        kept.keeper.watch(is_watched);
+        kept.keeper.in_sight(is_watched);
+    }
+    assert_eq!(kept.next(), Told::Path(json!({"how": "none"})));
+    assert_eq!(kept.next(), Told::Reach(json!({"server": "ok"})));
+    let heard = std::fs::read_to_string(kept.folder.join("heard")).unwrap();
+    let said = [true, false].map(|it| format!("{{\"watch\":{it}}}\n{{\"inSight\":{it}}}\n"));
+    assert_eq!(heard, said.concat());
 }

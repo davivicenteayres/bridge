@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::hands::tests::conducting::{pair, two_awake};
+use crate::hands::tests::conducting::{left_unsure, pair, two_awake};
 use crate::hands::tests::moving::{AGENT, There};
 use crate::hands::{Cancelled, Following, Hands, Lost, Moving, Outcome};
 use crate::link::Question;
@@ -13,11 +13,18 @@ use crate::signing::Unsigned;
 const HERE: MachineId = MachineId::new([1; 32]);
 const THERE: MachineId = MachineId::new([2; 32]);
 
-struct Direct(CoreHands);
+struct Direct(CoreHands, Option<Lost>, Option<CrossingId>);
 
 impl Direct {
     async fn act(&self, action: Action, data: String) -> Result<Outcome, Lost> {
-        Ok(self.0.act(HERE, action, &data, &|| true).await)
+        let is_slow = |id: &CrossingId| data.contains(id.as_str());
+        if self.2.as_ref().is_some_and(is_slow) {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+        }
+        match self.1 {
+            Some(lost) => Err(lost),
+            None => Ok(self.0.act(HERE, action, &data, &|| true).await),
+        }
     }
 }
 
@@ -59,19 +66,28 @@ impl Far for Direct {
     ) -> Result<Result<u64, Why>, Lost> {
         Ok(self.0.keep(HERE, crossing, at, piece.to_vec()).await)
     }
+
+    async fn is_direct(&self) -> Result<bool, Lost> {
+        Ok(true)
+    }
 }
 
-struct OneRoad(CoreHands);
+struct OneRoad(CoreHands, Option<Lost>, Option<CrossingId>);
 
 impl Roads for OneRoad {
     type Road = Direct;
 
     fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
-        (machine == THERE).then(|| Direct(self.0.clone()))
+        (machine == THERE).then(|| Direct(self.0.clone(), self.1, self.2.clone()))
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
         machine == THERE
+    }
+
+    async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {
+        let is_right = machine == THERE && name == "Sala";
+        is_right.then_some(()).ok_or(account::Why::NotThere)
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
@@ -86,10 +102,14 @@ struct Bridge {
 
 impl Bridge {
     fn of(here: &There, there: &There) -> Self {
+        Self::over(here, OneRoad(there.hands.clone(), None, None))
+    }
+
+    fn over(here: &There, road: OneRoad) -> Self {
         let (read, says) = pipe().unwrap();
         let (reads, write) = pipe().unwrap();
         let (link, _end, wishes) = Link::over(read, write);
-        let roads = Arc::new(OneRoad(there.hands.clone()));
+        let roads = Arc::new(road);
         tokio::spawn(serve(link, here.hands.clone(), roads, None, wishes));
         let mut bridge = Self {
             reads: BufReader::new(reads),
@@ -150,6 +170,110 @@ async fn the_person_sends_and_brings_through_the_bridge_and_sees_it_go() {
     }
 }
 
+fn card(here: &There) -> Value {
+    let known = here.arrivals.ledger().all().unwrap().remove(0);
+    json!({"turnOnHere": {"crossing": known.id, "may": "turnOnAnyway"}})
+}
+
+#[tokio::test]
+async fn an_old_card_never_turns_on_a_second_one() {
+    for is_in_time in [false, true] {
+        let (here, there) = pair(false);
+        left_unsure(&here, &there, 3).await;
+        let pressed = card(&here);
+        let road = Direct(there.hands.clone(), None, None);
+        let bridge = Bridge::of(&here, &there);
+        let ended = if is_in_time {
+            let (_, (_bridge, _, ended)) =
+                tokio::join!(here.hands.settle(&road), bridge.asks(7, pressed));
+            ended
+        } else {
+            let settled = here.hands.settle(&road).await;
+            assert_eq!(settled.len(), 1);
+            bridge.asks(7, pressed).await.2
+        };
+        assert_eq!(ended["moved"]["arrived"], "awake", "{is_in_time}: {ended}");
+        assert!(here.agent().status.is_none() && there.agent().status.is_some());
+    }
+}
+
+#[tokio::test]
+async fn before_turning_it_on_here_the_other_computer_is_asked() {
+    for has_arrived in [true, false] {
+        let (here, there) = pair(false);
+        let step = if has_arrived { 3 } else { 1 };
+        left_unsure(&here, &there, step).await;
+        let (_bridge, _, ended) = Bridge::of(&here, &there).asks(7, card(&here)).await;
+        let is_here = here.agent().status.is_some();
+        assert_eq!(
+            (is_here, there.agent().status.is_some()),
+            (!has_arrived, has_arrived)
+        );
+        if has_arrived {
+            assert_eq!(ended["moved"]["arrived"], "awake", "{ended}");
+        } else {
+            assert_eq!(ended["here"], "back", "{ended}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
+    for lost in [Lost::Forgotten, Lost::JoinAgain] {
+        let (here, there) = pair(false);
+        left_unsure(&here, &there, 3).await;
+        let bridge = Bridge::over(&here, OneRoad(there.hands.clone(), Some(lost), None));
+        let (_bridge, _, ended) = bridge.asks(7, card(&here)).await;
+        assert_eq!(ended["here"], "back", "{lost:?}: {ended}");
+        assert!(here.agent().status.is_some());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_whose_line_is_down_is_given_up_on_in_15_seconds() {
+    let (here, there) = pair(false);
+    left_unsure(&here, &there, 3).await;
+    let road = OneRoad(there.hands.clone(), Some(Lost::Line), None);
+    let crossing = here.arrivals.ledger().all().unwrap().remove(0).id;
+    let begun = tokio::time::Instant::now();
+    let may = May::TurnOnAnyway;
+    let ended = turns_on(&here.hands, &road, 7, &crossing, may).await;
+    assert_eq!(ended, Ended::Here(Followed::Back));
+    assert!(begun.elapsed() <= ASKS_FOR + Duration::from_secs(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_slow_move_never_makes_the_card_turn_on_a_second_one() {
+    for digit in ["0", "f"] {
+        for is_settling in [false, true] {
+            let (here, there) = pair(false);
+            left_unsure(&here, &there, 3).await;
+            let ledger = here.arrivals.ledger();
+            let card = ledger.all().unwrap().remove(0).id;
+            let slow = CrossingId::new(&digit.repeat(32)).unwrap();
+            let other = "0f0f0f0f-b982-4015-a022-6f47f914e501";
+            let to = serde_json::from_value(landing()).unwrap();
+            ledger.asking(&slow, THERE, other, to, 1).unwrap();
+            let road = OneRoad(there.hands.clone(), None, Some(slow.clone()));
+            let far = road.to(THERE, None).unwrap();
+            let begun = tokio::time::Instant::now();
+            let pressed = turns_on(&here.hands, &road, 7, &card, May::TurnOnAnyway);
+            let ended = if is_settling {
+                tokio::join!(here.hands.settle(&far), pressed).1
+            } else {
+                let ended = pressed.await;
+                assert!(begun.elapsed() < Duration::from_secs(1));
+                assert!(here.hands.crossing(&slow).unwrap().is_open());
+                ended
+            };
+            let has_arrived = ended == Ended::Moved(Moved::Arrived(Arrival::Awake));
+            let is_busy = is_settling && ended == Ended::Refused(Why::OneAtATime);
+            assert!(has_arrived || is_busy, "{digit} {is_settling}: {ended:?}");
+            assert!(here.agent().status.is_none() && there.agent().status.is_some());
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_computer_with_no_road_never_stops_the_agent() {
     let (here, there) = pair(false);
@@ -164,7 +288,7 @@ async fn a_computer_with_no_road_never_stops_the_agent() {
 async fn what_cannot_be_done_is_said_and_the_link_goes_on() {
     let (here, there) = pair(false);
     let bridge = Bridge::of(&here, &there);
-    let what = json!({"turnOnHere": {"agent": AGENT}});
+    let what = json!({"turnOnHere": {"crossing": "a".repeat(32), "may": "turnOn"}});
     let (bridge, _, ended) = bridge.asks(1, what).await;
     assert_eq!(ended["refused"], "crossingClosed");
     let (_bridge, _, ended) = bridge.asks(2, json!("setUnreadableAside")).await;
@@ -178,7 +302,7 @@ async fn two_awake_are_told_even_when_nobody_asked() {
     let (read, _says) = pipe().unwrap();
     let (reads, write) = pipe().unwrap();
     let (link, _end, _wishes) = Link::over(read, write);
-    settle(&link, &here.hands, &Direct(there.hands.clone())).await;
+    settle(&link, &here.hands, &Direct(there.hands.clone(), None, None)).await;
     let mut lines = BufReader::new(reads).lines();
     lines.next().unwrap().unwrap();
     let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
@@ -269,4 +393,45 @@ async fn starting_again_is_said_and_only_then_the_link_closes() {
         let closed = tokio::time::timeout(std::time::Duration::from_secs(5), closed).await;
         assert_eq!(closed.unwrap().unwrap().unwrap(), 0);
     }
+}
+
+#[tokio::test]
+async fn without_a_server_nobody_switches_account_and_the_link_stays() {
+    let (here, there) = pair(false);
+    let bridge = Bridge::of(&here, &there);
+    let (bridge, _, ended) = bridge.asks(3, json!("switchAccount")).await;
+    assert_eq!(ended, json!({"notDone": "noServer"}));
+    let (_bridge, _, ended) = bridge.asks(4, json!("crossings")).await;
+    assert!(ended["crossings"].is_object());
+}
+
+#[test]
+fn each_change_of_the_person_says_how_it_ended() {
+    use crate::account::{Done, Why};
+    let ends = |how| you(None, |_| how);
+    assert_eq!(ends(Ok(())), Done::NotDone(Why::OnlyReceives));
+    let folder = std::env::temp_dir().join("kb-you-that-does-not-exist");
+    let fetches = Box::new(|_| -> std::pin::Pin<Box<dyn Future<Output = _> + Send>> {
+        Box::pin(std::future::pending())
+    });
+    let about = AboutYou::at(&folder, HERE, Box::new(|| 1), fetches);
+    for (how, end) in [
+        (Ok(()), Done::YouChanged),
+        (Err(NotKept::NoName), Done::NotDone(Why::Failed)),
+        (Err(NotKept::Disk), Done::NotDone(Why::Failed)),
+        (Err(NotKept::NoAccountPhoto), Done::NotDone(Why::NotThere)),
+    ] {
+        assert_eq!(you(Some(&*about), |_| how), end);
+    }
+}
+
+#[tokio::test]
+async fn a_name_goes_to_the_computer_the_person_chose() {
+    let (here, there) = pair(false);
+    let bridge = Bridge::of(&here, &there);
+    let names = |machine| json!({"nameComputer": {"machine": machine, "name": "Sala"}});
+    let (bridge, _, ended) = bridge.asks(3, names(THERE)).await;
+    assert_eq!(ended, "computerNamed");
+    let (_bridge, _, ended) = bridge.asks(4, names(HERE)).await;
+    assert_eq!(ended, json!({"notDone": "notThere"}));
 }

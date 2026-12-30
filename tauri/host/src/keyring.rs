@@ -13,7 +13,7 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
-use crate::starting_again::{finish, start_again};
+use crate::starting_again::{Again, finish, start_again};
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -66,8 +66,18 @@ pub fn list_or_new(
     Ok(list)
 }
 
-pub const fn role_here() -> Role {
-    if cfg!(any(windows, target_os = "macos")) {
+#[cfg(all(target_os = "linux", debug_assertions))]
+pub fn is_told_to_control() -> bool {
+    std::env::var_os("KB_TEST_THIS_LINUX_CONTROLS").is_some()
+}
+
+#[cfg(not(all(target_os = "linux", debug_assertions)))]
+pub const fn is_told_to_control() -> bool {
+    false
+}
+
+pub fn role_here() -> Role {
+    if cfg!(any(windows, target_os = "macos")) || is_told_to_control() {
         Role::Controls
     } else {
         Role::Receives
@@ -78,7 +88,6 @@ pub const fn role_here() -> Role {
 pub struct Keyring {
     secret: SecretKey,
     link: Option<Arc<Link>>,
-    #[cfg(unix)]
     errand: Option<u64>,
     #[cfg(windows)]
     making: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
@@ -89,7 +98,6 @@ impl Keyring {
         Ok(Self {
             secret: identity_at(folder)?,
             link: None,
-            #[cfg(unix)]
             errand: None,
             #[cfg(windows)]
             making: Arc::default(),
@@ -186,14 +194,17 @@ mod here {
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
     use bridge_win_sys::{
-        BridgeName, ChipError, confirm, confirm_public_key, create_confirm_key, delete_confirm_key,
+        BridgeName, ChipError, confirm_public_key, create_confirm_key, delete_confirm_key,
     };
 
     use super::{
-        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
-        Roster, RosterError, start_again,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        OrderKey, Roster, RosterError, start_again,
     };
-    use crate::chip::ChipSigner;
+    use crate::chip::{ChipSigner, yes_here};
+    use crate::link::ToBridge;
+    use crate::signing::NoYes;
+    use crate::vouching::giving::ToVouch;
 
     fn held(making: &Mutex<BTreeSet<String>>) -> MutexGuard<'_, BTreeSet<String>> {
         making.lock().unwrap_or_else(PoisonError::into_inner)
@@ -259,16 +270,32 @@ mod here {
 
         fn start_again(
             list: &mut Roster<Self>,
+            again: Again,
             is_free: &dyn Fn() -> bool,
         ) -> Result<(), RosterError> {
-            start_again(list, is_free)
+            start_again(list, again, is_free)
         }
 
-        async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
-            let bridge = BridgeName::new(name)?;
-            let text = joining.to_sign();
-            let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
-            signed.await.ok()?.ok()
+        async fn accept(&self, name: &str, joining: &Accepting) -> Result<Vec<u8>, NoYes> {
+            let bridge = BridgeName::new(name).ok_or(NoYes::Failed)?;
+            yes_here(bridge, joining.to_sign()).await
+        }
+
+        fn asked_in(self, errand: Option<u64>) -> Self {
+            Self { errand, ..self }
+        }
+
+        async fn vouch(&self, name: &str, what: &ToVouch<'_>) -> Result<Vec<u8>, NoYes> {
+            let bridge = BridgeName::new(name).ok_or(NoYes::Failed)?;
+            let says = |is_open| {
+                if let Some((link, errand)) = self.link.as_ref().zip(self.errand) {
+                    link.say(&ToBridge::Confirming { errand, is_open });
+                }
+            };
+            says(true);
+            let signed = yes_here(bridge, what.text.to_owned()).await;
+            says(false);
+            signed
         }
 
         async fn keep_confirm(&self, _name: &str) -> bool {
@@ -290,11 +317,12 @@ mod here {
 #[cfg(unix)]
 mod here {
     use super::{
-        Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
-        Roster, RosterError, start_again,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        OrderKey, Roster, RosterError, start_again,
     };
-    use crate::link::{Answer, QUICK, Question};
-    use crate::signing::Joining;
+    use crate::link::{Answer, QUICK, Question, yes_of};
+    use crate::signing::{Joining, NoYes};
+    use crate::vouching::giving::ToVouch;
 
     impl Keyring {
         pub(crate) fn make_orders(&self) -> Option<OrderKey> {
@@ -317,6 +345,11 @@ mod here {
                 Answer::Nothing => Ok(None),
                 Answer::Done | Answer::Failed => Err(CouldNotAsk),
             }
+        }
+
+        async fn yes(&self, what: Question) -> Result<Vec<u8>, NoYes> {
+            let link = self.link.as_ref().ok_or(NoYes::Failed)?;
+            yes_of(link.ask(self.errand, what).await)
         }
 
         async fn bytes(&self, what: Question) -> Option<Vec<u8>> {
@@ -389,20 +422,30 @@ mod here {
 
         fn start_again(
             list: &mut Roster<Self>,
+            again: Again,
             is_free: &dyn Fn() -> bool,
         ) -> Result<(), RosterError> {
-            start_again(list, is_free)
+            start_again(list, again, is_free)
         }
 
-        async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+        async fn accept(&self, name: &str, joining: &Accepting) -> Result<Vec<u8>, NoYes> {
             if !self.asks_the_bridge() {
-                return Some(self.sign_as_identity(&joining.to_sign()));
+                return Ok(self.sign_as_identity(&joining.to_sign()));
             }
             let asked = Question::AcceptJoin {
                 bridge: name.to_owned(),
                 joining: Box::new(Joining::of(joining)),
             };
-            self.bytes(asked).await
+            self.yes(asked).await
+        }
+
+        async fn vouch(&self, name: &str, what: &ToVouch<'_>) -> Result<Vec<u8>, NoYes> {
+            let asked = Question::Vouch {
+                bridge: name.to_owned(),
+                by: what.by,
+                joining: Box::new(Joining::of_proof(what.proof)),
+            };
+            self.yes(asked).await
         }
 
         async fn keep_confirm(&self, name: &str) -> bool {
@@ -442,6 +485,8 @@ mod tests {
     mod again;
     #[cfg(unix)]
     mod bridge;
+    #[cfg(target_os = "linux")]
+    mod two_computers;
 
     #[test]
     fn the_identity_is_made_once_and_signs_as_the_card_says() {

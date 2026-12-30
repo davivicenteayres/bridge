@@ -5,26 +5,33 @@ export const tabs = [
   { id: "requests", title: "Pedidos" },
   { id: "history", title: "Histórico" },
   { id: "settings", title: "Ajustes" },
+  { id: "profile", title: "Perfil" },
 ] as const;
 
 export type TabId = (typeof tabs)[number]["id"];
 
+const inTheStrip = tabs.filter(({ id }) => id !== "profile");
+
+export const tabsShown = (hasProfile: boolean): readonly (typeof tabs)[number][] =>
+  hasProfile ? tabs : inTheStrip;
+
 export const firstTab: TabId = "agents";
 
 export function parseTab(value: unknown): TabId | null {
-  return tabs.find((tab) => tab.id === value)?.id ?? null;
+  return inTheStrip.find((tab) => tab.id === value)?.id ?? null;
 }
 
 export type Keys = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean };
 
-export function tabForKeys(keys: Keys, mac: boolean): TabId | null {
+export function tabForKeys(keys: Keys, mac: boolean, hasProfile = false): TabId | null {
   const command = mac ? keys.metaKey && !keys.ctrlKey : keys.ctrlKey && !keys.metaKey;
-  if (!command || keys.altKey || !/^[1-6]$/.test(keys.key)) return null;
-  return tabs[Number(keys.key) - 1]?.id ?? null;
+  if (!command || keys.altKey || !/^[1-7]$/.test(keys.key)) return null;
+  return tabsShown(hasProfile)[Number(keys.key) - 1]?.id ?? null;
 }
 
-export function nextTab(current: TabId, step: 1 | -1): TabId {
-  const index = tabs.findIndex((tab) => tab.id === current);
-  const next = tabs[(index + step + tabs.length) % tabs.length];
+export function nextTab(current: TabId, step: 1 | -1, hasProfile = false): TabId {
+  const shown = tabsShown(hasProfile);
+  const index = shown.findIndex((tab) => tab.id === current);
+  const next = shown[(index + step + shown.length) % shown.length];
   return next ? next.id : current;
 }

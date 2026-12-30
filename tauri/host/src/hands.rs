@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -23,12 +23,16 @@ mod conducting;
 mod moving;
 mod receiving;
 mod shelf;
+mod stuck;
 mod waiting;
 
-pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told};
+pub use conducting::{
+    BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
+};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
+pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
 
@@ -140,6 +144,7 @@ impl fmt::Debug for Saying {
 pub enum Said {
     Delivered,
     Queued,
+    QueuedBehindPermission,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,7 +247,24 @@ struct Core {
     moves: Moves,
     waits_for_the_rest: AtomicBool,
     conducting: Mutex<()>,
+    advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn claude_here(_: &Path) -> ClaudeHost {
+    ClaudeHost::detect()
+}
+
+#[cfg(target_os = "linux")]
+pub fn claude_here(data: &Path) -> ClaudeHost {
+    let host = ClaudeHost::detect();
+    let (home, folder) = (host.home.clone(), data.join("KiwiBridge").join("computers"));
+    host.or_from(move || {
+        bridge_core::find_claude(bridge_core::Computer::Mac, home.as_deref())
+            .map(PathBuf::from)
+            .or_else(|| crate::claude_path::kept(&folder))
+    })
 }
 
 impl CoreHands {
@@ -278,6 +300,7 @@ impl CoreHands {
             moves,
             waits_for_the_rest: AtomicBool::new(false),
             conducting: Mutex::default(),
+            advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
         }))
     }
@@ -287,7 +310,7 @@ impl CoreHands {
     }
 
     pub fn here(data: PathBuf, crosses: bool) -> Self {
-        let host = ClaudeHost::detect();
+        let host = claude_here(&data);
         let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
         let computer = host.computer;
         let kiwi = Kiwi::detect(
@@ -638,9 +661,10 @@ fn is_busy(session: &Session) -> bool {
 const fn delivered(said: &MessageOutcome) -> Result<Outcome, Why> {
     match said {
         MessageOutcome::Delivered => Ok(Outcome::Said(Said::Delivered)),
-        MessageOutcome::Queued
-        | MessageOutcome::QueuedBehindPermission
-        | MessageOutcome::QueuedBehindPermissionOnTheMac => Ok(Outcome::Said(Said::Queued)),
+        MessageOutcome::Queued => Ok(Outcome::Said(Said::Queued)),
+        MessageOutcome::QueuedBehindPermission | MessageOutcome::QueuedBehindPermissionOnTheMac => {
+            Ok(Outcome::Said(Said::QueuedBehindPermission))
+        }
         MessageOutcome::NeedsAnswer => Err(Why::NeedsAnswer),
         MessageOutcome::NotDelivered(_) => Err(Why::NotDelivered),
         MessageOutcome::Unsure(_) => Err(Why::Unsure),

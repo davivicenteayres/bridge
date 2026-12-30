@@ -5,7 +5,7 @@ use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
-use crate::hands::{Arrival, Because, Errand, Lost, Moved, Orders};
+use crate::hands::{Arrival, Because, Errand, Far, Lost, Moved, Orders};
 use crate::members::{Leaving, Members, Transcript};
 use crate::net::Road;
 use crate::roads::{Bridged, Bridges};
@@ -40,15 +40,22 @@ async fn road_to(house: &House, there: Role) -> Road<TestKey, TestKey> {
 
 async fn cross(brings: bool, cuts: bool) {
     let (here, there) = pair(brings);
-    let (from, to) = if brings {
-        (&there, &here)
-    } else {
-        (&here, &there)
-    };
-    let talk = long_talk();
-    std::fs::write(talk_of(&from.place), &talk).unwrap();
     let house = house_of(&there).await;
     let road = road(&house).await;
+    crossed([&here, &there], brings, cuts, &house, &road).await;
+}
+
+pub(super) async fn crossed(
+    [here, there]: [&There; 2],
+    brings: bool,
+    cuts: bool,
+    house: &House,
+    road: &Road<TestKey, TestKey>,
+) {
+    let (from, to) = if brings { (there, here) } else { (here, there) };
+    let lines = house.host.lines_so_far();
+    let talk = long_talk();
+    std::fs::write(talk_of(&from.place), &talk).unwrap();
     let seen = Mutex::new(Vec::new());
     let host = house.host.clone();
     let told = |at: u64, _: Total| {
@@ -66,19 +73,22 @@ async fn cross(brings: bool, cuts: bool) {
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let hands = &here.hands;
     let moved = if brings {
-        hands.bring_here(&road, AGENT, landing(), errand).await
+        hands.bring_here(road, AGENT, landing(), errand).await
     } else {
-        hands.send_away(&road, AGENT, landing(), errand).await
+        hands.send_away(road, AGENT, landing(), errand).await
     };
     assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{brings} {cuts}");
     let arrived = std::fs::read_to_string(talk_of(&to.place)).unwrap();
     assert!(arrived == talk);
     assert!(from.agent().status.is_none() && to.agent().status.is_some());
     assert!(seen.lock().unwrap().len() >= 4);
-    assert_eq!(house.host.lines_so_far() > 1, cuts, "{brings} {cuts}");
+    let lines = house.host.lines_so_far() - lines;
+    assert_eq!(lines > 1, cuts, "{brings} {cuts}");
 }
 
 #[tokio::test]
@@ -105,10 +115,25 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));
     assert_eq!(here.did("stop"), 0);
+}
+
+#[tokio::test]
+async fn a_line_that_does_not_open_is_never_told_as_not_direct() {
+    let (_here, there) = pair(false);
+    let house = house_of(&there).await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let (key, finger) = (house.key.again(), house.finger.again());
+    let (door, address) = (endpoint.clone(), house.address.clone());
+    let road = Road::new(door, address, Vec::new(), Role::Controls, key, finger);
+    assert_eq!(road.is_direct().await, Ok(true));
+    endpoint.close().await;
+    assert_eq!(road.is_direct().await, Err(Lost::Line));
 }
 
 #[tokio::test]
@@ -120,6 +145,8 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
@@ -140,9 +167,9 @@ impl OrderSigner for Signs {
 struct Presses(Option<TestKey>, Arc<AtomicU64>);
 
 impl Confirmer for Presses {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        self.0.as_ref()?.confirm(what).await
+        self.0.as_ref().ok_or(NoYes::SaidNo)?.confirm(what).await
     }
 }
 
@@ -209,6 +236,8 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
             told: &|_, _| {},
             is_cancelled: &is_past_the_box,
             opens_without: &|_| {},
+            big: u64::MAX,
+            goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
         };
         let hands = &here.hands;
         let moved = if brings {
@@ -260,7 +289,7 @@ fn bridged(house: &House, there: Role) -> Bridges {
 struct Forgets(TestKey, Bridges, MachineId);
 
 impl Confirmer for Forgets {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.cut(self.2);
         tokio::task::yield_now().await;
         self.0.confirm(what).await
@@ -286,6 +315,8 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
             told: &|_, _| {},
             is_cancelled: &|| false,
             opens_without: &|_| {},
+            big: u64::MAX,
+            goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
         };
         let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
         assert_eq!(moved, Moved::Stayed(Because::Forgotten));
@@ -313,6 +344,8 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Forgotten));

@@ -1,0 +1,103 @@
+[
+  {
+    "ended": "vouched",
+    "title": "Autorizado",
+    "lines": [
+      "O computador novo já pode abrir agentes em “Servidor”."
+    ],
+    "isGood": true
+  },
+  {
+    "ended": "givenUp",
+    "title": null,
+    "lines": [],
+    "isGood": false
+  },
+  {
+    "ended": "unknown",
+    "title": "Não sei se a autorização chegou",
+    "lines": [
+      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "wrongNumber"
+    },
+    "title": "Os números não são iguais. Nada foi ligado.",
+    "lines": [
+      "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo no computador novo. O número muda."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "expired"
+    },
+    "title": "O tempo acabou",
+    "lines": [
+      "Nada foi ligado. Comece de novo no computador novo."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "tooManyTries"
+    },
+    "title": "Chega por hoje",
+    "lines": [
+      "Foram muitas tentativas neste computador. Tente amanhã."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "answeredElsewhere"
+    },
+    "title": "Já foi respondido em outro computador.",
+    "lines": [],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "notThere"
+    },
+    "title": "Este pedido já acabou",
+    "lines": [
+      "Daqui, nada foi ligado."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "failed"
+    },
+    "title": "Não deu para autorizar",
+    "lines": [
+      "Nada foi ligado. Comece de novo no computador novo."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "noAnswer"
+    },
+    "title": "Não sei se a autorização chegou",
+    "lines": [
+      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    ],
+    "isGood": false
+  },
+  {
+    "ended": {
+      "notDone": "noServer"
+    },
+    "title": "Não deu para autorizar",
+    "lines": [
+      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    ],
+    "isGood": false
+  }
+]

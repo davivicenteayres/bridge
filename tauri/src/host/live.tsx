@@ -1,13 +1,60 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Page } from "../shell/Glass.tsx";
 import { coreDesk, demoDesk, demoList } from "./desk.ts";
 import { HostNotices, HostPanel, type HostForm, type HostHere } from "./HostPanel.tsx";
 import { HostStore, type HostComputer } from "./store.ts";
 import { shownAs } from "./words.ts";
+import { AccountStore } from "./accountStore.ts";
+import { openOfAccount } from "../profile/photo.ts";
 
 export const hostStore = new HostStore(coreDesk);
+export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
+  void invoke("come_to_front").catch(() => {});
+});
+hostStore.alsoTell((event) => accountStore.hear(event));
 
-const words = ["list", "moving", "open", "bring", "send"] as const;
+const words = [
+  "list",
+  "moving",
+  "open",
+  "bring",
+  "send",
+  "hub",
+  "hubOther",
+  "hubFull",
+  "hubForget",
+  "hubOne",
+  "hubAway",
+  "hubCut",
+  "hubForgot",
+  "hubStuck",
+  "hubStuckAll",
+  "hubBig",
+  "startAgain",
+  "startAgainAll",
+  "join",
+  "joinNumbers",
+  "joinConfirm",
+  "joinTheirs",
+  "joinDone",
+  "joinWrong",
+  "joinUnsure",
+  "joinVouch",
+  "vouch",
+  "vouchWrong",
+  "profile",
+  "profileMarked",
+  "profileElsewhere",
+  "profileBlocked",
+  "profileDelete",
+  "profileRemoved",
+  "profileSwitch",
+  "profilePhoto",
+  "enter",
+  "enterOther",
+  "enterSwitched",
+] as const;
 export type DemoComputer = (typeof words)[number];
 
 export const parseDemoComputer = (value: unknown): DemoComputer | null =>
@@ -15,7 +62,7 @@ export const parseDemoComputer = (value: unknown): DemoComputer | null =>
 
 const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
 
-const demoHere: HostHere = {
+export const demoHere: HostHere = {
   agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],
   presets: demoList.presets,
   projects: ["docs", "side-project"],

@@ -405,7 +405,7 @@ mod tests {
         let trust = accepter
             .request(PersonStep::TrustFolder, "/Users/dev/code/side-project")
             .unwrap();
-        assert_eq!(trust.executable, "/bin/zsh");
+        assert_eq!(trust.executable, crate::claude::LOGIN_SHELL);
         assert_eq!(
             trust.arguments[4..],
             [

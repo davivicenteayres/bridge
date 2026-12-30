@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -5,7 +6,7 @@ import type { AgentLine, AgentsState } from "../agents.ts";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
-import { BridgeTab, herePlace, isOnThePonte, looking } from "./BridgeTab.tsx";
+import { BridgeTab, herePlace, inTerminalHere, isOnThePonte, looking } from "./BridgeTab.tsx";
 import { unlinked, type MacView } from "../mac/macView.ts";
 import { nameParts } from "../shell/MiddleName.tsx";
 
@@ -164,6 +165,7 @@ test("only a background session in the middle of its work is on the Ponte", () =
     ],
     [line({ id: "a-4", label: "side-project-terminal", inTerminal: true })],
   );
+  expect(inTerminalHere(sessions)).toBe(1);
   const place = herePlace("windows", sessions).place;
   expect(place.agents.map((agent) => agent.name)).toEqual(["side-project-b1"]);
   expect(place.kind).toBe("torre");
@@ -332,4 +334,43 @@ test("a stuck crossing the Mac reported shows as an orange card on the Windows P
     <BridgeTab here={mac} demo={demo} sessions={seen([])} mac={stuck} />,
   );
   expect(onTheMac).not.toContain("ficou no meio");
+});
+
+const visitor = {
+  session: "ee55ff66-0000-4000-8000-00000000b003",
+  name: "exp",
+  role: "explorer" as const,
+  project: "web-server",
+  task: null,
+  mood: "resting" as const,
+  under: "web-server",
+  inTerminal: false,
+  comes: true,
+};
+const busyMac: MacView = { ...unlinked, link: "live", card: [visitor] };
+
+const under = (keepsMine: boolean, other: ReactNode = <p>o painel do Mac</p>) =>
+  renderToStaticMarkup(
+    <BridgeTab
+      here={windows}
+      demo={demo}
+      sessions={seen([])}
+      mac={busyMac}
+      modeButtons={marked}
+      isAway
+      keepsMine={keepsMine}
+      other={other}
+    />,
+  );
+
+test("with the Mac linked only through the account, the buttons of this Windows stay under its panel", () => {
+  const html = under(true);
+  expect(html.indexOf("data-mode-buttons")).toBeGreaterThan(html.indexOf("o painel do Mac"));
+  expect(html).toContain("O Mac está ligado pela internet");
+  expect(under(false)).not.toContain("data-mode-buttons");
+});
+
+test("away from home, nothing under the panel brings an agent over the bridge of home", () => {
+  expect(under(true, null)).toContain("Trazer");
+  expect(under(true)).not.toContain("Trazer");
 });

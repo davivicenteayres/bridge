@@ -391,6 +391,7 @@ pub fn agents_in(command: &Command) -> usize {
         | Command::MacStuck(_)
         | Command::EloChallenge(_)
         | Command::EloPing(_)
+        | Command::EloComputer(_)
         | Command::EloPair(_)
         | Command::MacPark(_)
         | Command::MacResume(_)

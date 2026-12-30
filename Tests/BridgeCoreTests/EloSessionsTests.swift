@@ -70,6 +70,20 @@ struct EloSessionsTests {
         #expect(try !store.reset(id: "builder").contains { $0.openFromOutside && $0.builtIn })
     }
 
+    @Test func aYesGivenToTheWindowsAtHomeIsNotAYesToTheOtherComputers() throws {
+        let store = try PresetStoreTests.store(savedWith: "claude-opus-5-6")
+        var lead = try #require(try store.load().first)
+        #expect(lead.opensElsewhere && lead.opensOnlyFromHome && !lead.openFromOthers)
+        #expect(EloSessionTexts.says(lead) == "Hoje, só o Windows de casa.")
+        lead.openFromOthers = true
+        try store.save(lead)
+        #expect(try store.load().first?.opensOnlyFromHome == false)
+        #expect(try !store.duplicate(id: "lead").openFromOthers)
+        lead.opensElsewhere = false
+        #expect(!lead.openFromOutside && !lead.openFromOthers && EloSessionTexts.says(lead) == "Só abre por aqui.")
+        #expect(try !store.reset(id: "lead").contains { $0.openFromOthers })
+    }
+
     @Test func thePresetsReadSaysWhichOnesTheWindowsMayOpen() throws {
         let line = String(decoding: try JSONEncoder().encode(EloOut.Presets(presets: [EloOut.Preset(F.openPreset)])), as: UTF8.self)
         #expect(line.contains(#""openFromOutside":true"#))
@@ -305,7 +319,7 @@ struct EloSessionsTests {
     }
 
     @Test func theSwitchTextsAreShort() {
-        #expect(EloSessionTexts.presetSwitch == "Pode abrir pelo Windows")
+        #expect(EloSessionTexts.presetSwitch == "Pode abrir de outro computador")
         #expect(EloSessionTexts.presetOn.count < 160)
         #expect(EloSessionTexts.presetOff.count < 160)
     }

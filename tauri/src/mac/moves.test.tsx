@@ -244,7 +244,7 @@ function modeControl(mode: ModeView): WindowsModeControl {
   };
 }
 
-test("the Ponte's middle column has the bring button, the quick line and the freeing, as the Mac's", () => {
+test("the Ponte's middle column has the bring button, the time line and the freeing, as the Mac's", () => {
   const html = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} mac={view()} moves={moves()} modeButtons={marked} />,
   );
@@ -254,14 +254,16 @@ test("the Ponte's middle column has the bring button, the quick line and the fre
     html.indexOf('<div class="crossing">'),
   );
   expect(column).toContain("Trazer 2 pra cá");
-  expect(plain(column)).toContain("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.");
+  expect(plain(column)).toContain(
+    "Um de cada vez, cerca de 1 minuto cada um. Ninguém perde o que estava fazendo.",
+  );
   expect(column).toContain('data-mode-buttons="counting-false"');
   expect(windowsCard).not.toContain("data-mode-buttons");
   expect(plain(html)).toContain("Seus agentes estão no Mac");
   expect(plain(html)).not.toContain("Traga os agentes do Mac pra cá");
 });
 
-test("while the agents come over, the title says how many and the quick line steps aside", () => {
+test("while the agents come over, the title says how many and the time line steps aside", () => {
   const step = { agent: 1, agents: 2, step: "conferindo", done: 1, of: 3 };
   const text = plain(
     renderToStaticMarkup(
@@ -270,7 +272,7 @@ test("while the agents come over, the title says how many and the quick line ste
   );
   expect(text).toContain("Trazendo 2 agentes pro Windows…");
   expect(text).toContain("1 de 2 · conferindo");
-  expect(text).not.toContain("Leva menos de 1 minuto");
+  expect(text).not.toContain("1 minuto");
 });
 
 test("a free Windows says so in the title, whatever the Mac has", () => {

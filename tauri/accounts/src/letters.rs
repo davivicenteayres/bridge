@@ -94,7 +94,8 @@ impl Letters {
         now: Instant,
     ) -> Result<Vec<Letter>, Refused> {
         self.sweep(book, now);
-        let account = book.account_of(to).ok_or(Refused::NotInAnAccount)?;
+        let account = book.account_of(to).filter(|_| book.is_in(to));
+        let account = account.ok_or(Refused::NotInAnAccount)?;
         let others = account.machines();
         let others = others.filter(|it| have_a_bridge(book, *it, to));
         let fresh = |kept: &Kept| kept.is_fresh(now).then(|| kept.bytes.clone());
@@ -138,6 +139,14 @@ impl Kept {
 fn may_post(book: &Book, machine: Identity) -> bool {
     let account = book.account_of(machine).filter(|_| book.is_in(machine));
     account.is_some_and(|account| !account.is_forgotten(machine))
+}
+
+pub fn has_any_bridge(book: &Book, machine: Identity) -> bool {
+    let account = book.account_of(machine);
+    account.is_some_and(|account| {
+        let mut others = account.machines();
+        others.any(|other| have_a_bridge(book, machine, other))
+    })
 }
 
 fn have_a_bridge(book: &Book, one: Identity, other: Identity) -> bool {

@@ -5,6 +5,7 @@ public struct HostErrand: Sendable, Equatable {
         case asking
         case confirming
         case going(at: UInt64, of: UInt64)
+        case big(bytes: UInt64)
     }
 
     public let number: UInt64
@@ -17,6 +18,13 @@ public struct HostErrand: Sendable, Equatable {
     public internal(set) var notAsked: HostUnasked?
 
     public var isOver: Bool { ended != nil || notAsked != nil }
+
+    public var waitsForThePerson: Bool {
+        switch step {
+        case .confirming, .big: true
+        case .asking, .going: false
+        }
+    }
 }
 
 public struct HostWho: Sendable, Equatable {
@@ -62,9 +70,14 @@ public struct HostErrands: Sendable, Equatable {
         change(number) { $0.step = .confirming }
     }
 
+    public mutating func goesOn(_ number: UInt64) {
+        change(number) { if case .big = $0.step { $0.step = .asking } }
+    }
+
     public mutating func hear(_ event: HostEvent) {
         switch event {
-        case .ready, .computers, .forgotten, .forgotYou, .news(_, .openPage), .news(_, .waitsForOther), .news(_, .waitsForTheirYes), .news(_, .met): break
+        case .ready, .opens, .pageRefused, .computers, .forgotten, .forgotYou, .path, .reach, .standing, .vouchAsked, .you, .accountPhoto: break
+        case .news(_, .openPage), .news(_, .waitsForOther), .news(_, .waitsForTheirYes), .news(_, .met), .news(_, .waitsForAVouch): break
         case .crosses(let number, let crossing):
             change(number) { $0.crossing = crossing }
             if let known = inSight.first(where: { $0.crossing == crossing }) {
@@ -72,6 +85,7 @@ public struct HostErrands: Sendable, Equatable {
             }
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
+        case .news(let number, .isBig(let bytes)): change(number) { $0.step = .big(bytes: bytes) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)):
             change(number) { $0.ended = ended }
@@ -100,6 +114,13 @@ extension HostRequest {
         switch self {
         case .sendAway, .bringHere: true
         default: false
+        }
+    }
+
+    public var changesCrossings: Bool {
+        switch self {
+        case .turnOnHere, .cancelComing, .setUnreadableAside: true
+        default: isMove
         }
     }
 

@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde::Serialize;
+
+use crate::host_keeper::Told;
 
 use crate::WindowsMode;
 
@@ -19,6 +23,40 @@ impl TrayAsk {
             Self::Free => "Liberar o Windows",
             Self::Wake => "Religar o Windows",
         }
+    }
+}
+
+pub const fn quit_text(answers_others: bool) -> &'static str {
+    if answers_others {
+        "Sair (este computador deixa de responder aos outros)"
+    } else {
+        "Sair"
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Answering {
+    has_others: AtomicBool,
+    is_cut: AtomicBool,
+}
+
+impl Answering {
+    pub fn hear(&self, told: &Told) {
+        match told {
+            Told::Computers(all) => {
+                let has_others = all.iter().any(|one| one["waiting"] != true);
+                self.has_others.store(has_others, Ordering::Relaxed);
+            }
+            Told::Standing(standing) => {
+                let is_cut = standing == "cut" || standing == "anotherAccount";
+                self.is_cut.store(is_cut, Ordering::Relaxed);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn others(&self) -> bool {
+        self.has_others.load(Ordering::Relaxed) && !self.is_cut.load(Ordering::Relaxed)
     }
 }
 
@@ -88,6 +126,29 @@ mod tests {
         assert_eq!(TrayAsk::for_mode(&mode(true)), TrayAsk::Wake);
         assert_eq!(TrayAsk::Free.item_text(), "Liberar o Windows");
         assert_eq!(TrayAsk::Wake.item_text(), "Religar o Windows");
+    }
+
+    #[test]
+    fn leaving_says_who_loses_this_computer_only_when_someone_does() {
+        let waiting = serde_json::json!({"machine": "1", "waiting": true});
+        let joined = serde_json::json!({"machine": "2", "waiting": false});
+        let answering = Answering::default();
+        assert!(!answering.others());
+        answering.hear(&Told::Computers(vec![waiting.clone()]));
+        assert!(!answering.others());
+        answering.hear(&Told::Computers(vec![waiting, joined]));
+        assert!(answering.others());
+        for (standing, answers) in [
+            (serde_json::json!("cut"), false),
+            (serde_json::json!("fine"), true),
+            (serde_json::json!("anotherAccount"), false),
+            (serde_json::json!({"loosensAt": 9}), true),
+        ] {
+            answering.hear(&Told::Standing(standing));
+            assert_eq!(answering.others(), answers);
+        }
+        assert_eq!(quit_text(false), "Sair");
+        assert!(quit_text(true).contains("deixa de responder aos outros"));
     }
 
     #[test]

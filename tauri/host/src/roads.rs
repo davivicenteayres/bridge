@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
+use crate::account;
 use crate::confirm::Role;
 use crate::errands::{self, IsFree, Roads};
 use crate::hands::CoreHands;
@@ -12,6 +13,7 @@ use crate::members::{Leaving, Transcript};
 use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
 use crate::roster::RosterError;
+use crate::starting_again::Again;
 use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,50 +24,87 @@ pub struct Bridged {
 }
 
 #[derive(Clone, Default)]
-pub struct Bridges(
-    Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
-    Arc<Mutex<BTreeSet<MachineId>>>,
-);
+pub struct Bridges {
+    open: Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
+    all: Arc<Mutex<BTreeMap<MachineId, Bridged>>>,
+    closed: Arc<watch::Sender<bool>>,
+    shut: Arc<Mutex<BTreeSet<MachineId>>>,
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 impl Bridges {
     pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
-        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        shut.retain(|machine| all.contains_key(machine));
-        drop(shut);
-        self.0.send_replace(all);
+        held(&self.shut).retain(|machine| all.contains_key(machine));
+        let mut kept = held(&self.all);
+        *kept = all;
+        self.show(&kept);
     }
 
     pub fn cut(&self, machine: MachineId) {
-        self.0.send_modify(|all| drop(all.remove(&machine)));
+        let mut kept = held(&self.all);
+        kept.remove(&machine);
+        self.show(&kept);
+    }
+
+    pub fn close(&self, is_closed: bool) {
+        let kept = held(&self.all);
+        self.closed.send_replace(is_closed);
+        self.show(&kept);
+    }
+
+    fn show(&self, kept: &BTreeMap<MachineId, Bridged>) {
+        let shown = if self.is_closed() {
+            BTreeMap::new()
+        } else {
+            kept.clone()
+        };
+        self.open.send_replace(shown);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        *self.closed.borrow()
+    }
+
+    pub async fn while_open<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        let mut closed = self.closed.subscribe();
+        tokio::select! {
+            biased;
+            _ = closed.wait_for(|it| *it) => None,
+            done = work => Some(done),
+        }
+    }
+
+    pub fn all_machines(&self) -> BTreeSet<MachineId> {
+        held(&self.all).keys().copied().collect()
     }
 
     pub fn shut_us_out(&self, machine: MachineId) {
-        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        if shut.insert(machine) {
-            drop(shut);
-            self.0.send_modify(|_| ());
+        if held(&self.shut).insert(machine) {
+            self.open.send_modify(|_| ());
         }
     }
 
     pub fn has_shut_us_out(&self, machine: MachineId) -> bool {
-        let shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        shut.contains(&machine)
+        held(&self.shut).contains(&machine)
     }
 
     pub fn of(&self, machine: MachineId) -> Option<Bridged> {
-        self.0.borrow().get(&machine).cloned()
+        self.open.borrow().get(&machine).cloned()
     }
 
     pub fn machines(&self) -> BTreeSet<MachineId> {
-        self.0.borrow().keys().copied().collect()
+        self.open.borrow().keys().copied().collect()
     }
 
     pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, Bridged>> {
-        self.0.subscribe()
+        self.open.subscribe()
     }
 
     pub async fn gone(&self, machine: MachineId, exchange: Transcript) {
-        let mut seen = self.0.subscribe();
+        let mut seen = self.open.subscribe();
         let is_gone = |all: &BTreeMap<MachineId, Bridged>| {
             all.get(&machine).map(|bridged| bridged.exchange) != Some(exchange)
         };
@@ -73,27 +112,94 @@ impl Bridges {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Found {
+    addresses: BTreeMap<MachineId, EndpointAddr>,
+    searched: BTreeSet<MachineId>,
+    fresh: BTreeSet<MachineId>,
+    letters: BTreeMap<MachineId, u64>,
+}
+
+impl Found {
+    pub fn addresses(&self) -> impl Iterator<Item = (MachineId, &EndpointAddr)> {
+        self.addresses.iter().map(|(machine, it)| (*machine, it))
+    }
+
+    pub fn letters(&self, machine: MachineId) -> u64 {
+        self.letters.get(&machine).copied().unwrap_or(0)
+    }
+}
+
 #[derive(Clone, Default)]
-pub struct Addresses(Arc<Mutex<BTreeMap<MachineId, EndpointAddr>>>);
+pub struct Addresses(Arc<watch::Sender<Found>>);
 
 impl Addresses {
     pub fn put(&self, machine: MachineId, address: EndpointAddr) -> bool {
         if machine != MachineId::new(*address.id.as_bytes()) {
             return false;
         }
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.insert(machine, address);
+        self.0.send_if_modified(|all| {
+            let is_new = all.addresses.get(&machine) != Some(&address);
+            all.addresses.insert(machine, address);
+            all.fresh.insert(machine);
+            *all.letters.entry(machine).or_default() += 1;
+            is_new
+        });
         true
     }
 
+    pub fn put_old(&self, machine: MachineId, address: EndpointAddr) {
+        self.0.send_modify(|all| {
+            all.addresses.entry(machine).or_insert(address);
+        });
+    }
+
+    pub fn drop_expired(&self, expired: &BTreeMap<MachineId, u64>) {
+        self.0.send_if_modified(|all| {
+            let before = all.addresses.len();
+            for (machine, letters) in expired {
+                if all.letters(*machine) == *letters {
+                    all.addresses.remove(machine);
+                    all.fresh.remove(machine);
+                }
+            }
+            all.addresses.len() != before
+        });
+    }
+
+    pub fn is_fresh(&self, machine: MachineId) -> bool {
+        self.0.borrow().fresh.contains(&machine)
+    }
+
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.retain(|machine, _| machines.contains(machine));
+        self.0.send_if_modified(|all| {
+            let before = all.addresses.len();
+            all.addresses
+                .retain(|machine, _| machines.contains(machine));
+            all.searched.retain(|machine| machines.contains(machine));
+            all.fresh.retain(|machine| machines.contains(machine));
+            all.addresses.len() != before
+        });
+    }
+
+    pub fn were_searched(&self, machines: &BTreeSet<MachineId>) {
+        self.0.send_if_modified(|all| {
+            let is_new = !machines.is_subset(&all.searched);
+            all.searched.extend(machines);
+            is_new
+        });
+    }
+
+    pub fn was_searched(&self, machine: MachineId) -> bool {
+        self.0.borrow().searched.contains(&machine)
     }
 
     pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
-        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(&machine).cloned()
+        self.0.borrow().addresses.get(&machine).cloned()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<Found> {
+        self.0.subscribe()
     }
 }
 
@@ -113,7 +219,10 @@ impl Ways {
             return false;
         };
         let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
-        met.await.is_ok()
+        self.bridges
+            .while_open(met)
+            .await
+            .is_some_and(|it| it.is_ok())
     }
 }
 
@@ -152,11 +261,19 @@ impl Roads for Ways {
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
-        self.host.leave(machine, Leaving::Forgotten).await
+        let has_left = self.host.leave(machine, Leaving::Forgotten).await;
+        if let Some(names) = self.host.names().filter(|_| has_left) {
+            drop(names.give(machine, ""));
+        }
+        has_left
+    }
+
+    async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {
+        self.host.name_computer(machine, name).await
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
-        self.host.start_again(is_free).await
+        self.host.start_again(Again::WasForgotten, is_free).await
     }
 }
 
@@ -177,11 +294,11 @@ mod here {
 mod here {
     use std::sync::Arc;
 
-    use bridge_win_sys::{BridgeName, confirm};
+    use bridge_win_sys::BridgeName;
 
-    use crate::chip::ChipSigner;
+    use crate::chip::{ChipSigner, yes_here};
     use crate::link::{Link, ToBridge};
-    use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+    use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned};
 
     #[derive(Clone)]
     pub struct Signer {
@@ -235,12 +352,10 @@ mod here {
     }
 
     impl Confirmer for Signer {
-        async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-            let bridge = BridgeName::new(&self.bridge)?;
-            let text = what.text();
+        async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+            let bridge = BridgeName::new(&self.bridge).ok_or(NoYes::Failed)?;
             let _open = OpenBox::of(self);
-            let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
-            signed.await.ok()?.ok()
+            yes_here(bridge, what.text()).await
         }
     }
 }

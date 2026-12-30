@@ -1,0 +1,273 @@
+import AppKit
+import SwiftUI
+import Testing
+
+@testable import BridgeCore
+@testable import KiwiBridge
+
+private actor PatientDesk: HostDesk {
+    nonisolated let events: AsyncStream<HostEvent>
+    private var last: UInt64 = 0
+    init() { (events, _) = AsyncStream.makeStream() }
+    func start() {}
+    func number() -> UInt64 {
+        last += 1
+        return last
+    }
+    func ask(_ request: HostRequest, as errand: UInt64) {}
+    func cancel(_ errand: UInt64) {}
+    func goesOn(_ errand: UInt64) {}
+    func typed(_ number: String, for errand: UInt64) -> Bool { false }
+    func watch(_ isWatched: Bool) {}
+}
+
+@MainActor @Observable private final class Road {
+    var isAway = true
+    var chosen = ComputerHub.home
+}
+
+private struct PonteOnTheRoad: View {
+    @Bindable var road: Road
+    let host: HostModel
+    let computer: HostComputer
+
+    var body: some View {
+        BridgeView(
+            hub: HubAround(
+                host: host, computers: [computer], book: FirstOpenViewTests.book, chosen: $road.chosen, forget: { _ in }, twin: computer.machine,
+                isDemoAway: road.isAway
+            ) {})
+    }
+}
+
+@MainActor @Suite("A roda na aba Ponte", .serialized)
+struct ComputersHubTests {
+    static let bars = 90.0
+    private static var window: NSWindow?
+    static let resources = FirstOpenViewTests.repo.appending(path: "Resources")
+
+    private func laidOut(_ page: some View, scale: Double, height: Double, isDark: Bool = true) async throws -> NSView {
+        let page = ScrollView { page.padding(.horizontal, 32).frame(maxWidth: .infinity, alignment: .leading) }
+            .environment(\.textScale, scale)
+            .modifier(DefaultFont(scale: scale))
+            .frame(width: KiwiBridgeApp.leastWidth, height: height - Self.bars)
+            .background(isDark ? Color(white: 0.12) : .white)
+        let view = NSHostingView(rootView: page)
+        view.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        neverShown.isReleasedWhenClosed = false
+        neverShown.contentView = view
+        Self.window = neverShown
+        view.frame = NSRect(x: 0, y: 0, width: KiwiBridgeApp.leastWidth, height: height - Self.bars)
+        for _ in 0..<6 {
+            view.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return view
+    }
+
+    private func shown(_ word: String, scale: Double, height: Double = 600, isDark: Bool = true) async throws -> NSView {
+        let demo = try #require(DemoHub(word: word))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let app = AppModel(demo: true)
+        await app.refresh()
+        let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
+            .padding(.vertical, 24)
+            .environment(app)
+            .environment(GateModel(demo: true, builds: BuildApprovals()))
+        return try await laidOut(page, scale: scale, height: height, isDark: isDark)
+    }
+
+    private func scrolled(in view: NSView) -> NSScrollView? {
+        (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scrolled(in: $0) }.first
+    }
+
+    private func save(_ view: NSView, _ name: String) throws {
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let folder = ProcessInfo.processInfo.environment["KB_HUB_TO"] else { return }
+        try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
+    @Test func leavingSaysItOnlyWhileThisComputerStillAnswersSomeone() throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let model = HostModel(desk: PatientDesk(), phrases: phrases)
+        model.hasAccounts()
+        let machine = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let listed = { HostComputer(machine: machine, name: "Servidor", system: .linux, controls: false, waiting: $0) }
+        model.hear(.computers([listed(true)]))
+        #expect(!model.answersOthers)
+        model.hear(.computers([listed(false)]))
+        #expect(model.answersOthers)
+        for (standing, answers) in [(HostStanding.cut, false), (.fine, true), (.anotherAccount, false), (.loosens(at: 9), true)] {
+            model.hear(.standing(standing))
+            #expect(model.answersOthers == answers)
+        }
+    }
+
+    @Test("a roda nunca passa de metade do que se vê, e deixa a ação principal à vista", arguments: ["hub", "hubFull"], [1, 1.5])
+    func theMainActionStaysInSight(word: String, scale: Double) async throws {
+        let demo = try #require(DemoHub(word: word))
+        let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .answers(agents: 3))
+        let spokes = ComputerHub.spokes(home: home, computers: demo.computers, lists: [:], problems: [], account: demo.account)
+        for height in [600.0, KiwiBridgeApp.leastHeight] {
+            let hub = ComputersHub(spokes: spokes, chosen: ComputerHub.home, book: FirstOpenViewTests.book, choose: { _ in }, join: {})
+            let page = try #require(scrolled(in: try await laidOut(hub, scale: scale, height: height))?.documentView)
+            #expect(page.frame.height > 20 && page.frame.height <= (height - Self.bars) / 2, "\(page.frame.height) em \(height)")
+            try save(try await shown(word, scale: scale, height: height), "\(word)-\(scale)-\(Int(height))")
+        }
+    }
+
+    @Test("com dois avisos, a roda vira lista na janela baixa, e os botões continuam à vista", arguments: [1, 1.5])
+    func noticesLeaveRoom(scale: Double) async throws {
+        let demo = try #require(DemoHub(word: "hubFull"))
+        let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .answers(agents: 3))
+        let spokes = ComputerHub.spokes(home: home, computers: demo.computers, lists: [:], problems: [], account: demo.account)
+        let clocks = HostReach(server: .noAnswer, wrongClocks: demo.computers.suffix(1).map(\.machine))
+        let both = VStack(alignment: .leading, spacing: 16) {
+            HubNotices(lines: ComputerHub.reachLines(clocks, among: demo.computers))
+            ComputersHub(
+                spokes: spokes, chosen: ComputerHub.home, book: FirstOpenViewTests.book, hasNotices: true, choose: { _ in }, join: {})
+        }
+        let page = try #require(scrolled(in: try await laidOut(both, scale: scale, height: 600))?.documentView)
+        #expect(page.frame.height > 60 && page.frame.height <= (600 - Self.bars) * 0.6, "\(page.frame.height)")
+    }
+
+    @Test("um nome escrito como link aparece como foi escrito", arguments: ["[Torre](https://a.example)", "**Torre**", "https://a.example"])
+    func aNameIsNeverALink(name: String) async throws {
+        let server = try #require(DemoVouch.server)
+        let vouching = try #require(DemoVouch.vouch.opening())
+        let place = Vouching.place([server], names: [server: name], among: [])
+        #expect(place == "Agora abra a Bridge em “\(name)” e digite lá este número.")
+        #expect(try drawn(Text("\(name)")) == drawn(Text(verbatim: name)))
+        #expect(try drawn(Text(LocalizedStringResource(stringLiteral: name))) != drawn(Text(verbatim: name)))
+        let view = try await laidOut(VouchView(vouching: vouching, names: [server: name], answer: { _ in }, close: {}), scale: 1, height: 600)
+        try save(view, "vouch-name-\(name.count)")
+    }
+
+    private func drawn(_ text: Text) throws -> Data {
+        let picture = ImageRenderer(content: text.padding())
+        return try #require(picture.nsImage?.tiffRepresentation)
+    }
+
+    @Test("a caixa do sim cabe na janela, por cima da aba", arguments: DemoVouch.allCases)
+    func theBoxOfTheYes(demo: DemoVouch) async throws {
+        for scale in [1, 1.5] {
+            let view = try await laidOut(VouchDemo(demo), scale: scale, height: 600)
+            let page = try #require(scrolled(in: view)?.documentView)
+            #expect(page.frame.height > 100 && page.frame.height < 600)
+            try save(view, "\(demo.rawValue)-\(scale)")
+        }
+    }
+
+    @Test("fora de casa, nada por baixo do painel usa a ponte de casa")
+    func awayBringsNobody() {
+        for kind in PonteScene.Kind.allCases {
+            #expect([.offline, .looking].contains(BridgeColumn.shown(kind, isAway: true)))
+            #expect(BridgeColumn.shown(kind, isAway: false) == kind)
+        }
+    }
+
+    @Test("outro computador escolhido mostra o painel dele, no escuro e no claro", arguments: [true, false])
+    func anotherIsChosen(isDark: Bool) async throws {
+        for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
+    }
+
+    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut"])
+    func homeIsAlsoInTheAccount(word: String) async throws {
+        for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
+    }
+
+    @Test("um agente parado e uma conversa grande cabem na janela", arguments: ["hubStuck", "hubStuckAll", "hubBig"], [1, 1.5])
+    func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
+        for isDark in [true, false] {
+            let view = try await shown(word, scale: scale, height: 900, isDark: isDark)
+            try await Task.sleep(for: .milliseconds(1_500))
+            view.layoutSubtreeIfNeeded()
+            try save(view, "\(word)-\(scale)-\(isDark ? "escuro" : "claro")")
+        }
+    }
+
+    @Test("a casa volta a meio de uma mudança: o painel fica até a pessoa fechar o resultado")
+    func thePanelWaitsForTheMove() async throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let machine = try #require(HostMachine(String(repeating: "07", count: 32)))
+        let computer = HostComputer(machine: machine, name: "Windows", system: .windows, controls: false, waiting: false)
+        let host = HostModel(desk: PatientDesk(), phrases: phrases)
+        let road = Road()
+        let app = AppModel(demo: true)
+        await app.refresh()
+        let page = PonteOnTheRoad(road: road, host: host, computer: computer)
+            .environment(app)
+            .environment(GateModel(demo: true, builds: BuildApprovals()))
+        let view = try await laidOut(page, scale: 1, height: 900)
+        func settle() async throws {
+            for _ in 0..<6 {
+                view.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        #expect(host.watched?.machine == machine)
+
+        host.ask(
+            .sendAway(to: machine, agent: "1", HostLanding(name: "x", preset: "builder")), HostShown(agent: "x", there: "Windows"))
+        try await settle()
+        let move = try #require(host.errands(with: machine).first)
+        #expect(host.doing(with: machine) == .going)
+        let bridge = try #require(BridgeName(String(repeating: "a1", count: 16)))
+        _ = host.reason(HostBox(errand: move.number, request: move.request, shows: .request, bridge: bridge, text: "x"))
+        #expect(host.doing(with: machine) == .waits)
+        host.hear(.answered(errand: move.number))
+        #expect(host.doing(with: machine) == .going)
+        host.hear(.news(errand: move.number, .isBig(bytes: 94_371_840)))
+        #expect(host.doing(with: machine) == .waits)
+        host.goesOn(move)
+        road.isAway = false
+        try await settle()
+        #expect(host.watched?.machine == machine)
+
+        host.hear(.news(errand: move.number, .ended(.moved(.arrived(.awake)))))
+        try await settle()
+        #expect(host.watched?.machine == machine && host.errands(with: machine).first?.isOver == true)
+        #expect(host.doing(with: machine) == .over)
+        host.keepDraft("olá", to: "1", on: machine)
+
+        host.errands(with: machine).forEach(host.dismiss)
+        try await settle()
+        #expect(host.watched?.machine == machine && host.doing(with: machine) == .draft)
+
+        host.keepDraft("", to: "1", on: machine)
+        try await settle()
+        #expect(host.watched == nil && host.doing(with: machine) == nil)
+    }
+
+    @Test("juntar cabe na janela mínima, em cada passo", arguments: DemoJoin.allCases, [1, 1.5])
+    func joiningFits(demo: DemoJoin, scale: Double) async throws {
+        let isDark = demo != .joinNumbers && demo != .joinWrong
+        let view = try await laidOut(JoinDemo(demo) {}.padding(.vertical, 24), scale: scale, height: 600, isDark: isDark)
+        try save(view, "\(demo.rawValue)-\(scale)")
+        let page = try #require(scrolled(in: view)?.documentView)
+        #expect(page.frame.width <= KiwiBridgeApp.leastWidth && page.frame.height <= 600 - Self.bars, "\(page.frame)")
+    }
+
+    @Test("com agentes nos dois computadores, a Ponte não diz que estão todos no Windows")
+    func agentsOnBothSides() {
+        #expect(PonteScene.withAgentsThere(here: 0, mayCome: true).title == "Seus agentes estão no Windows")
+        let both = PonteScene.withAgentsThere(here: 1, mayCome: true)
+        #expect(both.title == "Seus agentes estão nos dois computadores")
+        #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
+    }
+
+    @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])
+    func onlyTheMac(onlyMac: Bool) async throws {
+        let model = AppModel(demo: true)
+        await model.refresh()
+        try #require(model.mode == .code)
+        model.shutdownAll(now: true, onlyMac: onlyMac)
+        #expect(model.parkRun != nil)
+        for _ in 0..<400 where model.modeRun == nil && !onlyMac { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect((model.modeRun == nil) == onlyMac)
+    }
+}

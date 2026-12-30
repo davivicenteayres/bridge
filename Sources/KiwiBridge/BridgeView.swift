@@ -4,13 +4,23 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    var hub: HubAround?
+    @State private var isHeld = false
+    @State private var isAsking = false
 
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
+        let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
+        let doing = hub.flatMap { hub in hub.twin.flatMap { hub.host.doing(with: $0) } }
+        let isBusy = isAsking || doing != nil
+        let staysOpen = !isAway && isHeld && isBusy
         VStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: scene.title, subtitle: scene.subtitle)
-            if let host { HostNotices(model: host) }
+            PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
+            if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
+            if let hub, !hub.notices.isEmpty {
+                HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
+            }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -36,14 +46,44 @@ struct BridgeView: View {
                 .cardGlass(in: .rect(cornerRadius: 14))
             }
 
-            HStack(alignment: .top, spacing: 16) {
-                PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
-                BridgeColumn(scene: scene, plan: plan)
-                    .frame(width: 250)
-                PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+            if let hub {
+                ComputersHub(
+                    spokes: hub.spokes(scene.asSpoke), chosen: hub.place(scene.asSpoke), book: hub.book, hasNotices: !hub.notices.isEmpty,
+                    choose: { (isHeld, hub.chosen) = (false, $0) }, join: hub.join)
             }
 
-            ShutdownCard()
+            if let hub, let other = hub.other(scene.asSpoke) ?? (staysOpen ? hub.same(scene.asSpoke) : nil) {
+                if scene.kind == .crossing {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(scene.title)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                HostPanel(
+                    computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
+                    presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
+                    forget: hub.forget.map { forget in { forget(other.machine) } },
+                    entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
+                    mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
+                    asksToForget: hub.asksToForget, cut: hub.cut, leaves: hub.leaves(other)
+                )
+                .id(other.id)
+                if isAway || staysOpen {
+                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
+                    ShutdownCard(isAway: isAway)
+                }
+            } else {
+                homeBridge(scene, plan)
+                if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
+                    AlsoInTheAccount(
+                        entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
+                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true), forget: { forget(same.machine) },
+                        doing: doing, show: { isHeld = true }, isCut: hub.cut != nil, leaves: hub.leaves(same)
+                    )
+                    .id("account")
+                }
+            }
 
             if let run = model.modeRun {
                 ModeRunPanel(run: run)
@@ -52,18 +92,34 @@ struct BridgeView: View {
                 ProblemsBox(problems: problems)
             }
 
-            Text("Automático: desligado. Fica pra uma fase seguinte.")
-                .scaledFont(.caption)
-                .foregroundStyle(.tertiary)
+            if hub == nil {
+                Text("Automático: desligado. Fica pra uma fase seguinte.")
+                    .scaledFont(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
+        .preference(key: QuietFooter.self, value: isAway)
+        .onPreferenceChange(PanelAsks.self) { [$isAsking] in $isAsking.wrappedValue = $0 }
+        .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
         .task { await model.refreshPonte(force: true) }
+    }
+
+    @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
+            BridgeColumn(scene: scene, plan: plan)
+                .frame(width: 250)
+            PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+        }
+
+        ShutdownCard()
     }
 }
 
 @MainActor
 struct PonteScene {
-    enum Kind: Equatable {
+    enum Kind: Equatable, CaseIterable {
         case looking
         case onWindows, crossing, onMac, offline
         case nobody, free
@@ -99,10 +155,22 @@ struct PonteScene {
         }
     }
 
+    private var agentsHere: Int { (model.macAgents?.agents.count ?? 0) + model.macTerminalAgents.count }
+
+    static func withAgentsThere(here: Int, mayCome: Bool) -> (title: String, line: String) {
+        guard here > 0 else {
+            return ("Seus agentes estão no Windows", "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
+        }
+        return (
+            "Seus agentes estão nos dois computadores",
+            mayCome ? "Traga pra cá os do Windows, ou deixe cada um onde está." : "Nenhum dos que estão no Windows pode vir agora."
+        )
+    }
+
     var title: String {
         switch kind {
         case .looking: "Procurando o Windows…"
-        case .onWindows: "Seus agentes estão no Windows"
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).title
         case .crossing:
             run.map { run in
                 let agents = Format.plural(run.agents.count, "agente", "agentes")
@@ -119,7 +187,7 @@ struct PonteScene {
     var subtitle: String {
         switch kind {
         case .looking: "Esperando ele responder."
-        case .onWindows: "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você."
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).line
         case .crossing:
             run.map { run in
                 if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
@@ -259,18 +327,9 @@ struct PlaceCard: View {
                     .foregroundStyle(computer.tint)
                     .frame(width: 44, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Text(computer.name).scaledFont(.title2) { $0.bold() }
-                        if isHere {
-                            Label("você está aqui", systemImage: "mappin")
-                                .scaledFont(.caption) { $0.bold() }
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 2)
-                                .foregroundStyle(.live)
-                                .background(.live.opacity(0.14), in: .capsule)
-                        } else {
-                            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary)
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { named }
+                        VStack(alignment: .leading, spacing: 4) { named }
                     }
                     Text(status).scaledFont(.callout).foregroundStyle(.secondary)
                 }
@@ -296,6 +355,21 @@ struct PlaceCard: View {
         .cardGlass(in: .rect(cornerRadius: 18))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(computer.name), \(status)")
+    }
+
+    @ViewBuilder private var named: some View {
+        Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
+        if isHere {
+            Label("você está aqui", systemImage: "mappin")
+                .scaledFont(.caption) { $0.bold() }
+                .fixedSize()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .foregroundStyle(.liveText)
+                .background(.live.opacity(0.14), in: .capsule)
+        } else {
+            Text("o outro computador").scaledFont(.caption).foregroundStyle(.secondary).fixedSize()
+        }
     }
 }
 
@@ -345,12 +419,16 @@ struct BridgeColumn: View {
     @Environment(AppModel.self) private var model
     let scene: PonteScene
     let plan: CrossingPlan
+    var top = 54.0
+    var isAway = false
     @State private var confirmFree: ModeTarget?
     @State private var details = false
 
+    static func shown(_ kind: PonteScene.Kind, isAway: Bool) -> PonteScene.Kind { isAway && kind != .looking ? .offline : kind }
+
     var body: some View {
         VStack(spacing: 12) {
-            switch scene.kind {
+            switch Self.shown(scene.kind, isAway: isAway) {
             case .looking:
                 ProgressView().controlSize(.small)
             case .onWindows:
@@ -371,7 +449,11 @@ struct BridgeColumn: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 .disabled(model.isRefreshing)
-                note("Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar.")
+                note(
+                    isAway
+                        ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."
+                        : "Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar."
+                )
             case .nobody:
                 freeButton(prominent: true)
             case .free:
@@ -382,7 +464,7 @@ struct BridgeColumn: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 54)
+        .padding(.top, top)
         .disabled(!model.busy.canSwitchMode)
         .confirmationDialog(
             "Liberar o Windows?",
@@ -421,22 +503,24 @@ struct BridgeColumn: View {
         } else if let blocked = plan.blocked {
             Label(blocked, systemImage: "bolt.slash")
                 .scaledFont(.callout) { $0.bold() }
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
+                .warningPlate()
         }
         if let notice = model.bringNotice, model.bringAsk == nil {
             Label(notice, systemImage: "touchid")
                 .scaledFont(.callout) { $0.bold() }
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
         }
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
-            note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
+            note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
         }
         freeButton(prominent: false)
     }
@@ -567,7 +651,7 @@ struct BridgeColumn: View {
         } else if let line = model.busy.eloLine {
             eloWorking(line)
         } else {
-            note("Leva menos de 1 minuto. Cada um continua de onde parou.")
+            note("\(CrossingPlan.timeLine(came.count)) Cada um continua de onde parou.")
         }
         if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
             note(files)
@@ -578,8 +662,9 @@ struct BridgeColumn: View {
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .scaledFont(.caption)
-                .foregroundStyle(.decide)
+                .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
     }
@@ -587,9 +672,10 @@ struct BridgeColumn: View {
     private func switchedOff(_ refusal: String) -> some View {
         Label("Desligado: \(refusal). Liga em Ajustes → Ponte ao vivo (em teste).", systemImage: "lock")
             .scaledFont(.caption)
-            .foregroundStyle(.decide)
+            .foregroundStyle(.decideText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            .warningPlate()
     }
 
     private func eloWorking(_ line: String) -> some View {

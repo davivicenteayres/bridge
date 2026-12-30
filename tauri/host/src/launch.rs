@@ -1,9 +1,35 @@
 use std::io;
 
+use crate::link::End;
+use crate::login::Provider;
 use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
 pub const JOIN: &str = "--join";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command<'a> {
+    Login(Option<Provider>),
+    Join,
+    StartOver,
+    FindClaude,
+    Uninstall,
+    Install,
+    Status,
+    Allow { off: bool },
+    Folder(Folders<'a>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Folders<'a> {
+    List,
+    Add {
+        folder: &'a str,
+        name: Option<&'a str>,
+    },
+    Forget(&'a str),
+    Default(&'a str),
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -28,6 +54,14 @@ impl Verdict {
     }
 }
 
+pub const fn exit_after(end: Option<End>) -> u8 {
+    match end {
+        Some(End::BridgeGone) | None => 0,
+        Some(End::NotUnderstood) => 1,
+        Some(End::StartsAgain) => 4,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Until {
     Bridge,
@@ -49,6 +83,31 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
         (None, _) => Some(Mode::Serve),
         (Some(WEIGH), None) => Some(Mode::Weigh),
         (Some(JOIN), None) => Some(Mode::Join),
+        _ => None,
+    }
+}
+
+pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
+    match *words {
+        ["login"] => Some(Command::Login(None)),
+        ["login", "github"] => Some(Command::Login(Some(Provider::GitHub))),
+        ["login", "google"] => Some(Command::Login(Some(Provider::Google))),
+        ["join"] => Some(Command::Join),
+        ["start-over"] => Some(Command::StartOver),
+        ["find-claude"] => Some(Command::FindClaude),
+        ["uninstall"] => Some(Command::Uninstall),
+        ["install"] => Some(Command::Install),
+        ["status"] => Some(Command::Status),
+        ["allow"] => Some(Command::Allow { off: false }),
+        ["allow", "--off"] => Some(Command::Allow { off: true }),
+        ["folder", "list"] => Some(Command::Folder(Folders::List)),
+        ["folder", "add", folder] => Some(Command::Folder(Folders::Add { folder, name: None })),
+        ["folder", "add", folder, name] => Some(Command::Folder(Folders::Add {
+            folder,
+            name: Some(name),
+        })),
+        ["folder", "forget", name] => Some(Command::Folder(Folders::Forget(name))),
+        ["folder", "default", folder] => Some(Command::Folder(Folders::Default(folder))),
         _ => None,
     }
 }
@@ -145,5 +204,44 @@ mod tests {
         assert_eq!(mode_of([JOIN, WEIGH]), None);
         assert_eq!(mode_of(["--open"]), None);
         assert_eq!(mode_of([WEIGH, "extra"]), None);
+    }
+
+    #[test]
+    fn the_terminal_has_these_commands_and_no_other() {
+        let google = Some(Provider::Google);
+        let added = |name| Command::Folder(Folders::Add { folder: ".", name });
+        for (words, wanted) in [
+            (&["login"][..], Some(Command::Login(None))),
+            (&["login", "google"], Some(Command::Login(google))),
+            (&["join"], Some(Command::Join)),
+            (&["start-over"], Some(Command::StartOver)),
+            (&["start-over", "now"], None),
+            (&["find-claude"], Some(Command::FindClaude)),
+            (&["uninstall"], Some(Command::Uninstall)),
+            (&["install"], Some(Command::Install)),
+            (&["status"], Some(Command::Status)),
+            (&["allow"], Some(Command::Allow { off: false })),
+            (&["allow", "--off"], Some(Command::Allow { off: true })),
+            (&["allow", "off"], None),
+            (&["folder", "list"], Some(Command::Folder(Folders::List))),
+            (&["folder", "add", "."], Some(added(None))),
+            (&["folder", "add", ".", "docs"], Some(added(Some("docs")))),
+            (&["folder", "add"], None),
+            (&["folder"], None),
+            (&["login", "other"], None),
+            (&["join", "now"], None),
+            (&["forget"], None),
+            (&[], None),
+        ] {
+            assert_eq!(command_of(words), wanted, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_bridge_that_left_ends_with_nothing_more_to_do() {
+        let ends = [None, Some(End::BridgeGone)].map(exit_after);
+        assert_eq!(ends, [0, 0]);
+        let ends = [End::NotUnderstood, End::StartsAgain].map(|end| exit_after(Some(end)));
+        assert_eq!(ends, [1, 4]);
     }
 }
