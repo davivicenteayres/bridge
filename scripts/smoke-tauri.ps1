@@ -822,7 +822,10 @@ if ($Demo) {
   foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
     $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
     try {
-      $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
+      $page = Wait-Page $alone {
+        param($seen)
+        $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "requests" -or @($seen | Where-Object { $_ -like "*opcional*Kiwi Channels*" }).Count -gt 0)
+      } "com --demo-no-channels, na aba '$section'"
       Save-Screen (Join-Path $shots "bridge-windows-$section-sem-channels-$sha.png")
       if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
       $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
