@@ -6,14 +6,18 @@ import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
 import type { HostStore } from "../host/store.ts";
+import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
 import { useAccount } from "../profile/LiveProfile.tsx";
+import { refusalLine } from "../profile/profile.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
-import { ForgetNotices } from "./Forget.tsx";
+import { ForgetNotices, homeLine } from "./Forget.tsx";
 import { drawnAs, HOME, nameOf, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
+import { wasForgotten } from "./join.ts";
+import { StartAgain } from "./StartAgain.tsx";
 
 function useMine(): HostHere {
   const { agents } = useAgents();
@@ -52,8 +56,11 @@ export function LivePonte({
   const people = useAccount(accounts);
   const { account, joining, isIn } = people;
   const [chosen, setChosen] = useState(HOME);
+  const [isAsking, setAsking] = useState(false);
   const mine = hereComputer(here) ?? "windows";
   const ours = useMine();
+  const mac = useSharedMacView();
+  const hasHome = mac !== null && mac.link !== "notLinked";
   const known = view.computers.filter(({ waiting }) => !waiting);
   const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
   useEffect(() => accounts.look(), [accounts]);
@@ -65,6 +72,29 @@ export function LivePonte({
   }, [hosts, names]);
   const picked = known.find(({ machine }) => machine === chosen);
   const close = () => accounts.closeJoining();
+  const [by] = people.forgotYou;
+  const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
+  if (by !== undefined && isForgotten) {
+    const isAll = view.computers.every(({ machine }) => people.forgotYou.includes(machine));
+    const leave = () => {
+      setAsking(false);
+      close();
+    };
+    return (
+      <StartAgain
+        by={{ machine: by, name: people.names[by] ?? null }}
+        isAll={isAll}
+        problem={people.refused ? refusalLine(people.refused.why) : null}
+        isBusy={people.doing !== null}
+        onForget={() => {
+          accounts.do({ kind: "forget", machine: by });
+          if (!isAll) leave();
+        }}
+        onStart={() => accounts.do({ kind: "startAgain" })}
+        onClose={leave}
+      />
+    );
+  }
   if (joining !== null) {
     const machine = joining.at === "joined" ? joining.machine : null;
     const other = view.computers.find((one) => one.machine === machine);
@@ -111,7 +141,11 @@ export function LivePonte({
             spokes={spokesOf(home, view, account?.machines ?? [])}
             chosen={picked ? chosen : HOME}
             onChoose={setChosen}
-            onJoin={() => (isIn ? accounts.join() : onProfile())}
+            onJoin={() => {
+              if (by !== undefined) setAsking(true);
+              else if (isIn) accounts.join();
+              else onProfile();
+            }}
           />
         )}
         other={
@@ -120,6 +154,7 @@ export function LivePonte({
               computer={{ machine: picked.machine, name: nameOf(picked) }}
               store={hosts}
               here={ours}
+              homeAccess={homeLine(picked, view.computers, mine, hasHome)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
             />
           ) : null

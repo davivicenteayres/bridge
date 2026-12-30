@@ -200,6 +200,7 @@ struct ComputersHubDemo: View {
     @State private var chosen: String
     @State private var joins: DemoJoin?
     @State private var forgets: Bool
+    @State private var starts: Bool
 
     static var asked: DemoHub? {
         let args = CommandLine.arguments
@@ -215,6 +216,7 @@ struct ComputersHubDemo: View {
         _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(), phrases: $0) })
         _joins = State(initialValue: JoinDemo.asked)
         _forgets = State(initialValue: demo.forgets)
+        _starts = State(initialValue: demo.startsAgain)
         _chosen = State(initialValue: demo.choosesAnother ? demo.computers.first?.machine.text ?? ComputerHub.home : ComputerHub.home)
     }
 
@@ -225,7 +227,9 @@ struct ComputersHubDemo: View {
     }
 
     var body: some View {
-        if let joins {
+        if starts {
+            StartAgainView(name: "Servidor", isAll: demo.wasForgottenByAll, forget: { starts = false }, start: { starts = false }, close: { starts = false })
+        } else if let joins {
             JoinDemo(joins) { self.joins = nil }
         } else if let host {
             BridgeView(

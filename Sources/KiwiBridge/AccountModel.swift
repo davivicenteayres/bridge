@@ -251,6 +251,7 @@ import Observation
         switch ended {
         case .leftAccount, .accountDeleted, .startAgain:
             keep(nil)
+            if ended == .startAgain { (forgotYou, forgotten, joining) = ([], [], nil) }
             return out()
         case .accountChanged: hasRemoved = request.isRemoval
         case .forgot: if case .forget(let machine) = request { justForgot = machine }

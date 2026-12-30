@@ -105,11 +105,20 @@ struct LivePonte: View {
     let account: AccountModel
     let profile: () -> Void
     @State private var chosen = ComputerHub.home
+    @State private var isAsking = false
 
     private var known: [HostComputer] { host.computers.filter { !$0.waiting } }
 
     var body: some View {
-        if let joining = account.joining {
+        if let by = account.forgotYou.first, isAsking || account.joining?.wasForgotten == true {
+            let isAll = host.computers.allSatisfy { account.forgotYou.contains($0.machine) }
+            StartAgainView(
+                name: account.names[by], isAll: isAll, problem: account.problem?.line, isBusy: account.doing != nil,
+                forget: {
+                    account.act(.forget(by))
+                    if !isAll { leave() }
+                }, start: { account.act(.startAgain) }, close: leave)
+        } else if let joining = account.joining {
             JoinView(joining: joining, name: name(joining), acts: acts(joining))
         } else {
             BridgeView(
@@ -117,12 +126,23 @@ struct LivePonte: View {
                     host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
                     notices: account.forgottenLines, forget: { account.act(.forget($0)) }
                 ) {
-                    if account.isIn == true { account.join() } else { profile() }
+                    if !account.forgotYou.isEmpty {
+                        isAsking = true
+                    } else if account.isIn == true {
+                        account.join()
+                    } else {
+                        profile()
+                    }
                 }
             )
             .task { account.look() }
             .task(id: known.map(\.id)) { for computer in known { host.look(at: computer) } }
         }
+    }
+
+    private func leave() {
+        isAsking = false
+        account.closeJoining()
     }
 
     private func machine(_ joining: Joining) -> HostMachine? {

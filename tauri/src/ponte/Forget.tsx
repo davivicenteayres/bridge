@@ -1,8 +1,11 @@
+import { computerName, type Computer } from "../computer.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
+import type { HostListed } from "../host/words.ts";
 import { refusalLine } from "../profile/profile.ts";
 import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
+import { other } from "../shell/places.ts";
 
 const listing = new Intl.ListFormat("pt-BR", { type: "conjunction" });
 
@@ -47,12 +50,28 @@ export function ForgetNotices({
   );
 }
 
+export function homeLine(
+  one: HostListed,
+  computers: readonly HostListed[],
+  here: Computer,
+  hasHome: boolean,
+): string | null {
+  const isHome =
+    one.system === other(here) &&
+    computers.filter(({ system }) => system === one.system).length === 1;
+  return hasHome && isHome
+    ? `Na rede de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele.`
+    : null;
+}
+
 export function ForgetAsk({
   name,
+  home = null,
   onDone,
   onForget,
 }: {
   name: string;
+  home?: string | null;
   onDone: () => void;
   onForget: () => void;
 }) {
@@ -61,11 +80,12 @@ export function ForgetAsk({
       <Glass className="ask" label={`Esquecer “${name}”?`}>
         <h2 className="ask-title">Esquecer “{name}”?</h2>
         <p className="ask-message">
-          A ligação cai agora, e ele só volta se você juntar os dois outra vez.
+          A ligação cai agora, e ele só volta se você juntar os dois de novo.
         </p>
         <ul className="ask-message ask-steps">
           <li>Os agentes já abertos nele continuam lá.</li>
           <li>Os seus outros computadores também o esquecem, assim que souberem.</li>
+          {home ? <li>{home}</li> : null}
         </ul>
         <p className="ask-message ask-note">
           Vai vender ou dar “{name}”? Antes, apague tudo o que está nele.

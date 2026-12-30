@@ -437,6 +437,7 @@ type PanelProps = {
   startForm?: HostForm | null;
   chosen?: string;
   onForget?: () => void;
+  homeAccess?: string | null;
   asksToForget?: boolean;
 };
 
@@ -451,6 +452,7 @@ function OnePanel({
   startForm = null,
   chosen,
   onForget,
+  homeAccess = null,
   asksToForget = false,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
@@ -549,7 +551,12 @@ function OnePanel({
         ) : null}
       </Glass>
       {isForgetting && onForget ? (
-        <ForgetAsk name={there} onDone={() => setForgetting(false)} onForget={onForget} />
+        <ForgetAsk
+          name={there}
+          home={homeAccess}
+          onDone={() => setForgetting(false)}
+          onForget={onForget}
+        />
       ) : null}
       {form ? (
         <Modal onCancel={() => setForm(null)}>

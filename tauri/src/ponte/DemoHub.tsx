@@ -14,8 +14,17 @@ import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { ForgetNotices } from "./Forget.tsx";
 import { HOME, nameOf, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
+import { StartAgain } from "./StartAgain.tsx";
 
-const hubWords = ["hub", "hubOther", "hubFull", "hubForget", "hubForgot"] as const;
+const hubWords = [
+  "hub",
+  "hubOther",
+  "hubFull",
+  "hubForget",
+  "hubForgot",
+  "startAgain",
+  "startAgainAll",
+] as const;
 type HubWord = (typeof hubWords)[number];
 
 export const isHubWord = (word: DemoComputer | null): word is HubWord =>
@@ -69,6 +78,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
     for (const one of [server, ...more.filter(({ waiting }) => !waiting)])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store]);
+  const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
   const [forgets, setForgets] = useState(word === "hubForgot");
   const computers = forgets ? [] : word === "hubFull" ? [server, ...more] : [server];
   const mine = hereComputer(here) ?? "windows";
@@ -86,6 +96,16 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
         ]
       : [];
   const picked = computers.find(({ machine }) => machine === chosen);
+  if (starts)
+    return (
+      <StartAgain
+        by={{ machine: server.machine, name: "Servidor" }}
+        isAll={word === "startAgainAll"}
+        onForget={() => setStarts(false)}
+        onStart={() => setStarts(false)}
+        onClose={() => setStarts(false)}
+      />
+    );
   if (joins) return <DemoJoin here={mine} word={joins} onClose={() => setJoins(null)} />;
   return (
     <>

@@ -308,6 +308,8 @@ export class AccountStore {
     this.put({ doing: null, isInBrowser: false, done });
     if (["left", "deleted", "startedAgain", "switched"].includes(done.kind)) {
       this.keepOwner(null);
+      if (done.kind === "startedAgain" || done.kind === "switched")
+        this.put({ forgotYou: [], forgotten: [], joining: null });
       return this.out();
     }
     this.look();

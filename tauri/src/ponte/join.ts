@@ -38,6 +38,8 @@ const account = (title: string, line: string): Failure => ({
 });
 const inBoth = "Comece de novo nos dois.";
 
+const FORGOTTEN = "Este computador foi esquecido";
+
 export function failureOf(ended: AccountEnded, here: Computer): Failure {
   const why = typeof ended === "object" && "notDone" in ended ? ended.notDone : null;
   switch (why) {
@@ -91,7 +93,7 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
       );
     case "forgottenHere":
       return {
-        title: "Este computador foi esquecido",
+        title: FORGOTTEN,
         lines: ["Outro computador seu esqueceu este. Nada foi ligado."],
         first: "close",
         second: null,
@@ -109,6 +111,9 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
       return again("Não deu para juntar", `Nada foi ligado. ${inBoth}`);
   }
 }
+
+export const wasForgotten = (joining: Joining): boolean =>
+  joining.at === "failed" && joining.why.title === FORGOTTEN;
 
 const reached: Record<Joining["at"], number> = {
   calling: 0,

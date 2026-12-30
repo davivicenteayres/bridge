@@ -1003,6 +1003,7 @@ if ($Demo) {
       @{ Word = "hubFull"; Says = "Loja" },
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
       @{ Word = "hubForgot"; Says = "foi esquecido" },
+      @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
       @{ Word = "joinWrong"; Says = "pode estar no meio" },

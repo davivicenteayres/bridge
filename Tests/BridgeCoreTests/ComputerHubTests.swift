@@ -99,4 +99,15 @@ struct ComputerHubTests {
             #expect(around.seen.count + around.rest.count == many)
         }
     }
+
+    @Test("o acesso antigo de casa só se diz do único Windows")
+    func theOldAccessAtHome() throws {
+        func one(_ at: Int, _ system: HostAccount.System) throws -> HostComputer {
+            let machine = try #require(HostMachine(String(repeating: "0\(at)", count: 32)))
+            return HostComputer(machine: machine, name: nil, system: system, controls: false, waiting: false)
+        }
+        let (tower, server, shop) = (try one(2, .windows), try one(3, .linux), try one(4, .windows))
+        #expect(ComputerHub.isAtHome(tower, among: [tower, server]))
+        #expect(!ComputerHub.isAtHome(server, among: [tower, server]) && !ComputerHub.isAtHome(tower, among: [tower, shop]))
+    }
 }

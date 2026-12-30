@@ -22,6 +22,8 @@ const words = [
   "hubFull",
   "hubForget",
   "hubForgot",
+  "startAgain",
+  "startAgainAll",
   "join",
   "joinNumbers",
   "joinConfirm",

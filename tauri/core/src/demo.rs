@@ -206,7 +206,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 24] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 26] = [
     "list",
     "moving",
     "open",
@@ -217,6 +217,8 @@ pub const DEMO_COMPUTER_WORDS: [&str; 24] = [
     "hubFull",
     "hubForget",
     "hubForgot",
+    "startAgain",
+    "startAgainAll",
     "join",
     "joinNumbers",
     "joinConfirm",

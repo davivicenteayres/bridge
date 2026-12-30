@@ -195,6 +195,26 @@ struct AccountModelTests {
         #expect(model.forgottenLines == ["“Torre” foi esquecido."])
     }
 
+    @Test("começar do zero esquece o dono e quem nos esqueceu; com um agente a mudar, nada muda")
+    func startingAgain() async throws {
+        kept.owner = AccountOwner(name: "Ana", provider: .github)
+        let tower = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.hear(.forgotYou(by: [tower]))
+        model.act(.startAgain)
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.notDone(.moving))))
+        #expect(model.problem == .refused(.moving) && model.forgotYou == [tower] && kept.owner != nil)
+        try await asked(desk, 2)
+        model.act(.startAgain)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.startAgain)))
+        #expect(model.isIn == false && model.forgotYou.isEmpty && kept.owner == nil)
+        #expect(Joining.calling.hearing(.ended(.notDone(.forgottenHere))).wasForgotten)
+        #expect(!Joining.calling.hearing(.ended(.notDone(.wrongNumber))).wasForgotten)
+    }
+
     @Test("o log só se oferece à segunda falha a abrir")
     func theLog() {
         #expect(!LoginFailure(why: .lost, times: 1).mayNeedTheLog && LoginFailure(why: .lost, times: 2).mayNeedTheLog)

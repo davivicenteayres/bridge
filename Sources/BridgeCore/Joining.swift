@@ -43,6 +43,10 @@ public enum Joining: Equatable, Sendable {
         }
     }
 
+    public var wasForgotten: Bool {
+        if case .failed(let why, _) = self { why == Self.failure(.forgottenHere) } else { false }
+    }
+
     public var isBad: Bool {
         switch self {
         case .unsure, .failed: true
