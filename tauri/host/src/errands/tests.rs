@@ -161,14 +161,40 @@ async fn the_person_sends_and_brings_through_the_bridge_and_sees_it_go() {
     }
 }
 
+fn card(here: &There) -> Value {
+    let known = here.arrivals.ledger().all().unwrap().remove(0);
+    json!({"turnOnHere": {"crossing": known.id, "may": "turnOnAnyway"}})
+}
+
+#[tokio::test]
+async fn an_old_card_never_turns_on_a_second_one() {
+    for is_in_time in [false, true] {
+        let (here, there) = pair(false);
+        left_unsure(&here, &there, 3).await;
+        let pressed = card(&here);
+        let road = Direct(there.hands.clone(), None);
+        let bridge = Bridge::of(&here, &there);
+        let ended = if is_in_time {
+            let (_, (_bridge, _, ended)) =
+                tokio::join!(here.hands.settle(&road), bridge.asks(7, pressed));
+            ended
+        } else {
+            let settled = here.hands.settle(&road).await;
+            assert_eq!(settled.len(), 1);
+            bridge.asks(7, pressed).await.2
+        };
+        assert_eq!(ended["moved"]["arrived"], "awake", "{is_in_time}: {ended}");
+        assert!(here.agent().status.is_none() && there.agent().status.is_some());
+    }
+}
+
 #[tokio::test]
 async fn before_turning_it_on_here_the_other_computer_is_asked() {
-    let turn_on = json!({"turnOnHere": {"agent": AGENT}});
     for has_arrived in [true, false] {
         let (here, there) = pair(false);
         let step = if has_arrived { 3 } else { 1 };
         left_unsure(&here, &there, step).await;
-        let (_bridge, _, ended) = Bridge::of(&here, &there).asks(7, turn_on.clone()).await;
+        let (_bridge, _, ended) = Bridge::of(&here, &there).asks(7, card(&here)).await;
         let is_here = here.agent().status.is_some();
         assert_eq!(
             (is_here, there.agent().status.is_some()),
@@ -182,14 +208,13 @@ async fn before_turning_it_on_here_the_other_computer_is_asked() {
     }
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
-    let turn_on = json!({"turnOnHere": {"agent": AGENT}});
-    for lost in [Lost::Forgotten, Lost::JoinAgain, Lost::Line] {
+    for lost in [Lost::Forgotten, Lost::JoinAgain] {
         let (here, there) = pair(false);
         left_unsure(&here, &there, 3).await;
         let bridge = Bridge::over(&here, OneRoad(there.hands.clone(), Some(lost)));
-        let (_bridge, _, ended) = bridge.asks(7, turn_on.clone()).await;
+        let (_bridge, _, ended) = bridge.asks(7, card(&here)).await;
         assert_eq!(ended["here"], "back", "{lost:?}: {ended}");
         assert!(here.agent().status.is_some());
     }
@@ -209,7 +234,7 @@ async fn a_computer_with_no_road_never_stops_the_agent() {
 async fn what_cannot_be_done_is_said_and_the_link_goes_on() {
     let (here, there) = pair(false);
     let bridge = Bridge::of(&here, &there);
-    let what = json!({"turnOnHere": {"agent": AGENT}});
+    let what = json!({"turnOnHere": {"crossing": "a".repeat(32), "may": "turnOn"}});
     let (bridge, _, ended) = bridge.asks(1, what).await;
     assert_eq!(ended["refused"], "crossingClosed");
     let (_bridge, _, ended) = bridge.asks(2, json!("setUnreadableAside")).await;

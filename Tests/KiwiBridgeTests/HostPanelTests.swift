@@ -216,7 +216,10 @@ struct HostPanelTests {
         let kept = #"{"crossings":{"known":[],"unreadable":2,"stuck":[\#(all)]}}"#
         model.hear(.news(errand: 1, .ended(try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8)))))
         #expect(model.stuck.map(\.may) == [.turnOn, .turnOnAnyway, .cancel] && model.unreadable == 2)
-        #expect(model.stuck.map(\.request) == [.turnOnHere(agent: "a"), .turnOnHere(agent: "b"), .cancelComing(crossing: "c")])
+        #expect(
+            model.stuck.map(\.request) == [
+                .turnOnHere(crossing: "a", may: .turnOn), .turnOnHere(crossing: "b", may: .turnOnAnyway), .cancelComing(crossing: "c"),
+            ])
         model.unstick(model.stuck[0])
         try await asked(desk, 2)
         #expect(model.stuck.map(\.may) == [.turnOnAnyway, .cancel])

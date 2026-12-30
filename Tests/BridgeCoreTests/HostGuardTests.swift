@@ -104,7 +104,8 @@ import Testing
         let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
         let all =
             requests + [
-                .turnOnHere(agent: Self.agent), .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings, .setUnreadableAside,
+                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway), .cancelComing(crossing: String(repeating: "a", count: 32)),
+                .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
                 .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
                 .removePhoto,

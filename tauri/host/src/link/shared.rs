@@ -175,7 +175,10 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             agent: agent.clone(),
             landing: landing(None),
         },
-        Wanted::TurnOnHere { agent },
+        Wanted::TurnOnHere {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            may: May::TurnOnAnyway,
+        },
         Wanted::CancelComing {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
         },

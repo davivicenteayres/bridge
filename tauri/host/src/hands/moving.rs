@@ -442,18 +442,22 @@ impl Core {
         }
         let known = theirs(Ok(known), from)?;
         if known.phase == Phase::Paused {
-            return match self.never_left(&known).await {
-                Ok(()) => Ok(Followed::Back),
-                Err(Why::StoppedNotBack) => Ok(Followed::BackAsleep),
-                Err(Why::CopyAwake) => Ok(Followed::CopyAwake),
-                Err(why) => Err(why),
-            };
+            return self.back_from_pause(&known).await;
         }
         ledger
             .back(id, from, Some(Proof::NeverArrives), now())
             .map_err(refused)?;
         mover.arrivals.drop_leaving(id);
         Ok(self.turn_on(&known).await)
+    }
+
+    pub(super) async fn back_from_pause(&self, known: &Crossing) -> Result<Followed, Why> {
+        match self.never_left(known).await {
+            Ok(()) => Ok(Followed::Back),
+            Err(Why::StoppedNotBack) => Ok(Followed::BackAsleep),
+            Err(Why::CopyAwake) => Ok(Followed::CopyAwake),
+            Err(why) => Err(why),
+        }
     }
 
     async fn never_left(&self, known: &Crossing) -> Result<(), Why> {

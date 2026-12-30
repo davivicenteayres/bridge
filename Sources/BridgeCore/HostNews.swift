@@ -236,7 +236,7 @@ public struct HostStuck: Sendable, Equatable, Decodable {
     public let name: String?
     public let may: May
 
-    public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(agent: agent) }
+    public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(crossing: crossing, may: may) }
 }
 
 public struct HostCrossing: Sendable, Equatable, Decodable {

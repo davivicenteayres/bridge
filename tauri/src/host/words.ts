@@ -89,7 +89,7 @@ export type Request =
   | { kind: "say"; on: string; agent: string; text: string }
   | { kind: "sendAway"; on: string; agent: string; landing: Landing }
   | { kind: "bringHere"; on: string; agent: string; landing: Landing }
-  | { kind: "turnOnHere"; agent: string }
+  | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
   | { kind: "cancelComing"; crossing: string }
   | { kind: "setUnreadableAside" }
   | { kind: "crossings" };
@@ -119,7 +119,7 @@ export function wireOf(request: Request): unknown {
     case "setUnreadableAside":
       return request.kind;
     case "turnOnHere":
-      return { turnOnHere: { agent: request.agent } };
+      return { turnOnHere: { crossing: request.crossing, may: request.may } };
     case "cancelComing":
       return { cancelComing: { crossing: request.crossing } };
     case "agents":
@@ -286,7 +286,7 @@ function stuck(value: unknown): Stuck {
 export const unstick = (it: Stuck): Request =>
   it.may === "cancel"
     ? { kind: "cancelComing", crossing: it.crossing }
-    : { kind: "turnOnHere", agent: it.agent };
+    : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
 
 function ended(value: unknown): Ended {
   const [name, inside] = one(value);

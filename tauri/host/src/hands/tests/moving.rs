@@ -371,6 +371,26 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn one_paused_halfway_is_turned_on_by_its_card_and_by_no_other() {
+    let there = There::new();
+    let ledger = there.arrivals.ledger();
+    let paused = ledger.paused(&id('a'), MAC, AGENT, stopped(Code::AllSent), 100);
+    paused.unwrap();
+    there.agent().status = None;
+    let stuck = there.hands.stuck().await.unwrap();
+    assert_eq!((stuck.len(), stuck[0].may), (1, May::TurnOn));
+    let closed = Err(Why::CrossingClosed);
+    let on = |digit, may| {
+        let (hands, id) = (&there.hands, id(digit));
+        async move { hands.turn_on_here(&id, may).await }
+    };
+    assert_eq!(on('b', May::TurnOn).await, closed);
+    assert_eq!(on('a', May::TurnOnAnyway).await, closed);
+    assert_eq!(on('a', May::TurnOn).await, Ok(Followed::Back));
+    assert!(there.hands.stuck().await.unwrap().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
 async fn it_is_not_let_go_while_it_runs_or_after_its_talk_changed() {
     let there = There::new();
     let total = there.left('a').await;

@@ -335,7 +335,8 @@
     "errand": 7,
     "what": {
      "turnOnHere": {
-      "agent": "4c86d518-b982-4015-a022-6f47f914e501"
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "may": "turnOnAnyway"
      }
     }
    }

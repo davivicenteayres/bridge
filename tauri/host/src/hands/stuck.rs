@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use bridge_core::sessions::Session;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::moving::now;
 use super::{Core, CoreHands, Why, held};
@@ -10,7 +10,7 @@ use crate::peers::MachineId;
 
 pub(crate) const MAY_STILL_GO: u64 = 10 * 60;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum May {
     TurnOn,

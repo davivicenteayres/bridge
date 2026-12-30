@@ -45,7 +45,7 @@ public enum HostRequest: Sendable, Equatable {
     case say(on: HostMachine, agent: String, text: String)
     case sendAway(to: HostMachine, agent: String, HostLanding)
     case bringHere(from: HostMachine, agent: String, HostLanding)
-    case turnOnHere(agent: String)
+    case turnOnHere(crossing: String, may: HostStuck.May)
     case cancelComing(crossing: String)
     case crossings
     case setUnreadableAside
@@ -171,8 +171,11 @@ extension HostRequest: Encodable {
                 try $0.encode(agent, forKey: HostName("agent"))
                 try $0.encode(landing, forKey: HostName("landing"))
             }
-        case .turnOnHere(let agent):
-            try inside("turnOnHere") { try $0.encode(agent, forKey: HostName("agent")) }
+        case .turnOnHere(let crossing, let may):
+            try inside("turnOnHere") {
+                try $0.encode(crossing, forKey: HostName("crossing"))
+                try $0.encode(may.rawValue, forKey: HostName("may"))
+            }
         case .cancelComing(let crossing):
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
