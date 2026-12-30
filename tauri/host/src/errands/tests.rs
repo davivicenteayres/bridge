@@ -337,7 +337,7 @@ async fn stopping_opening_and_talking_go_through_the_bridge_too() {
     let what = json!({"stop": {"on": THERE, "agent": {"agent": AGENT}}});
     let (bridge, _, ended) = bridge.asks(3, what).await;
     assert!(ended["done"]["stopped"].is_object(), "{ended}");
-    let opening = json!({"preset": "fechado", "name": "b1"});
+    let opening = json!({"kind": "claude", "preset": "fechado", "name": "b1"});
     let what = json!({"open": {"on": THERE, "opening": opening}});
     let (bridge, _, ended) = bridge.asks(4, what).await;
     assert_eq!(ended["done"]["notDone"], "presetClosed");
@@ -350,7 +350,8 @@ async fn stopping_opening_and_talking_go_through_the_bridge_too() {
 fn what_the_person_wrote_is_in_no_printed_form() {
     let secret = "o texto da pessoa";
     let to = THERE;
-    let opening = json!({"on": to, "opening": {"preset": "docs", "message": secret}});
+    let opening =
+        json!({"on": to, "opening": {"kind": "claude", "preset": "docs", "message": secret}});
     let saying = json!({"on": to, "saying": {"agent": AGENT, "text": secret}});
     for what in [json!({"open": opening}), json!({"say": saying})] {
         let wanted: Wanted = serde_json::from_value(what).unwrap();

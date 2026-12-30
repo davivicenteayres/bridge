@@ -35,7 +35,7 @@ struct HostSharedPhrasesTests {
             "bringHere": .bringHere(from: there, agent: "a", landing),
         ]
         let shown = HostShown(agent: "docs-1", there: "Servidor")
-        #expect(cases.count == 37 * requests.count)
+        #expect(cases.count == 38 * requests.count)
         for one in cases {
             let request = try #require(requests[one.request])
             let said: [String] =

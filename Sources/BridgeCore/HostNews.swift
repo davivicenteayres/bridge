@@ -43,7 +43,7 @@ struct HostCase {
 }
 
 public enum HostWhy: String, Sendable, Decodable, CaseIterable {
-    case notUnderstood, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
+    case notUnderstood, kindUnknown, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
     case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
@@ -143,12 +143,17 @@ public enum HostHere: Sendable, Equatable, Decodable {
     }
 }
 
+public enum HostAgentKind: String, Sendable, Codable {
+    case claude, unknown
+}
+
 public struct HostAgentList: Sendable, Equatable, Decodable {
     public enum Shown: String, Sendable, Decodable {
         case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
     }
 
     public struct Agent: Sendable, Equatable, Decodable {
+        public let kind: HostAgentKind
         public let id: String
         public let name: String
         public let project: String
@@ -161,11 +166,13 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
     }
 
     public struct Preset: Sendable, Equatable, Decodable {
+        public let kind: HostAgentKind
         public let id: String
         public let name: String
         public let skipsPermissions: Bool
 
-        public init(id: String, name: String, skipsPermissions: Bool) {
+        public init(kind: HostAgentKind = .claude, id: String, name: String, skipsPermissions: Bool) {
+            self.kind = kind
             self.id = id
             self.name = name
             self.skipsPermissions = skipsPermissions
@@ -198,6 +205,8 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
     public let presets: [Preset]
     public let projects: [String]
     public let lastMessages: [LastMessage]
+
+    public var openPresets: [Preset] { presets.filter { $0.kind != .unknown } }
 }
 
 public enum HostOutcome: Sendable, Equatable, Decodable {

@@ -879,6 +879,7 @@
      "agents": {
       "agents": [
        {
+        "kind": "claude",
         "id": "4c86d518-b982-4015-a022-6f47f914e501",
         "name": "docs-1",
         "project": "docs",
@@ -893,6 +894,7 @@
       "leftOut": 0,
       "presets": [
        {
+        "kind": "claude",
         "id": "docs",
         "name": "Docs",
         "skipsPermissions": false
@@ -924,6 +926,7 @@
      "agents": {
       "agents": [
        {
+        "kind": "claude",
         "id": "4c86d518-b982-4015-a022-6f47f914e501",
         "name": "docs-1",
         "project": "docs",
@@ -938,6 +941,7 @@
       "leftOut": 0,
       "presets": [
        {
+        "kind": "claude",
         "id": "docs",
         "name": "Docs",
         "skipsPermissions": false
@@ -969,6 +973,7 @@
      "agents": {
       "agents": [
        {
+        "kind": "claude",
         "id": "4c86d518-b982-4015-a022-6f47f914e501",
         "name": "docs-1",
         "project": "docs",
@@ -983,6 +988,7 @@
       "leftOut": 0,
       "presets": [
        {
+        "kind": "claude",
         "id": "docs",
         "name": "Docs",
         "skipsPermissions": false
@@ -1014,6 +1020,7 @@
      "agents": {
       "agents": [
        {
+        "kind": "claude",
         "id": "4c86d518-b982-4015-a022-6f47f914e501",
         "name": "docs-1",
         "project": "docs",
@@ -1028,6 +1035,7 @@
       "leftOut": 0,
       "presets": [
        {
+        "kind": "claude",
         "id": "docs",
         "name": "Docs",
         "skipsPermissions": false
@@ -2437,6 +2445,58 @@
   },
   "says": [
    "Não deu para abrir a confirmação. Nada mudou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "kindUnknown"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: a Bridge de Servidor ainda não conhece este tipo de agente. Atualize a Bridge de lá."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "kindUnknown"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: a Bridge de Servidor ainda não conhece este tipo de agente. Atualize a Bridge de lá."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "kindUnknown"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: a Bridge de Servidor ainda não conhece este tipo de agente. Atualize a Bridge de lá."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "kindUnknown"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: a Bridge de Servidor ainda não conhece este tipo de agente. Atualize a Bridge de lá."
   ]
  }
 ]

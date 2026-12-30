@@ -34,7 +34,7 @@ enum HostWords {
 
     static func opening(_ opening: HostOpening) -> String {
         object([
-            ("preset", text(opening.preset)), ("project", opening.project.map(text)), ("name", text(opening.name)),
+            ("kind", text(opening.kind.rawValue)), ("preset", text(opening.preset)), ("project", opening.project.map(text)), ("name", text(opening.name)),
             ("message", text(opening.message)),
         ])
     }

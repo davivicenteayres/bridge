@@ -74,9 +74,33 @@ pub trait Hands: Send + Sync {
     fn forget_everyone(&self);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentKind {
+    Claude,
+    #[serde(other)]
+    Unknown,
+}
+
+impl AgentKind {
+    pub fn known_in(data: &str) -> Result<(), Why> {
+        #[derive(Deserialize)]
+        struct Told {
+            kind: AgentKind,
+        }
+        match serde_json::from_str(data) {
+            Ok(Told {
+                kind: Self::Unknown,
+            }) => Err(Why::KindUnknown),
+            _ => Ok(()),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Agent {
+    pub kind: AgentKind,
     pub id: String,
     pub name: String,
     pub project: String,
@@ -101,6 +125,7 @@ pub struct AgentList {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenPreset {
+    pub kind: AgentKind,
     pub id: String,
     pub name: String,
     pub skips_permissions: bool,
@@ -109,6 +134,7 @@ pub struct OpenPreset {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Opening {
+    pub kind: AgentKind,
     pub preset: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
@@ -128,6 +154,7 @@ pub struct Saying {
 impl fmt::Debug for Opening {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Opening")
+            .field("kind", &self.kind)
             .field("preset", &self.preset)
             .field("project", &self.project)
             .field("letters", &self.message.chars().count())
@@ -177,6 +204,7 @@ pub struct Stopped {
 #[serde(rename_all = "camelCase")]
 pub enum Why {
     NotUnderstood,
+    KindUnknown,
     ListUnread,
     NotFound,
     InTerminal,
@@ -397,6 +425,7 @@ impl Core {
         let agents = view.background.iter().chain(&view.in_terminal);
         let presets = self.shelf.open_presets()?;
         let presets = presets.iter().map(|preset| OpenPreset {
+            kind: AgentKind::Claude,
             id: preset.id.clone(),
             name: short(&preset.name),
             skips_permissions: preset.skip_permissions,
@@ -436,6 +465,7 @@ impl Core {
     }
 
     async fn open(&self, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
+        AgentKind::known_in(data)?;
         let ask: Opening = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         if !ask.message.trim().is_empty() && message_problem(&ask.message).is_some() {
             return Err(Why::BadMessage);
@@ -589,6 +619,7 @@ impl Core {
     fn told(&self, line: &AgentLine, holds: &Holds) -> Option<Agent> {
         let id = line.session_id.clone()?;
         Some(Agent {
+            kind: AgentKind::Claude,
             messages_waiting: held(&self.waiting).count(&id),
             is_moving: holds.of(&id).keeps(line.running_since_ms.is_some()),
             id,

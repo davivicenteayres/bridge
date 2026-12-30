@@ -39,12 +39,14 @@ public struct HostLanding: Sendable, Equatable, Codable {
 }
 
 public struct HostOpening: Sendable, Equatable, Encodable {
+    public let kind: HostAgentKind
     public let preset: String
     public let project: String?
     public let name: String
     public let message: String
 
-    public init(preset: String, project: String? = nil, name: String = "", message: String = "") {
+    public init(kind: HostAgentKind = .claude, preset: String, project: String? = nil, name: String = "", message: String = "") {
+        self.kind = kind
         self.preset = preset
         self.project = project
         self.name = name
