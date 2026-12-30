@@ -9,7 +9,7 @@ import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
 import { warmPresetsScreen } from "./presets/warmScreen.tsx";
 import { warmNewSessionSheet } from "./sessions/warmSheet.tsx";
 import "./design/tokens.css";
-import { startFollowing } from "./settings/appearance.ts";
+import { startFollowing, warmAppearance } from "./settings/appearance.ts";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
 import { NO_WARM, traceIfAsked, type WarmSpans } from "./trace/measure.ts";
 import "./style.css";
@@ -46,6 +46,7 @@ if (root) {
   const warmed = new Promise<WarmSpans>((done) => {
     afterFirstFrame(() => {
       const firstFrameMs = Math.round(performance.now());
+      void warmAppearance();
       warmPresets()
         .then(async (presets) => {
           const presetsSpan = await warmPresetsScreen(presets, false);
