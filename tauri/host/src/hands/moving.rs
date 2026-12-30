@@ -193,7 +193,7 @@ impl Core {
                 landing,
                 offer,
             } => {
-                let room = self.room_for(&agent, &landing, &offer).await;
+                let room = self.room_for(from, &agent, &landing, &offer).await;
                 return room.map(Outcome::Room);
             }
             Following::Have { crossing } => self.have(from, &crossing),

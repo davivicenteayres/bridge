@@ -3,16 +3,18 @@ use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
 
 use super::*;
+use crate::code::guarded::Guarded;
+use crate::code::repo::Sha;
 use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
-use crate::hands::May;
 use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
+use crate::hands::{Answers, May, WithCode};
 
 const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fault {
+pub(super) enum Fault {
     Request,
     Answer,
     AnswerAndAllAfter,
@@ -20,7 +22,7 @@ enum Fault {
     ForgottenFrom,
 }
 
-struct Wire<'a> {
+pub(super) struct Wire<'a> {
     there: &'a There,
     ids: [MachineId; 2],
     fault: Option<(usize, Fault)>,
@@ -33,11 +35,12 @@ struct Wire<'a> {
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,
+    pub(super) asked_code: StdMutex<Vec<Guarded>>,
     step: AtomicU64,
 }
 
 impl<'a> Wire<'a> {
-    fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
+    pub(super) fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
         Self {
             there,
             ids: [MAC, THERE],
@@ -51,6 +54,7 @@ impl<'a> Wire<'a> {
             presses_on: None,
             pressed: StdMutex::default(),
             left_out: StdMutex::default(),
+            asked_code: StdMutex::default(),
             step: AtomicU64::new(0),
         }
     }
@@ -74,7 +78,7 @@ impl<'a> Wire<'a> {
         self.cancels_at.is_some_and(|at| self.steps() >= at)
     }
 
-    fn steps(&self) -> usize {
+    pub(super) fn steps(&self) -> usize {
         usize::try_from(self.step.load(Ordering::Relaxed)).unwrap()
     }
 }
@@ -129,6 +133,19 @@ impl Far for Wire<'_> {
 }
 
 async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
+    go_with(here, wire, brings, None).await
+}
+
+pub(super) async fn go_with(
+    here: &There,
+    wire: &Wire<'_>,
+    brings: bool,
+    code: Option<(&Sha, bool)>,
+) -> Moved {
+    let accepts = |shown: Guarded| -> Answers<'_> {
+        wire.asked_code.lock().unwrap().push(shown);
+        Box::pin(std::future::ready(code.is_some_and(|(_, says)| says)))
+    };
     let errand = Errand {
         told: &|_, _| {},
         is_cancelled: &|| wire.is_cancelled(),
@@ -138,7 +155,10 @@ async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
             wire.asked_big.lock().unwrap().push(bytes);
             Box::pin(std::future::ready(wire.says))
         },
-        code: None,
+        code: code.map(|(seen, _)| WithCode {
+            seen,
+            accepts: &accepts,
+        }),
     };
     if brings {
         let hands = &here.hands;
@@ -161,7 +181,7 @@ fn awake(there: &There) -> bool {
     there.agent().status.is_some()
 }
 
-fn check(here: &There, there: &There, moved: Moved, brings: bool, case: &str) {
+pub(super) fn check(here: &There, there: &There, moved: Moved, brings: bool, case: &str) {
     let (from, to) = if brings { (there, here) } else { (here, there) };
     let awake = (awake(from), awake(to));
     match moved {
@@ -648,7 +668,7 @@ fn opened_with(there: &There) -> (bool, bool) {
     (has("--dangerously-skip-permissions"), has("PreToolUse"))
 }
 
-fn both_control(here: &There, there: &There) {
+pub(super) fn both_control(here: &There, there: &There) {
     here.hands.these_control(BTreeSet::from([THERE]));
     there.hands.these_control(BTreeSet::from([MAC]));
 }

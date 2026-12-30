@@ -160,6 +160,7 @@ impl Core {
 
     pub(super) async fn room_for(
         &self,
+        from: MachineId,
         agent: &str,
         landing: &Landing,
         offer: &Offer,
@@ -168,6 +169,9 @@ impl Core {
         let agent_id = TalkId::new(agent).ok_or(Why::NotUnderstood)?;
         if !is_a_branch(&offer.branch) || offer.roots.len() > MOST_ROOTS {
             return Err(Why::NotUnderstood);
+        }
+        if self.through(from, agent, landing.through)?.is_some() {
+            return Err(Why::CodeNotYet);
         }
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let repo = mover.repo_at(&folder).await?;

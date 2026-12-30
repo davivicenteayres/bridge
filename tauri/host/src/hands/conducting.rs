@@ -412,7 +412,10 @@ impl CoreHands {
             agent: agent.to_owned(),
         };
         let there = code_there(insist(|| far.follow(&asked)).await?)?;
-        let room = self.0.room_for(agent, landing, &there.offer).await;
+        let room = self
+            .0
+            .room_for(far.machine(), agent, landing, &there.offer)
+            .await;
         let room = room.map_err(Because::Refused)?;
         Ok(Some(Wanted {
             seen: code.seen.clone(),

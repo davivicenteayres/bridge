@@ -13,11 +13,13 @@ const NO_SEATS: &str = r#"{"version":1,"seats":[]}"#;
 pub(crate) struct Agent {
     pub(crate) status: Option<&'static str>,
     pub(crate) git: Option<(&'static str, &'static str)>,
+    pub(crate) runs_git: bool,
     pub(crate) seats: String,
     pub(crate) comes_back: bool,
     pub(crate) can_stop: bool,
     pub(crate) comes_as_copy: bool,
     pub(crate) copy_runs: bool,
+    pub(crate) copy_name: &'static str,
     pub(crate) is_listed: bool,
     pub(crate) says_no_room: bool,
     pub(crate) last_words: bool,
@@ -70,11 +72,13 @@ impl There {
         let agent = Arc::new(StdMutex::new(Agent {
             status: (!starts_asleep).then_some("idle"),
             git: Some(("", "")),
+            runs_git: false,
             seats: NO_SEATS.to_owned(),
             comes_back: true,
             can_stop: true,
             comes_as_copy: false,
             copy_runs: false,
+            copy_name: "docs-1",
             is_listed: true,
             says_no_room: false,
             last_words: false,
@@ -88,6 +92,10 @@ impl There {
         let runner = Arc::new(FakeRunner::new(move |call: &Call| {
             let has = |word: &str| call.arguments.iter().any(|argument| argument == word);
             let mut now = now.lock().unwrap();
+            if call.executable == "git" && now.runs_git {
+                drop(now);
+                return super::carrying::really(call);
+            }
             if call.executable == "git" {
                 let said = now.git.map(|(changes, unsent)| {
                     CommandResult::success(if has("status") { changes } else { unsent })
@@ -113,7 +121,7 @@ impl There {
                 if now.copy_runs {
                     all.push(serde_json::json!({
                         "id": "c9f0f45b", "cwd": cwd, "kind": "background", "startedAt": 4, "pid": 4300,
-                        "sessionId": "c9f0f45b-b982-4015-a022-6f47f914e5a1", "name": "docs-1", "state": "done",
+                        "sessionId": "c9f0f45b-b982-4015-a022-6f47f914e5a1", "name": now.copy_name, "state": "done",
                     }));
                 }
                 return CommandResult::success(serde_json::Value::from(all).to_string());

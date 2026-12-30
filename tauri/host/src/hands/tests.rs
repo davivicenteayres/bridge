@@ -667,6 +667,7 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
     assert_eq!(told, Outcome::NotDone(Why::Unsure));
 }
 
+mod carrying;
 pub(crate) mod conducting;
 pub(crate) mod moving;
 pub(crate) mod receiving;
