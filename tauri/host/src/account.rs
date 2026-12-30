@@ -1,11 +1,13 @@
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::Mutex;
 use tokio::time::sleep;
 
-use crate::client::{Line, Nothing, Server, ServerError, System, Web};
+use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
 use crate::login::{LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 
@@ -14,6 +16,7 @@ mod tests;
 
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
 const LONGEST_NAME: usize = 100;
+const OUT: &str = "notInAnAccount";
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 pub type Here = Desk<Web>;
@@ -104,7 +107,8 @@ struct Profile {
 struct Finish {
     #[serde(flatten)]
     proof: Proof,
-    system: System,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<System>,
 }
 
 #[derive(Serialize)]
@@ -112,13 +116,22 @@ struct Numbered {
     number: u64,
 }
 
+enum Fell {
+    Lost,
+    Ended(Done),
+}
+
 pub struct Desk<L> {
     server: Server<L, Signs>,
+    one: Mutex<()>,
 }
 
 impl<L: Line> Desk<L> {
     pub const fn new(server: Server<L, Signs>) -> Self {
-        Self { server }
+        Self {
+            server,
+            one: Mutex::const_new(()),
+        }
     }
 
     pub async fn enter(
@@ -127,27 +140,18 @@ impl<L: Line> Desk<L> {
         opens: impl Fn(String),
         is_given_up: impl Fn() -> bool,
     ) -> Done {
-        let ends = |proof| async move {
-            let system = System::here();
-            let finish = Finish { proof, system };
-            self.server.ask("login-finish", &finish).await
-        };
-        let login = through_the_browser(&self.server, with, opens, ends);
-        let ended = match self.unless(is_given_up, login).await {
-            Ok(ended) => ended,
-            Err(done) => return done,
-        };
-        match ended {
+        let system = Some(System::here());
+        let ended = self.browser("login-finish", with, system, opens, is_given_up);
+        match ended.await {
             Ok(Ended::Entered { profile }) => Done::Entered {
                 name: profile.name.as_deref().and_then(clean_name),
             },
-            Ok(_) => Done::NotDone(Why::Failed),
-            Err(LoginError::Server(ServerError::NoAnswer)) => match self.look().await {
-                Ok(_) => Done::Entered { name: None },
-                Err(ServerError::Refused(_)) => Done::NotDone(Why::NoAnswer),
-                Err(_) => Done::Unknown,
+            Ok(_) => Done::Unknown,
+            Err(Fell::Ended(done)) => done,
+            Err(Fell::Lost) => match self.look().await {
+                Err(ServerError::Refused(why)) if why == OUT => Done::NotDone(Why::NoAnswer),
+                _ => Done::Unknown,
             },
-            Err(why) => self.given_back(why).await,
         }
     }
 
@@ -157,41 +161,49 @@ impl<L: Line> Desk<L> {
         opens: impl Fn(String),
         is_given_up: impl Fn() -> bool,
     ) -> Done {
-        let ends = |proof: Proof| async move { self.server.ask("delete", &proof).await };
-        let login = through_the_browser(&self.server, with, opens, ends);
-        let ended = match self.unless(is_given_up, login).await {
-            Ok(ended) => ended,
-            Err(done) => return done,
-        };
-        match ended {
+        let ended = self.browser("delete", with, None, opens, is_given_up);
+        match ended.await {
             Ok(Ended::Deleted) => Done::AccountDeleted,
             Ok(Ended::DeletedLater { at }) => Done::AccountDeletedLater { at },
-            Ok(Ended::Entered { .. }) => Done::NotDone(Why::Failed),
-            Err(LoginError::Server(ServerError::NoAnswer)) => match self.look().await {
+            Ok(Ended::Entered { .. }) => Done::Unknown,
+            Err(Fell::Ended(done)) => done,
+            Err(Fell::Lost) => match self.look().await {
                 Ok(Seen {
                     deletion: Some(Waiting { at, .. }),
                     ..
                 }) => Done::AccountDeletedLater { at },
                 Ok(_) => Done::NotDone(Why::NoAnswer),
-                Err(ServerError::Refused(why)) if why == "notInAnAccount" => Done::AccountDeleted,
+                Err(ServerError::Refused(why)) if why == OUT => Done::AccountDeleted,
                 Err(_) => Done::Unknown,
             },
-            Err(why) => self.given_back(why).await,
         }
     }
 
     pub async fn leave(&self) -> Done {
-        self.simply("leave", &Nothing {}, Done::LeftAccount).await
+        match self.server.ask_once("leave", &Nothing {}).await {
+            Ok(Nothing {}) => Done::LeftAccount,
+            Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
+                match self.look().await {
+                    Ok(_) => Done::NotDone(Why::NoAnswer),
+                    Err(ServerError::Refused(why)) if why == OUT => Done::LeftAccount,
+                    Err(_) => Done::Unknown,
+                }
+            }
+            Err(Unanswered::NeverSent(why) | Unanswered::Sent(why)) => not_done(why),
+        }
     }
 
     pub async fn cancel_the_deletion(&self) -> Done {
-        let changed = Done::AccountChanged;
-        self.simply("delete-cancel", &Nothing {}, changed).await
+        let is_done = |seen: &Seen| seen.deletion.is_none();
+        self.changes("delete-cancel", &Nothing {}, is_done).await
     }
 
     pub async fn was_not_me(&self, number: u64) -> Done {
-        let changed = Done::AccountChanged;
-        self.simply("was-not-me", &Numbered { number }, changed)
+        let is_done = |seen: &Seen| {
+            let sees_all = seen.machines.iter().any(|it| it.is_you && !it.is_forgotten);
+            sees_all && seen.machines.iter().all(|it| it.number != number)
+        };
+        self.changes("was-not-me", &Numbered { number }, is_done)
             .await
     }
 
@@ -203,30 +215,64 @@ impl<L: Line> Desk<L> {
         self.server.ask("account", &Nothing {}).await
     }
 
-    async fn simply(&self, action: &str, what: &(impl Serialize + Sync), done: Done) -> Done {
-        match self.server.ask(action, what).await {
-            Ok(Nothing {}) => done,
-            Err(why) => not_done(why),
+    async fn changes(
+        &self,
+        action: &str,
+        what: &(impl Serialize + Sync),
+        is_done: impl Fn(&Seen) -> bool,
+    ) -> Done {
+        match self.server.ask_once(action, what).await {
+            Ok(Nothing {}) => Done::AccountChanged,
+            Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
+                match self.look().await {
+                    Ok(seen) if is_done(&seen) => Done::AccountChanged,
+                    Ok(_) => Done::NotDone(Why::NoAnswer),
+                    Err(why @ ServerError::Refused(_)) => not_done(why),
+                    Err(_) => Done::Unknown,
+                }
+            }
+            Err(Unanswered::NeverSent(why) | Unanswered::Sent(why)) => not_done(why),
         }
     }
 
-    async fn unless<T>(
+    async fn browser(
         &self,
+        action: &str,
+        with: Provider,
+        system: Option<System>,
+        opens: impl Fn(String),
         is_given_up: impl Fn() -> bool,
-        work: impl Future<Output = T>,
-    ) -> Result<T, Done> {
-        let given_up = async {
-            while !is_given_up() {
-                sleep(LOOKS_EVERY).await;
+    ) -> Result<Ended, Fell> {
+        let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
+            return Err(Fell::Ended(Done::GivenUp));
+        };
+        let is_out = AtomicBool::new(false);
+        let ends = |proof| {
+            is_out.store(true, Ordering::Relaxed);
+            let is_out = &is_out;
+            async move {
+                let finish = Finish { proof, system };
+                let ended = self.server.ask_once(action, &finish).await;
+                ended.map_err(|it| match it {
+                    Unanswered::Sent(why @ (ServerError::NoAnswer | ServerError::Strange)) => why,
+                    Unanswered::Sent(why) | Unanswered::NeverSent(why) => {
+                        is_out.store(false, Ordering::Relaxed);
+                        why
+                    }
+                })
             }
         };
-        tokio::select! {
-            biased;
-            () = given_up => {}
-            done = work => return Ok(done),
+        let closes = || !is_out.load(Ordering::Relaxed) && is_given_up();
+        let login = through_the_browser(&self.server, with, opens, ends);
+        match unless(closes, login).await {
+            None => {
+                self.give_up().await;
+                Err(Fell::Ended(Done::GivenUp))
+            }
+            Some(Ok(ended)) => Ok(ended),
+            Some(Err(_)) if is_out.load(Ordering::Relaxed) => Err(Fell::Lost),
+            Some(Err(why)) => Err(Fell::Ended(self.given_back(why).await)),
         }
-        self.give_up().await;
-        Err(Done::GivenUp)
     }
 
     async fn given_back(&self, why: LoginError) -> Done {
@@ -242,6 +288,19 @@ impl<L: Line> Desk<L> {
 
     async fn give_up(&self) {
         let _: Result<Nothing, ServerError> = self.server.ask("login-give-up", &Nothing {}).await;
+    }
+}
+
+async fn unless<T>(is_given_up: impl Fn() -> bool, work: impl Future<Output = T>) -> Option<T> {
+    let given_up = async {
+        while !is_given_up() {
+            sleep(LOOKS_EVERY).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = given_up => None,
+        done = work => Some(done),
     }
 }
 

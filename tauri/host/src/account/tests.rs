@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -15,6 +16,7 @@ struct Fake {
     answers: Answers,
     asked: RefCell<Vec<String>>,
     port: Cell<u16>,
+    slow: Duration,
 }
 
 impl Line for Fake {
@@ -39,7 +41,9 @@ impl Line for Fake {
                 body,
             });
         }
-        let answer = (self.answers)(action, &body)?;
+        let answer = (self.answers)(action, &body);
+        sleep(self.slow).await;
+        let answer = answer?;
         let is_good = answer.is_ok();
         let body = answer.unwrap_or_else(|why| json!({"error": why}));
         let body = body.to_string().into_bytes();
@@ -52,6 +56,7 @@ fn desk(answers: Answers) -> Desk<Fake> {
         answers,
         asked: RefCell::default(),
         port: Cell::new(0),
+        slow: Duration::ZERO,
     };
     let signs: Signs = Box::new(|_| vec![0; 64]);
     let ours = MachineId::new([1; 32]);
@@ -101,32 +106,89 @@ async fn the_person_enters_and_the_name_comes_clean() {
     );
 }
 
+async fn both(desk: &Desk<Fake>, deletes: bool, gives_up: impl Fn() -> bool) -> Done {
+    let with = pass();
+    let back = comes_back(desk, &with);
+    if deletes {
+        tokio::join!(desk.delete(Provider::Google, |_| (), gives_up), back).0
+    } else {
+        tokio::join!(desk.enter(Provider::Google, |_| (), gives_up), back).0
+    }
+}
+
 #[tokio::test]
 async fn a_lost_answer_is_looked_up_and_never_guessed() {
-    let entered = Done::Entered { name: None };
     let later = Done::AccountDeletedLater { at: 9 };
-    let out = "notInAnAccount";
     for (deletes, account, wanted) in [
-        (false, Some(Ok(())), entered),
-        (false, Some(Err(out)), Done::NotDone(Why::NoAnswer)),
+        (false, Some(Ok(())), Done::Unknown),
+        (false, Some(Err(OUT)), Done::NotDone(Why::NoAnswer)),
         (false, None, Done::Unknown),
         (true, Some(Ok(())), later),
-        (true, Some(Err(out)), Done::AccountDeleted),
+        (true, Some(Err(OUT)), Done::AccountDeleted),
         (true, None, Done::Unknown),
     ] {
         let desk = desk(Box::new(move |action, _| match action {
             "account" => account.map(|it| it.map(|()| serde_json::from_str(SEEN).unwrap())),
             _ => None,
         }));
-        let with = pass();
-        let back = comes_back(&desk, &with);
+        assert_eq!(both(&desk, deletes, || false).await, wanted);
+    }
+}
+
+#[tokio::test]
+async fn a_login_that_never_began_says_nothing_about_the_account() {
+    let scene = scene([Role::Controls, Role::Receives]).await;
+    let opens = |_| unreachable!("the browser opened");
+    for deletes in [true, false] {
+        let mac = real(&scene, 0, Some("/v1/login"));
         let done = if deletes {
-            tokio::join!(desk.delete(Provider::Google, |_| (), || false), back).0
+            mac.delete(Provider::GitHub, opens, || false).await
         } else {
-            tokio::join!(desk.enter(Provider::Google, |_| (), || false), back).0
+            mac.enter(Provider::GitHub, opens, || false).await
+        };
+        assert_eq!(done, Done::NotDone(Why::NoAnswer));
+        let heard = mac.server.line().heard.borrow();
+        assert!(heard.iter().all(|path| path != "/v1/account"));
+    }
+}
+
+#[tokio::test]
+async fn with_the_pass_in_hand_closing_the_screen_waits_for_the_true_end() {
+    for deletes in [true, false] {
+        let is_out = Rc::new(Cell::new(false));
+        let seen = Rc::clone(&is_out);
+        let mut desk = desk(Box::new(move |action, _| {
+            assert!(matches!(action, "delete" | "login-finish"), "{action}");
+            seen.set(true);
+            Some(Ok(match action {
+                "delete" => json!({"state": "deleted"}),
+                _ => json!({"state": "entered", "profile": {"name": null, "photo": null}}),
+            }))
+        }));
+        desk.server.line_mut().slow = LOOKS_EVERY * 5;
+        let done = both(&desk, deletes, || is_out.get()).await;
+        let wanted = if deletes {
+            Done::AccountDeleted
+        } else {
+            Done::Entered { name: None }
         };
         assert_eq!(done, wanted);
     }
+}
+
+#[tokio::test]
+async fn a_second_login_begins_only_after_the_first_gave_up() {
+    let mut desk = desk(Box::new(|_, _| Some(Ok(json!({})))));
+    desk.server.line_mut().slow = LOOKS_EVERY;
+    let (first, second) = (Cell::new(false), Cell::new(false));
+    let opens = |_| first.set(true);
+    let one = desk.enter(Provider::GitHub, opens, || first.get());
+    let two = desk.enter(Provider::GitHub, |_| second.set(true), || second.get());
+    let impatient = desk.enter(Provider::GitHub, |_| unreachable!("it opened"), || true);
+    let done = tokio::join!(one, two, impatient);
+    assert_eq!(done, (Done::GivenUp, Done::GivenUp, Done::GivenUp));
+    let asked = ["login", "login-give-up", "login", "login-give-up"];
+    assert_eq!(*desk.server.line().asked.borrow(), asked);
 }
 
 #[tokio::test]
@@ -157,11 +219,11 @@ async fn only_the_reasons_we_know_are_said() {
     }
 }
 
-fn real(scene: &Scene, at: usize) -> Desk<Loses> {
+fn real(scene: &Scene, at: usize, lost: Option<&'static str>) -> Desk<Loses> {
     let safe = scene.safes[at].secret_for_tests();
     let signs: Signs = Box::new(move |text| safe.sign(text.as_bytes()).to_bytes().to_vec());
     let ours = MachineId::new(*safe_id(scene, at).bytes());
-    Desk::new(Server::new(scene.line(None), NAME.to_owned(), ours, signs))
+    Desk::new(Server::new(scene.line(lost), NAME.to_owned(), ours, signs))
 }
 
 fn safe_id(scene: &Scene, at: usize) -> MachineId {
@@ -171,7 +233,7 @@ fn safe_id(scene: &Scene, at: usize) -> MachineId {
 #[tokio::test]
 async fn the_real_server_is_understood() {
     let scene = scene([Role::Controls, Role::Receives]).await;
-    let (mac, linux) = (real(&scene, 0), real(&scene, 1));
+    let (mac, linux) = (real(&scene, 0, None), real(&scene, 1, None));
     let Done::Account(seen) = mac.see().await else {
         unreachable!("no account");
     };
@@ -191,4 +253,50 @@ async fn the_real_server_is_understood() {
     assert_eq!(linux.see().await, out);
     assert_eq!(mac.leave().await, Done::LeftAccount);
     assert_eq!(mac.see().await, out);
+}
+
+#[tokio::test]
+async fn what_was_done_is_told_even_when_the_answer_is_lost() {
+    let scene = scene([Role::Controls, Role::Receives]).await;
+    let mac = real(&scene, 0, Some("/v1/was-not-me"));
+    assert_eq!(mac.was_not_me(2).await, Done::AccountChanged);
+    let linux = real(&scene, 1, None).see().await;
+    assert_eq!(linux, Done::NotDone(Why::NotInAnAccount));
+    let mac = real(&scene, 0, Some("/v1/delete-cancel"));
+    assert_eq!(mac.cancel_the_deletion().await, Done::AccountChanged);
+    let mac = real(&scene, 0, Some("/v1/leave"));
+    assert_eq!(mac.leave().await, Done::LeftAccount);
+}
+
+#[tokio::test]
+async fn what_was_not_done_or_is_not_known_is_told_as_such() {
+    let thief = |is_forgotten: bool| {
+        let row = |number: u64, is_you: bool| {
+            json!({
+                "number": number, "since": 1, "saysItIs": "linux", "machine": null, "isYou": is_you,
+                "isLoose": false, "isForgotten": is_you && is_forgotten, "enteredByCode": false,
+            })
+        };
+        let mut machines = vec![row(1, true)];
+        if !is_forgotten {
+            machines.push(row(2, false));
+        }
+        json!({"hasNoOwner": false, "deletion": {"at": 9, "askedBy": 2}, "notDelivered": [], "machines": machines})
+    };
+    let no_answer = Done::NotDone(Why::NoAnswer);
+    let out = Done::NotDone(Why::NotInAnAccount);
+    for (account, changes, leaves) in [
+        (Some(Ok(thief(false))), &no_answer, &no_answer),
+        (Some(Ok(thief(true))), &no_answer, &no_answer),
+        (Some(Err(OUT)), &out, &Done::LeftAccount),
+        (None, &Done::Unknown, &Done::Unknown),
+    ] {
+        let desk = desk(Box::new(move |action, _| match action {
+            "account" => account.clone(),
+            _ => None,
+        }));
+        assert_eq!(desk.was_not_me(2).await, *changes);
+        assert_eq!(desk.cancel_the_deletion().await, *changes);
+        assert_eq!(desk.leave().await, *leaves);
+    }
 }

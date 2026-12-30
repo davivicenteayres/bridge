@@ -26,6 +26,12 @@ pub enum ServerError {
     Refused(String),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unanswered {
+    NeverSent(ServerError),
+    Sent(ServerError),
+}
+
 pub struct Call {
     pub path: String,
     pub signed: Option<Signed>,
@@ -208,6 +214,22 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         action: &str,
         what: &impl Serialize,
     ) -> Result<T, ServerError> {
+        self.ask_once(action, what).await.map_err(|it| match it {
+            Unanswered::NeverSent(why) | Unanswered::Sent(why) => why,
+        })
+    }
+
+    pub async fn ask_once<T: DeserializeOwned>(
+        &self,
+        action: &str,
+        what: &impl Serialize,
+    ) -> Result<T, Unanswered> {
+        let call = self.signed(action, what).await;
+        let call = call.map_err(Unanswered::NeverSent)?;
+        self.sent(call).await.map_err(Unanswered::Sent)
+    }
+
+    async fn signed(&self, action: &str, what: &impl Serialize) -> Result<Call, ServerError> {
         let nonce = Call {
             path: "/v1/nonce".to_owned(),
             signed: None,
@@ -220,7 +242,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         }
         let body = serde_json::to_vec(what).map_err(|_| ServerError::Strange)?;
         let text = signed_text(&self.name, self.ours, action, &body, &nonce);
-        let call = Call {
+        Ok(Call {
             path: format!("/v1/{action}"),
             signed: Some(Signed {
                 from: self.ours.to_string(),
@@ -228,7 +250,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
                 signature: hex(&(self.sign)(&text)),
                 body,
             }),
-        };
+        })
+    }
+
+    async fn sent<T: DeserializeOwned>(&self, call: Call) -> Result<T, ServerError> {
         let said = self.line.call(call).await.ok_or(ServerError::NoAnswer)?;
         if said.is_good {
             return serde_json::from_slice(&said.body).map_err(|_| ServerError::Strange);
@@ -360,6 +385,10 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 impl<L, S> Server<L, S> {
     pub const fn line(&self) -> &L {
         &self.line
+    }
+
+    pub const fn line_mut(&mut self) -> &mut L {
+        &mut self.line
     }
 
     pub const fn hurried(mut self) -> Self {
