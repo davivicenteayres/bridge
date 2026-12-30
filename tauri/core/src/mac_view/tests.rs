@@ -43,6 +43,7 @@ fn reading() -> MacReading {
         builds: None,
         presets: None,
         stuck: None,
+        computer: None,
     }
 }
 
@@ -359,6 +360,7 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
         builds: Some(builds),
         presets: Some(result::<MacPresets>(lines[4]).presets),
         stuck: None,
+        computer: None,
     };
     assert_eq!(read.status.memory_used_bytes, 6000);
     assert_eq!(read.status.park_wait_seconds, Some(180));
@@ -600,6 +602,7 @@ struct ScriptedMac {
     asked: std::sync::Mutex<Vec<&'static str>>,
     refuse_settings: bool,
     builds: Option<String>,
+    who: String,
 }
 
 impl ScriptedMac {
@@ -609,6 +612,7 @@ impl ScriptedMac {
             asked: std::sync::Mutex::new(Vec::new()),
             refuse_settings: false,
             builds: None,
+            who: "{}".to_owned(),
         }
     }
 
@@ -646,9 +650,33 @@ impl MacAsk for ScriptedMac {
             "build.pending" => Ok(result::<T>(self.builds.as_deref().unwrap_or(PENDING))),
             "mac.presets" => Ok(result::<T>(lines[4])),
             "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
+            "elo.computer" => Ok(result::<T>(&format!(r#"{{"result":{}}}"#, self.who))),
             _ => Err(EloError::BadResult),
         };
         std::future::ready(answer)
+    }
+}
+
+#[tokio::test]
+async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
+    let one = "07".repeat(32);
+    let actions = ["mac.status", "mac.sessions", "mac.seats", "elo.computer"];
+    for (who, heard) in [
+        (format!(r#"{{"computer":"{one}"}}"#), Some(one.clone())),
+        (r#"{"computer":null}"#.to_owned(), None),
+        ("{}".to_owned(), None),
+        (r#"{"computer":"Mac"}"#.to_owned(), None),
+    ] {
+        let mac = ScriptedMac {
+            who,
+            ..ScriptedMac::announcing(&actions)
+        };
+        let read = read_over_elo(&mac).await.expect("the Mac answers");
+        assert_eq!(read.computer, heard);
+        assert_eq!(
+            mac.asked.lock().expect("the asks are kept")[0],
+            "elo.computer"
+        );
     }
 }
 

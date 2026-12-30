@@ -209,6 +209,7 @@ export function BridgeTab({
   asks = noTrayAsks,
   dayEnd = null,
   renderHub = null,
+  isAway = false,
   other: another = null,
 }: {
   here: Here;
@@ -221,6 +222,7 @@ export function BridgeTab({
   asks?: TrayAsks;
   dayEnd?: DayEnd | null;
   renderHub?: ((home: Home) => ReactNode) | null;
+  isAway?: boolean;
   other?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
@@ -247,6 +249,7 @@ export function BridgeTab({
     computer === "windows"
       ? ponteHeading({
           mac: fromMac === null ? null : mac,
+          isAway,
           free: mode !== null && isFree(mode.view),
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
@@ -319,12 +322,14 @@ export function LiveBridgeTab({
   demo,
   asks = noTrayAsks,
   renderHub = null,
+  isAway = false,
   other: another = null,
 }: {
   here: Here;
   demo: Demo;
   asks?: TrayAsks;
   renderHub?: ((home: Home) => ReactNode) | null;
+  isAway?: boolean;
   other?: ReactNode;
 }) {
   const mac = useSharedMacView();
@@ -342,6 +347,7 @@ export function LiveBridgeTab({
       mode={mode}
       dayEnd={dayEnd}
       renderHub={renderHub}
+      isAway={isAway}
       other={another}
     />
   );

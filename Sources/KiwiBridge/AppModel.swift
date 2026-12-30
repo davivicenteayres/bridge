@@ -66,6 +66,9 @@ final class AppModel {
     private var pollTask: Task<Void, Never>?
     private(set) var eloState: EloLink.State = .off
     private var eloTask: Task<Void, Never>?
+    private(set) var homeMachine: HostMachine?
+    let homeComputer: HomeComputer?
+    private let homeChanges: AsyncStream<HostMachine?>
     let eloKeys: EloKeyStore
     let builds: BuildApprovals?
     let pairings: EloPairings
@@ -84,6 +87,14 @@ final class AppModel {
         pairChangesStream = changes
         pairings = EloPairings(keys: eloKeys, onChange: { changed.yield($0) })
         registeredKeys = eloKeys.load()
+        let (heard, hears) = AsyncStream.makeStream(of: HostMachine?.self)
+        homeChanges = heard
+        homeComputer = demo ? nil : HomeComputer(windowsHost: BridgeConfig.live().windowsHost) { hears.yield($0) }
+        homeMachine = homeComputer?.heard
+    }
+
+    func followHome() async {
+        for await machine in homeChanges { homeMachine = machine }
     }
 
     private static let homeAnswered = "homeWindowsAnswered"
@@ -110,8 +121,8 @@ final class AppModel {
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
-            conversation: { [keys = eloKeys, pairings, builds] in
-                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings, builds: builds)
+            conversation: { [keys = eloKeys, pairings, builds, homeComputer] in
+                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings, builds: builds, computer: homeComputer)
             },
             onState: { changed.yield($0) })
         eloTask = Task { [weak self] in

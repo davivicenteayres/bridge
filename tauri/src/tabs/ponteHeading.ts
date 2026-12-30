@@ -5,6 +5,7 @@ export type PonteHeading = { title: string; line: string };
 
 export type PonteState = {
   mac: MacView | null;
+  isAway?: boolean;
   free: boolean;
   bringing: number | null;
   coming: number;
@@ -17,6 +18,7 @@ export const timeLine = (agents: number): string =>
 
 export function ponteHeading({
   mac,
+  isAway = false,
   free,
   bringing,
   coming,
@@ -33,6 +35,12 @@ export function ponteHeading({
     return {
       title: "O Windows está livre",
       line: "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+    };
+  }
+  if (isAway) {
+    return {
+      title: "O Mac está ligado pela internet",
+      line: "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo.",
     };
   }
   if (mac === null) {

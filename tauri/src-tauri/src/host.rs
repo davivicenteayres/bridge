@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bridge_core::elo::EloLink;
 use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
@@ -81,7 +82,7 @@ impl Host {
         }
     }
 
-    pub fn at(bridge_folder: &Path) -> Self {
+    pub fn at(bridge_folder: &Path, home: Arc<EloLink>) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let program = std::env::current_exe().ok();
         let accounts = option_env!("KIWIBRIDGE_ACCOUNTS").and_then(Accounts::new);
@@ -92,6 +93,9 @@ impl Host {
             let hears = Arc::clone(&screen);
             let folder = bridge_folder.join("computers");
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
+                if let Told::You(you) = &told {
+                    home.we_are(you["machine"].as_str());
+                }
                 let told = opened(told);
                 held(&hears).hear(told);
             });

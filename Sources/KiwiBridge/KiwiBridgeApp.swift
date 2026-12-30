@@ -92,7 +92,11 @@ struct KiwiBridgeApp: App {
                     Image(systemName: menuBarSymbol)
                 }
             }
-            .task { host?.start() }
+            .task {
+                host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }
+                host?.start()
+            }
+            .task { await model.followHome() }
             .accessibilityLabel("Bridge")
         }
         .menuBarExtraStyle(.window)

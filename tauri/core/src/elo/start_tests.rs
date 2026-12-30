@@ -12,6 +12,7 @@ const MESSAGE: &str = "  Confere o teste\n";
 fn view() -> MacView {
     MacView {
         stuck: Vec::new(),
+        computer: None,
         link: Link::Live,
         seen: Some("agora".to_owned()),
         problem: None,

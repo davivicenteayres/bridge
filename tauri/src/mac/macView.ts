@@ -84,6 +84,7 @@ export type MacView = {
   builds: BuildLine[] | null;
   starts: MacStart[];
   stuck: StuckCard[];
+  computer?: string | null;
 };
 
 export const unlinked: MacView = {
@@ -311,6 +312,7 @@ export function parseMacView(value: unknown): MacView | null {
     builds,
     starts,
     stuck,
+    computer: typeof value["computer"] === "string" ? value["computer"] : null,
   };
 }
 

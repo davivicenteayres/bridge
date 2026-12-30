@@ -2848,6 +2848,12 @@ body:has(.join-card) .footer > .secondary {
   gap: 16px;
 }
 
+.also-in-account {
+  width: calc(100% - 64px);
+  max-width: 976px;
+  margin: 0 auto 24px;
+}
+
 .profile-line > .capsule {
   flex: none;
 }

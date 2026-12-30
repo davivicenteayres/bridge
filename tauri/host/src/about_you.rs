@@ -51,6 +51,7 @@ pub struct Told {
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct You {
+    pub machine: MachineId,
     pub name: Option<String>,
     pub provider: Option<Provider>,
     pub photo: Option<Photo>,
@@ -133,6 +134,7 @@ impl AboutYou {
     pub fn you(&self) -> You {
         let kept = &self.held().kept;
         You {
+            machine: kept.owner,
             name: kept.name.as_ref().map(|it| it.what.clone()),
             provider: kept.provider,
             photo: kept.photo.as_ref().and_then(|it| it.what.clone()),

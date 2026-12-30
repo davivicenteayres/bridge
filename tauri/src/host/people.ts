@@ -24,6 +24,7 @@ export type AboutYou =
   | { kind: "removePhoto" };
 
 export type You = {
+  machine: string | null;
   name: string;
   provider: Provider | null;
   photo: string | null;
@@ -250,6 +251,7 @@ const photo = (value: unknown) => {
 export function readYou(value: unknown): You {
   const read = fields(value);
   return {
+    machine: identity(read["machine"]),
     name: orNothing(read["name"], text) ?? "",
     provider: orNothing(read["provider"], (site) => among(["github", "google"], site)),
     photo: orNothing(read["photo"], photo),

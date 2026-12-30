@@ -5,6 +5,7 @@ import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
+import { useHomeComputer } from "../host/homeComputer.ts";
 import type { HostStore } from "../host/store.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
@@ -12,8 +13,21 @@ import { useAccount } from "../profile/LiveProfile.tsx";
 import { refusalLine } from "../profile/profile.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
-import { forgetNotices, homeLine, Notices } from "./Forget.tsx";
-import { drawnAs, enteredOf, HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
+import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import {
+  asOne,
+  drawnAs,
+  enteredOf,
+  HOME,
+  macState,
+  nameOf,
+  opensInstead,
+  placeOf,
+  reachLines,
+  spokesOf,
+  twinOf,
+  type Home,
+} from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
@@ -71,7 +85,16 @@ export function LivePonte({
       hosts.look({ machine: line.slice(0, at), name: line.slice(at + 1) });
     }
   }, [hosts, names]);
-  const picked = known.find(({ machine }) => machine === chosen);
+  const heard = useHomeComputer(mac);
+  const twin = twinOf(heard, people.you.machine, view.computers);
+  const spokes = (home: Home | null) => spokesOf(home, view, account?.machines ?? []);
+  const isAway = opensInstead(
+    macState(mac, 0),
+    spokes(null).find(({ key }) => key === twin),
+  );
+  const at = placeOf(chosen, twin, isAway);
+  const picked = known.find(({ machine }) => machine === at);
+  const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
   const close = () => accounts.closeJoining();
   const [by] = people.forgotYou;
   const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
@@ -135,6 +158,7 @@ export function LivePonte({
         here={here}
         demo={demo}
         asks={asks}
+        isAway={isAway && at === twin}
         renderHub={(home) => (
           <Hub
             here={{
@@ -142,8 +166,8 @@ export function LivePonte({
               line: "você está aqui",
               drawn: drawnAs(mine),
             }}
-            spokes={spokesOf(home, view, account?.machines ?? [])}
-            chosen={picked ? chosen : HOME}
+            spokes={asOne(spokes(home), twin, isAway)}
+            chosen={picked ? at : HOME}
             hasNotices={notices.length > 0}
             onChoose={setChosen}
             onJoin={() => {
@@ -166,6 +190,13 @@ export function LivePonte({
           ) : null
         }
       />
+      {same && !picked ? (
+        <AlsoInTheAccount
+          name={computerName(mine === "mac" ? "windows" : "mac")}
+          home={homeLine(same, mine, hasHome)}
+          onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
+        />
+      ) : null}
     </>
   );
 }

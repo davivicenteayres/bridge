@@ -11,8 +11,8 @@ import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
-import { forgetNotices, Notices } from "./Forget.tsx";
-import { HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
+import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { asOne, HOME, nameOf, placeOf, reachLines, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
 
@@ -21,6 +21,8 @@ const hubWords = [
   "hubOther",
   "hubFull",
   "hubForget",
+  "hubOne",
+  "hubAway",
   "hubForgot",
   "startAgain",
   "startAgainAll",
@@ -58,10 +60,14 @@ const loose: AccountMachine = {
   enteredByCode: false,
 };
 
+const away = { line: "Não responde agora", isWell: false, isLinked: false };
+
 const lost = listed(4, {}).machine;
+const homeToo = listed(7, {}).machine;
 const threeHoursAgo = Math.floor(Date.now() / 1000) - 3 * 3600 - 60;
 const paths: Readonly<Record<string, Path>> = {
   [server.machine]: { machine: server.machine, how: "direct", lastSeen: null },
+  [homeToo]: { machine: homeToo, how: "internet", lastSeen: null },
   [lost]: { machine: lost, how: "none", lastSeen: threeHoursAgo },
 };
 const reach: Reach = { server: "ok", wrongClocks: [lost] };
@@ -84,13 +90,23 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
   const view = useHost(store);
   useEffect(() => {
     store.follow();
-    for (const one of [server, ...more.filter(({ waiting }) => !waiting)])
+    for (const one of [
+      server,
+      listed(7, { name: "Mac" }),
+      ...more.filter(({ waiting }) => !waiting),
+    ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store]);
   const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
   const [forgets, setForgets] = useState(word === "hubForgot");
-  const computers = forgets ? [] : word === "hubFull" ? [server, ...more] : [server];
   const mine = hereComputer(here) ?? "windows";
+  const theirs = mine === "windows" ? "mac" : "windows";
+  const isAway = word === "hubAway";
+  const same = listed(7, { name: computerName(theirs), system: theirs });
+  const twin = isAway || word === "hubOne" ? same.machine : null;
+  const at = placeOf(chosen, twin, isAway);
+  const rest = word === "hubFull" ? [server, ...more] : twin ? [same, server] : [server];
+  const computers = forgets ? [] : rest;
   const inTheAccount =
     word === "hubFull"
       ? [
@@ -104,7 +120,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
           },
         ]
       : [];
-  const picked = computers.find(({ machine }) => machine === chosen);
+  const picked = computers.find(({ machine }) => machine === at);
   if (starts)
     return (
       <StartAgain
@@ -130,6 +146,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
         here={here}
         demo={demo}
         asks={asks}
+        isAway={isAway && at === twin}
         renderHub={(home) => (
           <Hub
             here={{
@@ -138,8 +155,16 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
               drawn: mine === "mac" ? "note" : "desk",
             }}
             hasNotices={notices.length > 0}
-            spokes={spokesOf(home, { ...view, computers, paths }, inTheAccount)}
-            chosen={chosen}
+            spokes={asOne(
+              spokesOf(
+                isAway ? { ...home, ...away } : home,
+                { ...view, computers, paths },
+                inTheAccount,
+              ),
+              twin,
+              isAway,
+            )}
+            chosen={at}
             onChoose={setChosen}
             onJoin={() => setJoins("join")}
           />
@@ -156,6 +181,13 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
           ) : null
         }
       />
+      {word === "hubOne" && !picked ? (
+        <AlsoInTheAccount
+          name={computerName(theirs)}
+          home={homeLine(same, mine, true)}
+          onForget={() => setForgets(true)}
+        />
+      ) : null}
     </>
   );
 }

@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::message::Message;
@@ -74,6 +74,8 @@ pub enum Command {
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.ping")]
     EloPing(NoArgs),
+    #[serde(rename = "elo.computer")]
+    EloComputer(OfComputer),
     #[serde(rename = "elo.pair")]
     EloPair(Pair),
     #[serde(rename = "session.start")]
@@ -98,6 +100,18 @@ pub enum Command {
     BuildDeny(Request),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfComputer {
+    pub computer: Option<String>,
+}
+
+impl OfComputer {
+    pub fn checked(self) -> Option<String> {
+        self.computer.filter(|it| crate::mac_view::is_digest(it))
+    }
+}
+
 impl Command {
     pub fn action(&self) -> &'static str {
         match self {
@@ -111,6 +125,7 @@ impl Command {
             Self::MacStuck(_) => "mac.stuck",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
+            Self::EloComputer(_) => "elo.computer",
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",
             Self::SessionStop(_) => "session.stop",

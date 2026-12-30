@@ -40,6 +40,7 @@ function demoPhoto(): string {
 }
 
 export const demoYou = (word: string): You => ({
+  machine: null,
   name: word.startsWith("enter") ? "" : "Ana",
   provider: "github",
   photo: word === "profilePhoto" ? demoPhoto() : null,

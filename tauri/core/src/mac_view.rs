@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::agents::{AgentLine, Shown, folder_name};
-use crate::elo::{Command, EloClient, EloError, NoArgs};
+use crate::elo::{Command, EloClient, EloError, NoArgs, OfComputer};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
@@ -362,6 +362,7 @@ pub struct MacReading {
     pub builds: Option<Vec<MacBuild>>,
     pub presets: Option<Vec<MacPreset>>,
     pub stuck: Option<Vec<MacStuckCrossing>>,
+    pub computer: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,6 +431,7 @@ pub struct MacView {
     pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
     pub stuck: Vec<StuckCard>,
+    pub computer: Option<String>,
 }
 
 impl MacView {
@@ -448,6 +450,7 @@ impl MacView {
             builds: None,
             starts: Vec::new(),
             stuck: Vec::new(),
+            computer: None,
         }
     }
 
@@ -680,6 +683,7 @@ fn view_of(
             .flatten()
             .map(|crossing| StuckCard::of(crossing, elapsed))
             .collect(),
+        computer: reading.computer.clone(),
     }
 }
 
@@ -688,6 +692,7 @@ pub const BUILDS_ACTION: &str = "build.pending";
 pub const BUILD_GONE: &str = "Esse pedido não espera mais.";
 pub const PRESETS_ACTION: &str = "mac.presets";
 pub const STUCK_ACTION: &str = "mac.stuck";
+pub const COMPUTER_ACTION: &str = "elo.computer";
 pub const START_ACTION: &str = "session.start";
 
 pub trait MacAsk {
@@ -745,7 +750,21 @@ async fn asked<T: DeserializeOwned + Send>(
     })
 }
 
-pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
+async fn who_it_is(mac: &impl MacAsk, ours: Option<String>) -> Option<String> {
+    if !mac
+        .announced()
+        .iter()
+        .any(|action| action == COMPUTER_ACTION)
+    {
+        return None;
+    }
+    let ask = Command::EloComputer(OfComputer { computer: ours });
+    let said = mac.ask::<OfComputer>(&ask).await;
+    said.ok().and_then(OfComputer::checked)
+}
+
+pub async fn read_traced(mac: &impl MacAsk, ours: Option<String>) -> Result<MacReading, Missed> {
+    let computer = who_it_is(mac, ours).await;
     let status = asked(mac, Command::MacStatus(NoArgs {})).await?;
     let sessions = asked(mac, Command::MacSessions(NoArgs {})).await?;
     let seats = asked(mac, Command::MacSeats(NoArgs {})).await?;
@@ -787,11 +806,12 @@ pub async fn read_traced(mac: &impl MacAsk) -> Result<MacReading, Missed> {
         builds,
         presets,
         stuck,
+        computer,
     })
 }
 
 pub async fn read_over_elo(mac: &impl MacAsk) -> Result<MacReading, MacProblem> {
-    read_traced(mac)
+    read_traced(mac, None)
         .await
         .map_err(|missed| problem_of(missed.error))
 }

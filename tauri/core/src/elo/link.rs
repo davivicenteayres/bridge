@@ -63,6 +63,7 @@ pub struct EloLink {
     state: watch::Sender<EloLinkState>,
     client: Mutex<Option<EloClient>>,
     ended: Mutex<Option<EloError>>,
+    ours: Mutex<Option<String>>,
 }
 
 impl Default for EloLink {
@@ -71,6 +72,7 @@ impl Default for EloLink {
             state: watch::Sender::new(EloLinkState::NaoLigado),
             client: Mutex::new(None),
             ended: Mutex::new(None),
+            ours: Mutex::new(None),
         }
     }
 }
@@ -99,6 +101,17 @@ impl EloLink {
 
     pub fn last_end(&self) -> Option<EloError> {
         self.ended
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn we_are(&self, computer: Option<&str>) {
+        *self.ours.lock().unwrap_or_else(PoisonError::into_inner) = computer.map(str::to_owned);
+    }
+
+    pub fn ours(&self) -> Option<String> {
+        self.ours
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

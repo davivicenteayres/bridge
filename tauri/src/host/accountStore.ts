@@ -49,7 +49,13 @@ export type AccountView = {
   since: Readonly<Record<string, number>>;
 };
 
-const nobody: You = { name: "", provider: null, photo: null, hasAccountPhoto: false };
+const nobody: You = {
+  machine: null,
+  name: "",
+  provider: null,
+  photo: null,
+  hasAccountPhoto: false,
+};
 
 const nothing: AccountView = {
   isIn: null,

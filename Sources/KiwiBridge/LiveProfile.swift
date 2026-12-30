@@ -132,6 +132,7 @@ struct LivePonte: View {
     let host: HostModel
     let account: AccountModel
     let profile: () -> Void
+    @Environment(AppModel.self) private var app
     @State private var chosen = ComputerHub.home
     @State private var isAsking = false
 
@@ -153,7 +154,8 @@ struct LivePonte: View {
                 hub: HubAround(
                     host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
                     notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers, since: account.since),
-                    forget: { account.act(.forget($0)) }
+                    forget: { account.act(.forget($0)) },
+                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers)
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true

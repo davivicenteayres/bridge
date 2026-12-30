@@ -30,7 +30,7 @@ public enum ComputerHub {
     public struct Home: Equatable, Sendable {
         let name: String
         let drawn: Machine
-        let reach: Reach
+        public let reach: Reach
 
         public init(name: String, drawn: Machine, reach: Reach) {
             self.name = name
@@ -170,6 +170,30 @@ public enum ComputerHub {
             }
     }
 
+    public static let awayTitle = "O Windows está ligado pela internet"
+    public static let awayLine = "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo."
+
+    public static func twin(_ heard: HostMachine?, ours: HostMachine?, among computers: [HostComputer]) -> HostMachine? {
+        guard heard != ours else { return nil }
+        return computers.first { $0.machine == heard && !$0.waiting }?.machine
+    }
+
+    public static func opensInstead(_ all: [Spoke], twin: HostMachine?, home: Reach) -> Bool {
+        guard home == .silent, let twin else { return false }
+        return all.contains { $0.id == twin.text && $0.isLinked }
+    }
+
+    public static func place(_ chosen: String, twin: HostMachine?, isAway: Bool) -> String {
+        guard let twin else { return chosen }
+        return chosen == (isAway ? Self.home : twin.text) ? (isAway ? twin.text : Self.home) : chosen
+    }
+
+    public static func asOne(_ all: [Spoke], twin: HostMachine?, isAway: Bool) -> [Spoke] {
+        guard let twin, let same = all.first(where: { $0.id == twin.text }) else { return all }
+        guard isAway else { return all.filter { $0.id != twin.text } }
+        return all.filter { $0.id != twin.text }.map { $0.id == Self.home ? same : $0 }
+    }
+
     public static func mayBeHome(_ one: HostComputer, hasHome: Bool) -> Bool { hasHome && one.system == .windows }
 
     public static func forgottenLines(
@@ -234,10 +258,12 @@ public struct DemoHub: Sendable {
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
     public let news: [HostEvent]
+    public let twin: HostMachine?
+    public let isAway: Bool
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
-        guard ["hub", "hubOther", "hubFull", "hubForget", "hubForgot", "startAgain", "startAgainAll"].contains(word) else { return nil }
+        guard ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "startAgain", "startAgainAll"].contains(word) else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
@@ -248,11 +274,14 @@ public struct DemoHub: Sendable {
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
+        isAway = word == "hubAway"
+        let same = isAway || word == "hubOne" ? one(7, "Windows", .windows) : nil
+        twin = same?.machine
         let server = one(2, "Servidor", .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: .direct))] } ?? []
         guard word == "hubFull" else {
-            news = direct
-            computers = [server].compactMap(\.self)
+            news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
+            computers = [same, server].compactMap(\.self)
             account = []
             return
         }

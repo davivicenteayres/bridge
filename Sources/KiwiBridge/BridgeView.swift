@@ -9,8 +9,9 @@ struct BridgeView: View {
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
+        let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
         VStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: scene.title, subtitle: scene.subtitle)
+            PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host) }
             if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
 
@@ -40,11 +41,11 @@ struct BridgeView: View {
 
             if let hub {
                 ComputersHub(
-                    spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, hasNotices: !hub.notices.isEmpty, choose: { hub.chosen = $0 },
-                    join: hub.join)
+                    spokes: hub.spokes(scene.asSpoke), chosen: hub.place(scene.asSpoke), book: hub.book, hasNotices: !hub.notices.isEmpty,
+                    choose: { hub.chosen = $0 }, join: hub.join)
             }
 
-            if let hub, let other = hub.other {
+            if let hub, let other = hub.other(scene.asSpoke) {
                 if scene.kind == .crossing {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -63,6 +64,12 @@ struct BridgeView: View {
                 .id(other.id)
             } else {
                 homeBridge(scene, plan)
+                if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
+                    AlsoInTheAccount(
+                        entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
+                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true)
+                    ) { forget(same.machine) }
+                }
             }
 
             if let run = model.modeRun {

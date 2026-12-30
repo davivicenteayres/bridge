@@ -34,6 +34,8 @@ import Observation
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
+    private(set) var here: HostMachine?
+    @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
     private(set) var since: [HostMachine: UInt64] = [:]
     private(set) var justForgot: HostMachine?
@@ -122,7 +124,10 @@ import Observation
         switch event {
         case .forgotten(let all): forgotten = all
         case .forgotYou(let by): forgotYou = by
-        case .you(let you): know(AccountOwner(you))
+        case .you(let you):
+            know(AccountOwner(you))
+            here = you.machine
+            tellsHere(you.machine)
         case .opens(let errand, let page):
             guard let request = going[errand] else { return }
             guard openPage(page) else {
