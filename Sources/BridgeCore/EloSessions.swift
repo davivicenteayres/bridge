@@ -193,7 +193,7 @@ public enum EloSessionRules {
         let preset = facts.presets.first { $0.id == entry?.preset }.map { "Preset: \(shown($0.name))" }
         return switch entry?.skipPermissions {
         case true?: preset.map { $0 + reach(skips: true, reads: false) } ?? "Age sem pedir confirmação"
-        case false?: (preset ?? "Pede confirmação antes de agir") + reach(skips: false, reads: entry?.readOutside == true)
+        case false?: (preset ?? "Abriu sem o ⚡") + reach(skips: false, reads: entry?.readOutside == true)
         case nil: "Não sei se ele pede confirmação antes de agir"
         }
     }

@@ -260,6 +260,8 @@ struct EloSessionsTests {
         }
         facts.opened = ["5af853de": OpenedPresets.Entry(preset: "gone", openedAt: 0, skipPermissions: true)]
         #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == "Age sem pedir confirmação")
+        facts.opened = ["5af853de": OpenedPresets.Entry(preset: "gone", openedAt: 0, skipPermissions: false)]
+        #expect(try EloSessionRules.message(said, facts: facts, hold: nil).get().1.summary[2] == "Abriu sem o ⚡")
         #expect(EloSessionRules.message(said, facts: facts, hold: "espera.").failureValue == Elo.Failure(.busy, "Agora não dá: espera."))
         let terminal = Elo.Said(session: F.terminal, message: "oi")
         #expect(EloSessionRules.message(terminal, facts: facts, hold: nil).failureValue == EloSessionRules.notForMessages)
