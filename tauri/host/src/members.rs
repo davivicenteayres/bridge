@@ -86,12 +86,13 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.bridges.cut(machine);
         let mut list = self.list();
         let before = list.machines();
-        match how {
+        let left = match how {
             Leaving::Forgotten => list.forget(machine),
             Leaving::TakenOut => list.take_out(machine),
-        }?;
-        let after = list.machines();
+        };
         self.publish(&list);
+        left?;
+        let after = list.machines();
         let _ = delete_left_keys(&mut list);
         Ok(before.difference(&after).copied().collect())
     }

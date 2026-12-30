@@ -336,3 +336,26 @@ fn a_bridge_cut_and_not_saved_never_comes_back_with_another() {
     assert_eq!(book.leave(b, Leaving::Forgotten), Ok(vec![b]));
     assert_eq!((bridges.of(b), book.transcript_of(b)), (None, None));
 }
+
+#[test]
+fn one_taken_out_twice_can_still_join_again() {
+    let (here, other) = (computer(), computer());
+    let proof = joined(&here.0, &other.0).0;
+    let (folder, keys) = (Folder::new(), Locker(here.0.clone()));
+    let list = Roster::open(&folder.0, Role::Controls, keys).unwrap();
+    let list = Arc::new(Mutex::new(list));
+    let book = Book::new(Arc::clone(&list), Box::new(|_| {}));
+    let bridges = book.bridges();
+    let machine = proof.machine();
+    let joins = |name, proof: &Proof| {
+        list.lock().unwrap().add(name, proof, None, NOW).unwrap();
+        let said = book.transcript_of(machine).unwrap();
+        book.met(machine, &said, NOW).unwrap();
+    };
+    joins("one", &proof);
+    assert_eq!(book.leave(machine, Leaving::TakenOut), Ok(vec![machine]));
+    let again = book.leave(machine, Leaving::TakenOut);
+    assert_eq!(again, Err(RosterError::NotThere));
+    joins("two", &joined(&here.0, &other.0).0);
+    assert_eq!(bridges.of(machine).unwrap().name, "two");
+}
