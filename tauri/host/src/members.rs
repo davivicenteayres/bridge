@@ -62,6 +62,9 @@ pub trait Members: Send + Sync {
     ) -> Result<BTreeSet<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
+    fn controls(&self, _machine: MachineId) -> bool {
+        false
+    }
     fn is_called(&self, _machine: MachineId, _called: Called) {}
     fn listed(&self, _now: u64) -> Vec<Listed> {
         Vec::new()
@@ -228,6 +231,11 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.cut().extend(&left);
         self.publish(&list);
         Ok(left)
+    }
+
+    fn controls(&self, machine: MachineId) -> bool {
+        let list = self.list();
+        list.controllers().contains(&machine) && !self.cut().contains(&machine)
     }
 
     fn is_called(&self, machine: MachineId, called: Called) {

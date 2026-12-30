@@ -49,8 +49,10 @@ export function packed(dots: Uint8ClampedArray): string {
   return btoa(bytes);
 }
 
-export function unpacked(photo: string): Uint8ClampedArray<ArrayBuffer> | null {
-  if (photo.length !== SIDE * SIDE * 4 || !/^[A-Za-z0-9+/]+$/.test(photo)) return null;
+export const isPhoto = (text: string) =>
+  text.length === SIDE * SIDE * 4 && /^[A-Za-z0-9+/]+$/.test(text);
+
+export function unpacked(photo: string): Uint8ClampedArray<ArrayBuffer> {
   const bytes = atob(photo);
   const dots = new Uint8ClampedArray(SIDE * SIDE * 4).fill(255);
   for (let at = 0; at < SIDE * SIDE; at += 1)

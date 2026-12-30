@@ -5,9 +5,10 @@ use std::ptr::null;
 
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
-    JOBOBJECT_BASIC_LIMIT_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JobObjectExtendedLimitInformation, SetInformationJobObject,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK, JOBOBJECT_BASIC_LIMIT_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+    SetInformationJobObject,
 };
 use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
 
@@ -15,10 +16,20 @@ pub struct Job(OwnedHandle);
 
 impl Job {
     pub fn new() -> io::Result<Self> {
-        Self::with_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK)
+        Self::with_limits(
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+            0,
+        )
     }
 
-    fn with_limits(flags: JOB_OBJECT_LIMIT) -> io::Result<Self> {
+    pub fn with_memory(most: usize) -> io::Result<Self> {
+        Self::with_limits(
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+            most,
+        )
+    }
+
+    fn with_limits(flags: JOB_OBJECT_LIMIT, memory: usize) -> io::Result<Self> {
         // SAFETY: null attributes and a null name ask for an unnamed job with the default security, so nothing is borrowed.
         let raw = unsafe { CreateJobObjectW(null(), null()) };
         if raw.is_null() {
@@ -31,6 +42,7 @@ impl Job {
                 LimitFlags: flags,
                 ..Default::default()
             },
+            ProcessMemoryLimit: memory,
             ..Default::default()
         };
         let length = u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
@@ -152,6 +164,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_process_in_the_job_gets_no_more_memory_than_its_limit() {
+        const ASKS: &str = "$null = [Console]::In.ReadLine(); \
+            try { $a = New-Object byte[] 1000000000; [Console]::Out.WriteLine('1') } \
+            catch { [Console]::Out.WriteLine('0') }";
+        for (most, got) in [(500_000_000, 0), (4_000_000_000, 1)] {
+            let mut child = powershell(ASKS);
+            let job = Job::with_memory(most).unwrap();
+            job.assign(child.id().unwrap()).unwrap();
+            assert_eq!(grandchild_of(&mut child).await, got);
+        }
+    }
+
+    #[tokio::test]
     async fn what_a_process_in_the_job_starts_is_outside_the_job_and_outlives_it() {
         let mut parent = powershell(PARENT);
         let job = Job::new().unwrap();
@@ -174,7 +199,7 @@ mod tests {
     #[tokio::test]
     async fn without_the_breakaway_limit_the_same_grandchild_dies_with_the_job() {
         let mut parent = powershell(PARENT);
-        let job = Job::with_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE).unwrap();
+        let job = Job::with_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, 0).unwrap();
         job.assign(parent.id().unwrap()).unwrap();
         let grandchild = grandchild_of(&mut parent).await;
         assert!(is_running(grandchild).await);

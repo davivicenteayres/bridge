@@ -5,11 +5,11 @@ struct ProfileActs {
     var rename: (String) -> Void
     var leave: () -> Void
     var change: (() -> Void)?
-    var photo: PhotoActs?
+    var photo = PhotoActs()
     var remove: (UInt64) -> Void
-    var delete: () -> Void
+    var delete: (HostProvider) -> Void
     var keep: () -> Void
-    var openSite: () -> Void
+    var openSite: (HostProvider) -> Void
 }
 
 enum ProfileAsk: Identifiable {
@@ -18,23 +18,22 @@ enum ProfileAsk: Identifiable {
 }
 
 struct PhotoActs {
-    let now: AccountPhoto?
-    let hasAccountPhoto: Bool
-    let choose: (AccountPhoto) -> Void
-    let useAccount: () -> Void
-    let remove: () -> Void
+    var choose: (HostPhoto) -> Void = { _ in }
+    var useAccount: () -> Void = {}
+    var remove: () -> Void = {}
 }
 
 private struct PhotoButtons: View {
+    let owner: AccountOwner
     let acts: PhotoActs
     @State private var isChoosing = false
-    @State private var problem: AccountPhoto.Problem?
+    @State private var problem: HostPhoto.Problem?
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             GrowingButton("Trocar foto…") { isChoosing = true }
-            if acts.hasAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
-            if acts.now != nil { GrowingButton("Tirar a foto", action: acts.remove) }
+            if owner.hasAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
+            if owner.photo != nil { GrowingButton("Tirar a foto", action: acts.remove) }
             if let problem { Text(problem.line).foregroundStyle(.decideText) }
         }
         .buttonStyle(.bordered)
@@ -45,10 +44,10 @@ private struct PhotoButtons: View {
     }
 
     private func read(_ file: URL) async {
-        let result = await Task.detached { () -> Result<AccountPhoto, AccountPhoto.Problem> in
+        let result = await Task.detached { () -> Result<HostPhoto, HostPhoto.Problem> in
             let isOpen = file.startAccessingSecurityScopedResource()
             defer { if isOpen { file.stopAccessingSecurityScopedResource() } }
-            do throws(AccountPhoto.Problem) { return .success(try AccountPhoto(file: file)) } catch { return .failure(error) }
+            do throws(HostPhoto.Problem) { return .success(try HostPhoto(file: file)) } catch { return .failure(error) }
         }.value
         switch result {
         case .success(let photo):
@@ -64,7 +63,7 @@ struct Face: View {
     @Environment(\.textScale) private var scale
     @Environment(\.colorScheme) private var scheme
     let letter: String
-    var photo: AccountPhoto?
+    var photo: HostPhoto?
     var size = 18.0
 
     var body: some View {
@@ -104,8 +103,6 @@ struct ProfileView: View {
         _ask = State(initialValue: ask)
     }
 
-    private var site: String { profile.owner.site }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
@@ -122,7 +119,10 @@ struct ProfileView: View {
             }
             if profile.account.hasNoOwner { blocked }
             NicknameCard(owner: profile.owner, photo: acts.photo, rename: acts.rename)
-            line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
+            line(
+                profile.owner.provider.map { "Entrou com o \($0.site)" } ?? "A sua conta",
+                "Ligue a verificação em duas etapas \(profile.owner.sites("no")), se ainda não ligou."
+            ) {
                 if acts.change != nil { GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered) }
                 GrowingButton("Sair…") { ask = .leave }.buttonStyle(.bordered)
             }
@@ -139,9 +139,9 @@ struct ProfileView: View {
         let then = profile.marked == nil ? " e peça para apagar a conta: em 7 dias ela recomeça limpa." : "."
         return alert(
             "Esta conta está bloqueada",
-            ["Dois computadores se esqueceram um ao outro. Troque a senha do \(site)\(then) Os que não foram esquecidos continuam ligados."]
+            ["Dois computadores se esqueceram um ao outro. Troque a senha \(profile.owner.sites("do"))\(then) Os que não foram esquecidos continuam ligados."]
         ) {
-            GrowingButton("Abrir o \(site)", action: acts.openSite).buttonStyle(.bordered)
+            ForEach(profile.owner.providers, id: \.self) { one in GrowingButton("Abrir o \(one.site)") { acts.openSite(one) }.buttonStyle(.bordered) }
             if profile.marked == nil { delete("Apagar a conta…") }
         }
     }
@@ -206,14 +206,14 @@ struct ProfileView: View {
 
 private struct NicknameCard: View {
     let owner: AccountOwner
-    var photo: PhotoActs?
+    let photo: PhotoActs
     let rename: (String) -> Void
     @State private var edited: String?
     @FocusState private var isEditing: Bool
 
     var body: some View {
         HStack(spacing: 16) {
-            Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, photo: photo?.now, size: 54)
+            Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, photo: owner.photo, size: 54)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Apelido").scaledFont(.callout)
                 TextField("Apelido", text: Binding(get: { edited ?? owner.name }, set: { edited = String($0.prefix(40)) }))
@@ -223,10 +223,10 @@ private struct NicknameCard: View {
                     .focused($isEditing)
                     .onSubmit(keep)
                     .onChange(of: isEditing) { if !isEditing { keep() } }
-                Text("É assim que a Bridge chama você neste computador.").scaledFont(.callout).foregroundStyle(.quietText)
+                Text("É assim que os seus computadores mostram você.").scaledFont(.callout).foregroundStyle(.quietText)
             }
             Spacer(minLength: 0)
-            if let photo { PhotoButtons(acts: photo) }
+            PhotoButtons(owner: owner, acts: photo)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 14)
@@ -251,7 +251,7 @@ struct ProfileSheet: View {
     let acts: ProfileActs
     let askToDelete: () -> Void
 
-    private var site: String { profile?.owner.site ?? "" }
+    private var owner: AccountOwner { profile?.owner ?? .nobody }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -279,14 +279,20 @@ struct ProfileSheet: View {
                 }
                 if let deleting = profile?.deleting {
                     text("**\(deleting.first)** \(deleting.rest)")
-                    buttons("Cancelar") { act(deleting.yes, role: .destructive, acts.delete) }
+                    buttons("Cancelar") {
+                        ForEach(owner.providers, id: \.self) { one in
+                            act(owner.provider == nil ? deleting.yes.replacing("de novo", with: "com \(one.site)") : deleting.yes, role: .destructive) {
+                                acts.delete(one)
+                            }
+                        }
+                    }
                 }
             case .removed:
                 title("O computador saiu da sua conta")
                 text("Ele não tem ponte com este computador nem com os que estão ligados a este.")
-                text("**Alguém entrou na sua conta do \(site).** Se você não trocar a senha, essa pessoa entra de novo.")
-                text("1. Troque a senha do \(site).\n2. Lá, desconecte os aparelhos que não conhece.")
-                buttons("Agora não") { act("Abrir o \(site)", role: nil, acts.openSite) }
+                text("**Alguém entrou na sua conta \(owner.sites("do")).** Se você não trocar a senha, essa pessoa entra de novo.")
+                text("1. Troque a senha \(owner.sites("do")).\n2. Lá, desconecte os aparelhos que não conhece.")
+                buttons("Agora não") { ForEach(owner.providers, id: \.self) { one in act("Abrir o \(one.site)", role: nil) { acts.openSite(one) } } }
             }
         }
         .padding(24)
@@ -324,12 +330,11 @@ struct ProfileSheet: View {
 
 struct ProfileDemo: View {
     let demo: DemoProfile
-    @State private var owner = DemoProfile.owner
-    @State private var photo: AccountPhoto?
+    @State private var owner: AccountOwner
 
     init(demo: DemoProfile) {
         self.demo = demo
-        _photo = State(initialValue: demo.photo)
+        _owner = State(initialValue: demo.owner)
     }
 
     static var asked: DemoProfile? {
@@ -365,7 +370,7 @@ struct ProfileDemo: View {
             profile: demo.opening(owner: owner),
             acts: ProfileActs(
                 rename: { owner.name = $0 }, leave: {}, change: {},
-                photo: PhotoActs(now: photo, hasAccountPhoto: photo != nil, choose: { photo = $0 }, useAccount: { photo = nil }, remove: { photo = nil }),
-                remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
+                photo: PhotoActs(choose: { owner.photo = $0 }, useAccount: { owner.photo = DemoProfile.photo }, remove: { owner.photo = nil }),
+                remove: { _ in }, delete: { _ in }, keep: {}, openSite: { _ in }), ask: ask)
     }
 }

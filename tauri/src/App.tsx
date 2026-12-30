@@ -14,7 +14,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
 import { isJoinWord } from "./ponte/DemoJoin.tsx";
 import { LivePonte } from "./ponte/LivePonte.tsx";
-import { demoName, DemoProfile, isProfileWord } from "./profile/DemoProfile.tsx";
+import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
 import {
@@ -156,7 +156,7 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
-  const { owner, isIn } = useAccount(accountStore);
+  const { you, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;
   const card = useRef<HTMLDivElement>(null);
@@ -194,11 +194,11 @@ export function Shell({
             badges={{ requests: waiting }}
             profile={
               isDemoProfile
-                ? demoName(demoComputer)
+                ? demoYou(demoComputer)
                 : hasAccounts
                   ? isIn === false
-                    ? ""
-                    : (owner?.name ?? "")
+                    ? { name: "", photo: null }
+                    : you
                   : null
             }
           />

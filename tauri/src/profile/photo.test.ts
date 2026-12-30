@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { middleOf, packed, readPhoto, SIDE, sizeOf, unpacked } from "./photo.ts";
+import { isPhoto, middleOf, packed, readPhoto, SIDE, sizeOf, unpacked } from "./photo.ts";
 
 const png = (width: number, height: number) => {
   const bytes = new DataView(new ArrayBuffer(24));
@@ -28,8 +28,9 @@ test("the middle is kept, and the dots come back as they went", () => {
   const photo = packed(dots);
   expect(photo.length).toBe(65_536);
   expect(unpacked(photo)).toEqual(dots);
-  expect(unpacked(photo.slice(4))).toBe(null);
-  expect(unpacked(`${photo.slice(4)}<b>x`)).toBe(null);
+  expect(isPhoto(photo)).toBe(true);
+  expect(isPhoto(photo.slice(4))).toBe(false);
+  expect(isPhoto(`${photo.slice(4)}<b>x`)).toBe(false);
 });
 
 test("a picture too big, or none at all, is refused without being opened", async () => {

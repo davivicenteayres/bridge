@@ -160,7 +160,7 @@ struct RootView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, letter: letter)
+                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, owner: owner)
             }
             ToolbarItem {
                 Button {
@@ -177,9 +177,8 @@ struct RootView: View {
         }
     }
 
-    private var letter: String? {
-        if let demo = ProfileDemo.asked { return demo.rawValue.hasPrefix("enter") ? "" : DemoProfile.owner.letter }
-        return host?.account.map { $0.isIn == false ? "" : $0.owner?.letter ?? "" }
+    private var owner: AccountOwner? {
+        ProfileDemo.asked?.owner ?? host?.account.map { $0.isIn == false ? .nobody : $0.owner }
     }
 
     private func choose(_ next: AppTab) {
@@ -216,16 +215,16 @@ struct RootView: View {
 struct TabStrip: View {
     @Binding var selection: AppTab
     let badge: (AppTab) -> Int
-    var letter: String?
+    var owner: AccountOwner?
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(AppTab.shown(hasProfile: letter != nil).enumerated()), id: \.element) { index, tab in
+            ForEach(Array(AppTab.shown(hasProfile: owner != nil).enumerated()), id: \.element) { index, tab in
                 Button {
                     withAnimation(.smooth(duration: 0.2)) { selection = tab }
                 } label: {
                     HStack(spacing: 6) {
-                        if tab == .profile, let letter { Face(letter: letter) }
+                        if tab == .profile, let owner { Face(letter: owner.letter, photo: owner.photo) }
                         Text(tab.title)
                             .fontWeight(.semibold)
                             .hidden()

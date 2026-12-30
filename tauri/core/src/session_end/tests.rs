@@ -433,7 +433,7 @@ fn without_a_seat_the_confirmation_does_not_talk_about_one() {
     assert!(
         shown
             .message
-            .starts_with("O agente já não está rodando no Mac. Ele sai da lista.")
+            .starts_with("O agente não está mais rodando no Mac. Ele sai da lista.")
     );
     assert!(!shown.message.contains("assento"));
 }

@@ -1,9 +1,11 @@
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bridge_host::about_you::AboutYou;
 use bridge_host::account::{Desk as People, Here, Signs};
 use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::computers::keep_telling;
@@ -14,13 +16,14 @@ use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_here};
 use bridge_host::launch::{
-    Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
-    peers_for, verdict,
+    Mode, PHOTO, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of,
+    open_until, peers_for, verdict,
 };
 use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
+use bridge_host::photo::{Photo, read_apart};
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
@@ -36,6 +39,9 @@ fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(command) = command_of(words.iter().map(String::as_str)) {
         return commanded(command);
+    }
+    if words == [PHOTO] {
+        return read_apart().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
         eprintln!("bridge-host: argumento desconhecido.");
@@ -151,6 +157,16 @@ async fn serve(
     let identity = list
         .as_ref()
         .map_or_else(SecretKey::generate, |list| list.keys().secret().clone());
+    let about = list
+        .as_ref()
+        .filter(|list| list.role() == Role::Controls)
+        .map(|list| {
+            let fetches = |place: String| -> Pin<Box<dyn Future<Output = _> + Send>> {
+                Box::pin(async move { Photo::fetch(&place).await })
+            };
+            let here = MachineId::new(*identity.public().as_bytes());
+            AboutYou::at(list.folder(), here, Box::new(now), Box::new(fetches))
+        });
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode != Mode::Weigh);
@@ -169,6 +185,9 @@ async fn serve(
     );
     if let Some(book) = book {
         host.keep_members(Box::new(book));
+    }
+    if let Some(about) = &about {
+        host.keep_about_you(Arc::clone(about));
     }
     let signs = identity.clone();
     let mut builder = secured(identity, &relays, host.guests());
@@ -205,7 +224,8 @@ async fn serve(
                     host.start_again(Again::SwitchesAccount, is_free).await
                 })
             }),
-            account: People::new(ours),
+            account: People::new(ours, about.clone()),
+            about: about.clone(),
             joins: Joins {
                 server: joining,
                 list,
@@ -242,6 +262,10 @@ async fn serve(
         reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
+        if let Some(about) = about.clone() {
+            let tells = Arc::clone(&link);
+            tokio::spawn(about.keep_telling(move |what| tells.unasked(&what)));
+        }
         settles = Some(Settler {
             hands: hands.clone(),
             ways: Arc::clone(&ways),

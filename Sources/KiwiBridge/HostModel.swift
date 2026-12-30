@@ -48,8 +48,8 @@ struct HostWarning: Equatable, Identifiable {
         self.phrases = phrases
     }
 
-    func hasAccounts(_ memory: OwnerMemory, now: @escaping () -> Date = { .now }) {
-        account = AccountModel(desk: desk, memory: memory, now: now)
+    func hasAccounts(now: @escaping () -> Date = { .now }) {
+        account = AccountModel(desk: desk, now: now)
     }
 
     static func here(
@@ -67,7 +67,7 @@ struct HostWarning: Equatable, Identifiable {
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
         if accounts != nil {
-            model.hasAccounts(.standard)
+            model.hasAccounts()
             model.account?.openPage = { NSWorkspace.shared.open($0) }
         }
         return model

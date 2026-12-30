@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Computer } from "../computer.ts";
-import type { AccountStore, AccountView, Login, Owner } from "../host/accountStore.ts";
+import type { AccountStore, AccountView, Login } from "../host/accountStore.ts";
 import type { Provider } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -12,8 +12,6 @@ export const useAccount = (store: AccountStore): AccountView =>
   useSyncExternalStore(store.subscribe, store.read, store.read);
 
 const IN_BROWSER = "Termine de entrar no navegador. Esta tela espera por você.";
-
-const nobody: Owner = { name: "", provider: "github" };
 
 const run = (command: string, what?: Record<string, unknown>) => {
   invoke(command, what).catch(() => {});
@@ -120,7 +118,6 @@ export function LiveProfile({
 }) {
   const view = useAccount(store);
   useEffect(() => store.look(), [store]);
-  const owner = view.owner ?? nobody;
   if (view.isIn === null)
     return (
       <Page title="Perfil" lines={[{ text: "Falando com o servidor…" }]}>
@@ -139,10 +136,10 @@ export function LiveProfile({
       />
     );
   const failed = view.login?.at === "failed" ? view.login : null;
-  const refused = view.refused ? refusalLine(view.refused.why) : null;
+  const refused = view.refused ? refusalLine(view.refused) : null;
   return (
     <Profile
-      owner={owner}
+      owner={view.you}
       account={view.account}
       computers={computers}
       here={here}
@@ -155,9 +152,14 @@ export function LiveProfile({
         onLeave: () => store.do({ kind: "logout" }),
         onSwitch: () => store.do({ kind: "switchAccount" }),
         onRemove: (number) => store.do({ kind: "wasNotMe", number }),
-        onDelete: () => store.do({ kind: "deleteAccount", with: owner.provider }),
+        onDelete: (provider) => store.do({ kind: "deleteAccount", with: provider }),
         onKeep: () => store.do({ kind: "cancelDeletion" }),
-        onOpenProvider: () => run("open_provider", { with: owner.provider }),
+        onOpenProvider: (provider) => run("open_provider", { with: provider }),
+        photo: {
+          onChoose: (pixels) => store.change({ kind: "choosePhoto", pixels }),
+          onUseAccount: () => store.change({ kind: "useAccountPhoto" }),
+          onRemove: () => store.change({ kind: "removePhoto" }),
+        },
       }}
     />
   );

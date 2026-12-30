@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::about_you::You;
 use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
@@ -58,6 +59,7 @@ pub enum ToBridge {
     Forgotten(Vec<Forgotten>),
     ForgotYou(Vec<MachineId>),
     Path(Path),
+    You(You),
     Reach(Reach),
 }
 

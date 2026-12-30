@@ -3,6 +3,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::about_you::{AboutYou, NotKept};
 use crate::account::{self, Here};
 use crate::client::Short;
 use crate::crossing::bundle::Total;
@@ -15,6 +16,7 @@ use crate::link::{Link, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
+use crate::photo::Photo;
 use crate::roster::RosterError;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -75,6 +77,14 @@ pub enum Wanted {
     },
     StartAgain,
     SwitchAccount,
+    RenameMe {
+        name: String,
+    },
+    ChoosePhoto {
+        pixels: Photo,
+    },
+    UseAccountPhoto,
+    RemovePhoto,
 }
 
 impl Wanted {
@@ -233,7 +243,12 @@ async fn done(
             let hands = hands.clone();
             let is_free = Box::new(move || !hands.has_one_open());
             match roads.start_again(is_free).await {
-                Ok(()) => Ended::StartAgain,
+                Ok(()) => {
+                    if let Some(about) = people.and_then(|it| it.about.as_ref()) {
+                        about.is_over();
+                    }
+                    Ended::StartAgain
+                }
                 Err(why) => Ended::OfAccount(account::Done::NotDone(of_list(why))),
             }
         }
@@ -253,7 +268,11 @@ async fn done(
         | Wanted::WasNotMe { .. }
         | Wanted::DeleteAccount { .. }
         | Wanted::CancelDeletion
-        | Wanted::Join) => Ended::OfAccount(of_account(people, what, wish, news).await),
+        | Wanted::Join
+        | Wanted::RenameMe { .. }
+        | Wanted::ChoosePhoto { .. }
+        | Wanted::UseAccountPhoto
+        | Wanted::RemovePhoto) => Ended::OfAccount(of_account(people, what, wish, news).await),
     }
 }
 
@@ -270,6 +289,7 @@ async fn of_account(
         account: people,
         joins,
         entered,
+        about,
         ..
     } = people;
     let is_given_up = || wish.is_given_up();
@@ -291,10 +311,29 @@ async fn of_account(
             done
         }
         Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
+        Wanted::RenameMe { name } => you(about.as_deref(), |it| it.rename(&name)),
+        Wanted::ChoosePhoto { pixels } => you(about.as_deref(), |it| it.choose_photo(Some(pixels))),
+        Wanted::UseAccountPhoto => you(about.as_deref(), AboutYou::use_account_photo),
+        Wanted::RemovePhoto => you(about.as_deref(), |it| it.choose_photo(None)),
         Wanted::Logout => people.leave().await,
         Wanted::WasNotMe { number } => people.was_not_me(number).await,
         Wanted::CancelDeletion => people.cancel_the_deletion().await,
         _ => people.see().await,
+    }
+}
+
+fn you(
+    about: Option<&AboutYou>,
+    changes: impl FnOnce(&AboutYou) -> Result<(), NotKept>,
+) -> account::Done {
+    use account::{Done, Why};
+    let Some(about) = about else {
+        return Done::NotDone(Why::OnlyReceives);
+    };
+    match changes(about) {
+        Ok(()) => Done::YouChanged,
+        Err(NotKept::NoAccountPhoto) => Done::NotDone(Why::NotThere),
+        Err(NotKept::NoName | NotKept::Disk) => Done::NotDone(Why::Failed),
     }
 }
 

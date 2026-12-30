@@ -1,3 +1,5 @@
+use crate::about_you::You;
+use crate::photo::Photo;
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
@@ -27,8 +29,13 @@ const AGENT: &str = "4c86d518-b982-4015-a022-6f47f914e501";
 
 fn shared(part: &str) -> Vec<Value> {
     let cases = include_str!("../../../../Tests/shared/host-link.json");
-    let cases: Value = serde_json::from_str(cases).unwrap();
+    let cases = cases.replace("\"PHOTO\"", &format!("\"{}\"", "BwcH".repeat(16_384)));
+    let cases: Value = serde_json::from_str(&cases).unwrap();
     cases[part].as_array().unwrap().clone()
+}
+
+fn photo() -> Photo {
+    Photo::of(vec![7; 128 * 128 * 3]).unwrap()
 }
 
 fn landing(through: Option<MachineId>) -> Landing {
@@ -191,6 +198,12 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::Forget { machine: TO },
         Wanted::StartAgain,
         Wanted::SwitchAccount,
+        Wanted::RenameMe {
+            name: "Meu".to_owned(),
+        },
+        Wanted::ChoosePhoto { pixels: photo() },
+        Wanted::UseAccountPhoto,
+        Wanted::RemovePhoto,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -340,6 +353,7 @@ fn of_joining() -> Vec<News> {
         ]
         .map(Done::NotDone),
     );
+    ends.push(Done::YouChanged);
     news.extend(
         ends.into_iter()
             .map(|done| News::Ended(Ended::OfAccount(done))),
@@ -473,11 +487,26 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             wrong_clocks: BTreeSet::from([TO]),
         }),
     ];
+    let you = [
+        You {
+            name: Some("Meu".to_owned()),
+            provider: Some(Provider::GitHub),
+            photo: Some(photo()),
+            has_account_photo: true,
+        },
+        You {
+            name: None,
+            provider: None,
+            photo: None,
+            has_account_photo: false,
+        },
+    ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,
         errand: None,
         what,
     }));
+    others.extend(you.map(ToBridge::You));
     let news = news()
         .into_iter()
         .map(|what| ToBridge::News { errand: 7, what });

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Account, AccountMachine } from "../host/people.ts";
+import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 import { deletingWords, markedOf, notToldLine, rowsOf } from "./profile.ts";
@@ -48,10 +48,10 @@ const may = (rest: Partial<Account>) =>
 const nothing = () => undefined;
 const ways = (page: string) => page.split("Apagar…").length + page.split("Apagar a conta…").length;
 
-const shown = (rest: Partial<Account>, start: ProfileAsk | null = null) =>
+const shown = (rest: Partial<Account>, start: ProfileAsk | null = null, owner: Partial<You> = {}) =>
   renderToStaticMarkup(
     <Profile
-      owner={{ name: "Ana", provider: "google" }}
+      owner={{ name: "Ana", provider: "google", photo: null, hasAccountPhoto: false, ...owner }}
       account={account(rest)}
       computers={known}
       here="windows"
@@ -64,6 +64,7 @@ const shown = (rest: Partial<Account>, start: ProfileAsk | null = null) =>
         onDelete: nothing,
         onKeep: nothing,
         onOpenProvider: nothing,
+        photo: { onChoose: nothing, onUseAccount: nothing, onRemove: nothing },
       }}
     />,
   );
@@ -133,4 +134,21 @@ test("switching accounts offers to delete the old one only when nobody else is i
   expect(alone).toContain("As pontes deste computador caem");
   expect(alone).toContain("Apagar a conta antiga…");
   expect(shown({}, { at: "switch" })).not.toContain("conta antiga");
+});
+
+test("the photo buttons are only the ones that can do something", () => {
+  expect(shown({})).toContain("Trocar foto…");
+  expect(shown({})).not.toContain("Usar a da conta");
+  expect(shown({})).not.toContain("Tirar a foto");
+  expect(shown({}, null, { hasAccountPhoto: true })).toContain("Usar a da conta");
+  expect(shown({}, null, { photo: "A".repeat(65_536) })).toContain("Tirar a foto");
+});
+
+test("when the site of the account is not known, both are offered and none is guessed", () => {
+  const page = shown({ deletesNow: true }, { at: "delete" }, { provider: null });
+  expect(page).not.toContain("Entrou com o");
+  expect(page).toContain("em duas etapas no GitHub ou no Google");
+  expect(page).toContain("Entrar com GitHub e apagar");
+  expect(page).toContain("Entrar com Google e apagar");
+  expect(shown({ deletesNow: true }, { at: "delete" })).toContain("Entrar de novo e apagar");
 });

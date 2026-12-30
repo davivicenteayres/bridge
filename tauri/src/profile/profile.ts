@@ -17,6 +17,14 @@ export type ProfileRow = {
 
 export const providerName: Record<Provider, string> = { github: "GitHub", google: "Google" };
 
+export const providersOf = (known: Provider | null): readonly Provider[] =>
+  known === null ? ["github", "google"] : [known];
+
+export const sitesOf = (known: Provider | null, link: "do" | "no") =>
+  providersOf(known)
+    .map((one) => `${link} ${providerName[one]}`)
+    .join(" ou ");
+
 export const mineIs: Record<Computer, string> = { mac: "Este Mac", windows: "Este Windows" };
 
 const NOBODY = "Outro computador";
@@ -95,7 +103,7 @@ export function markedOf(
   account: Account,
   computers: readonly HostListed[],
   here: Computer,
-  provider: Provider,
+  provider: Provider | null,
   now: Date,
 ): Marked | null {
   const { deletion, machines } = account;
@@ -103,7 +111,7 @@ export function markedOf(
   const at = new Date(deletion.at * 1000);
   const asked = machines.find(({ number }) => number === deletion.askedBy);
   const name = asked ? nameIn(asked, computers, here) : null;
-  const notYou = ` Se não foi você, cancele e troque a senha do ${providerName[provider]}.`;
+  const notYou = ` Se não foi você, cancele e troque a senha ${sitesOf(provider, "do")}.`;
   const who = asked?.isYou
     ? "Você pediu neste computador."
     : name !== null
@@ -165,7 +173,7 @@ const refusals: Partial<Record<AccountWhy, string>> = {
     "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo.",
   noPower:
     "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta.",
-  notThere: "Ele já não está na conta.",
+  notThere: "Ele não está mais na conta.",
   forgotten: "Ele já foi esquecido.",
   mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar.",
   noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
@@ -174,10 +182,12 @@ const refusals: Partial<Record<AccountWhy, string>> = {
   busy: "Outro pedido está em andamento. Espere ele acabar.",
 };
 
-export const refusalLine = (why: Refused["why"]): string =>
+export const refusalLine = ({ kind, why }: Refused): string =>
   why === "unsure"
     ? "Não sei se deu certo. Confira aqui como ficou."
-    : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
+    : kind === "useAccountPhoto" && why === "notThere"
+      ? "A foto da sua conta não está mais guardada aqui. Escolha outra."
+      : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
 
 const loginWhys: Partial<Record<LoginFailure["why"], string>> = {
   notOpenYet: "A Bridge ainda não está aberta a novas contas.",

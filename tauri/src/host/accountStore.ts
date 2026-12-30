@@ -3,6 +3,7 @@ import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
 import type {
+  AboutYou,
   Account,
   AccountEnded,
   AccountNews,
@@ -10,9 +11,8 @@ import type {
   AccountWhy,
   Forgotten,
   Provider,
+  You,
 } from "./people.ts";
-
-export type Owner = { name: string; provider: Provider };
 
 export type LoginFailure = { why: AccountWhy | "noPage" | "lost"; times: number };
 
@@ -36,7 +36,7 @@ export type Refused = { kind: AccountRequest["kind"]; why: AccountWhy | "unsure"
 export type AccountView = {
   isIn: boolean | null;
   account: Account | null;
-  owner: Owner | null;
+  you: You;
   login: Login | null;
   joining: Joining | null;
   doing: AccountRequest["kind"] | null;
@@ -49,12 +49,12 @@ export type AccountView = {
   since: Readonly<Record<string, number>>;
 };
 
-export type OwnerMemory = { read: () => Owner | null; keep: (owner: Owner | null) => void };
+const nobody: You = { name: "", provider: null, photo: null, hasAccountPhoto: false };
 
 const nothing: AccountView = {
   isIn: null,
   account: null,
-  owner: null,
+  you: nobody,
   login: null,
   joining: null,
   doing: null,
@@ -71,7 +71,8 @@ const whyOf = (ended: AccountEnded): AccountWhy | null =>
   typeof ended === "object" && "notDone" in ended ? ended.notDone : null;
 
 export class AccountStore {
-  private view: AccountView;
+  private view = nothing;
+  private told = nobody;
   private readonly listeners = new Set<() => void>();
   private readonly going = new Map<number, AccountRequest>();
   private readonly starting = new Set<AccountRequest>();
@@ -79,12 +80,9 @@ export class AccountStore {
 
   constructor(
     private readonly desk: HostDesk,
-    private readonly memory: OwnerMemory,
     private readonly here: Computer,
     private readonly now: () => number = Date.now,
-  ) {
-    this.view = { ...nothing, owner: memory.read() };
-  }
+  ) {}
 
   readonly read = () => this.view;
 
@@ -112,7 +110,10 @@ export class AccountStore {
   }
 
   do(
-    request: Exclude<AccountRequest, { kind: "account" } | { kind: "login" } | { kind: "join" }>,
+    request: Exclude<
+      AccountRequest,
+      { kind: "account" } | { kind: "login" } | { kind: "join" } | AboutYou
+    >,
   ): void {
     if (this.view.doing !== null) return;
     this.put({ doing: request.kind, isInBrowser: false, done: null, refused: null });
@@ -154,8 +155,13 @@ export class AccountStore {
   }
 
   rename(name: string): void {
-    const { owner } = this.view;
-    if (owner) this.keepOwner({ ...owner, name });
+    this.put({ you: { ...this.view.you, name } });
+    this.change({ kind: "renameMe", name });
+  }
+
+  change(request: AboutYou): void {
+    this.put({ refused: null });
+    void this.ask(request);
   }
 
   hear(event: HostEvent): void {
@@ -168,6 +174,8 @@ export class AccountStore {
         return this.put({ forgotten: event.all });
       case "forgotYou":
         return this.put({ forgotYou: event.by });
+      case "you":
+        return this.know(event.you);
       case "opens":
         return this.opened(event.errand);
       case "pageRefused": {
@@ -205,9 +213,13 @@ export class AccountStore {
     for (const listener of this.listeners) listener();
   }
 
-  private keepOwner(owner: Owner | null): void {
-    this.memory.keep(owner);
-    this.put({ owner });
+  private know(you: You): void {
+    this.told = you;
+    this.put({ you });
+  }
+
+  private unchanged(request: AboutYou, why: Refused["why"]): void {
+    this.put({ you: this.told, refused: { kind: request.kind, why } });
   }
 
   private async ask(request: AccountRequest): Promise<void> {
@@ -275,6 +287,13 @@ export class AccountStore {
         return;
       case "login":
         return this.entered(request.with, ended);
+      case "renameMe":
+      case "choosePhoto":
+      case "useAccountPhoto":
+      case "removePhoto":
+        return ended === "youChanged"
+          ? undefined
+          : this.unchanged(request, whyOf(ended) ?? "unsure");
       default:
         return this.finished(request, ended);
     }
@@ -283,7 +302,6 @@ export class AccountStore {
   private entered(provider: Provider, ended: AccountEnded): void {
     if (typeof ended === "object" && "entered" in ended) {
       this.failures = 0;
-      this.keepOwner({ name: ended.entered.name ?? "", provider });
       this.put({ login: null, isIn: true });
       return this.look();
     }
@@ -313,9 +331,10 @@ export class AccountStore {
     }
     this.put({ doing: null, isInBrowser: false, done });
     if (["left", "deleted", "startedAgain", "switched"].includes(done.kind)) {
-      this.keepOwner(null);
-      if (done.kind === "startedAgain" || done.kind === "switched")
+      if (done.kind === "startedAgain" || done.kind === "switched") {
+        this.know(nobody);
         this.put({ forgotYou: [], forgotten: [], joining: null });
+      }
       return this.out();
     }
     this.look();
@@ -336,6 +355,11 @@ export class AccountStore {
         this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
         return this.look();
       }
+      case "renameMe":
+      case "choosePhoto":
+      case "useAccountPhoto":
+      case "removePhoto":
+        return this.unchanged(request, "unsure");
       default:
         this.put({
           doing: null,
