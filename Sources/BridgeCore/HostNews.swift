@@ -227,6 +227,18 @@ public enum HostOutcome: Sendable, Equatable, Decodable {
     }
 }
 
+public struct HostStuck: Sendable, Equatable, Decodable {
+    public enum May: String, Sendable, Decodable, CaseIterable { case turnOn, turnOnAnyway, cancel }
+
+    public let crossing: String
+    public let with: HostMachine
+    public let agent: String
+    public let name: String?
+    public let may: May
+
+    public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(agent: agent) }
+}
+
 public struct HostCrossing: Sendable, Equatable, Decodable {
     public enum Phase: String, Sendable, Decodable {
         case asked, receiving, waking, arrived, dead, paused, sent, released, back, gaveWay
@@ -388,6 +400,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     public struct Crossings: Sendable, Equatable, Decodable {
         public let known: [HostCrossing]
         public let unreadable: Int
+        public let stuck: [HostStuck]
     }
 
     case moved(HostMoved)

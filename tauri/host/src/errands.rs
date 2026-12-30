@@ -9,7 +9,8 @@ use crate::client::Short;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
 use crate::hands::{
-    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
+    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Stuck, Which,
+    Why,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, ToBridge, Wish};
@@ -133,6 +134,7 @@ pub enum Ended {
     Crossings {
         known: Vec<Crossing>,
         unreadable: usize,
+        stuck: Vec<Stuck>,
     },
     SetAside(usize),
     NoRoad,
@@ -229,7 +231,11 @@ async fn done(
         Wanted::TurnOnHere { agent } => here(hands.turn_on_here_anyway(&agent).await),
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Crossings => match hands.crossings() {
-            Ok((known, unreadable)) => Ended::Crossings { known, unreadable },
+            Ok((known, unreadable)) => Ended::Crossings {
+                known,
+                unreadable,
+                stuck: hands.stuck().await.unwrap_or_default(),
+            },
             Err(why) => Ended::Refused(why),
         },
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,

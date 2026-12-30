@@ -174,7 +174,40 @@ struct HostNotices: View {
                 .padding(14)
                 .cardGlass(in: .rect(cornerRadius: 14))
         }
+        ForEach(model.stuck, id: \.crossing) { stuck in
+            HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
+        }
+        if model.unreadable > 0 {
+            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Pôr de lado") { model.setUnreadableAside() }
+        }
         ForEach(model.withoutComputer, id: \.number) { HostErrandRow(errand: $0, model: model) }
+    }
+}
+
+struct HostStuckRow: View {
+    let text: String
+    let button: String
+    let act: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(text, systemImage: "pause.circle.fill")
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(button, action: act).buttonStyle(.glass).controlSize(.small)
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+    }
+}
+
+extension HostStuck.May {
+    var button: String {
+        switch self {
+        case .turnOn: "Ligar"
+        case .turnOnAnyway: "Ligar aqui mesmo assim"
+        case .cancel: "Cancelar a mudança"
+        }
     }
 }
 
@@ -474,7 +507,7 @@ struct HostFormSheet: View {
 extension HostErrand {
     var isGood: Bool {
         switch ended {
-        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .done(.said): true
+        case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside, .done(.said): true
         case .done(.stopped(let stopped)): !stopped.stillListed && !stopped.seatStuck
         case .done(.opened(let opened)): !opened.withoutReading
         default: false

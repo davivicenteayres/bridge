@@ -41,7 +41,7 @@ import Testing
             let said = phrases.end(ended, of: request, shown) ?? ""
             #expect(said.hasSuffix(".") && !said.contains("{") && !said.contains("  ") && !said.contains(": .") && !said.contains(".."), "\(ended)")
         }
-        #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown) == nil)
+        #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown)?.isEmpty == false)
     }
 
     @Test func whereTheAgentIsDependsOnTheWayItGoes() {

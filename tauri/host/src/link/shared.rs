@@ -13,8 +13,8 @@ use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
 use crate::hands::{
-    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
-    Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
+    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, May, Moving,
+    OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking, Which, Why,
 };
 use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
@@ -277,6 +277,9 @@ fn news() -> Vec<News> {
         Ended::Crossings {
             known: vec![known],
             unreadable: 1,
+            stuck: [May::TurnOn, May::TurnOnAnyway, May::Cancel]
+                .map(stuck)
+                .to_vec(),
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
@@ -541,5 +544,15 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             .map(|line| serde_json::to_value(line).unwrap())
             .collect();
         assert_eq!(said, shared(part), "{part}");
+    }
+}
+
+fn stuck(may: May) -> Stuck {
+    Stuck {
+        crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+        with: TO,
+        agent: AGENT.to_owned(),
+        name: (may != May::Cancel).then(|| "docs-1".to_owned()),
+        may,
     }
 }

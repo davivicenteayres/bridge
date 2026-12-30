@@ -27,7 +27,11 @@ private actor CountingDesk: HostDesk {
         last += 1
         return last
     }
-    func ask(_ request: HostRequest, as errand: UInt64) { asked.append(errand) }
+    private(set) var looks: [UInt64] = []
+    func ask(_ request: HostRequest, as errand: UInt64) {
+        asked.append(errand)
+        if case .agents = request { looks.append(errand) }
+    }
     func cancel(_ errand: UInt64) {}
     func typed(_ number: String, for errand: UInt64) -> Bool { false }
     private(set) var watched: [Bool] = []
@@ -87,26 +91,32 @@ struct HostPanelTests {
         #expect(await desk.asked.count == count)
     }
 
+    private func looked(_ desk: CountingDesk, _ count: Int) async throws -> UInt64 {
+        for _ in 0..<1000 where await desk.looks.count < count { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await desk.looks.count == count)
+        return try #require(await desk.looks.last)
+    }
+
     @Test("a lista é pedida de novo quando o anfitrião volta e quando algo se resolve, nunca duas ao mesmo tempo")
     func theListIsAskedAgain() async throws {
         let desk = CountingDesk()
         let model = HostModel(desk: desk, phrases: phrases)
         let watching = Task { await model.watch(computer, every: .seconds(600)) }
         defer { watching.cancel() }
-        try await asked(desk, 1)
+        let first = try await looked(desk, 1)
         model.look(at: computer)
         model.hear(.settled(crossing: "x", .arrived(.awake)))
         model.hear(.settled(crossing: "y", .arrived(.awake)))
         try await Task.sleep(for: .milliseconds(50))
-        try await asked(desk, 1)
-        model.hear(.news(errand: 1, .ended(.noRoad)))
+        #expect(try await looked(desk, 1) == first)
+        model.hear(.news(errand: first, .ended(.noRoad)))
         #expect(model.lookProblems[computer.machine] != nil)
-        try await asked(desk, 2)
-        model.hear(.closed(.hostGone, left: [2]))
+        let second = try await looked(desk, 2)
+        model.hear(.closed(.hostGone, left: [second]))
         try await Task.sleep(for: .milliseconds(50))
-        try await asked(desk, 2)
+        #expect(try await looked(desk, 2) == second)
         model.hear(.ready)
-        try await asked(desk, 3)
+        _ = try await looked(desk, 3)
     }
 
     @Test("o caminho de cada um fica guardado até o anfitrião cair, e o anfitrião sabe, por ordem, se a Ponte está à vista")
@@ -170,7 +180,7 @@ struct HostPanelTests {
         #expect(model.lookProblems[computer.machine] == nil && height() == before)
     }
 
-    @Test("depois de reabrir, o aviso vai buscar os nomes às mudanças guardadas, uma vez")
+    @Test("depois de reabrir, o aviso vai buscar os nomes às mudanças guardadas, uma de cada vez")
     func theWarningLearnsItsNames() async throws {
         let desk = CountingDesk()
         let model = HostModel(desk: desk, phrases: phrases)
@@ -180,7 +190,7 @@ struct HostPanelTests {
         let landing = #"{"name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
-        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0}}"#
+        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"stuck":[]}}"#
         let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
         model.hear(.news(errand: 1, .ended(ended)))
         #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.")
@@ -189,8 +199,30 @@ struct HostPanelTests {
         #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em Servidor. Pare um dos dois.")
         #expect(model.withoutComputer.isEmpty)
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
-        try await Task.sleep(for: .milliseconds(50))
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        try await asked(desk, 2)
+    }
+
+    @Test("um agente parado tem botão, que some enquanto se pede e volta a perguntar no fim")
+    func aStuckAgentHasItsButton() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        model.hear(.ready)
         try await asked(desk, 1)
+        func one(_ may: String, _ id: String) -> String {
+            #"{"crossing":"\#(id)","with":"\#(computer.id)","agent":"\#(id)","name":"docs-1","may":"\#(may)"}"#
+        }
+        let all = [one("turnOn", "a"), one("turnOnAnyway", "b"), one("cancel", "c")].joined(separator: ",")
+        let kept = #"{"crossings":{"known":[],"unreadable":2,"stuck":[\#(all)]}}"#
+        model.hear(.news(errand: 1, .ended(try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8)))))
+        #expect(model.stuck.map(\.may) == [.turnOn, .turnOnAnyway, .cancel] && model.unreadable == 2)
+        #expect(model.stuck.map(\.request) == [.turnOnHere(agent: "a"), .turnOnHere(agent: "b"), .cancelComing(crossing: "c")])
+        model.unstick(model.stuck[0])
+        try await asked(desk, 2)
+        #expect(model.stuck.map(\.may) == [.turnOnAnyway, .cancel])
+        model.hear(.news(errand: 2, .ended(.here(.back))))
+        #expect(model.withoutComputer.map(\.isGood) == [true])
+        try await asked(desk, 3)
     }
 
     @Test("sem computadores juntados, o bridge-host nunca abre")

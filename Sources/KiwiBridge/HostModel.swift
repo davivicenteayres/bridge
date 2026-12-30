@@ -33,6 +33,10 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var lookProblems: [HostMachine: String] = [:]
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
+    private var kept: [HostStuck] = []
+    private var keptUnreadable = 0
+    private var isAsking = false
+    private var asksAgain = false
     private let desk: any HostDesk
     private var watched: HostComputer?
     private(set) var looking: Set<HostMachine> = []
@@ -108,6 +112,21 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
+    var stuck: [HostStuck] {
+        let going = errands.inSight.filter { !$0.isOver }.map(\.request)
+        return kept.filter { !going.contains($0.request) }
+    }
+
+    var unreadable: Int { errands.inSight.contains { !$0.isOver && $0.request == .setUnreadableAside } ? 0 : keptUnreadable }
+
+    func shown(_ stuck: HostStuck) -> HostShown {
+        HostShown(agent: stuck.name ?? "um agente", there: name(of: stuck.with))
+    }
+
+    func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
+
+    func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
+
     func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
 
     func keepDraft(_ text: String, to agent: String, on machine: HostMachine) {
@@ -129,6 +148,7 @@ struct HostWarning: Equatable, Identifiable {
             await before?.value
             await desk.watch(isWatched)
         }
+        if isWatched, !isDown, !computers.isEmpty { askCrossings() }
     }
 
     func look(at computer: HostComputer) {
@@ -188,9 +208,12 @@ struct HostWarning: Equatable, Identifiable {
         case .ready:
             isDown = false
             if let watched { look(at: watched) }
+            askCrossings()
+        case .news(let number, .ended):
+            if let errand = errands.inSight.first(where: { $0.number == number }), errand.request.changesCrossings { askCrossings() }
         case .settled:
             if let watched { lookAnew(at: watched) }
-            if errands.warnings.contains(where: { $0.who == nil }) { askNames() }
+            askCrossings()
         default: break
         }
         guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
@@ -210,8 +233,12 @@ struct HostWarning: Equatable, Identifiable {
         keepDraft(text, to: agent, on: machine)
     }
 
-    private func askNames() {
-        guard !errands.inSight.contains(where: { $0.request == .crossings }) else { return }
+    private func askCrossings() {
+        guard !isAsking else {
+            asksAgain = true
+            return
+        }
+        (isAsking, asksAgain) = (true, false)
         ask(.crossings, HostShown(agent: "", there: HostComputer.another))
     }
 
@@ -226,12 +253,17 @@ struct HostWarning: Equatable, Identifiable {
                 }
             }
             if case .crossings(let known) = errand.ended {
+                (kept, keptUnreadable) = (known.stuck, known.unreadable)
                 for crossing in known.known {
                     let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))
                 }
             }
             errands.dismiss(errand.number)
+            if errand.request == .crossings {
+                isAsking = false
+                if asksAgain, !isDown { askCrossings() }
+            }
             if let machine = errand.request.machine {
                 looking.remove(machine)
                 if lookAgain.remove(machine) != nil, !isDown, let watched, watched.machine == machine { look(at: watched) }

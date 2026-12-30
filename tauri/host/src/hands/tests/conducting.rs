@@ -4,6 +4,9 @@ use std::collections::BTreeSet;
 
 use super::*;
 use crate::crossing::ledger::{LeftOut, Phase, WhyLeftOut};
+use crate::hands::May;
+use crate::hands::moving::now;
+use crate::hands::stuck::MAY_STILL_GO;
 
 const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
@@ -378,6 +381,39 @@ async fn a_computer_that_opens_again_alone_frees_what_it_was_bringing() {
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
 }
 
+async fn may(there: &There, now: u64) -> Vec<May> {
+    let stuck = there.hands.stuck_at(now).await.unwrap();
+    stuck.into_iter().map(|one| one.may).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_went_and_was_never_heard_of_may_be_turned_on_here() {
+    let here = There::new();
+    let later = now() + MAY_STILL_GO;
+    here.left('a').await;
+    assert_eq!(may(&here, now()).await, []);
+    assert_eq!(may(&here, later + 5).await, [May::TurnOnAnyway]);
+    let on = here.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert_eq!(may(&here, later + 5).await, []);
+    here.agent().status = None;
+    assert_eq!(may(&here, now()).await, [May::TurnOn]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_arrived_asleep_may_be_turned_on_until_it_is_awake() {
+    let (here, there) = pair(true);
+    here.agent().comes_back = false;
+    let moved = go(&here, &Wire::new(&there, None), true).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Asleep));
+    let stuck = here.hands.stuck_at(now()).await.unwrap();
+    assert_eq!((stuck.len(), stuck[0].may), (1, May::TurnOn));
+    assert_eq!(stuck[0].name.as_deref(), Some(landing().name.as_str()));
+    here.agent().comes_back = true;
+    here.hands.turn_on_here_anyway(AGENT).await.unwrap();
+    assert_eq!(may(&here, now()).await, []);
+}
+
 #[tokio::test(start_paused = true)]
 async fn whoever_receives_can_cancel_what_stopped_halfway() {
     let (from, to) = (There::new(), receiver());
@@ -393,7 +429,11 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     hands.act(MAC, Action::Move, &take('a'), &|| true).await;
     let busy = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(busy, Outcome::NotDone(Why::OneAtATime));
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(may(&to, now()).await, []);
+    assert_eq!(may(&to, later).await, [May::Cancel]);
     let cancelled = hands.cancel_coming(&super::moving::id('a')).await;
+    assert_eq!(may(&to, later).await, []);
     assert_eq!(cancelled, Ok(Followed::NeverArrives));
     let free = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));

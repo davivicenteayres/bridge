@@ -216,7 +216,13 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
       case "say":
         return { said: "delivered" };
       case "crossings":
-        return { crossings: [] };
+        return { crossings: [], stuck: [], unreadable: 0 };
+      case "turnOnHere":
+        return { here: "back" };
+      case "cancelComing":
+        return { here: "neverArrives" };
+      case "setUnreadableAside":
+        return { setAside: 1 };
     }
   };
   const end = (errand: number, ended: () => Ended) => {

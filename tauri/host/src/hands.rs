@@ -23,6 +23,7 @@ mod conducting;
 mod moving;
 mod receiving;
 mod shelf;
+mod stuck;
 mod waiting;
 
 pub use conducting::{
@@ -31,6 +32,7 @@ pub use conducting::{
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
+pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
 

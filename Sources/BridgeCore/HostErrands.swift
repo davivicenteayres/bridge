@@ -110,6 +110,13 @@ extension HostRequest {
         }
     }
 
+    public var changesCrossings: Bool {
+        switch self {
+        case .turnOnHere, .cancelComing, .setUnreadableAside: true
+        default: isMove
+        }
+    }
+
     public var isLook: Bool {
         switch self {
         case .agents, .crossings: true

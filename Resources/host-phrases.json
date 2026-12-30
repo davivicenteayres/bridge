@@ -8,6 +8,12 @@
     "lookAndStop": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
     "everything": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas"
   },
+  "stuck": {
+    "turnOn": "“{agent}” está neste computador, mas parado.",
+    "turnOnAnyway": "Não sei se “{agent}” chegou em {there}. Aqui ele está parado. Se ele estiver ligado lá e você ligar aqui também, ficam dois.",
+    "cancel": "“{agent}” vinha de {there} e parou no caminho.",
+    "unreadable": "Não consigo ler o registro de algumas mudanças ({count}). Enquanto isso, nenhum agente muda de computador."
+  },
   "steps": {
     "asking": "“{agent}”: falando com {there}…",
     "confirming": "“{agent}”: esperando você confirmar…",
@@ -27,6 +33,7 @@
     "onHereAsleep": "“{agent}” ficou aqui, mas não ligou.",
     "onHereCopy": "O Claude Code abriu uma cópia da conversa de “{agent}” e não consegui parar essa cópia.",
     "cancelledComing": "A mudança foi cancelada.",
+    "setAside": "Pronto: os agentes podem voltar a mudar de computador.",
     "stopped": "“{agent}” parou.",
     "stoppedListed": "“{agent}” parou, mas continua na lista de {there}.",
     "stoppedSeat": "“{agent}” parou, mas o lugar dele no canal ficou ocupado.",

@@ -38,13 +38,16 @@ public struct HostPhrases: Sendable, Decodable {
     enum Step: String, CaseIterable { case asking, confirming, going, coming, big }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
-        case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
+        case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
         case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
+    private static let unreadable = "unreadable"
+
     private let box: [String: String]
+    private let stuck: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
     private let because: [String: String]
@@ -53,6 +56,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable])
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
@@ -118,7 +122,8 @@ public struct HostPhrases: Sendable, Decodable {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
-        case .crossings, .setAside, .done(.agents): nil
+        case .crossings, .done(.agents): nil
+        case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
@@ -140,6 +145,12 @@ public struct HostPhrases: Sendable, Decodable {
 
     public func notAsked(_ why: HostUnasked, _ shown: HostShown) -> String {
         say(why == .tooLong ? .tooLong : .notOpen, shown)
+    }
+
+    public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func unreadable(_ count: Int) -> String {
+        fill(stuck[Self.unreadable], HostShown(agent: "", there: ""), ["count": String(count)])
     }
 
     public func twoAwake(_ shown: HostShown) -> String { say(.twoAwake, shown) }

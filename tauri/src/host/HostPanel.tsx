@@ -13,6 +13,9 @@ import {
   isGood,
   isOver,
   lineOf,
+  shownOf,
+  stuckOf,
+  unreadableOf,
   warningsOf,
   type Errand,
   type HostComputer,
@@ -21,12 +24,14 @@ import {
   nameOf,
 } from "./store.ts";
 import {
+  another,
   clean,
   isLook,
   leftLines,
   machineOf,
   nameProblem,
   shownAs,
+  unstick,
   type HostAgent,
   type HostPreset,
 } from "./words.ts";
@@ -82,13 +87,32 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
   );
 }
 
+const stuckButtons = {
+  turnOn: "Ligar",
+  turnOnAnyway: "Ligar aqui mesmo assim",
+  cancel: "Cancelar a mudança",
+};
+
+function StuckCard({ line, button, act }: { line: string; button: string; act: () => void }) {
+  return (
+    <Glass className="host-errand">
+      <p role="status">{line}</p>
+      <button type="button" className="capsule" onClick={act}>
+        {button}
+      </button>
+    </Glass>
+  );
+}
+
 export function HostNotices({ store, className }: { store: HostStore; className: string }) {
   const view = useHost(store);
   const alone = view.errands.filter(
     ({ request }) => machineOf(request) === null && !isLook(request),
   );
   const warnings = warningsOf(view);
-  if (warnings.length === 0 && alone.length === 0) return null;
+  const stuck = stuckOf(view);
+  const unreadable = unreadableOf(view);
+  if (warnings.length + alone.length + stuck.length === 0 && unreadable === null) return null;
   return (
     <div className={className}>
       {warnings.map(({ crossing, line }) => (
@@ -98,6 +122,21 @@ export function HostNotices({ store, className }: { store: HostStore; className:
           </p>
         </Glass>
       ))}
+      {stuck.map(({ stuck: one, line }) => (
+        <StuckCard
+          key={one.crossing}
+          line={line}
+          button={stuckButtons[one.may]}
+          act={() => void store.ask(unstick(one), shownOf(view, one))}
+        />
+      ))}
+      {unreadable === null ? null : (
+        <StuckCard
+          line={unreadable}
+          button="Pôr de lado"
+          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another))}
+        />
+      )}
       {alone.map((errand) => (
         <ErrandCard key={errand.number} errand={errand} store={store} />
       ))}
