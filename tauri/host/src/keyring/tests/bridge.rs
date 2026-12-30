@@ -10,20 +10,21 @@ use serde_json::{Value, json};
 use super::*;
 use crate::join::tests::text_from;
 use crate::join::{Session, Side};
-use crate::order::{Base64Bytes, LIST_HEADER, encoded};
+use crate::order::{Base64Bytes, LIST_HEADER, encoded, is_list_text};
 use crate::roster::KeptCard;
 use crate::roster::tests::Folder;
 
 #[derive(Default)]
-struct Chip {
-    orders: Option<EcdsaKeyPair>,
-    made: BTreeMap<String, EcdsaKeyPair>,
-    kept: BTreeSet<String>,
+pub(super) struct Chip {
+    pub(super) orders: BTreeMap<String, EcdsaKeyPair>,
+    pub(super) made: BTreeMap<String, EcdsaKeyPair>,
+    pub(super) kept: BTreeSet<String>,
+    pub(super) keeps_orders: bool,
 }
 
 #[derive(Clone, Default)]
-struct Bridge {
-    chip: Arc<Mutex<Chip>>,
+pub(super) struct Bridge {
+    pub(super) chip: Arc<Mutex<Chip>>,
     is_silent: Arc<AtomicBool>,
     errands: Arc<Mutex<Vec<Value>>>,
 }
@@ -53,7 +54,15 @@ fn text_of(joining: &Value) -> String {
 }
 
 impl Bridge {
-    fn link(&self) -> Arc<Link> {
+    #[cfg(target_os = "macos")]
+    pub(super) fn signs(&self, of: MachineId, text: &str) -> [u8; 64] {
+        let chip = self.chip.lock().unwrap();
+        let key = &chip.orders[&of.to_string()];
+        let signed = key.sign(&SystemRandom::new(), text.as_bytes()).unwrap();
+        signed.as_ref().try_into().unwrap()
+    }
+
+    pub(super) fn link(&self) -> Arc<Link> {
         let (read, mut says) = pipe().unwrap();
         let (reads, write) = pipe().unwrap();
         let (link, _end, _wishes) = Link::over(read, write);
@@ -78,20 +87,26 @@ impl Bridge {
 
     fn answer(&self, what: &Value) -> Value {
         let mut chip = self.chip.lock().unwrap();
-        if let Some(asked) = what.as_str() {
-            if asked == "makeOrderKey" {
-                assert!(chip.orders.is_none());
-                chip.orders = Some(new_key());
-            }
-            return chip.orders.as_ref().map_or(json!("nothing"), public);
-        }
         let (asked, parts) = what.as_object().unwrap().iter().next().unwrap();
         let name = parts["bridge"].as_str().unwrap_or_default().to_owned();
+        let of = parts["of"].as_str().unwrap_or_default().to_owned();
         match asked.as_str() {
+            "orderKey" => chip.orders.get(&of).map_or(json!("nothing"), public),
+            "makeOrderKey" => {
+                let key = new_key();
+                let made = public(&key);
+                assert!(chip.orders.insert(of, key).is_none());
+                made
+            }
+            "deleteOrderKey" if chip.keeps_orders => json!("failed"),
+            "deleteOrderKey" => {
+                chip.orders.remove(&of);
+                json!("done")
+            }
             "signList" => {
                 let text = parts["text"].as_str().unwrap();
-                assert!(text.starts_with(LIST_HEADER));
-                let key = chip.orders.as_ref();
+                assert!(text.starts_with(LIST_HEADER) || is_list_text(text));
+                let key = chip.orders.get(&of);
                 key.map_or(json!("nothing"), |key| signed(key, text))
             }
             "makeConfirmKey" => {

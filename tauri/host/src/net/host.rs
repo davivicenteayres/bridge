@@ -18,6 +18,7 @@ use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
+use crate::errands::IsFree;
 use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
@@ -365,6 +366,23 @@ impl Host {
         }
         self.see_who_is_out();
         Ok(ours)
+    }
+
+    pub async fn start_again(self: &Arc<Self>, is_free: IsFree) -> Result<(), RosterError> {
+        let host = Arc::clone(self);
+        let done = tokio::task::spawn_blocking(move || {
+            let _one_at_a_time = held(&host.door);
+            let members = host.members.get().ok_or(RosterError::NotThere)?;
+            let is_free = || held(&host.doing).is_empty() && is_free();
+            let left = members.start_again(&is_free)?;
+            host.guests.only_these_are_out([]);
+            host.guests.only_these_are_called([]);
+            for machine in left {
+                host.forget(machine);
+            }
+            Ok(())
+        });
+        done.await.unwrap_or(Err(RosterError::Disk))
     }
 
     pub async fn leave(self: &Arc<Self>, peer: MachineId, how: Leaving) -> bool {

@@ -419,12 +419,14 @@ impl Book {
         {
             return Ok(());
         }
-        let others = kept.notices.keys();
-        let others = others.filter(|(from, to)| *to == gone && *from != by);
-        if others.count() >= MOST_NOTICES {
-            return Err(Refused::TooManyNotices);
-        }
         let mut kept = kept.clone();
+        let others = kept.notices.iter();
+        let others = others.filter(|((from, to), _)| *to == gone && *from != by);
+        if others.clone().count() >= MOST_NOTICES {
+            let mut read = others.filter(|(_, it)| it.delivered);
+            let read = read.next().map(|(&whose, _)| whose);
+            kept.notices.remove(&read.ok_or(Refused::TooManyNotices)?);
+        }
         let notice = Notice {
             text,
             delivered: false,

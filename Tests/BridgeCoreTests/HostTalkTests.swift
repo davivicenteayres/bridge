@@ -14,14 +14,15 @@ private final class FakeHostKeys: HostKeys {
         self.answersBox = answersBox
     }
 
-    func orderPoint() throws -> Data? { hasKeys ? Data([1]) : nil }
-    func makeOrderKey() throws -> Data { Data([2]) }
+    func orderPoint(of machine: HostMachine) throws -> Data? { hasKeys ? Data([1]) : nil }
+    func makeOrderKey(of machine: HostMachine) throws -> Data { Data([2]) }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { hasKeys ? Data([3]) : nil }
     func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data([7]) }
     func keepConfirmKey(of bridge: BridgeName) throws {}
+    func deleteOrderKey(of machine: HostMachine) throws { signed.withLock { $0.append("deleted \(machine.text.prefix(2))") } }
     func deleteConfirmKey(of bridge: BridgeName) throws {}
 
-    func signOrder(_ text: String) throws -> Data? {
+    func signOrder(_ text: String, by machine: HostMachine) throws -> Data? {
         signed.withLock { $0.append(text) }
         return hasKeys ? Data([4]) : nil
     }
@@ -45,6 +46,7 @@ extension HostTalk {
     private static let file = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/host-link.json")
     private static let agent = "4c86d518-b982-4015-a022-6f47f914e501"
+    private static let old = String(repeating: "01", count: 32)
     private static let ready = #"{"ready":{"version":1}}"#
 
     private struct Shared: Decodable {
@@ -96,13 +98,13 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 53 && shared.others.count == 13)
+        #expect(news.count == 54 && shared.others.count == 14)
         #expect(
-            Array(news[26..<29]) == [
+            Array(news[27..<30]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[31..<38]) == [
+            Array(news[32..<39]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
@@ -119,7 +121,7 @@ extension HostTalk {
             if case .forgotYou(let by) = line { by } else { nil }
         }
         #expect(shutOut == [[there]])
-        guard case .met(let met) = news[39] else {
+        guard case .met(let met) = news[40] else {
             Issue.record("nobody met")
             return
         }
@@ -128,9 +130,9 @@ extension HostTalk {
             .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
             .noKey, .forgottenHere,
         ]
-        #expect([news[38], news[40], news[41]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[42...]) == whys.map { .ended(.notDone($0)) })
-        guard case .ended(.account(let account)) = news[30] else {
+        #expect([news[39], news[41], news[42]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[43...]) == whys.map { .ended(.notDone($0)) })
+        guard case .ended(.account(let account)) = news[31] else {
             Issue.record("no account")
             return
         }
@@ -158,11 +160,11 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            Array(news[13..<26]) == [
+            Array(news[13..<27]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
-                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain), .ended(.forgot), .ended(.notForgot),
+                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain), .ended(.forgot), .ended(.notForgot), .ended(.startAgain),
             ])
     }
 
@@ -194,7 +196,7 @@ extension HostTalk {
             let bridge = await Bridge(keys)
             let errand = try await bridge.talk.ask(stop)
             bridge.pipe.say(order(errand, "confirm", number: 1))
-            bridge.pipe.say(#"{"asks":{"number":9,"what":"orderKey"}}"#)
+            bridge.pipe.say(#"{"asks":{"number":9,"what":{"orderKey":{"of":"\#(Self.old)"}}}}"#)
             await bridge.pipe.waitFor(2)
             if byTheHost {
                 bridge.pipe.say(#"{"neverMind":{"number":1}}"#)
@@ -216,18 +218,20 @@ extension HostTalk {
             let bridge = await Bridge(FakeHostKeys(hasKeys: hasKeys))
             let name = String(repeating: "ab", count: 16)
             for what in [
-                #""orderKey""#, #"{"confirmKey":{"bridge":"\#(name)"}}"#, #"{"signList":{"text":"kiwibridge-host-list-v1\n1"}}"#,
-                #"{"signList":{"text":"kiwibridge-host-forget-v1\n1"}}"#,
-                #"{"signList":{"text":"kiwibridge-host-order-v1\n1"}}"#, #"{"makeConfirmKey":{"bridge":"\#(name)"}}"#,
-                #"{"deleteConfirmKey":{"bridge":"\#(name)"}}"#,
+                #"{"orderKey":{"of":"\#(Self.old)"}}"#, #"{"confirmKey":{"bridge":"\#(name)"}}"#,
+                #"{"signList":{"of":"\#(Self.old)","text":"kiwibridge-host-list-v1\n1"}}"#,
+                #"{"signList":{"of":"\#(Self.old)","text":"kiwibridge-host-forget-v1\n1"}}"#,
+                #"{"signList":{"of":"\#(Self.old)","text":"kiwibridge-host-order-v1\n1"}}"#, #"{"makeConfirmKey":{"bridge":"\#(name)"}}"#,
+                #"{"deleteConfirmKey":{"bridge":"\#(name)"}}"#, #"{"makeOrderKey":{"of":"\#(Self.old)"}}"#,
+                #"{"deleteOrderKey":{"of":"\#(Self.old)"}}"#,
             ] {
                 bridge.pipe.say(#"{"asks":{"number":1,"what":\#(what)}}"#)
             }
-            await bridge.pipe.waitFor(7)
+            await bridge.pipe.waitFor(9)
             let isBytes = bridge.pipe.lines.map { $0.contains(#""bytes""#) }
-            #expect(isBytes == [hasKeys, hasKeys, hasKeys, hasKeys, false, false, false])
+            #expect(isBytes == [hasKeys, hasKeys, hasKeys, hasKeys, false, false, false, true, false])
             #expect(bridge.pipe.lines[4].contains("failed") && bridge.pipe.lines[5].contains("failed"))
-            #expect(bridge.pipe.lines[6].contains("done"))
+            #expect(bridge.pipe.lines[6].contains("done") && bridge.pipe.lines[8].contains("done"))
             await bridge.talk.stop()
         }
     }
@@ -250,7 +254,8 @@ extension HostTalk {
 
     @Test func nothingIsAnsweredBeforeTheVersionIsKnown() async {
         for line in [
-            #"{"asks":{"number":1,"what":{"signList":{"text":"kiwibridge-host-list-v1\n1"}}}}"#, #"{"asks":{"number":1,"what":"orderKey"}}"#,
+            #"{"asks":{"number":1,"what":{"signList":{"of":"\#(Self.old)","text":"kiwibridge-host-list-v1\n1"}}}}"#,
+            #"{"asks":{"number":1,"what":{"orderKey":{"of":"\#(Self.old)"}}}}"#,
             #"{"neverMind":{"number":1}}"#,
         ] {
             let keys = FakeHostKeys()

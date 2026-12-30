@@ -6,12 +6,13 @@ import Testing
 @testable import BridgeCore
 
 private struct NoKeys: HostKeys {
-    func orderPoint() throws -> Data? { nil }
-    func makeOrderKey() throws -> Data { Data() }
-    func signOrder(_ text: String) throws -> Data? { nil }
+    func orderPoint(of machine: HostMachine) throws -> Data? { nil }
+    func makeOrderKey(of machine: HostMachine) throws -> Data { Data() }
+    func signOrder(_ text: String, by machine: HostMachine) throws -> Data? { nil }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { nil }
     func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data() }
     func keepConfirmKey(of bridge: BridgeName) throws {}
+    func deleteOrderKey(of machine: HostMachine) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
     func confirm(_ box: HostBox) async -> Data? { nil }
 }

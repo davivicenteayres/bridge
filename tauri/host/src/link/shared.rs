@@ -187,6 +187,7 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::CancelDeletion,
         Wanted::Join,
         Wanted::Forget { machine: TO },
+        Wanted::StartAgain,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -283,6 +284,7 @@ fn news() -> Vec<News> {
         Ended::JoinAgain,
         Ended::Forgot,
         Ended::NotForgot,
+        Ended::StartAgain,
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -397,9 +399,11 @@ fn of_account() -> [Done; 11] {
 fn the_bridge_reads_every_line_as_the_host_says_it() {
     let bridge = "ab".repeat(16);
     let asks = [
-        Question::OrderKey,
-        Question::MakeOrderKey,
+        Question::OrderKey { of: FROM },
+        Question::MakeOrderKey { of: FROM },
+        Question::DeleteOrderKey { of: FROM },
         Question::SignList {
+            of: FROM,
             text: "kiwibridge-host-list-v1\n1".to_owned(),
         },
         Question::MakeConfirmKey {

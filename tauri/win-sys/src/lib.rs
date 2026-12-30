@@ -37,7 +37,7 @@ pub use accent::{AccentRead, accent_tones};
 #[cfg(windows)]
 pub use children::wait_for_children;
 #[cfg(windows)]
-pub use chip::{ChipError, ChipKey, ORDER_KEY};
+pub use chip::{ChipError, ChipKey, ORDER_KEYS};
 #[cfg(windows)]
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,

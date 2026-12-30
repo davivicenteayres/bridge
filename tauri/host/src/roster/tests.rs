@@ -946,3 +946,23 @@ fn one_that_only_receives_has_nobody_to_tell() {
     roster.body.forgotten.get_mut(&gone).unwrap().told.clear();
     assert!(roster.to_tell(from).is_empty() && roster.not_told().is_empty());
 }
+
+#[test]
+fn the_mail_answers_first_about_those_it_knew() {
+    let here = computer(Role::Controls);
+    let (mac, tower) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (of_tower, _) = joined(&here, &tower);
+    roster.add("two", &of_tower, None, NOW).unwrap();
+    let (from, by) = (of_mac.machine(), Chip::of(&mac));
+    for number in 0..20 {
+        let stranger = MachineId::new([number; 32]);
+        roster.hear(from, &forgets(&by, stranger)).unwrap();
+    }
+    let gone = of_tower.machine();
+    roster.hear(from, &forgets(&by, gone)).unwrap();
+    roster.forget(from).unwrap();
+    let mail = roster.mail().remove(&from).unwrap().notices;
+    assert_eq!([mail[0].gone, mail[1].gone], [from, gone]);
+}

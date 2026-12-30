@@ -1,19 +1,26 @@
 use aws_lc_rs::digest::{SHA256, digest};
-use bridge_win_sys::{ChipError, ChipKey, ORDER_KEY};
+use bridge_win_sys::{ChipError, ChipKey, ORDER_KEYS};
 
 use crate::order::{is_list_text, is_order_text};
-use crate::peers::OrderKey;
+use crate::peers::{MachineId, OrderKey};
 use crate::signing::{OrderSigner, Unsigned};
 
 pub struct ChipSigner(ChipKey);
 
 impl ChipSigner {
-    pub fn create() -> Result<Self, ChipError> {
-        ChipKey::create(ORDER_KEY).map(Self)
+    pub fn create(of: MachineId) -> Result<Self, ChipError> {
+        ChipKey::create(&format!("{ORDER_KEYS}{of}")).map(Self)
     }
 
-    pub fn open() -> Result<Self, ChipError> {
-        ChipKey::open(ORDER_KEY).map(Self)
+    pub fn open(of: MachineId) -> Result<Self, ChipError> {
+        ChipKey::open(&format!("{ORDER_KEYS}{of}")).map(Self)
+    }
+
+    pub fn delete(of: MachineId) -> bool {
+        match Self::open(of) {
+            Ok(Self(key)) => key.delete().is_ok(),
+            Err(why) => why == ChipError::NoKey,
+        }
     }
 
     pub fn public(&self) -> Option<OrderKey> {

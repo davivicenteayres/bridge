@@ -9,10 +9,12 @@ private final class JoinKeys: HostKeys {
     let orders: Data
     let made: Data
     let answersBox: Bool
+    let owner: String
     let said = Mutex<[String]>([])
     let boxes = Mutex<[HostBox]>([])
 
-    init(orders: Data, made: Data, answersBox: Bool = true) {
+    init(orders: Data, made: Data, answersBox: Bool = true, owner: String = String(repeating: "01", count: 32)) {
+        self.owner = owner
         self.orders = orders
         self.made = made
         self.answersBox = answersBox
@@ -20,9 +22,10 @@ private final class JoinKeys: HostKeys {
 
     private func note(_ what: String) { said.withLock { $0.append(what) } }
 
-    func orderPoint() throws -> Data? { orders }
-    func makeOrderKey() throws -> Data { orders }
-    func signOrder(_ text: String) throws -> Data? { nil }
+    func orderPoint(of machine: HostMachine) throws -> Data? { machine.text == owner ? orders : nil }
+    func makeOrderKey(of machine: HostMachine) throws -> Data { orders }
+    func deleteOrderKey(of machine: HostMachine) throws {}
+    func signOrder(_ text: String, by machine: HostMachine) throws -> Data? { nil }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { nil }
     func deleteConfirmKey(of bridge: BridgeName) throws { note("delete") }
     func keepConfirmKey(of bridge: BridgeName) throws { note("keep") }
@@ -155,7 +158,11 @@ private final class JoinKeys: HostKeys {
         #expect(stopPipe.lines[1...3].allSatisfy { $0.contains(#""failed""#) } && stopKeys.said.withLock { $0.isEmpty })
         await stopTalk.stop()
         let ours = try keys()
-        for keys in [JoinKeys(orders: Data([1]), made: ours.made), JoinKeys(orders: ours.orders, made: Data([1]))] {
+        let another = String(repeating: "03", count: 32)
+        for keys in [
+            JoinKeys(orders: Data([1]), made: ours.made), JoinKeys(orders: ours.orders, made: Data([1])),
+            JoinKeys(orders: ours.orders, made: ours.made, owner: another),
+        ] {
             let (talk, pipe) = try await talk(keys)
             pipe.say(asks("makeConfirmKey", 1))
             await pipe.waitFor(2)
@@ -198,7 +205,7 @@ private final class JoinKeys: HostKeys {
     func aKeyThatIsNotKeptNeverTouchesTheOneThatWorks() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "joining-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
-        let keys = HostChipKeys(orderKey: folder.appending(path: "order"), confirmKeys: folder) { _ in nil }
+        let keys = HostChipKeys(orderKeys: folder.appending(path: "order"), confirmKeys: folder) { _ in nil }
         let bridge = try #require(BridgeName(Self.bridge))
         let first = try keys.makeConfirmKey(for: bridge)
         #expect(try keys.confirmPoint(of: bridge) == nil)

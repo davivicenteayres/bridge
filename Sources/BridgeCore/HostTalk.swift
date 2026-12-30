@@ -1,9 +1,10 @@
 import Foundation
 
 public protocol HostKeys: Sendable {
-    func orderPoint() throws -> Data?
-    func makeOrderKey() throws -> Data
-    func signOrder(_ text: String) throws -> Data?
+    func orderPoint(of machine: HostMachine) throws -> Data?
+    func makeOrderKey(of machine: HostMachine) throws -> Data
+    func deleteOrderKey(of machine: HostMachine) throws
+    func signOrder(_ text: String, by machine: HostMachine) throws -> Data?
     func confirmPoint(of bridge: BridgeName) throws -> Data?
     func makeConfirmKey(for bridge: BridgeName) throws -> Data
     func keepConfirmKey(of bridge: BridgeName) throws
@@ -39,11 +40,13 @@ struct HostAsk: Decodable {
     enum What: Decodable {
         case signOrder(HostOrder)
         case confirm(BridgeName, HostToConfirm)
-        case orderKey, makeOrderKey
         case acceptJoin(BridgeName, HostJoining)
         case makeConfirmKey(BridgeName)
         case keepConfirmKey(BridgeName)
-        case signList(String)
+        case orderKey(HostMachine)
+        case makeOrderKey(HostMachine)
+        case deleteOrderKey(HostMachine)
+        case signList(String, by: HostMachine)
         case confirmKey(BridgeName)
         case deleteConfirmKey(BridgeName)
 
@@ -57,7 +60,12 @@ struct HostAsk: Decodable {
             let joining: HostJoining
         }
 
+        private struct Owner: Decodable {
+            let of: HostMachine
+        }
+
         private struct List: Decodable {
+            let of: HostMachine
             let text: String
         }
 
@@ -72,12 +80,15 @@ struct HostAsk: Decodable {
             case "confirm":
                 let confirm: Confirm = try one.read()
                 self = .confirm(confirm.bridge, confirm.what)
-            case "orderKey": self = try one.alone(.orderKey)
-            case "makeOrderKey": self = try one.alone(.makeOrderKey)
+            case "orderKey": self = .orderKey(try one.read(Owner.self).of)
+            case "makeOrderKey": self = .makeOrderKey(try one.read(Owner.self).of)
+            case "deleteOrderKey": self = .deleteOrderKey(try one.read(Owner.self).of)
             case "acceptJoin":
                 let accept: Accept = try one.read()
                 self = .acceptJoin(accept.bridge, accept.joining)
-            case "signList": self = .signList(try one.read(List.self).text)
+            case "signList":
+                let list: List = try one.read()
+                self = .signList(list.text, by: list.of)
             case "makeConfirmKey": self = .makeConfirmKey(try one.read(Bridge.self).bridge)
             case "keepConfirmKey": self = .keepConfirmKey(try one.read(Bridge.self).bridge)
             case "confirmKey": self = .confirmKey(try one.read(Bridge.self).bridge)
@@ -296,17 +307,20 @@ public actor HostTalk {
                     return reply(.failed, to: ask.number)
                 }
                 if let errand = ask.errand, let crossing = order.crossing { told.yield(.crosses(errand: errand, crossing: crossing)) }
-                answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
+                answer = try keys.signOrder(text, by: order.from).map(HostAnswer.bytes) ?? .nothing
             case .confirm(let bridge, let what):
                 guard case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand) else {
                     return reply(.failed, to: ask.number)
                 }
                 return open(box, as: ask.number)
-            case .signList(let text):
+            case .signList(let text, let machine):
                 guard OrderChipKey.isList(text) else { return reply(.failed, to: ask.number) }
-                answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
-            case .orderKey: answer = try keys.orderPoint().map(HostAnswer.bytes) ?? .nothing
-            case .makeOrderKey: answer = .bytes(try keys.makeOrderKey())
+                answer = try keys.signOrder(text, by: machine).map(HostAnswer.bytes) ?? .nothing
+            case .orderKey(let machine): answer = try keys.orderPoint(of: machine).map(HostAnswer.bytes) ?? .nothing
+            case .makeOrderKey(let machine): answer = .bytes(try keys.makeOrderKey(of: machine))
+            case .deleteOrderKey(let machine):
+                try keys.deleteOrderKey(of: machine)
+                answer = .done
             case .confirmKey(let bridge): answer = try keys.confirmPoint(of: bridge).map(HostAnswer.bytes) ?? .nothing
             case .makeConfirmKey(let bridge):
                 guard kept.mayMakeKey(for: ask.errand) else { return reply(.failed, to: ask.number) }
@@ -314,7 +328,7 @@ public actor HostTalk {
                 kept.made(point, of: bridge, for: ask.errand)
                 answer = .bytes(point)
             case .acceptJoin(let bridge, let joining):
-                guard let orders = try keys.orderPoint(),
+                guard let orders = try keys.orderPoint(of: joining.ours.identity),
                     case .ask(let box) = kept.judge(accepting: joining, with: bridge, orders: orders, for: ask.errand)
                 else { return reply(.failed, to: ask.number) }
                 return open(box, as: ask.number)
