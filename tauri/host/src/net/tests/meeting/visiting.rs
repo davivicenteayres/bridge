@@ -258,3 +258,32 @@ async fn only_one_that_controls_and_still_has_the_bridge_hears_of_the_person() {
     b.host.leave(a.keys.identity(), Leaving::Forgotten).await;
     assert!(b.host.about_you_with(a.keys.identity()).await.is_none());
 }
+
+#[tokio::test]
+async fn another_computer_at_a_remembered_address_gets_nothing() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let (there, secret) = computer();
+    let guests = Guests::new([a.keys.identity()]);
+    let other = at_home(secured(secret, &[], guests)).await;
+    let port = other.bound_sockets()[0].port();
+    let said = a.host.transcript_for_tests(b.keys.identity());
+    for (id, lets_in) in [(b.address.id, false), (other.id(), true)] {
+        let address = EndpointAddr::new(id).with_ip_addr(([127, 0, 0, 1], port).into());
+        let calls = Caller::meet(&a.endpoint, address, &[], said);
+        let hears = async {
+            let line = other.accept().await.unwrap().await;
+            if let Ok(line) = &line {
+                line.close(0_u32.into(), &[]);
+            }
+            line.is_ok()
+        };
+        let both = timeout(SOON, async { tokio::join!(calls, hears) }).await;
+        let (called, heard) = both.unwrap();
+        assert!(called.is_err());
+        assert_eq!(heard, lets_in);
+    }
+    assert_eq!(
+        there.card().identity,
+        MachineId::new(*other.id().as_bytes())
+    );
+}

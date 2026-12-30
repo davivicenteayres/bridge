@@ -135,13 +135,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             self.meet(&waiting, &mut aside);
             let begun = Instant::now();
             let is_quick = begun < quick_until && self.lacks_one();
-            let is_near = (is_quick || !waiting.is_empty()) && has_news && failures == 0;
-            let ends = if is_near && hurries > 0 {
-                hurries -= 1;
-                begun + SHORTEST_REST
-            } else {
-                begun + rest(!waiting.is_empty() || is_quick, failures)
-            };
+            let one_waits = is_quick || !waiting.is_empty();
+            let ends = begun + pause(one_waits, has_news, failures, &mut hurries);
             loop {
                 self.settle(&mut aside);
                 self.tell(&mut aside);
@@ -381,6 +376,14 @@ fn between(tries: u32) -> Duration {
     longer.min(LAST_TRY_AGAIN)
 }
 
+fn pause(one_waits: bool, has_news: bool, failures: u32, hurries: &mut u32) -> Duration {
+    if one_waits && has_news && failures == 0 && *hurries > 0 {
+        *hurries -= 1;
+        return SHORTEST_REST;
+    }
+    rest(one_waits, failures)
+}
+
 fn rest(one_waits: bool, failures: u32) -> Duration {
     let usual = if one_waits { WHILE_ONE_WAITS } else { AT_REST };
     if failures == 0 {
@@ -399,6 +402,21 @@ fn unix_millis() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_hurries_only_after_something_new_and_only_a_few_times() {
+        let mut hurries = MOST_HURRIES;
+        for (one_waits, has_news, failures) in [(true, false, 0), (false, true, 0), (true, true, 1)]
+        {
+            let paused = pause(one_waits, has_news, failures, &mut hurries);
+            assert_eq!(paused, rest(one_waits, failures));
+        }
+        let mut next = || pause(true, true, 0, &mut hurries);
+        for _ in 0..MOST_HURRIES {
+            assert_eq!(next(), SHORTEST_REST);
+        }
+        assert_eq!(next(), WHILE_ONE_WAITS);
+    }
 
     #[test]
     fn it_asks_less_when_the_server_does_not_answer() {

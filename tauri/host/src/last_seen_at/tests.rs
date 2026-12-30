@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use iroh::{EndpointAddr, SecretKey};
@@ -188,4 +190,65 @@ fn a_good_link_makes_it_last_and_silence_does_not() {
     assert!(addresses.put(there, moved));
     assert_eq!(worked(&[(there, later)], later + 5), Some(later + 5));
     assert_eq!(worked(&[(there, later)], later + 5 + LASTS), None);
+}
+
+#[test]
+fn a_letter_a_day_keeps_the_address_and_a_week_of_silence_does_not() {
+    let folder = folder();
+    let ((here, _), (there, address)) = (one(1, 1), one(2, 7000));
+    let mut last = LastSeenAt::read(&folder.0, here);
+    let addresses = Addresses::default();
+    let mut day = |at: u64, writes: bool| {
+        if writes {
+            assert!(addresses.put(there, address.clone()));
+        }
+        let now = NOW + at * WRITES_AFTER;
+        let expired = last.gather(&addresses.seen().borrow(), &BTreeMap::new(), now);
+        addresses.drop_expired(&expired);
+        (addresses.of(there).is_some(), addresses.is_fresh(there))
+    };
+    for at in 0..=8 {
+        assert_eq!(day(at, true), (true, true), "{at}");
+    }
+    for at in 9..15 {
+        assert_eq!(day(at, false), (true, true), "{at}");
+    }
+    assert_eq!(day(15, false), (false, false));
+    assert_eq!(day(16, true), (true, true));
+}
+
+#[test]
+fn a_letter_that_comes_while_the_old_address_expires_is_kept() {
+    let folder = folder();
+    let ((here, _), (there, address)) = (one(1, 1), one(2, 7000));
+    let mut last = LastSeenAt::read(&folder.0, here);
+    last.kept.addresses.insert(there, known(&address, NOW));
+    let addresses = Addresses::default();
+    addresses.put_old(there, address.clone());
+    let expired = last.gather(&addresses.seen().borrow(), &BTreeMap::new(), NOW + LASTS);
+    assert_eq!(expired.len(), 1);
+    assert!(addresses.put(there, address));
+    addresses.drop_expired(&expired);
+    assert!(addresses.of(there).is_some() && addresses.is_fresh(there));
+}
+
+#[tokio::test]
+async fn while_it_runs_an_address_that_expires_is_no_longer_called() {
+    let folder = folder();
+    let ((here, _), (there, address)) = (one(1, 1), one(2, 7000));
+    let addresses = Addresses::default();
+    assert!(addresses.put(there, address));
+    let clock = Arc::new(AtomicU64::new(NOW));
+    let told = Arc::clone(&clock);
+    let now = move || told.load(Ordering::Relaxed);
+    let endpoint = opens(Ports::default()).await;
+    let sightings = watch::Sender::default();
+    let last = LastSeenAt::read(&folder.0, here);
+    tokio::spawn(last.keep(addresses.clone(), endpoint, sightings.subscribe(), now));
+    let kept = || LastSeenAt::read(&folder.0, here).kept.addresses;
+    until(|| kept().contains_key(&there)).await;
+    assert!(addresses.of(there).is_some());
+    clock.store(NOW + LASTS, Ordering::Relaxed);
+    sightings.send_replace(BTreeMap::new());
+    until(|| addresses.of(there).is_none() && kept().is_empty()).await;
 }
