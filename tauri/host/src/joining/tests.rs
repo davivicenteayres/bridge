@@ -223,8 +223,8 @@ impl Person for Reader {
         }
     }
 
-    async fn vouch_for(&self, _proof: &Proof) -> Option<Vouch> {
-        None
+    async fn vouched(&self) -> Result<Vouch, NotVouched> {
+        Err(NotVouched::SaidNo)
     }
 }
 
@@ -362,8 +362,8 @@ async fn the_eleventh_try_of_the_day_makes_no_key_and_shows_no_number() {
             self.0.set(true);
             None
         }
-        async fn vouch_for(&self, _: &Proof) -> Option<Vouch> {
-            None
+        async fn vouched(&self) -> Result<Vouch, NotVouched> {
+            Err(NotVouched::SaidNo)
         }
     }
     let (folder, safe) = (Folder::new(), Safe::new(Role::Controls));
@@ -409,6 +409,8 @@ struct Eyes {
     mine: Screen,
     reads: Screen,
     vouches: Option<(Rc<Safe>, Duration)>,
+    asked: RefCell<Option<(Proof, BTreeSet<MachineId>)>>,
+    waits: RefCell<Option<BTreeSet<MachineId>>>,
 }
 
 impl Eyes {
@@ -417,6 +419,8 @@ impl Eyes {
             mine: Rc::clone(mine),
             reads: Rc::clone(reads),
             vouches: None,
+            asked: RefCell::default(),
+            waits: RefCell::default(),
         }
     }
 }
@@ -432,21 +436,28 @@ impl Person for Eyes {
         }
     }
 
-    async fn vouch_for(&self, proof: &Proof) -> Option<Vouch> {
-        let (by, after) = self.vouches.as_ref()?;
+    fn asks_for_a_vouch(&self, proof: &Proof, by: &BTreeSet<MachineId>, _until: u64) {
+        *self.asked.borrow_mut() = Some((proof.clone(), by.clone()));
+    }
+
+    async fn vouched(&self) -> Result<Vouch, NotVouched> {
+        let (by, after) = self.vouches.as_ref().ok_or(NotVouched::SaidNo)?;
         tokio::time::sleep(*after).await;
         let card = by.computer.card();
-        let typed = self.reads.borrow().clone()?;
-        let text = proof
-            .vouch_text(card.identity, &proof.ours.card, &typed)
-            .ok()?;
+        let typed = self.reads.borrow().clone().unwrap();
+        let (proof, _) = self.asked.borrow().clone().unwrap();
+        let text = proof.vouch_text(card.identity, &proof.ours.card, &typed);
         let made = by.made.borrow();
-        let key = made.values().next()?;
-        let signed = key.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
-        Some(Vouch {
+        let key = made.values().next().unwrap();
+        let signed = key.sign(&SystemRandom::new(), text.unwrap().as_bytes());
+        Ok(Vouch {
             by: card.identity,
-            signature: signed.as_ref().to_vec(),
+            signature: signed.unwrap().as_ref().to_vec(),
         })
+    }
+
+    fn waits_for_a_vouch(&self, by: BTreeSet<MachineId>) {
+        *self.waits.borrow_mut() = Some(by);
     }
 }
 
@@ -526,7 +537,7 @@ pub(crate) async fn joins<K: JoinKeys>(
 
 #[tokio::test(start_paused = true)]
 async fn the_second_controller_only_enters_with_the_yes_of_the_first_and_in_time() {
-    let refused = JoinError::List(RosterError::NeedsAVouch);
+    let refused = JoinError::NotVouched(NotVouched::SaidNo);
     let late = JoinError::Exchange(Failure::Expired);
     for (vouches, after, end) in [
         (true, 1, None),
@@ -554,10 +565,12 @@ async fn the_second_controller_only_enters_with_the_yes_of_the_first_and_in_time
                 .any(|name| name == bridged.name)
         );
         let by = vouches.then(|| (Rc::clone(&safes[1]), Duration::from_secs(after)));
-        let [here, _] = joins((&lists[0], by), &lists[2], &clock).await;
-        assert_eq!(here.err(), end);
-        let count = held(&lists[0]).bridge_names().count();
-        assert_eq!(count, if end.is_none() { 2 } else { 1 });
+        let [here, there] = joins((&lists[0], by), &lists[2], &clock).await;
+        assert_eq!((here.err(), there.err()), (end, end));
+        let count = |at: usize| held(&lists[at]).bridge_names().count();
+        let is_in = usize::from(end.is_none());
+        assert_eq!((count(0), count(2)), (1 + is_in, is_in));
+        assert_eq!(safes[2].made.borrow().len(), is_in);
     }
 }
 

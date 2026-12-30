@@ -18,6 +18,7 @@ use crate::forgetting::Notice;
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
 mod frame;
@@ -64,6 +65,8 @@ pub enum Answer {
     ShownOut(OrderSignature),
     IAm(Called),
     AboutYou(Told),
+    Petitions(Petitions),
+    Vouched(Landed),
     NeedsPass,
     NeedsConfirmation,
     Outcome(Outcome),
@@ -83,6 +86,8 @@ pub enum Asked {
     WhoAreYou,
     AboutYou,
     PhotoOfYou(Stamp),
+    Petitions,
+    Vouch { of: Of, says: Verdict },
 }
 
 impl Asked {

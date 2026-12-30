@@ -71,12 +71,64 @@ impl Scene {
         assert_eq!(self.open(LINUX, RECEIVES), Ok(()));
     }
 
+    fn accepted(&mut self) {
+        self.committed();
+        for (from, role) in [(MAC, "controls"), (LINUX, "receives")] {
+            self.send(from, 1, &opening(from, role)).unwrap();
+        }
+        for from in [MAC, LINUX] {
+            self.send(from, 2, br#"{"accepted":"AAAA"}"#).unwrap();
+        }
+    }
+
     fn committed(&mut self) {
         self.met();
         for from in [MAC, LINUX] {
             self.send(from, 0, br#"{"commitment":"AAAA"}"#).unwrap();
         }
     }
+}
+
+const WAITS: &[u8] = br#"{"waits":{"by":[]}}"#;
+const ENTERS: &[u8] = br#"{"enters":{}}"#;
+const NOT_VOUCHED: &[u8] = br#"{"notVouched":"saidNo"}"#;
+
+#[test]
+fn only_the_one_that_receives_says_that_it_waits_and_then_how_it_ended() {
+    for last in [ENTERS, NOT_VOUCHED] {
+        let mut scene = scene();
+        scene.accepted();
+        assert_eq!(scene.send(MAC, 3, ENTERS), Err(Refused::OutOfTurn));
+        scene.send(LINUX, 3, WAITS).unwrap();
+        assert_eq!(scene.heard(MAC, 3), Some(WAITS.to_vec()));
+        scene.open(WINDOWS, CONTROLS).unwrap();
+        scene.open(THIEF, CONTROLS).unwrap();
+        scene.send(LINUX, 4, last).unwrap();
+        assert_eq!(scene.heard(MAC, 4), Some(last.to_vec()));
+        assert_eq!(scene.send(LINUX, 5, last), Err(Refused::OutOfTurn));
+        scene.meetings.leave(&scene.book, LINUX);
+        assert_eq!(scene.heard(MAC, 4), Some(last.to_vec()), "it still arrives");
+    }
+    let mut scene = scene();
+    scene.accepted();
+    scene.send(LINUX, 3, ENTERS).unwrap();
+    assert_eq!(scene.send(LINUX, 4, WAITS), Err(Refused::OutOfTurn));
+}
+
+#[test]
+fn whoever_leaves_while_the_other_waits_for_a_vouch_is_missed() {
+    for (leaves, stays) in [(MAC, LINUX), (LINUX, MAC)] {
+        let mut scene = scene();
+        scene.accepted();
+        scene.send(LINUX, 3, WAITS).unwrap();
+        scene.meetings.leave(&scene.book, leaves);
+        assert_eq!(scene.next(stays, 3), Err(Refused::NotOpen));
+    }
+    let mut scene = scene();
+    scene.accepted();
+    scene.send(LINUX, 3, WAITS).unwrap();
+    assert_eq!(scene.send(LINUX, 4, WAITS), Err(Refused::NotWhatWasSaid));
+    assert_eq!(scene.next(MAC, 3), Err(Refused::NotOpen));
 }
 
 #[test]
@@ -122,6 +174,7 @@ fn two_open_and_everything_passes_between_them() {
         assert_eq!(scene.heard(LINUX, turn), Some(mac));
         assert_eq!(scene.heard(MAC, turn), Some(linux));
     }
+    scene.send(LINUX, 3, ENTERS).unwrap();
     assert_eq!(scene.open(MAC, CONTROLS), Ok(()), "the next one can start");
     assert!(
         scene.heard(LINUX, 2).is_some(),

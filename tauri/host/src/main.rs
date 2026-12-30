@@ -247,6 +247,7 @@ async fn serve(
                 is_moving: Box::new(move |machine| moving.is_open_with(machine)),
                 now,
                 one: tokio::sync::Mutex::new(()),
+                bell: host.bell(),
             },
         })
     });

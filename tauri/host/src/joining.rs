@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,6 +15,7 @@ use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
 use crate::starting_again::Again;
+use crate::vouching::NotVouched;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -29,7 +31,9 @@ pub enum JoinError {
     NoKey,
     NoOrderKey,
     NotAccepted,
+    NotVouched(NotVouched),
     Moving,
+    NoAccount,
 }
 
 impl From<Failure> for JoinError {
@@ -51,7 +55,10 @@ pub trait Wire {
 
 pub trait Person {
     fn type_the_other_number(&self, shown_here: &str) -> impl Future<Output = Option<String>>;
-    fn vouch_for(&self, proof: &Proof) -> impl Future<Output = Option<Vouch>>;
+    fn asks_for_a_vouch(&self, _proof: &Proof, _by: &BTreeSet<MachineId>, _until: u64) {}
+    fn vouched(&self) -> impl Future<Output = Result<Vouch, NotVouched>>;
+    fn is_vouched(&self) {}
+    fn waits_for_a_vouch(&self, _by: BTreeSet<MachineId>) {}
     fn may_join(&self, _machine: MachineId) -> Result<(), JoinError> {
         Ok(())
     }
@@ -89,7 +96,20 @@ enum Message {
     Commitment(Bytes),
     Opening(KeptCard),
     Accepted(Bytes),
+    Waits(Waits),
+    Enters(Enters),
+    NotVouched(NotVouched),
 }
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Waits {
+    by: BTreeSet<MachineId>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Enters {}
 
 pub struct Meeting<'a, P> {
     pub session: Session,
@@ -204,22 +224,101 @@ async fn exchange<K: JoinKeys, P: Person>(
         return Err(JoinError::NotUnderstood);
     };
     let proof = accepted.receive(&theirs, now())?;
-    let needs_a_vouch = held(trying.roster).needs_a_vouch(proof.machine(), now());
-    let vouch = if needs_a_vouch {
-        meeting.person.vouch_for(&proof).await
-    } else {
-        None
+    let entering = Entering {
+        trying,
+        proof: &proof,
+        keys: &keys,
+        since,
     };
-    if !keys.keep_confirm(name).await {
-        return Err(JoinError::NoKey);
+    if role == Role::Receives {
+        let entered = entering.is_let_in(wire, meeting).await;
+        let last = match &entered {
+            Ok(()) => Message::Enters(Enters {}),
+            Err(JoinError::NotVouched(why)) => Message::NotVouched(*why),
+            Err(_) => Message::NotVouched(NotVouched::Failed),
+        };
+        let _ = send(wire, &last).await;
+        entered?;
+    } else {
+        if proof.role() == Role::Receives {
+            hears_it_may_enter(wire, meeting.person).await?;
+        }
+        entering.is_kept(meeting, None).await?;
     }
-    let passed = now().checked_sub(since);
-    if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
-        return Err(Failure::Expired.into());
-    }
-    meeting.person.may_join(proof.machine())?;
-    held(trying.roster).add(name, &proof, vouch, now())?;
     Ok(proof.machine())
+}
+
+async fn hears_it_may_enter(wire: &mut impl Wire, person: &impl Person) -> Result<(), JoinError> {
+    loop {
+        match receive(wire).await? {
+            Message::Waits(Waits { by }) => person.waits_for_a_vouch(by),
+            Message::Enters(_) => return Ok(()),
+            Message::NotVouched(why) => return Err(JoinError::NotVouched(why)),
+            _ => return Err(JoinError::NotUnderstood),
+        }
+    }
+}
+
+struct Entering<'a, K: JoinKeys> {
+    trying: &'a Trying<'a, K>,
+    proof: &'a Proof,
+    keys: &'a K,
+    since: u64,
+}
+
+impl<K: JoinKeys> Entering<'_, K> {
+    async fn is_let_in<P: Person>(
+        &self,
+        wire: &mut impl Wire,
+        meeting: &Meeting<'_, P>,
+    ) -> Result<(), JoinError> {
+        let by = {
+            let list = held(self.trying.roster);
+            let needs_one = list.needs_a_vouch(self.proof.machine(), (meeting.now)());
+            needs_one.then(|| list.controllers())
+        };
+        let Some(mut by) = by else {
+            return self.is_kept(meeting, None).await;
+        };
+        by.remove(&self.proof.machine());
+        if by.is_empty() {
+            return Err(RosterError::NeedsAVouch.into());
+        }
+        let (person, until) = (meeting.person, self.since + LASTS_SECONDS);
+        person.asks_for_a_vouch(self.proof, &by, until);
+        send(wire, &Message::Waits(Waits { by })).await?;
+        let vouched = async {
+            loop {
+                let vouch = person.vouched().await.map_err(JoinError::NotVouched)?;
+                if held(self.trying.roster).is_vouched(self.proof, &vouch) {
+                    return Ok(vouch);
+                }
+            }
+        };
+        let (vouch, _) = while_both_are_there(wire, vouched).await?;
+        self.is_kept(meeting, Some(vouch)).await?;
+        person.is_vouched();
+        Ok(())
+    }
+
+    async fn is_kept<P: Person>(
+        &self,
+        meeting: &Meeting<'_, P>,
+        vouch: Option<Vouch>,
+    ) -> Result<(), JoinError> {
+        let name = self.trying.name.as_str();
+        if !self.keys.keep_confirm(name).await {
+            return Err(JoinError::NoKey);
+        }
+        let now = (meeting.now)();
+        let passed = now.checked_sub(self.since);
+        if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
+            return Err(Failure::Expired.into());
+        }
+        meeting.person.may_join(self.proof.machine())?;
+        held(self.trying.roster).add(name, self.proof, vouch, now)?;
+        Ok(())
+    }
 }
 
 async fn while_both_are_there<T>(
