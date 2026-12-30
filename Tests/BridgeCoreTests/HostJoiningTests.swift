@@ -201,7 +201,7 @@ private final class JoinKeys: HostKeys {
             #expect(pipe.lines[2].contains(#""failed""#) && keys.said.withLock { $0 } == [one.text])
             let box = try #require(keys.boxes.withLock { $0.first })
             let number = "\(one.typed.prefix(3)) \(one.typed.suffix(3))"
-            #expect(phrases.reason(box, HostShown(agent: "", there: "")) == "autorizar o computador que mostra o número \(number)")
+            #expect(phrases.reason(box, HostShown(agent: "", there: "Servidor")) == "autorizar em “Servidor” o computador que mostra o número \(number)")
             await talk.stop()
         }
     }
