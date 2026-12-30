@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
-use iroh::endpoint::Connection;
+use iroh::endpoint::{Builder, Connection};
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 use tokio::sync::Notify;
@@ -81,7 +81,7 @@ fn id_of(identity: &SecretKey) -> MachineId {
     MachineId::new(*identity.public().as_bytes())
 }
 
-async fn at_home(builder: iroh::endpoint::Builder) -> Endpoint {
+async fn at_home(builder: Builder) -> Endpoint {
     builder
         .clear_ip_transports()
         .bind_addr("127.0.0.1:0")
@@ -202,6 +202,22 @@ impl House {
     }
 
     async fn hosting(rules: Rules, worker: Box<dyn Hands>, work: Arc<Work>) -> Self {
+        let bound = async |builder| {
+            let endpoint = at_home(builder).await;
+            let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
+            let address = EndpointAddr::from_parts(endpoint.id(), sockets);
+            (endpoint, address)
+        };
+        Self::hosting_at(rules, worker, work, &[], bound).await
+    }
+
+    async fn hosting_at(
+        rules: Rules,
+        worker: Box<dyn Hands>,
+        work: Arc<Work>,
+        relays: &[RelayUrl],
+        bound: impl AsyncFnOnce(Builder) -> (Endpoint, EndpointAddr),
+    ) -> Self {
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
@@ -217,11 +233,7 @@ impl House {
             Box::new(|_: &str| {}),
             rules,
         );
-        let endpoint = at_home(secured(identity, &[], host.guests())).await;
-        let address = EndpointAddr::from_parts(
-            endpoint.id(),
-            endpoint.bound_sockets().into_iter().map(TransportAddr::Ip),
-        );
+        let (endpoint, address) = bound(secured(identity, relays, host.guests())).await;
         tokio::spawn(Arc::clone(&host).serve(endpoint));
         Self {
             host,
@@ -785,6 +797,7 @@ async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
     }
 }
 
+mod far;
 mod meeting;
 mod road;
 #[cfg(unix)]

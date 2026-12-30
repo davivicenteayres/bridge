@@ -1010,7 +1010,10 @@ if ($Demo) {
       @{ Word = "profile"; Says = "Computadores nesta conta" },
       @{ Word = "profileMarked"; Says = "Quem pediu foi" },
       @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
-      @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" }
+      @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
+      @{ Word = "enter"; Says = "Entrar com GitHub" },
+      @{ Word = "enterOther"; Says = "outra conta" },
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {

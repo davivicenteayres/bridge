@@ -4,6 +4,7 @@ import type { DemoComputer } from "../host/live.tsx";
 import type { Owner } from "../host/accountStore.ts";
 import type { Account, AccountMachine } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
+import { Enter } from "./LiveProfile.tsx";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 
 const profileWords = [
@@ -14,6 +15,9 @@ const profileWords = [
   "profileDelete",
   "profileRemoved",
   "profileSwitch",
+  "enter",
+  "enterOther",
+  "enterSwitched",
 ] as const;
 type ProfileWord = (typeof profileWords)[number];
 
@@ -88,6 +92,21 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );
+  if (word === "enter" || word === "enterOther" || word === "enterSwitched")
+    return (
+      <Enter
+        login={
+          word === "enterOther"
+            ? { at: "failed", with: "github", failure: { why: "inAnotherAccount", times: 1 } }
+            : null
+        }
+        hasLeftOld={word === "enterSwitched" ? true : null}
+        onEnter={() => undefined}
+        onGiveUp={() => undefined}
+        onSwitch={() => undefined}
+        onOpenLog={() => undefined}
+      />
+    );
   return (
     <Profile
       owner={owner}

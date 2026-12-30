@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc as threads};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 
 use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
@@ -14,6 +14,8 @@ use crate::hands::Moved;
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
+use crate::touch::Reach;
+use crate::visits::Path;
 
 pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
@@ -55,6 +57,8 @@ pub enum ToBridge {
     Computers(Vec<Listed>),
     Forgotten(Vec<Forgotten>),
     ForgotYou(Vec<MachineId>),
+    Path(Path),
+    Reach(Reach),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -107,6 +111,7 @@ pub enum FromBridge {
     Wants { errand: u64, what: Wanted },
     GivesUp { errand: u64 },
     Typed { errand: u64, number: String },
+    Watch(bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -122,6 +127,7 @@ pub enum Answer {
 pub enum End {
     BridgeGone,
     NotUnderstood,
+    StartsAgain,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +141,7 @@ pub struct Wish {
 }
 
 struct Going {
+    goes_far: bool,
     given_up: Arc<AtomicBool>,
     types: Option<oneshot::Sender<String>>,
 }
@@ -163,6 +170,8 @@ pub struct Link {
     ended: Mutex<Option<oneshot::Sender<End>>>,
     wishes: Mutex<Option<mpsc::Sender<Wish>>>,
     errands: Mutex<BTreeMap<u64, Going>>,
+    watched: watch::Sender<bool>,
+    far: watch::Sender<usize>,
 }
 
 impl Link {
@@ -172,10 +181,12 @@ impl Link {
         let (reader, writer) = (Arc::downgrade(&link), Arc::downgrade(&link));
         std::thread::spawn(move || read_lines(read, &reader));
         std::thread::spawn(move || {
-            write_lines(write, said);
+            let mut write = write;
+            let end = write_lines(&mut write, said);
             if let Some(link) = writer.upgrade() {
-                link.end(End::BridgeGone);
+                link.end(end);
             }
+            drop(write);
         });
         (link, end, wishes)
     }
@@ -190,6 +201,8 @@ impl Link {
             ended: Mutex::new(Some(ended)),
             wishes: Mutex::new(Some(wish)),
             errands: Mutex::default(),
+            watched: watch::Sender::default(),
+            far: watch::Sender::default(),
         });
         link.say(&ToBridge::Ready { version: VERSION });
         (link, end, wishes)
@@ -203,8 +216,24 @@ impl Link {
         }
     }
 
+    pub fn watched(&self) -> watch::Receiver<bool> {
+        self.watched.subscribe()
+    }
+
+    pub fn far_errands(&self) -> watch::Receiver<usize> {
+        self.far.subscribe()
+    }
+
+    fn count_the_far(&self, errands: &BTreeMap<u64, Going>) {
+        let far = errands.values().filter(|it| it.goes_far).count();
+        self.far.send_replace(far);
+    }
+
     pub fn ended(&self, errand: u64, how: Ended) {
-        held(&self.errands).remove(&errand);
+        let mut errands = held(&self.errands);
+        errands.remove(&errand);
+        self.count_the_far(&errands);
+        drop(errands);
         let what = News::Ended(how);
         self.say_or_end(&ToBridge::News { errand, what });
     }
@@ -281,6 +310,10 @@ impl Link {
                 }
                 true
             }
+            Ok(FromBridge::Watch(is_watched)) => {
+                self.watched.send_replace(is_watched);
+                true
+            }
             Err(_) => false,
         }
     }
@@ -293,10 +326,12 @@ impl Link {
         }
         let (types, typed) = oneshot::channel();
         let going = Going {
+            goes_far: what.goes_far(),
             given_up: Arc::clone(&given_up),
             types: Some(types),
         };
         errands.insert(errand, going);
+        self.count_the_far(&errands);
         drop(errands);
         let wish = Wish {
             errand,
@@ -389,15 +424,16 @@ impl Confirmer for LinkSigner {
     }
 }
 
-fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
+fn write_lines(write: &mut impl Write, mut said: mpsc::Receiver<Vec<u8>>) -> End {
     while let Some(line) = said.blocking_recv() {
         if line.is_empty() {
-            return;
+            return End::StartsAgain;
         }
         if write.write_all(&line).and_then(|()| write.flush()).is_err() {
-            return;
+            return End::BridgeGone;
         }
     }
+    End::BridgeGone
 }
 
 fn read_lines(read: impl Read, link: &Weak<Link>) {

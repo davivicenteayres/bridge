@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "test-host-terminal: instala um serviço, só corre no CI." >&2; exit 2; }
+cd "$(dirname "$0")/../tauri"
+work=$(mktemp -d)
+user=$(id -u)
+export XDG_RUNTIME_DIR="/run/user/$user"
+door="$XDG_RUNTIME_DIR/bridge-host.sock"
+unit=bridge-host.service
+fail() {
+  echo "test-host-terminal: $1" >&2
+  systemctl --user status --no-pager "$unit" >&2 || true
+  sudo journalctl --no-pager -n 40 "_UID=$user" >&2 || true
+  exit 1
+}
+soon() {
+  for _ in {1..60}; do
+    "$@" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+pid() {
+  systemctl --user show -P MainPID "$unit"
+}
+is_open() {
+  [ -S "$door" ] && [ "$(pid)" != 0 ]
+}
+is_new() {
+  [ "$(pid)" != 0 ] && [ "$(pid)" != "$1" ]
+}
+sudo loginctl enable-linger "$(id -un)"
+soon test -S "$XDG_RUNTIME_DIR/bus" || fail "não há systemd deste usuário"
+
+cargo build -p bridge-host --bin bridge-host --locked
+cp target/debug/bridge-host "$work/without"
+KIWIBRIDGE_ACCOUNTS=https://127.0.0.1:9 cargo build -p bridge-host --bin bridge-host --locked
+host="$work/bridge-host"
+cp target/debug/bridge-host "$host"
+mkdir "$work/data"
+KB_LIST_TO="$work/data/KiwiBridge/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+cat >"$work/service" <<P
+#!/usr/bin/env bash
+export XDG_DATA_HOME="$work/data"
+sleep 987 &
+exec "$host"
+P
+chmod 755 "$work/service"
+KB_PROGRAM="$work/service" cargo test -p bridge-host --lib --locked -- --ignored --exact service::tests::installs_in_a_real_system || fail "não instalou"
+soon is_open || fail "o serviço não abriu a porta do terminal"
+[ "$(stat -c %a "$door")" = 600 ] || fail "a porta não é só do usuário"
+
+asks() {
+  code=0
+  timeout 60 "$@" >"$work/said" 2>&1 </dev/null || code=$?
+  cat "$work/said"
+}
+before=$(pid)
+asks "$host" login github
+[ "$code" = 1 ] || fail "login deu $code"
+grep -q "servidor da Bridge não respondeu" "$work/said" || fail "o login não chegou ao serviço aberto"
+asks "$host" join
+[ "$code" = 1 ] || fail "join deu $code"
+grep -q "servidor da Bridge não respondeu" "$work/said" || fail "o join não chegou ao serviço aberto"
+[ "$(pid)" = "$before" ] || fail "um pedido do terminal parou o serviço"
+asks sudo --preserve-env=XDG_RUNTIME_DIR "$host" join
+[ "$code" = 3 ] || fail "com sudo deu $code"
+asks env -u XDG_RUNTIME_DIR "$host" join
+[ "$code" = 1 ] || fail "sem pasta de sessão deu $code"
+grep -q XDG_RUNTIME_DIR "$work/said" || fail "sem pasta de sessão não diz porquê"
+asks env XDG_RUNTIME_DIR=/tmp "$host" join
+[ "$code" = 1 ] || fail "com a pasta de todos deu $code"
+grep -q "não é só deste usuário" "$work/said" || fail "aceitou uma pasta de todos"
+asks "$work/without" login
+[ "$code" = 1 ] || fail "sem servidor deu $code"
+asks "$host" forget
+[ "$code" = 2 ] || fail "um comando que não existe deu $code"
+
+systemctl --user kill -s KILL "$unit"
+soon is_new "$before" || fail "o serviço não voltou depois de cair"
+soon is_open || fail "a porta não voltou depois de cair"
+asks "$host" login google
+grep -q "servidor da Bridge não respondeu" "$work/said" || fail "depois de cair, a porta não responde"
+
+pkill -f "sleep 987" || true
+systemctl --user restart "$unit"
+soon is_open || fail "o serviço não reabriu"
+agent=$(pgrep -f "sleep 987") || fail "o agente de teste não abriu"
+XDG_DATA_HOME="$work/data" asks "$host" uninstall
+[ "$code" = 0 ] || fail "uninstall deu $code"
+kill -0 "$agent" || fail "tirar o serviço matou o agente"
+kill "$agent"
+[ "$(pid)" = 0 ] || fail "o serviço ficou aberto"
+[ ! -e "$HOME/.config/systemd/user/$unit" ] || fail "o serviço ficou escrito"
+[ -f "$work/data/KiwiBridge/computers/computers.json" ] || fail "tirar o serviço levou a lista"
+asks "$host" uninstall
+[ "$code" = 0 ] || fail "uninstall outra vez deu $code"
+
+KB_PROGRAM="$work/service" cargo test -p bridge-host --lib --locked -- --ignored --exact service::tests::installs_in_a_real_system || fail "não instalou outra vez"
+soon is_open || fail "o serviço não reabriu para recomeçar"
+export XDG_DATA_HOME="$work/data"
+list="$work/data/KiwiBridge/computers"
+cp "$list/identity" "$work/before"
+types() {
+  code=0
+  printf '%s\n' "$1" | timeout 60 "$host" start-over >"$work/said" 2>&1 || code=$?
+  cat "$work/said"
+}
+types s
+[ "$code" = 1 ] || fail "recomeçou sem um sim inteiro"
+is_open || fail "sem um sim, o serviço fechou"
+cmp -s "$list/identity" "$work/before" || fail "sem um sim, mudou a identidade"
+types sim
+[ "$code" = 0 ] || fail "start-over deu $code"
+grep -q "ainda aparece na conta" "$work/said" || fail "start-over não diz que o servidor não respondeu"
+cmp -s "$list/identity" "$work/before" && fail "start-over deixou a mesma identidade"
+asks "$host" join
+[ "$code" = 1 ] || fail "join logo depois de recomeçar deu $code"
+grep -q "servidor da Bridge não respondeu" "$work/said" || fail "logo depois de recomeçar, o join não abriu"
+cp "$list/identity" "$work/before"
+types sim
+[ "$code" = 0 ] || fail "start-over sem serviço aberto deu $code"
+cmp -s "$list/identity" "$work/before" && fail "sem serviço aberto, ficou a mesma identidade"
+pkill -f "sleep 987" || true
+asks "$host" uninstall
+[ "$code" = 0 ] || fail "uninstall no fim deu $code"
+rm -rf "${work:?}"
+echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, e outro recomeça do zero."

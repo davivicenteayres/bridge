@@ -29,6 +29,8 @@ pub enum Told {
     Computers(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
+    Path(Value),
+    Reach(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -88,6 +90,8 @@ enum Line {
     Computers(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
+    Path(Value),
+    Reach(Value),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -165,6 +169,7 @@ struct State {
     times_joined: u64,
     is_keeping: bool,
     is_stopped: bool,
+    is_watched: bool,
     times_idle: u64,
     last: u64,
 }
@@ -214,6 +219,10 @@ fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opene
             false
         }),
     })
+}
+
+fn watch(is_watched: bool) -> String {
+    json!({"watch": is_watched}).to_string()
 }
 
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -314,6 +323,17 @@ impl HostKeeper {
             .ok_or(Unasked::NotOpen)
     }
 
+    pub fn watch(&self, is_watched: bool) {
+        let mut state = self.0.held();
+        if state.is_watched == is_watched {
+            return;
+        }
+        state.is_watched = is_watched;
+        if let Some(talk) = state.talk.as_ref().filter(|talk| talk.is_ready) {
+            drop(talk.writes.send(watch(is_watched)));
+        }
+    }
+
     pub fn stop(&self) {
         let shared = &*self.0;
         let mut state = shared.held();
@@ -397,7 +417,7 @@ impl Shared {
             Some("login" | "join") => true,
             Some(
                 "account" | "logout" | "wasNotMe" | "deleteAccount" | "cancelDeletion"
-                | "startAgain",
+                | "startAgain" | "switchAccount",
             ) => self.list().is_some(),
             _ => false,
         }
@@ -559,6 +579,7 @@ impl Shared {
     fn hear(&self, line: &[u8]) -> Option<Option<Told>> {
         let line: Line = serde_json::from_slice(line).ok()?;
         let mut state = self.held();
+        let is_watched = state.is_watched;
         let Some(talk) = state.talk.as_mut() else {
             return Some(None);
         };
@@ -567,6 +588,9 @@ impl Shared {
                 return None;
             }
             talk.is_ready = true;
+            if is_watched {
+                drop(talk.writes.send(watch(true)));
+            }
             self.changed.notify_all();
             return Some(Some(Told::Ready));
         }
@@ -582,7 +606,8 @@ impl Shared {
                 None
             }
             Line::News { errand, what } => {
-                talk.is_leaving |= what == json!({"ended": "startAgain"});
+                let ended = &what["ended"];
+                talk.is_leaving |= ended == "startAgain" || ended.get("switchedAccount").is_some();
                 let is_known = if what.get("ended").is_some() {
                     talk.may_open.remove(&errand);
                     talk.going.remove(&errand)
@@ -608,6 +633,8 @@ impl Shared {
             Line::Computers(all) => Some(Told::Computers(all)),
             Line::Forgotten(all) => Some(Told::Forgotten(all)),
             Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
+            Line::Path(path) => Some(Told::Path(path)),
+            Line::Reach(reach) => Some(Told::Reach(reach)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

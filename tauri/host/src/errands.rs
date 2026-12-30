@@ -74,6 +74,21 @@ pub enum Wanted {
         machine: MachineId,
     },
     StartAgain,
+    SwitchAccount,
+}
+
+impl Wanted {
+    pub const fn goes_far(&self) -> bool {
+        matches!(
+            self,
+            Self::SendAway { .. }
+                | Self::BringHere { .. }
+                | Self::Agents { .. }
+                | Self::Stop { .. }
+                | Self::Open { .. }
+                | Self::Say { .. }
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -119,6 +134,9 @@ pub enum Ended {
     Forgot,
     NotForgot,
     StartAgain,
+    SwitchedAccount {
+        has_left: bool,
+    },
     #[serde(untagged)]
     OfAccount(account::Done),
 }
@@ -144,7 +162,7 @@ pub async fn serve(
         let people = people.clone();
         tokio::spawn(async move {
             let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
-            let is_over = ended == Ended::StartAgain;
+            let is_over = matches!(ended, Ended::StartAgain | Ended::SwitchedAccount { .. });
             link.ended(wish.errand, ended);
             if is_over {
                 link.closes();
@@ -219,6 +237,16 @@ async fn done(
                 Err(why) => Ended::OfAccount(account::Done::NotDone(of_list(why))),
             }
         }
+        Wanted::SwitchAccount => {
+            let switched = match people {
+                Some(people) => people.switch_account().await,
+                None => Err(account::Why::NoServer),
+            };
+            match switched {
+                Ok(has_left) => Ended::SwitchedAccount { has_left },
+                Err(why) => Ended::OfAccount(account::Done::NotDone(why)),
+            }
+        }
         what @ (Wanted::Login { .. }
         | Wanted::Logout
         | Wanted::Account
@@ -241,6 +269,8 @@ async fn of_account(
     let Here {
         account: people,
         joins,
+        entered,
+        ..
     } = people;
     let is_given_up = || wish.is_given_up();
     let opens = |url| news(News::OpenPage { url });
@@ -253,7 +283,13 @@ async fn of_account(
             };
             joins.join(asked, is_given_up).await
         }
-        Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
+        Wanted::Login { with } => {
+            let done = people.enter(with, opens, is_given_up).await;
+            if matches!(done, account::Done::Entered { .. }) {
+                entered.notify_one();
+            }
+            done
+        }
         Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
         Wanted::Logout => people.leave().await,
         Wanted::WasNotMe { number } => people.was_not_me(number).await,

@@ -264,7 +264,7 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
-    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, failed
+    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, notOpenYet, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
@@ -323,6 +323,26 @@ public struct HostForgotten: Sendable, Equatable, Decodable {
     }
 }
 
+public struct HostPath: Sendable, Equatable, Decodable {
+    public enum How: String, Sendable, Decodable {
+        case direct, internet
+        case noAnswer = "none"
+    }
+
+    public let machine: HostMachine
+    public let how: How
+    public let lastSeen: UInt64?
+}
+
+public struct HostReach: Sendable, Equatable, Decodable {
+    public enum Server: String, Sendable, Decodable {
+        case ok, noAnswer, refused
+    }
+
+    public let server: Server
+    public let wrongClocks: [HostMachine]
+}
+
 public struct HostMet: Sendable, Equatable, Decodable {
     public struct Other: Sendable, Equatable, Decodable {
         public let number: UInt64
@@ -345,6 +365,10 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         let name: String?
     }
 
+    private struct Switched: Decodable {
+        let hasLeft: Bool
+    }
+
     private struct Later: Decodable {
         let at: UInt64
     }
@@ -361,6 +385,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case refused(HostWhy)
     case done(HostOutcome)
     case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
+    case switchedAccount(hasLeft: Bool)
     case entered(name: String?)
     case account(HostAccount)
     case accountDeletedLater(at: UInt64)
@@ -388,6 +413,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "forgot": try one.alone(.forgot)
             case "notForgot": try one.alone(.notForgot)
             case "startAgain": try one.alone(.startAgain)
+            case "switchedAccount": .switchedAccount(hasLeft: try one.read(Switched.self).hasLeft)
             case "entered": .entered(name: try one.read(Entered.self).name)
             case "account": .account(try one.read())
             case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)

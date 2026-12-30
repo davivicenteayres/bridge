@@ -189,11 +189,11 @@ private struct NicknameCard: View {
 struct ProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     let ask: ProfileAsk
-    let profile: AccountProfile
+    let profile: AccountProfile?
     let acts: ProfileActs
     let askToDelete: () -> Void
 
-    private var site: String { profile.owner.site }
+    private var site: String { profile?.owner.site ?? "" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -206,7 +206,7 @@ struct ProfileSheet: View {
             case .change:
                 title("Trocar de conta?")
                 text("As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os agentes continuam.")
-                if profile.isAlone {
+                if profile?.isAlone == true {
                     note("Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.")
                     GrowingButton("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
                 }
@@ -216,11 +216,13 @@ struct ProfileSheet: View {
                 text(
                     "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela."
                 )
-                if let notTold = profile.notTold {
+                if let notTold = profile?.notTold {
                     note(notTold)
                 }
-                text("**\(profile.deleting.first)** \(profile.deleting.rest)")
-                buttons("Cancelar") { act(profile.deleting.yes, role: .destructive, acts.delete) }
+                if let deleting = profile?.deleting {
+                    text("**\(deleting.first)** \(deleting.rest)")
+                    buttons("Cancelar") { act(deleting.yes, role: .destructive, acts.delete) }
+                }
             case .removed:
                 title("O computador saiu da sua conta")
                 text("Ele não tem ponte com este computador nem com os que estão ligados a este.")
@@ -277,11 +279,24 @@ struct ProfileDemo: View {
         case .profileDelete: .delete
         case .profileRemoved: .removed
         case .profileSwitch: .change
-        case .profile, .profileMarked, .profileElsewhere, .profileBlocked: nil
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .enter, .enterOther, .enterSwitched: nil
         }
     }
 
     var body: some View {
+        switch demo {
+        case .enter: enter(nil)
+        case .enterOther: enter(.failed(.github, LoginFailure(why: .said(.inAnotherAccount), times: 1)))
+        case .enterSwitched: enter(nil, hasLeftOld: true)
+        default: profile
+        }
+    }
+
+    private func enter(_ login: AccountModel.Login?, hasLeftOld: Bool? = nil) -> some View {
+        EnterView(login: login, hasLeftOld: hasLeftOld, enter: { _ in }, giveUp: {}, change: {}, openLog: {})
+    }
+
+    private var profile: some View {
         ProfileView(
             profile: demo.opening(owner: owner),
             acts: ProfileActs(rename: { owner.name = $0 }, leave: {}, change: {}, remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)

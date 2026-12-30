@@ -5,9 +5,17 @@ struct EnterView: View {
     static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
 
     let login: AccountModel.Login?
+    var hasLeftOld: Bool?
     let enter: (HostProvider) -> Void
     let giveUp: () -> Void
+    let change: () -> Void
     let openLog: () -> Void
+    @State private var isChanging = false
+
+    static func leftOld(_ hasLeft: Bool) -> String {
+        (hasLeft ? "" : "O servidor não respondeu, e ele ainda aparece na conta antiga. ")
+            + "Nos seus outros computadores, escolha Esquecer no antigo."
+    }
 
     private var failure: (HostProvider, LoginFailure)? {
         if case .failed(let provider, let failure) = login { (provider, failure) } else { nil }
@@ -25,7 +33,13 @@ struct EnterView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
-            VStack(alignment: .leading, spacing: 10) {
+            if let hasLeftOld {
+                card {
+                    Text("Este computador saiu da conta antiga").scaledFont(.headline)
+                    Text(Self.leftOld(hasLeftOld))
+                }
+            }
+            card {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
                 ForEach(says, id: \.self) { Text($0) }
                 HStack(spacing: 8) {
@@ -35,17 +49,28 @@ struct EnterView: View {
                     } else {
                         GrowingButton("Cancelar", action: giveUp)
                     }
+                    if failure?.1.why == .said(.inAnotherAccount) { GrowingButton("Trocar de conta…") { isChanging = true } }
                     if failure?.1.mayNeedTheLog == true { GrowingButton("Abrir o log", action: openLog) }
                 }
                 .buttonStyle(.bordered)
             }
+        }
+        .preference(key: QuietFooter.self, value: true)
+        .sheet(isPresented: $isChanging) {
+            ProfileSheet(
+                ask: .change, profile: nil,
+                acts: ProfileActs(rename: { _ in }, leave: {}, change: change, remove: { _ in }, delete: {}, keep: {}, openSite: {})
+            ) {}
+        }
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10, content: content)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardGlass(in: .rect(cornerRadius: 20))
-        }
-        .preference(key: QuietFooter.self, value: true)
     }
 }
 
@@ -79,7 +104,9 @@ struct LiveProfile: View {
         if let seen = account.account {
             ProfileView(profile: profile(seen), acts: acts, problem: problem, busy: busy)
         } else if account.isIn == false {
-            EnterView(login: account.login, enter: account.enter, giveUp: account.giveUpLogin) { LogFile().show() }
+            EnterView(
+                login: account.login, hasLeftOld: account.hasLeftOld, enter: account.enter, giveUp: account.giveUpLogin,
+                change: { account.act(.switchAccount) }, openLog: { LogFile().show() })
         } else {
             PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
         }
@@ -91,7 +118,7 @@ struct LiveProfile: View {
 
     private var acts: ProfileActs {
         ProfileActs(
-            rename: account.rename, leave: { account.act(.logout) }, change: nil, remove: { account.act(.wasNotMe(number: $0)) },
+            rename: account.rename, leave: { account.act(.logout) }, change: { account.act(.switchAccount) }, remove: { account.act(.wasNotMe(number: $0)) },
             delete: { account.act(.deleteAccount(with: owner.provider)) }, keep: { account.act(.cancelDeletion) },
             openSite: {
                 let page = owner.provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"

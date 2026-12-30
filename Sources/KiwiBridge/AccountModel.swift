@@ -56,6 +56,7 @@ import Observation
     private(set) var names: [HostMachine: String] = [:]
     private(set) var justForgot: HostMachine?
     private(set) var hasFailedToForget = false
+    private(set) var hasLeftOld: Bool?
 
     private let desk: any HostDesk
     private let memory: OwnerMemory
@@ -149,7 +150,7 @@ import Observation
         case .closed(_, let left):
             for errand in left { if let request = going[errand] { lost(errand, request, .lost) } }
         case .computers(let all): for one in all { names[one.machine] = ComputerHub.name(of: one) }
-        case .ready, .crosses, .answered, .settled: break
+        case .ready, .crosses, .answered, .settled, .path, .reach: break
         }
     }
 
@@ -227,6 +228,7 @@ import Observation
         switch ended {
         case .entered(let name):
             failures = 0
+            hasLeftOld = nil
             keep(AccountOwner(name: name ?? "", provider: provider))
             login = nil
             isIn = true
@@ -250,8 +252,13 @@ import Observation
         isInBrowser = false
         switch ended {
         case .leftAccount, .accountDeleted, .startAgain:
+            if ended == .startAgain { startedOver() }
             keep(nil)
-            if ended == .startAgain { (forgotYou, forgotten, joining) = ([], [], nil) }
+            return out()
+        case .switchedAccount(let hasLeft):
+            startedOver()
+            (hasLeftOld, login) = (hasLeft, nil)
+            keep(nil)
             return out()
         case .accountChanged: hasRemoved = request.isRemoval
         case .forgot: if case .forget(let machine) = request { justForgot = machine }
@@ -262,6 +269,8 @@ import Observation
         }
         look()
     }
+
+    private func startedOver() { (forgotYou, forgotten, joining) = ([], [], nil) }
 
     private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
         going[errand] = nil

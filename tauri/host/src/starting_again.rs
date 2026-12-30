@@ -13,13 +13,20 @@ const NEXT: &str = "again.next";
 const READY: &str = "again";
 const OLD: &str = "old-identity";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    WasForgotten,
+    SwitchesAccount,
+}
+
 pub fn start_again(
     list: &mut Roster<Keyring>,
+    again: Again,
     is_free: &dyn Fn() -> bool,
 ) -> Result<(), RosterError> {
     list.settle()?;
     list.can_join()?;
-    if list.forgotten_by().next().is_none() {
+    if again == Again::WasForgotten && list.forgotten_by().next().is_none() {
         return Err(RosterError::NotThere);
     }
     if !is_free() {

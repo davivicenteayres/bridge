@@ -38,6 +38,25 @@ pub enum LoginError {
     Server(ServerError),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Code {
+    pub code: String,
+    pub page: String,
+    pub life: u64,
+    pub wait: u64,
+}
+
+impl Code {
+    pub fn is_of(&self, provider: Provider) -> bool {
+        let page = match provider {
+            Provider::GitHub => "https://github.com/login/device",
+            Provider::Google => "https://www.google.com/device",
+        };
+        let is_plain = |it: u8| it.is_ascii_alphanumeric() || it == b'-';
+        self.page == page && (4..=32).contains(&self.code.len()) && self.code.bytes().all(is_plain)
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Ask {

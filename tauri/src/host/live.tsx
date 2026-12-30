@@ -38,6 +38,9 @@ const words = [
   "profileDelete",
   "profileRemoved",
   "profileSwitch",
+  "enter",
+  "enterOther",
+  "enterSwitched",
 ] as const;
 export type DemoComputer = (typeof words)[number];
 

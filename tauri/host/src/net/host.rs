@@ -5,7 +5,7 @@ use std::time::UNIX_EPOCH;
 
 use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use super::frame::{Frame, LONGEST_FRAME, MARK};
@@ -14,6 +14,7 @@ use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
+use crate::called::Called;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
@@ -25,6 +26,7 @@ use crate::members::{Leaving, Members};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
+use crate::starting_again::Again;
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
@@ -53,6 +55,7 @@ pub struct Host {
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
     door: Mutex<()>,
+    seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
 
 const fn is_of_the_disk(why: RosterError) -> bool {
@@ -79,6 +82,7 @@ impl Host {
     ) -> Arc<Self> {
         Arc::new(Self {
             here: desk.here(),
+            seen_at: watch::Sender::default(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -368,13 +372,42 @@ impl Host {
         Ok(ours)
     }
 
-    pub async fn start_again(self: &Arc<Self>, is_free: IsFree) -> Result<(), RosterError> {
+    pub fn saw(&self, machine: MachineId) {
+        let now = self.now();
+        self.seen_at.send_modify(|all| {
+            all.insert(machine, now);
+        });
+    }
+
+    pub fn last_seen(&self, machine: MachineId) -> Option<u64> {
+        self.seen_at.borrow().get(&machine).copied()
+    }
+
+    pub fn sightings(&self) -> watch::Receiver<BTreeMap<MachineId, u64>> {
+        self.seen_at.subscribe()
+    }
+
+    pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
+        let host = Arc::clone(self);
+        let kept = tokio::task::spawn_blocking(move || {
+            if let Some(members) = host.members.get() {
+                members.is_called(machine, called);
+            }
+        });
+        drop(kept.await);
+    }
+
+    pub async fn start_again(
+        self: &Arc<Self>,
+        again: Again,
+        is_free: IsFree,
+    ) -> Result<(), RosterError> {
         let host = Arc::clone(self);
         let done = tokio::task::spawn_blocking(move || {
             let _one_at_a_time = held(&host.door);
             let members = host.members.get().ok_or(RosterError::NotThere)?;
             let is_free = || held(&host.doing).is_empty() && is_free();
-            let left = members.start_again(&is_free)?;
+            let left = members.start_again(again, &is_free)?;
             host.guests.only_these_are_out([]);
             host.guests.only_these_are_called([]);
             for machine in left {
@@ -418,15 +451,21 @@ impl Host {
         let members = self.members.get()?;
         let ours = members.transcript_of(machine)?;
         if self.guests.has(machine) {
-            return (ours == *said).then_some(ours);
+            let ours = (ours == *said).then_some(ours)?;
+            self.saw(machine);
+            return Some(ours);
         }
         let peer = members.met(machine, said, self.now()).ok()?;
+        self.saw(machine);
         held(&self.desk).change_peer(machine, peer);
         self.guests.add(machine);
         Some(ours)
     }
 
     pub fn forget(&self, peer: MachineId) {
+        self.seen_at.send_modify(|all| {
+            all.remove(&peer);
+        });
         self.hang_up(peer);
         if !self.worker.forget(peer) {
             (self.journal)("não apaguei tudo o que era do computador esquecido.");
@@ -664,6 +703,9 @@ impl Host {
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }
+        if asked == Asked::WhoAreYou {
+            return Some(Reply::Words(Answer::IAm(Called::here())));
+        }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
             return Some(Reply::Words(answer));
@@ -689,7 +731,9 @@ impl Host {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) => Err(Refusal::NotAPeer),
+            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) | Asked::WhoAreYou => {
+                Err(Refusal::NotAPeer)
+            }
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

@@ -115,7 +115,7 @@ done
 SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
 SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
 SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring --demo-text-size maximo
-for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch; do
+for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch enter enterOther enterSwitched; do
   shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 for word in profile profileMarked; do

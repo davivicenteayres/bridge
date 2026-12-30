@@ -238,7 +238,11 @@ async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
         let other = two.ids[1];
         assert_eq!(first.arrived, [(other, address_of(other, 5000))], "{lost}");
         let then = two.round(0, &mut mac, NOW).await;
-        assert_eq!(then, Round::default(), "{lost}");
+        let quiet = Round {
+            may_relay: Some(true),
+            ..Round::default()
+        };
+        assert_eq!(then, quiet, "{lost}");
     }
 }
 

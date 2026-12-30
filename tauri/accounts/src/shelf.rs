@@ -14,6 +14,7 @@ type Id = [u8; 32];
 
 const MARK: &str = "key-mark";
 const CLOCK: &str = "clock";
+const GUESTS: &str = "guests";
 const VERSION: u32 = 1;
 
 #[derive(Serialize)]
@@ -99,6 +100,18 @@ impl Shelf {
 
     pub fn keep_clock(&self, clock: &Clock) -> io::Result<()> {
         self.replace(&self.folder.join(CLOCK), &serde_json::to_vec(clock)?)
+    }
+
+    pub fn guests<T: DeserializeOwned>(&self) -> Found<T> {
+        match fs::read(self.folder.join(GUESTS)) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => Found::Nothing,
+            Err(_) => Found::Unreadable,
+            Ok(bytes) => serde_json::from_slice(&bytes).map_or(Found::Unreadable, Found::This),
+        }
+    }
+
+    pub fn keep_guests(&self, guests: &impl Serialize) -> io::Result<()> {
+        self.replace(&self.folder.join(GUESTS), &serde_json::to_vec(guests)?)
     }
 
     pub fn write(&self, id: Id, what: &impl Serialize) -> io::Result<()> {

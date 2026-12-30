@@ -441,6 +441,12 @@
     "errand": 7,
     "what": "startAgain"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "switchAccount"
+   }
   }
  ],
  "news": [
@@ -797,6 +803,30 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "switchedAccount": {
+       "hasLeft": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "openPage": {
       "url": "https://ours.example/go/ab"
      }
@@ -1094,6 +1124,16 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notOpenYet"
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -1147,6 +1187,28 @@
    "forgotYou": [
     "0202020202020202020202020202020202020202020202020202020202020202"
    ]
+  },
+  {
+   "path": {
+    "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+    "how": "direct",
+    "lastSeen": 9
+   }
+  },
+  {
+   "path": {
+    "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+    "how": "none",
+    "lastSeen": null
+   }
+  },
+  {
+   "reach": {
+    "server": "noAnswer",
+    "wrongClocks": [
+     "0202020202020202020202020202020202020202020202020202020202020202"
+    ]
+   }
   },
   {
    "asks": {
@@ -1250,6 +1312,14 @@
     "errand": 7,
     "number": "042917"
    }
+  }
+ ],
+ "watch": [
+  {
+   "watch": true
+  },
+  {
+   "watch": false
   }
  ],
  "joins": [

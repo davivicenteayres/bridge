@@ -215,6 +215,28 @@ struct AccountModelTests {
         #expect(!Joining.calling.hearing(.ended(.notDone(.wrongNumber))).wasForgotten)
     }
 
+    @Test("trocar de conta sai da antiga e diz o que falta nos outros; com um agente a mudar, nada muda")
+    func switchingAccount() async throws {
+        kept.owner = AccountOwner(name: "Ana", provider: .github)
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.act(.switchAccount)
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.notDone(.moving))))
+        #expect(model.problem == .refused(.moving) && kept.owner != nil && model.hasLeftOld == nil)
+        try await asked(desk, 2)
+        model.act(.switchAccount)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.switchedAccount(hasLeft: false))))
+        #expect(model.isIn == false && model.hasLeftOld == false && kept.owner == nil)
+        #expect(EnterView.leftOld(false).hasPrefix("O servidor não respondeu") && EnterView.leftOld(true).hasPrefix("Nos seus outros"))
+        model.enter(.google)
+        try await asked(desk, 4)
+        model.hear(.news(errand: 4, .ended(.entered(name: "Ana"))))
+        #expect(model.hasLeftOld == nil && model.isIn == true)
+        #expect(LoginFailure(why: .said(.notOpenYet), times: 2).lines(.github) == ["A Bridge ainda não está aberta a novas contas."])
+    }
+
     @Test("o log só se oferece à segunda falha a abrir")
     func theLog() {
         #expect(!LoginFailure(why: .lost, times: 1).mayNeedTheLog && LoginFailure(why: .lost, times: 2).mayNeedTheLog)

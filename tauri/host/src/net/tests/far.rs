@@ -1,0 +1,167 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use bridge_relay::door::Asks;
+use bridge_relay::{Place, Relay};
+use iroh::EndpointId;
+use tokio::sync::watch;
+use tokio::time::timeout;
+
+use super::road::{Same, crossed};
+use super::*;
+use crate::hands::Orders;
+use crate::hands::tests::conducting::pair;
+use crate::hands::tests::moving::{AGENT, There};
+use crate::link::ToBridge;
+use crate::net::Road;
+use crate::roads::{Addresses, Bridged, Bridges};
+use crate::visits::{How, Visits};
+
+const EXCHANGE: [u8; 32] = [7; 32];
+const SOON: Duration = Duration::from_secs(30);
+
+fn only_by_relay(builder: Builder) -> Builder {
+    builder.clear_ip_transports()
+}
+
+fn by_both(builder: Builder) -> Builder {
+    let builder = only_by_relay(builder).bind_addr("127.0.0.1:0");
+    builder.unwrap()
+}
+
+struct Everyone;
+
+impl Asks for Everyone {
+    async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
+        Some(machines.iter().copied().collect())
+    }
+}
+
+pub(super) async fn our_relay<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let place = format!("http://{}", listener.local_addr().unwrap());
+    let url: RelayUrl = place.parse().unwrap();
+    let place = Place {
+        url: url.clone(),
+        listener,
+        finds_addresses: None,
+    };
+    (url, Relay::open(place, asks).await.unwrap())
+}
+
+async fn online(builder: Builder) -> Endpoint {
+    let endpoint = builder.bind().await.unwrap();
+    timeout(SOON, endpoint.online()).await.unwrap();
+    endpoint
+}
+
+struct Far {
+    house: House,
+    endpoint: Endpoint,
+    relays: Vec<RelayUrl>,
+}
+
+impl Far {
+    async fn new(there: &There, relay: &RelayUrl, how: fn(Builder) -> Builder) -> Self {
+        let rules = Rules {
+            clock: Box::new(Moment::now),
+            unproven_addresses: 8,
+        };
+        let relays = vec![relay.clone()];
+        let bound = async |builder| {
+            let endpoint = online(how(builder)).await;
+            let address = EndpointAddr::new(endpoint.id()).with_relay_url(relay.clone());
+            (endpoint, address)
+        };
+        let worker = Box::new(there.hands.clone());
+        let house = House::hosting_at(rules, worker, Arc::default(), &relays, bound).await;
+        house.host.keep_members(Box::new(Same));
+        let guests = Guests::new([house.there]);
+        let endpoint = online(how(secured(house.mac.clone(), &relays, guests))).await;
+        Self {
+            house,
+            endpoint,
+            relays,
+        }
+    }
+
+    fn bridges(&self) -> Bridges {
+        let bridges = Bridges::default();
+        let bridged = Bridged {
+            there: Role::Controls,
+            exchange: EXCHANGE,
+            name: "uma".to_owned(),
+        };
+        bridges.put(BTreeMap::from([(self.house.there, bridged)]));
+        bridges
+    }
+
+    fn road(&self) -> Road<TestKey, TestKey> {
+        let house = &self.house;
+        house.host.set_role(Role::Controls);
+        let (key, finger) = (house.key.again(), house.finger.again());
+        let (endpoint, address) = (self.endpoint.clone(), house.address.clone());
+        let road = Road::new(
+            endpoint,
+            address,
+            self.relays.clone(),
+            Role::Controls,
+            key,
+            finger,
+        );
+        road.of_bridge(self.bridges(), EXCHANGE)
+    }
+
+    async fn is_seen(&self) -> How {
+        let addresses = Addresses::default();
+        assert!(addresses.put(self.house.there, self.house.address.clone()));
+        let (watched, asks) = (watch::Sender::new(true), watch::Sender::new(0));
+        let visits = Visits {
+            host: Arc::clone(&self.house.host),
+            endpoint: self.endpoint.clone(),
+            relays: self.relays.clone(),
+            addresses,
+            bridges: self.bridges(),
+            watched: watched.subscribe(),
+            person_asks: asks.subscribe(),
+        };
+        let (says, mut told) = tokio::sync::mpsc::unbounded_channel();
+        let visiting = visits.keep(move |what| drop(says.send(what)));
+        let seen = timeout(SOON, async {
+            tokio::select! {
+                () = visiting => None,
+                what = told.recv() => what,
+            }
+        });
+        match seen.await.unwrap() {
+            Some(ToBridge::Path(path)) => path.how,
+            what => panic!("{what:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn far_from_home_an_order_and_an_agent_go_by_the_relay() {
+    let (relay, _open) = our_relay(Everyone).await;
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let far = Far::new(&there, &relay, only_by_relay).await;
+        assert!(far.endpoint.bound_sockets().is_empty());
+        assert_eq!(far.is_seen().await, How::Internet);
+        let road = far.road();
+        crossed([&here, &there], brings, false, &far.house, &road).await;
+        if !brings {
+            let which = serde_json::json!({"agent": AGENT}).to_string();
+            let stopped = road.order(Action::Stop, &which, &|| false).await;
+            assert!(matches!(stopped, Ok(Outcome::Stopped(_))), "{stopped:?}");
+        }
+        assert_eq!(far.is_seen().await, How::Internet);
+    }
+}
+
+#[tokio::test]
+async fn two_that_meet_by_the_relay_find_the_direct_way() {
+    let (relay, _open) = our_relay(Everyone).await;
+    let (_here, there) = pair(false);
+    let far = Far::new(&there, &relay, by_both).await;
+    assert_eq!(far.is_seen().await, How::Direct);
+}

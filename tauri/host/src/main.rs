@@ -13,23 +13,29 @@ use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
-    Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
+    Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
+    peers_for, verdict,
 };
-use bridge_host::link::{End, Link, Wish};
+use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
-use bridge_host::net::{Host, secured};
+use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
+use bridge_host::starting_again::Again;
 use bridge_host::touch::{State, Touch};
-use iroh::SecretKey;
-use tokio::sync::{mpsc, oneshot};
+use bridge_host::visits::Visits;
+use iroh::{RelayUrl, SecretKey};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(command) = command_of(words.iter().map(String::as_str)) {
+        return commanded(command);
+    }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
         eprintln!("bridge-host: argumento desconhecido.");
         return ExitCode::from(2);
@@ -83,8 +89,7 @@ type Heard = (Talk, Ending);
 type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
 fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
-    let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
-    let folder = data.join("KiwiBridge").join("computers");
+    let folder = list_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let talks = until == Until::Bridge && (mode == Mode::Join || has_a_list(&folder));
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
     let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
@@ -127,8 +132,11 @@ async fn serve(
     talk: Option<Talk>,
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
-    let relays = match mode {
-        Mode::Serve | Mode::Join => Vec::new(),
+    let relays: Vec<RelayUrl> = match mode {
+        Mode::Serve | Mode::Join => ACCOUNTS
+            .and_then(|place| place.parse().ok())
+            .into_iter()
+            .collect(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
     };
     let Some(data) = data_folder() else {
@@ -158,7 +166,11 @@ async fn serve(
         host.keep_members(Box::new(book));
     }
     let signs = identity.clone();
-    let endpoint = match secured(identity, &relays, host.guests()).bind().await {
+    let mut builder = secured(identity, &relays, host.guests());
+    if mode != Mode::Weigh && !relays.is_empty() {
+        builder = with_relays_later(builder);
+    }
+    let endpoint = match builder.bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
             eprintln!("bridge-host: não abriu a rede.");
@@ -173,6 +185,33 @@ async fn serve(
         Some(Server::new(Web::new(place)?, place.to_owned(), here, sign))
     };
     let mut settles = None;
+    let entered = Arc::new(Notify::new());
+    let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
+    let (expecting, moving) = (Arc::clone(&host), hands.clone());
+    let (starting, crossing) = (Arc::clone(&host), hands.clone());
+    let people = to_server().zip(to_server()).zip(list);
+    let people = people.map(|((ours, joining), list)| {
+        Arc::new(Here {
+            entered: Arc::clone(&entered),
+            starts_over: Box::new(move || {
+                let (host, hands) = (Arc::clone(&starting), crossing.clone());
+                Box::pin(async move {
+                    let is_free = Box::new(move || !hands.has_one_open());
+                    host.start_again(Again::SwitchesAccount, is_free).await
+                })
+            }),
+            account: People::new(ours),
+            joins: Joins {
+                server: joining,
+                list,
+                expects: Box::new(move |machine| expecting.joined(machine)),
+                is_moving: Box::new(move |machine| moving.is_open_with(machine)),
+                now,
+                one: tokio::sync::Mutex::new(()),
+            },
+        })
+    });
+    let is_alone = talk.is_none() && mode != Mode::Weigh;
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
         let ways = Arc::new(Ways {
             endpoint: endpoint.clone(),
@@ -183,32 +222,26 @@ async fn serve(
             host: Arc::clone(&host),
         });
         let telling = Arc::clone(&link);
+        let visits = Visits {
+            host: Arc::clone(&host),
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            addresses: addresses.clone(),
+            bridges: bridges.clone(),
+            watched: link.watched(),
+            person_asks: link.far_errands(),
+        };
+        let tells = Arc::clone(&link);
+        tokio::spawn(visits.keep(move |what| tells.unasked(&what)));
+        watched = link.watched();
+        reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
-        let (expecting, moving) = (Arc::clone(&host), hands.clone());
-        let people = to_server().zip(to_server()).zip(list);
-        let people = people.map(|((ours, joining), list)| Here {
-            account: People::new(ours),
-            joins: Joins {
-                server: joining,
-                list,
-                expects: Box::new(move |machine| expecting.joined(machine)),
-                is_moving: Box::new(move |machine| moving.is_open_with(machine)),
-                now,
-                one: tokio::sync::Mutex::new(()),
-            },
-        });
         settles = Some(Settler {
             hands: hands.clone(),
             ways: Arc::clone(&ways),
         });
-        tokio::spawn(errands::serve(
-            link,
-            hands,
-            ways,
-            people.map(Arc::new),
-            wishes,
-        ));
+        tokio::spawn(errands::serve(link, hands, ways, people.clone(), wishes));
     }
     let touch = bridges.and_then(|bridges| {
         Some(Touch {
@@ -219,22 +252,37 @@ async fn serve(
             bridges,
             post: Post::new(to_server()?).ok()?,
             settles,
+            entered,
+            watched,
+            is_relayed: false,
         })
     });
+    let says = |state: &State| {
+        say_state(state);
+        if let Some(link) = &reaches {
+            link.unasked(&ToBridge::Reach(state.reach()));
+        }
+    };
     let keeps_in_touch = async {
         match touch {
-            Some(touch) => touch.keep(say_state).await,
+            Some(touch) => touch.keep(says).await,
             None => std::future::pending().await,
         }
     };
+    let hears_the_terminal = hears_the_terminal(people.filter(|_| is_alone), mode);
     say("aberto.");
     let code = tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
         () = keeps_in_touch => ExitCode::FAILURE,
+        () = hears_the_terminal => ExitCode::SUCCESS,
         code = closed => code,
     };
     endpoint.close().await;
     code
+}
+
+fn list_folder() -> Option<PathBuf> {
+    data_folder().map(|data| data.join("KiwiBridge").join("computers"))
 }
 
 fn data_folder() -> Option<PathBuf> {
@@ -275,10 +323,15 @@ async fn told_to_close(until: Until, end: Option<Ending>) -> ExitCode {
             let Some(end) = end else {
                 return ExitCode::FAILURE;
             };
-            if end.await == Ok(End::NotUnderstood) {
-                eprintln!("bridge-host: não entendi a Bridge, e fechei.");
-                return ExitCode::FAILURE;
+            let end = end.await.ok();
+            match end {
+                Some(End::NotUnderstood) => {
+                    eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+                }
+                Some(End::StartsAgain) => say("começo do zero ao abrir de novo."),
+                Some(End::BridgeGone) | None => {}
             }
+            return ExitCode::from(exit_after(end));
         }
     }
     ExitCode::SUCCESS
@@ -292,4 +345,250 @@ async fn parent_gone() {
         drop(gone);
     });
     drop(heard.await);
+}
+
+#[cfg(windows)]
+fn hears_the_terminal(_: Option<Arc<Here>>, _: Mode) -> impl Future<Output = ()> {
+    std::future::pending()
+}
+
+#[cfg(windows)]
+fn commanded(_: bridge_host::launch::Command) -> ExitCode {
+    by_the_bridge()
+}
+
+fn by_the_bridge() -> ExitCode {
+    eprintln!("bridge-host: neste computador, isso faz-se na Bridge.");
+    ExitCode::from(2)
+}
+
+#[cfg(unix)]
+use terminal::{commanded, hears_the_terminal};
+
+#[cfg(unix)]
+mod terminal {
+    use std::cell::Cell;
+    use std::path::Path;
+    use std::process::ExitCode;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bridge_host::account::Here;
+    use bridge_host::door::{Door, NoAnswer, NoPlace, place};
+    use bridge_host::keyring::list_or_new;
+    use bridge_host::launch::{Command, Mode, Verdict, is_privileged};
+    use bridge_host::service::{self, Failed};
+    use bridge_host::terminal::{
+        Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, start_over, why_not, yes,
+    };
+
+    use super::{ACCOUNTS, by_the_bridge, list_folder, now, open, say};
+
+    const CLOSES_IN: usize = 100;
+    const LOOKS_EVERY: Duration = Duration::from_millis(200);
+    const ASKS: &str = "Deixar a Bridge sempre aberta neste computador, como serviço do seu \
+                        usuário? Sem isso, este computador só responde com este terminal aberto.";
+    const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
+                                 administrador. Se pedir, digo o comando.";
+    const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
+                              ela continuar: sudo loginctl enable-linger \"$USER\"";
+
+    pub fn hears_the_terminal(people: Option<Arc<Here>>, mode: Mode) -> impl Future<Output = ()> {
+        let door = people
+            .filter(|_| cfg!(target_os = "linux"))
+            .and_then(|people| {
+                let door = place().ok().and_then(|place| Door::open(&place).ok());
+                if door.is_none() {
+                    say("sem porta para o terminal: login e join não chegam aqui.");
+                }
+                Some((door?, people))
+            });
+        async move {
+            if let Some((door, people)) = door {
+                door.keep(&*people).await;
+                if mode == Mode::Serve {
+                    return;
+                }
+            }
+            std::future::pending().await
+        }
+    }
+
+    pub fn commanded(command: Command) -> ExitCode {
+        if !cfg!(target_os = "linux") {
+            return by_the_bridge();
+        }
+        if !matches!(is_privileged(), Ok(false)) {
+            eprintln!("bridge-host: não abro como administrador nem como root. Tente sem sudo.");
+            return ExitCode::from(Verdict::Privileged.exit_code());
+        }
+        if command == Command::Uninstall {
+            return uninstall();
+        }
+        if ACCOUNTS.is_none() {
+            eprintln!("bridge-host: esta versão ainda não tem login.");
+            return ExitCode::FAILURE;
+        }
+        let place = match place() {
+            Ok(place) => place,
+            Err(why) => {
+                eprintln!("bridge-host: {}", no_place(why));
+                return ExitCode::FAILURE;
+            }
+        };
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        let Ok(runtime) = runtime else {
+            eprintln!("bridge-host: não começou.");
+            return ExitCode::FAILURE;
+        };
+        let screen = Terminal::open();
+        let is_over = command == Command::StartOver;
+        if is_over && !runtime.block_on(agrees_to_start_over(&screen)) {
+            return ExitCode::FAILURE;
+        }
+        let code = match runtime.block_on(knock(&place)) {
+            Ok(knock) => {
+                drop(knock);
+                code_of(runtime.block_on(run(command, &place, &screen)))
+            }
+            Err(NoAnswer::NobodyThere) => {
+                drop(runtime);
+                alone(command, &place, &screen)
+            }
+            Err(why) => {
+                screen.say(why_not(why));
+                ExitCode::FAILURE
+            }
+        };
+        if is_over && code == ExitCode::SUCCESS && !has_closed() {
+            screen.say("O programa antigo ainda não fechou. Espere um minuto antes de juntar.");
+            return ExitCode::FAILURE;
+        }
+        code
+    }
+
+    fn has_closed() -> bool {
+        (0..CLOSES_IN).any(|_| {
+            let is_free = list_folder().is_some_and(|it| list_or_new(&it, None, now()).is_ok());
+            if !is_free {
+                std::thread::sleep(LOOKS_EVERY);
+            }
+            is_free
+        })
+    }
+
+    async fn run(command: Command, place: &Path, screen: &Terminal) -> Ended {
+        match command {
+            Command::Login(with) => login(place, with, screen).await,
+            Command::StartOver => start_over(place, screen).await,
+            Command::Join | Command::Uninstall => join(place, screen).await,
+        }
+    }
+
+    const fn code_of(ended: Ended) -> ExitCode {
+        match ended {
+            Ended::Entered | Ended::Joined | Ended::StartedOver => ExitCode::SUCCESS,
+            Ended::Not => ExitCode::FAILURE,
+        }
+    }
+
+    fn alone(command: Command, place: &Path, screen: &Terminal) -> ExitCode {
+        let Some(folder) = list_folder() else {
+            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            return ExitCode::FAILURE;
+        };
+        let list = match list_or_new(&folder, None, now()) {
+            Ok(list) => list,
+            Err(why) => {
+                eprintln!("bridge-host: {why}.");
+                return ExitCode::FAILURE;
+            }
+        };
+        let installs = Cell::new(false);
+        let person = async {
+            let ended = run(command, place, screen).await;
+            if ended != Ended::Joined {
+                return code_of(ended);
+            }
+            if service::folder().is_some_and(|it| service::is_installed(&it)) {
+                installs.set(true);
+                return ExitCode::SUCCESS;
+            }
+            let user = rustix::process::geteuid().as_raw();
+            if !service::stays_after_leaving(&service::Here, user) {
+                screen.say(MAY_NEED_SUDO);
+            }
+            if !yes(ASKS, screen).await {
+                screen.say("Este computador responde enquanto este terminal estiver aberto.");
+                return std::future::pending().await;
+            }
+            installs.set(true);
+            ExitCode::SUCCESS
+        };
+        let code = open(Mode::Join, list.peers(), Some(list), None, person);
+        if installs.get() {
+            return install(screen);
+        }
+        code
+    }
+
+    fn install(screen: &Terminal) -> ExitCode {
+        let system = service::Here;
+        let place = service::folder().zip(std::env::current_exe().ok());
+        let installed = place.ok_or(Failed::NoFolder);
+        let installed =
+            installed.and_then(|(folder, program)| service::install(&system, &folder, &program));
+        if let Err(why) = installed {
+            screen.say(not_installed(why));
+            return ExitCode::FAILURE;
+        }
+        screen.say("A Bridge fica aberta neste computador. Para a tirar: bridge-host uninstall");
+        if !service::stay_after_leaving(&system, rustix::process::geteuid().as_raw()) {
+            screen.say(NEEDS_SUDO);
+        }
+        ExitCode::SUCCESS
+    }
+
+    fn uninstall() -> ExitCode {
+        let folder = service::folder().ok_or(Failed::NoFolder);
+        let said = match folder.and_then(|it| service::uninstall(&service::Here, &it)) {
+            Ok(true) => {
+                "O serviço saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
+            }
+            Ok(false) => "Não havia serviço para tirar.",
+            Err(why) => {
+                eprintln!("bridge-host: {}", not_installed(why));
+                return ExitCode::FAILURE;
+            }
+        };
+        println!("{said}");
+        ExitCode::SUCCESS
+    }
+
+    const fn no_place(why: NoPlace) -> &'static str {
+        match why {
+            NoPlace::NotSet => {
+                "não há uma pasta de sessão deste usuário (XDG_RUNTIME_DIR). Entre por SSH ou pela tela com o próprio usuário, sem su nem sudo."
+            }
+            NoPlace::NotOnlyOurs => {
+                "a pasta de sessão (XDG_RUNTIME_DIR) não é só deste usuário, e por isso não a uso."
+            }
+        }
+    }
+
+    const fn not_installed(why: Failed) -> &'static str {
+        match why {
+            Failed::NoFolder => "Não achei a pasta dos serviços deste usuário. Nada mudou.",
+            Failed::OddPath => {
+                "O programa está numa pasta com um nome que o systemd leria mal. Mude-o de pasta e tente outra vez."
+            }
+            Failed::NotOurs => {
+                "Já existe um bridge-host.service que não fui eu que escrevi. Não lhe toquei."
+            }
+            Failed::NotWritten => "Não consegui escrever ou apagar o arquivo do serviço.",
+            Failed::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+        }
+    }
 }

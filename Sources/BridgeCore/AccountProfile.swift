@@ -180,6 +180,7 @@ public struct LoginFailure: Sendable, Equatable {
         switch why {
         case .said(.saidNo), .said(.notAllowed): return ["O \(site) não autorizou a entrada."]
         case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
+        case .said(.notOpenYet): return ["A Bridge ainda não está aberta a novas contas."]
         case .said(.expired): return ["O login passou do tempo. Tente de novo."]
         case .said(.inAnotherAccount): return ["Este computador já está em outra conta."]
         case .said(.noServer): return ["Sem ligação com o servidor. Confira a internet e tente de novo."]
@@ -195,7 +196,7 @@ public struct LoginFailure: Sendable, Equatable {
 }
 
 public enum DemoProfile: String, Sendable, CaseIterable {
-    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch
+    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, enter, enterOther, enterSwitched
 
     public static let owner = AccountOwner(name: "Ana", provider: .github)
 

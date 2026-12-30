@@ -3,6 +3,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use aws_lc_rs::constant_time::verify_slices_are_equal;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -22,7 +23,8 @@ use tokio::net::TcpListener;
 use crate::book::{self, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
-use crate::letters::{self, Letters};
+use crate::guests::Undo;
+use crate::letters::{self, Letters, has_any_bridge};
 use crate::login::{self, Logins, Provider, Secret, Wish};
 use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
 use crate::providers::{Failed, Polled, Providers, why};
@@ -34,6 +36,8 @@ mod tests;
 pub const FROM: &str = "x-bridge-from";
 pub const NONCE: &str = "x-bridge-nonce";
 pub const SIGNATURE: &str = "x-bridge-signature";
+pub const ADMIN: &str = "x-bridge-admin";
+pub const RELAY: &str = "x-bridge-relay";
 pub const ADDRESS: &str = "x-forwarded-for";
 pub const LONGEST_BODY: usize = 8 * 1024;
 const TIDIES_EVERY: Duration = Duration::from_secs(60);
@@ -52,6 +56,8 @@ pub struct Counts {
 
 pub struct Server {
     origin: String,
+    relay: Secret,
+    admin: Secret,
     clock: Clock,
     providers: Providers,
     counter: Mutex<Counter>,
@@ -242,6 +248,32 @@ struct Proof {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Relayed {
+    machines: Vec<Hex>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Undoing {
+    at: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+enum AfterUndo {
+    Closed,
+    Nobody,
+    Entered { at: u64, seconds: u64 },
+    Undone,
+}
+
+#[derive(Serialize)]
+struct May {
+    may: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Leave {
     machine: Hex,
     notice: String,
@@ -285,10 +317,18 @@ struct Machine {
 }
 
 impl Server {
-    pub fn new(origin: &str, providers: Providers, book: Book, clock: Clock) -> Option<Arc<Self>> {
+    pub fn new(
+        origin: &str,
+        relay: Secret,
+        providers: Providers,
+        book: Book,
+        clock: Clock,
+    ) -> Option<Arc<Self>> {
         let counter = Counter::new(origin, clock())?;
         Some(Arc::new(Self {
             origin: origin.to_owned(),
+            relay,
+            admin: book.admin(),
             clock,
             providers,
             counter: Mutex::new(counter),
@@ -313,6 +353,9 @@ impl Server {
         Router::new()
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
+            .route("/relay-may", post(relay_may))
+            .route("/allow-next", post(allow_next))
+            .route("/allow-undo", post(allow_undo))
             .route("/go/{ticket}", get(go))
             .route("/back/{provider}", get(back))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
@@ -335,6 +378,40 @@ impl Server {
             ended = async { axum::serve(door, self.router()).await } => ended,
             () = tidying => Ok(()),
         }
+    }
+
+    async fn may_relay(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        from_inside(headers, RELAY, &self.relay)?;
+        let Relayed { machines } = read(body)?;
+        let may = self.on_disk(move |book| {
+            let may = machines.into_iter().filter(|it| has_any_bridge(book, it.0));
+            Ok(may.map(|it| HEXLOWER.encode(&it.0)).collect())
+        });
+        said(&May { may: may.await? })
+    }
+
+    async fn allow_next(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let at = self.now();
+        self.on_disk(move |book| Ok(book.allow_next(at)?)).await?;
+        said(&Nothing {})
+    }
+
+    async fn allow_undo(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let Undoing { at: agreed } = read(body)?;
+        let server = Arc::clone(self);
+        let undo = move |book: &mut Book| {
+            let undone = book.undo_the_last(agreed, (unix_now(), server.now()))?;
+            held(&server.letters).forget_the_cut(book);
+            Ok(undone)
+        };
+        said(&match self.on_disk(undo).await? {
+            Undo::Closed => AfterUndo::Closed,
+            Undo::Nobody => AfterUndo::Nobody,
+            Undo::Entered { at, seconds } => AfterUndo::Entered { at, seconds },
+            Undo::Undone => AfterUndo::Undone,
+        })
     }
 
     async fn tidy(self: &Arc<Self>) {
@@ -680,13 +757,14 @@ impl Server {
         let server = Arc::clone(self);
         let ending = move |book: &mut Book| {
             let (profile, now) = (account.profile.clone(), unix_now());
+            let at = server.now();
             let account = book.id_of(&account);
             let Wants::ToEnter(system) = wants else {
                 let at = book.ask_to_delete(machine, account, way, now)?;
                 held(&server.letters).forget_the_cut(book);
                 return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
             };
-            book.enter(account, machine, way, system, now)?;
+            book.enter_if_allowed(account, machine, way, system, (now, at))?;
             Ok(Ended::Entered { profile })
         };
         said(&self.on_disk(ending).await?)
@@ -751,6 +829,32 @@ async fn nonce(State(server): State<Arc<Server>>) -> Response {
     let nonce = held(&server.counter).nonce(server.now());
     let nonce = nonce.ok_or(No(StatusCode::SERVICE_UNAVAILABLE, "noRandom"));
     answered(nonce.map(|nonce| HEXLOWER.encode(&nonce)))
+}
+
+async fn allow_next(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    answered(server.allow_next(&headers).await)
+}
+
+async fn allow_undo(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    answered(server.allow_undo(&headers, &body).await)
+}
+
+fn from_inside(headers: &HeaderMap, name: &str, ours: &Secret) -> Result<(), No> {
+    let key = headers.get(name).map(|value| value.as_bytes());
+    let key = key.and_then(|text| HEXLOWER.decode(text).ok());
+    let is_ours = key.is_some_and(|key| verify_slices_are_equal(&key, ours).is_ok());
+    if !is_ours || headers.contains_key(ADDRESS) {
+        return Err(No(StatusCode::NOT_FOUND, "unknownAction"));
+    }
+    Ok(())
+}
+
+async fn relay_may(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
+    answered(server.may_relay(&headers, &body).await)
 }
 
 async fn asked(
@@ -1015,6 +1119,7 @@ impl From<book::Refused> for No {
             Why::TooManyNotices => Self(StatusCode::CONFLICT, "tooManyNotices"),
             Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
             Why::TooLong => BAD_BODY,
+            Why::NotOpenYet => Self(StatusCode::FORBIDDEN, "notOpenYet"),
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),
             Why::Disk => Self(StatusCode::SERVICE_UNAVAILABLE, "disk"),
         }

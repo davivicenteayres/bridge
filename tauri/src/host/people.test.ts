@@ -40,6 +40,7 @@ test("requests of the account go out as the host reads them", () => {
     { kind: "join" },
     { kind: "forget", machine: "02".repeat(32) },
     { kind: "startAgain" },
+    { kind: "switchAccount" },
   ];
   const known = link.wants.map(({ wants }): unknown => wants.what);
   expect(known.slice(known.length - all.length)).toEqual(all.map(wireOfAccount));
