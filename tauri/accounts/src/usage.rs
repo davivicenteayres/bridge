@@ -68,9 +68,13 @@ pub fn ends_at(now: u64) -> u64 {
 }
 
 impl Usage {
+    const fn is_of(&self, month: u64) -> bool {
+        self.month == month || self.month == month + 1
+    }
+
     fn at(&self, now: u64) -> Self {
         let month = month_of(now);
-        if month <= self.month {
+        if self.is_of(month) {
             return self.clone();
         }
         Self {
@@ -102,7 +106,7 @@ impl Usage {
 
     pub fn is_over(&self, account: AccountId, caps: Caps, now: u64) -> bool {
         let sum = self.accounts.get(&account).copied().unwrap_or_default();
-        month_of(now) <= self.month && sum >= caps.account
+        self.is_of(month_of(now)) && sum >= caps.account
     }
 
     pub fn slow(&self, caps: Caps, now: u64) -> BTreeSet<AccountId> {

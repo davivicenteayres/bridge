@@ -85,3 +85,19 @@ fn the_warning_comes_once_a_month() {
     usage = usage.with("c", &BTreeMap::from([(TWO, 900)]), now + 1);
     assert_eq!(usage.warns(CAPS, now + 1), Some(90));
 }
+
+#[test]
+fn a_clock_that_jumped_ahead_once_leaves_nobody_slow_when_it_is_right_again() {
+    let far = LAST_OF_DECEMBER + 4 * 365 * DAY;
+    let jumped = Usage::default().with("a", &BTreeMap::from([(ONE, 100)]), far);
+    assert_eq!(jumped.slow(CAPS, far), BTreeSet::from([ONE]));
+    assert!(jumped.slow(CAPS, LAST_OF_DECEMBER).is_empty());
+    let mut usage = jumped;
+    let mut now = LAST_OF_DECEMBER;
+    for batch in ["b", "c", "d", "e", "f"] {
+        usage = usage.with(batch, &BTreeMap::from([(ONE, 30)]), now);
+        assert_eq!(usage.accounts, BTreeMap::from([(ONE, 30)]), "{batch}");
+        assert!(usage.slow(CAPS, now).is_empty(), "{batch}");
+        now = ends_at(now);
+    }
+}
