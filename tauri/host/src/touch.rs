@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iroh::{Endpoint, RelayUrl, Watcher};
 use tokio::task::JoinSet;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep_until};
 
 use crate::client::{Line, ServerError};
 use crate::net::Host;
@@ -16,6 +16,8 @@ const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
 const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const SHORTEST_REST: Duration = Duration::from_secs(1);
+const FIRST_TRY_AGAIN: Duration = Duration::from_secs(5);
+const LAST_TRY_AGAIN: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct State {
@@ -23,25 +25,51 @@ pub struct State {
     pub failed: Option<ServerError>,
 }
 
-pub struct Touch<L, S> {
+pub trait Settles: Clone + Send + Sync + 'static {
+    fn is_open_with(&self, machine: MachineId) -> bool;
+    fn settle(&self, machine: MachineId) -> impl Future<Output = ()> + Send;
+}
+
+pub struct Touch<L, S, H> {
     pub host: Arc<Host>,
     pub endpoint: Endpoint,
     pub relays: Vec<RelayUrl>,
     pub addresses: Addresses,
     pub bridges: Bridges,
     pub post: Post<L, S>,
+    pub settles: Option<H>,
 }
 
-impl<L: Line, S: Fn(&str) -> Vec<u8>> Touch<L, S> {
-    pub async fn keep(mut self, in_reach: impl Fn(MachineId), says: impl Fn(&State)) {
+#[derive(Default)]
+struct Aside {
+    tasks: JoinSet<Ended>,
+    meeting: BTreeSet<MachineId>,
+    settling: BTreeMap<MachineId, Try>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Try {
+    is_running: bool,
+    tries: u32,
+    after: Option<Instant>,
+}
+
+enum Ended {
+    Meeting(MachineId),
+    Settling(MachineId),
+}
+
+impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
+    pub async fn keep(mut self, says: impl Fn(&State)) {
         let mut address = self.endpoint.watch_addr();
         let mut bridged = self.bridges.seen();
         let (mut last, mut failures) = (State::default(), 0);
+        let mut aside = Aside::default();
         loop {
             let _ = address.get();
             bridged.mark_unchanged();
-            let (state, reached) = self.once(unix_millis()).await;
-            reached.into_iter().for_each(&in_reach);
+            let waiting = self.host.waiting().await;
+            let state = self.once(&waiting, &mut aside, unix_millis()).await;
             failures = if state.failed.is_some() {
                 failures + 1
             } else {
@@ -51,54 +79,122 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Touch<L, S> {
                 says(&state);
                 last = state;
             }
-            let rest = rest(!self.host.waiting().await.is_empty(), failures);
-            sleep(SHORTEST_REST).await;
-            tokio::select! {
-                () = sleep(rest.saturating_sub(SHORTEST_REST)) => {}
-                Ok(_) = address.updated() => {}
-                Ok(()) = bridged.changed() => {}
+            self.meet(&waiting, &mut aside);
+            let begun = Instant::now();
+            let ends = begun + rest(!waiting.is_empty(), failures);
+            loop {
+                self.settle(&mut aside);
+                let next = aside.next_try().map_or(ends, |next| next.min(ends));
+                let may_ask = begun + SHORTEST_REST;
+                tokio::select! {
+                    () = sleep_until(next) => {}
+                    Some(ended) = aside.tasks.join_next() => {
+                        aside.ended(ended.ok());
+                        continue;
+                    }
+                    Ok(_) = address.updated() => break sleep_until(may_ask).await,
+                    Ok(()) = bridged.changed() => break sleep_until(may_ask).await,
+                }
+                if Instant::now() >= ends {
+                    break;
+                }
             }
         }
     }
 
-    async fn once(&mut self, now: u64) -> (State, BTreeSet<MachineId>) {
-        let waiting = self.host.waiting().await;
+    async fn once(&mut self, waiting: &BTreeSet<MachineId>, aside: &mut Aside, now: u64) -> State {
         let mut all = self.bridges.machines();
-        all.extend(&waiting);
+        all.extend(waiting);
         self.addresses.keep_only(&all);
+        aside
+            .settling
+            .retain(|machine, it| it.is_running || all.contains(machine));
         if all.is_empty() {
-            return (State::default(), BTreeSet::new());
+            return State::default();
         }
         let round = self.post.round(&all, &self.endpoint.addr(), now).await;
-        let mut reached = BTreeSet::new();
         for (machine, address) in round.arrived {
-            if self.addresses.put(machine, address) && !waiting.contains(&machine) {
-                reached.insert(machine);
+            self.addresses.put(machine, address);
+            if let Some(it) = aside.settling.get_mut(&machine) {
+                (it.tries, it.after) = (0, None);
             }
         }
-        reached.extend(self.meet(waiting).await);
-        let state = State {
+        State {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
-        };
-        (state, reached)
+        }
     }
 
-    async fn meet(&self, waiting: BTreeSet<MachineId>) -> BTreeSet<MachineId> {
-        let mut meetings = JoinSet::new();
-        for machine in waiting {
+    fn meet(&self, waiting: &BTreeSet<MachineId>, aside: &mut Aside) {
+        for &machine in waiting {
             let Some(address) = self.addresses.of(machine) else {
                 continue;
             };
+            if !aside.meeting.insert(machine) {
+                continue;
+            }
             let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
             let relays = self.relays.clone();
-            meetings.spawn(async move {
-                let met = host.go_meet(&endpoint, address, &relays).await;
-                met.is_ok().then_some(machine)
+            aside.tasks.spawn(async move {
+                let _ = host.go_meet(&endpoint, address, &relays).await;
+                Ended::Meeting(machine)
             });
         }
-        meetings.join_all().await.into_iter().flatten().collect()
     }
+
+    fn settle(&self, aside: &mut Aside) {
+        let Some(settles) = &self.settles else {
+            return;
+        };
+        for machine in self.bridges.machines() {
+            let seen = aside.settling.get(&machine).copied().unwrap_or_default();
+            let is_early = seen.after.is_some_and(|after| after > Instant::now());
+            if seen.is_running || is_early || self.addresses.of(machine).is_none() {
+                continue;
+            }
+            if !settles.is_open_with(machine) {
+                aside.settling.remove(&machine);
+                continue;
+            }
+            let running = Try {
+                is_running: true,
+                tries: seen.tries.saturating_add(1),
+                after: None,
+            };
+            aside.settling.insert(machine, running);
+            let settles = settles.clone();
+            aside.tasks.spawn(async move {
+                settles.settle(machine).await;
+                Ended::Settling(machine)
+            });
+        }
+    }
+}
+
+impl Aside {
+    fn ended(&mut self, ended: Option<Ended>) {
+        match ended {
+            Some(Ended::Meeting(machine)) => {
+                self.meeting.remove(&machine);
+            }
+            Some(Ended::Settling(machine)) => {
+                if let Some(it) = self.settling.get_mut(&machine) {
+                    it.is_running = false;
+                    it.after = Some(Instant::now() + between(it.tries));
+                }
+            }
+            None => {}
+        }
+    }
+
+    fn next_try(&self) -> Option<Instant> {
+        self.settling.values().filter_map(|it| it.after).min()
+    }
+}
+
+fn between(tries: u32) -> Duration {
+    let longer = FIRST_TRY_AGAIN.saturating_mul(1 << tries.saturating_sub(1).min(10));
+    longer.min(LAST_TRY_AGAIN)
 }
 
 fn rest(one_waits: bool, failures: u32) -> Duration {
@@ -126,5 +222,7 @@ mod tests {
         assert_eq!(waiting, [3, 6, 12, 24, 48, 60, 60]);
         assert_eq!((seconds(false, 0), seconds(false, 1)), (60, 6));
         assert_eq!(seconds(false, u32::MAX), 300);
+        let tries = [1, 2, 3, 8, u32::MAX].map(|it| between(it).as_secs());
+        assert_eq!(tries, [5, 10, 20, 600, 600]);
     }
 }

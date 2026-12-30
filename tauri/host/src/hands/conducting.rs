@@ -227,6 +227,10 @@ impl CoreHands {
         self.end_of(far, &crossing, asked).await
     }
 
+    pub fn is_open_with(&self, there: MachineId) -> bool {
+        !self.0.open_with(there).is_empty()
+    }
+
     pub async fn settle(&self, far: &impl Far) -> Vec<(CrossingId, Moved)> {
         let _alone = self.0.conducting.lock().await;
         let mut ends = Vec::new();

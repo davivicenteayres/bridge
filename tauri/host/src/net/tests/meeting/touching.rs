@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::Mutex;
 
 use tokio::time::timeout;
@@ -6,17 +7,20 @@ use super::*;
 use crate::client::{Server, ServerError};
 use crate::joining::tests::server::{Loses, NAME, accounts_with, line_to};
 use crate::post::Post;
-use crate::roads::Addresses;
+use crate::roads::{Addresses, Settler};
 use crate::touch::{State, Touch};
 
 const SOON: Duration = Duration::from_secs(40);
 
 type Signs = Box<dyn Fn(&str) -> Vec<u8>>;
 
-fn touch(side: &Side, place: &str, lost: Option<&'static str>) -> Touch<Loses, Signs> {
+fn touch(side: &Side, place: &str, lost: Option<&'static str>) -> Touch<Loses, Signs, Settler> {
+    touch_by(side, line_to(place, lost))
+}
+
+fn touch_by(side: &Side, line: Loses) -> Touch<Loses, Signs, Settler> {
     let secret = side.endpoint.secret_key().clone();
     let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
-    let line = line_to(place, lost);
     let server = Server::new(line, NAME.to_owned(), side.keys.identity(), sign);
     Touch {
         host: Arc::clone(&side.host),
@@ -25,6 +29,7 @@ fn touch(side: &Side, place: &str, lost: Option<&'static str>) -> Touch<Loses, S
         addresses: Addresses::default(),
         bridges: side.bridges.clone(),
         post: Post::new(server).unwrap(),
+        settles: None,
     }
 }
 
@@ -42,18 +47,14 @@ async fn two_that_joined_find_each_other_with_no_address_given() {
         let (place, _folder) = accounts_with(ids).await;
         let (of_a, of_b) = (touch(&a, &place, lost), touch(&b, &place, lost));
         let addresses = [of_a.addresses.clone(), of_b.addresses.clone()];
-        let reached = Mutex::new(BTreeSet::new());
-        let in_reach = |machine| {
-            reached.lock().unwrap().insert(machine);
-        };
         let both = || {
             let knows = addresses[0].of(ids[1]).is_some() && addresses[1].of(ids[0]).is_some();
-            knows && a.has(&b) && b.has(&a) && reached.lock().unwrap().len() == 2
+            knows && a.has(&b) && b.has(&a)
         };
         let met = timeout(SOON, async {
             tokio::select! {
-                () = of_a.keep(in_reach, |_| ()) => {}
-                () = of_b.keep(in_reach, |_| ()) => {}
+                () = of_a.keep(|_| ()) => {}
+                () = of_b.keep(|_| ()) => {}
                 () = until(both) => {}
             }
         });
@@ -73,7 +74,7 @@ async fn with_no_bridge_nothing_is_asked_and_the_address_is_forgotten() {
     assert!(a.host.leave(there, Leaving::TakenOut).await);
     let said = Mutex::new(Vec::new());
     let says = |state: &State| said.lock().unwrap().push(state.clone());
-    let kept = of_a.keep(|_| (), says);
+    let kept = of_a.keep(says);
     assert!(timeout(Duration::from_secs(2), kept).await.is_err());
     assert_eq!(addresses.of(there), None);
     assert!(said.lock().unwrap().is_empty());
@@ -84,7 +85,28 @@ async fn a_server_that_does_not_answer_is_said_once() {
     let Pair { sides: [a, _b], .. } = pair(true).await;
     let said = Mutex::new(Vec::new());
     let says = |state: &State| said.lock().unwrap().push(state.failed.clone());
-    let kept = touch(&a, "http://127.0.0.1:9", None).keep(|_| (), says);
+    let kept = touch(&a, "http://127.0.0.1:9", None).keep(says);
     assert!(timeout(Duration::from_secs(9), kept).await.is_err());
     assert_eq!(*said.lock().unwrap(), [Some(ServerError::NoAnswer)]);
+}
+
+#[tokio::test]
+async fn one_that_never_answers_holds_back_no_round() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let place = TransportAddr::Ip(silent.local_addr().unwrap());
+    let nowhere = EndpointAddr::from_parts(b.address.id, [place]);
+    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let line = line_to(&place, None);
+    let heard = Rc::clone(&line.heard);
+    let of_a = touch_by(&a, line);
+    assert!(of_a.addresses.put(b.keys.identity(), nowhere));
+    let kept = of_a.keep(|_| ());
+    assert!(timeout(Duration::from_secs(8), kept).await.is_err());
+    let rounds = heard
+        .borrow()
+        .iter()
+        .filter(|it| *it == "/v1/addresses")
+        .count();
+    assert!(rounds >= 2, "{rounds}");
 }

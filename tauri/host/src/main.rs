@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::desk::Desk;
-use bridge_host::errands::{self, Roads};
+use bridge_host::errands;
 use bridge_host::hands::CoreHands;
 use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{
@@ -17,7 +17,7 @@ use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use bridge_host::post::Post;
-use bridge_host::roads::{Addresses, Ways};
+use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
 use bridge_host::touch::{State, Touch};
 use iroh::SecretKey;
@@ -154,43 +154,38 @@ async fn serve(
         }
     };
     let addresses = Addresses::default();
-    let touch = bridges.clone().and_then(|bridges| {
+    let mut settles = None;
+    if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
+        let ways = Arc::new(Ways {
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            link: Arc::clone(&link),
+            addresses: addresses.clone(),
+            bridges,
+        });
+        settles = Some(Settler {
+            hands: hands.clone(),
+            ways: Arc::clone(&ways),
+        });
+        tokio::spawn(errands::serve(link, hands, ways, wishes));
+    }
+    let touch = bridges.and_then(|bridges| {
         let sign = move |text: &str| signs.sign(text.as_bytes()).to_bytes().to_vec();
         let place = ACCOUNTS?;
         let server = Server::new(Web::new(place)?, place.to_owned(), here, sign);
         Some(Touch {
             host: Arc::clone(&host),
             endpoint: endpoint.clone(),
-            relays: relays.clone(),
-            addresses: addresses.clone(),
-            bridges,
-            post: Post::new(server).ok()?,
-        })
-    });
-    let mut roads = None;
-    if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges) {
-        let ways = Arc::new(Ways {
-            endpoint: endpoint.clone(),
             relays,
-            link: Arc::clone(&link),
             addresses,
             bridges,
-        });
-        roads = Some((Arc::clone(&link), hands.clone(), Arc::clone(&ways)));
-        tokio::spawn(errands::serve(link, hands, ways, wishes));
-    }
-    let in_reach = |machine| {
-        if let Some((link, hands, ways)) = roads.clone() {
-            tokio::spawn(async move {
-                if let Some(road) = ways.to(machine, None) {
-                    errands::settle(&link, &hands, &road).await;
-                }
-            });
-        }
-    };
+            post: Post::new(server).ok()?,
+            settles,
+        })
+    });
     let keeps_in_touch = async {
         match touch {
-            Some(touch) => touch.keep(in_reach, say_state).await,
+            Some(touch) => touch.keep(say_state).await,
             None => std::future::pending().await,
         }
     };

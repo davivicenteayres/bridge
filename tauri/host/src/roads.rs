@@ -5,11 +5,13 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
 use crate::confirm::Role;
-use crate::errands::Roads;
+use crate::errands::{self, Roads};
+use crate::hands::CoreHands;
 use crate::link::Link;
 use crate::members::Transcript;
-use crate::net::Road;
+use crate::net::{Caller, Road};
 use crate::peers::MachineId;
+use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bridged {
@@ -81,6 +83,38 @@ pub struct Ways {
     pub link: Arc<Link>,
     pub addresses: Addresses,
     pub bridges: Bridges,
+}
+
+impl Ways {
+    async fn answers(&self, machine: MachineId) -> bool {
+        let known = self.bridges.of(machine).zip(self.addresses.of(machine));
+        let Some((bridged, address)) = known else {
+            return false;
+        };
+        let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
+        met.await.is_ok()
+    }
+}
+
+#[derive(Clone)]
+pub struct Settler {
+    pub hands: CoreHands,
+    pub ways: Arc<Ways>,
+}
+
+impl Settles for Settler {
+    fn is_open_with(&self, machine: MachineId) -> bool {
+        self.hands.is_open_with(machine)
+    }
+
+    async fn settle(&self, machine: MachineId) {
+        if !self.ways.answers(machine).await {
+            return;
+        }
+        if let Some(road) = self.ways.to(machine, None) {
+            errands::settle(&self.ways.link, &self.hands, &road).await;
+        }
+    }
 }
 
 impl Roads for Ways {
