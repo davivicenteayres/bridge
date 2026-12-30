@@ -366,9 +366,12 @@ fn main() -> ExitCode {
                 tray::ask_from_tray(app.handle());
             }
             if bridge_core::demo::wants_demo_tunnel(std::env::args()) {
+                let hears: bridge_core::tunnel::Hears = Arc::new(|line| {
+                    bridge_core::log::write(Level::Info, Area::App, line);
+                });
                 match std::env::current_exe().and_then(|exe| {
                     let folder = exe.parent().unwrap_or(&exe);
-                    bridge_core::tunnel::Tunnel::open_to_weigh(folder)
+                    bridge_core::tunnel::Tunnel::open_to_weigh(folder, &hears)
                 }) {
                     Ok(tunnel) => {
                         app.manage(std::sync::Mutex::new(tunnel));

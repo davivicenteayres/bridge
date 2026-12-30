@@ -204,13 +204,17 @@ if ($Glass.Count -gt 0) {
 if ($Only -contains "tunel") {
   $capHost = Get-MemoryCap "anfitriao" 0
   $capBoth = (Get-MemoryCap "0" $MaxMB) + $capHost
+  $hostId = 0
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", "nenhum", "--demo-tunnel" -PassThru
+  $tunnelLog = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)\Logs\bridge.log"
   try {
     Start-Sleep -Seconds $Settle
     if ($app.HasExited) { throw "a demonstração com o túnel fechou sozinha (saída $($app.ExitCode))." }
     $hosts = @(Get-CimInstance Win32_Process -Filter "Name = 'bridge-host.exe' AND ParentProcessId = $($app.Id)")
     if ($hosts.Count -ne 1) { throw "esperava um bridge-host.exe filho da Bridge e achei $($hosts.Count)." }
     $hostId = [int]$hosts[0].ProcessId
+    if (-not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: aberto." -Quiet)) { throw "o que o túnel diz devia chegar ao log da Bridge ($tunnelLog), e não chegou." }
+    Write-Output "o que o túnel diz chegou ao log da Bridge."
     Test-Weight "o túnel sozinho" $hostId $false $capHost $MaxCpu
     Test-Weight "a Bridge com o túnel, 0 agentes" $app.Id $true $capBoth $MaxCpu
     & taskkill /PID $app.Id /F | Out-Null
@@ -222,7 +226,7 @@ if ($Only -contains "tunel") {
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
     $app.WaitForExit(10000) | Out-Null
-    Get-Process -Name "bridge-host" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($hostId -ne 0) { Get-Process -Id $hostId -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq "bridge-host" } | Stop-Process -Force -ErrorAction SilentlyContinue }
   }
   if ($over) { exit 1 }
   exit 0

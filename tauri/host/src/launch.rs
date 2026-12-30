@@ -1,5 +1,7 @@
 use std::io;
 
+use crate::peers::Peers;
+
 pub const WEIGH: &str = "--weigh";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +35,13 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
     }
 }
 
+pub fn peers_for(mode: Mode, read: impl FnOnce() -> Peers) -> Peers {
+    match mode {
+        Mode::Serve => read(),
+        Mode::Weigh => Peers::default(),
+    }
+}
+
 pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, bridges: usize) -> Verdict {
     match (mode, is_privileged) {
         (Mode::Weigh, _) => Verdict::Open,
@@ -54,6 +63,8 @@ pub fn is_privileged() -> io::Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     #[test]
@@ -71,6 +82,19 @@ mod tests {
     fn without_a_bridge_it_stays_shut_and_with_one_it_opens() {
         assert_eq!(verdict(Mode::Serve, &Ok(false), 0), Verdict::NoBridge);
         assert_eq!(verdict(Mode::Serve, &Ok(false), 1), Verdict::Open);
+    }
+
+    #[test]
+    fn weighing_never_reads_who_may_come_in() {
+        let read = Cell::new(false);
+        let listed = || {
+            read.set(true);
+            Peers::default()
+        };
+        assert_eq!(peers_for(Mode::Weigh, listed).machines().count(), 0);
+        assert!(!read.get());
+        peers_for(Mode::Serve, listed);
+        assert!(read.get());
     }
 
     #[test]

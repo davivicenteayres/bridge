@@ -1,9 +1,9 @@
-use std::io::Read;
+use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use bridge_host::desk::Desk;
-use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, verdict};
+use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, peers_for, verdict};
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use iroh::SecretKey;
@@ -15,13 +15,13 @@ fn main() -> ExitCode {
         eprintln!("bridge-host: argumento desconhecido.");
         return ExitCode::from(2);
     };
-    let peers = Peers::default();
+    let peers = peers_for(mode, Peers::default);
     let verdict = verdict(mode, &is_privileged(), peers.machines().count());
     match verdict {
         Verdict::Privileged => {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
-        Verdict::NoBridge => println!("bridge-host: sem ponte, nada a abrir."),
+        Verdict::NoBridge => say("sem ponte, nada a abrir."),
         Verdict::Open => return open(mode, peers),
     }
     ExitCode::from(verdict.exit_code())
@@ -47,10 +47,7 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     };
     let identity = SecretKey::generate();
     let here = MachineId::new(*identity.public().as_bytes());
-    let host = Host::new(
-        Desk::new(here, peers),
-        Box::new(|line| println!("bridge-host: {line}")),
-    );
+    let host = Host::new(Desk::new(here, peers), Box::new(say));
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
@@ -58,13 +55,17 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    println!("bridge-host: aberto.");
+    say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
         () = parent_gone() => {}
     }
     endpoint.close().await;
     ExitCode::SUCCESS
+}
+
+fn say(line: &str) {
+    drop(writeln!(std::io::stdout(), "bridge-host: {line}"));
 }
 
 async fn parent_gone() {
