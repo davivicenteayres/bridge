@@ -94,6 +94,14 @@ private struct TestKeys: HostKeys, Decodable {
                 #expect(you.name == nil && you.photo == nil)
                 continue
             }
+            if case .standing(let standing) = event {
+                #expect(standing == .fine)
+                continue
+            }
+            if case .vouchAsked(let all) = event {
+                #expect(all.isEmpty)
+                continue
+            }
             if case .closed = event {
                 Issue.record("fechou: \(said.withLock { $0 })")
                 break
