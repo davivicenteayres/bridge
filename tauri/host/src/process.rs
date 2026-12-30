@@ -13,7 +13,16 @@ pub fn is_gone(pid: i64) -> bool {
     u32::try_from(pid).map_or(true, bridge_win_sys::children::is_gone)
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
+pub fn started(pid: i64) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, after_name) = stat.rsplit_once(')')?;
+    let ticks = after_name.split_whitespace().nth(19)?;
+    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    Some(format!("{} {ticks}", boot.trim()))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
 pub fn started(pid: i64) -> Option<String> {
     let told = std::process::Command::new("ps")
         .args(["-o", "lstart=", "-p", &pid.to_string()])

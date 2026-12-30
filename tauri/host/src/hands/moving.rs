@@ -13,7 +13,7 @@ use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
-    Code, Crossing, CrossingId, Hold, LedgerError, Phase, Process, Proof,
+    Code, Crossing, CrossingId, Holds, LedgerError, Phase, Process, Proof,
 };
 use crate::crossing::parcel::{PIECE, piece_at};
 use crate::peers::MachineId;
@@ -89,14 +89,14 @@ impl Core {
         let _turn = self.changing.lock().await;
         go(still)?;
         let given = self.give(from, &giving, still).await;
-        if given == Err(Why::DidNotLeave) {
+        if given.as_ref().is_err_and(waits) {
             self.wait_for_the_rest();
         }
         given.map(Outcome::Leaving)
     }
 
     pub(super) async fn follow(
-        &self,
+        self: &Arc<Self>,
         from: MachineId,
         data: &str,
         still: Still<'_>,
@@ -108,6 +108,9 @@ impl Core {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
         };
+        if followed.as_ref().is_err_and(waits) {
+            self.wait_for_the_rest();
+        }
         followed.map(Outcome::Followed)
     }
 
@@ -138,7 +141,7 @@ impl Core {
         let mut is_waiting = false;
         for known in all.into_iter().flatten().flatten() {
             if known.phase == Phase::Paused {
-                is_waiting |= self.never_left(&known).await == Err(Why::DidNotLeave);
+                is_waiting |= self.never_left(&known).await.is_err_and(|why| waits(&why));
             }
         }
         if !is_waiting {
@@ -187,12 +190,15 @@ impl Core {
     }
 
     pub(super) fn holds(&self, agent: &str, is_alive: bool) -> Result<bool, Why> {
-        let hold = match &self.moves {
-            Moves::Off => return Ok(false),
-            Moves::Unread => return Err(Why::CrossingsUnread),
-            Moves::On(mover) => mover.arrivals.ledger().holds(agent).map_err(refused)?,
-        };
-        Ok(hold == Hold::Leaving || (hold == Hold::Left && !is_alive))
+        Ok(self.all_holds()?.of(agent).keeps(is_alive))
+    }
+
+    pub(super) fn all_holds(&self) -> Result<Holds, Why> {
+        match &self.moves {
+            Moves::Off => Ok(Holds::default()),
+            Moves::Unread => Err(Why::CrossingsUnread),
+            Moves::On(mover) => mover.arrivals.ledger().holds().map_err(refused),
+        }
     }
 
     pub(super) fn forget_crossings(&self, from: MachineId, for_good: bool) -> bool {
@@ -318,6 +324,14 @@ impl Core {
         let mover = self.mover()?;
         let ledger = mover.arrivals.ledger();
         let known = theirs(ledger.get(id), from)?;
+        if known.phase == Phase::Paused {
+            return match self.never_left(&known).await {
+                Ok(()) => Ok(Followed::Back),
+                Err(Why::StoppedNotBack) => Ok(Followed::BackAsleep),
+                Err(Why::CopyAwake) => Ok(Followed::CopyAwake),
+                Err(why) => Err(why),
+            };
+        }
         ledger
             .back(id, from, Some(Proof::NeverArrives), now())
             .map_err(refused)?;
@@ -327,6 +341,13 @@ impl Core {
 
     async fn never_left(&self, known: &Crossing) -> Result<(), Why> {
         let mover = self.mover()?;
+        let ledger = mover.arrivals.ledger();
+        let listed = self.listed(&known.agent).await?;
+        if listed.is_some_and(|one| one.is_alive()) {
+            mover.arrivals.drop_leaving(&known.id);
+            let closed = ledger.back(&known.id, known.with, None, now());
+            return closed.map_err(refused);
+        }
         if known
             .process
             .as_ref()
@@ -336,9 +357,7 @@ impl Core {
         }
         mover.arrivals.drop_leaving(&known.id);
         let turned = self.turn_on(&known.agent).await;
-        mover
-            .arrivals
-            .ledger()
+        ledger
             .back(&known.id, known.with, None, now())
             .map_err(refused)?;
         match turned {
@@ -437,6 +456,10 @@ pub fn projects_of(home: Option<&str>) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| home.map(|home| Path::new(home).join(".claude")))
         .map(|claude| claude.join("projects"))
+}
+
+const fn waits(why: &Why) -> bool {
+    matches!(why, Why::DidNotLeave | Why::ListUnread)
 }
 
 fn again(known: &Crossing, from: MachineId, agent: &str) -> Result<Leaving, Why> {

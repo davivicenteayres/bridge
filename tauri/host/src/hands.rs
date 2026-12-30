@@ -14,7 +14,7 @@ use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use crate::crossing::ledger::CrossingId;
+use crate::crossing::ledger::{CrossingId, Holds};
 use crate::order::Action;
 use crate::peers::MachineId;
 
@@ -274,6 +274,7 @@ impl Core {
         }
         let mut view = agents::view(&list);
         agents::mark_parked(&mut view, &(self.parked)());
+        let holds = self.all_holds().unwrap_or_default();
         let agents = view.background.iter().chain(&view.in_terminal);
         let presets = self.shelf.open_presets()?;
         let presets = presets.iter().map(|preset| OpenPreset {
@@ -282,7 +283,7 @@ impl Core {
             skips_permissions: preset.skip_permissions,
         });
         Ok(Outcome::Agents(fitting(AgentList {
-            agents: agents.filter_map(|line| self.told(line)).collect(),
+            agents: agents.filter_map(|line| self.told(line, &holds)).collect(),
             left_out: 0,
             presets: presets.take(MOST_CHOICES).collect(),
             projects: self
@@ -467,11 +468,11 @@ impl Core {
         }
     }
 
-    fn told(&self, line: &AgentLine) -> Option<Agent> {
+    fn told(&self, line: &AgentLine, holds: &Holds) -> Option<Agent> {
         let id = line.session_id.clone()?;
         Some(Agent {
             messages_waiting: held(&self.waiting).count(&id),
-            is_moving: self.holds(&id, line.running_since_ms.is_some()) == Ok(true),
+            is_moving: holds.of(&id).keeps(line.running_since_ms.is_some()),
             id,
             name: short(&line.label),
             project: short(&line.folder_name),

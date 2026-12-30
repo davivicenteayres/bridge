@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -92,6 +93,22 @@ pub enum Hold {
     Free,
     Leaving,
     Left,
+}
+
+#[derive(Debug, Default)]
+pub struct Holds(BTreeMap<String, Hold>);
+
+impl Holds {
+    pub fn of(&self, agent: &str) -> Hold {
+        let hold = self.0.get(&agent.to_ascii_lowercase());
+        hold.copied().unwrap_or(Hold::Free)
+    }
+}
+
+impl Hold {
+    pub fn keeps(self, is_alive: bool) -> bool {
+        self == Self::Leaving || (self == Self::Left && !is_alive)
+    }
 }
 
 impl Crossing {
@@ -352,21 +369,21 @@ impl Ledger {
         }
     }
 
-    pub fn holds(&self, agent: &str) -> Result<Hold, LedgerError> {
-        let _turn = self.turn();
-        let mut theirs = self.read_all()?;
-        theirs.retain(|known| known.agent.eq_ignore_ascii_case(agent));
-        if theirs
-            .iter()
-            .any(|known| matches!(known.phase, Phase::Paused | Phase::Sent))
-        {
-            return Ok(Hold::Leaving);
+    pub fn holds(&self) -> Result<Holds, LedgerError> {
+        let mut all = self.all()?;
+        all.sort_by_key(|known| known.since);
+        let mut holds = Holds::default();
+        for known in all {
+            let hold = holds.0.entry(known.agent.to_ascii_lowercase());
+            let hold = hold.or_insert(Hold::Free);
+            *hold = match known.phase {
+                Phase::Paused | Phase::Sent => Hold::Leaving,
+                _ if *hold == Hold::Leaving => Hold::Leaving,
+                Phase::Released => Hold::Left,
+                _ => Hold::Free,
+            };
         }
-        let last = theirs.iter().max_by_key(|known| known.since);
-        Ok(match last.map(|last| last.phase) {
-            Some(Phase::Released) => Hold::Left,
-            _ => Hold::Free,
-        })
+        Ok(holds)
     }
 
     pub fn paused(

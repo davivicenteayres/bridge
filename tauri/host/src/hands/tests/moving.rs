@@ -15,6 +15,7 @@ struct Agent {
     git: Option<(&'static str, &'static str)>,
     seats: String,
     comes_back: bool,
+    can_stop: bool,
     comes_as_copy: bool,
     copy_runs: bool,
     is_listed: bool,
@@ -57,6 +58,7 @@ impl There {
             git: Some(("", "")),
             seats: NO_SEATS.to_owned(),
             comes_back: true,
+            can_stop: true,
             comes_as_copy: false,
             copy_runs: false,
             is_listed: true,
@@ -92,6 +94,9 @@ impl There {
                     }));
                 }
                 return CommandResult::success(serde_json::Value::from(all).to_string());
+            }
+            if has("stop") && !now.can_stop {
+                return CommandResult::failure(1, "não deu");
             }
             if has("stop") {
                 now.status = None;
@@ -443,4 +448,32 @@ async fn forgetting_the_computer_takes_the_package_and_leaves_the_agent_told() {
     };
     assert!(list.agents[0].is_moving);
     assert_eq!(there.did("--resume"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn back_waits_too_while_the_old_process_lives() {
+    let there = There::new();
+    there.process_stays.store(true, Ordering::Relaxed);
+    assert_eq!(there.give(MAC, id('a')).await, not(Why::DidNotLeave));
+    let back = Following::Back { crossing: id('a') };
+    assert_eq!(there.follow(MAC, &back).await, not(Why::DidNotLeave));
+    assert_eq!(there.did("--resume"), 0);
+    there.process_stays.store(false, Ordering::Relaxed);
+    let done = Outcome::Followed(Followed::Back);
+    assert_eq!(there.follow(MAC, &back).await, done);
+    assert_eq!(there.follow(MAC, &back).await, done);
+    assert_eq!(there.did("--resume"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_could_not_be_stopped_goes_on_untouched_and_hears_messages() {
+    let there = There::new();
+    there.agent().can_stop = false;
+    there.process_stays.store(true, Ordering::Relaxed);
+    assert_eq!(there.give(MAC, id('a')).await, not(Why::Failed));
+    assert_eq!(
+        (there.did("--resume"), there.phase('a')),
+        (0, Some(Phase::Back))
+    );
+    assert_ne!(there.say().await, not(Why::Moving));
 }
