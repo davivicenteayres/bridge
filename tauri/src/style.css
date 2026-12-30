@@ -2534,6 +2534,21 @@ dialog > .window-buttons {
   display: none;
 }
 
+.hub .only-low {
+  display: none;
+}
+
+@media (max-height: 760px) {
+  .hub.has-notices > .hub-scene {
+    display: none;
+  }
+
+  .hub.has-notices > .hub-rest,
+  .hub.has-notices .spoke.only-low {
+    display: flex;
+  }
+}
+
 .join-card {
   display: grid;
   align-items: center;

@@ -64,6 +64,19 @@ export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): s
   return system === null ? "Outro computador" : aSystem[system];
 }
 
+const unnamed: readonly string[] = [...Object.values(aSystem), "Outro computador"];
+
+export const enteredOf = (
+  name: string,
+  since: number | undefined,
+  now = new Date(),
+): string | null => (since !== undefined && unnamed.includes(name) ? enteredAt(since, now) : null);
+
+export function quoted(name: string, since: number | undefined, now: Date): string {
+  const entered = enteredOf(name, since, now);
+  return entered === null ? `“${name}”` : `“${name}” (${entered})`;
+}
+
 const some = (many: number, one: string, more: string) => `${many} ${many === 1 ? one : more}`;
 
 export function seenAgo(last: number, now: Date): string {
@@ -79,6 +92,8 @@ const ways = { direct: "Ligado direto", internet: "Ligado pela internet" };
 export function reachLines(
   reach: Reach | null,
   computers: readonly Pick<HostListed, "machine" | "name" | "system">[],
+  since: Readonly<Record<string, number>> = {},
+  now = new Date(),
 ): string[] {
   if (reach === null) return [];
   const wrong = computers.filter(({ machine }) => reach.wrongClocks.includes(machine));
@@ -88,7 +103,7 @@ export function reachLines(
       : []),
     ...wrong.map(
       (one) =>
-        `A hora deste computador e a de “${nameOf(one)}” não batem. Acerte os dois relógios para eles se ligarem.`,
+        `A hora deste computador e a de ${quoted(nameOf(one), since[one.machine], now)} não batem. Acerte os dois relógios para eles se ligarem.`,
     ),
   ];
 }

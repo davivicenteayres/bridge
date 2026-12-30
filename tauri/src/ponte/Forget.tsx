@@ -6,6 +6,7 @@ import { refusalLine } from "../profile/profile.ts";
 import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { other } from "../shell/places.ts";
+import { quoted } from "./hub.ts";
 
 const listing = new Intl.ListFormat("pt-BR", { type: "conjunction" });
 
@@ -13,43 +14,44 @@ export function forgottenLines(
   forgotten: readonly Forgotten[],
   names: Readonly<Record<string, string>>,
   just: string | null = null,
+  since: Readonly<Record<string, number>> = {},
+  now = new Date(),
 ): string[] {
-  const quoted = (machine: string) => {
+  const called = (machine: string) => {
     const name = names[machine];
-    return name === undefined ? "Um computador" : `“${name}”`;
+    return name === undefined ? "Um computador" : quoted(name, since[machine], now);
   };
   const waiting = forgotten.filter(({ notTold }) => notTold.length > 0);
   const isTold = just !== null && !waiting.some(({ machine }) => machine === just);
   return [
-    ...(isTold ? [`${quoted(just)} foi esquecido.`] : []),
+    ...(isTold ? [`${called(just)} foi esquecido.`] : []),
     ...waiting.map(({ machine, notTold }) => {
       const others = notTold.map((one) => names[one] ?? "outro computador");
       const knows = others.length === 1 ? "Ainda não soube" : "Ainda não souberam";
-      return `${quoted(machine)} foi esquecido. ${knows}: ${listing.format(others)}.`;
+      return `${called(machine)} foi esquecido. ${knows}: ${listing.format(others)}.`;
     }),
   ];
 }
 
-export function ForgetNotices({
-  view,
-}: {
-  view: Pick<AccountView, "forgotten" | "names" | "done" | "refused">;
-}) {
+export function forgetNotices(
+  view: Pick<AccountView, "forgotten" | "names" | "since" | "done" | "refused">,
+): string[] {
   const just = view.done?.kind === "forgot" ? view.done.machine : null;
-  const refused = view.refused?.kind === "forget" ? refusalLine(view.refused.why) : null;
-  const lines = forgottenLines(view.forgotten, view.names, just);
-  return <Notices lines={[...(refused ? [refused] : []), ...lines]} />;
+  const refused = view.refused?.kind === "forget" ? [refusalLine(view.refused.why)] : [];
+  return [...refused, ...forgottenLines(view.forgotten, view.names, just, view.since)];
 }
 
 export function Notices({ lines }: { lines: readonly string[] }) {
   if (lines.length === 0) return null;
   return (
     <div className="host-notices">
-      {lines.map((line) => (
-        <Glass key={line}>
-          <p role="status">{line}</p>
-        </Glass>
-      ))}
+      <Glass>
+        {lines.map((line) => (
+          <p key={line} role="status">
+            {line}
+          </p>
+        ))}
+      </Glass>
     </div>
   );
 }
@@ -64,11 +66,13 @@ export function homeLine(one: HostListed, here: Computer, hasHome: boolean): str
 export function ForgetAsk({
   name,
   home = null,
+  entered = null,
   onDone,
   onForget,
 }: {
   name: string;
   home?: string | null;
+  entered?: string | null;
   onDone: () => void;
   onForget: () => void;
 }) {
@@ -76,6 +80,7 @@ export function ForgetAsk({
     <Modal onCancel={onDone}>
       <Glass className="ask" label={`Esquecer “${name}”?`}>
         <h2 className="ask-title">Esquecer “{name}”?</h2>
+        {entered ? <p className="ask-message">É o que {entered}.</p> : null}
         <p className="ask-message">
           A ligação cai agora, e ele só volta se você juntar os dois de novo.
         </p>

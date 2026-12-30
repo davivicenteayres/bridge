@@ -65,6 +65,21 @@ struct ComputersHubTests {
         }
     }
 
+    @Test("com dois avisos, a roda vira lista na janela baixa, e os botões continuam à vista", arguments: [1, 1.5])
+    func noticesLeaveRoom(scale: Double) async throws {
+        let demo = try #require(DemoHub(word: "hubFull"))
+        let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .answers(agents: 3))
+        let spokes = ComputerHub.spokes(home: home, computers: demo.computers, lists: [:], problems: [], account: demo.account)
+        let clocks = HostReach(server: .noAnswer, wrongClocks: demo.computers.suffix(1).map(\.machine))
+        let both = VStack(alignment: .leading, spacing: 16) {
+            HubNotices(lines: ComputerHub.reachLines(clocks, among: demo.computers))
+            ComputersHub(
+                spokes: spokes, chosen: ComputerHub.home, book: FirstOpenViewTests.book, hasNotices: true, choose: { _ in }, join: {})
+        }
+        let page = try #require(scrolled(in: try await laidOut(both, scale: scale, height: 600))?.documentView)
+        #expect(page.frame.height > 60 && page.frame.height <= (600 - Self.bars) * 0.6, "\(page.frame.height)")
+    }
+
     @Test("outro computador escolhido mostra o painel dele, no escuro e no claro", arguments: [true, false])
     func anotherIsChosen(isDark: Bool) async throws {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }

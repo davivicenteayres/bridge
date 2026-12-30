@@ -35,17 +35,20 @@ export function Hub({
   here,
   spokes,
   chosen,
+  hasNotices = false,
   onChoose,
   onJoin,
 }: {
   here: HubHere;
   spokes: readonly Spoke[];
   chosen: string;
+  hasNotices?: boolean;
   onChoose: (key: string) => void;
   onJoin: () => void;
 }) {
   const colors = useColors();
   const { seen, rest, places } = around(spokes);
+  const isFull = places === seen.length;
   const layers = () => hubLayers(here.drawn, seen, places, chosen, 0, true);
   const press = (spoke: Spoke) => (spoke.opens === "join" ? onJoin() : onChoose(spoke.key));
   const button = (spoke: Spoke, className: string) => (
@@ -61,7 +64,7 @@ export function Hub({
     </button>
   );
   return (
-    <section className="hub" aria-label="Seus computadores">
+    <section className={hasNotices ? "hub has-notices" : "hub"} aria-label="Seus computadores">
       <div className="hub-scene">
         <Drawing
           className="hub-canvas"
@@ -86,8 +89,9 @@ export function Hub({
           );
         })}
       </div>
-      {places === seen.length ? (
-        <div className="hub-rest">
+      {isFull || hasNotices ? (
+        <div className={isFull ? "hub-rest" : "hub-rest only-low"}>
+          {hasNotices ? seen.map((spoke) => button(spoke, "spoke in-row only-low")) : null}
           {rest.map((spoke) => button(spoke, "spoke in-row"))}
           <button type="button" className="spoke in-row" onClick={onJoin}>
             <span className="secondary">+ Juntar computador</span>

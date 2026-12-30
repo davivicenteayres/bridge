@@ -438,6 +438,7 @@ type PanelProps = {
   chosen?: string;
   onForget?: () => void;
   homeAccess?: string | null;
+  entered?: string | null;
   asksToForget?: boolean;
 };
 
@@ -453,6 +454,7 @@ function OnePanel({
   chosen,
   onForget,
   homeAccess = null,
+  entered = null,
   asksToForget = false,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
@@ -554,6 +556,7 @@ function OnePanel({
         <ForgetAsk
           name={there}
           home={homeAccess}
+          entered={entered}
           onDone={() => setForgetting(false)}
           onForget={onForget}
         />

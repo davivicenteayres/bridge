@@ -11,7 +11,7 @@ import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
-import { ForgetNotices, Notices } from "./Forget.tsx";
+import { forgetNotices, Notices } from "./Forget.tsx";
 import { HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
@@ -70,6 +70,7 @@ const laptop = "06".repeat(32);
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
   names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
+  since: {},
   done: null,
   refused: null,
 };
@@ -115,10 +116,16 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
       />
     );
   if (joins) return <DemoJoin here={mine} word={joins} onClose={() => setJoins(null)} />;
+  const since = Object.fromEntries(
+    inTheAccount.flatMap((one) => (one.machine === null ? [] : [[one.machine, one.since]])),
+  );
+  const notices = [
+    ...(forgets ? forgetNotices(forgot) : []),
+    ...reachLines(reach, computers, since),
+  ];
   return (
     <>
-      {forgets ? <ForgetNotices view={forgot} /> : null}
-      <Notices lines={reachLines(reach, computers)} />
+      <Notices lines={notices} />
       <LiveBridgeTab
         here={here}
         demo={demo}
@@ -130,6 +137,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
               line: "você está aqui",
               drawn: mine === "mac" ? "note" : "desk",
             }}
+            hasNotices={notices.length > 0}
             spokes={spokesOf(home, { ...view, computers, paths }, inTheAccount)}
             chosen={chosen}
             onChoose={setChosen}

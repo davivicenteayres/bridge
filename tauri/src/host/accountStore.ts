@@ -46,6 +46,7 @@ export type AccountView = {
   forgotten: readonly Forgotten[];
   forgotYou: readonly string[];
   names: Readonly<Record<string, string>>;
+  since: Readonly<Record<string, number>>;
 };
 
 export type OwnerMemory = { read: () => Owner | null; keep: (owner: Owner | null) => void };
@@ -63,6 +64,7 @@ const nothing: AccountView = {
   forgotten: [],
   forgotYou: [],
   names: {},
+  since: {},
 };
 
 const whyOf = (ended: AccountEnded): AccountWhy | null =>
@@ -230,7 +232,11 @@ export class AccountStore {
   private found(account: Account): void {
     const { login } = this.view;
     const hasEntered = login?.at === "failed" && login.failure.why === "lost";
-    this.put({ isIn: true, account, login: hasEntered ? null : login });
+    const entered = account.machines.flatMap(({ machine, since }) =>
+      machine === null ? [] : [[machine, since] as const],
+    );
+    const since = { ...this.view.since, ...Object.fromEntries(entered) };
+    this.put({ isIn: true, account, since, login: hasEntered ? null : login });
   }
 
   private out(): void {

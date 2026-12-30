@@ -181,6 +181,26 @@ test("two computers without a name are told apart by when they entered", () => {
   expect(enteredAt(today, now)).toBe("entrou hoje, 14:20");
 });
 
+const noticed = (hasNotices: boolean) =>
+  renderToStaticMarkup(
+    <Hub
+      here={{ name: "Windows", line: "você está aqui", drawn: "desk" }}
+      spokes={spokesFor(2)}
+      chosen={one(0).machine}
+      hasNotices={hasNotices}
+      onChoose={() => undefined}
+      onJoin={() => undefined}
+    />,
+  );
+
+test("with a notice the computers are also a list, which only a low window shows", async () => {
+  expect(noticed(true).split("spoke in-row only-low").length).toBe(3);
+  expect(noticed(false)).not.toContain("only-low");
+  const css = await Bun.file(new URL("../style.css", import.meta.url)).text();
+  expect(css).toMatch(/\.hub \.only-low \{\s*display: none;/);
+  expect(css).toMatch(/\.hub\.has-notices > \.hub-scene \{\s*display: none;/);
+});
+
 test("the labels borrow no class from the rest of the app", async () => {
   const css = await Bun.file(new URL("../style.css", import.meta.url)).text();
   const page = renderToStaticMarkup(

@@ -54,6 +54,7 @@ import Observation
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
     private(set) var names: [HostMachine: String] = [:]
+    private(set) var since: [HostMachine: UInt64] = [:]
     private(set) var justForgot: HostMachine?
     private(set) var hasFailedToForget = false
     private(set) var hasLeftOld: Bool?
@@ -125,7 +126,7 @@ import Observation
     }
 
     var forgottenLines: [String] {
-        (hasFailedToForget ? [AccountProfile.unsure] : []) + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot)
+        (hasFailedToForget ? [AccountProfile.unsure] : []) + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot, since: since)
     }
 
     func rename(_ name: String) {
@@ -218,6 +219,7 @@ import Observation
         case .account(let account):
             isIn = true
             self.account = account
+            since.merge(ComputerHub.since(account.machines)) { $1 }
             if case .failed(_, let failure) = login, failure.why == .lost { login = nil }
         case .notDone(.notInAnAccount): out()
         default: break

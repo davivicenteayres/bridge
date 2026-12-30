@@ -12,8 +12,8 @@ import { useAccount } from "../profile/LiveProfile.tsx";
 import { refusalLine } from "../profile/profile.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
-import { ForgetNotices, homeLine, Notices } from "./Forget.tsx";
-import { drawnAs, HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
+import { forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { drawnAs, enteredOf, HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
@@ -124,11 +124,14 @@ export function LivePonte({
       />
     );
   }
+  const notices = [
+    ...forgetNotices(people),
+    ...reachLines(view.reach, view.computers, people.since),
+  ];
   return (
     <>
       <HostNotices store={hosts} className="host-notices" />
-      <ForgetNotices view={people} />
-      <Notices lines={reachLines(view.reach, view.computers)} />
+      <Notices lines={notices} />
       <LiveBridgeTab
         here={here}
         demo={demo}
@@ -142,6 +145,7 @@ export function LivePonte({
             }}
             spokes={spokesOf(home, view, account?.machines ?? [])}
             chosen={picked ? chosen : HOME}
+            hasNotices={notices.length > 0}
             onChoose={setChosen}
             onJoin={() => {
               if (by !== undefined) setAsking(true);
@@ -156,6 +160,7 @@ export function LivePonte({
               computer={{ machine: picked.machine, name: nameOf(picked) }}
               store={hosts}
               here={ours}
+              entered={enteredOf(nameOf(picked), people.since[picked.machine])}
               homeAccess={homeLine(picked, mine, hasHome)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
             />

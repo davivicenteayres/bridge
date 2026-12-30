@@ -135,6 +135,19 @@ public enum ComputerHub {
             + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
     }
 
+    public static func entered(_ name: String, since: UInt64?, now: Date = .now) -> String? {
+        let unnamed = [HostAccount.System.mac, .windows, .linux, nil].map { called($0) }
+        return unnamed.contains(name) ? since.map { entered($0, now: now) } : nil
+    }
+
+    static func quoted(_ name: String, since: UInt64?, now: Date) -> String {
+        "“\(name)”" + (entered(name, since: since, now: now).map { " (\($0))" } ?? "")
+    }
+
+    public static func since(_ account: [HostAccount.Computer]) -> [HostMachine: UInt64] {
+        Dictionary(account.compactMap { one in one.machine.map { ($0, one.since) } }, uniquingKeysWith: max)
+    }
+
     static func seenAgo(_ last: UInt64, now: Date) -> String {
         func some(_ many: Int, _ one: String, _ more: String) -> String { "Visto há \(many) \(many == 1 ? one : more)" }
         let minutes = Int(((now.timeIntervalSince1970 - Double(last)) / 60).rounded(.down))
@@ -146,26 +159,31 @@ public enum ComputerHub {
         }
     }
 
-    public static func reachLines(_ reach: HostReach?, among computers: [HostComputer]) -> [String] {
+    public static func reachLines(_ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:], now: Date = .now) -> [String] {
         guard let reach else { return [] }
         let server = reach.server == .noAnswer ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."] : []
         return server
             + computers.filter { reach.wrongClocks.contains($0.machine) }.map {
-                "A hora deste computador e a de “\(name(of: $0))” não batem. Acerte os dois relógios para eles se ligarem."
+                "A hora deste computador e a de \(quoted(name(of: $0), since: since[$0.machine], now: now)) não batem. Acerte os dois relógios para eles se ligarem."
             }
     }
 
     public static func mayBeHome(_ one: HostComputer, hasHome: Bool) -> Bool { hasHome && one.system == .windows }
 
-    public static func forgottenLines(_ forgotten: [HostForgotten], names: [HostMachine: String], just: HostMachine? = nil) -> [String] {
-        func quoted(_ machine: HostMachine) -> String { names[machine].map { "“\($0)”" } ?? "Um computador" }
+    public static func forgottenLines(
+        _ forgotten: [HostForgotten], names: [HostMachine: String], just: HostMachine? = nil,
+        since: [HostMachine: UInt64] = [:], now: Date = .now
+    ) -> [String] {
+        func called(_ machine: HostMachine) -> String {
+            names[machine].map { quoted($0, since: since[machine], now: now) } ?? "Um computador"
+        }
         let waiting = forgotten.filter { !$0.notTold.isEmpty }
-        let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : "\(quoted(just)) foi esquecido." }
+        let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : "\(called(just)) foi esquecido." }
         return [told].compactMap(\.self)
             + waiting.map { one in
                 let others = one.notTold.map { names[$0] ?? "outro computador" }
                 let all = others.count == 1 ? others[0] : others.dropLast().joined(separator: ", ") + " e " + (others.last ?? "")
-                return "\(quoted(one.machine)) foi esquecido. \(others.count == 1 ? "Ainda não soube" : "Ainda não souberam"): \(all)."
+                return "\(called(one.machine)) foi esquecido. \(others.count == 1 ? "Ainda não soube" : "Ainda não souberam"): \(all)."
             }
     }
 

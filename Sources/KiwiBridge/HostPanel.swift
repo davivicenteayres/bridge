@@ -10,6 +10,7 @@ struct HostPanel: View {
     let projectsHere: [String]
     var demoForm: String?
     var forget: (() -> Void)?
+    var entered: String?
     var mayBeHome = false
     var asksToForget = false
     @State private var form: HostForm?
@@ -59,7 +60,7 @@ struct HostPanel: View {
         }
         .onChange(of: computer.id) { form = nil }
         .task { if asksToForget { isForgetting = true } }
-        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), mayBeHome: mayBeHome, forget: forget ?? {}) }
+        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, forget: forget ?? {}) }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
@@ -126,12 +127,14 @@ struct HostPanel: View {
 struct ForgetSheet: View {
     @Environment(\.dismiss) private var dismiss
     let name: String
+    var entered: String?
     var mayBeHome = false
     let forget: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Esquecer “\(name)”?").scaledFont(.title2) { $0.bold() }
+            if let entered { Text("É o que \(entered).") }
             Text("A ligação cai agora, e ele só volta se você juntar os dois de novo.")
             VStack(alignment: .leading, spacing: 6) {
                 Text("• Os agentes já abertos nele continuam lá.")

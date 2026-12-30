@@ -111,6 +111,17 @@ struct ComputerHubTests {
         #expect(!ComputerHub.mayBeHome(server, hasHome: true))
     }
 
+    @Test("quem não tem nome diz quando entrou; quem tem, não")
+    func theUnnamedSayWhenTheyEntered() throws {
+        let (torre, now) = (try one(1), Date(timeIntervalSince1970: 1_798_639_200))
+        func said(_ name: String) -> [String] {
+            ComputerHub.forgottenLines(
+                [], names: [torre.machine: name], just: torre.machine, since: [torre.machine: 1_797_066_000], now: now)
+        }
+        #expect(said("Torre") == ["“Torre” foi esquecido."])
+        #expect(try #require(said("Um Mac").first).hasPrefix("“Um Mac” (entrou em "))
+    }
+
     @Test("o caminho diz-se por baixo; sem caminho, diz há quanto tempo foi visto")
     func theWayIsSaid() throws {
         let now = Date(timeIntervalSince1970: 1_000_000)

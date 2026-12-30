@@ -46,26 +46,45 @@ extension PonteScene {
     var asSpoke: ComputerHub.Home { .init(name: "Windows", drawn: .desk, reach: reach) }
 }
 
+struct HubNotices: View {
+    let lines: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
+    }
+}
+
 struct ComputersHub: View {
     static let least = 170.0
     static let most = 260.0
     static let leastToDraw = 440.0
+    static let leastWithNotices = 640.0
 
     let around: ComputerHub.Around
     let chosen: String
     var book = FirstOpenColors.book
+    var hasNotices = false
     let choose: (String) -> Void
     let join: () -> Void
     @Environment(\.textScale) private var scale
     @State private var room: CGFloat?
     private var chosenColors = ChosenColors()
 
-    private var isRowOnly: Bool { room.map { $0 < Self.leastToDraw } ?? false }
+    private var isRowOnly: Bool { room.map { $0 < (hasNotices ? Self.leastWithNotices : Self.leastToDraw) } ?? false }
 
-    init(spokes: [ComputerHub.Spoke], chosen: String, book: FirstOpenBook, choose: @escaping (String) -> Void, join: @escaping () -> Void) {
+    init(
+        spokes: [ComputerHub.Spoke], chosen: String, book: FirstOpenBook, hasNotices: Bool = false, choose: @escaping (String) -> Void,
+        join: @escaping () -> Void
+    ) {
         around = ComputerHub.Around(spokes)
         self.chosen = chosen
         self.book = book
+        self.hasNotices = hasNotices
         self.choose = choose
         self.join = join
     }
@@ -237,7 +256,8 @@ struct ComputersHubDemo: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
-                    notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers), forget: { _ in forgets = true },
+                    notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
+                    forget: { _ in forgets = true },
                     asksToForget: demo.asksToForget
                 ) { joins = .join }
             )

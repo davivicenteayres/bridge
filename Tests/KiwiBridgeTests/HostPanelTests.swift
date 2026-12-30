@@ -114,6 +114,8 @@ struct HostPanelTests {
         model.hear(.path(HostPath(machine: computer.machine, how: .direct)))
         model.hear(.reach(HostReach(server: .noAnswer)))
         #expect(model.paths[computer.machine]?.how == .direct && model.reach?.server == .noAnswer)
+        let spoke = ComputerHub.spokes(home: nil, computers: [computer], lists: [:], problems: [], paths: model.paths).first
+        #expect(spoke?.line == "Ligado direto" && spoke?.isLinked == true)
         model.hear(.closed(.hostGone, left: []))
         #expect(model.paths.isEmpty && model.reach == nil)
         for isWatched in [true, false, true] { model.watchAll(isWatched) }

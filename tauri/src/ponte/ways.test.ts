@@ -66,6 +66,15 @@ test("clocks that disagree blame neither computer, and a server that answers say
   });
 });
 
+test("a silent server never puts out a direct way", () => {
+  const store = new HostStore(demoDesk());
+  store.hear({ kind: "computers", all: [torre] });
+  store.hear({ kind: "path", path: { machine, how: "direct", lastSeen: null } });
+  store.hear({ kind: "reach", reach: { server: "noAnswer", wrongClocks: [] } });
+  const [seen] = spokesOf(null, store.read());
+  expect(seen).toMatchObject({ line: "Ligado direto", isWell: true, isLinked: true });
+});
+
 test("the host knows when the bridge tab is in sight, and a closed host leaves no way behind", () => {
   const told: boolean[] = [];
   const store = new HostStore({

@@ -151,7 +151,8 @@ struct LivePonte: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
-                    notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers), forget: { account.act(.forget($0)) }
+                    notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers, since: account.since),
+                    forget: { account.act(.forget($0)) }
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true

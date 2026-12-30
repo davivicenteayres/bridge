@@ -12,13 +12,7 @@ struct BridgeView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: scene.title, subtitle: scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host) }
-            ForEach(hub?.notices ?? [], id: \.self) { notice in
-                Text(notice)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .cardGlass(in: .rect(cornerRadius: 14))
-            }
+            if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -45,7 +39,9 @@ struct BridgeView: View {
             }
 
             if let hub {
-                ComputersHub(spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, choose: { hub.chosen = $0 }, join: hub.join)
+                ComputersHub(
+                    spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, hasNotices: !hub.notices.isEmpty, choose: { hub.chosen = $0 },
+                    join: hub.join)
             }
 
             if let hub, let other = hub.other {
@@ -59,7 +55,9 @@ struct BridgeView: View {
                 HostPanel(
                     computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
                     presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
-                    forget: hub.forget.map { forget in { forget(other.machine) } }, mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
+                    forget: hub.forget.map { forget in { forget(other.machine) } },
+                    entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
+                    mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
                     asksToForget: hub.asksToForget
                 )
                 .id(other.id)

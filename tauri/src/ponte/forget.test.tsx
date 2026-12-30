@@ -22,6 +22,15 @@ test("the notice says who does not know yet, and ends when everybody does", () =
   expect(forgottenLines([], names)).toEqual([]);
 });
 
+test("a computer without a name says when it entered, and a named one does not", () => {
+  const now = new Date(2026, 11, 30, 15, 0);
+  const since = { [tower]: new Date(2026, 11, 12).getTime() / 1000 };
+  const said = (name: string) =>
+    forgottenLines([{ machine: tower, notTold: [] }], { [tower]: name }, tower, since, now);
+  expect(said("Um Mac")).toEqual(["“Um Mac” (entrou em 12 de dezembro) foi esquecido."]);
+  expect(said("Torre")).toEqual(["“Torre” foi esquecido."]);
+});
+
 const one = (at: string, system: HostListed["system"]): HostListed => ({
   machine: at.repeat(32),
   name: null,
