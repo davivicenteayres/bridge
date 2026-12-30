@@ -58,6 +58,17 @@ export type HostListed = {
   vouched?: string[];
 };
 
+export type ClaudeSide = { text: string; isCut: boolean };
+export type ClaudeChange = { path: string; was: ClaudeSide | null; now: ClaudeSide | null };
+export type HostCode = {
+  branch: string;
+  seen: string;
+  new: string[];
+  moreNew: number;
+  others: number;
+  someoneElse: boolean;
+};
+
 export type Ended =
   | { moved: Moved }
   | { here: HereNow }
@@ -65,6 +76,7 @@ export type Ended =
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
+  | { code: HostCode }
   | { stopped: { stillListed: boolean; seatStuck: boolean } }
   | { opened: { name: string; withoutReading: boolean } }
   | { said: "delivered" | "queued" | "queuedBehindPermission" }
@@ -80,6 +92,7 @@ export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
   | { isBig: number }
+  | { ordersClaude: ClaudeChange[] }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null };
@@ -88,15 +101,21 @@ export type Request =
   | { kind: "stop"; on: string; agent: string }
   | { kind: "open"; on: string; opening: Landing & { message: string } }
   | { kind: "say"; on: string; agent: string; text: string }
-  | { kind: "sendAway"; on: string; agent: string; landing: Landing }
-  | { kind: "bringHere"; on: string; agent: string; landing: Landing }
+  | { kind: "sendAway"; on: string; agent: string; landing: Landing; code?: string }
+  | { kind: "bringHere"; on: string; agent: string; landing: Landing; code?: string }
+  | { kind: "code"; on: string | null; agent: string }
   | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
   | { kind: "cancelComing"; crossing: string }
   | { kind: "setUnreadableAside" }
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
-export type Step = "asking" | "confirming" | { at: number; of: number } | { big: number };
+export type Step =
+  | "asking"
+  | "confirming"
+  | { at: number; of: number }
+  | { big: number }
+  | { claude: ClaudeChange[] };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -107,12 +126,13 @@ export const isMove = (request: Request) =>
   request.kind === "sendAway" || request.kind === "bringHere";
 export const changesCrossings = (request: Request) =>
   isMove(request) || ["turnOnHere", "cancelComing", "setUnreadableAside"].includes(request.kind);
-export const isLook = (request: Request) =>
-  request.kind === "agents" || request.kind === "crossings";
+export const isLook = (request: Request) => ["agents", "crossings", "code"].includes(request.kind);
 
 function landingOf<T extends Landing>({ project, ...rest }: T) {
   return project === null ? rest : { ...rest, project };
 }
+
+const codeOf = (code: string | undefined) => (code === undefined ? {} : { code });
 
 export function wireOf(request: Request): unknown {
   switch (request.kind) {
@@ -133,12 +153,24 @@ export function wireOf(request: Request): unknown {
       return { say: { on: request.on, saying: { agent: request.agent, text: request.text } } };
     case "sendAway":
       return {
-        sendAway: { to: request.on, agent: request.agent, landing: landingOf(request.landing) },
+        sendAway: {
+          to: request.on,
+          agent: request.agent,
+          landing: landingOf(request.landing),
+          ...codeOf(request.code),
+        },
       };
     case "bringHere":
       return {
-        bringHere: { from: request.on, agent: request.agent, landing: landingOf(request.landing) },
+        bringHere: {
+          from: request.on,
+          agent: request.agent,
+          landing: landingOf(request.landing),
+          ...codeOf(request.code),
+        },
       };
+    case "code":
+      return { code: { on: request.on, agent: request.agent } };
   }
 }
 
@@ -289,6 +321,32 @@ export const unstick = (it: Stuck): Request =>
     ? { kind: "cancelComing", crossing: it.crossing }
     : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
 
+function codeThere(value: unknown): HostCode {
+  const read = fields(value);
+  return {
+    branch: text(fields(read["offer"])["branch"]),
+    seen: text(read["seen"]),
+    new: list(read["new"]).map(text),
+    moreNew: count(read["moreNew"]),
+    others: count(read["others"]),
+    someoneElse: flag(read["someoneElse"]),
+  };
+}
+
+function side(value: unknown): ClaudeSide {
+  const read = fields(value);
+  return { text: text(read["text"]), isCut: flag(read["isCut"]) };
+}
+
+function claudeChange(value: unknown): ClaudeChange {
+  const read = fields(value);
+  return {
+    path: text(read["path"]),
+    was: orNull(side, read["was"]),
+    now: orNull(side, read["now"]),
+  };
+}
+
 function ended(value: unknown): Ended {
   const [name, inside] = one(value);
   switch (name) {
@@ -310,6 +368,8 @@ function ended(value: unknown): Ended {
       return { refused: why(inside) };
     case "done":
       return outcome(inside);
+    case "code":
+      return { code: codeThere(inside) };
     default:
       return among(
         ["noRoad", "notSent", "notConfirmed", "cancelled", "unsure", "forgotten", "joinAgain"],
@@ -356,6 +416,8 @@ export function readNews(value: unknown): News {
     }
     case "isBig":
       return { isBig: count(fields(inside)["bytes"]) };
+    case "ordersClaude":
+      return { ordersClaude: list(fields(inside)["changes"]).map(claudeChange) };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -397,6 +459,7 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
   const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
+  if ("claude" in step) return fill(steps.claude, shown);
   if ("big" in step) {
     const size = Math.ceil(step.big / 1048576);
     const minutes = Math.max(1, Math.ceil(size / 60));

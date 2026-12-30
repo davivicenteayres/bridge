@@ -90,7 +90,7 @@ public actor DemoHostDesk: HostDesk {
         case .stop(_, let agent):
             list = list.without(agent)
             return .done(.stopped(.init(stillListed: false, seatStuck: false)))
-        case .bringHere(_, let agent, _):
+        case .bringHere(_, let agent, _, _):
             list = list.without(agent)
             return .moved(.arrived(.awake))
         case .sendAway: return .moved(.arrived(.awake))

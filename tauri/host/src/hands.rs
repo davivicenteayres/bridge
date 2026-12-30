@@ -27,7 +27,7 @@ mod shelf;
 mod stuck;
 mod waiting;
 
-pub use carrying::{Accepts, Answers, CodeThere, Digest, Offer, Room, Wanted, WithCode};
+pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};
 pub use conducting::{
     BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
 };
@@ -664,6 +664,7 @@ impl Hands for CoreHands {
                 Action::Message => core.message(from, data, still).await,
                 Action::Move => core.move_agent(from, data, still).await,
                 Action::Follow => core.follow(from, data, still).await,
+                Action::Code => core.look_at_code(from, data, still).await,
                 Action::See => Err(Why::NotYet),
             }
             .unwrap_or_else(Outcome::NotDone)

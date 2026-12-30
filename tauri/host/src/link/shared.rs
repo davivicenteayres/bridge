@@ -8,13 +8,16 @@ use serde_json::Value;
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
+use crate::code::guarded::Change;
+use crate::code::repo::Sha;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
 use crate::hands::{
-    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, May, Moving,
-    OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking, Which, Why,
+    Agent, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving, LastMessage, Looking,
+    May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking,
+    Which, Why,
 };
 use crate::inside::Standing;
 use crate::login::Provider;
@@ -34,6 +37,10 @@ fn shared(part: &str) -> Vec<Value> {
     let cases = cases.replace("\"PHOTO\"", &format!("\"{}\"", "BwcH".repeat(16_384)));
     let cases: Value = serde_json::from_str(&cases).unwrap();
     cases[part].as_array().unwrap().clone()
+}
+
+fn tree() -> Sha {
+    serde_json::from_value("ab".repeat(20).into()).unwrap()
 }
 
 fn photo() -> Photo {
@@ -96,11 +103,22 @@ fn both_sides_read_and_sign_the_same_words() {
         },
         landing: landing(Some(MachineId::new([5; 32]))),
     });
-    let giving = Moving::Give(Giving {
-        crossing,
-        agent,
-        code: None,
-    });
+    let giving = |code| {
+        Moving::Give(Giving {
+            crossing: crossing.clone(),
+            agent: agent.clone(),
+            code,
+        })
+    };
+    let with_code = giving(Some(crate::hands::Wanted {
+        seen: tree(),
+        haves: vec![tree()],
+        branch: None,
+        accepted: Some(Base64Bytes([3; 32])),
+    }));
+    let looking = Looking::There {
+        agent: agent.clone(),
+    };
     let mut asked = Vec::new();
     for (action, data) in [
         (Action::Agents, String::new()),
@@ -108,7 +126,9 @@ fn both_sides_read_and_sign_the_same_words() {
         (Action::Open, serde_json::to_string(&opening()).unwrap()),
         (Action::Message, serde_json::to_string(&saying()).unwrap()),
         (Action::Move, serde_json::to_string(&taking).unwrap()),
-        (Action::Move, serde_json::to_string(&giving).unwrap()),
+        (Action::Move, serde_json::to_string(&giving(None)).unwrap()),
+        (Action::Move, serde_json::to_string(&with_code).unwrap()),
+        (Action::Code, serde_json::to_string(&looking).unwrap()),
     ] {
         let order = Unsigned {
             from: FROM,
@@ -119,7 +139,7 @@ fn both_sides_read_and_sign_the_same_words() {
         };
         assert_eq!(order.crossing().is_some(), action == Action::Move);
         asked.push((Question::SignOrder(order.clone()), order.text()));
-        if !matches!(action, Action::Agents | Action::Stop) {
+        if !matches!(action, Action::Agents | Action::Stop | Action::Code) {
             asked.push(confirms(ToConfirm::Order(order)));
         }
     }
@@ -207,11 +227,33 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             to: TO,
             agent: agent.clone(),
             landing: landing(None),
+            code: None,
         },
         Wanted::BringHere {
             from: TO,
             agent: agent.clone(),
             landing: landing(None),
+            code: None,
+        },
+        Wanted::SendAway {
+            to: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+            code: Some(tree()),
+        },
+        Wanted::BringHere {
+            from: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+            code: Some(tree()),
+        },
+        Wanted::Code {
+            on: None,
+            agent: agent.clone(),
+        },
+        Wanted::Code {
+            on: Some(TO),
+            agent: agent.clone(),
         },
         Wanted::TurnOnHere {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
@@ -376,6 +418,38 @@ fn news() -> Vec<News> {
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
     news.push(News::IsBig { bytes: 94_371_841 });
+    let shown = |text: &str, is_cut| crate::code::guarded::Shown {
+        text: text.to_owned(),
+        is_cut,
+    };
+    news.push(News::OrdersClaude {
+        changes: vec![
+            Change {
+                path: ".claude/settings.json".to_owned(),
+                was: Some(shown("{}\n", false)),
+                now: Some(shown("{\"hooks\"", true)),
+            },
+            Change {
+                path: ".mcp.json".to_owned(),
+                was: None,
+                now: Some(shown("{}\n", false)),
+            },
+        ],
+    });
+    news.push(News::Ended(Ended::Code(CodeThere {
+        offer: Offer {
+            branch: "work".to_owned(),
+            base: tree(),
+            roots: vec![tree()],
+            shape: crate::code::snapshot::Shape::default(),
+        },
+        seen: tree(),
+        new: vec!["docs/new.md".to_owned()],
+        more_new: 3,
+        others: 2,
+        guards: Base64Bytes([3; 32]),
+        someone_else: true,
+    })));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     news
 }

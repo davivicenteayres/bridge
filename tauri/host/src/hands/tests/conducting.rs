@@ -8,7 +8,7 @@ use crate::code::repo::Sha;
 use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
 use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
-use crate::hands::{Answers, May, WithCode};
+use crate::hands::{Answers, Looking, May, WithCode};
 
 const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
@@ -107,6 +107,13 @@ impl Far for Wire<'_> {
             self.pressed.lock().unwrap().push(pressed);
         }
         self.carry(self.there.follow(self.ids[0], following)).await
+    }
+
+    async fn look(&self, looking: &Looking, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        let data = serde_json::to_string(looking).unwrap();
+        let hands = &self.there.hands;
+        self.carry(hands.act(self.ids[0], Action::Code, &data, &|| true))
+            .await
     }
 
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {

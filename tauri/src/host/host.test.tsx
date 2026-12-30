@@ -49,6 +49,7 @@ function said(name: string, news: unknown): string[] {
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
   if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
+  if ("ordersClaude" in read) return [stepLine({ claude: read.ordersClaude }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
   const line = endLine(read.ended, request, shown);
   return line === "" ? [] : [line];
@@ -102,6 +103,7 @@ const timers = {
   },
 };
 
+const tree = "ab".repeat(20);
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
 // As contas e o juntar têm telas próprias; estas frases são as dos agentes.
@@ -144,6 +146,10 @@ test("requests go out as the host reads them", () => {
     { kind: "say", on, agent, text: "duas linhas\ne um é" },
     { kind: "sendAway", on, agent, landing },
     { kind: "bringHere", on, agent, landing },
+    { kind: "sendAway", on, agent, landing, code: tree },
+    { kind: "bringHere", on, agent, landing, code: tree },
+    { kind: "code", on: null, agent },
+    { kind: "code", on, agent },
     { kind: "crossings" },
   ];
   const kinds = new Set<string>(all.map(({ kind }) => kind));

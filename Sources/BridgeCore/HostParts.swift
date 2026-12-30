@@ -24,7 +24,7 @@ public struct HostMachine: Sendable, Hashable, Codable {
 }
 
 public enum HostAction: String, Sendable, Codable {
-    case see, agents, stop, open, message, move, follow
+    case see, agents, stop, open, message, move, follow, code
 }
 
 public enum HostAllows: String, Sendable, Codable {

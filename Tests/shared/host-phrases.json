@@ -1574,6 +1574,250 @@
  {
   "request": "agents",
   "news": {
+   "ordersClaude": {
+    "changes": [
+     {
+      "path": ".claude/settings.json",
+      "was": {
+       "text": "{}\n",
+       "isCut": false
+      },
+      "now": {
+       "text": "{\"hooks\"",
+       "isCut": true
+      }
+     },
+     {
+      "path": ".mcp.json",
+      "was": null,
+      "now": {
+       "text": "{}\n",
+       "isCut": false
+      }
+     }
+    ]
+   }
+  },
+  "says": [
+   "As mudanças que vêm com “docs-1” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ordersClaude": {
+    "changes": [
+     {
+      "path": ".claude/settings.json",
+      "was": {
+       "text": "{}\n",
+       "isCut": false
+      },
+      "now": {
+       "text": "{\"hooks\"",
+       "isCut": true
+      }
+     },
+     {
+      "path": ".mcp.json",
+      "was": null,
+      "now": {
+       "text": "{}\n",
+       "isCut": false
+      }
+     }
+    ]
+   }
+  },
+  "says": [
+   "As mudanças que vêm com “docs-1” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ordersClaude": {
+    "changes": [
+     {
+      "path": ".claude/settings.json",
+      "was": {
+       "text": "{}\n",
+       "isCut": false
+      },
+      "now": {
+       "text": "{\"hooks\"",
+       "isCut": true
+      }
+     },
+     {
+      "path": ".mcp.json",
+      "was": null,
+      "now": {
+       "text": "{}\n",
+       "isCut": false
+      }
+     }
+    ]
+   }
+  },
+  "says": [
+   "As mudanças que vêm com “docs-1” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ordersClaude": {
+    "changes": [
+     {
+      "path": ".claude/settings.json",
+      "was": {
+       "text": "{}\n",
+       "isCut": false
+      },
+      "now": {
+       "text": "{\"hooks\"",
+       "isCut": true
+      }
+     },
+     {
+      "path": ".mcp.json",
+      "was": null,
+      "now": {
+       "text": "{}\n",
+       "isCut": false
+      }
+     }
+    ]
+   }
+  },
+  "says": [
+   "As mudanças que vêm com “docs-1” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "code": {
+     "offer": {
+      "branch": "work",
+      "base": "abababababababababababababababababababab",
+      "roots": [
+       "abababababababababababababababababababab"
+      ],
+      "shape": {
+       "opened": 0,
+       "differOnlyInCase": false,
+       "notForWindows": false
+      }
+     },
+     "seen": "abababababababababababababababababababab",
+     "new": [
+      "docs/new.md"
+     ],
+     "moreNew": 3,
+     "others": 2,
+     "guards": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+     "someoneElse": true
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "code": {
+     "offer": {
+      "branch": "work",
+      "base": "abababababababababababababababababababab",
+      "roots": [
+       "abababababababababababababababababababab"
+      ],
+      "shape": {
+       "opened": 0,
+       "differOnlyInCase": false,
+       "notForWindows": false
+      }
+     },
+     "seen": "abababababababababababababababababababab",
+     "new": [
+      "docs/new.md"
+     ],
+     "moreNew": 3,
+     "others": 2,
+     "guards": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+     "someoneElse": true
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "code": {
+     "offer": {
+      "branch": "work",
+      "base": "abababababababababababababababababababab",
+      "roots": [
+       "abababababababababababababababababababab"
+      ],
+      "shape": {
+       "opened": 0,
+       "differOnlyInCase": false,
+       "notForWindows": false
+      }
+     },
+     "seen": "abababababababababababababababababababab",
+     "new": [
+      "docs/new.md"
+     ],
+     "moreNew": 3,
+     "others": 2,
+     "guards": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+     "someoneElse": true
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "code": {
+     "offer": {
+      "branch": "work",
+      "base": "abababababababababababababababababababab",
+      "roots": [
+       "abababababababababababababababababababab"
+      ],
+      "shape": {
+       "opened": 0,
+       "differOnlyInCase": false,
+       "notForWindows": false
+      }
+     },
+     "seen": "abababababababababababababababababababab",
+     "new": [
+      "docs/new.md"
+     ],
+     "moreNew": 3,
+     "others": 2,
+     "guards": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+     "someoneElse": true
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "agents",
+  "news": {
    "ended": {
     "moved": {
      "stayed": "noAnswer"

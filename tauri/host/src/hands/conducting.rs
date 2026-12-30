@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tokio::time::Instant;
 
-use super::carrying::{CodeThere, Digest, Room, Wanted, WithCode};
+use super::carrying::{CodeThere, Digest, Looking, Room, Wanted, WithCode};
 use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
@@ -49,6 +49,11 @@ pub trait Far: Sync {
         is_cancelled: Cancelled<'_>,
     ) -> impl Future<Output = Result<Outcome, Lost>> + Send;
     fn follow(&self, following: &Following) -> impl Future<Output = Result<Outcome, Lost>> + Send;
+    fn look(
+        &self,
+        looking: &Looking,
+        is_cancelled: Cancelled<'_>,
+    ) -> impl Future<Output = Result<Outcome, Lost>> + Send;
     fn piece(
         &self,
         crossing: &CrossingId,
@@ -86,6 +91,10 @@ impl<F: Far> Far for Until<'_, F> {
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
         self.within(self.far.follow(following)).await
+    }
+
+    async fn look(&self, looking: &Looking, is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        self.within(self.far.look(looking, is_cancelled)).await
     }
 
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
@@ -375,12 +384,12 @@ impl CoreHands {
             return Ok(None);
         };
         let here = self.0.code_there(agent).await.map_err(Because::Refused)?;
-        let asked = Following::Room {
+        let asked = Looking::Room {
             agent: agent.to_owned(),
             landing: landing.clone(),
             offer: here.offer,
         };
-        let room = room(insist(|| far.follow(&asked)).await?)?;
+        let room = room(insist(|| far.look(&asked, errand.is_cancelled)).await?)?;
         if room.guards != Some(here.guards) {
             let orders = self.0.everything_that_orders_claude(agent, &here.seen);
             let orders = orders.await.map_err(Because::Refused)?;
@@ -408,10 +417,10 @@ impl CoreHands {
         let Some(code) = errand.code else {
             return Ok(None);
         };
-        let asked = Following::Code {
+        let asked = Looking::There {
             agent: agent.to_owned(),
         };
-        let there = code_there(insist(|| far.follow(&asked)).await?)?;
+        let there = code_there(insist(|| far.look(&asked, errand.is_cancelled)).await?)?;
         let room = self
             .0
             .room_for(far.machine(), agent, landing, &there.offer)

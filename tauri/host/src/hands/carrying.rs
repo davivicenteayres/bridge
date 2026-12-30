@@ -7,7 +7,7 @@ use bridge_core::CommandRunner;
 use serde::{Deserialize, Serialize};
 
 use super::moving::{Mover, theirs};
-use super::{Core, Why};
+use super::{Core, CoreHands, Outcome, Still, Why, go};
 use crate::code::guarded::{Guarded, guarded};
 use crate::code::packing::{fetch, haves, pack};
 use crate::code::placing::{
@@ -56,6 +56,23 @@ pub struct Room {
     pub haves: Vec<Sha>,
     pub branch: Option<Sha>,
     pub guards: Option<Digest>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Looking {
+    There {
+        agent: String,
+    },
+    Room {
+        agent: String,
+        landing: Landing,
+        offer: Offer,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,7 +143,35 @@ impl Mover {
     }
 }
 
+impl CoreHands {
+    pub async fn code_there(&self, agent: &str) -> Result<CodeThere, Why> {
+        self.0.code_there(agent).await
+    }
+}
+
 impl Core {
+    pub(super) async fn look_at_code(
+        &self,
+        from: MachineId,
+        data: &str,
+        still: Still<'_>,
+    ) -> Result<Outcome, Why> {
+        let looking = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
+        let _turn = self.changing.lock().await;
+        go(still)?;
+        match looking {
+            Looking::There { agent } => self.code_there(&agent).await.map(Outcome::Code),
+            Looking::Room {
+                agent,
+                landing,
+                offer,
+            } => {
+                let room = self.room_for(from, &agent, &landing, &offer).await;
+                room.map(Outcome::Room)
+            }
+        }
+    }
+
     pub(super) async fn code_there(&self, agent: &str) -> Result<CodeThere, Why> {
         let mover = self.mover()?;
         let session = self.running(agent).await?;

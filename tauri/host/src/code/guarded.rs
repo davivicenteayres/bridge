@@ -30,6 +30,23 @@ pub struct Guarded {
     pub changes: Vec<Change>,
 }
 
+impl Change {
+    pub fn sides(&mut self) -> impl Iterator<Item = &mut Shown> {
+        self.was.iter_mut().chain(self.now.iter_mut())
+    }
+}
+
+impl Shown {
+    pub fn cut(&mut self, most: usize) {
+        let mut end = most.min(self.text.len());
+        while !self.text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.is_cut |= end < self.text.len();
+        self.text.truncate(end);
+    }
+}
+
 type Found = BTreeMap<String, (String, Sha)>;
 
 pub async fn guarded(repo: &Repo, here: Option<&Sha>, comes: &Sha) -> Result<Guarded, CodeWhy> {
@@ -95,14 +112,12 @@ async fn shown(repo: &Repo, one: Option<&(String, Sha)>) -> Result<Option<Shown>
     let Some((_, sha)) = one else {
         return Ok(None);
     };
-    let mut text = blob(repo, sha).await?;
-    let mut end = MOST_SHOWN.min(text.len());
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    let is_cut = end < text.len();
-    text.truncate(end);
-    Ok(Some(Shown { text, is_cut }))
+    let mut shown = Shown {
+        text: blob(repo, sha).await?,
+        is_cut: false,
+    };
+    shown.cut(MOST_SHOWN);
+    Ok(Some(shown))
 }
 
 async fn sum(repo: &Repo, all: &Found) -> Result<Base64Bytes<32>, CodeWhy> {

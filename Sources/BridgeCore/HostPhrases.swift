@@ -35,7 +35,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, claude }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
@@ -88,7 +88,7 @@ public struct HostPhrases: Sendable, Decodable {
                 case .vouch: .vouch
                 case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
                     .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
-                    .removePhoto, .nameComputer:
+                    .removePhoto, .nameComputer, .code:
                     nil
                 }
             }
@@ -108,6 +108,7 @@ public struct HostPhrases: Sendable, Decodable {
             let minutes = max(1, (size + 59) / 60)
             let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
             return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
+        case .claude: return fill(steps[Step.claude.rawValue], shown)
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }
@@ -133,7 +134,7 @@ public struct HostPhrases: Sendable, Decodable {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
-        case .crossings, .done(.agents): nil
+        case .crossings, .done(.agents), .code: nil
         case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)

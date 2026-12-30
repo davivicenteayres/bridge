@@ -64,15 +64,20 @@ import Testing
     private static let opening = HostOpening(preset: "docs", name: "b1", message: "olá, \"mundo\"\n/ fim")
 
     private let there: HostMachine
+    private let tree: HostTree
     private let bridge: BridgeName
     private let orders: [HostOrder]
+    private let looking: HostOrder
     private let toConfirm: [HostToConfirm]
 
     init() throws {
         there = try #require(HostMachine(String(repeating: "02", count: 32)))
+        tree = try #require(HostTree(String(repeating: "ab", count: 20)))
         bridge = try #require(BridgeName(String(repeating: "ab", count: 16)))
         let asks = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file)).asks
-        orders = asks.compactMap(\.line.asks.what.signOrder)
+        let signs = asks.compactMap(\.line.asks.what.signOrder)
+        orders = signs.filter { $0.action != .code }
+        looking = try #require(signs.first { $0.action == .code })
         toConfirm = asks.compactMap(\.line.asks.what.confirm?.what)
     }
 
@@ -81,6 +86,7 @@ import Testing
             .agents(on: there), .stop(on: there, agent: Self.agent), .open(on: there, Self.opening),
             .say(on: there, agent: Self.agent, text: "duas linhas\ne um é"),
             .sendAway(to: there, agent: Self.agent, Self.landing), .bringHere(from: there, agent: Self.agent, Self.landing),
+            .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
         ]
     }
 
@@ -92,7 +98,7 @@ import Testing
 
     @Test func bothSidesReadAndSignTheSameWords() throws {
         let asks = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file)).asks
-        #expect(asks.count == 12)
+        #expect(asks.count == 15)
         for ask in asks {
             let what = ask.line.asks.what
             #expect((what.signOrder?.orderText ?? what.confirm?.what.text) == ask.text)
@@ -106,7 +112,9 @@ import Testing
         let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
         let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
         let all =
-            requests + [
+            requests.dropLast() + [
+                .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
+                .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
                 .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway), .cancelComing(crossing: String(repeating: "a", count: 32)),
                 .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
@@ -131,6 +139,28 @@ import Testing
                 #expect(isFree || kept.judge(signing: order, for: nil) == .refuse)
             }
         }
+    }
+
+    @Test func aLookAtTheCodeIsSignedOnlyForTheRequestThatNeedsIt() throws {
+        let other = try #require(HostMachine(String(repeating: "05", count: 32)))
+        let looks: [(HostRequest, Bool)] = [
+            (.code(on: there, agent: Self.agent), true), (.bringHere(from: there, agent: Self.agent, Self.landing, code: tree), true),
+            (.bringHere(from: there, agent: Self.agent, Self.landing), false), (.agents(on: there), false),
+            (.sendAway(to: there, agent: Self.agent, Self.landing, code: tree), false), (.code(on: there, agent: "other"), false),
+            (.code(on: other, agent: Self.agent), false), (.code(on: nil, agent: Self.agent), false),
+        ]
+        for (request, isSigned) in looks {
+            var kept = keeping(request)
+            #expect(kept.judge(signing: looking, for: 7) == (isSigned ? .sign(looking.orderText) : .refuse))
+            #expect(kept.judge(signing: looking, for: nil) == .refuse)
+        }
+    }
+
+    @Test func theCodeAskedForIsTheCodeThatWasShown() throws {
+        let another = try #require(HostTree(String(repeating: "cd", count: 20)))
+        let order = try #require(orders.last)
+        var kept = keeping(.bringHere(from: there, agent: Self.agent, Self.landing, code: another))
+        #expect(kept.judge(signing: order, for: 7) == .refuse)
     }
 
     @Test func aRequestThatWasDroppedSignsAndAsksNothing() {

@@ -10,7 +10,7 @@ import { Modal } from "../shell/Modal.tsx";
 import { ShownIcon } from "../shell/StateIcon.tsx";
 import {
   draftOf,
-  isBig,
+  asksToGoOn,
   isGood,
   isOver,
   lineOf,
@@ -65,7 +65,7 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
         {lineOf(errand)}
       </p>
       <div className="host-errand-acts">
-        {!over && isBig(step) ? (
+        {!over && asksToGoOn(step) ? (
           <button
             type="button"
             className="capsule primary"

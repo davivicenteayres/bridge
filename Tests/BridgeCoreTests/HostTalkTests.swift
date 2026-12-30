@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 68 && shared.others.count == 26)
+        #expect(news.count == 70 && shared.others.count == 26)
         #expect(
             Array(news[30..<33]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -235,7 +235,17 @@ extension HostTalk {
         ]
         #expect([news[42], news[44], news[45]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
         #expect(Array(news[46..<60]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
-        #expect(Array(news[66...]) == [.isBig(bytes: 94_371_841), .ended(.moved(.stayed(.noAnswer)))])
+        let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
+        #expect(
+            Array(news[66...]) == [
+                .isBig(bytes: 94_371_841),
+                .ordersClaude([
+                    HostClaudeChange(path: ".claude/settings.json", was: .init(text: "{}\n"), now: .init(text: "{\"hooks\"", isCut: true)),
+                    HostClaudeChange(path: ".mcp.json", was: nil, now: .init(text: "{}\n")),
+                ]),
+                .ended(.code(HostCode(branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true))),
+                .ended(.moved(.stayed(.noAnswer))),
+            ])
         let you = shared.others.compactMap { line in
             if case .you(let you) = line { you } else { nil }
         }

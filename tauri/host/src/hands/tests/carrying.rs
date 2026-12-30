@@ -96,13 +96,7 @@ const fn sides<'a>(here: &'a There, there: &'a There, brings: bool) -> (&'a Ther
 }
 
 async fn seen(from: &There) -> Sha {
-    let asked = Following::Code {
-        agent: AGENT.to_owned(),
-    };
-    match from.follow(MAC, &asked).await {
-        Outcome::Code(there) => there.seen,
-        other => panic!("{other:?}"),
-    }
+    from.hands.code_there(AGENT).await.unwrap().seen
 }
 
 fn has_all_of_it(at: &There, case: &str) {

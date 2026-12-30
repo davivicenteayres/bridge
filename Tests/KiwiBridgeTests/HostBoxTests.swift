@@ -53,7 +53,7 @@ struct HostBoxTests {
 
     private func opened(by request: HostRequest) -> Opened? {
         switch request {
-        case .agents, .stop: Self.watches
+        case .agents, .stop, .code: Self.watches
         case .open: Opened("abrir o agente “docs” no computador “Servidor”")
         case .say: Opened("mandar a sua mensagem ao agente “docs” no computador “Servidor”")
         case .sendAway: Opened("levar o agente “docs” para o computador “Servidor”")

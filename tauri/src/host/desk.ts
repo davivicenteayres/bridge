@@ -13,6 +13,8 @@ import {
   type Request,
   type Stuck,
   type Unasked,
+  type HostCode,
+  isLook,
 } from "./words.ts";
 import {
   readAccountNews,
@@ -216,6 +218,14 @@ const sleep = (ms: number) =>
 
 const unheard: (event: HostEvent) => void = () => {};
 
+const demoCode: HostCode = {
+  branch: "main",
+  seen: "ab".repeat(20),
+  new: ["docs/plano.md"],
+  moreNew: 0,
+  others: 2,
+  someoneElse: false,
+};
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({
@@ -260,6 +270,8 @@ export function demoDesk(
         return { opened: { name: request.opening.name, withoutReading: false } };
       case "say":
         return { said: "delivered" };
+      case "code":
+        return { code: demoCode };
       case "crossings":
         return { crossings: [], stuck: [...stuck], unreadable };
       case "turnOnHere":
@@ -277,7 +289,7 @@ export function demoDesk(
     if (going.delete(errand)) tell({ kind: "news", errand, what: { ended: ended() } });
   };
   const play = async (request: Request, errand: number) => {
-    if (request.kind !== "agents" && request.kind !== "crossings") await pause(1000);
+    if (!isLook(request)) await pause(1000);
     if (shows === "big" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
       tell({ kind: "news", errand, what: { isBig: demoBig } });

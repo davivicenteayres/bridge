@@ -26,7 +26,8 @@
     "confirming": "“{agent}”: esperando você confirmar…",
     "going": "Levando “{agent}”: {percent}%",
     "coming": "Trazendo “{agent}”: {percent}%",
-    "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide."
+    "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
+    "claude": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
   },
   "ends": {
     "arrived": "“{agent}” chegou {where} e já está ligado.",

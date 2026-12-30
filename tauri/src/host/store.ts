@@ -104,7 +104,8 @@ export function surelyNotSent({ ended, notAsked }: Errand): boolean {
   return ended === "noRoad" || ended === "notSent" || ended === "cancelled";
 }
 
-export const isBig = (step: Step): boolean => typeof step === "object" && "big" in step;
+export const asksToGoOn = (step: Step): boolean =>
+  typeof step === "object" && ("big" in step || "claude" in step);
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
@@ -165,7 +166,7 @@ export function doingWith(
     ({ request }) => machineOf(request) === machine && !isLook(request),
   );
   const going = errands.filter((one) => !isOver(one));
-  if (going.some(({ step }) => step === "confirming" || isBig(step))) return "waits";
+  if (going.some(({ step }) => step === "confirming" || asksToGoOn(step))) return "waits";
   if (going.length > 0) return "going";
   if (errands.length > 0) return "over";
   const hasDraft = Object.entries(view.drafts).some(
@@ -281,7 +282,7 @@ export class HostStore {
   }
 
   goesOn(number: number): void {
-    this.change(number, ({ step }) => (isBig(step) ? { step: "asking" } : {}));
+    this.change(number, ({ step }) => (asksToGoOn(step) ? { step: "asking" } : {}));
     this.desk.goesOn(number).catch(() => {});
   }
 
@@ -362,6 +363,10 @@ export class HostStore {
         }
         if ("isBig" in event.what) {
           const step = { big: event.what.isBig };
+          return this.change(event.errand, () => ({ step }));
+        }
+        if ("ordersClaude" in event.what) {
+          const step = { claude: event.what.ordersClaude };
           return this.change(event.errand, () => ({ step }));
         }
         if ("opensWithout" in event.what) {

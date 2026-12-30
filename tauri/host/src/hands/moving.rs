@@ -8,7 +8,7 @@ use bridge_core::sessions::{Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
-use super::carrying::{Digest, Offer, Wanted};
+use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
 use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
@@ -66,14 +66,6 @@ pub enum Following {
     Fits {
         agent: String,
         landing: Landing,
-    },
-    Code {
-        agent: String,
-    },
-    Room {
-        agent: String,
-        landing: Landing,
-        offer: Offer,
     },
     Have {
         crossing: CrossingId,
@@ -184,17 +176,6 @@ impl Core {
                 };
                 let fits = self.can_land(&agent, &landing, comes).await;
                 fits.map(Followed::Fits)
-            }
-            Following::Code { agent } => {
-                return self.code_there(&agent).await.map(Outcome::Code);
-            }
-            Following::Room {
-                agent,
-                landing,
-                offer,
-            } => {
-                let room = self.room_for(from, &agent, &landing, &offer).await;
-                return room.map(Outcome::Room);
             }
             Following::Have { crossing } => self.have(from, &crossing),
             Following::Land { crossing, accepted } => self.land(from, &crossing, accepted).await,

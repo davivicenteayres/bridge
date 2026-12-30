@@ -282,7 +282,7 @@ struct HostErrandRow: View {
             if errand.isOver {
                 Image(systemName: errand.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(errand.isGood ? palette[.live] : palette[.decide])
-            } else if case .big = errand.step {
+            } else if errand.step.asksToGoOn {
                 Image(systemName: "questionmark.circle.fill").foregroundStyle(palette[.decide])
             } else {
                 ProgressView().controlSize(.small)
@@ -301,7 +301,7 @@ struct HostErrandRow: View {
             if errand.isOver {
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
-                if case .big = errand.step {
+                if errand.step.asksToGoOn {
                     GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
                 GrowingButton("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
