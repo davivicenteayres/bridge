@@ -101,6 +101,25 @@ pub struct Crossing {
     pub is_told: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stood: Option<Stood>,
+    #[serde(default)]
+    pub left_out: LeftOut,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOut {
+    #[serde(default)]
+    pub why: Option<WhyLeftOut>,
+    pub skips_permissions: bool,
+    pub reads_outside: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WhyLeftOut {
+    NotOpenFromOutside,
+    ClaudeCodeWontRead,
+    Through(MachineId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +155,8 @@ pub struct Landing {
     pub preset: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<MachineId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,6 +183,13 @@ impl Hold {
 }
 
 impl Crossing {
+    fn stayed_asleep_here(&self) -> bool {
+        match self.phase {
+            Phase::Back => self.back_by == Some(Proof::ThePerson),
+            Phase::Arrived => self.is_asleep,
+            _ => false,
+        }
+    }
     fn is_unknown(&self) -> bool {
         self.phase == Phase::Dead && self.total.is_none() && self.landing.is_none()
     }
@@ -366,6 +394,7 @@ impl Ledger {
                 is_brought: false,
                 is_told: false,
                 stood: None,
+                left_out: LeftOut::default(),
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -401,6 +430,7 @@ impl Ledger {
             is_brought: true,
             is_told: false,
             stood: None,
+            left_out: LeftOut::default(),
         })
     }
 
@@ -409,6 +439,7 @@ impl Ledger {
         id: &CrossingId,
         with: MachineId,
         total: Total,
+        through: Option<MachineId>,
         now: u64,
     ) -> Result<Incoming, LedgerError> {
         if total.bytes == 0 || total.bytes > MAX_TOTAL {
@@ -418,8 +449,18 @@ impl Ledger {
         self.step(id, with, &[Phase::Asked], now, |known| {
             known.phase = Phase::Receiving;
             known.total = Some(total);
+            if let Some(landing) = &mut known.landing {
+                landing.through = through;
+            }
         })?;
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
+    }
+
+    pub fn opens_without(&self, id: &CrossingId, left_out: LeftOut) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.left_out = left_out;
+        self.write(&known)
     }
 
     pub fn told(&self, id: &CrossingId) -> Result<(), LedgerError> {
@@ -492,6 +533,7 @@ impl Ledger {
                 is_brought: false,
                 is_told: false,
                 stood: None,
+                left_out: LeftOut::default(),
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -560,6 +602,7 @@ impl Ledger {
             is_brought: false,
             is_told: false,
             stood: stopped.stood,
+            left_out: LeftOut::default(),
         })
     }
 
@@ -620,10 +663,31 @@ impl Ledger {
 
     pub fn holding(&self, agent: &str) -> Result<Option<Crossing>, LedgerError> {
         let hold = self.holds()?.of(agent);
+        let mut all = self.of(agent)?;
+        if hold != Hold::Free {
+            all.retain(|known| known.phase.holds_as(hold));
+            return Ok(all.pop());
+        }
+        all.retain(|known| {
+            !matches!(
+                known.phase,
+                Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Dead
+            )
+        });
+        Ok(all.pop().filter(Crossing::stayed_asleep_here))
+    }
+
+    pub fn through(&self, agent: &str) -> Result<Option<MachineId>, LedgerError> {
+        let all = self.of(agent)?.into_iter().rev();
+        let mut through = all.filter_map(|known| known.landing?.through);
+        Ok(through.next())
+    }
+
+    fn of(&self, agent: &str) -> Result<Vec<Crossing>, LedgerError> {
         let mut all = self.all()?;
-        all.retain(|known| known.agent.eq_ignore_ascii_case(agent) && known.phase.holds_as(hold));
+        all.retain(|known| known.agent.eq_ignore_ascii_case(agent));
         all.sort_by_key(|known| known.since);
-        Ok(all.pop())
+        Ok(all)
     }
 
     pub fn the_person_wants_it_here(
@@ -633,10 +697,16 @@ impl Ledger {
         now: u64,
     ) -> Result<(), LedgerError> {
         let _turn = self.turn();
-        let from = [Phase::Sent, Phase::Released, Phase::GaveWay];
+        let from = [
+            Phase::Sent,
+            Phase::Released,
+            Phase::GaveWay,
+            Phase::Back,
+            Phase::Arrived,
+        ];
         self.step(id, with, &from, now, |known| {
             known.is_told = false;
-            if known.phase == Phase::GaveWay {
+            if matches!(known.phase, Phase::GaveWay | Phase::Arrived) {
                 known.phase = Phase::Arrived;
                 known.is_asleep = true;
             } else {

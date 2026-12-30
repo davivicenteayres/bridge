@@ -8,13 +8,14 @@ use bridge_core::sessions::{Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
-use super::receiving::Taking;
+use super::receiving::{Comes, Taking};
 use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
-    Code, Crossing, CrossingId, Holds, Landing, LedgerError, Phase, Process, Proof, Stood, Stopped,
+    Code, Crossing, CrossingId, Holds, Landing, LedgerError, LeftOut, Phase, Process, Proof, Stood,
+    Stopped,
 };
 use crate::crossing::parcel::{Incoming, PIECE, PieceError, piece_at};
 use crate::disk::free_bytes;
@@ -66,6 +67,8 @@ pub enum Following {
 pub struct Leaving {
     pub total: Total,
     pub code: Code,
+    #[serde(default)]
+    pub through: Option<MachineId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,7 +86,7 @@ pub enum Followed {
     Back,
     BackAsleep,
     CopyAwake,
-    Fits,
+    Fits(LeftOut),
     Have(u64),
     Arrived(Arrival),
     NeverArrives,
@@ -143,8 +146,14 @@ impl Core {
             Following::Back { crossing } => self.back(from, &crossing).await,
             Following::GiveWay { crossing } => self.give_way(from, &crossing).await,
             Following::Fits { agent, landing } => {
-                let fits = self.can_land(&agent, &landing, false).await;
-                fits.map(|()| Followed::Fits)
+                let mut landing = landing;
+                landing.through = self.through(from, &agent, landing.through)?;
+                let comes = Comes {
+                    with: from,
+                    is_brought: false,
+                };
+                let fits = self.can_land(&agent, &landing, comes).await;
+                fits.map(Followed::Fits)
             }
             Following::Have { crossing } => self.have(from, &crossing),
             Following::Land { crossing } => self.land(from, &crossing).await,
@@ -290,8 +299,10 @@ impl Core {
         let ledger = mover.arrivals.ledger();
         let id = &giving.crossing;
         if let Some(known) = ledger.get(id).map_err(refused)? {
-            return again(&known, from, &giving.agent);
+            let through = ledger.through(&giving.agent).map_err(refused)?;
+            return again(&known, from, &giving.agent, through);
         }
+        let through = ledger.through(&giving.agent).map_err(refused)?;
         let session = self.running(&giving.agent).await?;
         match session.status {
             Some(Status::Idle) => {}
@@ -331,7 +342,11 @@ impl Core {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
             ledger.sent(id, from, now()).map_err(refused)?;
-            Ok(Leaving { total, code })
+            Ok(Leaving {
+                total,
+                code,
+                through,
+            })
         });
         if let Err(why) = left {
             let known = ledger.get(id).map_err(refused)?;
@@ -468,12 +483,12 @@ impl Core {
 
     pub(super) async fn turn_on(&self, known: &Crossing) -> Followed {
         let landed = known.landing.as_ref().and_then(|landing| {
-            let preset = self.preset_for(landing, known.is_brought).ok()?;
+            let opens = self.preset_for(landing, Comes::of(known)).ok()?;
             let folder = self.shelf.folder_of(landing.project.as_deref()).ok()?;
-            Some((landing, preset, folder))
+            Some((landing, opens, folder))
         });
-        if let Some((landing, preset, folder)) = landed {
-            return match self.wake_here(known, landing, &preset, folder).await {
+        if let Some((landing, opens, folder)) = landed {
+            return match self.wake_here(known, landing, &opens, folder).await {
                 Arrival::Awake => Followed::Back,
                 Arrival::Asleep => Followed::BackAsleep,
                 Arrival::CopyAwake => Followed::CopyAwake,
@@ -575,7 +590,12 @@ const fn waits(why: &Why) -> bool {
     matches!(why, Why::DidNotLeave | Why::ListUnread)
 }
 
-fn again(known: &Crossing, from: MachineId, agent: &str) -> Result<Leaving, Why> {
+fn again(
+    known: &Crossing,
+    from: MachineId,
+    agent: &str,
+    through: Option<MachineId>,
+) -> Result<Leaving, Why> {
     let total = known
         .total
         .filter(|_| known.phase == Phase::Sent && known.with == from && known.agent == agent);
@@ -583,6 +603,7 @@ fn again(known: &Crossing, from: MachineId, agent: &str) -> Result<Leaving, Why>
         .map(|total| Leaving {
             total,
             code: known.code.unwrap_or(Code::NotChecked),
+            through,
         })
         .ok_or(Why::CrossingClosed)
 }

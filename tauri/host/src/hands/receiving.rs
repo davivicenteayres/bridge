@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -5,11 +6,13 @@ use bridge_core::sessions::{self, SessionResume, Woken, live_names};
 use serde::{Deserialize, Serialize};
 
 use super::moving::{Arrival, Followed, Mover, now, refused, theirs};
-use super::{Core, LONGEST_NAME, Why};
+use super::{Core, LONGEST_NAME, Why, held};
 use crate::crossing::arrival::{ArrivalError, Arrivals, Landed};
 use crate::crossing::bundle::{BundleError, Total};
 use crate::crossing::home::{HomeError, TalkId};
-use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LedgerError, Phase};
+use crate::crossing::ledger::{
+    Crossing, CrossingId, Fate, Landing, LedgerError, LeftOut, Phase, WhyLeftOut,
+};
 use crate::crossing::parcel::PieceError;
 use crate::peers::MachineId;
 
@@ -22,12 +25,39 @@ pub struct Taking {
     pub landing: Landing,
 }
 
+#[derive(Clone, Copy)]
+pub struct Comes {
+    pub with: MachineId,
+    pub is_brought: bool,
+}
+
+impl Comes {
+    pub const fn of(known: &Crossing) -> Self {
+        Self {
+            with: known.with,
+            is_brought: known.is_brought,
+        }
+    }
+}
+
+pub struct Opens {
+    pub preset: bridge_core::Preset,
+    pub left_out: LeftOut,
+    pub is_trusted: bool,
+}
+
 impl Core {
     pub(super) async fn take(&self, from: MachineId, taking: Taking) -> Result<u64, Why> {
         let mover = self.mover()?;
+        let mut taking = taking;
+        taking.landing.through = self.through(from, &taking.agent, taking.landing.through)?;
         let known = mover.arrivals.ledger().get(&taking.crossing);
         if known.map_err(refused)?.is_none() {
-            self.can_land(&taking.agent, &taking.landing, false).await?;
+            let comes = Comes {
+                with: from,
+                is_brought: false,
+            };
+            self.can_land(&taking.agent, &taking.landing, comes).await?;
             mover.has_room(taking.total)?;
         }
         let receiving = mover.arrivals.ledger().receive(
@@ -48,12 +78,12 @@ impl Core {
         &self,
         agent: &str,
         landing: &Landing,
-        is_brought: bool,
-    ) -> Result<(), Why> {
+        comes: Comes,
+    ) -> Result<LeftOut, Why> {
         if TalkId::new(agent).is_none() || !is_a_name(&landing.name) {
             return Err(Why::NotUnderstood);
         }
-        self.preset_for(landing, is_brought)?;
+        let left_out = self.preset_for(landing, comes)?.left_out;
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         self.nobody_awake(agent).await?;
         self.name_is_free(&landing.name).await?;
@@ -63,22 +93,69 @@ impl Core {
         let arrivals = Arc::clone(&self.mover()?.arrivals);
         off_the_line(move || arrivals.can_take(Path::new(&folder)))
             .await?
-            .map_err(|why| not_placed(&why))
+            .map_err(|why| not_placed(&why))?;
+        Ok(left_out)
     }
 
-    pub(super) fn preset_for(
+    pub(super) fn preset_for(&self, landing: &Landing, comes: Comes) -> Result<Opens, Why> {
+        let mut preset = if comes.is_brought {
+            self.shelf.any_preset(&landing.preset)?
+        } else {
+            self.shelf.preset(&landing.preset)?
+        };
+        let only_receives = (!self.controls(comes.with)).then_some(comes.with);
+        let why = match landing.through.or(only_receives) {
+            Some(through) => Some(WhyLeftOut::Through(through)),
+            None => (!preset.open_from_outside).then_some(WhyLeftOut::NotOpenFromOutside),
+        };
+        let is_trusted = why.is_none();
+        if is_trusted || !(preset.skip_permissions || preset.read_outside) {
+            return Ok(Opens {
+                preset,
+                left_out: LeftOut::default(),
+                is_trusted,
+            });
+        }
+        let left_out = LeftOut {
+            why,
+            skips_permissions: preset.skip_permissions,
+            reads_outside: preset.read_outside,
+        };
+        preset.skip_permissions = false;
+        preset.read_outside = false;
+        Ok(Opens {
+            preset,
+            left_out,
+            is_trusted,
+        })
+    }
+
+    fn could_not_read(&self, id: &CrossingId) {
+        let left_out = LeftOut {
+            why: Some(WhyLeftOut::ClaudeCodeWontRead),
+            skips_permissions: false,
+            reads_outside: true,
+        };
+        if let Ok(mover) = self.mover() {
+            let _is_kept = mover.arrivals.ledger().opens_without(id, left_out).is_ok();
+        }
+    }
+
+    fn controls(&self, machine: MachineId) -> bool {
+        held(&self.controllers).contains(&machine)
+    }
+
+    pub(super) fn through(
         &self,
-        landing: &Landing,
-        is_brought: bool,
-    ) -> Result<bridge_core::Preset, Why> {
-        if !is_brought {
-            return self.shelf.preset(&landing.preset);
+        from: MachineId,
+        agent: &str,
+        told: Option<MachineId>,
+    ) -> Result<Option<MachineId>, Why> {
+        if !self.controls(from) {
+            return Ok(Some(from));
         }
-        let preset = self.shelf.any_preset(&landing.preset)?;
-        if preset.skip_permissions {
-            return Err(Why::PresetSkipsPermissions);
-        }
-        Ok(preset)
+        let before = self.mover()?.arrivals.ledger().through(agent);
+        Ok(told.or(before.map_err(refused)?))
     }
 
     pub(super) fn expects(&self, from: MachineId) -> bool {
@@ -114,7 +191,9 @@ impl Core {
             _ => return Err(Why::CrossingClosed),
         }
         let landing = known.landing.clone().ok_or(Why::CrossingClosed)?;
-        let preset = self.preset_for(&landing, known.is_brought)?;
+        let opens = self.preset_for(&landing, Comes::of(&known))?;
+        let noted = mover.arrivals.ledger().opens_without(id, opens.left_out);
+        noted.map_err(refused)?;
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
         off_the_line(move || arrivals.prepare(&which, from))
@@ -138,7 +217,7 @@ impl Core {
         if landed.await?.map_err(|why| not_placed(&why))? == Landed::StaysAsleep {
             return Ok(Followed::Arrived(Arrival::Asleep));
         }
-        let arrival = self.wake_here(&known, &landing, &preset, folder).await;
+        let arrival = self.wake_here(&known, &landing, &opens, folder).await;
         let closed = mover
             .arrivals
             .landed(id, from, arrival != Arrival::Awake, now());
@@ -180,7 +259,7 @@ impl Core {
         &self,
         known: &Crossing,
         landing: &Landing,
-        preset: &bridge_core::Preset,
+        opens: &Opens,
         folder: String,
     ) -> Arrival {
         let models = self.shelf.models();
@@ -188,11 +267,16 @@ impl Core {
             session_id: known.agent.clone(),
             folder: Some(folder),
             message: None,
-            options: sessions::options(preset, self.shelf.mcp_config(), &models),
+            options: sessions::options(&opens.preset, self.shelf.mcp_config(), &models),
             name: Some(landing.name.clone()),
         };
-        let accepting = self.sessions.accepting(self.shelf.accepted_steps());
-        match accepting.wake(&request).await {
+
+        let steps = if opens.is_trusted {
+            self.shelf.accepted_steps()
+        } else {
+            HashSet::new()
+        };
+        match self.sessions.accepting(steps).wake(&request).await {
             Ok(Woken::Back(started)) if started.is_copy() => {
                 match self.sessions.stop(&started.short_id).await {
                     Ok(()) => Arrival::Asleep,
@@ -200,7 +284,10 @@ impl Core {
                 }
             }
             Ok(Woken::Back(started)) => {
-                self.shelf.remember(&started.short_id, &preset.id);
+                if started.without_reading.is_some() {
+                    self.could_not_read(&known.id);
+                }
+                self.shelf.remember(&started.short_id, &opens.preset.id);
                 Arrival::Awake
             }
             Ok(Woken::AlreadyRunning(_)) => Arrival::Awake,

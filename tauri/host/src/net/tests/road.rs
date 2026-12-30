@@ -55,6 +55,7 @@ async fn cross(brings: bool, cuts: bool) {
     let errand = Errand {
         told: &told,
         is_cancelled: &|| false,
+        opens_without: &|_| {},
     };
     let hands = &here.hands;
     let moved = if brings {
@@ -93,6 +94,7 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
     let errand = Errand {
         told: &|_, _| {},
         is_cancelled: &|| false,
+        opens_without: &|_| {},
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));

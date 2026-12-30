@@ -16,6 +16,7 @@ pub(crate) fn landing() -> Landing {
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
+        through: None,
     }
 }
 
