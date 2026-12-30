@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 59 && shared.others.count == 24)
+        #expect(news.count == 64 && shared.others.count == 26)
         #expect(
             Array(news[29..<32]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -208,6 +208,16 @@ extension HostTalk {
             if case .standing(let standing) = line { standing } else { nil }
         }
         #expect(standings == [.fine, .loosens(at: 1_798_000_000), .cut, .anotherAccount])
+        let here = paths[1].machine
+        #expect(listed.first?.map(\.vouched) == [[here], []])
+        let vouches = shared.others.compactMap { line in
+            if case .vouchAsked(let all) = line { all } else { nil }
+        }
+        #expect(vouches.map(\.count) == [2, 0] && vouches[0].map(\.request) == [4, 5] && vouches[0].map(\.on) == [there, here])
+        #expect(vouches[0].map(\.joins) == [here, nil] && vouches[0].map(\.secondsLeft) == [240, 9])
+        let waits = news[59...60].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
+        #expect(waits == [[there], []])
+        #expect(Array(news[61...]) == [.ended(.vouched), .ended(.notDone(.wrongNumberThere)), .ended(.notDone(.notVouched))])
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
@@ -222,7 +232,7 @@ extension HostTalk {
             .noKey, .forgottenHere, .notOpenYet,
         ]
         #expect([news[41], news[43], news[44]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[45...]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
+        #expect(Array(news[45..<59]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
         let you = shared.others.compactMap { line in
             if case .you(let you) = line { you } else { nil }
         }

@@ -26,6 +26,7 @@ public enum HostEvent: Sendable, Equatable {
     case path(HostPath)
     case reach(HostReach)
     case standing(HostStanding)
+    case vouchAsked([HostVouchAsked])
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
@@ -150,6 +151,7 @@ enum HostLine: Decodable {
     case path(HostPath)
     case reach(HostReach)
     case standing(HostStanding)
+    case vouchAsked([HostVouchAsked])
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
 
@@ -168,6 +170,7 @@ enum HostLine: Decodable {
             case "path": .path(try one.read())
             case "reach": .reach(try one.read())
             case "standing": .standing(try one.read())
+            case "vouchAsked": .vouchAsked(try one.read())
             case "you": .you(try one.read())
             case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
@@ -204,6 +207,7 @@ private struct HostSays: Encodable {
     var wants: Wants?
     var givesUp: GivesUp?
     var watch: Bool?
+    var inSight: Bool?
     var typed: Typed?
     var openedPhoto: OpenedPhoto?
 }
@@ -293,6 +297,11 @@ public actor HostTalk {
         say(HostSays(watch: isWatched))
     }
 
+    public func inSight(_ isInSight: Bool) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(inSight: isInSight))
+    }
+
     public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) {
         guard isReady, !isClosed else { return }
         say(HostSays(openedPhoto: .init(number: number, pixels: pixels)))
@@ -341,6 +350,7 @@ public actor HostTalk {
         case .path(let path): told.yield(.path(path))
         case .reach(let reach): told.yield(.reach(reach))
         case .standing(let standing): told.yield(.standing(standing))
+        case .vouchAsked(let asked): told.yield(.vouchAsked(asked))
         case .you(let you): told.yield(.you(you))
         case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }

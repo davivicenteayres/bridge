@@ -45,3 +45,4 @@ pub mod starting_again;
 pub mod terminal;
 pub mod touch;
 pub mod visits;
+pub mod vouching;

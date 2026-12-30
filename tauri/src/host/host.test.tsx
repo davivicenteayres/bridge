@@ -99,8 +99,8 @@ const settled = () => new Promise((done) => setTimeout(done, 5));
 // As contas e o juntar têm telas próprias; estas frases são as dos agentes.
 const ofAccounts = new Set(
   [
-    "openPage waitsForOther waitsForTheirYes met entered account accountDeletedLater joined",
-    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged computerNamed",
+    "openPage waitsForOther waitsForTheirYes waitsForAVouch met entered account accountDeletedLater joined",
+    "notDone leftAccount accountChanged accountDeleted givenUp unknown forgot notForgot startAgain switchedAccount youChanged computerNamed vouched",
   ].flatMap((names) => names.split(" ")),
 );
 const nameIn = (word: unknown): string =>

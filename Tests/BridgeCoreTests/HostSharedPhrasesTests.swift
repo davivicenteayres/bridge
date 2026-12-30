@@ -32,7 +32,7 @@ struct HostSharedPhrasesTests {
                 switch one.news {
                 case .goes(let at, let total): [phrases.step(.going(at: at, of: total), of: request, shown)]
                 case .opensWithout(let left): phrases.left(left, shown) { _ in "outro computador" }
-                case .openPage, .waitsForOther, .waitsForTheirYes, .met: []
+                case .openPage, .waitsForOther, .waitsForTheirYes, .met, .waitsForAVouch: []
                 case .ended(let ended): phrases.end(ended, of: request, shown).map { [$0] } ?? []
                 }
             #expect(said == one.says, "\(one.request)")

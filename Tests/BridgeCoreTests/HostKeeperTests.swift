@@ -280,6 +280,7 @@ extension HostKeeper {
         let computer = Computer(closingAfter: 1)
         let keeper = computer.keeper()
         await keeper.watch(true)
+        await keeper.inSight(true)
         await keeper.start()
         var ready = 0
         for await event in keeper.events where event == .ready {
@@ -288,8 +289,10 @@ extension HostKeeper {
         }
         await keeper.watch(true)
         await keeper.watch(false)
+        await keeper.inSight(true)
+        await keeper.inSight(false)
         let said = computer.pipes.withLock { $0.map(\.lines) }
-        #expect(said.last == [#"{"watch":true}"#, #"{"watch":false}"#])
+        #expect(said.last == [#"{"watch":true}"#, #"{"inSight":true}"#, #"{"watch":false}"#, #"{"inSight":false}"#])
         await keeper.stop()
     }
 
