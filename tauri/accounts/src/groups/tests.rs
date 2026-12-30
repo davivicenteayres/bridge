@@ -306,6 +306,12 @@ fn play(rounds: usize) {
                     _ => account.was_not_me(by, to),
                 };
             }
+            if dice.roll(8) == 0 {
+                let written = serde_json::to_vec(&account).unwrap();
+                let read: Account = serde_json::from_slice(&written).unwrap();
+                assert!(read == account, "{round} {step}");
+                account = read;
+            }
             assert!(account.has(MAC), "{round} {step}");
             if !is_noticed {
                 continue;

@@ -1,3 +1,7 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use super::*;
 use crate::groups::Refused as NotDone;
 
@@ -7,25 +11,116 @@ const MAC: Identity = [1; 32];
 const WINDOWS: Identity = [2; 32];
 const DAY: u64 = 24 * 60 * 60;
 
-fn joined() -> Book {
-    let mut book = Book::default();
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("kb-accounts-{}-{number}", std::process::id());
+        Self(std::env::temp_dir().join(name))
+    }
+
+    fn book(&self) -> Book {
+        Book::open(&self.0).unwrap()
+    }
+
+    fn file(&self) -> PathBuf {
+        self.0.join(format!("{}.json", "64".repeat(32)))
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+fn joined(folder: &Folder) -> Book {
+    let mut book = folder.book();
     book.enter(ACCOUNT, MAC, 0).unwrap();
     book.enter(ACCOUNT, WINDOWS, 0).unwrap();
     for (by, with) in [(MAC, WINDOWS), (WINDOWS, MAC)] {
         let said = book.change(by, |account| account.say_bridge(by, with));
-        assert_eq!(said, Some(Ok(())));
+        assert_eq!(said, Ok(Ok(())));
     }
     book
 }
 
 #[test]
-fn leaving_and_coming_back_cleans_nothing() {
-    let mut book = joined();
+fn everything_is_the_same_after_it_opens_again() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    for (by, gone) in [(MAC, WINDOWS), (WINDOWS, MAC)] {
+        let forgets = book.change(by, |account| account.forget(by, gone));
+        assert_eq!(forgets, Ok(Ok(())));
+    }
+    book.leave(WINDOWS).unwrap();
+    let before = book.account_of(MAC).unwrap().clone();
+    drop(book);
+    let book = folder.book();
+    assert!(*book.account_of(MAC).unwrap() == before);
+    assert!(before.has_no_owner() && before.is_forgotten(WINDOWS));
+    assert!(book.is_in(MAC) && !book.is_in(WINDOWS));
+}
+
+#[test]
+fn what_was_not_written_did_not_happen() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    fs::create_dir(folder.0.join("next")).unwrap();
     let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
-    assert_eq!(forgets, Some(Ok(())));
-    book.leave(WINDOWS);
-    assert!(!book.is_in(WINDOWS));
-    assert_eq!(book.change(WINDOWS, |_| ()), None);
+    assert_eq!(forgets, Err(Refused::Disk));
+    assert!(!book.account_of(MAC).unwrap().is_forgotten(WINDOWS));
+    assert_eq!(book.enter(OTHER, [3; 32], 0), Err(Refused::Disk));
+    assert!(!book.is_in([3; 32]));
+}
+
+#[test]
+fn an_unreadable_account_stays_shut_and_the_others_open() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.enter(OTHER, [3; 32], 0).unwrap();
+    drop(book);
+    fs::write(folder.file(), "{").unwrap();
+    let mut book = folder.book();
+    assert_eq!(book.unreadable(), 1);
+    assert_eq!(book.enter(ACCOUNT, MAC, 0), Err(Refused::Unreadable));
+    assert!(book.is_in([3; 32]));
+    assert_eq!(fs::read_to_string(folder.file()).unwrap(), "{");
+}
+
+#[test]
+fn two_servers_never_write_in_the_same_folder() {
+    let folder = Folder::new();
+    let book = folder.book();
+    assert!(Book::open(&folder.0).is_err());
+    drop(book);
+    assert!(Book::open(&folder.0).is_ok());
+}
+
+#[cfg(unix)]
+#[test]
+fn nobody_else_reads_the_accounts() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    let _book = joined(&folder);
+    let mode = |path: PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(
+        (mode(folder.0.clone()), mode(folder.file())),
+        (0o700, 0o600)
+    );
+}
+
+#[test]
+fn leaving_and_coming_back_cleans_nothing() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    assert_eq!(forgets, Ok(Ok(())));
+    book.leave(WINDOWS).unwrap();
+    let acts = book.change(WINDOWS, |account| account.forget(WINDOWS, MAC));
+    assert_eq!(acts, Err(Refused::NotThere));
     book.enter(ACCOUNT, WINDOWS, DAY).unwrap();
     assert!(book.is_in(WINDOWS));
     assert!(book.account_of(WINDOWS).unwrap().is_forgotten(WINDOWS));
@@ -33,37 +128,40 @@ fn leaving_and_coming_back_cleans_nothing() {
 
 #[test]
 fn an_identity_is_of_one_account_even_after_leaving_it() {
-    let mut book = joined();
-    book.leave(WINDOWS);
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.leave(WINDOWS).unwrap();
     let elsewhere = book.enter(OTHER, WINDOWS, DAY);
     assert_eq!(elsewhere, Err(Refused::InAnotherAccount));
-    book.delete(ACCOUNT);
+    book.delete(ACCOUNT).unwrap();
+    assert!(!folder.file().exists());
     assert_eq!(book.enter(OTHER, WINDOWS, DAY), Ok(()));
 }
 
 #[test]
 fn one_taken_out_is_in_no_account() {
-    let mut book = Book::default();
+    let folder = Folder::new();
+    let mut book = folder.book();
     book.enter(ACCOUNT, MAC, 0).unwrap();
     book.enter(ACCOUNT, WINDOWS, 0).unwrap();
     let refused = book.change(WINDOWS, |account| account.was_not_me(WINDOWS, MAC));
-    assert_eq!(refused, Some(Err(NotDone::NotNewer)));
+    assert_eq!(refused, Ok(Err(NotDone::NotNewer)));
     let taken = book.change(MAC, |account| account.was_not_me(MAC, WINDOWS));
-    assert_eq!(taken, Some(Ok(())));
+    assert_eq!(taken, Ok(Ok(())));
     assert!(!book.is_in(WINDOWS) && book.is_in(MAC));
 }
 
 #[test]
 fn an_account_has_a_ceiling_by_day_and_in_all() {
-    let mut book = Book::default();
+    let folder = Folder::new();
+    let mut book = folder.book();
     let mut entered = 0u8;
     for day in 0..5 {
         for _ in 0..ENTRIES_A_DAY {
             entered += 1;
             assert_eq!(book.enter(ACCOUNT, [entered; 32], day * DAY), Ok(()));
         }
-        let one_more = book.enter(ACCOUNT, [250; 32], day * DAY);
-        assert!(one_more.is_err());
+        assert!(book.enter(ACCOUNT, [250; 32], day * DAY).is_err());
     }
     let full = book.enter(ACCOUNT, [250; 32], 9 * DAY);
     assert_eq!(full, Err(Refused::TooManyMachines));

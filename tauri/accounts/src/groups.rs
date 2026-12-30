@@ -1,6 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::request::Identity;
+use crate::shelf::pairs;
 
 #[cfg(test)]
 mod tests;
@@ -21,14 +24,16 @@ pub enum Deletion {
     AfterAWait,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 enum Standing {
     Full,
     Loose,
     Forgotten,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Machine {
     entered: u64,
     age: u64,
@@ -36,20 +41,26 @@ struct Machine {
     owned_when_forgotten: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Bridge {
     said_by: BTreeSet<Identity>,
     was_whole: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Account {
+    #[serde(with = "pairs")]
     machines: BTreeMap<Identity, Machine>,
+    #[serde(with = "pairs")]
     bridges: BTreeMap<(Identity, Identity), Bridge>,
     forgotten_by: BTreeSet<(Identity, Identity)>,
     has_no_owner: bool,
     next: u64,
 }
+
+shows_only_its_name!(Account);
 
 impl Account {
     pub const fn has_no_owner(&self) -> bool {
@@ -74,6 +85,10 @@ impl Account {
         let all = self.machines.values();
         let forgotten = all.filter(|it| it.standing == Standing::Forgotten).count();
         (self.machines.len() - forgotten, forgotten)
+    }
+
+    pub fn machines(&self) -> impl Iterator<Item = Identity> {
+        self.machines.keys().copied()
     }
 
     pub fn has(&self, machine: Identity) -> bool {

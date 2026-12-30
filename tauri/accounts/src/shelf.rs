@@ -1,0 +1,130 @@
+use std::fmt::Write as _;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+use std::{fs, str};
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+type Id = [u8; 32];
+
+pub struct Shelf {
+    folder: PathBuf,
+    _lock: fs::File,
+}
+
+impl Shelf {
+    pub fn open(folder: &Path) -> io::Result<Self> {
+        private_folder(folder)?;
+        let lock = private_file(&folder.join("lock"), false)?;
+        lock.try_lock().map_err(io::Error::other)?;
+        Ok(Self {
+            folder: folder.to_owned(),
+            _lock: lock,
+        })
+    }
+
+    pub fn all(&self) -> io::Result<Vec<Id>> {
+        let mut all = Vec::new();
+        for entry in fs::read_dir(&self.folder)? {
+            let name = entry?.file_name();
+            if let Some(id) = name.to_str().and_then(id_of) {
+                all.push(id);
+            }
+        }
+        Ok(all)
+    }
+
+    pub fn read<T: DeserializeOwned>(&self, id: Id) -> Option<T> {
+        let bytes = fs::read(self.path(id)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    pub fn write(&self, id: Id, what: &impl Serialize) -> io::Result<()> {
+        let bytes = serde_json::to_vec(what)?;
+        let next = self.folder.join("next");
+        let mut file = private_file(&next, true)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        fs::rename(&next, self.path(id))?;
+        self.sync()
+    }
+
+    pub fn remove(&self, id: Id) -> io::Result<()> {
+        match fs::remove_file(self.path(id)) {
+            Err(why) if why.kind() != io::ErrorKind::NotFound => Err(why),
+            _ => self.sync(),
+        }
+    }
+
+    fn path(&self, id: Id) -> PathBuf {
+        let mut name = String::new();
+        for byte in id {
+            let _ = write!(name, "{byte:02x}");
+        }
+        self.folder.join(name + ".json")
+    }
+
+    #[cfg(unix)]
+    fn sync(&self) -> io::Result<()> {
+        fs::File::open(&self.folder)?.sync_all()
+    }
+
+    #[cfg(not(unix))]
+    #[expect(clippy::unused_self, clippy::unnecessary_wraps)]
+    const fn sync(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn id_of(name: &str) -> Option<Id> {
+    let digits = name.strip_suffix(".json")?.as_bytes();
+    let is_ours = |byte: &u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
+    if digits.len() != 64 || !digits.iter().all(is_ours) {
+        return None;
+    }
+    let mut id = [0; 32];
+    for (byte, pair) in id.iter_mut().zip(digits.chunks(2)) {
+        *byte = u8::from_str_radix(str::from_utf8(pair).ok()?, 16).ok()?;
+    }
+    Some(id)
+}
+
+fn private_folder(folder: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)
+}
+
+fn private_file(path: &Path, empties: bool) -> io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(empties);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)
+}
+
+pub mod pairs {
+    use std::collections::BTreeMap;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<K: Serialize, V: Serialize, S: Serializer>(
+        map: &BTreeMap<K, V>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(map)
+    }
+
+    pub fn deserialize<'de, K, V, D>(deserializer: D) -> Result<BTreeMap<K, V>, D::Error>
+    where
+        K: Deserialize<'de> + Ord,
+        V: Deserialize<'de>,
+        D: Deserializer<'de>,
+    {
+        let pairs = Vec::<(K, V)>::deserialize(deserializer)?;
+        Ok(pairs.into_iter().collect())
+    }
+}
