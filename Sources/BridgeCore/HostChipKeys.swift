@@ -4,11 +4,11 @@ import LocalAuthentication
 public struct HostChipKeys: HostKeys {
     private let orderKey: URL
     private let confirmKeys: URL
-    private let reason: @Sendable (HostBox) -> String
+    private let reason: @Sendable (HostBox) async -> String?
 
     public init(
         orderKey: URL = OrderChipKey.defaultURL, confirmKeys: URL = ConfirmChipKey.defaultFolder,
-        reason: @escaping @Sendable (HostBox) -> String
+        reason: @escaping @Sendable (HostBox) async -> String?
     ) {
         self.orderKey = orderKey
         self.confirmKeys = confirmKeys
@@ -36,9 +36,10 @@ public struct HostChipKeys: HostKeys {
     }
 
     public func confirm(_ box: HostBox) async -> Data? {
+        guard let reason = await reason(box), !reason.isEmpty else { return nil }
         let touch = HostTouch()
         return await withTaskCancellationHandler {
-            await touch.sign(box.text, with: box.bridge, in: confirmKeys, reason: reason(box))
+            await touch.sign(box.text, with: box.bridge, in: confirmKeys, reason: reason)
         } onCancel: {
             Task { await touch.cancel() }
         }

@@ -19,10 +19,11 @@ cp "tauri/target/$CONFIG/bridge-host" "$APP/Contents/MacOS/bridge-host"
 xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --app-icon AppIcon \
   --output-partial-info-plist build/actool-partial.plist >/dev/null
-cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json "$APP/Contents/Resources/"
+cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/host-phrases.json "$APP/Contents/Resources/"
 [ -s "$APP/Contents/Resources/demo-story.json" ] || { echo "build-app: a história da demonstração não entrou no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/themes.json" ] || { echo "build-app: os temas não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/text-sizes.json" ] || { echo "build-app: os tamanhos do texto não entraram no .app" >&2; exit 1; }
+[ -s "$APP/Contents/Resources/host-phrases.json" ] || { echo "build-app: as frases dos outros computadores não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/first-open.json" ] || { echo "build-app: as cores da primeira abertura não entraram no .app" >&2; exit 1; }
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

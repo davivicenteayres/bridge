@@ -1,0 +1,312 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Shell } from "../App.tsx";
+import link from "../../../Tests/shared/host-link.json";
+import cases from "../../../Tests/shared/host-phrases.json";
+import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
+import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
+import { hostStore } from "./live.tsx";
+import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand } from "./store.ts";
+import {
+  clean,
+  endLine,
+  leftLines,
+  nameProblem,
+  readNews,
+  shownAs,
+  stepLine,
+  wireOf,
+  type Ended,
+  type Request,
+  type Unasked,
+} from "./words.ts";
+
+const on = "02".repeat(32);
+const agent = "4c86d518-b982-4015-a022-6f47f914e501";
+const landing = { name: "docs-1", preset: "docs", project: "side-project" };
+const shown = shownAs("docs-1", "Servidor");
+const computer = { machine: on, name: "Servidor" };
+const requests: Record<string, Request> = {
+  agents: { kind: "agents", on },
+  stop: { kind: "stop", on, agent },
+  sendAway: { kind: "sendAway", on, agent, landing },
+  bringHere: { kind: "bringHere", on, agent, landing },
+};
+
+function said(name: string, news: unknown): string[] {
+  const request = requests[name];
+  if (!request) throw new Error(name);
+  const read = readNews(news);
+  if ("goes" in read) return [stepLine(read.goes, request, shown)];
+  if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
+  const line = endLine(read.ended, request, shown);
+  return line === "" ? [] : [line];
+}
+
+function fakeDesk(unasked: Unasked | null = null) {
+  const asked: Request[] = [];
+  const desk: HostDesk = {
+    watch: () => Promise.resolve(),
+    number: () => Promise.resolve(asked.length + 1),
+    ask: (request) => {
+      asked.push(request);
+      return Promise.resolve(unasked);
+    },
+    cancel: () => Promise.resolve(),
+  };
+  const store = new HostStore(desk);
+  const end = (errand: number, ended: Ended) =>
+    store.hear({ kind: "news", errand, what: { ended } });
+  return { asked, store, end };
+}
+
+const heard = (what: unknown) => readEvent({ news: { errand: 3, what } });
+
+const ponte = () =>
+  renderToStaticMarkup(<Shell here={{ state: "known", computer: "windows" }} start="bridge" />);
+
+const good = (ended: Ended) => isGood({ ended } as Errand);
+
+const page = { hidden: () => false, onChange: () => () => {} };
+let again = () => {};
+const timers = {
+  soon: (then: () => void) => {
+    then();
+    return () => {};
+  },
+  every: (_ms: number, then: () => void) => {
+    again = then;
+    return () => {};
+  },
+};
+
+const settled = () => new Promise((done) => setTimeout(done, 5));
+
+const ofPeople =
+  /"(openPage|waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown)"|\{"ended":\{"notDone"/;
+const ofAgents = link.news.filter(({ news }) => !ofPeople.test(JSON.stringify(news.what)));
+
+test("both Bridges say the same words for everything the host says", () => {
+  const written = ofAgents.flatMap(({ news }) =>
+    Object.keys(requests).map((request) => ({
+      request,
+      news: news.what,
+      says: said(request, news.what),
+    })),
+  );
+  expect(JSON.parse(JSON.stringify(written))).toEqual(cases);
+});
+
+const wireOfAgents = (what: object) =>
+  ["agents", "stop", "open", "say", "sendAway", "bringHere"].some((name) => name in what);
+
+test("requests go out as the host reads them", () => {
+  const all: Request[] = [
+    { kind: "agents", on },
+    { kind: "stop", on, agent },
+    {
+      kind: "open",
+      on,
+      opening: { preset: "docs", name: "b1", message: 'olá, "mundo"\n/ fim', project: null },
+    },
+    { kind: "say", on, agent, text: "duas linhas\ne um é" },
+    { kind: "sendAway", on, agent, landing },
+    { kind: "bringHere", on, agent, landing },
+    { kind: "crossings" },
+  ];
+  const known: unknown[] = link.wants
+    .map(({ wants }) => wants.what)
+    .filter((what) => what === "crossings" || (typeof what === "object" && wireOfAgents(what)));
+  expect(all.map(wireOf)).toEqual(known);
+});
+
+test("an end this screen does not know is still an end", () => {
+  expect(heard({ ended: "brandNew" })).toEqual({
+    kind: "news",
+    errand: 3,
+    what: { ended: "unsure" },
+  });
+  expect(heard({ brandNew: 1 })).toBeNull();
+  for (const odd of [null, 1, "other", {}, { ready: 1 }, { settled: { crossing: 1 } }])
+    expect(readEvent(odd)).toBeNull();
+  expect(readEvent("ready")).toEqual({ kind: "ready" });
+});
+
+test("a name becomes one clean line", () => {
+  expect(clean("  a\n\nb\u200b\u202e “c” ")).toBe("a b c");
+  expect(clean("\u200b")).toBe("sem nome");
+  expect(clean("x".repeat(70))).toBe(`${"x".repeat(60)}…`);
+});
+
+test("the list stays through a failure and is asked again when something changes", async () => {
+  const { asked, store, end } = fakeDesk();
+  const stop = store.watch(computer, page, timers);
+  await settled();
+  store.look(computer);
+  store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+  await settled();
+  expect(asked.length).toBe(1);
+  end(1, { agents: demoList });
+  await settled();
+  expect(asked.length).toBe(2);
+  end(2, "noRoad");
+  expect(store.read().lists[on]).toEqual(demoList);
+  expect(store.read().problems[on]).toBe("Servidor não respondeu. Nada mudou.");
+  store.hear({ kind: "closed", left: [] });
+  again();
+  await settled();
+  expect(asked.length).toBe(2);
+  store.hear({ kind: "ready" });
+  await settled();
+  expect(asked.length).toBe(3);
+  end(3, { agents: demoList });
+  expect(store.read().problems[on]).toBeUndefined();
+  again();
+  await settled();
+  expect(asked.length).toBeGreaterThan(3);
+  stop();
+});
+
+test("a text comes back only when it surely did not go", async () => {
+  const say: Request = { kind: "say", on, agent, text: "olá" };
+  const ends: [Ended, string][] = [
+    ["noRoad", "olá"],
+    ["notSent", "olá"],
+    ["cancelled", "olá"],
+    [{ refused: "badMessage" }, "olá"],
+    ["unsure", ""],
+    [{ refused: "unsure" }, ""],
+    [{ said: "delivered" }, ""],
+  ];
+  for (const [ended, back] of ends) {
+    const { store, end } = fakeDesk();
+    await store.ask(say, shown);
+    end(1, ended);
+    expect(draftOf(store.read(), on, agent)).toBe(back);
+  }
+  const { store } = fakeDesk("notOpen");
+  await store.ask(say, shown);
+  expect(draftOf(store.read(), on, agent)).toBe("olá");
+});
+
+test("a lost line ends a move as unsettled, and it may still settle", async () => {
+  const { store } = fakeDesk();
+  await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+  store.hear({ kind: "confirming", errand: 1, isOpen: true });
+  expect(store.read().errands[0]?.step).toBe("confirming");
+  store.hear({ kind: "confirming", errand: 1, isOpen: false });
+  expect(store.read().errands[0]?.step).toBe("asking");
+  store.hear({ kind: "crosses", errand: 1, crossing: "x" });
+  store.hear({ kind: "closed", left: [1] });
+  expect(store.read().errands[0]?.ended).toEqual({ moved: { unsettled: "lineLost" } });
+  store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+  const [errand] = store.read().errands;
+  expect(errand && isGood(errand) && lineOf(errand)).toBe("“docs-1” chegou aqui e já está ligado.");
+});
+
+test("closing the card does not close the two awake warning", async () => {
+  for (const moved of [{ stayed: "twoAwake" }, { unsettled: "twoAwake" }] as const) {
+    const { store, end } = fakeDesk();
+    await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+    store.hear({ kind: "crosses", errand: 1, crossing: "x" });
+    end(1, { moved });
+    expect(warningsOf(store.read())).toEqual([]);
+    store.dismiss(1);
+    expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
+      "“docs-1” está ligado aqui e em Servidor. Pare um dos dois.",
+    ]);
+    store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+    expect(warningsOf(store.read())).toEqual([]);
+  }
+});
+
+test("two awake warns without any computer chosen and learns the name", async () => {
+  const { asked, store, end } = fakeDesk();
+  store.hear({ kind: "settled", crossing: "x", how: { unsettled: "twoAwake" } });
+  await settled();
+  expect(asked).toEqual([{ kind: "crossings" }]);
+  end(1, { crossings: [{ id: "x", name: "docs-1" }] });
+  expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
+    "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
+  ]);
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toContain(
+    "docs-1",
+  );
+  store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
+});
+
+test("without joined computers the Ponte is as it was", () => {
+  const { store } = fakeDesk();
+  store.follow();
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
+  store.hear({ kind: "closed", left: [] });
+  expect(renderToStaticMarkup(<HostNotices store={store} className="host-notices" />)).toBe("");
+});
+
+test("the whole Ponte tab has nothing of the host until there is something to say", () => {
+  const before = ponte();
+  expect(before).toContain("<h1>");
+  expect(before).not.toContain("host-");
+  hostStore.hear({ kind: "closed", left: [] });
+  expect(ponte()).toBe(before);
+  hostStore.hear({ kind: "crosses", errand: 1, crossing: "x" });
+  hostStore.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
+  expect(ponte()).toBe(before);
+});
+
+test("only a clean end is good", () => {
+  expect(good({ stopped: { stillListed: false, seatStuck: false } })).toBe(true);
+  expect(good({ stopped: { stillListed: true, seatStuck: false } })).toBe(false);
+  expect(good({ stopped: { stillListed: false, seatStuck: true } })).toBe(false);
+  expect(good({ opened: { name: "a", withoutReading: true } })).toBe(false);
+  expect(good({ moved: { arrived: "asleep" } })).toBe(false);
+  expect(good("noRoad")).toBe(false);
+});
+
+test("the form says what the preset does and what a name lacks", () => {
+  const [bolt, plain] = demoList.presets;
+  if (!bolt || !plain) throw new Error("the demo has two presets");
+  expect(firstPreset([bolt, plain])).toBe("");
+  expect(firstPreset([bolt])).toBe("builder");
+  const card = (form: HostForm, chosen?: string) =>
+    renderToStaticMarkup(
+      <HostFormCard
+        form={form}
+        computer={computer}
+        store={fakeDesk().store}
+        presets={[bolt, plain]}
+        projects={["docs"]}
+        {...(chosen ? { chosen } : {})}
+        onClose={() => {}}
+      />,
+    );
+  const send: HostForm = { kind: "send", agent: { sessionId: agent, name: "docs-1" } };
+  expect(card(send)).toContain("Escolha um");
+  expect(card(send)).not.toContain("Age sem pedir confirmação");
+  expect(card(send, "builder")).toContain("Age sem pedir confirmação");
+  expect(card(send)).toContain("“docs-1” vai parar aqui e continuar em Servidor");
+  expect(nameProblem("o meu agente", false)).toBeNull();
+  expect(nameProblem("o meu agente", true)).not.toBeNull();
+  for (const bad of ["-x", "a".repeat(81), "a\u0007b"])
+    expect(nameProblem(bad, false)).not.toBeNull();
+});
+
+test("the panel shows the agents of the demo, and the move ends in a shorter list", async () => {
+  const store = new HostStore(demoDesk(() => Promise.resolve()));
+  store.follow();
+  const stop = store.watch(computer, page, timers);
+  await settled();
+  const here = { agents: [], presets: demoList.presets, projects: [] };
+  const drawn = () =>
+    renderToStaticMarkup(<HostPanel computer={computer} store={store} here={here} />);
+  expect(drawn()).toContain("4 agentes");
+  expect(drawn()).toContain("num terminal");
+  for (const label of ["Trazer “docs-b2” pra cá", "Mandar mensagem a “docs-b2”", "Parar “docs-b2”"])
+    expect(drawn()).toContain(`aria-label="${label}" title="${label}"`);
+  await store.ask({ kind: "bringHere", on, agent: "2", landing }, shown);
+  await settled();
+  expect(drawn()).toContain("3 agentes");
+  expect(drawn()).toContain("chegou aqui e já está ligado");
+  stop();
+});

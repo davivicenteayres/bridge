@@ -1,8 +1,9 @@
 use std::fmt;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::confirm::{Allows, confirm_text, pass_text};
+use crate::crossing::ledger::CrossingId;
 use crate::join::{Accepting, Side};
 use crate::order::{Action, Nonce, encoded, signed_text};
 use crate::peers::MachineId;
@@ -32,6 +33,23 @@ impl fmt::Debug for Unsigned {
 impl Unsigned {
     pub fn text(&self) -> String {
         signed_text(self.from, self.to, self.action, &self.data, &self.nonce)
+    }
+
+    pub fn crossing(&self) -> Option<CrossingId> {
+        #[derive(Deserialize)]
+        struct Named {
+            crossing: CrossingId,
+        }
+        #[derive(Deserialize)]
+        struct Asked {
+            give: Option<Named>,
+            take: Option<Named>,
+        }
+        if self.action != Action::Move {
+            return None;
+        }
+        let asked: Asked = serde_json::from_str(&self.data).ok()?;
+        asked.give.or(asked.take).map(|named| named.crossing)
     }
 }
 

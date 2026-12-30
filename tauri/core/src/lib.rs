@@ -13,6 +13,7 @@ mod game_mode;
 pub mod glass;
 mod history;
 mod history_screen;
+pub mod host_keeper;
 pub mod host_page;
 pub mod instance;
 pub mod log;

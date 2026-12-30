@@ -12,11 +12,13 @@ public protocol HostKeys: Sendable {
 public enum HostEvent: Sendable, Equatable {
     case ready
     case news(errand: UInt64, HostNews)
+    case crosses(errand: UInt64, crossing: String)
+    case answered(errand: UInt64)
     case opens(errand: UInt64, URL)
     case pageRefused(errand: UInt64)
     case settled(crossing: String, HostMoved)
     case computers([HostComputer])
-    case closed(HostClosing)
+    case closed(HostClosing, left: Set<UInt64> = [])
 }
 
 public enum HostUnasked: Error, Equatable {
@@ -280,6 +282,7 @@ public actor HostTalk {
                 guard case .sign(let text) = kept.judge(signing: order, for: ask.errand) else {
                     return reply(.failed, to: ask.number)
                 }
+                if let errand = ask.errand, let crossing = order.crossing { told.yield(.crosses(errand: errand, crossing: crossing)) }
                 answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
             case .confirm(let bridge, let what):
                 guard case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand) else {
@@ -314,6 +317,7 @@ public actor HostTalk {
 
     private func shut(_ number: UInt64, _ signature: Data?) {
         guard let box = boxes.removeValue(forKey: number) else { return }
+        told.yield(.answered(errand: box.errand))
         guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
         reply(.bytes(signature), to: number)
     }
@@ -344,7 +348,7 @@ public actor HostTalk {
         boxes = [:]
         kept = HostGuard()
         pipe.close()
-        told.yield(.closed(how))
+        told.yield(.closed(how, left: going))
         told.finish()
     }
 }

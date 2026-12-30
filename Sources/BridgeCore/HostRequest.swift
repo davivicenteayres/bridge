@@ -10,6 +10,12 @@ public struct HostLanding: Sendable, Equatable, Codable {
         self.preset = preset
         self.project = project
     }
+
+    public static func nameProblem(_ name: String) -> String? {
+        if name.hasPrefix("-") { return "O nome não pode começar com “-”." }
+        if name.unicodeScalars.count > 80 { return "O nome pode ter até 80 caracteres." }
+        return name.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "O nome tem um caractere que não dá pra usar." : nil
+    }
 }
 
 public struct HostOpening: Sendable, Equatable, Encodable {
@@ -24,6 +30,8 @@ public struct HostOpening: Sendable, Equatable, Encodable {
         self.name = name
         self.message = message
     }
+
+    public static func nameProblem(_ name: String) -> String? { BackgroundSessions.nameProblem(name) }
 }
 
 public enum HostProvider: String, Sendable, Encodable {

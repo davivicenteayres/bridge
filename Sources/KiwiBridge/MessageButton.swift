@@ -70,7 +70,7 @@ struct MessageBalloon: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                if draft.outcome == .needsAnswer {
+                if draft.outcome?.needsAnswer == true {
                     Button(computer == .mac ? "Ir pro terminal" : "Copiar o comando que abre o agente") {
                         model.openSession(session, on: computer)
                         close()

@@ -14,9 +14,9 @@ private let woke = CommandResult(exitCode: 0, stdout: "note: woke session 5af853
 private func isList(_ call: CallRunner.Call) -> Bool { call.arguments.contains("--json") }
 private func isTyped(_ call: CallRunner.Call) -> Bool { call.arguments.contains(AgentMessage.script) }
 
-private func session(pid: Int? = 60552, status: String? = "idle", kind: String = "background") -> CommandResult {
+private func session(pid: Int? = 60552, status: String? = "idle", waitingFor: String? = nil, kind: String = "background") -> CommandResult {
     let alive = pid.map { "\"pid\":\($0)," } ?? ""
-    let doing = status.map { "\"status\":\"\($0)\"," } ?? ""
+    let doing = (status.map { "\"status\":\"\($0)\"," } ?? "") + (waitingFor.map { "\"waitingFor\":\"\($0)\"," } ?? "")
     return CommandResult(
         exitCode: 0,
         stdout:
@@ -49,6 +49,15 @@ private func typed(_ runner: CallRunner) throws -> [String] {
     @Test(arguments: ["busy", "waiting"]) func aBusyAgentReadsItLater(status: String) async {
         let runner = CallRunner { isList($0) ? session(status: status) : sent }
         #expect(await mac(runner).send("oi", to: macID) == .queued)
+    }
+
+    @Test func onlyAPermissionPromptSaysTheAgentWaitsForLeave() async throws {
+        for (waiting, want) in [("permission prompt", MessageOutcome.queuedBehindPermission), ("input needed", .queued)] {
+            let runner = CallRunner { isList($0) ? session(status: "waiting", waitingFor: waiting) : sent }
+            #expect(await mac(runner).send("sim", to: macID) == want)
+            #expect(runner.recorded.filter(isTyped).count == 1)
+            #expect(try typed(runner).suffix(4) == ["--resume", macID, "--", BackgroundSessions.macWord("sim")])
+        }
     }
 
     @Test func anAgentAskingSomethingRefusesIt() async {

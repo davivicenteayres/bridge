@@ -32,10 +32,13 @@ pub fn plan_message(view: &MacView, session: &str, text: &str) -> Result<MacMove
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Told {
     delivery: Delivery,
     #[serde(default)]
     note: Option<String>,
+    #[serde(default)]
+    asks_permission: bool,
 }
 
 #[derive(Deserialize)]
@@ -70,6 +73,7 @@ fn told(raw: &str) -> MessageOutcome {
         .unwrap_or_else(|| "o Mac não disse o motivo.".to_owned());
     match told.delivery {
         Delivery::Delivered => MessageOutcome::Delivered,
+        Delivery::Queued if told.asks_permission => MessageOutcome::QueuedBehindPermissionOnTheMac,
         Delivery::Queued => MessageOutcome::Queued,
         Delivery::NeedsAnswer => MessageOutcome::NotDelivered(WAITS_THERE.to_owned()),
         Delivery::NotDelivered => MessageOutcome::NotDelivered(why),

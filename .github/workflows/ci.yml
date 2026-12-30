@@ -122,9 +122,6 @@ jobs:
       - name: test / unit
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: swift test
-      - name: test / the final proof, with a fake claude and a Windows made of folders
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: scripts/prova-mac.sh
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         with:
@@ -144,6 +141,9 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: tauri
         run: cargo build --release --locked -p bridge-host --bin bridge-host
+      - name: test / the final proof, with a fake claude and a Windows made of folders
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: scripts/prova-mac.sh
       - name: app / build it and keep it open in the demo
         id: app
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}

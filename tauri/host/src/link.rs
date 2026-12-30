@@ -44,6 +44,14 @@ pub enum ToBridge {
         how: Moved,
     },
     Computers(Vec<Listed>),
+    Crosses {
+        errand: u64,
+        crossing: CrossingId,
+    },
+    Confirming {
+        errand: u64,
+        is_open: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

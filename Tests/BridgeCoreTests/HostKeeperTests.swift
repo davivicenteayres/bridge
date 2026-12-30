@@ -14,6 +14,14 @@ private struct NoKeys: HostKeys {
     func confirm(_ box: HostBox) async -> Data? { nil }
 }
 
+extension HostKeeper {
+    fileprivate func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
+        let errand = number()
+        try await ask(request, as: errand)
+        return errand
+    }
+}
+
 @Suite struct HostKeeperTests {
     private final class Computer: Sendable {
         let pipes = Mutex<[FakeEloPipe]>([])

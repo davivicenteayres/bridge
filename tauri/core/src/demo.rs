@@ -205,6 +205,14 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
     })
 }
 
+pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
+pub const DEMO_COMPUTER_WORDS: [&str; 5] = ["list", "moving", "open", "bring", "send"];
+
+pub fn demo_computer<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
+    demo_word(arguments, DEMO_COMPUTER_FLAG)
+        .filter(|word| DEMO_COMPUTER_WORDS.contains(&word.as_str()))
+}
+
 pub const DEMO_FIRST_OPEN_FLAG: &str = "--demo-first-open";
 pub const DEMO_FIRST_OPEN_AT_FLAG: &str = "--demo-first-open-at";
 pub const DEMO_FIRST_OPEN_60_FLAG: &str = "--demo-first-open-60";
@@ -1553,6 +1561,19 @@ mod tests {
         assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
         assert!(!wants_demo_build_alert(["bridge", "--demo"]));
         assert!(wants_demo_tunnel(["bridge", "--demo", "--demo-tunnel"]));
+        for word in DEMO_COMPUTER_WORDS {
+            assert_eq!(
+                demo_computer(["bridge", "--demo", DEMO_COMPUTER_FLAG, word]).as_deref(),
+                Some(word)
+            );
+        }
+        for refused in [
+            &["bridge", DEMO_COMPUTER_FLAG, "list"][..],
+            &["bridge", "--demo", DEMO_COMPUTER_FLAG, "other"],
+            &["bridge", "--demo"],
+        ] {
+            assert_eq!(demo_computer(refused.iter().copied()), None);
+        }
         assert!(!wants_demo_tunnel(["bridge", "--demo-tunnel"]));
         assert!(wants_demo_tray_ask(["bridge", "--demo", "--demo-tray-ask"]));
         assert!(!wants_demo_tray_ask(["bridge", "--demo-tray-ask"]));

@@ -20,8 +20,11 @@ final class Lines {
 
     func note(_ text: String) { print("       \(text)") }
 
-    @discardableResult func step(_ what: String, evenAfterFailing: Bool = false, _ work: () async throws -> Void) async -> Bool {
-        guard !failed || evenAfterFailing else { return false }
+    @discardableResult func step(_ what: String, when ready: Bool = true, _ work: () async throws -> Void) async -> Bool {
+        guard ready else {
+            print("não    \(what): dependia de um passo que falhou")
+            return false
+        }
         let (result, took) = await WallClock.time { () async -> Result<Void, any Error> in
             do { return .success(try await work()) } catch { return .failure(error) }
         }

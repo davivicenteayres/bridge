@@ -42,7 +42,7 @@ struct HostCase {
     }
 }
 
-public enum HostWhy: String, Sendable, Decodable {
+public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case notUnderstood, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
@@ -155,6 +155,12 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
         public let id: String
         public let name: String
         public let skipsPermissions: Bool
+
+        public init(id: String, name: String, skipsPermissions: Bool) {
+            self.id = id
+            self.name = name
+            self.skipsPermissions = skipsPermissions
+        }
     }
 
     public enum Ending: Sendable, Equatable, Decodable {

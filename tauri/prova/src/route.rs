@@ -12,12 +12,13 @@ use bridge_core::{
 };
 
 use crate::Place;
-use crate::lines::{Lines, Step, steps};
+use crate::lines::{Lines, Step};
 use crate::others::{Others, nothing_loose, only_one};
 use crate::ours::{Agent, NOT_OURS, New, Ours};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 const EVERY_READ: &str = "Read(~/**)";
+const ASKS: [&str; 2] = ["--permission-mode", "manual"];
 const HOOK_START: &str = "echo '";
 const BROKEN_START: &str = "kb-nao-existe '";
 
@@ -185,27 +186,68 @@ impl<'a> Route<'a> {
     }
 
     async fn walk(&mut self, lines: &mut Lines) {
-        steps!(lines,
-            "recusar um agente que não é da prova" => self.refuses_others(),
-            "abrir vazio, na pasta padrão e sem Channels" => self.opens_empty(),
-            "mandar mensagem a quem abriu vazio, trabalha e dorme" => self.messages(),
-            "parar um agente" => self.stops(),
-            "arquivo de fora com a caixinha desligada: pede" => self.reads_outside(false, false),
-        );
-        if lines.failed {
+        let since = Instant::now();
+        let refused = self.refuses_others().await;
+        if !lines.say("recusar um agente que não é da prova", since, &refused) {
             return;
         }
-        if cfg!(windows) {
-            steps!(lines,
-                "arquivo de fora com a caixinha ligada: lê" => self.reads_outside(true, false),
-                "arquivo de fora com o hook a falhar: pede" => self.reads_outside(true, true),
-            );
-        } else {
-            println!("não    a caixinha ligada: esta metade só se prova no Windows");
+        let since = Instant::now();
+        let opened = self.opens_empty().await;
+        if !lines.say(
+            "abrir vazio, na pasta padrão e sem Channels",
+            since,
+            &opened,
+        ) {
+            return;
         }
-        if !lines.failed {
-            steps!(lines, "as mensagens não estão no log" => self.log_is_clean());
+        let since = Instant::now();
+        let said = self.messages().await;
+        lines.say(
+            "mandar mensagem a quem abriu vazio, trabalha e dorme",
+            since,
+            &said,
+        );
+        if !self.goes_on(lines, &said).await {
+            return;
         }
+        let since = Instant::now();
+        let stopped = self.stops().await;
+        lines.say("parar um agente", since, &stopped);
+        if !self.goes_on(lines, &stopped).await {
+            return;
+        }
+        for (what, allowed, broken) in [
+            (
+                "arquivo de fora com a caixinha desligada: pede",
+                false,
+                false,
+            ),
+            ("arquivo de fora com a caixinha ligada: lê", true, false),
+            ("arquivo de fora com o hook a falhar: pede", true, true),
+        ] {
+            if allowed && !cfg!(windows) {
+                println!("não    {what} (só se prova no Windows)");
+                continue;
+            }
+            let since = Instant::now();
+            let read = self.reads_outside(allowed, broken).await;
+            lines.say(what, since, &read);
+            if !self.goes_on(lines, &read).await {
+                return;
+            }
+        }
+        let since = Instant::now();
+        let clean = self.log_is_clean().await;
+        lines.say("as mensagens não estão no log", since, &clean);
+    }
+
+    async fn goes_on(&mut self, lines: &mut Lines, result: &Step) -> bool {
+        if result.is_ok() {
+            return true;
+        }
+        let since = Instant::now();
+        let closed = self.ours.close_all().await;
+        closed.is_ok() || lines.say("fechar o agente do passo que falhou", since, &closed)
     }
 
     async fn refuses_others(&self) -> Step {
@@ -327,7 +369,6 @@ impl<'a> Route<'a> {
             allowed,
             broken,
         )?;
-        let changed = allowed && (broken || narrow.is_some());
         let agent = self
             .ours
             .open(New {
@@ -336,30 +377,72 @@ impl<'a> Route<'a> {
                 folder: &self.folder,
                 name: "kb-prova-de-fora",
                 message: &ask_to_read(&text(&file)),
-                options: changed.then_some(checked),
+                options: Some(checked.into_iter().chain(ASKS.map(str::to_owned)).collect()),
             })
             .await?;
         if allowed && !broken {
-            self.answers(&agent, word).await?;
+            self.reads(&agent, word).await?;
         } else {
-            self.until(&agent, "pedir licença pra ler", |session| {
-                session.waiting_for.is_some() || session.status == Some(Status::Waiting)
-            })
-            .await?;
-            if self.answered(&agent, word)? {
-                return Err("leu o arquivo sem pedir".to_owned());
-            }
+            self.asks(&agent, word).await?;
             match self.ours.say(&agent.session_id, "oi").await? {
-                MessageOutcome::NeedsAnswer => {}
+                MessageOutcome::QueuedBehindPermission => {}
                 other => {
                     return Err(format!(
-                        "à espera de licença, a mensagem não podia entrar: {}",
+                        "à espera de licença, a mensagem devia ficar na fila: {}",
                         other.answer().says
                     ));
                 }
             }
+            let seen = self.ours.look(&agent.short_id).await?;
+            if self.answered(&agent, word)? || !seen.as_ref().is_some_and(wants_leave) {
+                return Err("a mensagem respondeu ao pedido de licença".to_owned());
+            }
         }
         self.ours.close(&agent.short_id).await
+    }
+
+    async fn reads(&self, agent: &Agent, word: &str) -> Step {
+        let started = Instant::now();
+        while !self.answered(agent, word)? {
+            let seen = self.ours.look(&agent.short_id).await?;
+            if seen.as_ref().is_some_and(wants_leave) {
+                return Err("pediu licença, com a caixinha ligada".to_owned());
+            }
+            self.still_time(started, "responder com o que leu", seen)?;
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        Ok(())
+    }
+
+    async fn asks(&self, agent: &Agent, word: &str) -> Step {
+        let started = Instant::now();
+        loop {
+            let seen = self.ours.look(&agent.short_id).await?;
+            if self.answered(agent, word)? {
+                return Err("leu sem pedir".to_owned());
+            }
+            if seen.as_ref().is_some_and(wants_leave) {
+                return Ok(());
+            }
+            if seen
+                .as_ref()
+                .is_some_and(|session| session.state == Some(State::Done))
+            {
+                return Err("acabou sem ler e sem pedir licença".to_owned());
+            }
+            self.still_time(started, "pedir licença pra ler", seen)?;
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+    }
+
+    fn still_time(&self, started: Instant, what: &str, seen: Option<Session>) -> Step {
+        if started.elapsed() <= self.wait {
+            return Ok(());
+        }
+        let now = seen.map_or("fora da lista".to_owned(), |session| {
+            format!("{:?}, {:?}", session.state, session.status)
+        });
+        Err(format!("esperei e ele não chegou a {what} ({now})"))
     }
 
     fn narrow_rule(&self) -> Step<Option<String>> {
@@ -405,12 +488,7 @@ impl<'a> Route<'a> {
             if seen.as_ref().is_some_and(&done) {
                 return Ok(());
             }
-            if started.elapsed() > self.wait {
-                let now = seen.map_or("fora da lista".to_owned(), |session| {
-                    format!("{:?}, {:?}", session.state, session.status)
-                });
-                return Err(format!("esperei e ele não chegou a {what} ({now})"));
-            }
+            self.still_time(started, what, seen)?;
             tokio::time::sleep(LOOK_EVERY).await;
         }
     }
@@ -471,6 +549,10 @@ impl<'a> Route<'a> {
         }
         Ok(())
     }
+}
+
+fn wants_leave(session: &Session) -> bool {
+    session.waiting_for.is_some() || session.status == Some(Status::Waiting)
 }
 
 fn only_reads(

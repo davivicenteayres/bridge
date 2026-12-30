@@ -1,0 +1,338 @@
+import {
+  documentPage,
+  lookWhileShown,
+  windowTimers,
+  type Page,
+  type Timers,
+} from "../shell/looking.ts";
+import type { HostDesk, HostEvent } from "./desk.ts";
+import {
+  another,
+  endLine,
+  isLook,
+  isMove,
+  machineOf,
+  notAskedLine,
+  shownAs,
+  stepLine,
+  twoAwakeLine,
+  type Ended,
+  type HostList,
+  type HostShown,
+  type LeftOut,
+  type Moved,
+  type Request,
+  type Step,
+  type Unasked,
+} from "./words.ts";
+
+export type HostComputer = { machine: string; name: string };
+
+export type Errand = {
+  number: number;
+  request: Request;
+  shown: HostShown;
+  step: Step;
+  leftOut: LeftOut | null;
+  crossing: string | null;
+  ended: Ended | null;
+  notAsked: Unasked | null;
+};
+
+export type HostView = {
+  errands: readonly Errand[];
+  lists: Readonly<Record<string, HostList>>;
+  problems: Readonly<Record<string, string>>;
+  looking: readonly string[];
+  twoAwake: readonly string[];
+  names: Readonly<Record<string, HostShown>>;
+  drafts: Readonly<Record<string, string>>;
+};
+
+export const isOver = (errand: Errand) => errand.ended !== null || errand.notAsked !== null;
+
+function movedOf(ended: Ended | null): Moved | null {
+  return typeof ended === "object" && ended !== null && "moved" in ended ? ended.moved : null;
+}
+
+function saysTwoAwake(ended: Ended | null): boolean {
+  const moved = movedOf(ended);
+  if (moved === null || "arrived" in moved) return false;
+  return ("stayed" in moved ? moved.stayed : moved.unsettled) === "twoAwake";
+}
+
+function mayStillChange(ended: Ended | null): boolean {
+  const moved = movedOf(ended);
+  return (moved !== null && "unsettled" in moved) || saysTwoAwake(ended);
+}
+
+export function isGood({ ended }: Errand): boolean {
+  if (ended === null || typeof ended === "string") return false;
+  if ("moved" in ended) return "arrived" in ended.moved && ended.moved.arrived === "awake";
+  if ("stopped" in ended) return !ended.stopped.stillListed && !ended.stopped.seatStuck;
+  if ("opened" in ended) return !ended.opened.withoutReading;
+  return "said" in ended;
+}
+
+export function surelyNotSent({ ended, notAsked }: Errand): boolean {
+  if (notAsked !== null) return true;
+  if (typeof ended === "object" && ended !== null)
+    return "refused" in ended && ended.refused !== "unsure";
+  return ended === "noRoad" || ended === "notSent" || ended === "cancelled";
+}
+
+export function lineOf(errand: Errand): string {
+  if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
+  if (errand.ended !== null) return endLine(errand.ended, errand.request, errand.shown);
+  return stepLine(errand.step, errand.request, errand.shown);
+}
+
+export function warningsOf(view: HostView): { crossing: string; line: string }[] {
+  const seen = view.errands.filter((one) => saysTwoAwake(one.ended)).map((one) => one.crossing);
+  return view.twoAwake
+    .filter((crossing) => !seen.includes(crossing))
+    .map((crossing) => ({
+      crossing,
+      line: twoAwakeLine(view.names[crossing] ?? shownAs("um agente", another)),
+    }));
+}
+
+const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
+
+export const draftOf = (view: HostView, machine: string, agent: string) =>
+  view.drafts[draftKey(machine, agent)] ?? "";
+
+const listEvery = 20_000;
+
+const nothing: HostView = {
+  errands: [],
+  lists: {},
+  problems: {},
+  looking: [],
+  twoAwake: [],
+  names: {},
+  drafts: {},
+};
+
+export class HostStore {
+  private view = nothing;
+  private readonly listeners = new Set<() => void>();
+  private watched: HostComputer | null = null;
+  private readonly lookAgain = new Set<string>();
+  private isDown = false;
+  private isFollowing = false;
+
+  constructor(private readonly desk: HostDesk) {}
+
+  readonly read = () => this.view;
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  follow(): void {
+    if (this.isFollowing) return;
+    this.isFollowing = true;
+    this.desk
+      .watch((event) => this.hear(event))
+      .catch(() => {
+        this.isFollowing = false;
+      });
+  }
+
+  watch(
+    computer: HostComputer,
+    page: Page = documentPage,
+    timers: Timers = windowTimers,
+  ): () => void {
+    this.watched = computer;
+    let isFirst = true;
+    const look = () => {
+      if (isFirst || !this.isDown) this.look(computer);
+      isFirst = false;
+    };
+    const stop = lookWhileShown(look, page, listEvery, timers);
+    return () => {
+      stop();
+      if (this.watched === computer) this.watched = null;
+    };
+  }
+
+  look(computer: HostComputer): void {
+    if (this.view.looking.includes(computer.machine)) return;
+    this.put({ looking: [...this.view.looking, computer.machine] });
+    void this.ask({ kind: "agents", on: computer.machine }, shownAs("", computer.name));
+  }
+
+  async ask(request: Request, shown: HostShown): Promise<void> {
+    let number: number;
+    try {
+      number = await this.desk.number();
+    } catch {
+      number = -1 - this.view.errands.length;
+    }
+    const errand: Errand = {
+      number,
+      request,
+      shown,
+      step: "asking",
+      leftOut: null,
+      crossing: null,
+      ended: null,
+      notAsked: null,
+    };
+    this.put({ errands: [...this.view.errands, errand] });
+    const unasked = number < 0 ? "notOpen" : await this.desk.ask(request, number);
+    if (unasked === null) return;
+    this.change(number, () => ({ notAsked: unasked }));
+    this.giveBack(number);
+    this.closeLooks();
+  }
+
+  cancel(number: number): void {
+    this.desk.cancel(number).catch(() => {});
+  }
+
+  dismiss(number: number): void {
+    this.put({
+      errands: this.view.errands.filter((one) => one.number !== number || !isOver(one)),
+    });
+  }
+
+  keepDraft(machine: string, agent: string, text: string): void {
+    this.put({ drafts: { ...this.view.drafts, [draftKey(machine, agent)]: text } });
+  }
+
+  hear(event: HostEvent): void {
+    switch (event.kind) {
+      case "ready":
+        this.isDown = false;
+        if (this.watched) this.look(this.watched);
+        return;
+      case "crosses":
+        return this.crosses(event.errand, event.crossing);
+      case "confirming":
+        return this.change(event.errand, ({ step }) =>
+          event.isOpen ? { step: "confirming" } : step === "confirming" ? { step: "asking" } : {},
+        );
+      case "settled":
+        return this.settle(event.crossing, event.how);
+      case "closed":
+        this.isDown = true;
+        for (const number of event.left) {
+          this.change(number, ({ request }) => ({
+            ended: isMove(request) ? { moved: { unsettled: "lineLost" } } : "unsure",
+          }));
+        }
+        return this.closeLooks();
+      case "news":
+        if ("goes" in event.what) {
+          const step = event.what.goes;
+          return this.change(event.errand, () => ({ step }));
+        }
+        if ("opensWithout" in event.what) {
+          const leftOut = event.what.opensWithout;
+          return this.change(event.errand, () => ({ leftOut }));
+        }
+        return this.end(event.errand, event.what.ended);
+    }
+  }
+
+  private put(some: Partial<HostView>): void {
+    this.view = { ...this.view, ...some };
+    for (const listener of this.listeners) listener();
+  }
+
+  private change(number: number, how: (errand: Errand) => Partial<Errand>): void {
+    this.put({
+      errands: this.view.errands.map((one) =>
+        one.number === number && !isOver(one) ? { ...one, ...how(one) } : one,
+      ),
+    });
+  }
+
+  private find(number: number): Errand | undefined {
+    return this.view.errands.find((one) => one.number === number);
+  }
+
+  private crosses(number: number, crossing: string): void {
+    this.change(number, () => ({ crossing }));
+    const shown = this.find(number)?.shown;
+    if (shown) this.put({ names: { ...this.view.names, [crossing]: shown } });
+  }
+
+  private end(number: number, ended: Ended): void {
+    this.change(number, () => ({ ended }));
+    this.giveBack(number);
+    this.closeLooks();
+    const errand = this.find(number);
+    const crossing = errand?.crossing;
+    if (crossing && saysTwoAwake(ended) && !this.view.twoAwake.includes(crossing))
+      this.put({ twoAwake: [...this.view.twoAwake, crossing] });
+    if (errand && this.watched && this.watched.machine === machineOf(errand.request))
+      this.lookAnew(this.watched);
+  }
+
+  private settle(crossing: string, how: Moved): void {
+    const others = this.view.twoAwake.filter((one) => one !== crossing);
+    const isTwice = "unsettled" in how && how.unsettled === "twoAwake";
+    this.put({
+      twoAwake: isTwice ? [...others, crossing] : others,
+      errands: this.view.errands.map((one) =>
+        one.crossing === crossing && mayStillChange(one.ended)
+          ? { ...one, ended: { moved: how } }
+          : one,
+      ),
+    });
+    if (this.watched) this.lookAnew(this.watched);
+    const isAsking = this.view.errands.some((one) => one.request.kind === "crossings");
+    if (isTwice && !isAsking && !this.view.names[crossing])
+      void this.ask({ kind: "crossings" }, shownAs("", another));
+  }
+
+  private lookAnew(computer: HostComputer): void {
+    if (this.view.looking.includes(computer.machine)) this.lookAgain.add(computer.machine);
+    else this.look(computer);
+  }
+
+  private giveBack(number: number): void {
+    const errand = this.find(number);
+    if (!errand || errand.request.kind !== "say" || !surelyNotSent(errand)) return;
+    const { on, agent, text } = errand.request;
+    if (draftOf(this.view, on, agent) === "") this.keepDraft(on, agent, text);
+  }
+
+  private closeLooks(): void {
+    for (const errand of this.view.errands) {
+      if (!isLook(errand.request) || !isOver(errand)) continue;
+      this.dismiss(errand.number);
+      const { ended } = errand;
+      const read = typeof ended === "object" ? ended : null;
+      if (read && "crossings" in read) {
+        const names = read.crossings.map(({ id, name }) => [
+          id,
+          this.view.names[id] ?? shownAs(name ?? "um agente", another),
+        ]);
+        this.put({ names: { ...this.view.names, ...Object.fromEntries(names) } });
+      }
+      const machine = machineOf(errand.request);
+      if (machine !== null)
+        this.looked(machine, errand, read && "agents" in read ? read.agents : null);
+    }
+  }
+
+  private looked(machine: string, errand: Errand, list: HostList | null): void {
+    const { [machine]: _, ...problems } = this.view.problems;
+    this.put({
+      looking: this.view.looking.filter((one) => one !== machine),
+      ...(list
+        ? { lists: { ...this.view.lists, [machine]: list }, problems }
+        : { problems: { ...problems, [machine]: lineOf(errand) } }),
+    });
+    const isAgain = this.lookAgain.delete(machine);
+    if (isAgain && !this.isDown && this.watched?.machine === machine) this.look(this.watched);
+  }
+}

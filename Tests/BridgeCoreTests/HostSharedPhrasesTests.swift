@@ -1,0 +1,41 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite("As duas Bridges dizem as mesmas frases")
+struct HostSharedPhrasesTests {
+    private struct Case: Decodable {
+        let request: String
+        let news: HostNews
+        let says: [String]
+    }
+
+    private static let repo = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    @Test func everyCaseSaysTheSame() throws {
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let cases = try JSONDecoder().decode(
+            [Case].self, from: Data(contentsOf: Self.repo.appending(path: "Tests/shared/host-phrases.json")))
+        let there = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let landing = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
+        let requests: [String: HostRequest] = [
+            "agents": .agents(on: there), "stop": .stop(on: there, agent: "a"), "sendAway": .sendAway(to: there, agent: "a", landing),
+            "bringHere": .bringHere(from: there, agent: "a", landing),
+        ]
+        let shown = HostShown(agent: "docs-1", there: "Servidor")
+        #expect(cases.count == 24 * requests.count)
+        for one in cases {
+            let request = try #require(requests[one.request])
+            let said: [String] =
+                switch one.news {
+                case .goes(let at, let total): [phrases.step(.going(at: at, of: total), of: request, shown)]
+                case .opensWithout(let left): phrases.left(left, shown) { _ in "outro computador" }
+                case .openPage, .waitsForOther, .waitsForTheirYes, .met: []
+                case .ended(let ended): phrases.end(ended, of: request, shown).map { [$0] } ?? []
+                }
+            #expect(said == one.says, "\(one.request)")
+        }
+    }
+}

@@ -1,0 +1,547 @@
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
+import { shownTint, shownWords } from "../agents.ts";
+import { sendsNow } from "../sessions/message.ts";
+import { ActionIcon } from "../shell/ActionIcon.tsx";
+import { Glass } from "../shell/Glass.tsx";
+import { SymbolIcon } from "../shell/Icons.tsx";
+import { Modal } from "../shell/Modal.tsx";
+import { ShownIcon } from "../shell/StateIcon.tsx";
+import {
+  draftOf,
+  isGood,
+  isOver,
+  lineOf,
+  warningsOf,
+  type Errand,
+  type HostComputer,
+  type HostStore,
+  type HostView,
+} from "./store.ts";
+import {
+  clean,
+  isLook,
+  leftLines,
+  machineOf,
+  nameProblem,
+  shownAs,
+  type HostAgent,
+  type HostPreset,
+} from "./words.ts";
+
+export type MyAgent = { sessionId: string; name: string };
+export type HostForm =
+  | { kind: "open" }
+  | { kind: "bring"; agent: HostAgent }
+  | { kind: "send"; agent: MyAgent };
+
+export const useHost = (store: HostStore): HostView =>
+  useSyncExternalStore(store.subscribe, store.read, store.read);
+
+export function firstPreset(presets: readonly HostPreset[]): string {
+  const only = presets[0];
+  return presets.length === 1 && only ? only.id : "";
+}
+
+function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
+  const over = isOver(errand);
+  const { step } = errand;
+  const left = errand.leftOut ? leftLines(errand.leftOut, errand.shown) : [];
+  return (
+    <Glass className="host-errand">
+      <p role="status" className={over && !isGood(errand) ? "host-warning" : undefined}>
+        {over ? (isGood(errand) ? "✓ " : "⚠ ") : ""}
+        {lineOf(errand)}
+      </p>
+      <button
+        type="button"
+        className="capsule"
+        onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
+      >
+        {over ? "Ok" : "Cancelar"}
+      </button>
+      {!over && typeof step === "object" && step.of > 0 ? (
+        <progress value={Math.min(step.at, step.of)} max={step.of} />
+      ) : null}
+      {left.length > 0 ? <p className="secondary">{left.join(" ")}</p> : null}
+    </Glass>
+  );
+}
+
+export function HostNotices({ store, className }: { store: HostStore; className: string }) {
+  const view = useHost(store);
+  const alone = view.errands.filter(
+    ({ request }) => machineOf(request) === null && !isLook(request),
+  );
+  const warnings = warningsOf(view);
+  if (warnings.length === 0 && alone.length === 0) return null;
+  return (
+    <div className={className}>
+      {warnings.map(({ crossing, line }) => (
+        <Glass key={crossing}>
+          <p className="host-warning" role="status">
+            ⚠ {line}
+          </p>
+        </Glass>
+      ))}
+      {alone.map((errand) => (
+        <ErrandCard key={errand.number} errand={errand} store={store} />
+      ))}
+    </div>
+  );
+}
+
+function Balloon({
+  agent,
+  computer,
+  store,
+  text,
+  onClose,
+}: {
+  agent: HostAgent;
+  computer: HostComputer;
+  store: HostStore;
+  text: string;
+  onClose: () => void;
+}) {
+  const id = useId();
+  const shown = shownAs(agent.name, computer.name);
+  const send = () => {
+    if (text.trim() === "") return;
+    store.keepDraft(computer.machine, agent.id, "");
+    void store.ask({ kind: "say", on: computer.machine, agent: agent.id, text }, shown);
+    onClose();
+  };
+  return (
+    <form
+      className="message-balloon"
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+    >
+      <label htmlFor={id}>Mensagem pra {shown.agent}</label>
+      <textarea
+        id={id}
+        rows={4}
+        autoFocus
+        value={text}
+        onChange={(event) => store.keepDraft(computer.machine, agent.id, event.target.value)}
+        onKeyDown={(event) => {
+          if (!sendsNow({ ...event, isComposing: event.nativeEvent.isComposing })) return;
+          event.preventDefault();
+          send();
+        }}
+      />
+      <div className="message-buttons">
+        <button type="button" className="capsule" onClick={onClose}>
+          Fechar
+        </button>
+        <button
+          type="submit"
+          className="capsule primary"
+          disabled={text.trim() === ""}
+          title="Ctrl+Enter"
+        >
+          Enviar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function StopCard({
+  agent,
+  there,
+  onStop,
+  onCancel,
+}: {
+  agent: string;
+  there: string;
+  onStop: () => void;
+  onCancel: () => void;
+}) {
+  const title = `Parar “${agent}” em ${there}?`;
+  return (
+    <Glass className="ask" label={title}>
+      <h2 className="ask-title">{title}</h2>
+      <p className="secondary">Ele para agora. A conversa fica guardada.</p>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={onCancel}>
+          Cancelar
+        </button>
+        <button type="button" className="capsule danger" onClick={onStop}>
+          Parar
+        </button>
+      </div>
+    </Glass>
+  );
+}
+
+function AgentRow({
+  agent,
+  computer,
+  store,
+  text,
+  onBring,
+}: {
+  agent: HostAgent;
+  computer: HostComputer;
+  store: HostStore;
+  text: string;
+  onBring: () => void;
+}) {
+  const [open, setOpen] = useState<"message" | "stop" | null>(null);
+  const shown = shownAs(agent.name, computer.name);
+  const button = (label: string, icon: ReactNode, onClick: () => void, disabled = false) => (
+    <button
+      type="button"
+      className="capsule icon-only"
+      aria-label={label}
+      title={label}
+      disabled={disabled || agent.isMoving}
+      onClick={onClick}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <li className="host-row">
+      <b title={shown.agent}>{shown.agent}</b>
+      <span className="mono secondary">{clean(agent.project)}</span>
+      <span className="secondary" title="Mensagens esperando ele terminar">
+        {agent.messagesWaiting > 0 ? `✉ ${agent.messagesWaiting}` : ""}
+      </span>
+      {agent.isMoving ? (
+        <span className="secondary">mudando de computador</span>
+      ) : (
+        <span className={`pill ${shownTint(agent.shown)}`}>
+          <ShownIcon shown={agent.shown} />
+          {shownWords(agent.shown)}
+        </span>
+      )}
+      {agent.inTerminal ? (
+        <span className="secondary" title="Só dá pra mexer nele no terminal onde está aberto">
+          num terminal
+        </span>
+      ) : (
+        <span className="session-buttons">
+          {button(`Trazer “${shown.agent}” pra cá`, <ActionIcon name="toHere" />, onBring)}
+          {button(`Mandar mensagem a “${shown.agent}”`, <ActionIcon name="message" />, () =>
+            setOpen(open === "message" ? null : "message"),
+          )}
+          {button(
+            `Parar “${shown.agent}”`,
+            <ActionIcon name="stop" />,
+            () => setOpen("stop"),
+            !agent.canStop,
+          )}
+        </span>
+      )}
+      {open === "message" ? (
+        <Balloon
+          agent={agent}
+          computer={computer}
+          store={store}
+          text={text}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
+      {open === "stop" ? (
+        <Modal onCancel={() => setOpen(null)}>
+          <StopCard
+            agent={shown.agent}
+            there={shown.there}
+            onCancel={() => setOpen(null)}
+            onStop={() => {
+              setOpen(null);
+              void store.ask({ kind: "stop", on: computer.machine, agent: agent.id }, shown);
+            }}
+          />
+        </Modal>
+      ) : null}
+    </li>
+  );
+}
+
+function wordsOf(form: HostForm, there: string) {
+  switch (form.kind) {
+    case "open":
+      return {
+        title: `Novo agente em ${there}`,
+        note: `Abre em segundo plano em ${there}, com um preset e uma pasta de lá.`,
+        go: "Abrir",
+      };
+    case "bring": {
+      const agent = clean(form.agent.name);
+      return {
+        title: `Trazer “${agent}” pra cá`,
+        note: `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa. O código da pasta fica lá.`,
+        go: "Trazer",
+      };
+    }
+    case "send": {
+      const agent = clean(form.agent.name);
+      return {
+        title: `Levar “${agent}” para ${there}`,
+        note: `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa. O código da pasta fica aqui.`,
+        go: "Levar",
+      };
+    }
+  }
+}
+
+function Field({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <li>
+      <div>
+        <b>{title}</b>
+      </div>
+      <div className="preset-field">{children}</div>
+    </li>
+  );
+}
+
+export function HostFormCard({
+  form,
+  computer,
+  store,
+  presets,
+  projects,
+  chosen = firstPreset(presets),
+  onClose,
+}: {
+  form: HostForm;
+  computer: HostComputer;
+  store: HostStore;
+  presets: readonly HostPreset[];
+  projects: readonly string[];
+  chosen?: string;
+  onClose: () => void;
+}) {
+  const [preset, setPreset] = useState(chosen);
+  const [project, setProject] = useState<string | null>(
+    form.kind === "bring" && projects.includes(form.agent.project) ? form.agent.project : null,
+  );
+  const [name, setName] = useState(form.kind === "open" ? "" : form.agent.name);
+  const [message, setMessage] = useState("");
+  const words = wordsOf(form, clean(computer.name));
+  const trimmed = name.trim();
+  const problem = trimmed === "" ? null : nameProblem(trimmed, form.kind === "open");
+  const on = computer.machine;
+  const go = () => {
+    const landing = { name: trimmed, preset, project };
+    if (form.kind === "open") {
+      const opening = { ...landing, message };
+      void store.ask({ kind: "open", on, opening }, shownAs(trimmed, computer.name));
+    } else {
+      const shown = shownAs(form.agent.name, computer.name);
+      void store.ask(
+        form.kind === "bring"
+          ? { kind: "bringHere", on, agent: form.agent.id, landing }
+          : { kind: "sendAway", on, agent: form.agent.sessionId, landing },
+        shown,
+      );
+    }
+    onClose();
+  };
+  return (
+    <Glass className="ask sheet" label={words.title}>
+      <h2 className="ask-title">{words.title}</h2>
+      <p className="secondary">{words.note}</p>
+      <ul className="preset-rows">
+        <Field title="Preset">
+          <select
+            aria-label="Preset"
+            value={preset}
+            onChange={(event) => setPreset(event.target.value)}
+          >
+            {preset === "" ? <option value="">Escolha um</option> : null}
+            {presets.map((one) => (
+              <option key={one.id} value={one.id}>
+                {clean(one.name)}
+                {one.skipsPermissions ? "  ⚡" : ""}
+              </option>
+            ))}
+          </select>
+          {presets.find((one) => one.id === preset)?.skipsPermissions ? (
+            <span className="host-warning">
+              <SymbolIcon name="boltFill" /> Age sem pedir confirmação
+            </span>
+          ) : null}
+        </Field>
+        <Field title="Pasta">
+          <select
+            aria-label="Pasta"
+            value={project === null ? "" : `=${project}`}
+            onChange={(event) =>
+              setProject(event.target.value === "" ? null : event.target.value.slice(1))
+            }
+          >
+            <option value="">Pasta padrão</option>
+            {projects.map((one) => (
+              <option key={one} value={`=${one}`}>
+                {clean(one)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field title="Nome">
+          <input aria-label="Nome" value={name} onChange={(event) => setName(event.target.value)} />
+          {problem ? <span className="host-warning">{problem}</span> : null}
+        </Field>
+        {form.kind === "open" ? (
+          <Field title="Mensagem">
+            <textarea
+              aria-label="Mensagem inicial"
+              rows={3}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+            <span className="secondary">Opcional. Vazia, o agente abre e espera.</span>
+          </Field>
+        ) : null}
+      </ul>
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={onClose}>
+          Cancelar
+        </button>
+        <button
+          type="button"
+          className="capsule primary"
+          disabled={preset === "" || trimmed === "" || problem !== null}
+          onClick={go}
+        >
+          {words.go}
+        </button>
+      </div>
+    </Glass>
+  );
+}
+
+export type HostHere = {
+  agents: readonly MyAgent[];
+  presets: readonly HostPreset[];
+  projects: readonly string[];
+};
+
+type PanelProps = {
+  computer: HostComputer;
+  store: HostStore;
+  here: HostHere;
+  startForm?: HostForm | null;
+  chosen?: string;
+};
+
+export function HostPanel(props: PanelProps) {
+  return <OnePanel key={props.computer.machine} {...props} />;
+}
+
+function OnePanel({ computer, store, here, startForm = null, chosen }: PanelProps) {
+  const view = useHost(store);
+  const [form, setForm] = useState(startForm);
+  useEffect(() => store.watch(computer), [store, computer]);
+  const { machine } = computer;
+  const there = clean(computer.name);
+  const list = view.lists[machine];
+  const problem = view.problems[machine];
+  const isLooking = view.looking.includes(machine);
+  const noPresets =
+    list?.presets.length === 0 ? `Nenhum preset de ${there} está marcado para abrir de fora` : null;
+  const cannot = !list || noPresets !== null;
+  const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
+  return (
+    <div className="host-panel">
+      {view.errands
+        .filter(({ request }) => machineOf(request) === machine && !isLook(request))
+        .map((errand) => (
+          <ErrandCard key={errand.number} errand={errand} store={store} />
+        ))}
+      <Glass label={there}>
+        <div className="host-head">
+          <span className="host-title">
+            <b>{there}</b>
+            {list ? (
+              <span className="secondary">
+                {` · ${list.agents.length} ${list.agents.length === 1 ? "agente" : "agentes"}`}
+              </span>
+            ) : null}
+          </span>
+          <select
+            className="capsule"
+            aria-label="Levar daqui"
+            value=""
+            disabled={cannot || mine !== null}
+            title={noPresets ?? mine ?? `Leva um agente deste computador para ${there}`}
+            onChange={(event) => {
+              const agent = here.agents.find((one) => one.sessionId === event.target.value);
+              if (agent) setForm({ kind: "send", agent });
+            }}
+          >
+            <option value="">Levar daqui</option>
+            {here.agents.map((one) => (
+              <option key={one.sessionId} value={one.sessionId}>
+                {clean(one.name)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="capsule"
+            disabled={cannot}
+            title={noPresets ?? `Abre um agente em ${there}`}
+            onClick={() => setForm({ kind: "open" })}
+          >
+            <SymbolIcon name="plus" /> Agente
+          </button>
+        </div>
+        {problem ? (
+          <div className="host-problem">
+            <span className="host-warning" role="status">
+              ⚠ {problem}
+            </span>
+            <button
+              type="button"
+              className="capsule"
+              disabled={isLooking}
+              onClick={() => store.look(computer)}
+            >
+              Tentar de novo
+            </button>
+          </div>
+        ) : null}
+        {list && list.agents.length > 0 ? (
+          <ul className="host-rows">
+            {list.agents.map((agent) => (
+              <AgentRow
+                key={agent.id}
+                agent={agent}
+                computer={computer}
+                store={store}
+                text={draftOf(view, machine, agent.id)}
+                onBring={() => setForm({ kind: "bring", agent })}
+              />
+            ))}
+          </ul>
+        ) : list || !problem ? (
+          <p className="secondary">{list ? "Nenhum agente aberto." : "Procurando os agentes…"}</p>
+        ) : null}
+      </Glass>
+      {form ? (
+        <Modal onCancel={() => setForm(null)}>
+          <HostFormCard
+            form={form}
+            computer={computer}
+            store={store}
+            presets={form.kind === "bring" ? here.presets : (list?.presets ?? [])}
+            projects={form.kind === "bring" ? here.projects : (list?.projects ?? [])}
+            {...(chosen === undefined ? {} : { chosen })}
+            onClose={() => setForm(null)}
+          />
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
