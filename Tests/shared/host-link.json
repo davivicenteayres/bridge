@@ -1409,6 +1409,26 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": "boxFailed"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "boxFailed"
+    }
+   }
   }
  ],
  "others": [

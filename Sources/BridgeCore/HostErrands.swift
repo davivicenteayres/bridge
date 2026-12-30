@@ -19,6 +19,11 @@ public struct HostErrand: Sendable, Equatable {
 
     public var isOver: Bool { ended != nil || notAsked != nil }
 
+    public var mayTryAgain: Bool {
+        if case .say = request { return false }
+        return ended == .boxFailed || ended == .moved(.stayed(.boxFailed))
+    }
+
     public var waitsForThePerson: Bool {
         switch step {
         case .confirming, .big: true

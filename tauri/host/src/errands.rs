@@ -158,6 +158,7 @@ pub enum Ended {
     Done(Outcome),
     NotSent,
     NotConfirmed,
+    BoxFailed,
     Cancelled,
     Unsure,
     Forgotten,
@@ -425,6 +426,7 @@ async fn order(
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,
+        Err(Lost::BoxFailed) => Ended::BoxFailed,
     }
 }
 

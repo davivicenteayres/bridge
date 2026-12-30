@@ -369,6 +369,8 @@ fn news() -> Vec<News> {
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     let closed = Done::NotDone(account::Why::ProviderClosed);
     news.push(News::Ended(Ended::OfAccount(closed)));
+    news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::BoxFailed))));
+    news.push(News::Ended(Ended::BoxFailed));
     news
 }
 

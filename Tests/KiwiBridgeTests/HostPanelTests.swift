@@ -86,6 +86,31 @@ struct HostPanelTests {
         #expect(model.errands(with: computer.machine).first.map(model.line)?.hasSuffix("Nada mudou.") == true)
     }
 
+    @Test("a caixa que falha deixa tentar de novo, com o mesmo pedido; quem disse que não fica por ali")
+    func aFailedBoxMayBeTriedAgain() async throws {
+        let send = HostRequest.sendAway(to: computer.machine, agent: "1", landing)
+        let stop = HostRequest.stop(on: computer.machine, agent: "1")
+        let say = HostRequest.say(on: computer.machine, agent: "1", text: "olá")
+        for (request, ended, may) in [
+            (send, HostEnded.moved(.stayed(.boxFailed)), true), (stop, .boxFailed, true), (say, .boxFailed, false),
+            (send, .moved(.stayed(.notConfirmed)), false), (stop, .notConfirmed, false),
+        ] {
+            let desk = CountingDesk()
+            let model = HostModel(desk: desk, phrases: phrases)
+            model.ask(request, HostShown(agent: "a", there: "b"))
+            try await until { !model.errands(with: computer.machine).isEmpty }
+            let first = try #require(model.errands(with: computer.machine).first)
+            model.hear(.news(errand: first.number, .ended(ended)))
+            let over = try #require(model.errands(with: computer.machine).first)
+            #expect(over.isOver && over.mayTryAgain == may, "\(ended)")
+            guard may else { continue }
+            model.tryAgain(over)
+            try await until { model.errands(with: computer.machine).first.map { $0.number != first.number } == true }
+            let again = model.errands(with: computer.machine)
+            #expect(again.count == 1 && again[0].request == request && !again[0].isOver)
+        }
+    }
+
     private func asked(_ desk: CountingDesk, _ count: Int) async throws {
         for _ in 0..<1000 where await desk.asked.count < count { try await Task.sleep(for: .milliseconds(5)) }
         #expect(await desk.asked.count == count)

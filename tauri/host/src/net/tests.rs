@@ -615,7 +615,7 @@ async fn on_a_computer_that_controls_each_open_needs_the_person() {
     );
     for (why, end) in [
         (NoYes::SaidNo, CallError::NotConfirmed),
-        (NoYes::Failed, CallError::NotSigned),
+        (NoYes::Failed, CallError::BoxFailed),
     ] {
         let nobody = Nobody(why);
         let opened = caller.act_confirmed(key, &nobody, Action::Open, data);

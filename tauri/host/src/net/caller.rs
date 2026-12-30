@@ -34,6 +34,7 @@ pub enum CallError {
     Closed(Option<u32>),
     NotSigned,
     NotConfirmed,
+    BoxFailed,
     TooBig,
     NotUnderstood,
     NotTheSame,
@@ -55,7 +56,7 @@ impl From<CallError> for NoPiece {
 const fn without_a_yes(why: NoYes) -> CallError {
     match why {
         NoYes::SaidNo => CallError::NotConfirmed,
-        NoYes::Failed => CallError::NotSigned,
+        NoYes::Failed => CallError::BoxFailed,
     }
 }
 
