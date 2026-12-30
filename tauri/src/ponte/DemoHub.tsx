@@ -5,14 +5,14 @@ import { hereComputer, type Here } from "../here.ts";
 import { demoDesk } from "../host/desk.ts";
 import { HostPanel, useHost } from "../host/HostPanel.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
-import type { AccountMachine } from "../host/people.ts";
+import type { AccountMachine, Path, Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
-import { ForgetNotices } from "./Forget.tsx";
-import { HOME, nameOf, spokesOf } from "./hub.ts";
+import { ForgetNotices, Notices } from "./Forget.tsx";
+import { HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
 
@@ -57,6 +57,14 @@ const loose: AccountMachine = {
   isForgotten: false,
   enteredByCode: false,
 };
+
+const lost = listed(4, {}).machine;
+const threeHoursAgo = Math.floor(Date.now() / 1000) - 3 * 3600 - 60;
+const paths: Readonly<Record<string, Path>> = {
+  [server.machine]: { machine: server.machine, how: "direct", lastSeen: null },
+  [lost]: { machine: lost, how: "none", lastSeen: threeHoursAgo },
+};
+const reach: Reach = { server: "ok", wrongClocks: [lost] };
 
 const laptop = "06".repeat(32);
 const forgot = {
@@ -110,6 +118,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
   return (
     <>
       {forgets ? <ForgetNotices view={forgot} /> : null}
+      <Notices lines={reachLines(reach, computers)} />
       <LiveBridgeTab
         here={here}
         demo={demo}
@@ -121,7 +130,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
               line: "você está aqui",
               drawn: mine === "mac" ? "note" : "desk",
             }}
-            spokes={spokesOf(home, { ...view, computers }, inTheAccount)}
+            spokes={spokesOf(home, { ...view, computers, paths }, inTheAccount)}
             chosen={chosen}
             onChoose={setChosen}
             onJoin={() => setJoins("join")}

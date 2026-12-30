@@ -332,6 +332,12 @@ public struct HostPath: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let how: How
     public let lastSeen: UInt64?
+
+    public init(machine: HostMachine, how: How, lastSeen: UInt64? = nil) {
+        self.machine = machine
+        self.how = how
+        self.lastSeen = lastSeen
+    }
 }
 
 public struct HostReach: Sendable, Equatable, Decodable {
@@ -341,6 +347,11 @@ public struct HostReach: Sendable, Equatable, Decodable {
 
     public let server: Server
     public let wrongClocks: [HostMachine]
+
+    public init(server: Server, wrongClocks: [HostMachine] = []) {
+        self.server = server
+        self.wrongClocks = wrongClocks
+    }
 }
 
 public struct HostMet: Sendable, Equatable, Decodable {

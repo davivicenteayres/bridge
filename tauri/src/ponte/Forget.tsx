@@ -38,10 +38,14 @@ export function ForgetNotices({
   const just = view.done?.kind === "forgot" ? view.done.machine : null;
   const refused = view.refused?.kind === "forget" ? refusalLine(view.refused.why) : null;
   const lines = forgottenLines(view.forgotten, view.names, just);
-  if (lines.length === 0 && refused === null) return null;
+  return <Notices lines={[...(refused ? [refused] : []), ...lines]} />;
+}
+
+export function Notices({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null;
   return (
     <div className="host-notices">
-      {[...(refused ? [refused] : []), ...lines].map((line) => (
+      {lines.map((line) => (
         <Glass key={line}>
           <p role="status">{line}</p>
         </Glass>

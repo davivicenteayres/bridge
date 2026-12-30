@@ -28,7 +28,9 @@ struct HubAround {
     @MainActor var other: HostComputer? { computers.first { !$0.waiting && $0.machine.text == chosen } }
 
     @MainActor func spokes(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
-        ComputerHub.spokes(home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), account: account)
+        ComputerHub.spokes(
+            home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
+            account: account)
     }
 }
 
@@ -235,10 +237,12 @@ struct ComputersHubDemo: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
-                    notices: forgets ? notices : [], forget: { _ in forgets = true }, asksToForget: demo.asksToForget
+                    notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers), forget: { _ in forgets = true },
+                    asksToForget: demo.asksToForget
                 ) { joins = .join }
             )
             .task { await host.follow() }
+            .task { for event in demo.news { host.hear(event) } }
             .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }
     }

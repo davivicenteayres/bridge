@@ -101,18 +101,24 @@ public enum ComputerHub {
 
     public static func spokes(
         home: Home?, computers: [HostComputer], lists: [HostMachine: HostAgentList], problems: Set<HostMachine>,
-        account: [HostAccount.Computer] = [], now: Date = .now, calendar: Calendar = .current
+        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], now: Date = .now, calendar: Calendar = .current
     ) -> [Spoke] {
         func joined(_ one: HostComputer) -> Spoke {
             let since = account.first { $0.machine == one.machine }?.since
             let entered = called(one.name) == nil ? since.map { entered($0, now: now, calendar: calendar) } : nil
+            let path = paths[one.machine]
+            let isLost = path?.how == .noAnswer
             let reach: Reach =
-                problems.contains(one.machine) ? .silent : lists[one.machine].map { .answers(agents: $0.agents.count) } ?? .looking
+                isLost || problems.contains(one.machine) ? .silent : lists[one.machine].map { .answers(agents: $0.agents.count) } ?? .looking
+            let way = isLost ? nil : path.map { $0.how == .direct ? "Ligado direto" : "Ligado pela internet" }
+            let isOnTheWay = reach == .looking && way != nil && !one.waiting
             let state = State(reach)
+            let seen = isLost ? path?.lastSeen.map { seenAgo($0, now: now) } : nil
+            let under = seen ?? entered ?? (isOnTheWay || reach == .silent ? nil : way)
             return Spoke(
-                id: one.machine.text, name: name(of: one), line: one.waiting ? "Esperando o primeiro encontro" : state.line,
-                under: one.waiting ? "Deixe os dois ligados e com internet" : entered, isWell: !one.waiting && state.isWell,
-                isLinked: !one.waiting && state.isLinked, opens: .panel, drawn: drawn(one.system))
+                id: one.machine.text, name: name(of: one), line: one.waiting ? "Esperando o primeiro encontro" : isOnTheWay ? way ?? state.line : state.line,
+                under: one.waiting ? "Deixe os dois ligados e com internet" : under, isWell: !one.waiting && state.isWell,
+                isLinked: isOnTheWay || !one.waiting && state.isLinked, opens: .panel, drawn: drawn(one.system))
         }
         func alone(_ one: HostAccount.Computer) -> Spoke {
             Spoke(
@@ -127,6 +133,26 @@ public enum ComputerHub {
         }
         return (mine.map { [$0] } ?? []) + computers.map(joined)
             + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
+    }
+
+    static func seenAgo(_ last: UInt64, now: Date) -> String {
+        func some(_ many: Int, _ one: String, _ more: String) -> String { "Visto há \(many) \(many == 1 ? one : more)" }
+        let minutes = Int(((now.timeIntervalSince1970 - Double(last)) / 60).rounded(.down))
+        return switch minutes {
+        case ..<1: "Visto há menos de 1 minuto"
+        case ..<60: some(minutes, "minuto", "minutos")
+        case ..<1440: some(minutes / 60, "hora", "horas")
+        default: some(minutes / 1440, "dia", "dias")
+        }
+    }
+
+    public static func reachLines(_ reach: HostReach?, among computers: [HostComputer]) -> [String] {
+        guard let reach else { return [] }
+        let server = reach.server == .noAnswer ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."] : []
+        return server
+            + computers.filter { reach.wrongClocks.contains($0.machine) }.map {
+                "A hora deste computador e a de “\(name(of: $0))” não batem. Acerte os dois relógios para eles se ligarem."
+            }
     }
 
     public static func mayBeHome(_ one: HostComputer, hasHome: Bool) -> Bool { hasHome && one.system == .windows }
@@ -187,6 +213,7 @@ public struct DemoHub: Sendable {
     public let forgets: Bool
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
+    public let news: [HostEvent]
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
@@ -202,12 +229,23 @@ public struct DemoHub: Sendable {
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
         let server = one(2, "Servidor", .linux)
+        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: .direct))] } ?? []
         guard word == "hubFull" else {
+            news = direct
             computers = [server].compactMap(\.self)
             account = []
             return
         }
         let unnamed = one(4, nil, .mac)
+        let threeHoursAgo = UInt64(now.timeIntervalSince1970) - 3 * 3600 - 60
+        news =
+            direct
+            + (unnamed.map {
+                [
+                    .path(HostPath(machine: $0.machine, how: .noAnswer, lastSeen: threeHoursAgo)),
+                    .reach(HostReach(server: .ok, wrongClocks: [$0.machine])),
+                ]
+            } ?? [])
         computers = [server, one(3, "Computador da sala de reuniões", .windows, waiting: true), unnamed, one(5, "Loja", .windows)].compactMap(\.self)
         let since = UInt64(now.timeIntervalSince1970) - 600
         func entered(_ number: UInt64, _ since: UInt64, _ machine: HostMachine?) -> HostAccount.Computer {

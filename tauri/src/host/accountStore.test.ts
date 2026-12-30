@@ -41,6 +41,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       typed.push([errand, number]);
       return Promise.resolve(types);
     },
+    watched: () => Promise.resolve(),
   };
   const memory = {
     read: () => kept,

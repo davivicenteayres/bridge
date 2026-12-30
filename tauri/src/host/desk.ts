@@ -17,6 +17,10 @@ import {
   readAccountNews,
   readForgotten,
   readMachines,
+  readPath,
+  readReach,
+  type Path,
+  type Reach,
   wireOfAccount,
   type AccountNews,
   type AccountRequest,
@@ -30,6 +34,8 @@ export type HostEvent =
   | { kind: "opens"; errand: number }
   | { kind: "pageRefused"; errand: number }
   | { kind: "forgotten"; all: Forgotten[] }
+  | { kind: "path"; path: Path }
+  | { kind: "reach"; reach: Reach }
   | { kind: "forgotYou"; by: string[] }
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
@@ -44,6 +50,7 @@ export type HostDesk = {
   cancel: (errand: number) => Promise<void>;
   askAccount: (request: AccountRequest, errand: number) => Promise<Unasked | null>;
   typed: (errand: number, number: string) => Promise<boolean>;
+  watched: (isWatched: boolean) => Promise<void>;
 };
 
 const isNumber = (value: unknown): value is number =>
@@ -65,6 +72,10 @@ export function readEvent(value: unknown): HostEvent | null {
         return isNumber(errand) ? { kind: "pageRefused", errand } : null;
       case "forgotten":
         return { kind: "forgotten", all: readForgotten(inside) };
+      case "path":
+        return { kind: "path", path: readPath(inside) };
+      case "reach":
+        return { kind: "reach", reach: readReach(inside) };
       case "forgotYou":
         return { kind: "forgotYou", by: readMachines(inside) };
       case "crosses":
@@ -132,6 +143,7 @@ export const coreDesk: HostDesk = {
       () => true,
       () => false,
     ),
+  watched: (isWatched) => invoke("host_watched", { isWatched }),
 };
 
 const agentOf = (
@@ -224,6 +236,7 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
     },
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
+    watched: () => Promise.resolve(),
     cancel: (errand) => {
       end(errand, () => "cancelled");
       return Promise.resolve();

@@ -31,6 +31,8 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var paths: [HostMachine: HostPath] = [:]
+    private(set) var reach: HostReach?
     private let desk: any HostDesk
     private var watched: HostComputer?
     private(set) var looking: Set<HostMachine> = []
@@ -38,6 +40,7 @@ struct HostWarning: Equatable, Identifiable {
     private var lookAgain: Set<HostMachine> = []
     private var isDown = false
     private var following: Task<Void, Never>?
+    private var watching: Task<Void, Never>?
     @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
@@ -120,6 +123,14 @@ struct HostWarning: Equatable, Identifiable {
         if watched == computer { watched = nil }
     }
 
+    func watchAll(_ isWatched: Bool) {
+        let before = watching
+        watching = Task {
+            await before?.value
+            await desk.watch(isWatched)
+        }
+    }
+
     func look(at computer: HostComputer) {
         guard looking.insert(computer.machine).inserted else { return }
         ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.called))
@@ -163,7 +174,11 @@ struct HostWarning: Equatable, Identifiable {
         if case .news(let number, .ended) = event { giveBack(number) }
         closeLooks()
         switch event {
-        case .closed: isDown = true
+        case .closed:
+            isDown = true
+            (paths, reach) = ([:], nil)
+        case .path(let path): paths[path.machine] = path
+        case .reach(let reach): self.reach = reach
         case .computers(let all): computers = all
         case .ready:
             isDown = false

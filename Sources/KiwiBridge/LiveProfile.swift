@@ -14,7 +14,7 @@ struct EnterView: View {
 
     static func leftOld(_ hasLeft: Bool) -> String {
         (hasLeft ? "" : "O servidor não respondeu, e ele ainda aparece na conta antiga. ")
-            + "Nos seus outros computadores ele ainda aparece, sem ligação. Antes de juntar de novo, escolha Esquecer nele lá."
+            + "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
     }
 
     private var failure: (HostProvider, LoginFailure)? {
@@ -151,7 +151,7 @@ struct LivePonte: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
-                    notices: account.forgottenLines, forget: { account.act(.forget($0)) }
+                    notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers), forget: { account.act(.forget($0)) }
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true
@@ -163,9 +163,18 @@ struct LivePonte: View {
                 }
             )
             .task { account.look() }
+            .task {
+                for await _ in NotificationCenter.default.notifications(named: NSApplication.didChangeOcclusionStateNotification).map({ _ in }) {
+                    host.watchAll(isInSight)
+                }
+            }
+            .onAppear { host.watchAll(isInSight) }
+            .onDisappear { host.watchAll(false) }
             .task(id: known.map(\.id)) { for computer in known { host.look(at: computer) } }
         }
     }
+
+    private var isInSight: Bool { NSApplication.shared.occlusionState.contains(.visible) }
 
     private func leave() {
         isAsking = false

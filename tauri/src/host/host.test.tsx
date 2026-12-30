@@ -55,6 +55,7 @@ function fakeDesk(unasked: Unasked | null = null) {
     cancel: () => Promise.resolve(),
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
+    watched: () => Promise.resolve(),
   };
   const store = new HostStore(desk);
   const end = (errand: number, ended: Ended) =>

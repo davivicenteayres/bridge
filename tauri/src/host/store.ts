@@ -6,6 +6,7 @@ import {
   type Timers,
 } from "../shell/looking.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
+import type { Path, Reach } from "./people.ts";
 import {
   another,
   endLine,
@@ -51,6 +52,8 @@ export type HostView = {
   twoAwake: readonly string[];
   names: Readonly<Record<string, Who>>;
   drafts: Readonly<Record<string, string>>;
+  paths: Readonly<Record<string, Path>>;
+  reach: Reach | null;
 };
 
 export const isOver = (errand: Errand) => errand.ended !== null || errand.notAsked !== null;
@@ -124,6 +127,8 @@ const nothing: HostView = {
   problems: {},
   looking: [],
   twoAwake: [],
+  paths: {},
+  reach: null,
   names: {},
   drafts: {},
 };
@@ -224,6 +229,17 @@ export class HostStore {
     });
   }
 
+  watchAll(page: Page = documentPage): () => void {
+    const tell = (isWatched: boolean) => void this.desk.watched(isWatched).catch(() => {});
+    const follow = () => tell(!page.hidden());
+    follow();
+    const stop = page.onChange(follow);
+    return () => {
+      stop();
+      tell(false);
+    };
+  }
+
   keepDraft(machine: string, agent: string, text: string): void {
     this.put({ drafts: { ...this.view.drafts, [draftKey(machine, agent)]: text } });
   }
@@ -236,6 +252,10 @@ export class HostStore {
         return;
       case "computers":
         return this.put({ computers: event.all });
+      case "path":
+        return this.put({ paths: { ...this.view.paths, [event.path.machine]: event.path } });
+      case "reach":
+        return this.put({ reach: event.reach });
       case "crosses":
         return this.crosses(event.errand, event.crossing);
       case "confirming":
@@ -246,6 +266,7 @@ export class HostStore {
         return this.settle(event.crossing, event.how);
       case "closed":
         this.isDown = true;
+        this.put({ paths: {}, reach: null });
         for (const number of event.left) {
           this.change(number, ({ request }) => ({
             ended: isMove(request) ? { moved: { unsettled: "lineLost" } } : "unsure",

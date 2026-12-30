@@ -221,3 +221,28 @@ export function readAccountNews(value: unknown): AccountNews {
       return among(["waitsForOther", "waitsForTheirYes"], value);
   }
 }
+
+export type Path = {
+  machine: string;
+  how: "direct" | "internet" | "none";
+  lastSeen: number | null;
+};
+
+export type Reach = { server: "ok" | "noAnswer" | "refused"; wrongClocks: string[] };
+
+export function readPath(value: unknown): Path {
+  const read = fields(value);
+  return {
+    machine: identity(read["machine"]),
+    how: among(["direct", "internet", "none"], read["how"]),
+    lastSeen: orNothing(read["lastSeen"], count),
+  };
+}
+
+export function readReach(value: unknown): Reach {
+  const read = fields(value);
+  return {
+    server: among(["ok", "noAnswer", "refused"], read["server"]),
+    wrongClocks: readMachines(read["wrongClocks"]),
+  };
+}

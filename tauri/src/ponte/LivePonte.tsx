@@ -12,8 +12,8 @@ import { useAccount } from "../profile/LiveProfile.tsx";
 import { refusalLine } from "../profile/profile.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
-import { ForgetNotices, homeLine } from "./Forget.tsx";
-import { drawnAs, HOME, nameOf, spokesOf } from "./hub.ts";
+import { ForgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { drawnAs, HOME, nameOf, reachLines, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
@@ -64,6 +64,7 @@ export function LivePonte({
   const known = view.computers.filter(({ waiting }) => !waiting);
   const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
   useEffect(() => accounts.look(), [accounts]);
+  useEffect(() => hosts.watchAll(), [hosts]);
   useEffect(() => {
     for (const line of names.split("\n").filter((one) => one !== "")) {
       const at = line.indexOf(" ");
@@ -127,6 +128,7 @@ export function LivePonte({
     <>
       <HostNotices store={hosts} className="host-notices" />
       <ForgetNotices view={people} />
+      <Notices lines={reachLines(view.reach, view.computers)} />
       <LiveBridgeTab
         here={here}
         demo={demo}

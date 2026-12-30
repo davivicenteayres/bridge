@@ -110,4 +110,27 @@ struct ComputerHubTests {
         #expect(ComputerHub.mayBeHome(tower, hasHome: true) && !ComputerHub.mayBeHome(tower, hasHome: false))
         #expect(!ComputerHub.mayBeHome(server, hasHome: true))
     }
+
+    @Test("o caminho diz-se por baixo; sem caminho, diz há quanto tempo foi visto")
+    func theWayIsSaid() throws {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        let torre = try one(1)
+        func spoke(_ how: HostPath.How, answers: Bool, seen: UInt64? = nil) -> ComputerHub.Spoke? {
+            ComputerHub.spokes(
+                home: nil, computers: [torre], lists: answers ? [torre.machine: list] : [:], problems: [],
+                paths: [torre.machine: HostPath(machine: torre.machine, how: how, lastSeen: seen)], now: now
+            ).first
+        }
+        let direct = try #require(spoke(.direct, answers: true))
+        #expect(direct.line == "nenhum agente" && direct.under == "Ligado direto" && direct.isLinked)
+        let soon = try #require(spoke(.internet, answers: false))
+        #expect(soon.line == "Ligado pela internet" && soon.under == nil && soon.isLinked)
+        let lost = try #require(spoke(.noAnswer, answers: true, seen: 1_000_000 - 3 * 3600))
+        #expect(lost.line == "Não responde agora" && lost.under == "Visto há 3 horas" && !lost.isLinked)
+        #expect(
+            [0, 60, 86_400].map { ComputerHub.seenAgo(1_000_000 - $0, now: now) } == ["Visto há menos de 1 minuto", "Visto há 1 minuto", "Visto há 1 dia"])
+        let clocks = ComputerHub.reachLines(HostReach(server: .noAnswer, wrongClocks: [torre.machine]), among: [torre])
+        #expect(clocks.count == 2 && clocks[1].hasPrefix("A hora deste computador e a de “Torre” não batem."))
+        #expect(ComputerHub.reachLines(HostReach(server: .ok), among: [torre]).isEmpty)
+    }
 }

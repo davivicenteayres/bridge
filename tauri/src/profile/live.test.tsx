@@ -43,7 +43,7 @@ test("only a computer in another account is offered to switch", () => {
 test("after switching it says what is left to do in the other computers", () => {
   for (const hasLeft of [true, false])
     expect(shown(null, hasLeft)).toContain(
-      "Nos seus outros computadores ele ainda aparece, sem ligação. Antes de juntar de novo, escolha Esquecer nele lá.",
+      "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
     );
   expect(shown(null, false)).toContain("ainda aparece na conta antiga");
 });

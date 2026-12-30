@@ -151,6 +151,13 @@ pub fn host_typed(host: State<'_, Host>, errand: u64, number: String) -> Result<
 }
 
 #[tauri::command]
+pub fn host_watched(host: State<'_, Host>, is_watched: bool) {
+    if let Some(keeper) = &host.keeper {
+        keeper.watch(is_watched);
+    }
+}
+
+#[tauri::command]
 pub fn host_accounts(host: State<'_, Host>) -> bool {
     host.has_accounts && host.keeper.is_some()
 }

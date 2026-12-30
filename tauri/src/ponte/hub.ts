@@ -1,6 +1,6 @@
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
-import type { AccountMachine, System } from "../host/people.ts";
+import type { AccountMachine, Path, Reach, System } from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -64,9 +64,38 @@ export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): s
   return system === null ? "Outro computador" : aSystem[system];
 }
 
+const some = (many: number, one: string, more: string) => `${many} ${many === 1 ? one : more}`;
+
+export function seenAgo(last: number, now: Date): string {
+  const minutes = Math.floor((now.getTime() / 1000 - last) / 60);
+  if (minutes < 1) return "Visto há menos de 1 minuto";
+  if (minutes < 60) return `Visto há ${some(minutes, "minuto", "minutos")}`;
+  if (minutes < 24 * 60) return `Visto há ${some(Math.floor(minutes / 60), "hora", "horas")}`;
+  return `Visto há ${some(Math.floor(minutes / (24 * 60)), "dia", "dias")}`;
+}
+
+const ways = { direct: "Ligado direto", internet: "Ligado pela internet" };
+
+export function reachLines(
+  reach: Reach | null,
+  computers: readonly Pick<HostListed, "machine" | "name" | "system">[],
+): string[] {
+  if (reach === null) return [];
+  const wrong = computers.filter(({ machine }) => reach.wrongClocks.includes(machine));
+  return [
+    ...(reach.server === "noAnswer"
+      ? ["Sem ligação com o servidor. Confira a internet. A Bridge tenta de novo sozinha."]
+      : []),
+    ...wrong.map(
+      (one) =>
+        `A hora deste computador e a de “${nameOf(one)}” não batem. Acerte os dois relógios para eles se ligarem.`,
+    ),
+  ];
+}
+
 function joined(
   one: HostListed,
-  view: Pick<HostView, "lists" | "problems">,
+  view: Pick<HostView, "lists" | "problems"> & { paths?: Readonly<Record<string, Path>> },
   since: number | null,
   now: Date,
 ): Spoke {
@@ -86,19 +115,23 @@ function joined(
       isLinked: false,
     };
   }
-  if (view.problems[one.machine] !== undefined) {
-    return {
-      ...spoke,
-      ...silent,
-      under: entered,
-    };
+  const path = view.paths?.[one.machine];
+  const isLost = path?.how === "none";
+  if (isLost || view.problems[one.machine] !== undefined) {
+    const last = isLost ? path.lastSeen : null;
+    return { ...spoke, ...silent, under: last === null ? entered : seenAgo(last, now) };
   }
   const list = view.lists[one.machine];
-  if (list === undefined) return { ...spoke, ...looking, under: entered };
+  const way = path && path.how !== "none" ? ways[path.how] : null;
+  if (list === undefined) {
+    return way === null
+      ? { ...spoke, ...looking, under: entered }
+      : { ...spoke, line: way, under: entered, isWell: true, isLinked: true };
+  }
   return {
     ...spoke,
     line: agentCount(list.agents.length),
-    under: entered,
+    under: entered ?? way,
     isWell: true,
     isLinked: true,
   };
@@ -117,7 +150,7 @@ const alone = (machine: AccountMachine, now: Date): Spoke => ({
 
 export function spokesOf(
   home: Home | null,
-  view: Pick<HostView, "computers" | "lists" | "problems">,
+  view: Pick<HostView, "computers" | "lists" | "problems"> & Partial<Pick<HostView, "paths">>,
   inTheAccount: readonly AccountMachine[] = [],
   now = new Date(),
 ): Spoke[] {

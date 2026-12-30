@@ -33,6 +33,7 @@ private actor AskedDesk: HostDesk {
         typed.append(number)
         return types
     }
+    func watch(_ isWatched: Bool) {}
 }
 
 @MainActor private final class Kept {

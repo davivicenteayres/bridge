@@ -460,6 +460,7 @@ fn main() -> ExitCode {
             host::host_ask,
             host::host_cancel,
             host::host_typed,
+            host::host_watched,
             host::host_accounts,
             host::open_provider,
             first_open,
