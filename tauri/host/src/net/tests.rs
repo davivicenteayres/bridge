@@ -16,7 +16,7 @@ use super::{
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::desk::{Desk, Moment, NONCE_LIFE};
-use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
 struct TestKey(EcdsaKeyPair);
@@ -509,4 +509,37 @@ async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
         caller.act(&house.key, Action::Message, "oi").await,
         Ok(Answer::NeedsConfirmation)
     );
+}
+
+struct Counting<'a>(&'a TestKey, AtomicU64);
+
+impl Confirmer for Counting<'_> {
+    async fn confirm(&self, text: String) -> Option<Vec<u8>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.confirm(text).await
+    }
+}
+
+#[tokio::test]
+async fn an_order_too_big_is_said_before_the_person_is_asked() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let finger = Counting(&house.finger, AtomicU64::new(0));
+    for data in [
+        "a".repeat(MAX_ORDER_BYTES),
+        "\"".repeat(MAX_ORDER_BYTES / 2),
+    ] {
+        let told = caller
+            .act_confirmed(&house.key, &finger, Action::Message, &data)
+            .await;
+        assert_eq!(told, Err(CallError::TooBig));
+    }
+    assert_eq!(finger.1.load(Ordering::Relaxed), 0);
+    let almost = "a".repeat(MAX_ORDER_BYTES - 4096);
+    let told = caller
+        .act_confirmed(&house.key, &finger, Action::Message, &almost)
+        .await;
+    assert_eq!(told, Ok(Answer::NotYet));
+    assert_eq!(finger.1.load(Ordering::Relaxed), 1);
 }

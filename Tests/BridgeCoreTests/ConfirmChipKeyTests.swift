@@ -18,11 +18,29 @@ import Testing
         let made = try ConfirmChipKey.create(at: folder.appending(path: "confirm-key"))
         let again = try ConfirmChipKey.open(at: folder.appending(path: "confirm-key"))
         #expect(again.publicPoint == made.publicPoint)
-        #expect(throws: (any Error).self) { try again.sign(text, asking: silent) }
+        let refused = #expect(throws: (any Error).self) { try again.sign(text, asking: silent) }
+        let causes = Self.causes(of: refused)
+        print("o chip recusou sem a pessoa: \(causes)")
+        #expect(causes.contains { Self.notInteractive.contains($0) }, "recusou por outro motivo: \(causes)")
         let free = try SecureEnclave.P256.Signing.PrivateKey()
         let freeAgain = try SecureEnclave.P256.Signing.PrivateKey(
             dataRepresentation: free.dataRepresentation, authenticationContext: silent)
         #expect(throws: Never.self) { try freeAgain.signature(for: Data(text.utf8)) }
+    }
+
+    private static let notInteractive = [
+        "\(LAError.errorDomain) \(LAError.notInteractive.rawValue)",
+        "\(NSOSStatusErrorDomain) \(errSecInteractionNotAllowed)",
+    ]
+
+    private static func causes(of error: (any Error)?) -> [String] {
+        var causes: [String] = []
+        var next = error.map { $0 as NSError }
+        while let cause = next, causes.count < 8 {
+            causes.append("\(cause.domain) \(cause.code)")
+            next = cause.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return causes
     }
 
     @Test func eachKeyOnlySignsItsOwnTexts() {

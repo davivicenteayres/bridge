@@ -4,10 +4,11 @@ use tokio::time::timeout;
 
 use super::{ALPN, Answer, Asked, PATIENCE, machine_of, stays_in};
 use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
-use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::MachineId;
 
 const MAX_ANSWER_BYTES: usize = 64 * 1024;
+const LONGEST_CONFIRMATION: usize = 1024;
 
 pub trait OrderSigner {
     fn sign(&self, text: &str) -> Option<[u8; 64]>;
@@ -26,6 +27,7 @@ pub enum CallError {
     Closed(Option<u32>),
     NotSigned,
     NotConfirmed,
+    TooBig,
     NotUnderstood,
 }
 
@@ -76,6 +78,7 @@ impl Caller {
         action: Action,
         data: &str,
     ) -> Result<Answer, CallError> {
+        self.fits(action, data)?;
         let nonce = self.number().await?;
         let order = self.signed(signer, action, data, nonce)?;
         self.send(&order).await
@@ -88,6 +91,7 @@ impl Caller {
         action: Action,
         data: &str,
     ) -> Result<Answer, CallError> {
+        self.fits(action, data)?;
         let nonce = self.number().await?;
         let text = confirm_text(self.here, self.there, action, data, &nonce);
         let confirmation = confirmer
@@ -116,6 +120,22 @@ impl Caller {
             signature: Confirmation(signature),
         }))
         .await
+    }
+
+    fn fits(&self, action: Action, data: &str) -> Result<(), CallError> {
+        let longest = Asked::Order(Order {
+            to: self.there,
+            action,
+            data: data.to_owned(),
+            nonce: Base64Bytes([0; 32]),
+            signature: Base64Bytes([0; 64]),
+            confirmation: Some(Confirmation(vec![0; LONGEST_CONFIRMATION])),
+        });
+        let bytes = serde_json::to_vec(&longest).map_err(|_| CallError::NotUnderstood)?;
+        if bytes.len() > MAX_ORDER_BYTES {
+            return Err(CallError::TooBig);
+        }
+        Ok(())
     }
 
     fn signed(
