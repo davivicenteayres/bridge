@@ -4,7 +4,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use bridge_core::PresetStore;
+use bridge_core::Preset;
 use serde_json::{Value, json};
 
 use super::bridge::Bridge;
@@ -42,23 +42,35 @@ impl Place {
         let bin = root.join(".local/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::copy(given("KB_FAKE_CLAUDE"), bin.join("claude")).unwrap();
-        let ours = root.join("data/KiwiBridge");
-        std::fs::create_dir_all(&ours).unwrap();
-        let folders = json!({ PROJECT: project });
-        std::fs::write(ours.join("project-folders.json"), folders.to_string()).unwrap();
-        let presets = PresetStore::new(ours.join("presets.json"));
-        let mut preset = presets.load().unwrap().remove(0);
-        preset.open_from_others = true;
-        presets.save(&preset).unwrap();
         let place = Self {
             root,
             name,
             controls,
             bridge: Bridge::default(),
-            preset: preset.id,
+            preset: Preset::built_ins().remove(0).id,
         };
         place.claude(&["--settings", "{}"]);
+        let project = project.to_str().unwrap();
+        let said = place.types(&["folder", "add", project], "");
+        assert!(said.contains(PROJECT), "{said}");
         place
+    }
+
+    fn types(&self, words: &[&str], answers: &str) -> String {
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .args(words)
+            .env("HOME", &self.root)
+            .env("XDG_DATA_HOME", self.root.join("data"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut program = program.spawn().unwrap();
+        let mut keyboard = program.stdin.take().unwrap();
+        keyboard.write_all(answers.as_bytes()).unwrap();
+        drop(keyboard);
+        let said = program.wait_with_output().unwrap();
+        assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap()
     }
 
     fn claude(&self, words: &[&str]) -> String {
@@ -389,9 +401,20 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert_eq!(server.agent("recusado"), None);
     home.declines(false);
 
-    step("com o sim do dia, ver e abrir");
+    step("com o sim do dia, ver; abrir, só depois do sim dado no terminal do outro");
     let list = home.reaches(&on);
     assert_eq!(list["agents"], json!([]));
+    assert_eq!(list["presets"], json!([]));
+    assert_eq!(home.does(&open("cedo")), "presetClosed");
+    server.place.types(&["allow"], "s\nn\n");
+    assert_eq!(home.reaches(&on)["presets"], json!([]));
+    server.place.types(&["allow"], "s\ns\n");
+    let list = home.reaches(&on);
+    let presets = list["presets"].as_array().unwrap();
+    assert!(
+        presets.iter().any(|it| it["id"] == preset.as_str()),
+        "{list}"
+    );
     assert_eq!(list["projects"], json!([PROJECT]));
     let opened = home.does(&open("docs-1"));
     assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");

@@ -195,7 +195,7 @@ export function LivePonte({
         other={
           picked ? (
             <HostPanel
-              computer={{ machine: picked.machine, name: nameOf(picked) }}
+              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
               store={hosts}
               here={ours}
               entered={enteredOf(nameOf(picked), people.since[picked.machine])}

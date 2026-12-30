@@ -206,7 +206,7 @@ export function DemoHub({
         other={
           picked ? (
             <HostPanel
-              computer={{ machine: picked.machine, name: nameOf(picked) }}
+              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
               store={store}
               here={demoHere}
               asksToForget={word === "hubForget"}

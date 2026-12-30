@@ -376,6 +376,20 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   stop();
 });
 
+test("a computer where no preset may open says where to change it, in the open", async () => {
+  const { store, end } = fakeDesk();
+  store.look(computer);
+  await settled();
+  end(1, { agents: { ...demoList, presets: [] } });
+  const here = { agents: [], presets: demoList.presets, projects: [] };
+  const drawn = (system: "linux" | "mac") =>
+    renderToStaticMarkup(
+      <HostPanel computer={{ ...computer, system }} store={store} here={here} />,
+    );
+  expect(drawn("linux")).toContain(">Nenhum preset pode abrir em Servidor. No terminal dele");
+  expect(drawn("mac")).toContain(">Nenhum preset pode abrir em Servidor. Na Bridge dele");
+});
+
 test("a big talk asks, and going on or giving up is the person's", async () => {
   const { store, wentOn } = fakeDesk();
   await store.ask({ kind: "bringHere", on, agent, landing }, shown);

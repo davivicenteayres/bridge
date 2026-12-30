@@ -13,7 +13,7 @@ use crate::door::{Knock, NoAnswer, Says, Speaks, Tells};
 use crate::login::Provider;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 const TRIES: usize = 20;
 const TRIES_EVERY: Duration = Duration::from_millis(100);
@@ -85,9 +85,7 @@ pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
     loop {
         match one(place, Says::Join, screen).await {
             Some(Done::Joined { .. }) => {
-                screen.say(
-                    "Os dois computadores estão juntos. Assim que se encontrarem, o outro já pode mandar agentes para este.",
-                );
+                screen.say("Os dois computadores estão juntos.");
                 return Ended::Joined;
             }
             Some(Done::NotDone(Why::NotInAnAccount)) if !has_entered => {
@@ -174,13 +172,15 @@ async fn provider(screen: &impl Screen) -> Option<Provider> {
 }
 
 pub async fn yes(question: &str, screen: &impl Screen) -> bool {
+    decides(question, screen).await == Some(true)
+}
+
+pub async fn decides(question: &str, screen: &impl Screen) -> Option<bool> {
     loop {
-        let Some(typed) = screen.ask(&format!("{question} (s/n)")).await else {
-            return false;
-        };
+        let typed = screen.ask(&format!("{question} (s/n)")).await?;
         match typed.trim().to_lowercase().as_str() {
-            "s" | "sim" => return true,
-            "n" | "não" | "nao" => return false,
+            "s" | "sim" => return Some(true),
+            "n" | "não" | "nao" => return Some(false),
             _ => {}
         }
     }

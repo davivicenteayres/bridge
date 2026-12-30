@@ -15,6 +15,10 @@
     "many": "{count} agentes pararam no meio de uma mudança.",
     "unreadable": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado."
   },
+  "noPresets": {
+    "linux": "Nenhum preset pode abrir em {there}. No terminal dele, rode: bridge-host allow",
+    "other": "Nenhum preset pode abrir em {there}. Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”."
+  },
   "steps": {
     "asking": "“{agent}”: falando com {there}…",
     "askingFirst": "Perguntando a {there} se “{agent}” está lá…",

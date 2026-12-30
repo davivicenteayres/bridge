@@ -15,9 +15,18 @@ use crate::login::Code;
 use crate::peers::MachineId;
 use crate::roster::tests::Folder;
 
-struct Paper {
+pub(crate) struct Paper {
     types: RefCell<VecDeque<&'static str>>,
-    said: RefCell<Vec<String>>,
+    pub(crate) said: RefCell<Vec<String>>,
+}
+
+impl Paper {
+    pub(crate) fn that_types(types: &[&'static str]) -> Self {
+        Self {
+            types: RefCell::new(types.iter().copied().collect()),
+            said: RefCell::default(),
+        }
+    }
 }
 
 impl Screen for Paper {
@@ -106,10 +115,7 @@ async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended,
         waits,
         over: Err(Why::Failed),
     };
-    let paper = Paper {
-        types: RefCell::new(types.iter().copied().collect()),
-        said: RefCell::default(),
-    };
+    let paper = Paper::that_types(types);
     let both = async {
         tokio::select! {
             () = door.keep(&people) => unreachable!(),

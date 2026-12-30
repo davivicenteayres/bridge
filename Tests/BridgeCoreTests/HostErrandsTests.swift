@@ -113,6 +113,13 @@ import Testing
         #expect(HostPhrases.load(nil) == nil)
     }
 
+    @Test func noPresetsSaysWhereToTurnOneOn() {
+        #expect(phrases.noPresets(on: .linux, "Servidor") == "Nenhum preset pode abrir em Servidor. No terminal dele, rode: bridge-host allow")
+        for system in [HostAccount.System.mac, .windows, nil] {
+            #expect(phrases.noPresets(on: system, "Sala").hasSuffix("Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”."))
+        }
+    }
+
     @Test func aRequestIsFollowedToItsEndAndNothingChangesItAfter() {
         var errands = HostErrands()
         errands.add(1, send, shown)

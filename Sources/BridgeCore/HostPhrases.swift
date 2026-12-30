@@ -46,9 +46,12 @@ public struct HostPhrases: Sendable, Decodable {
 
     private static let unreadable = "unreadable"
     private static let many = "many"
+    private static let linux = "linux"
+    private static let other = "other"
 
     private let box: [String: String]
     private let stuck: [String: String]
+    private let noPresets: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
     private let because: [String: String]
@@ -58,6 +61,7 @@ public struct HostPhrases: Sendable, Decodable {
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
             && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many])
+            && Set(noPresets.keys) == [Self.linux, Self.other]
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
@@ -151,6 +155,10 @@ public struct HostPhrases: Sendable, Decodable {
     }
 
     public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
+
+    public func noPresets(on system: HostAccount.System?, _ there: String) -> String {
+        fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))
+    }
 
     public func many(_ count: Int) -> String {
         fill(stuck[Self.many], HostShown(agent: "", there: ""), ["count": String(count)])

@@ -1,0 +1,175 @@
+use std::path::Path;
+
+use bridge_core::{Computer, DefaultFolder, Preset, PresetStore, ProjectFolders};
+
+use crate::launch::Folders;
+use crate::terminal::{Screen, decides};
+
+#[cfg(test)]
+mod tests;
+
+const MAY_THEY: &str = "Os seus outros computadores podem abrir agentes aqui?";
+const THESE_TOO: &str = "Estes também? Eles agem sem pedir confirmação.";
+const NOTHING_CHANGED: &str = "Nada mudou. Para decidir depois: bridge-host allow";
+const NONE: &str = "Nenhum outro computador abre agentes aqui. Para mudar isso: bridge-host allow";
+const NONE_IS_LEFT: &str = "Então nenhum preset abre a partir de outro computador: todos os daqui agem sem pedir confirmação. Para mudar isso: bridge-host allow";
+const UNREAD: &str = "Não consegui ler os presets deste computador, e por isso não mudei nada.";
+const UNWRITTEN: &str = "Não consegui guardar a escolha toda. Corra outra vez: bridge-host allow";
+
+pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
+    let presets = PresetStore::new(ours.join("presets.json"));
+    let Ok(all) = presets.load() else {
+        screen.say(UNREAD);
+        return false;
+    };
+    let Some(may) = decides(MAY_THEY, screen).await else {
+        screen.say(NOTHING_CHANGED);
+        return false;
+    };
+    if !may {
+        return keep(&presets, all, |_| false, screen);
+    }
+    let skipping = names(all.iter().filter(|preset| preset.skip_permissions));
+    if skipping.is_empty() {
+        return keep(&presets, all, |_| true, screen);
+    }
+    screen.say(&format!("Agem sem pedir confirmação: {skipping}."));
+    let Some(these_too) = decides(THESE_TOO, screen).await else {
+        screen.say(NOTHING_CHANGED);
+        return false;
+    };
+    let is_none_left = !these_too && all.iter().all(|preset| preset.skip_permissions);
+    let is_kept = |preset: &Preset| these_too || !preset.skip_permissions;
+    if is_none_left {
+        let is_done = write(&presets, all, is_kept).is_some();
+        screen.say(if is_done { NONE_IS_LEFT } else { UNWRITTEN });
+        return is_done;
+    }
+    keep(&presets, all, is_kept, screen)
+}
+
+pub fn allow_none(ours: &Path, screen: &impl Screen) -> bool {
+    let presets = PresetStore::new(ours.join("presets.json"));
+    let Ok(all) = presets.load() else {
+        screen.say(UNREAD);
+        return false;
+    };
+    keep(&presets, all, |_| false, screen)
+}
+
+fn keep(
+    presets: &PresetStore,
+    all: Vec<Preset>,
+    may_open: impl Fn(&Preset) -> bool,
+    screen: &impl Screen,
+) -> bool {
+    let Some(open) = write(presets, all, may_open) else {
+        screen.say(UNWRITTEN);
+        return false;
+    };
+    if open.is_empty() {
+        screen.say(NONE);
+    } else {
+        screen.say(&format!(
+            "Os seus outros computadores já podem abrir agentes aqui, com: {open}."
+        ));
+        screen.say("Para tirar: bridge-host allow --off");
+    }
+    true
+}
+
+fn write(
+    presets: &PresetStore,
+    mut all: Vec<Preset>,
+    may_open: impl Fn(&Preset) -> bool,
+) -> Option<String> {
+    for preset in &mut all {
+        let may = may_open(preset);
+        if preset.open_from_others != may {
+            preset.open_from_others = may;
+            presets.save(preset).ok()?;
+        }
+    }
+    Some(names(all.iter().filter(|preset| preset.open_from_others)))
+}
+
+fn names<'a>(presets: impl Iterator<Item = &'a Preset>) -> String {
+    let names: Vec<&str> = presets.map(|preset| preset.name.as_str()).collect();
+    names.join(", ")
+}
+
+pub fn folders(wish: Folders<'_>, ours: &Path, home: Option<String>, screen: &impl Screen) -> bool {
+    let projects = ProjectFolders::at(ours.join("project-folders.json"));
+    let file = ours.join("default-folder.json");
+    let standard = DefaultFolder::at(file, Computer::current(), home);
+    let done = match wish {
+        Folders::List => list(&projects, &standard, screen),
+        Folders::Add { folder, name } => real(folder).and_then(|folder| {
+            let own = Path::new(&folder).file_name();
+            let own = own.map(|own| own.to_string_lossy().into_owned());
+            let name = name.map_or_else(|| own.unwrap_or_default(), str::to_owned);
+            projects.keep(None, &name, &folder, &standard)?;
+            screen.say(&format!("{} fica em {folder}.", name.trim()));
+            screen.say("É por este nome que os outros computadores acham o projeto.");
+            Ok(())
+        }),
+        Folders::Forget(name) => forget(&projects, name, screen),
+        Folders::Default(folder) => real(folder).and_then(|folder| {
+            standard.choose(Some(&folder))?;
+            screen.say(&format!(
+                "Sem projeto escolhido, um agente abre em {folder}."
+            ));
+            Ok(())
+        }),
+    };
+    if let Err(why) = &done {
+        screen.say(why);
+        if why == bridge_core::NAME_TAKEN {
+            screen.say("Assim: bridge-host folder add CAMINHO NOME");
+        }
+    }
+    done.is_ok()
+}
+
+fn real(folder: &str) -> Result<String, String> {
+    let real = Path::new(folder).canonicalize();
+    let real = real.map_err(|_| bridge_core::NOT_THERE.to_owned())?;
+    real.into_os_string()
+        .into_string()
+        .map_err(|_| format!("Pasta inválida: {folder}"))
+}
+
+fn forget(projects: &ProjectFolders, name: &str, screen: &impl Screen) -> Result<(), String> {
+    if !projects.load()?.contains_key(name) {
+        return Err(format!("Não há um projeto chamado {name} na lista."));
+    }
+    projects.forget(name)?;
+    screen.say(&format!(
+        "{name} saiu da lista. A pasta e os arquivos continuam no computador."
+    ));
+    Ok(())
+}
+
+fn list(
+    projects: &ProjectFolders,
+    standard: &DefaultFolder,
+    screen: &impl Screen,
+) -> Result<(), String> {
+    let view = projects.view(standard);
+    if let Some(problem) = view.problem {
+        return Err(problem);
+    }
+    match standard.folder() {
+        Ok(folder) => screen.say(&format!("Pasta padrão: {folder}")),
+        Err(why) => screen.say(&why),
+    }
+    if view.kept.is_empty() {
+        screen.say("Nenhum projeto. Para juntar um: bridge-host folder add CAMINHO");
+    }
+    for one in view.kept {
+        let why = one.problem.map(|why| format!(" ({why})"));
+        let why = why.unwrap_or_default();
+        screen.say(&format!("{}: {}{why}", one.project, one.folder));
+    }
+    Ok(())
+}

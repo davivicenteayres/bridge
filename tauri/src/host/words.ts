@@ -488,6 +488,9 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
 
+export const noPresetsLine = (system: HostSystem | null, there: string) =>
+  fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
+
 export const stuckLine = ({ may }: Stuck, shown: HostShown) => fill(bundled.stuck[may], shown);
 
 export const manyLine = (howMany: number) =>

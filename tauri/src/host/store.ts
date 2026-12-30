@@ -26,6 +26,7 @@ import {
   type HostList,
   type HostListed,
   type HostShown,
+  type HostSystem,
   type LeftOut,
   type Moved,
   type Request,
@@ -34,7 +35,7 @@ import {
   type Unasked,
 } from "./words.ts";
 
-export type HostComputer = { machine: string; name: string };
+export type HostComputer = { machine: string; name: string; system?: HostSystem | null };
 
 export type Errand = {
   number: number;

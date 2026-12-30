@@ -32,6 +32,7 @@ import {
   leftLines,
   machineOf,
   nameProblem,
+  noPresetsLine,
   shownAs,
   unstick,
   type HostAgent,
@@ -542,7 +543,7 @@ function OnePanel({
   const problem = view.problems[machine];
   const isLooking = view.looking.includes(machine);
   const noPresets =
-    list?.presets.length === 0 ? `Nenhum preset de ${there} está marcado para abrir de fora` : null;
+    list?.presets.length === 0 ? noPresetsLine(computer.system ?? null, computer.name) : null;
   const cannot = !list || noPresets !== null;
   const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
   return (
@@ -610,6 +611,7 @@ function OnePanel({
             </button>
           </div>
         ) : null}
+        {noPresets ? <p className="secondary">{noPresets}</p> : null}
         {list && list.agents.length > 0 ? (
           <ul className="host-rows">
             {list.agents.map((agent) => (

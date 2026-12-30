@@ -39,7 +39,8 @@ const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(command) = command_of(words.iter().map(String::as_str)) {
+    let said: Vec<&str> = words.iter().map(String::as_str).collect();
+    if let Some(command) = command_of(&said) {
         return commanded(command);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
@@ -396,7 +397,7 @@ fn hears_the_terminal(_: Option<Arc<Here>>, _: Mode) -> impl Future<Output = ()>
 }
 
 #[cfg(windows)]
-fn commanded(_: bridge_host::launch::Command) -> ExitCode {
+fn commanded(_: bridge_host::launch::Command<'_>) -> ExitCode {
     by_the_bridge()
 }
 
@@ -411,12 +412,13 @@ use terminal::{commanded, hears_the_terminal};
 #[cfg(unix)]
 mod terminal {
     use std::cell::Cell;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::sync::Arc;
     use std::time::Duration;
 
     use bridge_host::account::Here;
+    use bridge_host::allowing::{allow, allow_none, folders};
     use bridge_host::claude_path::{Search, find_and_keep};
     use bridge_host::door::{Door, NoAnswer, NoPlace, place};
     use bridge_host::keyring::list_or_new;
@@ -459,7 +461,7 @@ mod terminal {
         }
     }
 
-    pub fn commanded(command: Command) -> ExitCode {
+    pub fn commanded(command: Command<'_>) -> ExitCode {
         if !cfg!(target_os = "linux") {
             return by_the_bridge();
         }
@@ -472,6 +474,9 @@ mod terminal {
         }
         if command == Command::FindClaude {
             return find_claude(false);
+        }
+        if let Command::Allow { .. } | Command::Folder(_) = command {
+            return chosen_here(command);
         }
         if ACCOUNTS.is_none() {
             eprintln!("bridge-host: esta versão ainda não tem login.");
@@ -520,6 +525,32 @@ mod terminal {
         code
     }
 
+    fn chosen_here(command: Command<'_>) -> ExitCode {
+        let Some(ours) = ours() else {
+            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            return ExitCode::FAILURE;
+        };
+        let home = std::env::var("HOME").ok().filter(|it| !it.is_empty());
+        let is_done = match command {
+            Command::Folder(wish) => folders(wish, &ours, home, &Out),
+            Command::Allow { off: true } => allow_none(&ours, &Out),
+            _ => {
+                let runtime = tokio::runtime::Builder::new_current_thread().build();
+                let screen = Terminal::open();
+                runtime.is_ok_and(|runtime| runtime.block_on(allow(&ours, &screen)))
+            }
+        };
+        if is_done {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
+    }
+
+    fn ours() -> Option<PathBuf> {
+        list_folder()?.parent().map(Path::to_owned)
+    }
+
     struct Out;
 
     impl Screen for Out {
@@ -565,11 +596,17 @@ mod terminal {
         })
     }
 
-    async fn run(command: Command, place: &Path, screen: &Terminal) -> Ended {
+    async fn run(command: Command<'_>, place: &Path, screen: &Terminal) -> Ended {
         match command {
             Command::Login(with) => login(place, with, screen).await,
             Command::StartOver => start_over(place, screen).await,
-            Command::Join | Command::FindClaude | Command::Uninstall => join(place, screen).await,
+            _ => {
+                let ended = join(place, screen).await;
+                if let (Ended::Joined, Some(ours)) = (ended, ours()) {
+                    let _ = allow(&ours, screen).await;
+                }
+                ended
+            }
         }
     }
 
@@ -580,7 +617,7 @@ mod terminal {
         }
     }
 
-    fn alone(command: Command, place: &Path, screen: &Terminal) -> ExitCode {
+    fn alone(command: Command<'_>, place: &Path, screen: &Terminal) -> ExitCode {
         let Some(folder) = list_folder() else {
             eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
             return ExitCode::FAILURE;

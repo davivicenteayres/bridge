@@ -8,12 +8,25 @@ pub const WEIGH: &str = "--weigh";
 pub const JOIN: &str = "--join";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
+pub enum Command<'a> {
     Login(Option<Provider>),
     Join,
     StartOver,
     FindClaude,
     Uninstall,
+    Allow { off: bool },
+    Folder(Folders<'a>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Folders<'a> {
+    List,
+    Add {
+        folder: &'a str,
+        name: Option<&'a str>,
+    },
+    Forget(&'a str),
+    Default(&'a str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,16 +85,25 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
     }
 }
 
-pub fn command_of<'a>(words: impl IntoIterator<Item = &'a str>) -> Option<Command> {
-    let mut words = words.into_iter();
-    match (words.next()?, words.next(), words.next()) {
-        ("login", None, _) => Some(Command::Login(None)),
-        ("login", Some("github"), None) => Some(Command::Login(Some(Provider::GitHub))),
-        ("login", Some("google"), None) => Some(Command::Login(Some(Provider::Google))),
-        ("join", None, _) => Some(Command::Join),
-        ("start-over", None, _) => Some(Command::StartOver),
-        ("find-claude", None, _) => Some(Command::FindClaude),
-        ("uninstall", None, _) => Some(Command::Uninstall),
+pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
+    match *words {
+        ["login"] => Some(Command::Login(None)),
+        ["login", "github"] => Some(Command::Login(Some(Provider::GitHub))),
+        ["login", "google"] => Some(Command::Login(Some(Provider::Google))),
+        ["join"] => Some(Command::Join),
+        ["start-over"] => Some(Command::StartOver),
+        ["find-claude"] => Some(Command::FindClaude),
+        ["uninstall"] => Some(Command::Uninstall),
+        ["allow"] => Some(Command::Allow { off: false }),
+        ["allow", "--off"] => Some(Command::Allow { off: true }),
+        ["folder", "list"] => Some(Command::Folder(Folders::List)),
+        ["folder", "add", folder] => Some(Command::Folder(Folders::Add { folder, name: None })),
+        ["folder", "add", folder, name] => Some(Command::Folder(Folders::Add {
+            folder,
+            name: Some(name),
+        })),
+        ["folder", "forget", name] => Some(Command::Folder(Folders::Forget(name))),
+        ["folder", "default", folder] => Some(Command::Folder(Folders::Default(folder))),
         _ => None,
     }
 }
@@ -181,8 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn the_terminal_has_five_commands_and_no_other() {
+    fn the_terminal_has_these_commands_and_no_other() {
         let google = Some(Provider::Google);
+        let added = |name| Command::Folder(Folders::Add { folder: ".", name });
         for (words, wanted) in [
             (&["login"][..], Some(Command::Login(None))),
             (&["login", "google"], Some(Command::Login(google))),
@@ -191,12 +214,20 @@ mod tests {
             (&["start-over", "now"], None),
             (&["find-claude"], Some(Command::FindClaude)),
             (&["uninstall"], Some(Command::Uninstall)),
+            (&["allow"], Some(Command::Allow { off: false })),
+            (&["allow", "--off"], Some(Command::Allow { off: true })),
+            (&["allow", "off"], None),
+            (&["folder", "list"], Some(Command::Folder(Folders::List))),
+            (&["folder", "add", "."], Some(added(None))),
+            (&["folder", "add", ".", "docs"], Some(added(Some("docs")))),
+            (&["folder", "add"], None),
+            (&["folder"], None),
             (&["login", "other"], None),
             (&["join", "now"], None),
             (&["forget"], None),
             (&[], None),
         ] {
-            assert_eq!(command_of(words.iter().copied()), wanted, "{words:?}");
+            assert_eq!(command_of(words), wanted, "{words:?}");
         }
     }
 

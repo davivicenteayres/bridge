@@ -45,6 +45,10 @@ struct HostPanel: View {
                     .padding(16)
                     if list != nil { ThemeLine() }
                 }
+                if let noPresets {
+                    Text(noPresets).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).padding(16)
+                    ThemeLine()
+                }
                 if let list, !list.agents.isEmpty {
                     ForEach(list.agents, id: \.id) { agent in
                         if agent.id != list.agents.first?.id { ThemeLine() }
@@ -88,7 +92,7 @@ struct HostPanel: View {
     }
 
     private var noPresets: String? {
-        list?.presets.isEmpty == true ? "Nenhum preset de \(computer.called) está marcado para abrir de fora" : nil
+        list?.presets.isEmpty == true ? model.phrases.noPresets(on: computer.system, computer.called) : nil
     }
 
     private var header: some View {
