@@ -70,7 +70,7 @@ extension MacCrossingSide {
         let add = await git(a, ["add", "-A"])
         let commit =
             add.succeeded
-            ? await git(a, ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "kiwibridge: volta \(a.sessionID)"])
+            ? await git(a, ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", UnnotedCommit.markBack(a)])
             : add
         guard commit.succeeded else {
             _ = await git(a, ["reset", "-q"])
@@ -80,6 +80,10 @@ extension MacCrossingSide {
         let wipSHA = wip.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard wip.succeeded, Self.isSHA(wipSHA) else { throw .failedBack(.commitWork, Self.why(wip)) }
         return CodeSnapshot(branch: branch, base: base, wip: wipSHA)
+    }
+
+    func undoUnnotedCommit(_ a: CrossingAgent) async throws(CrossingError) -> String? {
+        try await UnnotedCommit(mark: UnnotedCommit.markBack(a), place: "Mac", step: { .failedBack(.commitWork, $0) }) { await git(a, $0) }.undo()
     }
 
     func undoCommitOnMac(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) {

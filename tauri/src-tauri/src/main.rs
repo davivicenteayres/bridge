@@ -10,6 +10,7 @@ mod frame;
 mod game_mode;
 mod glass;
 mod history;
+mod home_road;
 mod host;
 mod log_place;
 mod mac_moves;
@@ -317,7 +318,7 @@ fn main() -> ExitCode {
             );
             close_on_signals(app.handle().clone(), in_setup);
             tray::start(app.handle(), demo);
-            elo::start(app.handle(), &link, demo, demo_approval);
+            elo::start(app.handle(), &link, &data, demo, demo_approval);
             app.manage(snap_watch);
             app.manage(settings_file);
             app.manage(appearance::Themes(book));
@@ -523,6 +524,13 @@ fn main() -> ExitCode {
             appearance::choose_motion,
             log_place::page_text,
             log_place::open_log,
+            home_road::home_road,
+            home_road::home_ends,
+            home_road::home_settles,
+            home_road::home_joined,
+            home_road::home_reopen,
+            home_road::home_stop_telling,
+            home_road::home_is_busy,
             elo::elo_state,
             elo::elo_key_state,
             elo::elo_register,

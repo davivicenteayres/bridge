@@ -378,6 +378,8 @@ pub trait MacSource: Send + Sync {
     fn read(&self) -> MacFuture<'_>;
 }
 
+pub const HOME_CLOSED: &str = "A Bridge não usa o acesso de casa ao Mac.";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Link {
@@ -453,6 +455,10 @@ impl MacView {
             stuck: Vec::new(),
             computer: None,
         }
+    }
+
+    pub fn home_closed() -> Self {
+        Self::not_linked(Some(HOME_CLOSED.to_owned()))
     }
 
     pub fn build_title(&self, request: &str) -> Result<String, &'static str> {

@@ -280,8 +280,10 @@ fn carried<T>(line: &mut Option<Caller>, told: Result<T, NoPiece>) -> Result<Res
 }
 
 fn never_sent(line: &mut Option<Caller>, why: CallError) -> Lost {
-    if why == CallError::NotConfirmed {
-        return Lost::NotConfirmed;
+    match why {
+        CallError::NotConfirmed => return Lost::NotConfirmed,
+        CallError::BoxFailed => return Lost::BoxFailed,
+        _ => {}
     }
     hang_up(line);
     Lost::NeverSent

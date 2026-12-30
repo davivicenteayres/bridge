@@ -101,6 +101,8 @@ extension NativeCrossingOps {
 
     public func commitOnMac(_ a: CrossingAgent) async throws(CrossingError) -> CodeSnapshot { try await macSide.commitOnMac(a) }
 
+    public func undoUnnotedCommitOnMac(_ a: CrossingAgent) async throws(CrossingError) -> String? { try await macSide.undoUnnotedCommit(a) }
+
     public func undoCommitOnMac(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) {
         try await macSide.undoCommitOnMac(a, code)
     }

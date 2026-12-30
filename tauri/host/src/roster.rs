@@ -29,12 +29,14 @@ const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
 const NAMES: &str = "key-names.json";
+const FORMAT: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RosterError {
     Disk,
     AlreadyOpen,
     Tampered,
+    Newer,
     CouldNotAsk,
     CouldNotSign,
     NeedsAPerson,
@@ -148,6 +150,16 @@ struct Sealed {
     counter: u64,
     body: String,
     signature: Key,
+}
+
+#[derive(Deserialize)]
+struct Written {
+    #[serde(default = "first_format")]
+    format: u32,
+}
+
+const fn first_format() -> u32 {
+    FORMAT
 }
 
 impl From<Role> for KeptRole {
@@ -367,6 +379,10 @@ impl<K: Keys> Roster<K> {
         };
         let sealed: Sealed = serde_json::from_slice(&bytes).map_err(|_| RosterError::Tampered)?;
         self.check_seal(&sealed)?;
+        let written = serde_json::from_str::<Written>(&sealed.body);
+        if written.is_ok_and(|it| it.format > FORMAT) {
+            return Err(RosterError::Newer);
+        }
         let body = serde_json::from_str(&sealed.body).map_err(|_| RosterError::Tampered)?;
         self.check_body(&body)?;
         self.body = body;
@@ -645,6 +661,12 @@ impl<K: Keys> Roster<K> {
 
     pub fn forgotten_by(&self) -> impl Iterator<Item = MachineId> {
         self.body.forgotten_by.keys().copied()
+    }
+
+    pub fn gone(&self) -> BTreeMap<MachineId, bool> {
+        let gone = self.body.forgotten.iter();
+        gone.map(|(&machine, it)| (machine, it.by_a_person))
+            .collect()
     }
 
     pub fn shown_out(&self) -> impl Iterator<Item = MachineId> {

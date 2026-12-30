@@ -1,3 +1,5 @@
+import { homeRoad, useHomeRoad } from "../host/homeRoad.ts";
+import { HomeClosedCard } from "../ponte/HomeClosed.tsx";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { LivePairCard } from "../elo/PairCard.tsx";
@@ -210,6 +212,7 @@ export function SettingsTab({
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
   const mac = useSharedMacView();
+  const road = useHomeRoad();
   const [log, setLog] = useState<LogView>({ state: "reading" });
 
   useEffect(() => {
@@ -278,9 +281,11 @@ export function SettingsTab({
   }
 
   const onWindows = hereComputer(here) === "windows";
-  const pair = onWindows ? (
+  const pair = !onWindows ? undefined : road.isClosed ? (
+    <HomeClosedCard road={road} onAgain={homeRoad.reopen} onOk={homeRoad.stopTelling} />
+  ) : (
     <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
-  ) : undefined;
+  );
   const look = onWindows ? <GlassRow source={glass} /> : undefined;
   const appearance = onWindows ? <AppearanceCard source={appearanceSource} /> : undefined;
   return (

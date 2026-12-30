@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { computerName, type Computer } from "../computer.ts";
 import type { Doing } from "../host/store.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
+import type { Farewell } from "../host/homeRoad.ts";
 import type { HostListed } from "../host/words.ts";
 import { refusalLine } from "../profile/profile.ts";
 import { Glass } from "../shell/Glass.tsx";
@@ -74,11 +75,18 @@ export function Notices({
   );
 }
 
+export type Leaving = Farewell & { check?: () => Promise<string | null> };
+
 export function homeLine(one: HostListed, here: Computer, hasHome: boolean): string | null {
   const there = other(here);
   return hasHome && one.system === there
     ? `Se este é o ${computerName(there)} de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele pela rede de casa.`
     : null;
+}
+
+export function maybeHome(one: HostListed, here: Computer, hasHome: boolean): Leaving | null {
+  const line = homeLine(one, here, hasHome);
+  return line === null ? null : { lines: [line], waits: null };
 }
 
 export function doingLine(name: string, doing: Doing): string {
@@ -101,17 +109,19 @@ export function AlsoInTheAccount({
   doing = null,
   onShow,
   isCut = false,
+  asksToForget = false,
   leaves = [],
 }: {
   name: string;
-  home: string | null;
+  home: Leaving | null;
+  asksToForget?: boolean;
   onForget: () => void;
   doing?: Doing | null;
   onShow?: () => void;
   isCut?: boolean;
   leaves?: readonly string[];
 }) {
-  const [isAsking, setAsking] = useState(false);
+  const [isAsking, setAsking] = useState(asksToForget);
   return (
     <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
       <p>
@@ -153,12 +163,23 @@ export function ForgetAsk({
   onForget,
 }: {
   name: string;
-  home?: string | null;
+  home?: Leaving | null;
   entered?: string | null;
   leaves?: readonly string[];
   onDone: () => void;
   onForget: () => void;
 }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const waits = home?.waits ?? busy;
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
+  async function forget() {
+    const why = (await home?.check?.()) ?? null;
+    setBusy(why);
+    if (why !== null) return;
+    onDone();
+    onForget();
+  }
   return (
     <Modal onCancel={onDone}>
       <Glass className="ask" label={`Esquecer “${name}”?`}>
@@ -168,27 +189,43 @@ export function ForgetAsk({
           A ligação cai agora, e ele só volta se você juntar os dois de novo.
         </p>
         <ul className="ask-message ask-steps">
+          {home?.first ? <li>{home.first}</li> : null}
           <li>Os agentes já abertos nele continuam lá.</li>
           <li>Os seus outros computadores também o esquecem, assim que souberem.</li>
           {leaves.map((line) => (
             <li key={line}>{line}</li>
           ))}
-          {home ? <li>{home}</li> : null}
+          {home?.lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
         </ul>
+        {home?.details ? (
+          <details className="ask-message ask-details">
+            <summary>Mais detalhes</summary>
+            <ul className="ask-steps">
+              {home.details.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         <p className="ask-message ask-note">
           Vai vender ou dar “{name}”? Antes, apague tudo o que está nele.
         </p>
+        {waits ? (
+          <p className="ask-message problem" role="status">
+            {waits}
+          </p>
+        ) : null}
         <div className="ask-buttons">
-          <button type="button" className="capsule" autoFocus onClick={onDone}>
+          <button type="button" className="capsule" ref={cancel} onClick={onDone}>
             Cancelar
           </button>
           <button
             type="button"
             className="capsule danger"
-            onClick={() => {
-              onDone();
-              onForget();
-            }}
+            disabled={home !== null && home.waits !== null}
+            onClick={() => void forget()}
           >
             Esquecer
           </button>

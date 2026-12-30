@@ -164,7 +164,12 @@ extension CrossingEngine {
                     }
                     if let handle = try started.get() { r.macHandle = handle }
                 case .commitWork:
-                    if let code = back.code { try await ops.undoCommitOnMac(a, code) }
+                    guard name.applies(to: a) else { break }
+                    if let code = back.code {
+                        try await ops.undoCommitOnMac(a, code)
+                    } else if let warning = try await ops.undoUnnotedCommitOnMac(a) {
+                        warnings.append(warning)
+                    }
                 case .sendCode:
                     if let code = back.code, let was = back.windowsCheckout { try await ops.undoSendCode(a, code, was) }
                 case .moveConversation, .moveKey, .moveCursor:

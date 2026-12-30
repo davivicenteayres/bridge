@@ -41,9 +41,13 @@ struct SettingsView: View {
             StayHereSection()
             ProjectFoldersSection()
             SettingsCard("Conexão com o Windows", note: SettingsTexts.connection) {
-                Text("ssh \(config.windowsHost)")
-                    .scaledFont(.body) { $0.monospaced() }
-                    .textSelection(.enabled)
+                if model.isHomeClosed {
+                    HomeClosedCard()
+                } else {
+                    Text("ssh \(config.windowsHost)")
+                        .scaledFont(.body) { $0.monospaced() }
+                        .textSelection(.enabled)
+                }
             }
             SettingsCard("Elo com o Windows") {
                 SettingsToggle("A Bridge do Windows pode pedir coisas a este Mac", isOn: $elo, disabled: model.isDemo) {

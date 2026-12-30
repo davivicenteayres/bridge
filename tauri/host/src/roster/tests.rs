@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use aws_lc_rs::rand::SystemRandom;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::*;
 use crate::client::System;
@@ -181,6 +181,36 @@ fn a_list_changed_without_the_key_closes_everything() {
     assert_eq!(why(&folder, &chip), None);
     let stranger = Chip::of(&computer(Role::Controls));
     assert_eq!(why(&folder, &stranger), Some(RosterError::Tampered));
+}
+
+#[test]
+fn a_list_of_a_newer_version_says_so_and_stays_as_it_was() {
+    for role in [Role::Controls, Role::Receives] {
+        let (here, there) = (computer(role), Computer::new(Role::Controls));
+        let (folder, chip, _) = with_a_bridge(&here, &there);
+        resealed(&folder, &chip, |body| {
+            body["format"] = json!(FORMAT + 1);
+            body["bridges"][0]["fromTheFuture"] = json!(true);
+        });
+        let path = folder.0.join(LIST);
+        let newer = fs::read(&path).unwrap();
+        assert_eq!(why(&folder, &chip), Some(RosterError::Newer));
+        assert_eq!(why(&folder, &chip), Some(RosterError::Newer));
+        assert_eq!(fs::read(&path).unwrap(), newer);
+        let stranger = Chip::of(&computer(role));
+        assert_eq!(why(&folder, &stranger), Some(RosterError::Tampered));
+        assert_eq!(fs::read(&path).unwrap(), newer);
+    }
+}
+
+#[test]
+fn a_list_with_something_unknown_in_this_same_version_is_tampered() {
+    let (here, there) = (computer(Role::Receives), Computer::new(Role::Controls));
+    let (folder, chip, _) = with_a_bridge(&here, &there);
+    resealed(&folder, &chip, |body| {
+        body["bridges"][0]["fromTheFuture"] = json!(true);
+    });
+    assert_eq!(why(&folder, &chip), Some(RosterError::Tampered));
 }
 
 #[test]
@@ -771,6 +801,7 @@ fn it_is_known_who_was_not_told_until_each_one_signs() {
     roster.add("three", &tower, None, NOW).unwrap();
     let gone = tower.machine();
     roster.forget(gone).unwrap();
+    assert_eq!(roster.gone(), BTreeMap::from([(gone, true)]));
     let missing = |roster: &Roster<Chip>| roster.not_told().remove(&gone).unwrap_or_default();
     assert_eq!(missing(&roster), BTreeSet::from([from, receives]));
     assert!(roster.to_tell(from)[0].is_by(&here.card()));
@@ -787,6 +818,7 @@ fn it_is_known_who_was_not_told_until_each_one_signs() {
         .heard(receives, &[forgets(&Chip::of(&linux), gone)])
         .unwrap();
     assert!(again.not_told().is_empty());
+    assert_eq!(again.gone(), BTreeMap::from([(gone, true)]));
 }
 
 #[test]

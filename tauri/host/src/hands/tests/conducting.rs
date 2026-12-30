@@ -27,7 +27,7 @@ pub(super) struct Wire<'a> {
     there: &'a There,
     ids: [MachineId; 2],
     fault: Option<(usize, Fault)>,
-    refuses_the_box: bool,
+    refuses_the_box: Option<Lost>,
     is_off_for_orders: bool,
     cancels_at: Option<usize>,
     is_direct: Result<bool, Lost>,
@@ -48,7 +48,7 @@ impl<'a> Wire<'a> {
             there,
             ids: [MAC, THERE],
             fault,
-            refuses_the_box: false,
+            refuses_the_box: None,
             is_off_for_orders: false,
             cancels_at: None,
             is_direct: Ok(true),
@@ -94,8 +94,8 @@ impl Far for Wire<'_> {
     }
 
     async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
-        if self.refuses_the_box {
-            return Err(Lost::NotConfirmed);
+        if let Some(why) = self.refuses_the_box {
+            return Err(why);
         }
         if self.is_off_for_orders {
             return Err(Lost::NeverSent);
@@ -289,14 +289,19 @@ async fn a_move_says_which_of_the_two_has_no_claude() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_box_that_is_cancelled_leaves_the_agent_where_it_was() {
+async fn a_box_that_is_cancelled_or_fails_leaves_the_agent_where_it_was() {
     for brings in [false, true] {
-        let (here, there) = pair(brings);
-        let mut wire = Wire::new(&there, None);
-        wire.refuses_the_box = true;
-        let moved = go(&here, &wire, brings).await;
-        assert_eq!(moved, Moved::Stayed(Because::NotConfirmed));
-        check(&here, &there, moved, brings, "cancelled");
+        for (lost, because) in [
+            (Lost::NotConfirmed, Because::NotConfirmed),
+            (Lost::BoxFailed, Because::BoxFailed),
+        ] {
+            let (here, there) = pair(brings);
+            let mut wire = Wire::new(&there, None);
+            wire.refuses_the_box = Some(lost);
+            let moved = go(&here, &wire, brings).await;
+            assert_eq!(moved, Moved::Stayed(because));
+            check(&here, &there, moved, brings, "no box");
+        }
     }
 }
 
@@ -386,7 +391,7 @@ async fn an_order_that_never_left_turns_the_agent_on_with_nobody_to_ask() {
         for is_cancelled in [false, true] {
             let (here, there) = pair(brings);
             let mut wire = Wire::new(&there, None);
-            wire.refuses_the_box = is_cancelled;
+            wire.refuses_the_box = is_cancelled.then_some(Lost::NotConfirmed);
             wire.is_off_for_orders = true;
             let moved = go(&here, &wire, brings).await;
             check(&here, &there, moved, brings, "never sent");
@@ -825,7 +830,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
             let (here, there) = pair(brings);
             let mut wire = Wire::new(&there, None);
             wire.cancels_at = Some(0);
-            wire.refuses_the_box = refuses;
+            wire.refuses_the_box = refuses.then_some(Lost::NotConfirmed);
             let moved = go(&here, &wire, brings).await;
             assert_eq!(moved, Moved::Stayed(Because::Cancelled));
             assert_eq!((here.did("stop"), there.did("stop")), (0, 0));

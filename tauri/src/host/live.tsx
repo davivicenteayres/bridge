@@ -7,12 +7,14 @@ import { HostStore, type HostComputer } from "./store.ts";
 import { shownAs } from "./words.ts";
 import { AccountStore } from "./accountStore.ts";
 import { openOfAccount } from "../profile/photo.ts";
+import { homeRoad } from "./homeRoad.ts";
 
 export const hostStore = new HostStore(coreDesk);
 export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
   void invoke("come_to_front").catch(() => {});
 });
 hostStore.alsoTell((event) => accountStore.hear(event));
+hostStore.alsoTell((event) => homeRoad.hear(event, accountStore.read().names));
 
 const words = [
   "list",
@@ -34,6 +36,8 @@ const words = [
   "hubBig",
   "hubSeat",
   "hubNoClaude",
+  "hubHomeForget",
+  "hubHomeOff",
   "startAgain",
   "startAgainAll",
   "join",

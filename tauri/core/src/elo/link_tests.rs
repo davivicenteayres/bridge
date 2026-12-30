@@ -602,3 +602,21 @@ async fn in_the_middle_of_a_request_an_old_mac_that_stays_quiet_is_replaced() {
     world.becomes(EloLinkState::Ligado).await;
     assert_eq!(bridge_of(&world).as_deref(), Some("0.9.0"));
 }
+
+#[tokio::test]
+async fn closing_drops_the_mac_and_nothing_gets_in_until_the_person_opens_it() {
+    let world = world();
+    let mut mac = linked_with(&world, MAC_HELLO).await;
+    world.link.close();
+    assert!(world.link.client().is_none() && world.link.is_closed());
+    world.becomes(EloLinkState::NaoLigado).await;
+    assert_eq!(mac.hear().await, "");
+    let (windows, _mac) = duplex(1024);
+    assert!(world.relays.send(Some(windows)).await.is_err());
+
+    let waits = tokio::time::timeout(Duration::from_millis(50), world.link.until(false));
+    assert!(waits.await.is_err());
+    world.link.open();
+    world.link.until(false).await;
+    assert!(!world.link.is_closed());
+}

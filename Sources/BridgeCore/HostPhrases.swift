@@ -51,9 +51,9 @@ public struct HostPhrases: Sendable, Decodable {
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
-        case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
+        case notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
-    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
+    enum Because: String, CaseIterable { case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     public enum Code: String, CaseIterable, Sendable {
@@ -181,6 +181,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .noRoad: say(.noRoad, shown)
         case .notSent: say(.notSent, shown)
         case .notConfirmed: say(.notConfirmed, shown)
+        case .boxFailed: say(.boxFailed, shown)
         case .cancelled: say(.cancelled, shown)
         case .forgotten: say(.forgotten, shown)
         case .joinAgain: say(.joinAgain, shown)
@@ -307,6 +308,7 @@ public struct HostPhrases: Sendable, Decodable {
         switch because {
         case .refused(let why): return word(why, shown)
         case .notConfirmed: which = .notConfirmed
+        case .boxFailed: which = .boxFailed
         case .lineLost: which = .lineLost
         case .cancelled: which = .cancelled
         case .twoAwake: which = .twoAwake

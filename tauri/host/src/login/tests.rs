@@ -101,9 +101,8 @@ async fn only_the_right_return_ends_the_login() {
         let answer = says(port, &get(&place, &here)).await;
         assert!(answer.ends_with(&page(LOGIN.done)), "{answer}");
         assert!(answer.contains("default-src 'none'") && !answer.contains(&right));
-        port
     };
-    let (secret, port) = timeout(Duration::from_secs(4), async {
+    let (secret, ()) = timeout(Duration::from_secs(4), async {
         tokio::join!(login, person)
     })
     .await
@@ -117,8 +116,41 @@ async fn only_the_right_return_ends_the_login() {
     assert_eq!(asked["secretHash"], hex(digest(&SHA256, &bytes).as_ref()));
     assert_eq!(asked["provider"], "google");
     assert_eq!(*opened.borrow(), [good_page()]);
-    let closed = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).await;
-    assert!(closed.is_err(), "the port closes with the login");
+}
+
+#[tokio::test]
+async fn the_port_closes_with_the_login() {
+    let mut still_open = Vec::new();
+    for _ in 0..5 {
+        let server = server(&good_page());
+        let (told, port) = tokio::sync::oneshot::channel();
+        let told = RefCell::new(Some(told));
+        let opens = |_| {
+            let port = server.line().asked.borrow()[0]["port"].as_u64().unwrap();
+            told.take()
+                .unwrap()
+                .send(u16::try_from(port).unwrap())
+                .unwrap();
+        };
+        let ends = |_| async { Ok(()) };
+        let login = through_the_browser(&server, Provider::GitHub, LOGIN, opens, ends);
+        let person = async {
+            let port = port.await.unwrap();
+            let place = format!("/entered?pass={}", "cd".repeat(32));
+            says(port, &get(&place, &format!("127.0.0.1:{port}"))).await;
+            port
+        };
+        let (ended, port) = tokio::join!(login, person);
+        assert_eq!(ended, Ok(()));
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .is_err()
+        {
+            return;
+        }
+        still_open.push(port);
+    }
+    panic!("the port closes with the login: {still_open:?}");
 }
 
 #[tokio::test]

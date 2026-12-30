@@ -19,6 +19,7 @@ Bridge do Windows (Tauri)  ⇄  pipe \\.\pipe\kiwibridge-elo  ⇄  relé (PowerS
   - Conferido no Windows (#3133): o relé roda no PowerShell 5.1 (o 7 não está instalado), a sessão `ssh` é elevada, e conferir o dono funciona. No Tauri, o DACL e o pipe com atributos de segurança são chamadas `unsafe`: ficam no crate `tauri/win-sys`, o único onde `unsafe` passa (#3140).
 - **Caiu, o Mac religa**, esperando 2 s, 4 s, 8 s… até 60 s. A tela do Windows diz "O Mac não está ligado ao Windows" quando o pipe fica sem relé, como o spec pede.
 - O Mac em modo jogo continua com o elo: ele é leve e é por ele que o Windows diz "voltei".
+- **Esquecer o outro computador na conta fecha o elo** (T15231): o Mac deixa de rodar o `ssh`, e a Bridge do Windows larga o pipe e não o abre de novo até a pessoa escolher "Voltar a usar". As regras estão no §1 do `SECURITY.md`.
 - **A porta continua do lado do Mac, mas quem pede passa a ser o Windows.** E fica uma sessão `ssh` de admin aberta no Windows o tempo todo, enquanto o elo estiver ligado (§1 do `SECURITY.md`).
 
 ## 2. As mensagens

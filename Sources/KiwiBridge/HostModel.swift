@@ -242,6 +242,11 @@ struct HostWarning: Equatable, Identifiable {
 
     func dismiss(_ errand: HostErrand) { errands.dismiss(errand.number) }
 
+    func tryAgain(_ errand: HostErrand) {
+        dismiss(errand)
+        ask(errand.request, errand.shown)
+    }
+
     func reason(_ box: HostBox) -> String? {
         guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else {
             return account?.shown(box).flatMap { phrases.reason(box, $0) }
@@ -352,7 +357,7 @@ extension HostErrand {
     var surelyNotSent: Bool {
         if notAsked != nil { return true }
         return switch ended {
-        case .noRoad, .notSent, .cancelled: true
+        case .noRoad, .notSent, .boxFailed, .cancelled: true
         case .refused(let why), .done(.notDone(let why)): why != .unsure
         default: false
         }

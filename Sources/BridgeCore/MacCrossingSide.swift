@@ -5,7 +5,6 @@ public struct MacPaths: Sendable {
     public var home: String
     public var kiwi: String
     public var git = "/usr/bin/git"
-    public var ssh = "/usr/bin/ssh"
     public var claude = "claude"
 
     public init(home: String = FileManager.default.homeDirectoryForCurrentUser.path) {

@@ -12,7 +12,9 @@ import { shownAs, type HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
-import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { farewell } from "../host/homeRoad.ts";
+import { AlsoInTheAccount, forgetNotices, maybeHome, Notices } from "./Forget.tsx";
+import { HomeClosedCard } from "./HomeClosed.tsx";
 import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord, enterWord } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
@@ -31,6 +33,8 @@ const hubWords = [
   "hubBig",
   "hubSeat",
   "hubNoClaude",
+  "hubHomeForget",
+  "hubHomeOff",
   "startAgain",
   "startAgainAll",
 ] as const;
@@ -95,6 +99,16 @@ const shows = (word: DemoComputer) =>
           ? "noClaude"
           : null;
 
+const homeOff = {
+  isClosed: true,
+  isWaiting: false,
+  machine: null,
+  name: "Mac",
+  by: "them",
+  tells: true,
+  problem: null,
+} as const;
+
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
   names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
@@ -147,7 +161,9 @@ export function DemoHub({
   const isAway = word === "hubAway";
   const standing = word === "hubCut" ? "cut" : "fine";
   const same = listed(7, { name: computerName(theirs), system: theirs });
-  const twin = isAway || word === "hubOne" ? same.machine : null;
+  const [isHomeOff, setHomeOff] = useState(word === "hubHomeOff");
+  const isOne = word === "hubOne" || word === "hubHomeForget";
+  const twin = isAway || isOne ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
@@ -194,28 +210,38 @@ export function DemoHub({
         demo={demo}
         asks={asks}
         isAway={showsAway}
+        isHomeClosed={isHomeOff}
         keepsMine={showsAway}
         renderHub={(home) => (
-          <Hub
-            here={{
-              name: computerName(mine),
-              line: "você está aqui",
-              drawn: mine === "mac" ? "note" : "desk",
-            }}
-            hasNotices={notices.length > 0}
-            spokes={asOne(
-              spokesOf(
-                isAway ? { ...home, ...away } : home,
-                { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
-                inTheAccount,
-              ),
-              twin,
-              isAway,
-            )}
-            chosen={at}
-            onChoose={setChosen}
-            onJoin={() => setJoins("join")}
-          />
+          <>
+            {isHomeOff ? (
+              <HomeClosedCard
+                road={homeOff}
+                onAgain={() => setHomeOff(false)}
+                onOk={() => undefined}
+              />
+            ) : null}
+            <Hub
+              here={{
+                name: computerName(mine),
+                line: "você está aqui",
+                drawn: mine === "mac" ? "note" : "desk",
+              }}
+              hasNotices={notices.length > 0}
+              spokes={asOne(
+                spokesOf(
+                  isHomeOff ? null : isAway ? { ...home, ...away } : home,
+                  { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
+                  inTheAccount,
+                ),
+                twin,
+                isAway,
+              )}
+              chosen={at}
+              onChoose={setChosen}
+              onJoin={() => setJoins("join")}
+            />
+          </>
         )}
         other={
           picked ? (
@@ -230,10 +256,15 @@ export function DemoHub({
           ) : null
         }
       />
-      {word === "hubOne" && !picked ? (
+      {isOne && !picked ? (
         <AlsoInTheAccount
           name={computerName(theirs)}
-          home={homeLine(same, mine, true)}
+          home={
+            word === "hubHomeForget"
+              ? farewell({ link: "live", stuck: [], builds: [] })
+              : maybeHome(same, mine, true)
+          }
+          asksToForget={word === "hubHomeForget"}
           onForget={() => setForgets(true)}
         />
       ) : null}

@@ -1111,6 +1111,8 @@ if ($Demo) {
       @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "hubSeat"; Says = "fica fora do canal" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
+      @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
+      @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },

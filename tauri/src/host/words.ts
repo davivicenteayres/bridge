@@ -7,6 +7,7 @@ export type Arrival = "awake" | "asleep" | "copyAwake";
 export type Because =
   | { refused: Why }
   | "notConfirmed"
+  | "boxFailed"
   | "lineLost"
   | "cancelled"
   | "twoAwake"
@@ -107,6 +108,7 @@ export type Ended =
   | "noRoad"
   | "notSent"
   | "notConfirmed"
+  | "boxFailed"
   | "cancelled"
   | "unsure"
   | "forgotten"
@@ -244,7 +246,16 @@ function because(value: unknown): Because {
   const [name, inside] = one(value);
   if (name === "refused") return { refused: why(inside) };
   return among(
-    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain", "noAnswer"],
+    [
+      "notConfirmed",
+      "boxFailed",
+      "lineLost",
+      "cancelled",
+      "twoAwake",
+      "forgotten",
+      "joinAgain",
+      "noAnswer",
+    ],
     value,
   );
 }
@@ -431,7 +442,16 @@ function ended(value: unknown): Ended {
       return { code: codeThere(inside) };
     default:
       return among(
-        ["noRoad", "notSent", "notConfirmed", "cancelled", "unsure", "forgotten", "joinAgain"],
+        [
+          "noRoad",
+          "notSent",
+          "notConfirmed",
+          "boxFailed",
+          "cancelled",
+          "unsure",
+          "forgotten",
+          "joinAgain",
+        ],
         value,
       );
   }

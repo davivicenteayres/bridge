@@ -108,6 +108,7 @@
     "noRoad": "{there} não respondeu. Nada mudou.",
     "notSent": "Não consegui mandar o pedido a {there}. Nada mudou.",
     "notConfirmed": "Não foi confirmado. Nada mudou.",
+    "boxFailed": "Não deu para abrir a confirmação. Nada mudou.",
     "cancelled": "Você cancelou.",
     "unsure": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
     "forgotten": "{there} não está mais ligado a este computador.",
@@ -118,6 +119,7 @@
   },
   "because": {
     "notConfirmed": "não foi confirmado",
+    "boxFailed": "não deu para abrir a confirmação",
     "lineLost": "a ligação com {there} caiu",
     "cancelled": "você cancelou",
     "twoAwake": "ele está ligado nos dois computadores",

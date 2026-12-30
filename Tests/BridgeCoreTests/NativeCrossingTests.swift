@@ -16,6 +16,25 @@ func gitEnv(_ args: [String]) -> [String] {
     ] + args
 }
 
+struct CutAfterCommit: Sendable {
+    var isArmed = false
+    var lost = 0
+
+    func through(
+        _ arguments: [String], _ save: (CutAfterCommit) -> Void, _ run: () async -> CommandResult
+    ) async -> CommandResult {
+        let gone = CommandResult(exitCode: 255, stderr: "Connection closed")
+        if lost > 0 {
+            save(CutAfterCommit(lost: lost - 1))
+            return gone
+        }
+        let answer = await run()
+        guard isArmed, arguments.contains("commit") else { return answer }
+        save(CutAfterCommit(lost: 1))
+        return gone
+    }
+}
+
 final class FakeNativeWindows: NativeWindows {
     struct State {
         var log: [String] = []
@@ -35,6 +54,7 @@ final class FakeNativeWindows: NativeWindows {
         var usedKiwi: Bool? = false
         var rooms: [String: String] = [:]
         var joinsOnResume = false
+        var cut = CutAfterCommit()
     }
 
     let disk: String
@@ -80,7 +100,7 @@ final class FakeNativeWindows: NativeWindows {
         if ["commit", "reset", "update-ref"].contains(where: arguments.contains) {
             note("git " + (arguments.first { !$0.hasPrefix("-") && !$0.contains("=") } ?? ""))
         }
-        return await realGit(arguments)
+        return await state.withLock { $0.cut }.through(arguments, { cut in state.withLock { $0.cut = cut } }) { await realGit(arguments) }
     }
 
     func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
@@ -222,6 +242,7 @@ final class FakeMac: CommandRunner {
         var resumes = 0
         var hasKiwi = true
         var seats: String?
+        var cut = CutAfterCommit()
     }
 
     let home: String
@@ -230,7 +251,11 @@ final class FakeMac: CommandRunner {
     var log: [String] { state.withLock { $0.log } }
 
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
-        if executable == "/usr/bin/git" { return await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout) }
+        if executable == "/usr/bin/git" {
+            return await state.withLock { $0.cut }.through(arguments, { cut in state.withLock { $0.cut = cut } }) {
+                await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout)
+            }
+        }
         if ["/usr/bin/pkill", "/usr/bin/pgrep"].contains(executable) { return CommandResult(exitCode: 1) }
         if executable == "/bin/ps" { return CommandResult(exitCode: state.withLock { $0.alive } ? 0 : 1, stdout: "claude") }
         if !state.withLock({ $0.hasKiwi }), (["\(executable)"] + arguments).contains("\(home)/.kiwi/bin/kiwi") {

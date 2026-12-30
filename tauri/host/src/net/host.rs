@@ -17,7 +17,7 @@ use super::{
 use crate::about_you::AboutYou;
 use crate::account;
 use crate::called::Called;
-use crate::computers::{Forgotten, Listed};
+use crate::computers::{Forgotten, Gone, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
@@ -235,6 +235,20 @@ impl Host {
             listed
         });
         listed.await.unwrap_or_default()
+    }
+
+    pub async fn gone(self: &Arc<Self>) -> Vec<Gone> {
+        let host = Arc::clone(self);
+        let gone = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(BTreeMap::new, |members| members.gone())
+        });
+        let gone = gone.await.unwrap_or_default().into_iter();
+        gone.map(|(machine, is_from_here)| Gone {
+            machine,
+            is_from_here,
+        })
+        .collect()
     }
 
     pub async fn not_told(self: &Arc<Self>) -> Vec<Forgotten> {

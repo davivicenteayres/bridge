@@ -2350,5 +2350,93 @@
   "says": [
    "“docs-1” continua em Servidor: ninguém respondeu em 2 minutos."
   ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "boxFailed"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não deu para abrir a confirmação."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "boxFailed"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não deu para abrir a confirmação."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "boxFailed"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não deu para abrir a confirmação."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "boxFailed"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: não deu para abrir a confirmação."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "boxFailed"
+  },
+  "says": [
+   "Não deu para abrir a confirmação. Nada mudou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "boxFailed"
+  },
+  "says": [
+   "Não deu para abrir a confirmação. Nada mudou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "boxFailed"
+  },
+  "says": [
+   "Não deu para abrir a confirmação. Nada mudou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "boxFailed"
+  },
+  "says": [
+   "Não deu para abrir a confirmação. Nada mudou."
+  ]
  }
 ]
