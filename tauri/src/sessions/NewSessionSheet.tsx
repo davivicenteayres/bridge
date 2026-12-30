@@ -2,7 +2,7 @@ import { SymbolIcon } from "../shell/Icons.tsx";
 import type { ReactNode } from "react";
 import type { Computer } from "../computer.ts";
 import { Modal } from "../shell/Modal.tsx";
-import { AskGlass } from "../shell/Glass.tsx";
+import { Glass } from "../shell/Glass.tsx";
 import {
   acceptButton,
   acceptFailed,
@@ -88,7 +88,7 @@ export function NewSessionCard({
   const read = sheet.presets.state === "read" ? sheet.presets : null;
   const preset = read?.list.find((one) => one.id === sheet.presetId) ?? null;
   return (
-    <AskGlass className="sheet" label={title}>
+    <Glass className="ask sheet" label={title}>
       <h2 className="ask-title">{title}</h2>
       <p className="secondary">{sheetTexts.subtitle}</p>
       {sheet.presets.state === "reading" ? <p className="secondary">{sheetTexts.loading}</p> : null}
@@ -182,7 +182,7 @@ export function NewSessionCard({
           {sheet.opening ? sheetTexts.opening : sheet.ask ? sheetTexts.again : sheetTexts.open}
         </button>
       </div>
-    </AskGlass>
+    </Glass>
   );
 }
 

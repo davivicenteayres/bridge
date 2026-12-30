@@ -28,24 +28,6 @@ export function Glass({
   );
 }
 
-export function AskGlass({
-  children,
-  className,
-  tint,
-  label,
-}: {
-  children: ReactNode;
-  className?: string;
-  tint?: Tint;
-  label: string;
-}) {
-  return (
-    <Glass className={["ask", className].filter(Boolean).join(" ")} tint={tint} label={label}>
-      <div className="ask-body">{children}</div>
-    </Glass>
-  );
-}
-
 export function Page({
   title,
   lines,

@@ -1246,7 +1246,7 @@ dialog > .window-buttons {
   padding-top: 18px;
 }
 
-.ask-body {
+.ask {
   display: grid;
   gap: 6px;
 }
@@ -1857,11 +1857,6 @@ dialog > .window-buttons {
 }
 
 .card.request-build > .request-body {
-  animation: card-in var(--spring-panel-time) var(--spring-panel);
-}
-
-dialog.ask-dialog .ask-body,
-.over-card > * {
   animation: card-in var(--spring-panel-time) var(--spring-panel);
 }
 

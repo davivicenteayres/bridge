@@ -1,4 +1,4 @@
-import { AskGlass } from "../shell/Glass.tsx";
+import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { asks } from "./PresetsScreen.tsx";
 
@@ -14,7 +14,7 @@ export function LeaveDrafts({
   const { title, says, yes } = asks(name).leave;
   return (
     <Modal onCancel={() => onStay()}>
-      <AskGlass tint="orange" label={title}>
+      <Glass className="ask" tint="orange" label={title}>
         <h2 className="ask-title">{title}</h2>
         <p className="ask-message">{says}</p>
         <div className="ask-buttons">
@@ -25,7 +25,7 @@ export function LeaveDrafts({
             {yes}
           </button>
         </div>
-      </AskGlass>
+      </Glass>
     </Modal>
   );
 }

@@ -44,7 +44,7 @@ import { IconButton, type ActionName } from "../shell/ActionIcon.tsx";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { Modal } from "../shell/Modal.tsx";
-import { AskGlass, Glass, Page } from "../shell/Glass.tsx";
+import { Glass, Page } from "../shell/Glass.tsx";
 import { other } from "../shell/places.ts";
 import { NewSessionDialog } from "../sessions/NewSessionSheet.tsx";
 import { sheetTexts } from "../sessions/newSession.ts";
@@ -466,7 +466,7 @@ function HereCard({
 export function EndCard({ asking, actions }: { asking: Asking; actions: AgentActions }) {
   const { title, message, action } = asking.confirmation;
   return (
-    <AskGlass tint="red" label={title}>
+    <Glass className="ask" tint="red" label={title}>
       <h2 className="ask-title">{title}</h2>
       <p className="ask-message">{message}</p>
       <div className="ask-buttons">
@@ -477,7 +477,7 @@ export function EndCard({ asking, actions }: { asking: Asking; actions: AgentAct
           {action}
         </button>
       </div>
-    </AskGlass>
+    </Glass>
   );
 }
 
@@ -501,7 +501,7 @@ export function ParkCard({
   onCancel: () => void;
 }) {
   return (
-    <AskGlass tint="red" label={moveTexts.parkAsk}>
+    <Glass className="ask" tint="red" label={moveTexts.parkAsk}>
       <h2 className="ask-title">{moveTexts.parkAsk}</h2>
       <p className="ask-message">{message}</p>
       <div className="ask-buttons">
@@ -517,7 +517,7 @@ export function ParkCard({
           </button>
         ) : null}
       </div>
-    </AskGlass>
+    </Glass>
   );
 }
 

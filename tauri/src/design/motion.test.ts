@@ -151,7 +151,6 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
     const inside =
       selector.endsWith("> *") ||
       selector === ".card.request-build > .request-body" ||
-      selector === "dialog.ask-dialog .ask-body" ||
       selector === ".card.request-build.leaving" ||
       selector === ".light > span" ||
       PRESSABLE.some((each) => selector === each || selector === `${each}:active:not(:disabled)`) ||
@@ -174,13 +173,10 @@ test("the build card that leaves fades whole, by opacity only, like the Mac: no 
   expect(style).toContain(".request-list > .leaving {\n  position: absolute;");
 });
 
-test("in a sheet, a confirmation or the card on top only the content enters: the glass and the blur behind stand still", () => {
+test("sheets, confirmations and the card on top open at once: animating them dropped 11 to 13 frames each on a weak machine, even with the glass still", () => {
   const moving = rules()
     .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
     .flatMap((rule) => rule.selectors);
-  expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([
-    "dialog.ask-dialog .ask-body",
-    ".over-card > *",
-  ]);
+  expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([]);
   expect(style).not.toContain("@starting-style");
 });
