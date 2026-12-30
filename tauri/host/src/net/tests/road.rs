@@ -3,7 +3,7 @@ use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
-use crate::hands::{Arrival, Because, Errand, Moved};
+use crate::hands::{Arrival, Because, Errand, Lost, Moved, Orders};
 use crate::net::Road;
 
 const LONG: usize = PIECE * 3 + 77;
@@ -22,10 +22,15 @@ async fn house_of(there: &There) -> House {
 }
 
 async fn road(house: &House) -> Road<TestKey, TestKey> {
+    road_to(house, Role::Controls).await
+}
+
+async fn road_to(house: &House, there: Role) -> Road<TestKey, TestKey> {
+    house.host.set_role(there);
     let endpoint = house.door(house.mac.clone()).await;
     let address = house.address.clone();
     let (key, finger) = (house.key.again(), house.finger.again());
-    Road::new(endpoint, address, Vec::new(), key, finger)
+    Road::new(endpoint, address, Vec::new(), there, key, finger)
 }
 
 async fn cross(brings: bool, cuts: bool) {
@@ -99,4 +104,43 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));
     assert_eq!(here.did("stop"), 0);
+}
+
+#[tokio::test]
+async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() {
+    let (here, there) = pair(false);
+    let house = house_of(&there).await;
+    let road = road_to(&house, Role::Receives).await;
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &|| false,
+        opens_without: &|_| {},
+    };
+    let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    let which = serde_json::json!({"agent": AGENT}).to_string();
+    let stopped = road.order(Action::Stop, &which).await;
+    assert!(matches!(stopped, Ok(Outcome::Stopped(_))), "{stopped:?}");
+}
+
+#[tokio::test]
+async fn looking_at_one_that_controls_asks_for_the_pass_and_a_refusal_sends_nothing() {
+    for refuses in [false, true] {
+        let (_here, there) = pair(true);
+        let house = house_of(&there).await;
+        let endpoint = house.door(house.mac.clone()).await;
+        let address = house.address.clone();
+        let which = serde_json::json!({"agent": AGENT}).to_string();
+        let key = house.key.again();
+        let stopped = if refuses {
+            let road = Road::new(endpoint, address, Vec::new(), Role::Controls, key, Nobody);
+            road.order(Action::Stop, &which).await
+        } else {
+            let finger = house.finger.again();
+            let road = Road::new(endpoint, address, Vec::new(), Role::Controls, key, finger);
+            road.order(Action::Stop, &which).await
+        };
+        assert_eq!(stopped == Err(Lost::NotConfirmed), refuses, "{stopped:?}");
+        assert_eq!(there.did("stop"), usize::from(!refuses));
+    }
 }

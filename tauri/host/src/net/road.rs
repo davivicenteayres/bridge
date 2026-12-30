@@ -3,8 +3,9 @@ use tokio::sync::Mutex;
 
 use super::caller::{CallError, Caller, NoPiece};
 use super::{Answer, machine_of_address};
+use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
-use crate::hands::{Far, Following, Lost, Moving, Outcome, Why};
+use crate::hands::{Far, Following, Lost, Moving, Orders, Outcome, Why};
 use crate::order::Action;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner};
@@ -13,6 +14,7 @@ pub struct Road<S, C> {
     endpoint: Endpoint,
     address: EndpointAddr,
     relays: Vec<RelayUrl>,
+    there: Role,
     signer: S,
     confirmer: C,
     line: Mutex<Option<Caller>>,
@@ -23,6 +25,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         endpoint: Endpoint,
         address: EndpointAddr,
         relays: Vec<RelayUrl>,
+        there: Role,
         signer: S,
         confirmer: C,
     ) -> Self {
@@ -30,6 +33,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
             endpoint,
             address,
             relays,
+            there,
             signer,
             confirmer,
             line: Mutex::default(),
@@ -45,29 +49,45 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     }
 }
 
+impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S, C> {
+    async fn order(&self, action: Action, data: &str) -> Result<Outcome, Lost> {
+        let mut line = self.line.lock().await;
+        let mut has_asked = false;
+        loop {
+            let caller = self.dialled(&mut line).await;
+            let caller = caller.map_err(|_| Lost::NeverSent)?;
+            let order = if self.there.needs(action) == Need::EachTime {
+                let (signer, confirmer) = (&self.signer, &self.confirmer);
+                caller.confirmed(signer, confirmer, action, data).await
+            } else {
+                caller.ordered(&self.signer, action, data).await
+            };
+            let order = match order {
+                Ok(order) => order,
+                Err(why) => return Err(never_sent(&mut line, why)),
+            };
+            let answer = caller.send(&order).await;
+            if has_asked || answer != Ok(Answer::NeedsPass) {
+                return heard(&mut line, answer);
+            }
+            has_asked = true;
+            match caller.day_pass(&self.confirmer, self.there.pass()).await {
+                Ok(Answer::PassTaken) => {}
+                Ok(_) => return Err(Lost::NotConfirmed),
+                Err(why) => return Err(never_sent(&mut line, why)),
+            }
+        }
+    }
+}
+
 impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C> {
     fn machine(&self) -> MachineId {
         machine_of_address(&self.address)
     }
 
     async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
-        let data = serde_json::to_string(moving).map_err(|_| Lost::Line)?;
-        let mut line = self.line.lock().await;
-        let caller = self.dialled(&mut line).await;
-        let caller = caller.map_err(|_| Lost::NeverSent)?;
-        let order = caller
-            .confirmed(&self.signer, &self.confirmer, Action::Move, &data)
-            .await;
-        let order = match order {
-            Ok(order) => order,
-            Err(CallError::NotConfirmed) => return Err(Lost::NotConfirmed),
-            Err(_) => {
-                hang_up(&mut line);
-                return Err(Lost::NeverSent);
-            }
-        };
-        let answer = caller.send(&order).await;
-        heard(&mut line, answer)
+        let data = serde_json::to_string(moving).map_err(|_| Lost::NeverSent)?;
+        self.order(Action::Move, &data).await
     }
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
@@ -120,6 +140,14 @@ fn carried<T>(line: &mut Option<Caller>, told: Result<T, NoPiece>) -> Result<Res
             Err(Lost::Line)
         }
     }
+}
+
+fn never_sent(line: &mut Option<Caller>, why: CallError) -> Lost {
+    if why == CallError::NotConfirmed {
+        return Lost::NotConfirmed;
+    }
+    hang_up(line);
+    Lost::NeverSent
 }
 
 fn hang_up(line: &mut Option<Caller>) {

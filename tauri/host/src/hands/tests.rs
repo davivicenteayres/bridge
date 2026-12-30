@@ -43,7 +43,7 @@ impl Place {
         fs::write(self.0.join("KiwiBridge").join(file), text).unwrap();
     }
 
-    fn with_choices(&self) {
+    pub(crate) fn with_choices(&self) {
         let presets: Vec<String> = [("docs", true), ("fechado", false)]
             .iter()
             .map(|(id, open)| {

@@ -5,8 +5,11 @@ use tokio::sync::mpsc;
 
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
-use crate::hands::{CoreHands, Errand, Far, Followed, Moved, Why};
+use crate::hands::{
+    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
+};
 use crate::link::{Link, ToBridge, Wish};
+use crate::order::Action;
 use crate::peers::MachineId;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -34,9 +37,24 @@ pub enum Wanted {
     },
     Crossings,
     SetUnreadableAside,
+    Agents {
+        on: MachineId,
+    },
+    Stop {
+        on: MachineId,
+        agent: Which,
+    },
+    Open {
+        on: MachineId,
+        opening: Opening,
+    },
+    Say {
+        on: MachineId,
+        saying: Saying,
+    },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum News {
     Goes { at: u64, total: Total },
@@ -44,7 +62,7 @@ pub enum News {
     Ended(Ended),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Ended {
     Moved(Moved),
@@ -56,10 +74,15 @@ pub enum Ended {
     SetAside(usize),
     NoRoad,
     Refused(Why),
+    Done(Outcome),
+    NotSent,
+    NotConfirmed,
+    Cancelled,
+    Unsure,
 }
 
 pub trait Roads: Send + Sync + 'static {
-    type Road: Far + Send;
+    type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: u64) -> Option<Self::Road>;
 }
 
@@ -115,10 +138,49 @@ async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -
             Ok((known, unreadable)) => Ended::Crossings { known, unreadable },
             Err(why) => Ended::Refused(why),
         },
+        Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
+        Wanted::Stop { on, agent } => told(roads, wish, on, Action::Stop, &agent).await,
+        Wanted::Open { on, opening } => told(roads, wish, on, Action::Open, &opening).await,
+        Wanted::Say { on, saying } => told(roads, wish, on, Action::Message, &saying).await,
         Wanted::SetUnreadableAside => match hands.set_unreadable_aside().await {
             Ok(aside) => Ended::SetAside(aside),
             Err(why) => Ended::Refused(why),
         },
+    }
+}
+
+async fn told(
+    roads: &impl Roads,
+    wish: &Wish,
+    on: MachineId,
+    action: Action,
+    data: &(impl Serialize + Sync),
+) -> Ended {
+    match serde_json::to_string(data) {
+        Ok(data) => order(roads, wish, on, action, &data).await,
+        Err(_) => Ended::NotSent,
+    }
+}
+
+async fn order(
+    roads: &impl Roads,
+    wish: &Wish,
+    on: MachineId,
+    action: Action,
+    data: &str,
+) -> Ended {
+    let Some(road) = roads.to(on, wish.errand) else {
+        return Ended::NoRoad;
+    };
+    if wish.is_given_up() {
+        return Ended::Cancelled;
+    }
+    match road.order(action, data).await {
+        Ok(outcome) => Ended::Done(outcome),
+        Err(Lost::Line) => Ended::Unsure,
+        Err(_) if wish.is_given_up() => Ended::Cancelled,
+        Err(Lost::NeverSent) => Ended::NotSent,
+        Err(Lost::NotConfirmed) => Ended::NotConfirmed,
     }
 }
 

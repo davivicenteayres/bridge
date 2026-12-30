@@ -91,11 +91,19 @@ impl Caller {
         action: Action,
         data: &str,
     ) -> Result<Answer, CallError> {
+        let order = self.ordered(signer, action, data).await?;
+        self.send(&order).await
+    }
+
+    pub async fn ordered(
+        &self,
+        signer: &impl OrderSigner,
+        action: Action,
+        data: &str,
+    ) -> Result<Order, CallError> {
         self.fits(action, data)?;
         let nonce = self.number().await?;
-        let order = self.unsigned(action, data, nonce);
-        let order = signed(signer, order).await?;
-        self.send(&order).await
+        signed(signer, self.unsigned(action, data, nonce)).await
     }
 
     pub async fn act_confirmed(
