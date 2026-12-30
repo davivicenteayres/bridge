@@ -32,11 +32,11 @@ export const folderTexts = {
     "A pasta mudou. Se faltar a confiança, ela é pedida quando o primeiro agente abrir nela.",
 } as const;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isTextOrNull(value: unknown): value is string | null {
+export function isTextOrNull(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
@@ -61,9 +61,13 @@ export function saidBy(error: unknown): string {
       : "erro sem texto";
 }
 
-async function checked<T>(answer: Promise<unknown>, parse: (value: unknown) => T | null) {
+export async function checked<T>(
+  answer: Promise<unknown>,
+  parse: (value: unknown) => T | null,
+  strange: string = folderTexts.strange,
+) {
   const value = parse(await answer);
-  if (value === null) throw new Error(folderTexts.strange);
+  if (value === null) throw new Error(strange);
   return value;
 }
 

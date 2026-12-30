@@ -6,6 +6,13 @@ struct ProjectFoldersSection: View {
     @Environment(AppModel.self) private var model
     @State private var folders: [String: String] = [:]
     @State private var problem: String?
+    @State private var adding: Adding?
+    @State private var forgetting: String?
+
+    private struct Adding {
+        var folder: String
+        var name: String
+    }
 
     private var store: ProjectFoldersStore { model.isDemo ? Self.demoStore : ProjectFoldersStore() }
     private static let demoStore = ProjectFoldersStore(
@@ -29,12 +36,23 @@ struct ProjectFoldersSection: View {
             ForEach(projects, id: \.self) { project in
                 row(project)
             }
+            if adding == nil {
+                GrowingButton("Adicionar pasta…") { pickNew() }.buttonStyle(.glass).controlSize(.small)
+            } else {
+                form
+            }
         }
         .task {
             if model.isDemo, !FileManager.default.fileExists(atPath: store.url.path) {
                 for (project, folder) in DemoService.story.projectFolders { try? store.set(project, macFolder: folder) }
             }
             folders = store.load()
+        }
+        .alert("Esquecer \(forgetting ?? "")?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
+            Button("Esquecer", role: .destructive) { if let forgetting { set(forgetting, nil) } }
+            Button("Cancelar", role: .cancel) {}
+        } message: {
+            Text(SettingsTexts.projectForgetStays)
         }
     }
 
@@ -58,11 +76,49 @@ struct ProjectFoldersSection: View {
             }
             Button(folder == nil ? "Escolher…" : "Trocar…") { choose(project) }.buttonStyle(.borderless)
             if folder != nil {
-                Button("Esquecer") { set(project, nil) }.buttonStyle(.borderless)
+                Button("Esquecer") { forgetting = project }.buttonStyle(.borderless)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(project) no Mac: \(folder.map(Format.homeRelative) ?? "sem pasta")")
+    }
+
+    @ViewBuilder private var form: some View {
+        if let folder = adding?.folder {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(Format.homeRelative(folder)).scaledFont(.body) { $0.monospaced() }
+                TextField("Nome do projeto", text: Binding(get: { adding?.name ?? "" }, set: { adding?.name = $0 }))
+                    .textFieldStyle(.roundedBorder).onSubmit(add)
+                Text(SettingsTexts.projectSameName).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    GrowingButton("Cancelar", role: .cancel) { (adding, problem) = (nil, nil) }.buttonStyle(.glass)
+                    GrowingButton("Guardar", action: add).buttonStyle(.glassProminent)
+                }
+                .controlSize(.small)
+            }
+        }
+    }
+
+    private func pickNew() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Usar"
+        panel.message = "Qual é a pasta do projeto neste Mac?"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        (adding, problem) = (Adding(folder: url.path, name: url.lastPathComponent), nil)
+    }
+
+    private func add() {
+        guard let new = adding else { return }
+        do {
+            try store.add(new.name, macFolder: new.folder)
+            folders = store.load()
+            (adding, problem) = (nil, nil)
+        } catch {
+            problem = error.description
+        }
     }
 
     private func choose(_ project: String) {

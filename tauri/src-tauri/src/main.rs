@@ -370,7 +370,15 @@ fn main() -> ExitCode {
                     bridge_core::ClaudeHost::detect().home,
                 )
             };
+            let projects =
+                bridge_core::ProjectFolders::at(bridge_folder.join("project-folders.json"));
+            if demo {
+                for (project, folder) in bridge_core::demo::projects_here(here) {
+                    drop(projects.keep(None, project, &folder, &standard));
+                }
+            }
             app.manage(agents::Folders {
+                projects,
                 standard,
                 opened: bridge_core::OpenedFolders::at(
                     bridge_folder.join("opened-folders.json"),
@@ -478,6 +486,9 @@ fn main() -> ExitCode {
             agents::folder_choices,
             agents::default_folder,
             agents::choose_default_folder,
+            agents::project_folders,
+            agents::keep_project_folder,
+            agents::forget_project_folder,
             game_mode::windows_mode,
             mac_view::mac_view,
             mac_view::look_at_mac,

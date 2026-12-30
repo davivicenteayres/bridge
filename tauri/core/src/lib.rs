@@ -23,6 +23,7 @@ mod opened_presets;
 mod parked;
 mod preset_choices;
 mod presets;
+mod project_folders;
 mod roles;
 mod seats;
 pub mod session_end;
@@ -68,6 +69,7 @@ pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,
 };
+pub use project_folders::{ProjectFolders, ProjectFoldersView, ProjectKept};
 pub use roles::AgentRole;
 pub use seats::{
     ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,

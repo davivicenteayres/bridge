@@ -14,6 +14,7 @@ use bridge_core::terminal_window::{self, Desktop, WindowAsk};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
     DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
+    ProjectFolders, ProjectFoldersView,
 };
 use tauri::State;
 
@@ -245,6 +246,7 @@ pub async fn resume_agent(
 pub struct Folders {
     pub standard: DefaultFolder,
     pub opened: OpenedFolders,
+    pub projects: ProjectFolders,
 }
 
 #[tauri::command]
@@ -334,4 +336,32 @@ pub async fn choose_default_folder(
         _ => true,
     };
     Ok(FolderChosen { view, trusted })
+}
+
+#[tauri::command]
+pub async fn project_folders(folders: State<'_, Folders>) -> Result<ProjectFoldersView, String> {
+    Ok(folders.projects.view(&folders.standard))
+}
+
+#[tauri::command]
+pub async fn keep_project_folder(
+    folders: State<'_, Folders>,
+    before: Option<String>,
+    project: String,
+    folder: String,
+) -> Result<ProjectFoldersView, String> {
+    let standard = &folders.standard;
+    folders
+        .projects
+        .keep(before.as_deref(), &project, &folder, standard)?;
+    Ok(folders.projects.view(standard))
+}
+
+#[tauri::command]
+pub async fn forget_project_folder(
+    folders: State<'_, Folders>,
+    project: String,
+) -> Result<ProjectFoldersView, String> {
+    folders.projects.forget(&project)?;
+    Ok(folders.projects.view(&folders.standard))
 }

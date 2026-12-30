@@ -560,6 +560,16 @@ pub fn prepare_demo_ready() -> std::io::Result<()> {
     write_demo_ready(&demo_job_home())
 }
 
+pub fn projects_here(computer: Computer) -> [(&'static str, String); 2] {
+    let home = demo_home(computer);
+    let slash = match computer {
+        Computer::Windows => '\\',
+        Computer::Mac => '/',
+    };
+    ["side-project", "web-server"]
+        .map(|project| (project, format!("{home}{slash}code{slash}{project}")))
+}
+
 pub const fn demo_home(computer: Computer) -> &'static str {
     match computer {
         Computer::Windows => "C:\\Users\\dev",

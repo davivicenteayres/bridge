@@ -20,6 +20,8 @@ import { AppearanceCard } from "../settings/AppearanceCard.tsx";
 import { coreAppearance, type AppearanceSource } from "../settings/appearance.ts";
 import { DefaultFolderRow } from "../settings/DefaultFolderRow.tsx";
 import { coreFolder, type FolderSource } from "../settings/defaultFolder.ts";
+import { ProjectFolderRows } from "../settings/ProjectFolderRows.tsx";
+import { coreProjects, type ProjectsSource } from "../settings/projectFolders.ts";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -126,6 +128,7 @@ export function SettingsScreen({
   pair,
   look,
   folder,
+  projects,
   appearance,
 }: {
   here: Here;
@@ -139,6 +142,7 @@ export function SettingsScreen({
   pair?: ReactNode;
   look?: ReactNode;
   folder?: ReactNode;
+  projects?: ReactNode;
   appearance?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
@@ -174,6 +178,7 @@ export function SettingsScreen({
               {group.id === "sessions" ? folder : null}
             </ul>
           ) : null}
+          {group.id === "projects-here" ? projects : null}
           {group.id === "connection" ? pair : null}
         </Glass>
       ))}
@@ -188,6 +193,7 @@ export function SettingsTab({
   source = coreSettings,
   glass = coreGlass,
   folderSource = coreFolder,
+  projectsSource = coreProjects,
   appearanceSource = coreAppearance,
 }: {
   here: Here;
@@ -195,6 +201,7 @@ export function SettingsTab({
   source?: SettingsSource;
   glass?: GlassSource;
   folderSource?: FolderSource;
+  projectsSource?: ProjectsSource;
   appearanceSource?: AppearanceSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
@@ -284,6 +291,7 @@ export function SettingsTab({
       pair={pair}
       look={look}
       folder={<DefaultFolderRow source={folderSource} />}
+      projects={<ProjectFolderRows source={projectsSource} />}
       appearance={appearance}
     />
   );

@@ -3,6 +3,7 @@ import { computerName } from "../computer.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { seenLine, type MacSettings, type MacView } from "../mac/macView.ts";
 import { other } from "../shell/places.ts";
+import { projectTexts } from "./projectFolders.ts";
 
 export type Saved = { acceptsWarnings: boolean | null; opensWithWindows: boolean | null };
 
@@ -289,7 +290,12 @@ export function settingsGroups(
     },
     onMac("ponte", "Ponte"),
     onMac("stay-here", "Nunca sai daqui"),
-    onMac("project-folders", "Pastas dos projetos"),
+    ...(there === "Mac"
+      ? [{ id: "projects-here", title: "Pastas dos projetos", says: projectTexts.about, rows: [] }]
+      : []),
+    ...(there === "Mac" && !read
+      ? []
+      : [onMac("project-folders", there === "Mac" ? "Pastas no Mac" : "Pastas dos projetos")]),
     {
       id: "connection",
       title: `Conexão com o ${there}`,

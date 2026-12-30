@@ -21,9 +21,13 @@ public enum SettingsTexts {
 
     public static let defaultFolderAsksLater = "A pasta mudou. A confiança vai ser pedida quando o primeiro agente abrir nela."
 
-    public static let projectFolders = "Onde fica, neste Mac, o repo de cada projeto do Windows. Sem pasta aqui, o agente não vem."
+    public static let projectFolders = "Onde fica, neste Mac, cada projeto dos outros computadores. Sem pasta aqui, o agente desse projeto não vem."
 
-    public static let projectFoldersEmpty = "Os projetos aparecem aqui quando houver agentes rodando no Windows."
+    public static let projectFoldersEmpty = "Nenhuma pasta ainda. Os projetos do Windows de casa aparecem aqui sozinhos, quando há agentes rodando lá."
+
+    public static let projectForgetStays = "A pasta e os arquivos continuam no computador."
+
+    public static let projectSameName = "Use o mesmo nome que o projeto tem no outro computador."
 
     public static let connection = "Como a Bridge chega no Windows."
 

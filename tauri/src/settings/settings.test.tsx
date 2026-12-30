@@ -114,7 +114,10 @@ test("what is the Bridge's own on this Windows has its card on top, and the conn
 });
 
 test("what belongs to the Mac only says so, with no switch and no made-up data", () => {
-  for (const id of ["ponte", "stay-here", "project-folders"]) {
+  const ids = settingsGroups(windows, read(true), windowsLog).map((group) => group.id);
+  expect(ids).toContain("projects-here");
+  expect(ids).not.toContain("project-folders");
+  for (const id of ["ponte", "stay-here"]) {
     const group = settingsGroups(windows, read(true), windowsLog).find((item) => item.id === id);
     expect(group?.says).toBe(texts.onMac);
     expect(group?.rows).toEqual([]);
