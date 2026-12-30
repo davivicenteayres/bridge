@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::groups::{Account, Deletion};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
-use crate::shelf::{Found, Shelf, encoded, pairs};
+use crate::shelf::{Found, Shelf, encoded, table, words};
 
 #[cfg(test)]
 pub mod tests;
@@ -18,7 +18,8 @@ pub const MOST_FORGOTTEN: usize = 500;
 pub const ENTRIES_A_DAY: usize = 10;
 pub const CHANGES_A_MINUTE: usize = 30;
 pub const DELETED_AFTER: u64 = 7 * DAY_SECONDS;
-pub const LONGEST_NOTICE: usize = 1024;
+pub const LONGEST_NOTICE: usize = 256;
+pub const MOST_NOTICES: usize = 5;
 const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
@@ -90,6 +91,7 @@ pub enum Refused {
     AnotherAccount,
     MayNotCancel,
     TooLong,
+    TooManyNotices,
     Unreadable,
     Disk,
 }
@@ -98,14 +100,23 @@ pub enum Refused {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Kept {
     account: Account,
+    #[serde(with = "words")]
     out: BTreeSet<Identity>,
+    #[serde(with = "words")]
     by_code: BTreeSet<Identity>,
-    #[serde(with = "pairs")]
+    #[serde(with = "table")]
     about: BTreeMap<Identity, About>,
     entries: Vec<u64>,
-    deleted_at: Option<u64>,
-    #[serde(with = "pairs")]
+    deletion: Option<Waiting>,
+    #[serde(with = "table")]
     notices: BTreeMap<(Identity, Identity), Notice>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Waiting {
+    pub at: u64,
+    pub asked_by: u64,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,6 +142,10 @@ pub struct Book {
 impl Kept {
     fn is_complete(&self) -> bool {
         self.account.machines().eq(self.about.keys().copied())
+    }
+
+    fn asker(&self) -> Option<Identity> {
+        self.account.with_number(self.deletion?.asked_by).ok()
     }
 }
 
@@ -283,8 +298,17 @@ impl Book {
         }
         let (home, kept) = self.kept_of(by).ok_or(Refused::NotThere)?;
         let mut kept = kept.clone();
+        let asked_by = kept.asker().filter(|asker| {
+            kept.account.may_cancel_a_deletion(by) && !kept.account.forgot(by, *asker)
+        });
         let done = act(&mut kept.account);
         if done.is_ok() {
+            let account = &kept.account;
+            if asked_by.is_some_and(|it| !account.has(it) || account.forgot(by, it)) {
+                kept.deletion = None;
+            }
+            kept.notices
+                .retain(|(by, gone), _| account.forgot(*by, *gone));
             kept.out.retain(|machine| kept.account.has(*machine));
             kept.by_code.retain(|machine| kept.account.has(*machine));
             kept.about.retain(|machine, _| kept.account.has(*machine));
@@ -315,14 +339,15 @@ impl Book {
             self.delete(home)?;
             return Ok(None);
         }
-        if kept.deleted_at.is_some() {
-            return Ok(kept.deleted_at);
+        if let Some(waiting) = kept.deletion {
+            return Ok(Some(waiting.at));
         }
         let mut kept = kept.clone();
-        kept.deleted_at = Some(now.saturating_add(DELETED_AFTER));
-        let at = kept.deleted_at;
+        let at = now.saturating_add(DELETED_AFTER);
+        let asked_by = kept.account.number_of(by).ok_or(Refused::NotThere)?;
+        kept.deletion = Some(Waiting { at, asked_by });
         self.write(home, kept)?;
-        Ok(at)
+        Ok(Some(at))
     }
 
     pub fn cancel_the_deletion(&mut self, by: Identity, now: u64) -> Result<(), Refused> {
@@ -335,12 +360,12 @@ impl Book {
             return Err(Refused::MayNotCancel);
         }
         let mut kept = kept.clone();
-        kept.deleted_at = None;
+        kept.deletion = None;
         self.write_if_new(by, home, kept, now)
     }
 
-    pub fn deleted_at(&self, machine: Identity) -> Option<u64> {
-        self.kept_of(machine)?.1.deleted_at
+    pub fn deletion(&self, machine: Identity) -> Option<Waiting> {
+        self.kept_of(machine)?.1.deletion
     }
 
     pub fn delete_the_due(&mut self, now: u64) -> Result<usize, Refused> {
@@ -374,6 +399,11 @@ impl Book {
             .is_some_and(|it| it.text == text)
         {
             return Ok(());
+        }
+        let others = kept.notices.keys();
+        let others = others.filter(|(from, to)| *to == gone && *from != by);
+        if others.count() >= MOST_NOTICES {
+            return Err(Refused::TooManyNotices);
         }
         let mut kept = kept.clone();
         let notice = Notice {
@@ -489,7 +519,7 @@ impl Book {
             self.home.insert(machine, id);
         }
         self.to_delete.retain(|(_, account)| *account != id);
-        if let Some(at) = kept.deleted_at {
+        if let Some(Waiting { at, .. }) = kept.deletion {
             self.to_delete.insert((at, id));
         }
         self.accounts.insert(id, kept);

@@ -341,7 +341,12 @@ async fn the_name_and_the_photo_come_only_from_where_they_should() {
         ("\"Some One\"", photo, "Some One", true),
         ("null", photo, "someone", true),
         ("\"  \"", photo, "someone", true),
-        ("\"a\\u202eb\\n\\u001b[2J\"", photo, "ab[2J", true),
+        (
+            "\"\\u061ca\\u00ad\\u202eb\\n\\u001b[2J\"",
+            photo,
+            "ab[2J",
+            true,
+        ),
         (
             "null",
             "http://avatars.githubusercontent.com/u/42",

@@ -372,6 +372,8 @@ fn accounts_written_by_the_first_version_still_open() {
     let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Ok(Ok(())));
     book.leave([3; 32], 0).unwrap();
+    book.leave_a_notice(MAC, WINDOWS, vec![1, 2], 0).unwrap();
+    book.ask_to_delete(MAC, ACCOUNT, Way::Code, 0).unwrap();
     let today = fs::read_to_string(folder.file()).unwrap();
     let first = include_str!("first-version.json").trim_end();
     assert_eq!(today, first, "a new shape needs a new version");
@@ -381,6 +383,8 @@ fn accounts_written_by_the_first_version_still_open() {
     let book = folder.book();
     assert_eq!(book.unreadable(), 0);
     assert!(*book.account_of(MAC).unwrap() == before);
+    assert_eq!(book.notices_for(WINDOWS), [(MAC, vec![1, 2])]);
+    assert_eq!(book.deletion(MAC).unwrap().asked_by, 1);
     assert!(book.entered_by_code([3; 32]) && !book.is_in([3; 32]));
 }
 
@@ -470,7 +474,7 @@ fn a_deletion_that_waits_happens_in_seven_days_even_after_opening_again() {
         folder.book()
     };
     assert_eq!(book.delete_the_due(8 * DAY - 1), Ok(0));
-    assert_eq!(book.deleted_at(MAC), Some(8 * DAY));
+    assert_eq!(book.deletion(MAC).map(|it| it.at), Some(8 * DAY));
     assert_eq!(book.delete_the_due(8 * DAY), Ok(1));
     assert!(!book.is_in(MAC) && !folder.file().exists());
     assert_eq!(book.delete_the_due(9 * DAY), Ok(0));
@@ -485,7 +489,7 @@ fn the_owner_stops_a_deletion_and_the_thief_does_not() {
         .unwrap();
     book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
     assert_eq!(book.cancel_the_deletion(MAC, 0), Ok(()));
-    assert_eq!(book.deleted_at(MAC), None);
+    assert_eq!(book.deletion(MAC), None);
     let by_code = book.ask_to_delete(MAC, ACCOUNT, Way::Code, 0);
     assert_eq!(by_code, Ok(Some(DELETED_AFTER)), "a code always waits");
     assert_eq!(
@@ -552,4 +556,84 @@ fn an_account_the_disk_does_not_delete_holds_back_no_other() {
     fs::create_dir(folder.file()).unwrap();
     assert_eq!(book.delete_the_due(DELETED_AFTER), Err(Refused::Disk));
     assert!(!book.is_in([5; 32]) && !book.is_in([7; 32]));
+}
+
+#[test]
+fn a_thief_thrown_out_by_the_owner_takes_the_deletion_along() {
+    let thief = [3; 32];
+    for is_forgotten in [false, true] {
+        let folder = Folder::new();
+        let mut book = joined(&folder);
+        book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+            .unwrap();
+        book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+        assert_eq!(book.deletion(MAC).unwrap().asked_by, 3);
+        if is_forgotten {
+            for (by, with) in [(MAC, thief), (thief, MAC)] {
+                let says = book.change(by, 0, |account| account.say_bridge(by, with));
+                assert_eq!(says, Ok(Ok(())));
+            }
+        }
+        let gone = book.change(MAC, 0, |account| {
+            if is_forgotten {
+                account.forget(MAC, thief)
+            } else {
+                account.was_not_me(MAC, thief)
+            }
+        });
+        assert_eq!(gone, Ok(Ok(())));
+        assert_eq!(book.deletion(MAC), None);
+        assert_eq!(book.delete_the_due(DELETED_AFTER), Ok(0));
+        assert!(book.is_in(MAC));
+    }
+}
+
+#[test]
+fn a_change_that_throws_nobody_out_keeps_the_deletion() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let (thief, other) = ([3; 32], [4; 32]);
+    for machine in [thief, other] {
+        book.enter(ACCOUNT, machine, Way::Browser, System::Mac, 0)
+            .unwrap();
+    }
+    book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+    let gone = book.change(MAC, 0, |account| account.was_not_me(MAC, other));
+    assert_eq!(gone, Ok(Ok(())));
+    assert!(book.deletion(MAC).is_some());
+}
+
+#[test]
+fn the_fullest_account_stays_small() {
+    let folder = Folder::new();
+    let mut book = folder.book();
+    let ids: Vec<Identity> = (0..50).map(|it| [it + 200; 32]).collect();
+    for (day, id) in ids.iter().enumerate() {
+        let now = u64::try_from(day).unwrap() * DAY;
+        book.enter(ACCOUNT, *id, Way::Browser, System::Windows, now)
+            .unwrap();
+    }
+    let mut kept = book.accounts.get(&ACCOUNT).unwrap().clone();
+    let pairs = || ids.iter().flat_map(|a| ids.iter().map(move |b| (*a, *b)));
+    let pairs = || pairs().filter(|(a, b)| a != b);
+    for (a, b) in pairs() {
+        kept.account.say_bridge(a, b).unwrap();
+    }
+    book.write(ACCOUNT, kept.clone()).unwrap();
+    let bridged = fs::metadata(folder.file()).unwrap().len();
+    let forgotten = pairs().filter(|(a, b)| kept.account.forget(*a, *b).is_ok());
+    let forgotten: Vec<_> = forgotten.collect();
+    book.write(ACCOUNT, kept).unwrap();
+    let mut left = 0;
+    for (at, (by, gone)) in forgotten.iter().enumerate() {
+        let now = u64::try_from(at).unwrap() * 60;
+        let text = vec![255; LONGEST_NOTICE];
+        match book.leave_a_notice(*by, *gone, text, now) {
+            Ok(()) => left += 1,
+            Err(why) => assert_eq!(why, Refused::TooManyNotices),
+        }
+    }
+    let full = fs::metadata(folder.file()).unwrap().len();
+    assert!(left <= 50 * MOST_NOTICES && left > 0);
+    assert!(bridged < 350_000 && full < 500_000, "{bridged} {full}");
 }

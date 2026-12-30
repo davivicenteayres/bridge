@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::request::Identity;
-use crate::shelf::pairs;
+use crate::shelf::{table, words};
 
 #[cfg(test)]
 mod tests;
@@ -44,6 +44,7 @@ struct Machine {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Bridge {
+    #[serde(with = "words")]
     said_by: BTreeSet<Identity>,
     was_whole: bool,
 }
@@ -51,10 +52,11 @@ struct Bridge {
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Account {
-    #[serde(with = "pairs")]
+    #[serde(with = "table")]
     machines: BTreeMap<Identity, Machine>,
-    #[serde(with = "pairs")]
+    #[serde(with = "table")]
     bridges: BTreeMap<(Identity, Identity), Bridge>,
+    #[serde(with = "words")]
     forgotten_by: BTreeSet<(Identity, Identity)>,
     has_no_owner: bool,
     next: u64,

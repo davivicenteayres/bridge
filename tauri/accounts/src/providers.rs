@@ -448,7 +448,7 @@ fn maybe_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Strin
 fn clean_name(name: &str) -> Option<String> {
     let is_odd = |it: char| {
         it.is_control()
-            || matches!(it, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+            || matches!(it, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
     };
     let clean: String = name.chars().filter(|it| !is_odd(*it)).collect();
     let clean: String = clean.trim().chars().take(LONGEST_NAME).collect();

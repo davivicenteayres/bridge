@@ -3,8 +3,11 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::{fs, str};
 
+use data_encoding::BASE64URL_NOPAD;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::request::Identity;
 
 type Id = [u8; 32];
 
@@ -164,26 +167,87 @@ fn private_file(path: &Path, empties: bool) -> io::Result<fs::File> {
     options.open(path)
 }
 
-pub mod pairs {
+pub trait Word: Ord + Sized {
+    fn word(&self) -> String;
+    fn read(word: &str) -> Option<Self>;
+}
+
+impl Word for Identity {
+    fn word(&self) -> String {
+        BASE64URL_NOPAD.encode(self)
+    }
+
+    fn read(word: &str) -> Option<Self> {
+        let bytes = BASE64URL_NOPAD.decode(word.as_bytes()).ok()?;
+        bytes.try_into().ok()
+    }
+}
+
+impl Word for (Identity, Identity) {
+    fn word(&self) -> String {
+        format!("{}.{}", self.0.word(), self.1.word())
+    }
+
+    fn read(word: &str) -> Option<Self> {
+        let (one, other) = word.split_once('.')?;
+        Some((Identity::read(one)?, Identity::read(other)?))
+    }
+}
+
+pub mod words {
+    use std::collections::BTreeSet;
+
+    use serde::de::Error;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use super::Word;
+
+    pub fn serialize<K: Word, S: Serializer>(
+        all: &BTreeSet<K>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(all.iter().map(Word::word))
+    }
+
+    pub fn deserialize<'de, K: Word, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<BTreeSet<K>, D::Error> {
+        let words = Vec::<String>::deserialize(deserializer)?;
+        let all: Option<BTreeSet<K>> = words.iter().map(|word| K::read(word)).collect();
+        all.filter(|all| all.len() == words.len())
+            .ok_or_else(|| D::Error::custom("not a set of names"))
+    }
+}
+
+pub mod table {
     use std::collections::BTreeMap;
 
+    use serde::de::Error;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-    pub fn serialize<K: Serialize, V: Serialize, S: Serializer>(
+    use super::Word;
+
+    pub fn serialize<K: Word, V: Serialize, S: Serializer>(
         map: &BTreeMap<K, V>,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        serializer.collect_seq(map)
+        serializer.collect_seq(map.iter().map(|(key, value)| (key.word(), value)))
     }
 
     pub fn deserialize<'de, K, V, D>(deserializer: D) -> Result<BTreeMap<K, V>, D::Error>
     where
-        K: Deserialize<'de> + Ord,
+        K: Word,
         V: Deserialize<'de>,
         D: Deserializer<'de>,
     {
-        let pairs = Vec::<(K, V)>::deserialize(deserializer)?;
-        Ok(pairs.into_iter().collect())
+        let rows = Vec::<(String, V)>::deserialize(deserializer)?;
+        let count = rows.len();
+        let rows = rows.into_iter();
+        let all: Option<BTreeMap<K, V>> = rows
+            .map(|(word, value)| Some((K::read(&word)?, value)))
+            .collect();
+        all.filter(|all| all.len() == count)
+            .ok_or_else(|| D::Error::custom("not a table of names"))
     }
 }
 

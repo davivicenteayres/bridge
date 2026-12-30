@@ -255,7 +255,7 @@ struct Notices {
 #[serde(rename_all = "camelCase")]
 struct Seen {
     has_no_owner: bool,
-    deleted_at: Option<u64>,
+    deletion: Option<book::Waiting>,
     not_delivered: Vec<u64>,
     machines: Vec<Machine>,
 }
@@ -839,7 +839,7 @@ fn see(book: &Book, from: Identity) -> Said {
     let not_delivered = not_delivered.filter_map(|it| account.number_of(it));
     said(&Seen {
         has_no_owner: account.has_no_owner(),
-        deleted_at: book.deleted_at(from),
+        deletion: book.deletion(from),
         not_delivered: not_delivered.collect(),
         machines,
     })
@@ -985,6 +985,7 @@ impl From<book::Refused> for No {
             Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
             Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
             Why::AnotherAccount => Self(StatusCode::CONFLICT, "anotherAccount"),
+            Why::TooManyNotices => Self(StatusCode::CONFLICT, "tooManyNotices"),
             Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
             Why::TooLong => BAD_BODY,
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),

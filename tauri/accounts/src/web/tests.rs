@@ -496,12 +496,12 @@ async fn deleting_asks_for_a_new_login_and_waits_unless_it_is_the_owner() {
     assert!(later.starts_with(r#"{"state":"deletedLater","at":"#));
     let seen = open.ask(&mac, "account", "{}").await.body;
     assert!(
-        !seen.contains(r#""deletedAt":null"#),
-        "the owner sees it coming"
+        seen.contains(r#""deletion":{"at":"#) && seen.contains(r#""askedBy":2}"#),
+        "the owner sees it coming, and from whom"
     );
     assert_eq!(open.ask(&mac, "delete-cancel", "{}").await.status, 200);
     let seen = open.ask(&mac, "account", "{}").await.body;
-    assert!(seen.contains(r#""deletedAt":null"#));
+    assert!(seen.contains(r#""deletion":null"#));
     let now = open.delete(&mac).await;
     assert_eq!(now.body, r#"{"state":"deleted"}"#);
     assert_eq!(open.ask(&windows, "account", "{}").await.status, 409);
@@ -551,7 +551,11 @@ async fn the_name_is_given_once_and_kept_nowhere() {
     let seen = open.ask(&mac, "account", "{}").await.body;
     assert!(!seen.contains("Some One"));
     for file in std::fs::read_dir(&open.folder.0).unwrap() {
-        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let path = file.unwrap().path();
+        if path.ends_with("lock") {
+            continue;
+        }
+        let bytes = std::fs::read(path).unwrap();
         let text = String::from_utf8_lossy(&bytes).into_owned();
         assert!(!text.contains("Some One") && !text.contains("googleusercontent"));
     }
