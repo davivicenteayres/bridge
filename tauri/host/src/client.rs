@@ -14,6 +14,9 @@ use crate::joining::{MAX_MESSAGE_BYTES, Wire};
 use crate::order::encoded;
 use crate::peers::MachineId;
 
+#[cfg(test)]
+mod tests;
+
 pub const HEADER: &str = "kiwibridge-accounts-v1";
 const ANSWER_LIFE: Duration = Duration::from_secs(10);
 const LONGEST_ANSWER: usize = 512 * 1024;

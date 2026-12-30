@@ -1,0 +1,334 @@
+{
+  "server": "https://ours.example",
+  "from": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+  "seed": "0101010101010101010101010101010101010101010101010101010101010101",
+  "counterKey": "0909090909090909090909090909090909090909090909090909090909090909",
+  "requests": [
+    {
+      "action": "login",
+      "body": "{\"provider\":\"github\",\"secretHash\":\"4bb06f8e4e3a7715d201d573d0aa423762e55dabd61a2c02278fa56cc6d294e0\",\"port\":5000}",
+      "nonce": "010101010101010101010101010101010000000000000000b87a8900fa7c35c4e5e8f010fd999e4af3f45954d2c42f408ca2292b022712da",
+      "signature": "beb46e8facd1e9e02273df3daadd0e351b6482d19ce46cd029a4975473568ef6ad5edbb4aa1d5fdad0db58ed75fb22ac410e23617730a4d333a041a195fc3400"
+    },
+    {
+      "action": "login-finish",
+      "body": "{\"pass\":\"0808080808080808080808080808080808080808080808080808080808080808\",\"secret\":\"0707070707070707070707070707070707070707070707070707070707070707\",\"system\":\"linux\"}",
+      "nonce": "0202020202020202020202020202020200000000000000000d0a181ff27a17c8a75be90a252d6fba5d2bcad7e9289d74b741493623a16d23",
+      "signature": "ad371a2feb988480572644f5d2e00037de13e1ba386ee84066cd8e64d9e76da87c6a48338190fa08d07de26fc27abc9d621fbf6adc491411143e7bcedcb7fd05"
+    },
+    {
+      "action": "login-give-up",
+      "body": "{}",
+      "nonce": "030303030303030303030303030303030000000000000000bb19922c34592d76915ac7a35e05278c95e31941af4aad7d2a1c666723c7b24a",
+      "signature": "83da36c02eeb7d2ea91e5b41d629d51a08ed376e636fb3f5a48d51533ff5273ebce79a2ee230ea990b86b1d3b05d76cac39d9eebe4c966250a89c16cbd13370f"
+    },
+    {
+      "action": "code",
+      "body": "{\"provider\":\"github\"}",
+      "nonce": "040404040404040404040404040404040000000000000000f430d9d8af364d77933158e6031f4b8c12fb065bc7bcd3486954ca2cdfc4c404",
+      "signature": "ef9ac325bd8392389886a571102ca3b3525ce84d4d39003d8377e75c0339dd9f90a0cddfb8cff1c6a62aae81ec1adcfadd544155c7755c298f5cad1b54ce4204"
+    },
+    {
+      "action": "code-ask",
+      "body": "{\"system\":\"linux\"}",
+      "nonce": "050505050505050505050505050505050000000000000000b948b6ac963a569303d43fedf808134705049a73056e4218313658de773b2437",
+      "signature": "cd348556e9fe1df518c9614714fe698dda2abda55564f4421aabadb17a6e7c36ab1da0bd8bddfb615e223d2de1b34120c73b406614c51872ef9b2159bbfac008"
+    },
+    {
+      "action": "code-delete",
+      "body": "{}",
+      "nonce": "0606060606060606060606060606060600000000000000004473364da35a19009d6c93f155a9ac90c07a857d680a93642e4314043a61c05f",
+      "signature": "cc5ac32db1f9ee18e00fe0e0c351dbfb7c5c51365ae3d016e6c6179138e130f07ccf23d10c8424778b8932394ab13b1f88de03cc817813275b4643db65417402"
+    },
+    {
+      "action": "delete",
+      "body": "{\"pass\":\"0808080808080808080808080808080808080808080808080808080808080808\",\"secret\":\"0707070707070707070707070707070707070707070707070707070707070707\"}",
+      "nonce": "070707070707070707070707070707070000000000000000dae3d85b7cf2c1e4098b3610ce7b70bf7a7c7994e083ca2017f48d27779a5acc",
+      "signature": "166dfd5800d2f475c6950c5ad4b54159d6da09b843f817110b10c0639b714baf5a7cc026ce8bdafc5be8de4bc7198c930d9e19b7513c9c00bef12357a3dee801"
+    },
+    {
+      "action": "delete-cancel",
+      "body": "{}",
+      "nonce": "0808080808080808080808080808080800000000000000003269e8c3eb4aea66de8a46eb213370edcbdcc8518a80e965da637a2b2adb0934",
+      "signature": "309ebae2caa32d077cae77304e67361cf5d66fff2cd97bc2e2bfd09d26b310708d8290c7420b571ea22cbe8c027eb2180ae08c971eb6e01b8b542355a75d7608"
+    },
+    {
+      "action": "account",
+      "body": "{}",
+      "nonce": "09090909090909090909090909090909000000000000000098b2c9a3a62902c3f200b0e88396ffd187ff47973b344f9ccd0af9ff604be128",
+      "signature": "2246d43ad1645299b906c66a4c466caf07daab46d95a250ea5ff396ce44dd411f7615be4cfa37a706d3ce02812ecff930ec295d972f85b731cdedfe503e6570c"
+    },
+    {
+      "action": "leave",
+      "body": "{}",
+      "nonce": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a00000000000000004045cf857425956b3e2974858f4efc1bb008b8be074122d94fc2fe908a8725ec",
+      "signature": "599d98de55994a427740a2fe51624734e949aa95e2e08a406734dc64c322037122f94f13ab734cf72c110082aa8825704ed3c73aab782f347067b059119fa705"
+    },
+    {
+      "action": "say-bridge",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"}",
+      "nonce": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0000000000000000863bf2528927a8f4f0f334ad8b73e771f01ee045eb7f42eab0e0887de6ca6eeb",
+      "signature": "19ec01d1d89eff9e9ec16ddb55a7f6e53d681c403a485a42216ee2de8ac3952c7b3159148b9054b9c956758764c63e76898fdb6c49a329bb62a39228a4412b08"
+    },
+    {
+      "action": "undo-bridge",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"}",
+      "nonce": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0000000000000000c2fe8d038a5d4a516b6d6ca31beb84e634afb8bfcbb3a73f81cc601a4ce32318",
+      "signature": "062e12d16552641ce7fb092102aa7c61dd2e4460a23c64cc7d2ad21ed33aad50fceffd5b292c254122aab80480c38efff5a63f5c8f24c3ec6e369f714ece7007"
+    },
+    {
+      "action": "forget",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"}",
+      "nonce": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d00000000000000001b1cc3eae6eb7d0585d0d00e21029d931f3258168f094a05341c35bb0b12aa0b",
+      "signature": "045e28ccb2324a11e0158a2fb5bc41c2fed57fcee5ff8b261c4e3abb85adcd97c3f131d43ac3e1b67e8ea3c42ca9581fbe807bcc97b5d924981f9e753ba8ef07"
+    },
+    {
+      "action": "was-not-me",
+      "body": "{\"number\":2}",
+      "nonce": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0000000000000000353382c23e4c9fefaab987be444a96685f3939880864b96eafa9dd74998f64ba",
+      "signature": "fd960f8626315fbcc2ca7387bd1ff87a4d2ec32cc61549bfecfd03cf1a30cdb0216d36e013e55a2527bb5366b2d54864c50fac2ce78ad4d669edf7cbf8da770c"
+    },
+    {
+      "action": "notice",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"notice\":\"YSBub3RpY2U=\"}",
+      "nonce": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f00000000000000002e379c33c503a6d37a03e7cb456e927ec440d5a488b22b7a1934411face0e1c2",
+      "signature": "e18379f13e49a7bd54c96e7d38d9eff951a5449000da0115ccb02488e0d51af628d7902b5f3f1d3de530a7423ee155f479193c3f7e064435ead2d40a81e05d08"
+    },
+    {
+      "action": "notices",
+      "body": "{}",
+      "nonce": "101010101010101010101010101010100000000000000000c6cdd694af77374d6f27a2799c4df2e0e16fd233aae3274c7db21e3349b2e4de",
+      "signature": "8ea7d54c02d248d02bbffef5d99dfa1ec5eb5c59d4ad8775d69b07a62561a202fd6694c65a93d79d8839a4ed6ad781d4b6625adef0ff101df5262905242fff08"
+    },
+    {
+      "action": "notices-read",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"notice\":\"YSBub3RpY2U=\"}",
+      "nonce": "1111111111111111111111111111111100000000000000000256c27d867eb190c38e07f702396cc99793b063b39fa79e29862f3929927762",
+      "signature": "f80b12ee27a07135435ff745ce0751e72fe6aca9b597bbbebdf86e3e326c1addfd180d51b5c53c8cfe53d12e604190c949abb31629626e391bcd0327d0c71f00"
+    },
+    {
+      "action": "join",
+      "body": "{\"role\":\"controls\"}",
+      "nonce": "121212121212121212121212121212120000000000000000edb8a1470d05b88d13bec6b2b030db78c5dd08f9dded3e3f1e521f412bcdc9f5",
+      "signature": "6854056031643cb3334ef522e2ed264c2486730a7f4b9469b7ad11cb30954044805120bcc17c95f28efd5dca97de1172c7a28a34344e484a56255007ca706503"
+    },
+    {
+      "action": "join-next",
+      "body": "{\"seen\":0}",
+      "nonce": "131313131313131313131313131313130000000000000000dbb8434f30d57bcaa9e995c3240c911b73b39ba68f4c1ae1c9621b0256d870c5",
+      "signature": "2bbeb18d0d43b50aa18bef513ae8cc1cd54992ca097de037f0b78d40edc01a3993c324cdd82653a1287ef4fad1bb64ad6a1e6f4e776c35adb8bb709824358c0a"
+    },
+    {
+      "action": "join-send",
+      "body": "{\"turn\":0,\"message\":\"YSBtZXNzYWdl\"}",
+      "nonce": "1414141414141414141414141414141400000000000000006e6f7b026e9608b9ae8e185f92cabefb30af4c36dae4b76aa9f37a69c890fa00",
+      "signature": "f37b53f8ff81091adb000c968f306ee95e1370f9f3a9fcc9964d86e4fe5077b390cf102cde92f9125e067fd3206800d367fd21e98698987eb1791ee7f8b6cd08"
+    },
+    {
+      "action": "join-give-up",
+      "body": "{}",
+      "nonce": "151515151515151515151515151515150000000000000000b6e77a1fa060226b4da35658e0c332b36f3c0a6652c5c00e734709179fd74e0c",
+      "signature": "fdf8e41a1fbde757d911c1869cad12c320b6dcffe872aa13add297270c1ba66d2b8f1cb5db8b22e09fd084b0a7a7456d98900f26a8a4487cfb9b705fa45caf0d"
+    },
+    {
+      "action": "address-key",
+      "body": "{\"key\":\"YSBrZXk=\"}",
+      "nonce": "16161616161616161616161616161616000000000000000048d9a26cd609b981ec3ab65c9389eb9557eb8a34d79f89b7b60f3d13063c1d5d",
+      "signature": "84aad7a7774ba6f1d588e0221654f987108da3701178ada675601f84660ee62df8539e474f8add09dfda5dd6c8b01997a1b10dd04a37f03e12365ef3e883b002"
+    },
+    {
+      "action": "address-put",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"letter\":\"YSBsZXR0ZXI=\"}",
+      "nonce": "171717171717171717171717171717170000000000000000b3cc09d5681e0daa352ffcd8e1cc19bb399a2b4c9c339436f2ae0c8348fe7e57",
+      "signature": "891beaca2a80819b6671a53385ad362969ec4e3c08aff4bdabd91f4d565ea5e43011c6d8e9b77d47fc8cef80317ebad35face6c7ef9074cc0ce5ed9df0301708"
+    },
+    {
+      "action": "addresses",
+      "body": "{}",
+      "nonce": "181818181818181818181818181818180000000000000000d5d6adeea60f710b5b8eaf0c55e9d8784d2efc5d312a02d016451e2e708b3e97",
+      "signature": "9efb9829fc775fcdb39cce500b4c2af425a71dd5be9552bf985788009f2eb5132b471aa0b548a6f711373aef5e1b5db5eda73bfd0abe33c4458cadce526f5f0c"
+    }
+  ],
+  "refusals": [
+    {
+      "why": "badBody",
+      "status": 400
+    },
+    {
+      "why": "badPort",
+      "status": 400
+    },
+    {
+      "why": "noAddress",
+      "status": 400
+    },
+    {
+      "why": "badNonce",
+      "status": 401
+    },
+    {
+      "why": "badSignature",
+      "status": 401
+    },
+    {
+      "why": "notSigned",
+      "status": 401
+    },
+    {
+      "why": "oldNonce",
+      "status": 401
+    },
+    {
+      "why": "usedNonce",
+      "status": 401
+    },
+    {
+      "why": "notOpenYet",
+      "status": 403
+    },
+    {
+      "why": "unknownAction",
+      "status": 404
+    },
+    {
+      "why": "accountEnded",
+      "status": 409
+    },
+    {
+      "why": "anotherAccount",
+      "status": 409
+    },
+    {
+      "why": "expired",
+      "status": 409
+    },
+    {
+      "why": "forgotten",
+      "status": 409
+    },
+    {
+      "why": "inAnotherAccount",
+      "status": 409
+    },
+    {
+      "why": "joinNotOpen",
+      "status": 409
+    },
+    {
+      "why": "leftTheAccount",
+      "status": 409
+    },
+    {
+      "why": "mayNotCancel",
+      "status": 409
+    },
+    {
+      "why": "neverHadABridge",
+      "status": 409
+    },
+    {
+      "why": "noBridge",
+      "status": 409
+    },
+    {
+      "why": "noPower",
+      "status": 409
+    },
+    {
+      "why": "notAllowed",
+      "status": 409
+    },
+    {
+      "why": "notInAnAccount",
+      "status": 409
+    },
+    {
+      "why": "notNewer",
+      "status": 409
+    },
+    {
+      "why": "notThere",
+      "status": 409
+    },
+    {
+      "why": "notWhatWasSaid",
+      "status": 409
+    },
+    {
+      "why": "onlyReceives",
+      "status": 409
+    },
+    {
+      "why": "outOfTurn",
+      "status": 409
+    },
+    {
+      "why": "providerClosed",
+      "status": 409
+    },
+    {
+      "why": "providerNoAnswer",
+      "status": 409
+    },
+    {
+      "why": "providerStrange",
+      "status": 409
+    },
+    {
+      "why": "saidNo",
+      "status": 409
+    },
+    {
+      "why": "sameGroup",
+      "status": 409
+    },
+    {
+      "why": "tooManyMachines",
+      "status": 409
+    },
+    {
+      "why": "tooManyNotices",
+      "status": 409
+    },
+    {
+      "why": "tooManyToday",
+      "status": 409
+    },
+    {
+      "why": "twoOthers",
+      "status": 409
+    },
+    {
+      "why": "unknownLogin",
+      "status": 409
+    },
+    {
+      "why": "busy",
+      "status": 429
+    },
+    {
+      "why": "providerBusy",
+      "status": 429
+    },
+    {
+      "why": "tooSoon",
+      "status": 429
+    },
+    {
+      "why": "broken",
+      "status": 500
+    },
+    {
+      "why": "disk",
+      "status": 503
+    },
+    {
+      "why": "noRandom",
+      "status": 503
+    },
+    {
+      "why": "unreadable",
+      "status": 503
+    }
+  ]
+}
