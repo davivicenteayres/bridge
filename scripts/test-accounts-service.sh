@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "test-accounts-service: instala serviços, só corre no CI." >&2; exit 2; }
+from=$(cd "${1:?"diz a pasta do pacote"}" && pwd)
 cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d)
 why_no_door() {
@@ -19,7 +20,8 @@ fail() {
   why_no_door >&2 || true
   exit 1
 }
-../scripts/pack-server.sh "$work"
+(cd "$from" && sha256sum -c bridge-servidor.tar.gz.sha256)
+tar -xzf "$from/bridge-servidor.tar.gz" -C "$work"
 setup="$work/bridge-servidor/bridge-servidor"
 ln -s bridge-servidor/caddy "$work/caddy"
 said="$work/said"

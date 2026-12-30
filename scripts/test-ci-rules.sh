@@ -9,6 +9,8 @@ needs() {
     mac: {result: $mac, outputs: {prints: "success"}},
     prints: {result: $prints, outputs: {}},
     host: {result: $tauri, outputs: {}},
+    "server-pack": {result: $tauri, outputs: {}},
+    server: {result: $tauri, outputs: {}},
     static: {result: "success", outputs: {}}
   } + ([$parts | split(" ")[] | {(.): {result: $tauri, outputs: {}}}] | add)'
 }
@@ -49,7 +51,7 @@ ok falha "os pares do Mac e do Windows falharam" "$(needs success true success s
 ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
 ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
 ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
-for part in $parts host; do
+for part in $parts host server-pack server; do
   for result in failure cancelled skipped; do
     ok falha "só o $part deu $result" "$(needs success true success | jq --arg part "$part" --arg result "$result" '.[$part].result = $result')"
   done
@@ -180,13 +182,13 @@ traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri
 [ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
-[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints e host: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host, server-pack, server]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints, host e server: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
 grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$host_job" || broken "o host / linux só é pulado quando o PR não mexe no tauri"
 grep -q 'continue-on-error' <<<"$host_job" && broken "nenhum passo do host / linux esconde a falha com continue-on-error"
-for run in "cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh ../scripts/test-host-terminal.sh; do
+for run in "cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-host-terminal.sh; do
   in_job host "run: $run"
 done
 for name in host tauri-checks; do
@@ -194,6 +196,10 @@ for name in host tauri-checks; do
 done
 in_job mac "run: scripts/real-host.sh"
 in_job host "run: ../scripts/two-computers.sh"
+in_job server-pack "runs-on: ubuntu-24.04"
+in_job server-pack 'run: scripts/pack-server.sh "$RUNNER_TEMP/server"'
+in_job server "os: [ubuntu-24.04, ubuntu-26.04]"
+in_job server 'run: scripts/test-accounts-service.sh "$RUNNER_TEMP/server"'
 in_job host "../scripts/check-test-role.sh linux"
 in_job tauri-build "run: ../scripts/check-test-role.sh windows"
 prints_job=$(job prints)
