@@ -86,11 +86,11 @@ fn two_computers_join_and_each_keeps_the_keys_of_the_other() {
         let at_mac = at_mac.signed(from_mac.clone(), NOW).unwrap();
         let at_other = at_other.signed(from_other, NOW).unwrap();
         let kept = at_mac.receive(at_other.signature(), NOW).unwrap();
-        assert_eq!((kept.machine, kept.role), (other.card().identity, role));
-        assert_eq!(kept.peer, other.card().peer());
+        assert_eq!((kept.machine(), kept.role()), (other.card().identity, role));
+        assert_eq!(kept.peer(), other.card().peer());
         let kept = at_other.receive(&from_mac, NOW).unwrap();
-        assert_eq!(kept.machine, mac.card().identity);
-        assert_eq!(kept.peer, mac.card().peer());
+        assert_eq!(kept.machine(), mac.card().identity);
+        assert_eq!(kept.peer(), mac.card().peer());
     }
 }
 
@@ -278,5 +278,63 @@ fn every_step_ends_after_five_minutes_or_when_the_clock_goes_back() {
         );
         let at_a = at_a.signed(ours, NOW + LASTS_SECONDS - 1).unwrap();
         assert_eq!(at_a.receive(&theirs, late).unwrap_err(), Failure::Expired);
+    }
+}
+
+#[test]
+fn no_key_sits_in_two_places_of_the_two_cards() {
+    let (a, b) = (Computer::new(Role::Controls), Computer::new(Role::Controls));
+    let mut one_key = b.card();
+    one_key.confirms = Some(ConfirmKey::Enclave(point(&b.orders)));
+    let ours = Committed::start(SESSION, Side::B, one_key.clone(), NOW);
+    assert_eq!(ours.unwrap_err(), Failure::BadCard);
+    let mut our_confirm = b.card();
+    our_confirm.orders = Some(point(&a.confirms));
+    let mut our_order = b.card();
+    our_order.confirms = Some(ConfirmKey::Enclave(point(&a.orders)));
+    let mut our_order_again = b.card();
+    our_order_again.orders = Some(point(&a.orders));
+    for (card, why) in [
+        (one_key, Failure::BadCard),
+        (our_confirm, Failure::Reflected),
+        (our_order, Failure::Reflected),
+        (our_order_again, Failure::Reflected),
+    ] {
+        let opening = Opening {
+            card,
+            salt: [3; 32],
+        };
+        let (at_a, _) = start(&a, Side::A);
+        let commitment = opening.commitment(SESSION, Side::B);
+        let (at_a, _) = at_a.receive(commitment, NOW).unwrap();
+        assert_eq!(at_a.receive(opening, NOW).unwrap_err(), why);
+    }
+}
+
+#[test]
+fn a_kept_proof_stops_checking_when_anything_in_it_changes() {
+    let (a, b) = (Computer::new(Role::Controls), Computer::new(Role::Receives));
+    let (at_a, at_b) = accepting(&a, &b);
+    let (ours, theirs) = (a.sign(&at_a.to_sign()), b.sign(&at_b.to_sign()));
+    let proof = at_a
+        .signed(ours, NOW)
+        .unwrap()
+        .receive(&theirs, NOW)
+        .unwrap();
+    assert_eq!(proof.check(), Ok(()));
+    let changes: [fn(&mut Proof); 8] = [
+        |it| it.session.0[0] ^= 1,
+        |it| it.side = it.side.other(),
+        |it| it.ours.salt[0] ^= 1,
+        |it| it.theirs.salt[0] ^= 1,
+        |it| it.ours.card = Computer::new(Role::Controls).card(),
+        |it| it.theirs.card = Computer::new(Role::Receives).card(),
+        |it| it.signed_here[0] ^= 1,
+        |it| it.signed_there[0] ^= 1,
+    ];
+    for change in changes {
+        let mut touched = proof.clone();
+        change(&mut touched);
+        assert_eq!(touched.check(), Err(Failure::BadSignature));
     }
 }

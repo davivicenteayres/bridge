@@ -65,9 +65,23 @@ pub struct Card {
 impl Card {
     fn is_whole(&self) -> bool {
         match self.role {
-            Role::Controls => self.orders.is_some() && self.confirms.is_some(),
+            Role::Controls => match (&self.orders, &self.confirms) {
+                (Some(orders), Some(confirms)) => orders.bytes() != confirm_bytes(confirms),
+                _ => false,
+            },
             Role::Receives => self.orders.is_none(),
         }
+    }
+
+    fn keys(&self) -> impl Iterator<Item = &[u8]> {
+        let orders = self.orders.as_ref().map(OrderKey::bytes);
+        orders
+            .into_iter()
+            .chain(self.confirms.as_ref().map(confirm_bytes))
+    }
+
+    fn shares_a_key_with(&self, other: &Self) -> bool {
+        self.identity == other.identity || self.keys().any(|key| other.keys().any(|it| it == key))
     }
 
     fn bytes(&self) -> Vec<u8> {
@@ -203,9 +217,10 @@ impl Opened {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Exchange {
+    session: Session,
     side: Side,
-    ours: Card,
-    theirs: Card,
+    ours: Opening,
+    theirs: Opening,
     transcript: [u8; 32],
 }
 
@@ -217,10 +232,7 @@ impl Exchange {
         if ours.card.role == Role::Receives && theirs.card.role == Role::Receives {
             return Err(Failure::NobodyControls);
         }
-        let same_orders = ours.card.orders.is_some() && ours.card.orders == theirs.card.orders;
-        let same_confirms =
-            ours.card.confirms.is_some() && ours.card.confirms == theirs.card.confirms;
-        if ours.card.identity == theirs.card.identity || same_orders || same_confirms {
+        if ours.card.shares_a_key_with(&theirs.card) {
             return Err(Failure::Reflected);
         }
         let (a, b) = match side {
@@ -238,9 +250,10 @@ impl Exchange {
             &b.salt,
         ]);
         Ok(Self {
+            session,
             side,
-            ours: ours.card,
-            theirs: theirs.card,
+            ours,
+            theirs,
             transcript,
         })
     }
@@ -254,8 +267,8 @@ impl Exchange {
 
     fn text(&self, side: Side) -> String {
         let (a, b) = match self.side {
-            Side::A => (self.ours.identity, self.theirs.identity),
-            Side::B => (self.theirs.identity, self.ours.identity),
+            Side::A => (self.ours.card.identity, self.theirs.card.identity),
+            Side::B => (self.theirs.card.identity, self.ours.card.identity),
         };
         let transcript: String = self
             .transcript
@@ -305,7 +318,7 @@ impl Accepting {
 
     pub fn signed(self, ours: Vec<u8>, now: u64) -> Result<Accepted, Failure> {
         self.since.check(now)?;
-        if !self.exchange.ours.signed(&self.to_sign(), &ours) {
+        if !self.exchange.ours.card.signed(&self.to_sign(), &ours) {
             return Err(Failure::BadSignature);
         }
         Ok(Accepted {
@@ -328,25 +341,71 @@ impl Accepted {
         &self.ours
     }
 
-    pub fn receive(self, theirs: &[u8], now: u64) -> Result<Pending, Failure> {
+    pub fn receive(self, theirs: &[u8], now: u64) -> Result<Proof, Failure> {
         self.since.check(now)?;
-        let text = self.exchange.text(self.exchange.side.other());
-        if !self.exchange.theirs.signed(&text, theirs) {
-            return Err(Failure::BadSignature);
-        }
-        Ok(Pending {
-            machine: self.exchange.theirs.identity,
-            peer: self.exchange.theirs.peer(),
-            role: self.exchange.theirs.role,
-        })
+        let Exchange {
+            session,
+            side,
+            ours,
+            theirs: opened,
+            ..
+        } = self.exchange;
+        let proof = Proof {
+            session,
+            side,
+            ours,
+            theirs: opened,
+            signed_here: self.ours,
+            signed_there: theirs.to_vec(),
+        };
+        proof.check()?;
+        Ok(proof)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pending {
-    pub machine: MachineId,
-    pub peer: Peer,
-    pub role: Role,
+pub struct Proof {
+    pub session: Session,
+    pub side: Side,
+    pub ours: Opening,
+    pub theirs: Opening,
+    pub signed_here: Vec<u8>,
+    pub signed_there: Vec<u8>,
+}
+
+impl Proof {
+    pub fn check(&self) -> Result<(), Failure> {
+        let exchange = Exchange::new(
+            self.session,
+            self.side,
+            self.ours.clone(),
+            self.theirs.clone(),
+        )?;
+        let here = exchange.text(self.side);
+        let there = exchange.text(self.side.other());
+        let is_signed = self.ours.card.signed(&here, &self.signed_here)
+            && self.theirs.card.signed(&there, &self.signed_there);
+        is_signed.then_some(()).ok_or(Failure::BadSignature)
+    }
+
+    pub const fn machine(&self) -> MachineId {
+        self.theirs.card.identity
+    }
+
+    pub const fn role(&self) -> Role {
+        self.theirs.card.role
+    }
+
+    pub fn peer(&self) -> Peer {
+        self.theirs.card.peer()
+    }
+}
+
+fn confirm_bytes(key: &ConfirmKey) -> &[u8] {
+    match key {
+        ConfirmKey::Enclave(key) => key.bytes(),
+        ConfirmKey::Hello(spki) => spki,
+    }
 }
 
 fn framed(fields: &[&[u8]]) -> Vec<u8> {
