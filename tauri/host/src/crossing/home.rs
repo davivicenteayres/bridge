@@ -100,6 +100,19 @@ impl Home {
         Ok(found)
     }
 
+    pub fn can_take(&self, folder: &Path, crossings: &Path) -> Result<(), HomeError> {
+        folder_name(folder)?;
+        fs::create_dir_all(&self.projects)?;
+        let probe = crossings.join("probe");
+        gone(fs::remove_file(&probe))?;
+        drop(new_file(&probe)?);
+        let there = self.projects.join(".kiwibridge-probe");
+        let moved = fs::rename(&probe, &there);
+        gone(fs::remove_file(&probe))?;
+        gone(fs::remove_file(&there))?;
+        Ok(moved?)
+    }
+
     pub fn place(
         &self,
         id: &TalkId,

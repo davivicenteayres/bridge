@@ -147,6 +147,10 @@ impl Ledger {
         self.turn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub fn parts_of(&self, id: &CrossingId) -> PathBuf {
+        self.folder_of(id).join(PARTS)
+    }
+
     pub fn get(&self, id: &CrossingId) -> Result<Option<Crossing>, LedgerError> {
         let _turn = self.turn();
         self.read(id)
@@ -204,7 +208,7 @@ impl Ledger {
         Ok(all?.into_iter().flatten().collect())
     }
 
-    fn readable(&self) -> Result<Vec<Crossing>, LedgerError> {
+    pub(super) fn readable(&self) -> Result<Vec<Crossing>, LedgerError> {
         let ids = self.ids()?;
         Ok(ids
             .iter()

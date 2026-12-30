@@ -37,12 +37,24 @@ impl From<io::Error> for BundleError {
 }
 
 pub fn pack(talk: &Path, beside: &Path, out: &Path) -> Result<Total, BundleError> {
+    let (total, out) = put_all(talk, beside, BufWriter::new(new_file(out)?))?;
+    out.into_inner()
+        .map_err(|why| why.into_error())?
+        .sync_all()?;
+    Ok(total)
+}
+
+pub fn weigh(talk: &Path, beside: &Path) -> Result<Total, BundleError> {
+    put_all(talk, beside, io::sink()).map(|(total, _)| total)
+}
+
+fn put_all<W: Write>(talk: &Path, beside: &Path, out: W) -> Result<(Total, W), BundleError> {
     let mut files = Vec::new();
     if fs::symlink_metadata(beside).is_ok_and(|meta| meta.is_dir()) {
         gather(beside, &mut Vec::new(), &mut files)?;
     }
     files.sort();
-    let mut writer = Counted::new(new_file(out)?);
+    let mut writer = Counted::new(out);
     writer.put(HEADER)?;
     put_file(&mut writer, "", talk)?;
     for name in files {
@@ -208,7 +220,7 @@ fn gather(
     Ok(())
 }
 
-fn put_file(writer: &mut Counted, name: &str, path: &Path) -> Result<(), BundleError> {
+fn put_file<W: Write>(writer: &mut Counted<W>, name: &str, path: &Path) -> Result<(), BundleError> {
     let file = File::open(path)?;
     let length = file.metadata()?.len();
     let name_length = u32::try_from(name.len()).map_err(|_| BundleError::NotOurs)?;
@@ -254,16 +266,16 @@ fn sum(context: Context) -> Result<Base64Bytes<32>, BundleError> {
     bytes.map(Base64Bytes).map_err(|_| BundleError::NotOurs)
 }
 
-struct Counted {
-    out: BufWriter<File>,
+struct Counted<W> {
+    out: W,
     context: Context,
     bytes: u64,
 }
 
-impl Counted {
-    fn new(out: File) -> Self {
+impl<W: Write> Counted<W> {
+    fn new(out: W) -> Self {
         Self {
-            out: BufWriter::new(out),
+            out,
             context: Context::new(&SHA256),
             bytes: 0,
         }
@@ -278,13 +290,12 @@ impl Counted {
         Ok(self.out.write_all(block)?)
     }
 
-    fn finish(self) -> Result<Total, BundleError> {
-        let file = self.out.into_inner().map_err(|why| why.into_error())?;
-        file.sync_all()?;
-        Ok(Total {
+    fn finish(self) -> Result<(Total, W), BundleError> {
+        let total = Total {
             bytes: self.bytes,
             sha256: sum(self.context)?,
-        })
+        };
+        Ok((total, self.out))
     }
 }
 
