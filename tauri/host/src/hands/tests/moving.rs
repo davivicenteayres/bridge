@@ -22,6 +22,7 @@ pub(crate) struct Agent {
     pub(crate) says_no_room: bool,
     pub(crate) last_words: bool,
     pub(crate) version: &'static str,
+    pub(crate) has_claude: bool,
 }
 
 pub(crate) struct There {
@@ -79,6 +80,7 @@ impl There {
             says_no_room: false,
             last_words: false,
             version: "2.1.358 (Claude Code)",
+            has_claude: true,
         }));
         Self::with(place, agent)
     }
@@ -96,6 +98,9 @@ impl There {
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
+            }
+            if !now.has_claude {
+                return CommandResult::failure(127, "");
             }
             if has("--version") {
                 return CommandResult::success(now.version);

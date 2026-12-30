@@ -12,6 +12,7 @@ use crate::guests::{Guests, List, Undo};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
 use crate::shelf::{Found, Shelf, encoded, table, words};
+use crate::usage::{Caps, Month, Usage, ends_at};
 
 #[cfg(test)]
 pub mod tests;
@@ -159,6 +160,13 @@ pub struct Book {
     home: BTreeMap<Identity, AccountId>,
     guests: Guests,
     ended: Ended,
+    usage: Usage,
+    caps: Caps,
+}
+
+pub struct Passed {
+    pub slow: BTreeSet<Identity>,
+    pub warns: Option<u64>,
 }
 
 impl Kept {
@@ -190,7 +198,13 @@ impl Book {
             Found::This(ended) => ended,
             Found::Nothing | Found::Unreadable => Ended::default(),
         };
+        let usage = match shelf.usage() {
+            Found::This(usage) => usage,
+            Found::Nothing | Found::Unreadable => Usage::default(),
+        };
         let mut book = Self {
+            usage,
+            caps: Caps::default(),
             ended,
             guests: Guests { list, since: None },
             clock,
@@ -231,6 +245,58 @@ impl Book {
 
     pub fn id_of(&self, login: &Login) -> AccountId {
         self.key.id_of(login)
+    }
+
+    #[must_use]
+    pub const fn with_caps(mut self, caps: Caps) -> Self {
+        self.caps = caps;
+        self
+    }
+
+    pub fn passed(
+        &mut self,
+        batch: &str,
+        passed: &BTreeMap<Identity, u64>,
+        now: u64,
+    ) -> Result<Passed, Refused> {
+        let mut sums: BTreeMap<AccountId, u64> = BTreeMap::new();
+        for (machine, bytes) in passed.iter().filter(|(_, bytes)| **bytes > 0) {
+            if let Some(home) = self.home.get(machine) {
+                let sum = sums.entry(*home).or_default();
+                *sum = sum.saturating_add(*bytes);
+            }
+        }
+        let mut warns = None;
+        if !sums.is_empty() {
+            let mut usage = self.usage.with(batch, &sums, now);
+            warns = usage.warns(self.caps, now);
+            self.keep_usage(usage)?;
+        }
+        let slow = self.usage.slow(self.caps, now);
+        let is_slow =
+            |machine: &Identity| self.home.get(machine).is_some_and(|it| slow.contains(it));
+        Ok(Passed {
+            slow: passed.keys().copied().filter(is_slow).collect(),
+            warns,
+        })
+    }
+
+    fn keep_usage(&mut self, usage: Usage) -> Result<(), Refused> {
+        if self.usage != usage {
+            self.shelf.keep_usage(&usage).map_err(|_| Refused::Disk)?;
+            self.usage = usage;
+        }
+        Ok(())
+    }
+
+    pub fn month(&self, now: u64) -> Month {
+        self.usage.month(self.caps, now)
+    }
+
+    pub fn slow_until(&self, machine: Identity, now: u64) -> Option<u64> {
+        let home = self.home_of(machine)?;
+        let is_over = self.usage.is_over(home, self.caps, now);
+        is_over.then(|| ends_at(now))
     }
 
     pub fn accounts(&self) -> usize {
@@ -627,6 +693,7 @@ impl Book {
         let kept = self.accounts.get(&account).into_iter();
         let machines: Vec<Identity> = kept.flat_map(|it| it.account.machines()).collect();
         self.end(machines, now)?;
+        self.keep_usage(self.usage.without(account))?;
         if self.shelf.remove(account).is_err() {
             self.unsure.insert(account);
             self.settle()?;

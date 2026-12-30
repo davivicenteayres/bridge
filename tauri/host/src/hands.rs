@@ -9,7 +9,8 @@ use bridge_core::agents::{self, AgentLine, ParkedRead, Shown};
 use bridge_core::elo::message_problem;
 use bridge_core::session_end::{self, EndState, Kiwi};
 use bridge_core::sessions::{
-    self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, Sessions, Status,
+    self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, SessionError,
+    SessionList, Sessions, Status,
 };
 use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
@@ -215,8 +216,12 @@ pub enum Why {
     OneAtATime,
     CrossingClosed,
     CrossingsUnread,
-    Failed,
     NotYet,
+    NoClaude,
+    NoClaudeOnServer,
+    NoClaudeHere,
+    #[serde(other)]
+    Failed,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -342,10 +347,11 @@ impl Core {
     async fn agents(&self, still: Still<'_>) -> Result<Outcome, Why> {
         let _turn = self.looking.lock().await;
         go(still)?;
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
+        let list = SessionList {
+            computer: self.sessions.computer(),
+            sessions: self.sessions().await?,
+            problem: None,
+        };
         let mut view = agents::view(&list);
         agents::mark_parked(&mut view, &(self.parked)());
         let holds = self.all_holds().unwrap_or_default();
@@ -566,13 +572,16 @@ impl Core {
             .ok_or(Why::NotFound)
     }
 
+    async fn sessions(&self) -> Result<Vec<Session>, Why> {
+        self.sessions.listed().await.map_err(|error| match error {
+            SessionError::ClaudeMissing => Why::NoClaudeHere,
+            _ => Why::ListUnread,
+        })
+    }
+
     async fn background(&self, agent: &str) -> Result<Session, Why> {
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
-        let session = list
-            .sessions
+        let sessions = self.sessions().await?;
+        let session = sessions
             .into_iter()
             .find(|session| session.session_id.as_deref() == Some(agent))
             .ok_or(Why::NotFound)?;
@@ -630,19 +639,31 @@ impl Hands for CoreHands {
         data: &'a str,
         still: Still<'a>,
     ) -> Doing<'a> {
-        let core = &self.0;
         Box::pin(async move {
-            match action {
-                Action::Agents => core.agents(still).await,
-                Action::Stop => core.stop(data, still).await,
-                Action::Open => core.open(data, still).await,
-                Action::Message => core.message(from, data, still).await,
-                Action::Move => core.move_agent(from, data, still).await,
-                Action::Follow => core.follow(from, data, still).await,
-                Action::See => Err(Why::NotYet),
+            match self.does(from, action, data, still).await {
+                Outcome::NotDone(Why::NoClaudeHere) if self.0.restarts => {
+                    Outcome::NotDone(Why::NoClaudeOnServer)
+                }
+                Outcome::NotDone(Why::NoClaudeHere) => Outcome::NotDone(Why::NoClaude),
+                outcome => outcome,
             }
-            .unwrap_or_else(Outcome::NotDone)
         })
+    }
+}
+
+impl CoreHands {
+    async fn does(&self, from: MachineId, action: Action, data: &str, still: Still<'_>) -> Outcome {
+        let core = &self.0;
+        match action {
+            Action::Agents => core.agents(still).await,
+            Action::Stop => core.stop(data, still).await,
+            Action::Open => core.open(data, still).await,
+            Action::Message => core.message(from, data, still).await,
+            Action::Move => core.move_agent(from, data, still).await,
+            Action::Follow => core.follow(from, data, still).await,
+            Action::See => Err(Why::NotYet),
+        }
+        .unwrap_or_else(Outcome::NotDone)
     }
 }
 

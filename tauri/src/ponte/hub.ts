@@ -1,6 +1,6 @@
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
-import type { AccountMachine, Path, Reach, System, Standing } from "../host/people.ts";
+import type { AccountMachine, Reach, System, Standing } from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -145,7 +145,7 @@ export const pontesLines = (
 
 function joined(
   one: HostListed,
-  view: Pick<HostView, "lists" | "problems"> & { paths?: Readonly<Record<string, Path>> },
+  view: Pick<HostView, "lists" | "problems"> & Partial<Pick<HostView, "paths" | "withoutClaude">>,
   since: number | null,
   now: Date,
   cut: string | null,
@@ -171,12 +171,15 @@ function joined(
   }
   const path = view.paths?.[one.machine];
   const isLost = path?.how === "none";
+  const way = path && path.how !== "none" ? ways[path.how] : null;
+  if (!isLost && view.withoutClaude?.includes(one.machine)) {
+    return { ...spoke, line: "Falta o Claude", under: way, entered, isWell: false, isLinked: true };
+  }
   if (isLost || view.problems[one.machine] !== undefined) {
     const last = isLost ? path.lastSeen : null;
     return { ...spoke, ...silent, entered, under: last === null ? null : seenAgo(last, now) };
   }
   const list = view.lists[one.machine];
-  const way = path && path.how !== "none" ? ways[path.how] : null;
   if (list === undefined) {
     return way === null
       ? { ...spoke, ...looking, under: entered }
@@ -236,7 +239,7 @@ export function asOne(all: readonly Spoke[], twin: string | null, isAway: boolea
 export function spokesOf(
   home: Home | null,
   view: Pick<HostView, "computers" | "lists" | "problems"> &
-    Partial<Pick<HostView, "paths">> & {
+    Partial<Pick<HostView, "paths" | "withoutClaude">> & {
       standing?: Standing;
     },
   inTheAccount: readonly AccountMachine[] = [],

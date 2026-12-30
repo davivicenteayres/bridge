@@ -329,12 +329,9 @@ impl Core {
     }
 
     pub(super) async fn name_is_free(&self, name: &str) -> Result<(), Why> {
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
+        let sessions = self.sessions().await?;
         let name = name.trim().to_lowercase();
-        let mut live = live_names(&list.sessions).into_iter();
+        let mut live = live_names(&sessions).into_iter();
         if live.any(|live| live.to_lowercase() == name) {
             return Err(Why::NameTaken);
         }

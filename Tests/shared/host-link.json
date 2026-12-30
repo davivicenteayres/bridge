@@ -824,6 +824,58 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": {
+      "done": {
+       "notDone": "noClaude"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "notDone": "noClaudeOnServer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "noClaudeOnServer"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "noClaudeHere"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "ended": "noRoad"
     }
    }
@@ -1319,7 +1371,19 @@
     "errand": 7,
     "what": {
      "isBig": {
-      "bytes": 94371841
+      "bytes": 94371841,
+      "slowUntil": null
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "isBig": {
+      "bytes": 94371841,
+      "slowUntil": 1801440000
      }
     }
    }
@@ -1332,6 +1396,16 @@
       "moved": {
        "stayed": "noAnswer"
       }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "providerClosed"
      }
     }
    }

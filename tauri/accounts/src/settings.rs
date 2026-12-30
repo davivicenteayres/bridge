@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use data_encoding::HEXLOWER;
 
 use crate::providers::App;
+use crate::usage::Caps;
 
 pub struct Settings {
     pub origin: String,
@@ -11,14 +12,23 @@ pub struct Settings {
     pub key: [u8; 32],
     pub relay: [u8; 32],
     pub github: App,
-    pub google: App,
-    pub google_codes: App,
+    pub google: Option<[App; 2]>,
+    pub caps: Caps,
 }
 
 impl Settings {
     pub fn read(var: impl Fn(&str) -> Option<String>) -> Result<Self, &'static str> {
         let origin = var("KB_ORIGIN").filter(|it| is_origin(it));
         let port = var("KB_PORT").and_then(|it| it.parse().ok());
+        let bytes = |name: &'static str, unit: u64| {
+            let number = var(name).and_then(|it| it.parse::<u64>().ok());
+            let number = number.filter(|it| *it != 0).ok_or(name)?;
+            number.checked_mul(unit).ok_or(name)
+        };
+        let caps = Caps {
+            account: bytes("KB_ACCOUNT_MONTH_GB", 1_000_000_000)?,
+            month: bytes("KB_MONTH_GB", 1_000_000_000)?,
+        };
         let secrets = PathBuf::from(var("CREDENTIALS_DIRECTORY").ok_or("CREDENTIALS_DIRECTORY")?);
         Ok(Self {
             origin: origin.ok_or("KB_ORIGIN")?,
@@ -27,8 +37,8 @@ impl Settings {
             key: key(&secrets.join("account-key")).ok_or("account-key")?,
             relay: key(&secrets.join("relay-key")).ok_or("relay-key")?,
             github: app(&secrets.join("github")).ok_or("github")?,
-            google: app(&secrets.join("google")).ok_or("google")?,
-            google_codes: app(&secrets.join("google-codes")).ok_or("google-codes")?,
+            google: google(&secrets)?,
+            caps,
         })
     }
 }
@@ -64,6 +74,16 @@ pub fn key(place: &Path) -> Option<[u8; 32]> {
         .ok()?
         .try_into()
         .ok()
+}
+
+fn google(secrets: &Path) -> Result<Option<[App; 2]>, &'static str> {
+    let names = ["google", "google-codes"];
+    let is_empty = |name| std::fs::read(secrets.join(name)).is_ok_and(|it| it.is_empty());
+    if names.into_iter().all(is_empty) {
+        return Ok(None);
+    }
+    let [browser, codes] = names.map(|name| app(&secrets.join(name)).ok_or(name));
+    Ok(Some([browser?, codes?]))
 }
 
 fn app(place: &Path) -> Option<App> {
@@ -120,6 +140,8 @@ mod tests {
                 "KB_ORIGIN" => Some("https://ours.example".to_owned()),
                 "KB_PORT" => Some("8700".to_owned()),
                 "KB_FOLDER" => Some("data".to_owned()),
+                "KB_ACCOUNT_MONTH_GB" => Some("200".to_owned()),
+                "KB_MONTH_GB" => Some("20000".to_owned()),
                 _ => Some(secrets.clone()),
             })
         };
@@ -135,6 +157,14 @@ mod tests {
         let settings = read().ok().unwrap();
         assert_eq!((settings.key, settings.port), ([42; 32], 8700));
         assert_eq!(settings.relay, [43; 32]);
+        assert_eq!(settings.caps, Caps::default());
+        assert!(settings.google.is_some());
+        std::fs::write(folder.join("google"), "").unwrap();
+        assert_eq!(read().err(), Some("google"));
+        std::fs::write(folder.join("google-codes"), "").unwrap();
+        assert!(read().ok().unwrap().google.is_none());
+        std::fs::remove_file(folder.join("google")).unwrap();
+        assert_eq!(read().err(), Some("google"));
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

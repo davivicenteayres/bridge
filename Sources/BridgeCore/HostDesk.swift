@@ -23,7 +23,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big }
+    public enum Shows: Sendable { case stuck, big, noClaude }
     private static let big: UInt64 = 180 * 1024 * 1024
 
     private let shows: Shows?
@@ -68,11 +68,11 @@ public actor DemoHostDesk: HostDesk {
     }
 
     private func play(_ request: HostRequest, _ errand: UInt64) async {
-        if case .agents = request { return end(errand, .done(.agents(list))) }
+        if case .agents = request { return end(errand, .done(shows == .noClaude ? .notDone(.noClaudeOnServer) : .agents(list))) }
         if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
         if shows == .big, request.isMove, going[errand] != nil {
-            told.yield(.news(errand: errand, .isBig(bytes: Self.big)))
+            told.yield(.news(errand: errand, .isBig(HostBig(bytes: Self.big))))
             await withCheckedContinuation { waits[errand] = $0 }
         }
         if request.isMove {

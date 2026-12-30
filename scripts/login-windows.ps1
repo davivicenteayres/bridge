@@ -130,6 +130,10 @@ try {
   $env:KB_ORIGIN = $origin
   $env:KB_PORT = "8700"
   $env:KB_RELAY_PORT = "8701"
+  $env:KB_RELAY_TOTAL_KB = "7500"
+  $env:KB_RELAY_SLOW_KB = "256"
+  $env:KB_ACCOUNT_MONTH_GB = "200"
+  $env:KB_MONTH_GB = "20000"
   $env:KB_HTTP_PORT = "8080"
   $env:KB_FOLDER = "$work\accounts"
   $env:KB_PLACE = "$work\secrets"
@@ -200,7 +204,7 @@ avatars.githubusercontent.com {
     "set LOCALAPPDATA=$profileFolder\AppData\Local",
     "set TEMP=$profileFolder\AppData\Local\Temp",
     "set TMP=$profileFolder\AppData\Local\Temp",
-    "for %%v in (CREDENTIALS_DIRECTORY KB_PLACE KB_FOLDER KB_ORIGIN KB_PORT KB_RELAY_PORT KB_HTTP_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
+    "for %%v in (CREDENTIALS_DIRECTORY KB_PLACE KB_FOLDER KB_ORIGIN KB_PORT KB_RELAY_PORT KB_RELAY_TOTAL_KB KB_RELAY_SLOW_KB KB_ACCOUNT_MONTH_GB KB_MONTH_GB KB_HTTP_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
     "`"$work\app\bridge.exe`" 2> `"$work\app\bridge-stderr.txt`""
   )
   $who = [pscredential]::new("$env:COMPUTERNAME\$person", $secret)

@@ -1278,6 +1278,230 @@
  {
   "request": "agents",
   "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaude"
+    }
+   }
+  },
+  "says": [
+   "Instale o Claude Code em “Servidor” e tente de novo."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaude"
+    }
+   }
+  },
+  "says": [
+   "Instale o Claude Code em “Servidor” e tente de novo."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaude"
+    }
+   }
+  },
+  "says": [
+   "Instale o Claude Code em “Servidor” e tente de novo."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaude"
+    }
+   }
+  },
+  "says": [
+   "Instale o Claude Code em “Servidor” e tente de novo."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaudeOnServer"
+    }
+   }
+  },
+  "says": [
+   "Não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaudeOnServer"
+    }
+   }
+  },
+  "says": [
+   "Não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaudeOnServer"
+    }
+   }
+  },
+  "says": [
+   "Não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "noClaudeOnServer"
+    }
+   }
+  },
+  "says": [
+   "Não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeOnServer"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeOnServer"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeOnServer"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeOnServer"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: não achei o Claude em “Servidor”. Rode bridge-host find-claude no terminal dele."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeHere"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: instale o Claude Code neste computador e tente de novo."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeHere"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: instale o Claude Code neste computador e tente de novo."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeHere"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: instale o Claude Code neste computador e tente de novo."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "noClaudeHere"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: instale o Claude Code neste computador e tente de novo."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
    "ended": "noRoad"
   },
   "says": [
@@ -1531,7 +1755,8 @@
   "request": "agents",
   "news": {
    "isBig": {
-    "bytes": 94371841
+    "bytes": 94371841,
+    "slowUntil": null
    }
   },
   "says": [
@@ -1542,7 +1767,8 @@
   "request": "stop",
   "news": {
    "isBig": {
-    "bytes": 94371841
+    "bytes": 94371841,
+    "slowUntil": null
    }
   },
   "says": [
@@ -1553,7 +1779,8 @@
   "request": "sendAway",
   "news": {
    "isBig": {
-    "bytes": 94371841
+    "bytes": 94371841,
+    "slowUntil": null
    }
   },
   "says": [
@@ -1564,11 +1791,60 @@
   "request": "bringHere",
   "news": {
    "isBig": {
-    "bytes": 94371841
+    "bytes": 94371841,
+    "slowUntil": null
    }
   },
   "says": [
    "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "isBig": {
+    "bytes": 94371841,
+    "slowUntil": 1801440000
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 7 minutos. O agente fica parado enquanto você decide. Você usou a passagem pela internet mais do que o normal este mês. Até 1 de fevereiro, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "isBig": {
+    "bytes": 94371841,
+    "slowUntil": 1801440000
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 7 minutos. O agente fica parado enquanto você decide. Você usou a passagem pela internet mais do que o normal este mês. Até 1 de fevereiro, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "isBig": {
+    "bytes": 94371841,
+    "slowUntil": 1801440000
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 7 minutos. O agente fica parado enquanto você decide. Você usou a passagem pela internet mais do que o normal este mês. Até 1 de fevereiro, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "isBig": {
+    "bytes": 94371841,
+    "slowUntil": 1801440000
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 7 minutos. O agente fica parado enquanto você decide. Você usou a passagem pela internet mais do que o normal este mês. Até 1 de fevereiro, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual."
   ]
  },
  {

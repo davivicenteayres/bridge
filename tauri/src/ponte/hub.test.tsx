@@ -85,6 +85,12 @@ test("a bridge is drawn only where there is one to use", () => {
     line: "Não responde agora",
     isLinked: false,
   });
+  const answered = { problems: { [machine]: "x" }, withoutClaude: [machine] };
+  expect(seen({}, answered)).toMatchObject({
+    line: "Falta o Claude",
+    isWell: false,
+    isLinked: true,
+  });
 });
 
 test("a computer without a name says what it is", () => {

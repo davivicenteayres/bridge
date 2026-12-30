@@ -78,7 +78,7 @@ pub(crate) async fn accounts_in(
         id: "none".to_owned(),
         secret: "none".to_owned(),
     };
-    let providers = Providers::new(NAME, app(), app(), app()).unwrap();
+    let providers = Providers::new(NAME, app(), None).unwrap();
     let accounts = Accounts::new(NAME, RELAY_KEY, providers, book, Box::new(Instant::now)).unwrap();
     let door = Accounts::door(port).await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());

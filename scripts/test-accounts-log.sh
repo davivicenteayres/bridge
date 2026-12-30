@@ -22,7 +22,7 @@ printf '2b%.0s' {1..32} >"$work/secrets/relay-key"
 for app in github google google-codes; do
   printf 'id-%s\nSECRETAPP\n' "$app" >"$work/secrets/$app"
 done
-export KB_ORIGIN=https://localhost:8443 KB_PORT=8700 KB_RELAY_PORT=8701 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
+export KB_ORIGIN=https://localhost:8443 KB_PORT=8700 KB_RELAY_PORT=8701 KB_RELAY_TOTAL_KB=7500 KB_RELAY_SLOW_KB=256 KB_ACCOUNT_MONTH_GB=200 KB_MONTH_GB=20000 KB_HTTP_PORT=8080 KB_FOLDER="$work/accounts"
 export CREDENTIALS_DIRECTORY="$work/secrets" XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy"
 person=127.0.0.77
 ask() {

@@ -50,6 +50,15 @@ struct ComputerHubTests {
         #expect(spokes([torre]).map(\.line) == ["Procurando…"])
         #expect(spokes([torre], answers: true, silent: true).map(\.line) == ["Não responde agora"])
         #expect(spokes([torre], answers: true).map(\.line) == ["nenhum agente"])
+        func lacking(_ how: HostPath.How) -> ComputerHub.Spoke? {
+            ComputerHub.spokes(
+                home: nil, computers: [torre], lists: [:], problems: [torre.machine], withoutClaude: [torre.machine],
+                paths: [torre.machine: HostPath(machine: torre.machine, how: how, lastSeen: nil)]
+            ).first
+        }
+        let lacks = try #require(lacking(.direct))
+        #expect(lacks.line == "Falta o Claude" && lacks.under == "Ligado direto" && lacks.isLinked && !lacks.isWell)
+        #expect(lacking(.noAnswer)?.line == "Não responde agora")
     }
 
     @Test("a de casa vem primeiro e abre a ponte de hoje")
