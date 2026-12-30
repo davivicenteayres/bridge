@@ -44,6 +44,12 @@ const LOST: &str = "Este pedido de login já não vale. Volte à Bridge e tente 
 type Clock = Box<dyn Fn() -> Instant + Send + Sync>;
 type Said = Result<String, No>;
 
+pub struct Counts {
+    pub accounts: usize,
+    pub unreadable: usize,
+    pub not_revoked: u64,
+}
+
 pub struct Server {
     origin: String,
     clock: Clock,
@@ -288,6 +294,15 @@ impl Server {
             letters: Mutex::default(),
             book: Mutex::new(book),
         }))
+    }
+
+    pub fn counts(&self) -> Counts {
+        let book = held(&self.book);
+        Counts {
+            accounts: book.accounts(),
+            unreadable: book.unreadable(),
+            not_revoked: self.providers.not_revoked(),
+        }
     }
 
     fn router(self: Arc<Self>) -> Router {

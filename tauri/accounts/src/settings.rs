@@ -1,0 +1,101 @@
+use std::path::{Path, PathBuf};
+
+use data_encoding::HEXLOWER;
+
+use crate::providers::App;
+
+pub struct Settings {
+    pub origin: String,
+    pub port: u16,
+    pub folder: PathBuf,
+    pub key: [u8; 32],
+    pub github: App,
+    pub google: App,
+    pub google_codes: App,
+}
+
+impl Settings {
+    pub fn read(var: impl Fn(&str) -> Option<String>) -> Result<Self, &'static str> {
+        let origin = var("KB_ORIGIN").filter(|it| is_origin(it));
+        let port = var("KB_PORT").and_then(|it| it.parse().ok());
+        let secrets = PathBuf::from(var("CREDENTIALS_DIRECTORY").ok_or("CREDENTIALS_DIRECTORY")?);
+        Ok(Self {
+            origin: origin.ok_or("KB_ORIGIN")?,
+            port: port.filter(|it| *it != 0).ok_or("KB_PORT")?,
+            folder: var("KB_FOLDER").ok_or("KB_FOLDER")?.into(),
+            key: key(&secrets).ok_or("account-key")?,
+            github: app(&secrets.join("github")).ok_or("github")?,
+            google: app(&secrets.join("google")).ok_or("google")?,
+            google_codes: app(&secrets.join("google-codes")).ok_or("google-codes")?,
+        })
+    }
+}
+
+fn is_origin(text: &str) -> bool {
+    let page = reqwest::Url::parse(text).ok();
+    page.is_some_and(|it| it.scheme() == "https" && it.origin().ascii_serialization() == text)
+}
+
+fn key(secrets: &Path) -> Option<[u8; 32]> {
+    let text = std::fs::read_to_string(secrets.join("account-key")).ok()?;
+    HEXLOWER
+        .decode(text.trim().as_bytes())
+        .ok()?
+        .try_into()
+        .ok()
+}
+
+fn app(place: &Path) -> Option<App> {
+    let text = std::fs::read_to_string(place).ok()?;
+    let mut lines = text.lines().map(str::trim);
+    let (id, secret) = (lines.next()?, lines.next()?);
+    let is_whole = !id.is_empty() && !secret.is_empty() && lines.all(str::is_empty);
+    is_whole.then(|| App {
+        id: id.to_owned(),
+        secret: secret.to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_bare_https_address_is_an_origin() {
+        assert!(is_origin("https://ours.example") && is_origin("https://localhost:8443"));
+        for wrong in [
+            "http://ours.example",
+            "https://ours.example/",
+            "https://ours.example/path",
+            "https://a@ours.example",
+            "ours.example",
+        ] {
+            assert!(!is_origin(wrong), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn what_is_missing_or_half_written_is_named_and_never_shown() {
+        let folder = std::env::temp_dir().join(format!("kb-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let secrets = folder.to_str().unwrap().to_owned();
+        let read = || {
+            Settings::read(|name| match name {
+                "KB_ORIGIN" => Some("https://ours.example".to_owned()),
+                "KB_PORT" => Some("8700".to_owned()),
+                "KB_FOLDER" => Some("data".to_owned()),
+                _ => Some(secrets.clone()),
+            })
+        };
+        assert_eq!(read().err(), Some("account-key"));
+        std::fs::write(folder.join("account-key"), "2a".repeat(32) + "\n").unwrap();
+        for name in ["github", "google", "google-codes"] {
+            std::fs::write(folder.join(name), "only-an-id\n").unwrap();
+            assert_eq!(read().err(), Some(name));
+            std::fs::write(folder.join(name), "id\nsecret\n").unwrap();
+        }
+        let settings = read().ok().unwrap();
+        assert_eq!((settings.key, settings.port), ([42; 32], 8700));
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+}

@@ -197,6 +197,10 @@ impl Book {
         self.key.id_of(login)
     }
 
+    pub fn accounts(&self) -> usize {
+        self.accounts.len()
+    }
+
     pub fn unreadable(&self) -> usize {
         self.unreadable.len()
     }

@@ -16,5 +16,6 @@ pub mod login;
 pub mod meet;
 pub mod providers;
 pub mod request;
+pub mod settings;
 mod shelf;
 pub mod web;
