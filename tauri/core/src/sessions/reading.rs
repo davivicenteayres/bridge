@@ -190,7 +190,7 @@ mod tests {
             let request = SessionResume {
                 session_id: ID.to_owned(),
                 folder: Some(FOLDER.to_owned()),
-                message: "oi".to_owned(),
+                message: Some("oi".to_owned()),
                 options: reader(true),
                 name: None,
             };

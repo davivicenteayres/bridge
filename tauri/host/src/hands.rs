@@ -125,6 +125,8 @@ pub enum Said {
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
     pub name: String,
+    #[serde(default)]
+    pub without_reading: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,9 +361,16 @@ impl Core {
         };
         go(still)?;
         match sessions::open(&self.sessions, ask).await {
-            OpenOutcome::Started { name, short_id } => {
+            OpenOutcome::Started {
+                name,
+                short_id,
+                note,
+            } => {
                 self.shelf.remember(&short_id, &preset.id);
-                Ok(Outcome::Opened(Opened { name: short(&name) }))
+                Ok(Outcome::Opened(Opened {
+                    name: short(&name),
+                    without_reading: note.is_some(),
+                }))
             }
             OpenOutcome::NeedsPerson { .. } => Err(Why::NeedsPerson),
             OpenOutcome::Refused {
