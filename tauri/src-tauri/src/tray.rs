@@ -255,7 +255,30 @@ pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
     }
 }
 
+fn follow_minimize(window: &Window) {
+    static MINIMIZED: AtomicBool = AtomicBool::new(false);
+    let minimized = window.is_minimized().unwrap_or(false);
+    if MINIMIZED.swap(minimized, Ordering::Relaxed) == minimized {
+        return;
+    }
+    let Some(main) = window.app_handle().get_webview_window(WINDOW) else {
+        return;
+    };
+    let page: &Webview = main.as_ref();
+    let done = if minimized { page.hide() } else { page.show() };
+    if let Err(error) = done {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("A página não acompanhou a janela minimizada ou de volta: {error}"),
+        );
+    }
+}
+
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Resized(_)) {
+        follow_minimize(window);
+    }
     let WindowEvent::CloseRequested { api, .. } = event else {
         return;
     };

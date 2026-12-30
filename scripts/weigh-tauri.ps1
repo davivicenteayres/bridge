@@ -70,6 +70,8 @@ function Measure-Tree([int]$Top) {
   $largest = 0
   $drawsPage = $false
   $labels = @{}
+  $most = 0
+  $byProcess = @{}
   for ($i = 0; $i -lt $Seconds; $i++) {
     Start-Sleep -Seconds 1
     $tree = Get-Tree $Top
@@ -78,10 +80,16 @@ function Measure-Tree([int]$Top) {
     foreach ($id in $tree.Labels.Keys) { $labels[$id] = $tree.Labels[$id] }
     $largest = [Math]::Max($largest, $family.Count)
     $private = 0
+    $parts = @{}
     foreach ($counter in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate)) {
-      if ($family.Contains([int]$counter.IDProcess)) { $private += [double]$counter.WorkingSetPrivate }
+      if ($family.Contains([int]$counter.IDProcess)) {
+        $private += [double]$counter.WorkingSetPrivate
+        $label = $labels[[int]$counter.IDProcess]
+        $parts[$label] = $(if ($parts.ContainsKey($label)) { $parts[$label] } else { 0.0 }) + [double]$counter.WorkingSetPrivate
+      }
     }
     $memory.Add($private)
+    if ($private -gt $most) { $most = $private; $byProcess = $parts }
     $now = Get-CpuSeconds $family
     foreach ($id in $now.Keys) { $atEnd[$id] = $now[$id] }
   }
@@ -103,6 +111,7 @@ function Measure-Tree([int]$Top) {
     Processes = $largest
     DrawsPage = $drawsPage
     Who       = $who
+    Holds     = @($byProcess.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key) $(($_.Value / 1MB).ToString("0.0", $invariant)) MB" }) -join ", "
   }
 }
 
@@ -116,6 +125,7 @@ function Measure-Once([int]$Top) {
     PeakMB    = [double]::Parse($words[3], $invariant)
     DrawsPage = $words[4] -eq "1"
     Who       = ""
+    Holds     = ""
   }
 }
 
@@ -137,6 +147,7 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB
     $peak = $weight.PeakMB.ToString("0.0", $invariant)
     Write-Output "$Label, medida $n de ${Samples}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, somando $($weight.Processes) processos."
     if ($weight.Who) { Write-Output "  quem gastou: $($weight.Who)" }
+    if ($weight.Holds) { Write-Output "  no pico, a memória: $($weight.Holds)" }
     if ($NeedsPage -and -not $weight.DrawsPage) {
       Write-Output "  a medida $n não achou o msedgewebview2.exe com --type=renderer, o processo que desenha a página: a soma não vale."
       $script:over = $true
