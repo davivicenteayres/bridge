@@ -14,6 +14,11 @@ public protocol NativeWindows: Sendable {
     func remove(_ path: String) async -> WindowsFiles.Problem?
     func removeJob(_ shortID: String) async -> WindowsFiles.Problem?
 
+    func sideTree(_ folder: String) async -> Result<SideTree, WindowsFiles.Problem>
+    func sidePack(_ folder: String, _ list: [SideFile], to archive: String) async -> WindowsFiles.Problem?
+    func sideUnpack(_ archive: String, _ list: [SideFile], into folder: String) async -> WindowsFiles.Problem?
+    func sideClear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem?
+
     func isRunning(pid: Int) async -> Bool?
     func sessions() async -> BackgroundSessionList
     func stop(_ shortID: String) async -> SessionError?
@@ -66,6 +71,16 @@ public struct LiveNativeWindows: NativeWindows {
 
     public func remove(_ path: String) async -> WindowsFiles.Problem? { await files.remove(path) }
     public func removeJob(_ shortID: String) async -> WindowsFiles.Problem? { await files.removeJob(shortID) }
+
+    var side: WindowsSideFolder { WindowsSideFolder(files: files) }
+    public func sideTree(_ folder: String) async -> Result<SideTree, WindowsFiles.Problem> { await side.tree(folder) }
+    public func sidePack(_ folder: String, _ list: [SideFile], to archive: String) async -> WindowsFiles.Problem? {
+        await side.pack(folder, list, to: archive)
+    }
+    public func sideUnpack(_ archive: String, _ list: [SideFile], into folder: String) async -> WindowsFiles.Problem? {
+        await side.unpack(archive, list, into: folder)
+    }
+    public func sideClear(_ folder: String, _ list: [SideFile]) async -> WindowsFiles.Problem? { await side.clear(folder, list) }
 
     public func isRunning(pid: Int) async -> Bool? { await commands.isRunning(pid: pid) }
     public func sessions() async -> BackgroundSessionList { await claude.list() }

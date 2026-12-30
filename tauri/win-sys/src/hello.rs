@@ -263,6 +263,7 @@ mod tests {
             "",
             "kiwibridge-elo-action-v1\n",
             "kiwibridge-host-order-v1\nfrom:a\n",
+            "kiwibridge-host-list-v1\nfrom:a\n",
         ] {
             assert!(
                 matches!(confirm(&bridge, text), Err(HelloError::Failed(_))),

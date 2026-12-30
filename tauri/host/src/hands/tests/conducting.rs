@@ -80,8 +80,8 @@ impl Far for Wire<'_> {
     }
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
-        if let (Some(here), Following::Land { crossing }) = (self.presses_on, following) {
-            let pressed = here.hands.turn_on_here_anyway(crossing).await;
+        if let (Some(here), Following::Land { .. }) = (self.presses_on, following) {
+            let pressed = here.hands.turn_on_here_anyway(AGENT).await;
             self.pressed.lock().unwrap().push(pressed);
         }
         self.carry(self.there.follow(MAC, following)).await
@@ -323,8 +323,7 @@ async fn the_person_turns_it_on_here_and_is_told_if_there_are_two() {
         let wire = Wire::new(&there, Some((step, Fault::AnswerAndAllAfter)));
         let moved = go(&here, &wire, false).await;
         assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
-        let open = here.arrivals.ledger().all().unwrap();
-        let on = here.hands.turn_on_here_anyway(&open[0].id).await;
+        let on = here.hands.turn_on_here_anyway(AGENT).await;
         assert_eq!(on, Ok(Followed::Back));
         assert!(awake(&here));
         let ends = here.hands.settle(&Wire::new(&there, None)).await;
@@ -385,8 +384,7 @@ async fn two_awake(brings: bool) -> (There, There) {
     let moved = go(&here, &wire, brings).await;
     assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
     let from = if brings { &there } else { &here };
-    let open = from.arrivals.ledger().all().unwrap();
-    let on = from.hands.turn_on_here_anyway(&open[0].id).await;
+    let on = from.hands.turn_on_here_anyway(AGENT).await;
     assert_eq!(on, Ok(Followed::Back));
     assert!(awake(&here) && awake(&there));
     (here, there)
@@ -439,4 +437,77 @@ async fn turning_it_on_here_is_refused_while_the_crossing_is_under_way() {
     assert!(!pressed.is_empty());
     assert!(pressed.iter().all(|one| *one == Err(Why::OneAtATime)));
     check(&here, &there, moved, false, "pressed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_locked_on_both_sides_is_turned_on_by_the_person_on_either() {
+    for brings in [false, true] {
+        for wants_here in [false, true] {
+            let case = format!("{brings} {wants_here}");
+            let (here, there) = two_awake(brings).await;
+            let (from, to) = if brings {
+                (&there, &here)
+            } else {
+                (&here, &there)
+            };
+            let known = from.arrivals.ledger().all().unwrap().remove(0);
+            let (id, total) = (known.id, known.total.unwrap());
+            let (from_with, to_with) = if brings { (MAC, THERE) } else { (THERE, MAC) };
+            for side in [&here, &there] {
+                side.agent().status = None;
+            }
+            let release = Following::Release {
+                crossing: id.clone(),
+                total,
+            };
+            from.follow(from_with, &release).await;
+            let way = Following::GiveWay { crossing: id };
+            to.follow(to_with, &way).await;
+            for side in [&here, &there] {
+                assert_eq!(side.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            }
+            let (wanted, other) = if wants_here {
+                (&here, &there)
+            } else {
+                (&there, &here)
+            };
+            let on = wanted.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(on, Ok(Followed::Back), "{case}");
+            let again = wanted.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(again, Err(Why::CrossingClosed), "{case}");
+            let whole = Wire::new(&there, None);
+            for (_, end) in here.hands.settle(&whole).await {
+                assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");
+            }
+            assert!(awake(wanted) && !awake(other), "{case}");
+            assert_eq!(other.say().await, Outcome::NotDone(Why::Moving), "{case}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_on_the_old_copy_is_told_while_the_other_is_awake() {
+    let (here, there) = pair(false);
+    let whole = Wire::new(&there, None);
+    let moved = go(&here, &whole, false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    let awake_one = there.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(awake_one, Err(Why::CrossingClosed));
+    let on = here.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(on, Ok(Followed::Back));
+    let calls = here.runner.calls();
+    let resumed = calls
+        .iter()
+        .find(|call| call.arguments.iter().any(|one| one == "--resume"));
+    let resumed = resumed.unwrap();
+    let folder = here.place.project().to_str().unwrap().to_owned();
+    assert!(resumed.folder.as_ref() == Some(&folder) || resumed.arguments.contains(&folder));
+    assert!(
+        resumed
+            .arguments
+            .windows(2)
+            .any(|two| two == ["--name", "docs-1"])
+    );
+    let ends = here.hands.settle(&whole).await;
+    assert_eq!(ends[0].1, Moved::Unsettled(Because::TwoAwake));
 }

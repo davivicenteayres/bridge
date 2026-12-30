@@ -260,6 +260,10 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-clear.ps1
+      - name: the saved results of a conversation come and go whole
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-side.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests

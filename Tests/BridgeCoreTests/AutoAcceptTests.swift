@@ -412,13 +412,14 @@ extension Result {
     struct Mac {
         let root = FileManager.default.temporaryDirectory.appending(path: "kb-trust-\(UUID().uuidString)").resolvingSymlinksInPath()
         let standard: DefaultFolderStore
+        let presets: PresetStore
         let runner: CallRunner
         let elo: LiveEloSessions
 
         init(bypassToo: Bool = false) throws {
             try FileManager.default.createDirectory(at: root.appending(path: "home"), withIntermediateDirectories: true)
             standard = DefaultFolderStore(url: root.appending(path: "default-folder.json"), home: root.appending(path: "home"))
-            let presets = PresetStore(url: root.appending(path: "presets.json"))
+            presets = PresetStore(url: root.appending(path: "presets.json"))
             var open = Preset.builtIns[1]
             open.openFromOutside = true
             try presets.save(open)
@@ -490,5 +491,20 @@ extension Result {
         try mac.standard.choose(other.path)
         #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.standardMoved))
         #expect(mac.accepts == 0)
+    }
+
+    @Test func aPresetThatGainedPowerAfterTheYesOpensNothing() async throws {
+        for change in [{ $0.readOutside = true }, { $0.skipPermissions.toggle() }] as [(inout Preset) -> Void] {
+            let mac = try Mac()
+            defer { mac.remove() }
+            var preset = try #require(try mac.presets.load().first { $0.id == "builder" })
+            preset.skipPermissions = false
+            try mac.presets.save(preset)
+            let checked = try await mac.elo.check(Self.start).get()
+            change(&preset)
+            try mac.presets.save(preset)
+            #expect(await mac.elo.run(Self.start, approved: checked) == .failure(EloSessionRules.agentChanged))
+            #expect(!mac.runner.recorded.contains { $0.arguments.contains("--bg") })
+        }
     }
 }

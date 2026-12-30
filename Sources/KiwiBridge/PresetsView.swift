@@ -1,6 +1,13 @@
 import BridgeCore
 import SwiftUI
 
+enum PresetsRoom {
+    static func isTight(width: Double?, textScale: Double) -> Bool {
+        guard let width else { return false }
+        return width < 620 + 300 * textScale
+    }
+}
+
 struct PresetsView: View {
     @Bindable var model: AppModel
     @State private var problem: String?
@@ -14,7 +21,12 @@ struct PresetsView: View {
         case create
     }
 
+    @State private var width: Double?
+    @Environment(\.textScale) private var textScale
+
     private var store: PresetStore { model.service.presetStore }
+
+    private var isTight: Bool { PresetsRoom.isTight(width: width, textScale: textScale) }
 
     private var editor: PresetEditor {
         get { model.presetEditor }
@@ -23,8 +35,14 @@ struct PresetsView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
-            sidebar.frame(width: 290)
+            sidebar.frame(width: isTight ? 230 : 290)
             editorPane.frame(maxWidth: .infinity)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: Double.self) {
+            $0.size.width
+        } action: {
+            width = $0
         }
         .task {
             load()
@@ -158,28 +176,32 @@ struct PresetsView: View {
                             })
                     )
                     .toggleStyle(.switch).labelsHidden()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Agir sem pedir confirmação").bold()
-                        Text(
-                            editor.draft.skipPermissions
-                                ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
-                                : "O agente pergunta antes de rodar comandos e mudar arquivos."
-                        )
-                        .scaledFont(.callout)
-                        .foregroundStyle(editor.draft.skipPermissions ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
-                    }
+                    choiceText(
+                        "Agir sem pedir confirmação",
+                        editor.draft.skipPermissions
+                            ? "O agente roda comandos sozinho. Em preset novo, isso nasce desligado."
+                            : "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
+                        warns: editor.draft.skipPermissions)
+                }
+            }
+            .id("permissions")
+            row("Arquivos de fora", "o resto da sua pasta de usuário") {
+                HStack(alignment: .top, spacing: 12) {
+                    Toggle(
+                        ReadOutsideTexts.name,
+                        isOn: Binding(
+                            get: { editor.draft.readOutside || editor.draft.skipPermissions }, set: { editor.draft.readOutside = $0 })
+                    )
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(editor.draft.skipPermissions)
+                    choiceText(ReadOutsideTexts.name, ReadOutsideTexts.says(editor.draft))
                 }
             }
             row("Pelo Windows", "elo com o Windows") {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.openFromOutside)
                         .toggleStyle(.switch).labelsHidden()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(EloSessionTexts.presetSwitch).bold()
-                        Text(editor.draft.openFromOutside ? EloSessionTexts.presetOn : EloSessionTexts.presetOff)
-                            .scaledFont(.callout)
-                            .foregroundStyle(.secondary)
-                    }
+                    choiceText(EloSessionTexts.presetSwitch, editor.draft.openFromOutside ? EloSessionTexts.presetOn : EloSessionTexts.presetOff)
                 }
             }
             row("Instruções extras", "o que ele ouve ao nascer", divider: model.channelsConnected) {
@@ -263,9 +285,20 @@ struct PresetsView: View {
         return "os agentes viram \(s)-1, \(s)-2, \(s)-3…"
     }
 
+    private func choiceText(_ name: String, _ says: String, warns: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).bold()
+            Text(says)
+                .scaledFont(.callout)
+                .foregroundStyle(warns ? AnyShapeStyle(.decide) : AnyShapeStyle(.secondary))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func row<Content: View>(_ title: String, _ hint: String? = nil, divider: Bool = true, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 16) {
+            let layout = isTight ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+            layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).scaledFont(.headline)
                     if let hint {
@@ -273,7 +306,7 @@ struct PresetsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .frame(width: 180, alignment: .leading)
+                .frame(width: isTight ? nil : 180, alignment: .leading)
                 content().frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 12)

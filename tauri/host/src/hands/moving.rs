@@ -14,7 +14,7 @@ use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
-    Code, Crossing, CrossingId, Holds, Landing, LedgerError, Phase, Process, Proof,
+    Code, Crossing, CrossingId, Holds, Landing, LedgerError, Phase, Process, Proof, Stood, Stopped,
 };
 use crate::crossing::parcel::{Incoming, PIECE, PieceError, piece_at};
 use crate::disk::free_bytes;
@@ -314,9 +314,17 @@ impl Core {
             pid,
             started: (mover.look.started)(pid),
         });
+        let stopped = Stopped {
+            process,
+            code,
+            stood: Some(Stood {
+                folder: session.cwd.clone(),
+                name: session.name.clone(),
+            }),
+        };
         go(still)?;
         ledger
-            .paused(id, from, &giving.agent, process, code, now())
+            .paused(id, from, &giving.agent, stopped, now())
             .map_err(refused)?;
         let packed = self.stop_and_pack(mover, id, &session, &talk).await;
         let left = packed.and_then(|total| {
@@ -427,7 +435,7 @@ impl Core {
             .back(id, from, Some(Proof::NeverArrives), now())
             .map_err(refused)?;
         mover.arrivals.drop_leaving(id);
-        Ok(self.turn_on(&known.agent).await)
+        Ok(self.turn_on(&known).await)
     }
 
     async fn never_left(&self, known: &Crossing) -> Result<(), Why> {
@@ -447,7 +455,7 @@ impl Core {
             return Err(Why::DidNotLeave);
         }
         mover.arrivals.drop_leaving(&known.id);
-        let turned = self.turn_on(&known.agent).await;
+        let turned = self.turn_on(known).await;
         ledger
             .back(&known.id, known.with, None, now())
             .map_err(refused)?;
@@ -458,13 +466,26 @@ impl Core {
         }
     }
 
-    pub(super) async fn turn_on(&self, agent: &str) -> Followed {
+    pub(super) async fn turn_on(&self, known: &Crossing) -> Followed {
+        let landed = known.landing.as_ref().and_then(|landing| {
+            let preset = self.preset_for(landing, known.is_brought).ok()?;
+            let folder = self.shelf.folder_of(landing.project.as_deref()).ok()?;
+            Some((landing, preset, folder))
+        });
+        if let Some((landing, preset, folder)) = landed {
+            return match self.wake_here(known, landing, &preset, folder).await {
+                Arrival::Awake => Followed::Back,
+                Arrival::Asleep => Followed::BackAsleep,
+                Arrival::CopyAwake => Followed::CopyAwake,
+            };
+        }
+        let stood = known.stood.clone();
         let request = SessionResume {
-            session_id: agent.to_owned(),
-            folder: None,
+            session_id: known.agent.clone(),
+            folder: stood.as_ref().map(|stood| stood.folder.clone()),
             message: None,
             options: Vec::new(),
-            name: None,
+            name: stood.and_then(|stood| stood.name),
         };
         match self.sessions.wake(&request).await {
             Ok(Woken::Back(started)) if started.is_copy() => {

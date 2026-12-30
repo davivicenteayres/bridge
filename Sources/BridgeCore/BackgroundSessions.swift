@@ -107,6 +107,7 @@ public struct StartedSession: Sendable, Equatable {
     public var sessionID: String?
     public var copyOf: String?
     var tookOptions = false
+    public var withoutReading: String?
 
     public init(shortID: String, name: String? = nil, note: String? = nil, sessionID: String? = nil, copyOf: String? = nil) {
         self.shortID = shortID
@@ -282,8 +283,9 @@ public struct BackgroundSessions: Sendable {
     }
 
     func launch(
-        _ arguments: [String], in folder: String, doing what: String, opened: (BackgroundSession) -> Bool
+        _ asked: [String], in folder: String, doing what: String, opened: (BackgroundSession) -> Bool
     ) async -> Result<StartedSession, SessionError> {
+        let (arguments, withoutReading) = await readingChecked(asked)
         if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
             return .failure(.invalid("O comando ficou grande demais pro Windows; encurte o prompt ou as opções."))
         }
@@ -294,7 +296,9 @@ public struct BackgroundSessions: Sendable {
         {
             result = await attempt(arguments, in: folder, doing: what, opened: opened)
         }
-        return result
+        guard case .success(var started) = result else { return result }
+        started.withoutReading = withoutReading
+        return .success(started)
     }
 
     func attempt(

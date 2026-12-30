@@ -198,6 +198,7 @@ dialog > .window-buttons {
 }
 
 .scroll {
+  position: relative;
   overflow: auto;
   mask-image: linear-gradient(
     to bottom,
@@ -606,6 +607,18 @@ dialog > .window-buttons {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.token .middle-name {
+  position: relative;
+  display: flex;
+  white-space: pre;
+}
+
+.name-start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .token small {

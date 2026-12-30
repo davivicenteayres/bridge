@@ -784,9 +784,9 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     };
   }, []);
   const opened = useCallback(
-    (name: string) => {
+    (name: string, note: string | null) => {
       setNewOpen(false);
-      if (computer) announce({ text: sheetTexts.opened(name, computer), problem: false });
+      if (computer) announce({ text: sheetTexts.opened(name, computer, note), problem: false });
     },
     [announce, computer],
   );

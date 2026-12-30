@@ -56,6 +56,13 @@ pub enum Phase {
 }
 
 impl Phase {
+    fn holds_as(self, hold: Hold) -> bool {
+        match hold {
+            Hold::Free => false,
+            Hold::Leaving => matches!(self, Self::Paused | Self::Sent),
+            Hold::Left => matches!(self, Self::Released | Self::GaveWay),
+        }
+    }
     const fn is_coming(self) -> bool {
         matches!(self, Self::Asked | Self::Receiving | Self::Waking)
     }
@@ -92,6 +99,21 @@ pub struct Crossing {
     pub is_brought: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_told: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stood: Option<Stood>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Stood {
+    pub folder: String,
+    pub name: Option<String>,
+}
+
+pub struct Stopped {
+    pub process: Option<Process>,
+    pub code: Code,
+    pub stood: Option<Stood>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -343,6 +365,7 @@ impl Ledger {
                 landing,
                 is_brought: false,
                 is_told: false,
+                stood: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -377,6 +400,7 @@ impl Ledger {
             landing: Some(landing),
             is_brought: true,
             is_told: false,
+            stood: None,
         })
     }
 
@@ -467,6 +491,7 @@ impl Ledger {
                 landing: None,
                 is_brought: false,
                 is_told: false,
+                stood: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -507,8 +532,7 @@ impl Ledger {
         id: &CrossingId,
         with: MachineId,
         agent: &str,
-        process: Option<Process>,
-        code: Code,
+        stopped: Stopped,
         now: u64,
     ) -> Result<(), LedgerError> {
         let _turn = self.turn();
@@ -530,11 +554,12 @@ impl Ledger {
             since: now,
             is_asleep: false,
             back_by: None,
-            process,
-            code: Some(code),
+            process: stopped.process,
+            code: Some(stopped.code),
             landing: None,
             is_brought: false,
             is_told: false,
+            stood: stopped.stood,
         })
     }
 
@@ -590,6 +615,34 @@ impl Ledger {
         }
         self.step(id, with, &[Phase::Back], now, |known| {
             known.phase = Phase::Released;
+        })
+    }
+
+    pub fn holding(&self, agent: &str) -> Result<Option<Crossing>, LedgerError> {
+        let hold = self.holds()?.of(agent);
+        let mut all = self.all()?;
+        all.retain(|known| known.agent.eq_ignore_ascii_case(agent) && known.phase.holds_as(hold));
+        all.sort_by_key(|known| known.since);
+        Ok(all.pop())
+    }
+
+    pub fn the_person_wants_it_here(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        now: u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let from = [Phase::Sent, Phase::Released, Phase::GaveWay];
+        self.step(id, with, &from, now, |known| {
+            known.is_told = false;
+            if known.phase == Phase::GaveWay {
+                known.phase = Phase::Arrived;
+                known.is_asleep = true;
+            } else {
+                known.phase = Phase::Back;
+                known.back_by = Some(Proof::ThePerson);
+            }
         })
     }
 

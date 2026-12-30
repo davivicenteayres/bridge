@@ -466,7 +466,7 @@ mod tests {
             .map(|_| {
                 let (name, tell, ended) = (name.clone(), tell.clone(), ended.clone());
                 thread::spawn(move || {
-                    let called = second(&name).call(WAIT, WAIT).unwrap();
+                    let called = second(&name).call(QUIET * 10, WAIT).unwrap();
                     let first = matches!(called, Called::First(_));
                     tell.send(kind(&called)).unwrap();
                     if let Called::First(first) = called {

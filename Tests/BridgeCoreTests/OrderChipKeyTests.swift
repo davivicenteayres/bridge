@@ -47,6 +47,7 @@ import Testing
 
     @Test func onlyAnOrderTextIsSigned() {
         #expect(OrderChipKey.isOrder(text))
+        #expect(OrderChipKey.isOrder(OrderChipKey.listHeader + "from:a\n"))
         for other in ["", "see", "kiwibridge-host-order-v1", "kiwibridge-host-order-v2\n"] {
             #expect(!OrderChipKey.isOrder(other))
         }

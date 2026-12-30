@@ -95,6 +95,7 @@ shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for section in agents bridge presets requests history settings; do
   shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
 done
+shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
@@ -106,6 +107,13 @@ for computer in mac windows; do
 done
 list=
 shoot presets light "bridge-mac-presets-leave-$sha.png" --demo-leave-presets
+for size in padrao maximo; do
+  shoot presets light "bridge-mac-presets-narrow-$size-$sha.png" --demo-narrow --demo-text-size "$size"
+  shoot presets light "bridge-mac-presets-reading-locked-$size-$sha.png" --demo-narrow --demo-text-size "$size" --demo-scroll-to permissions
+  for reads in off on; do
+    shoot presets light "bridge-mac-presets-reading-$reads-$size-$sha.png" --demo-narrow --demo-text-size "$size" --demo-reading "$reads" --demo-scroll-to permissions
+  done
+done
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
 shoot settings light "bridge-mac-appearance-light-$sha.png" --demo-scroll-to appearance-light

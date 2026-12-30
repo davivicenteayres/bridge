@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { choices, preset } from "./fixtures.ts";
+import { readFileSync } from "node:fs";
+import { readTexts, skipTexts } from "./PresetEditor.tsx";
 import { PresetsScreen } from "./PresetsScreen.tsx";
 import type { PresetActions, PresetsState } from "./presets.ts";
 
@@ -176,4 +178,39 @@ test("the Channels role shows only to who uses the Channels", () => {
   expect(render(seen, false, true)).toContain('aria-label="No Channels"');
   const without = plain(render(seen, false, false));
   expect(without).not.toMatch(/channels|canais|kiwi/iu);
+});
+
+const box = (over: Parameters<typeof preset>[0]) => {
+  const page = render({ state: "seen", presets: [preset(over)], choices });
+  const button = page.match(/<button[^>]*aria-label="Pode consultar arquivos fora da pasta"[^>]*>/);
+  return { button: button?.[0] ?? "", text: plain(page).replaceAll("&quot;", '"') };
+};
+
+test("reading outside the folder is off, says what it reaches when on, and is locked on by the bolt", () => {
+  const off = box({});
+  expect(off.button).toContain('aria-checked="false"');
+  expect(off.button).not.toContain("disabled");
+  expect(off.text).toContain(readTexts.off);
+  const on = box({ readOutside: true });
+  expect(on.button).toContain('aria-checked="true"');
+  expect(on.text).toContain(readTexts.on);
+  const bolt = box({ skipPermissions: true });
+  expect(bolt.button).toContain('aria-checked="true"');
+  expect(bolt.button).toContain('disabled=""');
+  expect(bolt.text).toContain(readTexts.locked);
+});
+
+test("both Bridges say the same about acting alone and reading outside the folder", () => {
+  const swift = readFileSync(
+    new URL("../../../Sources/BridgeCore/Presets.swift", import.meta.url),
+    "utf8",
+  );
+  for (const text of Object.values(readTexts)) {
+    expect(swift).toContain(`"${text.replaceAll('"', '\\"')}"`);
+  }
+  const screen = readFileSync(
+    new URL("../../../Sources/KiwiBridge/PresetsView.swift", import.meta.url),
+    "utf8",
+  );
+  for (const text of Object.values(skipTexts)) expect(screen).toContain(`"${text}"`);
 });

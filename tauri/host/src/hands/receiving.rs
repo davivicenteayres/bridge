@@ -66,7 +66,11 @@ impl Core {
             .map_err(|why| not_placed(&why))
     }
 
-    fn preset_for(&self, landing: &Landing, is_brought: bool) -> Result<bridge_core::Preset, Why> {
+    pub(super) fn preset_for(
+        &self,
+        landing: &Landing,
+        is_brought: bool,
+    ) -> Result<bridge_core::Preset, Why> {
         if !is_brought {
             return self.shelf.preset(&landing.preset);
         }
@@ -172,7 +176,7 @@ impl Core {
         Ok(())
     }
 
-    async fn wake_here(
+    pub(super) async fn wake_here(
         &self,
         known: &Crossing,
         landing: &Landing,
@@ -248,7 +252,7 @@ impl Core {
         Ok(())
     }
 
-    async fn nobody_awake(&self, agent: &str) -> Result<(), Why> {
+    pub(super) async fn nobody_awake(&self, agent: &str) -> Result<(), Why> {
         let listed = self.listed(agent).await?;
         if listed.is_some_and(|one| one.is_alive()) {
             return Err(Why::StillRunning);
