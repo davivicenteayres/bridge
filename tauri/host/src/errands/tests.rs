@@ -37,7 +37,7 @@ impl Far for Direct {
         THERE
     }
 
-    async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
+    async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
         self.act(Action::Move, serde_json::to_string(moving).unwrap())
             .await
     }

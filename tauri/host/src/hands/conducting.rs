@@ -36,7 +36,11 @@ pub trait Orders: Sync {
 
 pub trait Far: Sync {
     fn machine(&self) -> MachineId;
-    fn begin(&self, moving: &Moving) -> impl Future<Output = Result<Outcome, Lost>> + Send;
+    fn begin(
+        &self,
+        moving: &Moving,
+        is_cancelled: Cancelled<'_>,
+    ) -> impl Future<Output = Result<Outcome, Lost>> + Send;
     fn follow(&self, following: &Following) -> impl Future<Output = Result<Outcome, Lost>> + Send;
     fn piece(
         &self,
@@ -154,7 +158,9 @@ impl CoreHands {
             let back = core.never_sent(&crossing).await;
             return stayed(back, Because::Cancelled);
         }
-        let begun = far.begin(&Moving::Take(taking.clone())).await;
+        let begun = far
+            .begin(&Moving::Take(taking.clone()), errand.is_cancelled)
+            .await;
         let at = match begun {
             Ok(answer) => have(answer),
             Err(why @ (Lost::NeverSent | Lost::NotConfirmed)) => {
@@ -263,7 +269,7 @@ impl CoreHands {
         let begun = if (errand.is_cancelled)() {
             Err(Lost::NeverSent)
         } else {
-            far.begin(&giving).await
+            far.begin(&giving, errand.is_cancelled).await
         };
         if let Err(Lost::NeverSent | Lost::NotConfirmed) = begun {
             self.0.never_asked(id).await;

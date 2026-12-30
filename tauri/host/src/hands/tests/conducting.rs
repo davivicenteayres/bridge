@@ -70,7 +70,7 @@ impl Far for Wire<'_> {
         THERE
     }
 
-    async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
+    async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
         if self.refuses_the_box {
             return Err(Lost::NotConfirmed);
         }

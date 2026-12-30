@@ -116,9 +116,9 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         machine_of_address(&self.address)
     }
 
-    async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
+    async fn begin(&self, moving: &Moving, is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
         let data = serde_json::to_string(moving).map_err(|_| Lost::NeverSent)?;
-        self.order(Action::Move, &data, &|| false).await
+        self.order(Action::Move, &data, is_cancelled).await
     }
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
