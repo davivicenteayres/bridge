@@ -230,7 +230,7 @@ struct HostPanelTests {
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
         #expect(model.warnings.first?.text.contains("um agente") == true)
         try await asked(desk, 1)
-        let landing = #"{"name":"docs-1","preset":"builder"}"#
+        let landing = #"{"kind":"claude","name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
         let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"kept":[],"mute":[],"stuck":[]}}"#

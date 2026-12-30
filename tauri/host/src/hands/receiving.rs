@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::carrying::Digest;
 use super::moving::{Arrival, Followed, Mover, now, refused, theirs};
-use super::{Core, LONGEST_NAME, Why, held};
+use super::{AgentKind, Core, LONGEST_NAME, Why, held};
 use crate::crossing::arrival::{ArrivalError, Arrivals, Landed};
 use crate::crossing::bundle::{BundleError, Total};
 use crate::crossing::home::{HomeError, TalkId};
@@ -83,6 +83,9 @@ impl Core {
     ) -> Result<LeftOut, Why> {
         if TalkId::new(agent).is_none() || !is_a_name(&landing.name) {
             return Err(Why::NotUnderstood);
+        }
+        if landing.kind == AgentKind::Unknown {
+            return Err(Why::KindUnknown);
         }
         let left_out = self.preset_for(landing, comes)?.left_out;
         let folder = if landing.creates {

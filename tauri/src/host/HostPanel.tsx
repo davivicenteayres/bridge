@@ -497,10 +497,15 @@ export function HostFormCard({
         : [apartThroughLine(nameOf(view, through))];
   const go = () => {
     const code = goesWith && typeof seen === "object" && "seen" in seen ? { code: seen.seen } : {};
-    const landing = { name: trimmed, preset, project, ...(creates ? { creates } : {}) };
+    const kind =
+      form.kind === "open"
+        ? (presets.find((one) => one.id === preset)?.kind ?? "claude")
+        : form.kind === "bring"
+          ? form.agent.kind
+          : "claude";
+    const landing = { kind, name: trimmed, preset, project, ...(creates ? { creates } : {}) };
     if (form.kind === "open") {
-      const kind = presets.find((one) => one.id === preset)?.kind ?? "claude";
-      const opening = { kind, ...landing, message };
+      const opening = { ...landing, message };
       void store.ask({ kind: "open", on, opening }, shownAs(trimmed, computer.name));
     } else {
       const shown = shownAs(form.agent.name, computer.name);

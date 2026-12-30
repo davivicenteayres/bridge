@@ -555,12 +555,20 @@ struct HostFormSheet: View {
 
     private var made: String? { HostProject.toMake(codeKey.flatMap { model.codes[$0] }, among: projects) }
 
+    private var kind: HostAgentKind {
+        switch form {
+        case .open: presets.first { $0.id == preset }?.kind ?? .claude
+        case .bring(let agent): agent.kind
+        case .send: .claude
+        }
+    }
+
     private var landing: HostLanding {
         switch folder {
-        case .standard: HostLanding(name: trimmed, preset: preset)
-        case .listed(let project): HostLanding(name: trimmed, preset: preset, project: project)
+        case .standard: HostLanding(kind: kind, name: trimmed, preset: preset)
+        case .listed(let project): HostLanding(kind: kind, name: trimmed, preset: preset, project: project)
         case .new(let project):
-            HostLanding(name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
+            HostLanding(kind: kind, name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
         }
     }
 
@@ -667,7 +675,6 @@ struct HostFormSheet: View {
         let shown = HostShown(agent: trimmed, there: computer.called)
         switch form {
         case .open:
-            let kind = presets.first { $0.id == preset }?.kind ?? .claude
             let opening = HostOpening(kind: kind, preset: preset, project: landing.project, name: trimmed, message: message)
             model.ask(.open(on: computer.machine, opening), shown)
         case .bring(let agent):

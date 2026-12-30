@@ -14,6 +14,7 @@ use bridge_core::sessions::{
 };
 use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::sync::Mutex;
 
 use crate::crossing::ledger::{CrossingId, Holds};
@@ -84,16 +85,15 @@ pub enum AgentKind {
 
 impl AgentKind {
     pub fn known_in(data: &str) -> Result<(), Why> {
-        #[derive(Deserialize)]
-        struct Told {
-            kind: AgentKind,
+        let said: Value = serde_json::from_str(data).unwrap_or_default();
+        let inside = said.as_object().and_then(|said| said.values().next());
+        let inside = inside.unwrap_or(&Value::Null);
+        let places = [&said["kind"], &inside["kind"], &inside["landing"]["kind"]];
+        let is_unknown = |place| Self::deserialize(place).is_ok_and(|kind| kind == Self::Unknown);
+        if places.into_iter().any(is_unknown) {
+            return Err(Why::KindUnknown);
         }
-        match serde_json::from_str(data) {
-            Ok(Told {
-                kind: Self::Unknown,
-            }) => Err(Why::KindUnknown),
-            _ => Ok(()),
-        }
+        Ok(())
     }
 }
 

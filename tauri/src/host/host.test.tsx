@@ -43,7 +43,12 @@ import {
 
 const on = "02".repeat(32);
 const agent = "4c86d518-b982-4015-a022-6f47f914e501";
-const landing = { name: "docs-1", preset: "docs", project: "side-project" };
+const landing = {
+  kind: "claude" as const,
+  name: "docs-1",
+  preset: "docs",
+  project: "side-project",
+};
 const shown = shownAs("docs-1", "Servidor");
 const computer = { machine: on, name: "Servidor" };
 const requests: Record<string, Request> = {
@@ -736,7 +741,13 @@ test("a project that is not there is offered, and one that only receives opens a
   expect(known).toContain('<option value="=Docs" selected="">Docs</option>');
   expect(known).toContain("Servidor só recebe. Por isso o código abre numa pasta nova");
   expect(drawn(["Docs"], true)).not.toContain("só recebe");
-  const made = { name: "x", preset: "docs", project: "docs", creates: true } as const;
+  const made = {
+    kind: "claude",
+    name: "x",
+    preset: "docs",
+    project: "docs",
+    creates: true,
+  } as const;
   expect(wireOf({ kind: "bringHere", on, agent, landing: made })).toEqual({
     bringHere: { from: on, agent, landing: made },
   });

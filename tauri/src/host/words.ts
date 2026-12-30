@@ -129,11 +129,17 @@ export type News =
   | { leavesSeat: Seat }
   | { ended: Ended };
 
-export type Landing = { name: string; preset: string; project: string | null; creates?: true };
+export type Landing = {
+  kind: AgentKind;
+  name: string;
+  preset: string;
+  project: string | null;
+  creates?: true;
+};
 export type Request =
   | { kind: "agents"; on: string }
   | { kind: "stop"; on: string; agent: string }
-  | { kind: "open"; on: string; opening: Landing & { kind: AgentKind; message: string } }
+  | { kind: "open"; on: string; opening: Landing & { message: string } }
   | { kind: "say"; on: string; agent: string; text: string }
   | { kind: "sendAway"; on: string; agent: string; landing: Landing; code?: string }
   | { kind: "bringHere"; on: string; agent: string; landing: Landing; code?: string }

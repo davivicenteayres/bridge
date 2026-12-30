@@ -51,6 +51,7 @@ fn photo() -> Photo {
 
 fn landing(through: Option<MachineId>) -> Landing {
     Landing {
+        kind: AgentKind::Claude,
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
@@ -91,7 +92,7 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
     };
     let long = "05".repeat(32);
     let written = format!(
-        r#"{{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
+        r#"{{"kind":"claude","name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
     );
     assert_eq!(serde_json::to_string(&made).unwrap(), written);
 }
@@ -148,6 +149,7 @@ fn both_sides_read_and_sign_the_same_words() {
     });
     let giving = |code| {
         Moving::Give(Giving {
+            kind: AgentKind::Claude,
             crossing: crossing.clone(),
             agent: agent.clone(),
             code,

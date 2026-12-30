@@ -1,14 +1,16 @@
 import Foundation
 
 public struct HostLanding: Sendable, Equatable, Codable {
+    public let kind: HostAgentKind
     public let name: String
     public let preset: String
     public let project: String?
     public let creates: Bool
 
-    private enum CodingKeys: CodingKey { case name, preset, project, creates }
+    private enum CodingKeys: CodingKey { case kind, name, preset, project, creates }
 
-    public init(name: String, preset: String, project: String? = nil, creates: Bool = false) {
+    public init(kind: HostAgentKind = .claude, name: String, preset: String, project: String? = nil, creates: Bool = false) {
+        self.kind = kind
         self.creates = creates
         self.name = name
         self.preset = preset
@@ -17,6 +19,7 @@ public struct HostLanding: Sendable, Equatable, Codable {
 
     public init(from decoder: any Decoder) throws {
         let read = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try read.decode(HostAgentKind.self, forKey: .kind)
         name = try read.decode(String.self, forKey: .name)
         preset = try read.decode(String.self, forKey: .preset)
         project = try read.decodeIfPresent(String.self, forKey: .project)
@@ -25,6 +28,7 @@ public struct HostLanding: Sendable, Equatable, Codable {
 
     public func encode(to encoder: any Encoder) throws {
         var written = encoder.container(keyedBy: CodingKeys.self)
+        try written.encode(kind, forKey: .kind)
         try written.encode(name, forKey: .name)
         try written.encode(preset, forKey: .preset)
         try written.encodeIfPresent(project, forKey: .project)
@@ -153,7 +157,7 @@ public enum HostRequest: Sendable, Equatable {
         case (.open(_, let opening), .open): HostWords.opening(opening)
         case (.say(_, let agent, let text), .message): HostWords.saying(agent, text)
         case (.sendAway(_, let agent, let landing, _), .move): invented(order).flatMap { HostWords.taking(agent, landing, $0) }
-        case (.bringHere(_, let agent, _, let code), .move): invented(order).flatMap { HostWords.giving(agent, code, $0) }
+        case (.bringHere(_, let agent, let landing, let code), .move): invented(order).flatMap { HostWords.giving(agent, landing.kind, code, $0) }
         default: nil
         }
     }

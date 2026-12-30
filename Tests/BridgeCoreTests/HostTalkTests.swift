@@ -444,7 +444,7 @@ extension HostTalk {
         let bridge = await Bridge()
         let errand = try await bridge.talk.ask(.bringHere(from: there, agent: Self.agent, HostLanding(name: "docs-1", preset: "docs")))
         let crossing = String(repeating: "a", count: 32)
-        let data = #"{\"give\":{\"crossing\":\"\#(crossing)\",\"agent\":\"\#(Self.agent)\"}}"#
+        let data = #"{\"give\":{\"kind\":\"claude\",\"crossing\":\"\#(crossing)\",\"agent\":\"\#(Self.agent)\"}}"#
         let move = order(errand).replacing(#""stop""#, with: #""move""#).replacing(#"{\"agent\":\"\#(Self.agent)\"}"#, with: data)
         bridge.pipe.say(move)
         #expect(await bridge.next() == .crosses(errand: errand, crossing: crossing))

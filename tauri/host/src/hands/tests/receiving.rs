@@ -13,6 +13,7 @@ pub(crate) fn receiver() -> There {
 
 pub(crate) fn landing() -> Landing {
     Landing {
+        kind: AgentKind::Claude,
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),

@@ -149,7 +149,7 @@ impl Bridge {
 }
 
 fn landing() -> Value {
-    json!({"name": "docs-1", "preset": "docs", "project": "side-project"})
+    json!({"kind": "claude", "name": "docs-1", "preset": "docs", "project": "side-project"})
 }
 
 #[tokio::test]
