@@ -69,6 +69,9 @@ pub enum Wanted {
     },
     CancelDeletion,
     Join,
+    Forget {
+        machine: MachineId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -111,6 +114,8 @@ pub enum Ended {
     Unsure,
     Forgotten,
     JoinAgain,
+    Forgot,
+    NotForgot,
     #[serde(untagged)]
     OfAccount(account::Done),
 }
@@ -118,6 +123,7 @@ pub enum Ended {
 pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
+    fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
 }
 
 pub async fn serve(
@@ -188,6 +194,13 @@ async fn done(
             Ok(aside) => Ended::SetAside(aside),
             Err(why) => Ended::Refused(why),
         },
+        Wanted::Forget { machine } => {
+            if roads.forget(machine).await {
+                Ended::Forgot
+            } else {
+                Ended::NotForgot
+            }
+        }
         what @ (Wanted::Login { .. }
         | Wanted::Logout
         | Wanted::Account

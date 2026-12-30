@@ -96,13 +96,13 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 51 && shared.others.count == 11)
+        #expect(news.count == 53 && shared.others.count == 13)
         #expect(
-            Array(news[24..<27]) == [
+            Array(news[26..<29]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[29..<36]) == [
+            Array(news[31..<38]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
@@ -111,7 +111,15 @@ extension HostTalk {
         }
         #expect(listed.first?.map(\.name) == ["Some Computer", nil] && listed.first?.map(\.system) == [.linux, nil])
         #expect(listed.first?.map(\.controls) == [false, true] && listed.first?.map(\.waiting) == [false, true])
-        guard case .met(let met) = news[37] else {
+        let gone = shared.others.compactMap { line in
+            if case .forgotten(let all) = line { all } else { nil }
+        }
+        #expect(gone.first?.map(\.notTold) == [[there]])
+        let shutOut = shared.others.compactMap { line in
+            if case .forgotYou(let by) = line { by } else { nil }
+        }
+        #expect(shutOut == [[there]])
+        guard case .met(let met) = news[39] else {
             Issue.record("nobody met")
             return
         }
@@ -120,9 +128,9 @@ extension HostTalk {
             .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
             .noKey, .forgottenHere,
         ]
-        #expect([news[36], news[38], news[39]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[40...]) == whys.map { .ended(.notDone($0)) })
-        guard case .ended(.account(let account)) = news[28] else {
+        #expect([news[38], news[40], news[41]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[42...]) == whys.map { .ended(.notDone($0)) })
+        guard case .ended(.account(let account)) = news[30] else {
             Issue.record("no account")
             return
         }
@@ -150,11 +158,11 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            Array(news[13..<24]) == [
+            Array(news[13..<26]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
-                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain),
+                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain), .ended(.forgot), .ended(.notForgot),
             ])
     }
 
@@ -209,16 +217,17 @@ extension HostTalk {
             let name = String(repeating: "ab", count: 16)
             for what in [
                 #""orderKey""#, #"{"confirmKey":{"bridge":"\#(name)"}}"#, #"{"signList":{"text":"kiwibridge-host-list-v1\n1"}}"#,
+                #"{"signList":{"text":"kiwibridge-host-forget-v1\n1"}}"#,
                 #"{"signList":{"text":"kiwibridge-host-order-v1\n1"}}"#, #"{"makeConfirmKey":{"bridge":"\#(name)"}}"#,
                 #"{"deleteConfirmKey":{"bridge":"\#(name)"}}"#,
             ] {
                 bridge.pipe.say(#"{"asks":{"number":1,"what":\#(what)}}"#)
             }
-            await bridge.pipe.waitFor(6)
+            await bridge.pipe.waitFor(7)
             let isBytes = bridge.pipe.lines.map { $0.contains(#""bytes""#) }
-            #expect(isBytes == [hasKeys, hasKeys, hasKeys, false, false, false])
-            #expect(bridge.pipe.lines[3].contains("failed") && bridge.pipe.lines[4].contains("failed"))
-            #expect(bridge.pipe.lines[5].contains("done"))
+            #expect(isBytes == [hasKeys, hasKeys, hasKeys, hasKeys, false, false, false])
+            #expect(bridge.pipe.lines[4].contains("failed") && bridge.pipe.lines[5].contains("failed"))
+            #expect(bridge.pipe.lines[6].contains("done"))
             await bridge.talk.stop()
         }
     }

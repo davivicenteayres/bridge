@@ -52,8 +52,9 @@ fn forgetting_or_leaving_deletes_what_was_kept() {
     let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     forgets.unwrap().unwrap();
     assert!(letters.with(&book, MAC, now).unwrap().is_empty());
-    let refused = letters.with(&book, WINDOWS, now);
-    assert_eq!(refused, Err(Refused::NotInAnAccount));
+    assert!(letters.with(&book, WINDOWS, now).unwrap().is_empty());
+    let put = letters.put(&book, WINDOWS, MAC, vec![1], now);
+    assert_eq!(put, Err(Refused::NoBridge));
     letters.forget_the_cut(&book);
     assert!(letters.keys.is_empty() && letters.letters.is_empty());
 }

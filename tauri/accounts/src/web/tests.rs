@@ -448,7 +448,7 @@ async fn a_letter_passes_only_between_two_with_a_bridge() {
     let got = open.ask(&windows, "addresses", "{}").await.body;
     let id = mac.id();
     let wanted = format!(
-        r#"{{"hasYourKey":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
+        r#"{{"hasYourKey":false,"hasNotices":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
     );
     assert_eq!(got, wanted);
 }
@@ -526,7 +526,16 @@ async fn a_notice_waits_for_the_one_that_was_forgotten() {
     let id = mac.id();
     let wanted = format!(r#"{{"notices":[{{"machine":"{id}","notice":"Ynll"}}]}}"#);
     assert_eq!(got, wanted);
-    open.ask(&stolen, "notices-read", "{}").await;
+    let flag = async || open.ask(&stolen, "addresses", "{}").await.body;
+    assert!(flag().await.contains(r#""hasNotices":true"#));
+    let read = |text: &str| format!(r#"{{"machine":"{id}","notice":"{text}"}}"#);
+    open.ask(&stolen, "notices-read", &read("Ynl5")).await;
+    assert!(
+        flag().await.contains(r#""hasNotices":true"#),
+        "another one was read, not this"
+    );
+    open.ask(&stolen, "notices-read", &read("Ynll")).await;
+    assert!(flag().await.contains(r#""hasNotices":false"#));
     let seen = open.ask(&mac, "account", "{}").await.body;
     assert!(seen.contains(r#""notDelivered":[]"#));
     let again = open.ask(&stolen, "notices", "{}").await.body;
@@ -584,4 +593,22 @@ async fn the_account_says_what_each_one_may_do() {
         open.ask(by, "say-bridge", &other(with)).await;
     }
     assert_eq!(may(&linux).await, (true, true, vec![true, true]));
+}
+
+#[tokio::test]
+async fn one_forgotten_may_still_leave_its_word_to_who_forgot_it() {
+    let (open, mac, other_one) = (open().await, Computer::new(1), Computer::new(2));
+    open.enter(&mac).await;
+    open.enter(&other_one).await;
+    for (by, with) in [(&mac, &other_one), (&other_one, &mac)] {
+        open.ask(by, "say-bridge", &other(with)).await;
+    }
+    let leaves = |to: &Computer| format!(r#"{{"machine":"{}","notice":"Ynll"}}"#, to.id());
+    let early = open.ask(&mac, "notice", &leaves(&other_one)).await;
+    assert_eq!(early.status, 409, "nobody forgot anybody");
+    open.ask(&other_one, "forget", &other(&mac)).await;
+    let left = open.ask(&mac, "notice", &leaves(&other_one)).await;
+    assert_eq!(left.status, 200);
+    let got = open.ask(&other_one, "notices", "{}").await.body;
+    assert!(got.contains(&mac.id()) && got.contains("Ynll"));
 }

@@ -49,6 +49,10 @@ public struct OrderChipKey: Sendable {
         return try key.signature(for: Data(text.utf8)).rawRepresentation
     }
 
+    static func isList(_ text: String) -> Bool {
+        [listHeader, forgetHeader].contains { text.utf8.starts(with: $0.utf8) }
+    }
+
     static func isOrder(_ text: String) -> Bool {
         text.utf8.count <= maxBytes && [header, forgetHeader, listHeader].contains { text.utf8.starts(with: $0.utf8) }
     }

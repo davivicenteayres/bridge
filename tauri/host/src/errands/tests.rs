@@ -69,6 +69,10 @@ impl Roads for OneRoad {
     fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
         (machine == THERE).then(|| Direct(self.0.clone()))
     }
+
+    async fn forget(&self, machine: MachineId) -> bool {
+        machine == THERE
+    }
 }
 
 struct Bridge {

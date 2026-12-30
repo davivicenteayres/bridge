@@ -94,9 +94,6 @@ impl Letters {
         now: Instant,
     ) -> Result<Vec<Letter>, Refused> {
         self.sweep(book, now);
-        if !may_post(book, to) {
-            return Err(Refused::NotInAnAccount);
-        }
         let account = book.account_of(to).ok_or(Refused::NotInAnAccount)?;
         let others = account.machines();
         let others = others.filter(|it| have_a_bridge(book, *it, to));

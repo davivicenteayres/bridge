@@ -1,7 +1,7 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use bridge_win_sys::{ChipError, ChipKey, ORDER_KEY};
 
-use crate::order::{LIST_HEADER, is_order_text};
+use crate::order::{is_list_text, is_order_text};
 use crate::peers::OrderKey;
 use crate::signing::{OrderSigner, Unsigned};
 
@@ -21,10 +21,8 @@ impl ChipSigner {
     }
 
     pub fn sign_list(&self, text: &str) -> Option<[u8; 64]> {
-        let is_a_list = text
-            .strip_prefix(LIST_HEADER)
-            .is_some_and(|rest| rest.starts_with('\n'));
-        is_a_list.then(|| self.sign_text(text)).flatten()
+        let is_ours = is_list_text(text);
+        is_ours.then(|| self.sign_text(text)).flatten()
     }
 
     pub fn sign_order(&self, order: &Unsigned) -> Option<[u8; 64]> {

@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep_until};
 use crate::client::{Line, ServerError};
 use crate::net::Host;
 use crate::peers::MachineId;
-use crate::post::Post;
+use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
@@ -46,6 +46,8 @@ struct Aside {
     running: BTreeMap<Id, Task>,
     meeting: BTreeSet<MachineId>,
     settling: BTreeMap<MachineId, Try>,
+    telling: BTreeMap<MachineId, Try>,
+    out: BTreeSet<MachineId>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -59,6 +61,7 @@ struct Try {
 enum Task {
     Meeting(MachineId),
     Settling(MachineId),
+    Telling(MachineId),
 }
 
 impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
@@ -86,6 +89,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let ends = begun + rest(!waiting.is_empty(), failures);
             loop {
                 self.settle(&mut aside);
+                self.tell(&mut aside);
                 let next = aside.next_try().map_or(ends, |next| next.min(ends));
                 let may_ask = begun + SHORTEST_REST;
                 tokio::select! {
@@ -95,7 +99,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                         continue;
                     }
                     Ok(_) = address.updated() => break sleep_until(may_ask).await,
-                    Ok(()) = bridged.changed() => break sleep_until(may_ask).await,
+                    Ok(()) = bridged.changed() => {
+                        aside.telling.values_mut().for_each(|it| it.after = None);
+                        break sleep_until(may_ask).await;
+                    }
                 }
                 if Instant::now() >= ends {
                     break;
@@ -105,26 +112,50 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
     }
 
     async fn once(&mut self, waiting: &BTreeSet<MachineId>, aside: &mut Aside, now: u64) -> State {
-        let mut all = self.bridges.machines();
-        all.extend(waiting);
+        let mut bridges = self.bridges.machines();
+        bridges.extend(waiting);
+        aside.out = self.host.forgotten_by().await.into_iter().collect();
+        let all = &bridges | &aside.out;
         self.addresses.keep_only(&all);
         aside
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
-        if all.is_empty() {
+        let Some(round) = self.trade(&bridges, &aside.out, now).await else {
             return State::default();
-        }
-        let round = self.post.round(&all, &self.endpoint.addr(), now).await;
+        };
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
-            if let Some(it) = aside.settling.get_mut(&machine) {
-                (it.tries, it.after) = (0, None);
+            for tries in [&mut aside.settling, &mut aside.telling] {
+                if let Some(it) = tries.get_mut(&machine) {
+                    (it.tries, it.after) = (0, None);
+                }
             }
         }
         State {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
         }
+    }
+
+    pub(crate) async fn trade(
+        &mut self,
+        bridges: &BTreeSet<MachineId>,
+        out: &BTreeSet<MachineId>,
+        now: u64,
+    ) -> Option<Round> {
+        let mail = self.host.mail().await;
+        if bridges.is_empty() && out.is_empty() && mail.is_empty() {
+            return None;
+        }
+        let mail = &mail;
+        let with = With { bridges, out, mail };
+        let mut round = self.post.round(&with, &self.endpoint.addr(), now).await;
+        for (from, text) in std::mem::take(&mut round.mail) {
+            if self.host.reads_mail(from, &text).await {
+                self.post.was_read(from, text).await;
+            }
+        }
+        Some(round)
     }
 
     fn meet(&self, waiting: &BTreeSet<MachineId>, aside: &mut Aside) {
@@ -139,6 +170,38 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let relays = self.relays.clone();
             aside.run(Task::Meeting(machine), async move {
                 let _ = host.go_meet(&endpoint, address, &relays).await;
+            });
+        }
+    }
+
+    fn tell(&self, aside: &mut Aside) {
+        let machines = &self.bridges.machines() | &aside.out;
+        let telling = &mut aside.telling;
+        telling.retain(|machine, it| it.is_running || machines.contains(machine));
+        for machine in machines {
+            let Some(address) = self.addresses.of(machine) else {
+                continue;
+            };
+            let seen = aside.telling.get(&machine).copied().unwrap_or_default();
+            let is_early = seen.after.is_some_and(|after| after > Instant::now());
+            if seen.is_running || is_early {
+                continue;
+            }
+            let is_shut = !aside.out.contains(&machine) && self.bridges.has_shut_us_out(machine);
+            if !self.host.has_to_tell(machine) && !is_shut {
+                aside.telling.remove(&machine);
+                continue;
+            }
+            let running = Try {
+                is_running: true,
+                tries: seen.tries.saturating_add(1),
+                after: None,
+            };
+            aside.telling.insert(machine, running);
+            let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
+            let relays = self.relays.clone();
+            aside.run(Task::Telling(machine), async move {
+                let _ = host.go_tell(&endpoint, address, &relays).await;
             });
         }
     }
@@ -187,18 +250,24 @@ impl Aside {
             Some(Task::Meeting(machine)) => {
                 self.meeting.remove(&machine);
             }
-            Some(Task::Settling(machine)) => {
-                if let Some(it) = self.settling.get_mut(&machine) {
-                    it.is_running = false;
-                    it.after = Some(Instant::now() + between(it.tries));
-                }
-            }
+            Some(Task::Settling(machine)) => rests(&mut self.settling, machine),
+            Some(Task::Telling(machine)) => rests(&mut self.telling, machine),
             None => {}
         }
     }
 
     fn next_try(&self) -> Option<Instant> {
-        self.settling.values().filter_map(|it| it.after).min()
+        {
+            let all = self.settling.values().chain(self.telling.values());
+            all.filter_map(|it| it.after).min()
+        }
+    }
+}
+
+fn rests(tries: &mut BTreeMap<MachineId, Try>, machine: MachineId) {
+    if let Some(it) = tries.get_mut(&machine) {
+        it.is_running = false;
+        it.after = Some(Instant::now() + between(it.tries));
     }
 }
 

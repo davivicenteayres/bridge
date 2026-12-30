@@ -313,6 +313,11 @@ public struct HostComputer: Sendable, Equatable, Decodable {
     }
 }
 
+public struct HostForgotten: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let notTold: [HostMachine]
+}
+
 public struct HostMet: Sendable, Equatable, Decodable {
     public struct Other: Sendable, Equatable, Decodable {
         public let number: UInt64
@@ -350,7 +355,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case setAside(Int)
     case refused(HostWhy)
     case done(HostOutcome)
-    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain
+    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot
     case entered(name: String?)
     case account(HostAccount)
     case accountDeletedLater(at: UInt64)
@@ -375,6 +380,8 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "unsure": try one.alone(.unsure)
             case "forgotten": try one.alone(.forgotten)
             case "joinAgain": try one.alone(.joinAgain)
+            case "forgot": try one.alone(.forgot)
+            case "notForgot": try one.alone(.notForgot)
             case "entered": .entered(name: try one.read(Entered.self).name)
             case "account": .account(try one.read())
             case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)
