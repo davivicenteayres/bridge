@@ -1,0 +1,282 @@
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{
+    ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair,
+};
+
+use super::*;
+
+const SESSION: Session = Session([7; 32]);
+const NOW: u64 = 1_000_000;
+
+type Forge = fn(&Computer, &Computer, &str, &str) -> Vec<u8>;
+
+struct Computer {
+    identity: Ed25519KeyPair,
+    orders: EcdsaKeyPair,
+    confirms: EcdsaKeyPair,
+    role: Role,
+}
+
+fn point(key: &EcdsaKeyPair) -> OrderKey {
+    OrderKey::new(key.public_key().as_ref().try_into().unwrap()).unwrap()
+}
+
+impl Computer {
+    fn new(role: Role) -> Self {
+        let key = || EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
+        Self {
+            identity: Ed25519KeyPair::generate().unwrap(),
+            orders: key(),
+            confirms: key(),
+            role,
+        }
+    }
+
+    fn card(&self) -> Card {
+        let controls = self.role == Role::Controls;
+        Card {
+            identity: MachineId::new(self.identity.public_key().as_ref().try_into().unwrap()),
+            orders: controls.then(|| point(&self.orders)),
+            confirms: controls.then(|| ConfirmKey::Enclave(point(&self.confirms))),
+            role: self.role,
+        }
+    }
+
+    fn sign(&self, text: &str) -> Vec<u8> {
+        match self.role {
+            Role::Controls => {
+                let signed = self.confirms.sign(&SystemRandom::new(), text.as_bytes());
+                signed.unwrap().as_ref().to_vec()
+            }
+            Role::Receives => self.identity.sign(text.as_bytes()).as_ref().to_vec(),
+        }
+    }
+}
+
+fn start(computer: &Computer, side: Side) -> (Committed, Commitment) {
+    Committed::start(SESSION, side, computer.card(), NOW).unwrap()
+}
+
+fn compared(a: &Computer, b: &Computer) -> (Compared, Compared) {
+    let (at_a, from_a) = start(a, Side::A);
+    let (at_b, from_b) = start(b, Side::B);
+    let (at_a, open_a) = at_a.receive(from_b, NOW).unwrap();
+    let (at_b, open_b) = at_b.receive(from_a, NOW).unwrap();
+    (
+        at_a.receive(open_b, NOW).unwrap(),
+        at_b.receive(open_a, NOW).unwrap(),
+    )
+}
+
+fn accepting(a: &Computer, b: &Computer) -> (Accepting, Accepting) {
+    let (at_a, at_b) = compared(a, b);
+    let (shown_a, shown_b) = (at_a.shown_here(), at_b.shown_here());
+    (
+        at_a.typed(&shown_b, NOW).unwrap(),
+        at_b.typed(&shown_a, NOW).unwrap(),
+    )
+}
+
+#[test]
+fn two_computers_join_and_each_keeps_the_keys_of_the_other() {
+    for role in [Role::Controls, Role::Receives] {
+        let (mac, other) = (Computer::new(Role::Controls), Computer::new(role));
+        let (at_mac, at_other) = accepting(&mac, &other);
+        let (from_mac, from_other) = (mac.sign(&at_mac.to_sign()), other.sign(&at_other.to_sign()));
+        let at_mac = at_mac.signed(from_mac.clone(), NOW).unwrap();
+        let at_other = at_other.signed(from_other, NOW).unwrap();
+        let kept = at_mac.receive(at_other.signature(), NOW).unwrap();
+        assert_eq!((kept.machine, kept.role), (other.card().identity, role));
+        assert_eq!(kept.peer, other.card().peer());
+        let kept = at_other.receive(&from_mac, NOW).unwrap();
+        assert_eq!(kept.machine, mac.card().identity);
+        assert_eq!(kept.peer, mac.card().peer());
+    }
+}
+
+#[test]
+fn someone_in_the_middle_leaves_two_exchanges_that_never_match() {
+    let (mac, windows) = (Computer::new(Role::Controls), Computer::new(Role::Controls));
+    let middle = Computer::new(Role::Controls);
+    let (at_mac, to_mac) = compared(&mac, &middle);
+    let (to_windows, at_windows) = compared(&middle, &windows);
+    assert_ne!(at_mac.exchange.transcript, at_windows.exchange.transcript);
+    assert_eq!(at_mac.shown_here(), to_windows_number(&to_mac));
+    assert_eq!(
+        at_windows.exchange.transcript,
+        to_windows.exchange.transcript
+    );
+    let shown_on_windows = at_windows.shown_here();
+    assert_eq!(
+        at_mac.typed(&shown_on_windows, NOW).unwrap_err(),
+        Failure::WrongNumber
+    );
+}
+
+fn to_windows_number(middle: &Compared) -> String {
+    middle.exchange.number(middle.exchange.side.other())
+}
+
+#[test]
+fn a_card_changed_after_the_commitment_is_refused() {
+    let (a, b, late) = (
+        Computer::new(Role::Controls),
+        Computer::new(Role::Controls),
+        Computer::new(Role::Controls),
+    );
+    let honest = || {
+        let (at_a, _) = start(&a, Side::A);
+        let (at_b, from_b) = start(&b, Side::B);
+        let (at_a, open_a) = at_a.receive(from_b, NOW).unwrap();
+        let (_, open_b) = at_b
+            .receive(open_a.commitment(SESSION, Side::A), NOW)
+            .unwrap();
+        (at_a, open_b)
+    };
+    let (at_a, mut opening) = honest();
+    opening.card = late.card();
+    assert_eq!(
+        at_a.receive(opening, NOW).unwrap_err(),
+        Failure::BrokenCommitment
+    );
+    let (at_a, mut opening) = honest();
+    opening.salt[0] ^= 1;
+    assert_eq!(
+        at_a.receive(opening, NOW).unwrap_err(),
+        Failure::BrokenCommitment
+    );
+}
+
+#[test]
+fn our_own_messages_sent_back_are_refused() {
+    let a = Computer::new(Role::Controls);
+    let (at_a, from_a) = start(&a, Side::A);
+    assert_eq!(at_a.receive(from_a, NOW).unwrap_err(), Failure::Reflected);
+
+    let (at_a, _) = start(&a, Side::A);
+    let ours = at_a.ours.clone();
+    let (at_a, _) = at_a
+        .receive(ours.commitment(SESSION, Side::B), NOW)
+        .unwrap();
+    assert_eq!(at_a.receive(ours, NOW).unwrap_err(), Failure::Reflected);
+
+    let (at_a, _) = start(&a, Side::A);
+    let mut thief = Computer::new(Role::Controls).card();
+    thief.confirms = a.card().confirms;
+    let (_, from_thief) = Committed::start(SESSION, Side::B, thief.clone(), NOW).unwrap();
+    assert_ne!(from_thief, at_a.ours.commitment(SESSION, Side::A));
+    let opening = Opening {
+        card: thief,
+        salt: [3; 32],
+    };
+    let (at_a, _) = at_a
+        .receive(opening.commitment(SESSION, Side::B), NOW)
+        .unwrap();
+    assert_eq!(at_a.receive(opening, NOW).unwrap_err(), Failure::Reflected);
+}
+
+#[test]
+fn a_controller_without_both_keys_and_a_receiver_with_an_order_key_are_refused() {
+    let a = Computer::new(Role::Controls);
+    let whole = a.card();
+    let without_orders = Card {
+        orders: None,
+        ..whole.clone()
+    };
+    let without_confirms = Card {
+        confirms: None,
+        ..whole.clone()
+    };
+    let receiver_that_orders = Card {
+        role: Role::Receives,
+        ..whole
+    };
+    for card in [without_orders, without_confirms, receiver_that_orders] {
+        let ours = Committed::start(SESSION, Side::B, card.clone(), NOW);
+        assert_eq!(ours.unwrap_err(), Failure::BadCard);
+        let other = Computer::new(Role::Controls);
+        let (at_other, _) = start(&other, Side::A);
+        let opening = Opening {
+            card,
+            salt: [3; 32],
+        };
+        let commitment = opening.commitment(SESSION, Side::B);
+        let (at_other, _) = at_other.receive(commitment, NOW).unwrap();
+        assert_eq!(
+            at_other.receive(opening, NOW).unwrap_err(),
+            Failure::BadCard
+        );
+    }
+}
+
+#[test]
+fn two_that_only_receive_have_nothing_to_join() {
+    let (a, b) = (Computer::new(Role::Receives), Computer::new(Role::Receives));
+    let (at_a, _) = start(&a, Side::A);
+    let (at_b, from_b) = start(&b, Side::B);
+    let (at_a, open_a) = at_a.receive(from_b, NOW).unwrap();
+    let (_, open_b) = at_b
+        .receive(open_a.commitment(SESSION, Side::A), NOW)
+        .unwrap();
+    assert_eq!(
+        at_a.receive(open_b, NOW).unwrap_err(),
+        Failure::NobodyControls
+    );
+}
+
+#[test]
+fn a_signature_only_counts_for_its_side_its_exchange_and_its_key() {
+    let (a, b) = (Computer::new(Role::Controls), Computer::new(Role::Controls));
+    let (_, elsewhere) = accepting(&a, &b);
+    let from_elsewhere = b.sign(&elsewhere.to_sign());
+    let wrong: [Forge; 3] = [
+        |_, b, ours, _| b.sign(ours),
+        |a, _, _, theirs| a.sign(theirs),
+        |_, b, _, theirs| b.identity.sign(theirs.as_bytes()).as_ref().to_vec(),
+    ];
+    let mut tried: Vec<_> = Vec::new();
+    for make in wrong {
+        let (at_a, at_b) = accepting(&a, &b);
+        let bad = make(&a, &b, &at_a.to_sign(), &at_b.to_sign());
+        tried.push((at_a, bad));
+    }
+    tried.push((accepting(&a, &b).0, from_elsewhere));
+    for (at_a, bad) in tried {
+        let ours = a.sign(&at_a.to_sign());
+        let at_a = at_a.signed(ours, NOW).unwrap();
+        assert_eq!(at_a.receive(&bad, NOW).unwrap_err(), Failure::BadSignature);
+    }
+    let (at_a, _) = accepting(&a, &b);
+    let not_ours = b.sign(&at_a.to_sign());
+    assert_eq!(
+        at_a.signed(not_ours, NOW).unwrap_err(),
+        Failure::BadSignature
+    );
+}
+
+#[test]
+fn every_step_ends_after_five_minutes_or_when_the_clock_goes_back() {
+    let (a, b) = (Computer::new(Role::Controls), Computer::new(Role::Controls));
+    for late in [NOW + LASTS_SECONDS, NOW - 1] {
+        let (at_a, _) = start(&a, Side::A);
+        let (at_b, from_b) = start(&b, Side::B);
+        assert_eq!(at_a.receive(from_b, late).unwrap_err(), Failure::Expired);
+        let (at_a, _) = start(&a, Side::A);
+        let (at_a, open_a) = at_a.receive(from_b, NOW).unwrap();
+        let (_, open_b) = at_b
+            .receive(open_a.commitment(SESSION, Side::A), NOW)
+            .unwrap();
+        assert_eq!(at_a.receive(open_b, late).unwrap_err(), Failure::Expired);
+        let (at_a, at_b) = compared(&a, &b);
+        let shown = at_b.shown_here();
+        assert_eq!(at_a.typed(&shown, late).unwrap_err(), Failure::Expired);
+        let (at_a, at_b) = accepting(&a, &b);
+        let (ours, theirs) = (a.sign(&at_a.to_sign()), b.sign(&at_b.to_sign()));
+        assert_eq!(
+            at_b.signed(theirs.clone(), late).unwrap_err(),
+            Failure::Expired
+        );
+        let at_a = at_a.signed(ours, NOW + LASTS_SECONDS - 1).unwrap();
+        assert_eq!(at_a.receive(&theirs, late).unwrap_err(), Failure::Expired);
+    }
+}

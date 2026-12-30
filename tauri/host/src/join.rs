@@ -1,0 +1,365 @@
+use aws_lc_rs::digest::{SHA256, digest};
+use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
+
+use crate::confirm::{ConfirmKey, Role};
+use crate::peers::{MachineId, OrderKey, Peer};
+
+#[cfg(test)]
+mod tests;
+
+pub const JOIN_HEADER: &str = "kiwibridge-host-join-v1";
+pub const LASTS_SECONDS: u64 = 5 * 60;
+const COMMIT_LABEL: &[u8] = b"kiwibridge-host-join-v1 commitment";
+const TRANSCRIPT_LABEL: &[u8] = b"kiwibridge-host-join-v1 transcript";
+const NUMBER_LABEL: &[u8] = b"kiwibridge-host-join-v1 number";
+const NUMBERS: u64 = 1_000_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Expired,
+    NoRandom,
+    BadCard,
+    NobodyControls,
+    Reflected,
+    BrokenCommitment,
+    WrongNumber,
+    BadSignature,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    A,
+    B,
+}
+
+impl Side {
+    pub const fn other(self) -> Self {
+        match self {
+            Self::A => Self::B,
+            Self::B => Self::A,
+        }
+    }
+
+    const fn word(self) -> &'static str {
+        match self {
+            Self::A => "a",
+            Self::B => "b",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Session(pub [u8; 32]);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Commitment(pub [u8; 32]);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Card {
+    pub identity: MachineId,
+    pub orders: Option<OrderKey>,
+    pub confirms: Option<ConfirmKey>,
+    pub role: Role,
+}
+
+impl Card {
+    fn is_whole(&self) -> bool {
+        match self.role {
+            Role::Controls => self.orders.is_some() && self.confirms.is_some(),
+            Role::Receives => self.orders.is_none(),
+        }
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let (kind, confirms): (&[u8], &[u8]) = match &self.confirms {
+            None => (b"none", b""),
+            Some(ConfirmKey::Enclave(key)) => (b"enclave", key.bytes()),
+            Some(ConfirmKey::Hello(spki)) => (b"hello", spki),
+        };
+        let role: &[u8] = match self.role {
+            Role::Controls => b"controls",
+            Role::Receives => b"receives",
+        };
+        let orders = self.orders.as_ref().map_or(&b""[..], OrderKey::bytes);
+        framed(&[self.identity.bytes(), orders, kind, confirms, role])
+    }
+
+    fn signed(&self, text: &str, signature: &[u8]) -> bool {
+        match &self.confirms {
+            Some(key) => key.verifies(text, signature),
+            None => UnparsedPublicKey::new(&ED25519, self.identity.bytes())
+                .verify(text.as_bytes(), signature)
+                .is_ok(),
+        }
+    }
+
+    fn peer(&self) -> Peer {
+        Peer {
+            orders: self.orders.clone(),
+            confirms: self.confirms.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opening {
+    pub card: Card,
+    pub salt: [u8; 32],
+}
+
+impl Opening {
+    fn commitment(&self, session: Session, side: Side) -> Commitment {
+        Commitment(hash(&[
+            COMMIT_LABEL,
+            &session.0,
+            side.word().as_bytes(),
+            &self.card.bytes(),
+            &self.salt,
+        ]))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Clock(u64);
+
+impl Clock {
+    fn check(self, now: u64) -> Result<(), Failure> {
+        match now.checked_sub(self.0) {
+            Some(passed) if passed < LASTS_SECONDS => Ok(()),
+            _ => Err(Failure::Expired),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Committed {
+    session: Session,
+    side: Side,
+    ours: Opening,
+    since: Clock,
+}
+
+impl Committed {
+    pub fn start(
+        session: Session,
+        side: Side,
+        card: Card,
+        now: u64,
+    ) -> Result<(Self, Commitment), Failure> {
+        if !card.is_whole() {
+            return Err(Failure::BadCard);
+        }
+        let mut salt = [0; 32];
+        aws_lc_rs::rand::fill(&mut salt).map_err(|_| Failure::NoRandom)?;
+        let ours = Opening { card, salt };
+        let commitment = ours.commitment(session, side);
+        let committed = Self {
+            session,
+            side,
+            ours,
+            since: Clock(now),
+        };
+        Ok((committed, commitment))
+    }
+
+    pub fn receive(self, theirs: Commitment, now: u64) -> Result<(Opened, Opening), Failure> {
+        self.since.check(now)?;
+        if theirs == self.ours.commitment(self.session, self.side) {
+            return Err(Failure::Reflected);
+        }
+        let ours = self.ours.clone();
+        Ok((
+            Opened {
+                start: self,
+                theirs,
+            },
+            ours,
+        ))
+    }
+}
+
+#[derive(Debug)]
+pub struct Opened {
+    start: Committed,
+    theirs: Commitment,
+}
+
+impl Opened {
+    pub fn receive(self, theirs: Opening, now: u64) -> Result<Compared, Failure> {
+        let Committed {
+            session,
+            side,
+            ours,
+            since,
+        } = self.start;
+        since.check(now)?;
+        if theirs.commitment(session, side.other()) != self.theirs {
+            return Err(Failure::BrokenCommitment);
+        }
+        let exchange = Exchange::new(session, side, ours, theirs)?;
+        Ok(Compared { exchange, since })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Exchange {
+    side: Side,
+    ours: Card,
+    theirs: Card,
+    transcript: [u8; 32],
+}
+
+impl Exchange {
+    fn new(session: Session, side: Side, ours: Opening, theirs: Opening) -> Result<Self, Failure> {
+        if !ours.card.is_whole() || !theirs.card.is_whole() {
+            return Err(Failure::BadCard);
+        }
+        if ours.card.role == Role::Receives && theirs.card.role == Role::Receives {
+            return Err(Failure::NobodyControls);
+        }
+        let same_orders = ours.card.orders.is_some() && ours.card.orders == theirs.card.orders;
+        let same_confirms =
+            ours.card.confirms.is_some() && ours.card.confirms == theirs.card.confirms;
+        if ours.card.identity == theirs.card.identity || same_orders || same_confirms {
+            return Err(Failure::Reflected);
+        }
+        let (a, b) = match side {
+            Side::A => (&ours, &theirs),
+            Side::B => (&theirs, &ours),
+        };
+        let transcript = hash(&[
+            TRANSCRIPT_LABEL,
+            &session.0,
+            &a.commitment(session, Side::A).0,
+            &b.commitment(session, Side::B).0,
+            &a.card.bytes(),
+            &a.salt,
+            &b.card.bytes(),
+            &b.salt,
+        ]);
+        Ok(Self {
+            side,
+            ours: ours.card,
+            theirs: theirs.card,
+            transcript,
+        })
+    }
+
+    fn number(&self, side: Side) -> String {
+        let [a, b, c, d, e, f, g, h, ..] =
+            hash(&[NUMBER_LABEL, &self.transcript, side.word().as_bytes()]);
+        let number = u64::from_be_bytes([a, b, c, d, e, f, g, h]) % NUMBERS;
+        format!("{number:06}")
+    }
+
+    fn text(&self, side: Side) -> String {
+        let (a, b) = match self.side {
+            Side::A => (self.ours.identity, self.theirs.identity),
+            Side::B => (self.theirs.identity, self.ours.identity),
+        };
+        let transcript: String = self
+            .transcript
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        format!(
+            "{JOIN_HEADER}\nside:{}\ntranscript:{transcript}\na:{a}\nb:{b}\naccepted\n",
+            side.word()
+        )
+    }
+}
+
+#[derive(Debug)]
+pub struct Compared {
+    exchange: Exchange,
+    since: Clock,
+}
+
+impl Compared {
+    pub fn shown_here(&self) -> String {
+        self.exchange.number(self.exchange.side)
+    }
+
+    pub fn typed(self, number: &str, now: u64) -> Result<Accepting, Failure> {
+        self.since.check(now)?;
+        if number != self.exchange.number(self.exchange.side.other()) {
+            return Err(Failure::WrongNumber);
+        }
+        Ok(Accepting {
+            exchange: self.exchange,
+            since: self.since,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Accepting {
+    exchange: Exchange,
+    since: Clock,
+}
+
+impl Accepting {
+    pub fn to_sign(&self) -> String {
+        self.exchange.text(self.exchange.side)
+    }
+
+    pub fn signed(self, ours: Vec<u8>, now: u64) -> Result<Accepted, Failure> {
+        self.since.check(now)?;
+        if !self.exchange.ours.signed(&self.to_sign(), &ours) {
+            return Err(Failure::BadSignature);
+        }
+        Ok(Accepted {
+            exchange: self.exchange,
+            since: self.since,
+            ours,
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct Accepted {
+    exchange: Exchange,
+    since: Clock,
+    ours: Vec<u8>,
+}
+
+impl Accepted {
+    pub fn signature(&self) -> &[u8] {
+        &self.ours
+    }
+
+    pub fn receive(self, theirs: &[u8], now: u64) -> Result<Pending, Failure> {
+        self.since.check(now)?;
+        let text = self.exchange.text(self.exchange.side.other());
+        if !self.exchange.theirs.signed(&text, theirs) {
+            return Err(Failure::BadSignature);
+        }
+        Ok(Pending {
+            machine: self.exchange.theirs.identity,
+            peer: self.exchange.theirs.peer(),
+            role: self.exchange.theirs.role,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pending {
+    pub machine: MachineId,
+    pub peer: Peer,
+    pub role: Role,
+}
+
+fn framed(fields: &[&[u8]]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for field in fields {
+        bytes.extend_from_slice(&(field.len() as u64).to_be_bytes());
+        bytes.extend_from_slice(field);
+    }
+    bytes
+}
+
+fn hash(fields: &[&[u8]]) -> [u8; 32] {
+    let mut bytes = [0; 32];
+    bytes.copy_from_slice(digest(&SHA256, &framed(fields)).as_ref());
+    bytes
+}
