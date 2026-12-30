@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<title>Bridge</title>
+<link rel="icon" href="data:,">
+<style>
+html { min-height: 100%; background: linear-gradient(#ffffff, #e6dffa) fixed; color: #1d1838; font: 18px/1.5 system-ui, sans-serif; --start: #e0316f; --end: #e8702a; --soft: #544d7a }
+body { box-sizing: border-box; min-height: 100vh; margin: 0; padding: 24px; display: grid; place-content: center; justify-items: center; text-align: center }
+svg { width: 132px; fill: none; stroke: url(#glyph); stroke-width: 7; stroke-linecap: round }
+.start { stop-color: var(--start) }
+.end { stop-color: var(--end) }
+h1 { margin: 20px 0 4px; font-size: 28px; line-height: 1.25 }
+p { margin: 0; color: var(--soft) }
+@media (prefers-color-scheme: dark) {
+html { background: linear-gradient(#352a66, #15122a) fixed; color: #ffffff; --start: #ff4d8d; --end: #ff9a5a; --soft: #b9b4d6 }
+}
+</style>
+</head>
+<body>
+<svg viewBox="24 60 152 98" aria-hidden="true">
+<linearGradient id="glyph" gradientUnits="userSpaceOnUse" x1="30" x2="170" y1="0" y2="0"><stop class="start"/><stop offset="1" class="end"/></linearGradient>
+<path stroke-width="9" d="M30 130H170"/>
+<path d="M52 134V152M148 134V152M88 128a12 12 0 0 1 24 0M72 128a28 28 0 0 1 56 0M56 128a44 44 0 0 1 88 0M40 128a60 60 0 0 1 120 0"/>
+</svg>
+<main><h1>{title}</h1><p>{line}</p></main>
+</body>
+</html>

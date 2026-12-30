@@ -62,6 +62,8 @@ struct AccountModelTests {
     func entering() async throws {
         let desk = AskedDesk()
         let model = model(desk)
+        var fronts = 0
+        model.comeToFront = { fronts += 1 }
         model.enter(.github)
         #expect(model.login == .asking(.github))
         try await asked(desk, 1)
@@ -73,6 +75,7 @@ struct AccountModelTests {
         #expect(await desk.asked == [.login(with: .github), .account])
         model.hear(.news(errand: 2, .ended(.account(seen))))
         #expect(model.isIn == true && model.account == seen)
+        #expect(fronts == 1)
     }
 
     @Test("uma página que não abre para o login, conta a falha e volta a ler a conta")

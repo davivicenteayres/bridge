@@ -192,4 +192,16 @@ struct ComputersHubTests {
         #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
         #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
     }
+
+    @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])
+    func onlyTheMac(onlyMac: Bool) async throws {
+        let model = AppModel(demo: true)
+        await model.refresh()
+        try #require(model.mode == .code)
+        model.shutdownAll(now: true, onlyMac: onlyMac)
+        #expect(model.parkRun != nil)
+        for _ in 0..<400 where model.modeRun == nil && !onlyMac { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect((model.modeRun == nil) == onlyMac)
+    }
 }

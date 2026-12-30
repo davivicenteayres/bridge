@@ -90,6 +90,7 @@ export class AccountStore {
     private readonly here: Computer,
     private readonly now: () => number = Date.now,
     private readonly open: typeof openOfAccount = openOfAccount,
+    private readonly comeToFront: () => void = () => {},
   ) {}
 
   readonly read = () => this.view;
@@ -334,7 +335,9 @@ export class AccountStore {
   private entered(provider: Provider, ended: AccountEnded): void {
     if (typeof ended === "object" && "entered" in ended) {
       this.failures = 0;
+      const wasAsked = this.view.login !== null;
       this.put({ login: null, isIn: true });
+      if (wasAsked) this.comeToFront();
       return this.look();
     }
     if (ended === "cancelled" || ended === "givenUp") {

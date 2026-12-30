@@ -179,7 +179,8 @@ export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void =
   return { running, progress, message, ok, run };
 }
 
-export function runningLine(ask: DayEndAsk): string {
+export function runningLine(ask: DayEndAsk, withMac = true): string {
+  if (!withMac) return ask === "resume" ? "Retomando os do Windows…" : "Liberando só o Windows…";
   return ask === "resume"
     ? "Retomando: o Mac primeiro, depois o Windows…"
     : "Desligando: o Mac primeiro, depois o Windows…";

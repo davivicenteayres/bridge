@@ -2,6 +2,10 @@ param([Parameter(Mandatory)][string]$Bin, [Parameter(Mandatory)][string]$Shots, 
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "cria um usuário, muda o hosts e confia num certificado de teste: só corre no CI." }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Login -Name Front -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr window, bool altTab);
+'@
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $origin = "https://localhost:8443"
@@ -74,6 +78,18 @@ function Push-Button([string]$name) {
     }
     $script:pressed
   }
+}
+
+function Test-LastPage {
+  foreach ($browser in @(Get-Process -Name msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })) {
+    [Login.Front]::SwitchToThisWindow($browser.MainWindowHandle, $true)
+    Start-Sleep -Milliseconds 700
+    (Save-Window "login-2-browser").Dispose()
+    $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Pronto, você entrou.")
+    $page = [System.Windows.Automation.AutomationElement]::FromHandle($browser.MainWindowHandle)
+    if ($null -ne $page.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $named)) { return $true }
+  }
+  return $false
 }
 
 function Test-Answer([string]$address, [int]$status) {
@@ -200,7 +216,9 @@ avatars.githubusercontent.com {
   (Save-Window "login-1-door").Dispose()
   Push-Button "Entrar com GitHub"
   Wait-Until "entrar, pelo navegador" { $words = @(Get-Words); $words -ccontains "Pular" -or $words -ccontains "Começar" }
-  (Save-Window "login-2-browser").Dispose()
+  Wait-Until "a Bridge vir para a frente do navegador" { [Login.Front]::GetForegroundWindow() -eq $app.MainWindowHandle }
+  (Save-Window "login-2-front").Dispose()
+  Wait-Until "a página do fim do login" { Test-LastPage }
   Get-Process -Name msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   if (@(Get-Words) -ccontains "Pular") { Push-Button "Pular" }
   Push-Button "Começar"

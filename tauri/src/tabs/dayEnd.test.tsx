@@ -166,3 +166,9 @@ test("a Mac linked only through the account is not said to be silent", () => {
     expect(words).not.toMatch(/não responde|sem resposta/);
   }
 });
+
+test("only the Windows going does not speak of the Mac", () => {
+  const running: DayEnd = { ...idle, running: "park", progress: startDayEnd(false) };
+  const card = <DayEndCard facts={macDown} dayEnd={running} busy={false} />;
+  expect(plain(renderToStaticMarkup(card))).toContain("Liberando só o Windows…");
+});

@@ -50,6 +50,7 @@ import Observation
     private var starting: [HostRequest] = []
     private var failures = 0
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
+    @ObservationIgnored var comeToFront: () -> Void = {}
 
     init(desk: any HostDesk, now: @escaping () -> Date) {
         self.desk = desk
@@ -245,6 +246,7 @@ import Observation
         case .entered:
             failures = 0
             hasLeftOld = nil
+            if login != nil { comeToFront() }
             login = nil
             isIn = true
             look()

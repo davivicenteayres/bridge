@@ -78,6 +78,7 @@ struct ShutdownCard: View {
     var isAway = false
     @Environment(AppModel.self) private var model
     @State private var confirming = false
+    @State private var asksOnlyMac = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -98,7 +99,7 @@ struct ShutdownCard: View {
                     .tint(Tone.live)
                 }
                 Button {
-                    confirming = true
+                    (asksOnlyMac, confirming) = (isAway, true)
                 } label: {
                     Label(isAway ? "Desligar só o Mac" : "Desligar tudo", systemImage: "moon.zzz.fill")
                 }
@@ -119,9 +120,9 @@ struct ShutdownCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
-        .confirmationDialog(isAway ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
-            Button(isAway ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
-            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true) }
+        .confirmationDialog(asksOnlyMac ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
+            Button(asksOnlyMac ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(now: false, onlyMac: asksOnlyMac) }
+            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true, onlyMac: asksOnlyMac) }
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
@@ -165,8 +166,8 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if isAway { parts.append("O Windows está ligado pela internet, e os agentes de lá continuam.") }
-        if windowsCount > 0, !isAway { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
+        if asksOnlyMac { parts.append("O Windows está ligado pela internet, e os agentes de lá continuam.") }
+        if windowsCount > 0, !asksOnlyMac { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
         parts.append("São os agentes em segundo plano (claude --bg).")
         if !model.macTerminalAgents.isEmpty {
             parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")

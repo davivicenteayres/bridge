@@ -14,6 +14,7 @@ use crate::about_you::{AboutYou, Entered};
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
 use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
+use crate::login::page::{DELETE, LOGIN, Words};
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
@@ -211,7 +212,7 @@ impl<L: Line> Desk<L> {
         is_given_up: impl Fn() -> bool,
     ) -> Done {
         let system = Some(System::here());
-        let ended = self.browser("login-finish", with, system, opens, is_given_up);
+        let ended = self.browser("login-finish", LOGIN, with, system, opens, is_given_up);
         self.entered(ended.await, with).await
     }
 
@@ -308,7 +309,7 @@ impl<L: Line> Desk<L> {
         opens: impl Fn(String),
         is_given_up: impl Fn() -> bool,
     ) -> Done {
-        let ended = self.browser("delete", with, None, opens, is_given_up);
+        let ended = self.browser("delete", DELETE, with, None, opens, is_given_up);
         let done = self.deleted(ended.await).await;
         if let (Done::AccountDeleted, Some(about)) = (&done, &self.about) {
             about.account_is_gone(about.login());
@@ -415,6 +416,7 @@ impl<L: Line> Desk<L> {
     async fn browser(
         &self,
         action: &str,
+        words: Words,
         with: Provider,
         system: Option<System>,
         opens: impl Fn(String),
@@ -440,7 +442,7 @@ impl<L: Line> Desk<L> {
             }
         };
         let closes = || !is_out.load(Ordering::Relaxed) && is_given_up();
-        let login = through_the_browser(&self.server, with, opens, ends);
+        let login = through_the_browser(&self.server, with, words, opens, ends);
         match unless(closes, login).await {
             None => {
                 self.give_up().await;

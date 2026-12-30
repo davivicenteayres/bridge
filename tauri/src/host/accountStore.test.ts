@@ -54,6 +54,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       return Promise.resolve();
     },
   };
+  const fronts: number[] = [];
   const store = new AccountStore(
     desk,
     "windows",
@@ -62,17 +63,18 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       if (bytes.length === 0) return Promise.reject(new Error("broken"));
       return Promise.resolve(kind === "jpeg" ? "dots" : null);
     },
+    () => fronts.push(asked.length),
   );
   store.hear({ kind: "you", you: ana });
   const end = async (ended: AccountEnded) => {
     store.hear({ kind: "account", errand: asked.length, what: { ended } });
     await settle();
   };
-  return { store, asked, typed, cancelled, opened, end };
+  return { store, asked, typed, cancelled, opened, fronts, end };
 }
 
 test("entering goes by the browser, and then reads the account", async () => {
-  const { store, asked, end } = fake();
+  const { store, asked, fronts, end } = fake();
   store.login("github");
   expect(store.read().login).toEqual({ at: "asking", with: "github" });
   await settle();
@@ -80,8 +82,26 @@ test("entering goes by the browser, and then reads the account", async () => {
   expect(store.read().login?.at).toBe("browser");
   await end({ entered: { name: "Ana" } });
   expect(asked.map(({ kind }) => kind)).toEqual(["login", "account"]);
+  expect(fronts).toHaveLength(1);
   await end({ account });
   expect(store.read()).toMatchObject({ isIn: true, login: null, account });
+  expect(fronts).toHaveLength(1);
+});
+
+test("the window comes forward only for a login still wanted here", async () => {
+  const refused = fake();
+  refused.store.login("github");
+  await settle();
+  await refused.end({ notDone: "saidNo" });
+  expect(refused.fronts).toHaveLength(0);
+
+  const { store, fronts } = fake();
+  store.login("github");
+  await settle();
+  store.giveUp("login");
+  store.hear({ kind: "account", errand: 1, what: { ended: { entered: { name: "Ana" } } } });
+  await settle();
+  expect(fronts).toHaveLength(0);
 });
 
 test("a login that fails says why, counts, and asks the account before anything else", async () => {
