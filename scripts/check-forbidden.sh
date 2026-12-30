@@ -18,6 +18,9 @@ done
 report "try!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])try!' Sources Tests | cut -d: -f1,2)
 report "as!" < <(grep -rnE --include='*.swift' -e '(^|[^A-Za-z0-9_])as!' Sources Tests | cut -d: -f1,2)
 report "Any" < <(grep -rnw --include='*.swift' -e 'Any' Sources Tests | cut -d: -f1,2)
+for token in 'LocalizedStringKey' 'LocalizedStringResource' 'AttributedString(markdown'; do
+    report "$token lê Markdown num texto já montado, e um nome que vem de outro computador vira link; escreva Text(words), ou Text(\"… \\(Text(nome).bold())\")" < <(grep -rnF --include='*.swift' -e "$token" Sources | cut -d: -f1,2)
+done
 report "waitUntilExit no teste (use TestProcess.run)" < <(grep -rnF --include='*.swift' -e 'waitUntilExit' Tests | grep -v '/TestProcess\.swift:' | cut -d: -f1,2)
 report "relógio no teste (meça com WallClock.time e compare com WallClock.slowRunner)" < <(grep -rnF --include='*.swift' -e 'ContinuousClock' Tests | grep -v '^Tests/TestSupport/' | cut -d: -f1,2)
 where="Sources e Tests"

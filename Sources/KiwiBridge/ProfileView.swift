@@ -281,7 +281,7 @@ struct ProfileSheet: View {
                     note(notTold)
                 }
                 if let deleting = profile?.deleting {
-                    text("**\(deleting.first)** \(deleting.rest)")
+                    text(Text("\(Text(deleting.first).bold()) \(deleting.rest)"))
                     buttons("Cancelar") {
                         ForEach(owner.providers, id: \.self) { one in
                             act(owner.provider == nil ? deleting.yes.replacing("de novo", with: "com \(one.site)") : deleting.yes, role: .destructive) {
@@ -293,7 +293,7 @@ struct ProfileSheet: View {
             case .removed:
                 title("O computador saiu da sua conta")
                 text("Ele não tem ponte com este computador nem com os que estão ligados a este.")
-                text("**Alguém entrou na sua conta \(owner.sites("do")).** Se você não trocar a senha, essa pessoa entra de novo.")
+                text(Text("\(Text("Alguém entrou na sua conta \(owner.sites("do")).").bold()) Se você não trocar a senha, essa pessoa entra de novo."))
                 text("1. Troque a senha \(owner.sites("do")).\n2. Lá, desconecte os aparelhos que não conhece.")
                 buttons("Agora não") { ForEach(owner.providers, id: \.self) { one in act("Abrir o \(one.site)", role: nil) { acts.openSite(one) } } }
             }
@@ -304,7 +304,9 @@ struct ProfileSheet: View {
 
     private func title(_ words: String) -> some View { Text(words).scaledFont(.title2) { $0.bold() } }
 
-    private func text(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+    private func text(_ words: String) -> some View { text(Text(words)) }
+
+    private func text(_ words: Text) -> some View { words.fixedSize(horizontal: false, vertical: true) }
 
     private func note(_ words: String) -> some View {
         text(words)

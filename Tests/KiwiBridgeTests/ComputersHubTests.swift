@@ -116,6 +116,23 @@ struct ComputersHubTests {
         #expect(page.frame.height > 60 && page.frame.height <= (600 - Self.bars) * 0.6, "\(page.frame.height)")
     }
 
+    @Test("um nome escrito como link aparece como foi escrito", arguments: ["[Torre](https://a.example)", "**Torre**", "https://a.example"])
+    func aNameIsNeverALink(name: String) async throws {
+        let server = try #require(DemoVouch.server)
+        let vouching = try #require(DemoVouch.vouch.opening())
+        let place = Vouching.place([server], names: [server: name], among: [])
+        #expect(place == "Agora abra a Bridge em “\(name)” e digite lá este número.")
+        #expect(try drawn(Text("\(name)")) == drawn(Text(verbatim: name)))
+        #expect(try drawn(Text(LocalizedStringResource(stringLiteral: name))) != drawn(Text(verbatim: name)))
+        let view = try await laidOut(VouchView(vouching: vouching, names: [server: name], answer: { _ in }, close: {}), scale: 1, height: 600)
+        try save(view, "vouch-name-\(name.count)")
+    }
+
+    private func drawn(_ text: Text) throws -> Data {
+        let picture = ImageRenderer(content: text.padding())
+        return try #require(picture.nsImage?.tiffRepresentation)
+    }
+
     @Test("a caixa do sim cabe na janela, por cima da aba", arguments: DemoVouch.allCases)
     func theBoxOfTheYes(demo: DemoVouch) async throws {
         for scale in [1, 1.5] {

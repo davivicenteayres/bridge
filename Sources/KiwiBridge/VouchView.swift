@@ -22,7 +22,7 @@ struct VouchView: View {
                 VouchNumber(endsAt: vouching.asked.endsAt, answer: answer).id(vouching.asked.request)
             case .confirming(let typed):
                 who
-                line("Confirme com o Touch ID o número que você digitou: **\(Joining.spaced(typed))**.")
+                line(Text("Confirme com o Touch ID o número que você digitou: \(Text(Joining.spaced(typed)).bold())."))
                 line("Sem a confirmação, nada fica ligado.").scaledFont(.callout)
             case .over(let said):
                 ForEach(said.lines, id: \.self) { line($0) }
@@ -44,7 +44,9 @@ struct VouchView: View {
         return line("\(known ?? "O computador novo") vai poder abrir e parar agentes em “\(server)”.")
     }
 
-    private func line(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+    private func line(_ words: String) -> some View { line(Text(words)) }
+
+    private func line(_ words: Text) -> some View { words.fixedSize(horizontal: false, vertical: true) }
 }
 
 private struct VouchNumber: View {
@@ -58,6 +60,7 @@ private struct VouchNumber: View {
             Text("Digite o número que aparece no computador novo").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
             JoinTyping(label: "Digite o número que aparece no computador novo", typed: $typed, isTyping: $isTyping, send: send)
             Text("Digite só um número que você está vendo num computador seu.").scaledFont(.callout)
+            Text("Se não foi você que pediu, escolha Não autorizar.").scaledFont(.callout)
             HStack(spacing: 10) {
                 GrowingButton("Não autorizar") { answer(nil) }.buttonStyle(.bordered)
                 GrowingButton("Autorizar", action: send)

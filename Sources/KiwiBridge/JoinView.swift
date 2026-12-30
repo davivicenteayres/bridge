@@ -53,13 +53,13 @@ struct JoinView: View {
             icons("laptopcomputer", "pc")
             title("Abra “Juntar computador” no outro também")
             line("Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.")
-            hint("Num Linux, escreva `bridge-host join` no terminal dele.")
+            line(Text("Num Linux, escreva `bridge-host join` no terminal dele.")).scaledFont(.callout)
             cancel(until: nil)
         case .numbers(let meeting): JoinNumbers(meeting: meeting, acts: acts)
         case .confirming(let meeting, let typed):
             icons("touchid")
             title("Confirme com o Touch ID")
-            line("O Touch ID vai mostrar o número que você digitou: **\(Joining.spaced(typed))**.")
+            line(Text("O Touch ID vai mostrar o número que você digitou: \(Text(Joining.spaced(typed)).bold())."))
             hint("Sem a confirmação, nada fica ligado.")
             cancel(until: meeting.endsAt)
         case .theirs(let meeting):
@@ -110,7 +110,9 @@ struct JoinView: View {
 
     private func title(_ words: String) -> some View { Text(words).scaledFont(.title2) { $0.bold() }.fixedSize(horizontal: false, vertical: true) }
 
-    private func line(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+    private func line(_ words: String) -> some View { line(Text(words)) }
+
+    private func line(_ words: Text) -> some View { words.fixedSize(horizontal: false, vertical: true) }
 
     private func hint(_ words: String) -> some View { line(words).scaledFont(.callout) }
 
@@ -212,7 +214,8 @@ private struct JoinNumbers: View {
     private var isOwn: Bool { Joining.isOwn(typed, meeting.met) }
 
     var body: some View {
-        Text(LocalizedStringKey(Joining.found(meeting.met, now: opened))).fixedSize(horizontal: false, vertical: true)
+        Text("Achei um computador que diz ser um \(Text(Joining.system(of: meeting.met)).bold()) e \(Joining.entered(meeting.met, now: opened)).")
+            .fixedSize(horizontal: false, vertical: true)
         Text("O número deste computador").scaledFont(.callout) { $0.bold() }
         JoinDigits(number: meeting.met.number, isMine: true)
         Text("Digite o número que aparece no outro").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)

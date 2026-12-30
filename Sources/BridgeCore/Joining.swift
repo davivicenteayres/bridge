@@ -102,15 +102,16 @@ public enum Joining: Equatable, Sendable {
         return "Acaba em \(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)"
     }
 
-    public static func found(_ met: HostMet, now: Date, calendar: Calendar = .current) -> String {
-        let system =
-            switch met.with.saysItIs {
-            case .mac: "Mac"
-            case .windows: "Windows"
-            case .linux: "Linux"
-            }
-        let entered = ComputerHub.entered(met.with.since, now: now, calendar: calendar).replacing("entrou", with: "entrou na sua conta")
-        return "Achei um computador que diz ser um **\(system)** e \(entered)."
+    public static func system(of met: HostMet) -> String {
+        switch met.with.saysItIs {
+        case .mac: "Mac"
+        case .windows: "Windows"
+        case .linux: "Linux"
+        }
+    }
+
+    public static func entered(_ met: HostMet, now: Date, calendar: Calendar = .current) -> String {
+        ComputerHub.entered(met.with.since, now: now, calendar: calendar).replacing("entrou", with: "entrou na sua conta")
     }
 
     static func failure(_ why: HostAccountWhy) -> Failure {

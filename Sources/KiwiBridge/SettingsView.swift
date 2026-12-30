@@ -61,7 +61,7 @@ struct SettingsView: View {
             }
             .onChange(of: elo) { _, on in model.setElo(on) }
             SettingsCard("No terminal") {
-                Text(LocalizedStringKey(SettingsTexts.terminal))
+                withCommands(SettingsTexts.terminal)
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -220,5 +220,12 @@ extension LogFile {
         } else {
             NSWorkspace.shared.open(folder)
         }
+    }
+}
+
+private func withCommands(_ words: String) -> Text {
+    words.split(separator: "`", omittingEmptySubsequences: false).enumerated().reduce(Text(verbatim: "")) { before, part in
+        let words = Text(verbatim: String(part.element))
+        return Text("\(before)\(part.offset.isMultiple(of: 2) ? words : words.monospaced())")
     }
 }

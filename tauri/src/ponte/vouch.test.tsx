@@ -121,6 +121,7 @@ test("the box that opens by itself does not take the keyboard", () => {
   );
   expect(page).toContain("Autorizar mais um computador em “Servidor”?");
   expect(page.toLowerCase()).not.toContain("autofocus");
+  expect(page).toContain("Se não foi você que pediu, escolha Não autorizar.");
   expect(page).not.toContain("aria-modal");
 });
 

@@ -2590,6 +2590,11 @@ dialog > .window-buttons {
   background: var(--canvas);
 }
 
+.join-step.vouch-end {
+  justify-items: start;
+  text-align: start;
+}
+
 .vouch-card .ask-message {
   margin: 6px 0 0;
 }

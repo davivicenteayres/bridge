@@ -34,6 +34,7 @@ function Asking({ endsAt, acts }: { endsAt: number; acts: VouchActs }) {
         </span>
       </label>
       <p className="join-hint">Digite só um número que você está vendo num computador seu.</p>
+      <p className="join-hint">Se não foi você que pediu, escolha Não autorizar.</p>
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={() => acts.onAnswer(null)}>
           Não autorizar
@@ -63,7 +64,7 @@ function Inside({ vouching, here, acts }: { vouching: Vouching; here: Computer; 
       );
     case "over":
       return (
-        <div className="join-step">
+        <div className="join-step vouch-end">
           {vouching.said.lines.map((line) => (
             <p key={line}>{line}</p>
           ))}
