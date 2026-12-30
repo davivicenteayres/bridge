@@ -1,0 +1,355 @@
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+use bridge_core::PresetStore;
+use serde_json::{Value, json};
+
+use super::bridge::Bridge;
+
+const PATIENCE: Duration = Duration::from_secs(90);
+const PROJECT: &str = "side-project";
+
+struct Place {
+    root: PathBuf,
+    name: &'static str,
+    controls: bool,
+    bridge: Bridge,
+    preset: String,
+}
+
+struct Computer {
+    place: Place,
+    program: Child,
+    says: Arc<Mutex<ChildStdin>>,
+    heard: mpsc::Receiver<Value>,
+    unread: Vec<Value>,
+    errands: u64,
+}
+
+fn given(name: &str) -> PathBuf {
+    PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("no {name}")))
+}
+
+impl Place {
+    fn new(name: &'static str, controls: bool) -> Self {
+        let root = given("KB_TWO_FOLDER").join(name);
+        let project = root.join(PROJECT);
+        std::fs::create_dir_all(&project).unwrap();
+        let bin = root.join(".local/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::copy(given("KB_FAKE_CLAUDE"), bin.join("claude")).unwrap();
+        let ours = root.join("data/KiwiBridge");
+        std::fs::create_dir_all(&ours).unwrap();
+        let folders = json!({ PROJECT: project });
+        std::fs::write(ours.join("project-folders.json"), folders.to_string()).unwrap();
+        let presets = PresetStore::new(ours.join("presets.json"));
+        let mut preset = presets.load().unwrap().remove(0);
+        preset.open_from_outside = true;
+        presets.save(&preset).unwrap();
+        let place = Self {
+            root,
+            name,
+            controls,
+            bridge: Bridge::default(),
+            preset: preset.id,
+        };
+        place.claude(&["--settings", "{}"]);
+        place
+    }
+
+    fn claude(&self, words: &[&str]) -> String {
+        let mut claude = Command::new(self.root.join(".local/bin/claude"));
+        let claude = claude
+            .args(words)
+            .env("KB_FAKE_CLAUDE_HOME", &self.root)
+            .current_dir(self.root.join(PROJECT))
+            .stdin(Stdio::null());
+        let said = claude.output().unwrap();
+        assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn agents(&self) -> Vec<Value> {
+        serde_json::from_str(&self.claude(&["agents", "--json", "--all"])).unwrap()
+    }
+
+    fn talk(&self, agent: &str) -> String {
+        let projects = std::fs::read_dir(self.root.join(".claude/projects")).unwrap();
+        let mut files = projects.map(|it| it.unwrap().path().join(format!("{agent}.jsonl")));
+        let file = files.find(|it| it.is_file());
+        file.map(|it| std::fs::read_to_string(it).unwrap())
+            .unwrap_or_default()
+    }
+
+    fn opens(self) -> Computer {
+        let mut program = Command::new(given("KB_REAL_HOST"));
+        program
+            .arg("--join")
+            .env("HOME", &self.root)
+            .env("XDG_DATA_HOME", self.root.join("data"))
+            .env("KB_FAKE_CLAUDE_HOME", &self.root)
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        if self.controls {
+            program.env("KB_TEST_THIS_LINUX_CONTROLS", "1");
+        }
+        let mut program = program.spawn().unwrap();
+        let says = Arc::new(Mutex::new(program.stdin.take().unwrap()));
+        let hears = BufReader::new(program.stdout.take().unwrap());
+        let (tells, heard) = mpsc::channel();
+        let (bridge, answers) = (self.bridge.clone(), Arc::clone(&says));
+        std::thread::spawn(move || {
+            for line in hears.lines().map_while(Result::ok) {
+                let line: Value = serde_json::from_str(&line).unwrap();
+                if let Some(answer) = bridge.answers(&line) {
+                    let sent = writeln!(answers.lock().unwrap(), "{answer}");
+                    if sent.is_err() {
+                        return;
+                    }
+                } else if tells.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        let mut computer = Computer {
+            place: self,
+            program,
+            says,
+            heard,
+            unread: Vec::new(),
+            errands: 0,
+        };
+        computer.until("it is ready", |line| line.get("ready").cloned());
+        computer
+    }
+}
+
+impl Computer {
+    fn until(&mut self, what: &str, wants: impl Fn(&Value) -> Option<Value>) -> Value {
+        if let Some(at) = self.unread.iter().position(|line| wants(line).is_some()) {
+            return wants(&self.unread.remove(at)).unwrap();
+        }
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            let line = self.heard.recv_timeout(left);
+            let name = self.place.name;
+            let line = line.unwrap_or_else(|why| {
+                panic!("{name}, until {what}: {why}; unread {:?}", self.unread)
+            });
+            if let Some(found) = wants(&line) {
+                return found;
+            }
+            self.unread.push(line);
+        }
+    }
+
+    fn tells(&self, what: &Value) {
+        writeln!(self.says.lock().unwrap(), "{what}").unwrap();
+    }
+
+    fn wants(&mut self, what: &Value) -> u64 {
+        self.errands += 1;
+        self.tells(&json!({"wants": {"errand": self.errands, "what": what}}));
+        self.errands
+    }
+
+    fn news(&mut self, errand: u64, name: &str) -> Value {
+        self.until(name, |line| {
+            let news = &line["news"];
+            let what = &news["what"];
+            let ended = &what["ended"];
+            assert!(
+                news["errand"] != json!(errand) || name == "ended" || ended.is_null(),
+                "it ended before {name}: {ended}"
+            );
+            let is_it = news["errand"] == json!(errand);
+            is_it.then(|| what.get(name).cloned()).flatten()
+        })
+    }
+
+    fn does(&mut self, what: &Value) -> Value {
+        let errand = self.wants(what);
+        self.news(errand, "ended")
+    }
+
+    fn enters(&mut self) {
+        let errand = self.wants(&json!({"login": {"with": "github"}}));
+        let page = self.news(errand, "openPage");
+        let jar = self.place.root.join("cookies");
+        let mut browser = Command::new("curl");
+        browser
+            .args(["-sSfL", "--max-time", "30"])
+            .args(["--resolve", "github.com:443:127.0.0.2"])
+            .arg("--cacert")
+            .arg(given("KB_TWO_ROOT"))
+            .args(["-b", "", "-c"])
+            .arg(jar)
+            .arg(page["url"].as_str().unwrap());
+        let said = browser.output().unwrap();
+        assert!(said.status.success(), "{said:?}");
+        let ended = self.news(errand, "ended");
+        assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
+    }
+
+    fn reopens(mut self) -> Self {
+        let keeps_none = Command::new("true")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap()
+            .stdin
+            .take()
+            .unwrap();
+        drop(std::mem::replace(
+            &mut *self.says.lock().unwrap(),
+            keeps_none,
+        ));
+        assert!(self.program.wait().unwrap().success());
+        self.place.opens()
+    }
+
+    fn agent(&self, name: &str) -> Option<Value> {
+        let mut agents = self.place.agents().into_iter();
+        agents.find(|it| it["name"] == name)
+    }
+
+    fn id_of(&self, name: &str) -> String {
+        let agent = self.agent(name);
+        let agent = agent.unwrap_or_else(|| panic!("no {name} in {:?}", self.place.agents()));
+        agent["sessionId"].as_str().unwrap().to_owned()
+    }
+
+    fn reaches(&mut self, other: &str) -> Value {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            if ended["done"]["agents"].is_object() {
+                return ended["done"]["agents"].clone();
+            }
+            assert!(
+                Instant::now() < until,
+                "it never reached the other: {ended}"
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+}
+
+fn join(one: &mut Computer, other: &mut Computer, is_right: bool) -> [Value; 2] {
+    let (here, there) = (one.wants(&json!("join")), other.wants(&json!("join")));
+    let number = |met: &Value| met["number"].as_str().unwrap().to_owned();
+    let shown_here = number(&one.news(here, "met"));
+    let shown_there = number(&other.news(there, "met"));
+    assert_ne!(shown_here, shown_there);
+    let types_here = if is_right {
+        shown_there
+    } else {
+        shown_here.clone()
+    };
+    one.tells(&json!({"typed": {"errand": here, "number": types_here}}));
+    other.tells(&json!({"typed": {"errand": there, "number": shown_here}}));
+    [one.news(here, "ended"), other.news(there, "ended")]
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap().to_owned()
+}
+
+fn step(what: &str) {
+    eprintln!("dois computadores: {what}");
+}
+
+fn is_listed(list: &Value, agent: &str) -> bool {
+    let agents = list["agents"].as_array().unwrap();
+    agents.iter().any(|it| it["id"] == agent)
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and the accounts server: only the CI runs it"]
+fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
+    let mut home = Place::new("home", true).opens();
+    let mut server = Place::new("server", false).opens();
+
+    step("entrar na mesma conta");
+    home.enters();
+    server.enters();
+
+    step("um número errado não junta");
+    let [wrong, _] = join(&mut home, &mut server, false);
+    assert_eq!(wrong["notDone"], "wrongNumber");
+
+    step("juntar");
+    let [here, there] = join(&mut home, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    let ours = text(&there["joined"]["machine"]);
+    assert_ne!(on, ours);
+    let list = home.reaches(&on);
+    assert_eq!(list["agents"], json!([]));
+    assert_eq!(list["projects"], json!([PROJECT]));
+
+    step("abrir, com e sem o sim da pessoa");
+    let preset = server.place.preset.clone();
+    let open = |name: &str| {
+        let opening = json!({"preset": preset, "project": PROJECT, "name": name, "message": "olá"});
+        json!({"open": {"on": on, "opening": opening}})
+    };
+    home.place.bridge.chip.lock().unwrap().declines = true;
+    assert_eq!(home.does(&open("recusado")), "notConfirmed");
+    assert_eq!(server.agent("recusado"), None);
+    home.place.bridge.chip.lock().unwrap().declines = false;
+    let opened = home.does(&open("docs-1"));
+    assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");
+    let first = server.id_of("docs-1");
+    assert!(is_listed(&home.reaches(&on), &first));
+
+    step("mandar mensagem");
+    let words = "duas linhas\ne um é";
+    let say = json!({"say": {"on": on, "saying": {"agent": first, "text": words}}});
+    let said = home.does(&say);
+    assert_eq!(said["done"]["said"], "delivered", "{said}");
+    assert!(server.place.talk(&first).contains("e um é"));
+
+    step("trazer");
+    let landing = json!({"name": "docs-1", "preset": home.place.preset, "project": PROJECT});
+    let bring = json!({"bringHere": {"from": on, "agent": first, "landing": landing}});
+    let moved = home.does(&bring);
+    assert!(moved["moved"]["arrived"].is_object(), "{moved}");
+    assert_eq!(server.agent("docs-1"), None);
+    assert_eq!(home.id_of("docs-1"), first);
+    assert!(home.place.talk(&first).contains("e um é"));
+
+    step("levar de volta");
+    let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
+    let send = json!({"sendAway": {"to": on, "agent": first, "landing": landing}});
+    let moved = home.does(&send);
+    assert!(moved["moved"]["arrived"].is_object(), "{moved}");
+    assert_eq!(home.agent("docs-1"), None);
+    assert_eq!(server.id_of("docs-1"), first);
+
+    step("fechar e reabrir os dois");
+    let (mut home, mut server) = (home.reopens(), server.reopens());
+    assert!(is_listed(&home.reaches(&on), &first));
+
+    step("parar");
+    let stop = json!({"stop": {"on": on, "agent": {"agent": first}}});
+    let stopped = home.does(&stop);
+    assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
+    let left = server.agent("docs-1");
+    assert!(left.is_none_or(|it| it["pid"].is_null()));
+
+    step("esquecer");
+    assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
+    let refused = home.does(&open("depois"));
+    assert!(refused["done"]["opened"].is_null(), "{refused}");
+    let (mut home, server) = (home.reopens(), server.reopens());
+    let refused = home.does(&open("depois"));
+    assert!(refused["done"]["opened"].is_null(), "{refused}");
+    assert_eq!(server.agent("depois"), None);
+    step(&format!("recusado: {refused}"));
+}

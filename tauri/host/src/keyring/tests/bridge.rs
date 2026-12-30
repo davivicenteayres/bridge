@@ -8,9 +8,10 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPai
 use serde_json::{Value, json};
 
 use super::*;
+use crate::confirm::{confirm_text, pass_text};
 use crate::join::tests::text_from;
 use crate::join::{Session, Side};
-use crate::order::{Base64Bytes, LIST_HEADER, encoded, is_list_text};
+use crate::order::{Base64Bytes, LIST_HEADER, encoded, is_list_text, signed_text};
 use crate::roster::KeptCard;
 use crate::roster::tests::Folder;
 
@@ -20,6 +21,7 @@ pub(super) struct Chip {
     pub(super) made: BTreeMap<String, EcdsaKeyPair>,
     pub(super) kept: BTreeSet<String>,
     pub(super) keeps_orders: bool,
+    pub(super) declines: bool,
 }
 
 #[derive(Clone, Default)]
@@ -53,6 +55,28 @@ fn text_of(joining: &Value) -> String {
     text_from(Session(session.0), side, opening("ours"), opening("theirs"))
 }
 
+fn part<T: serde::de::DeserializeOwned>(of: &Value, name: &str) -> T {
+    serde_json::from_value(of[name].clone()).unwrap()
+}
+
+fn order(it: &Value) -> String {
+    let (from, to) = (part(it, "from"), part(it, "to"));
+    let data: String = part(it, "data");
+    signed_text(from, to, part(it, "action"), &data, &part(it, "nonce"))
+}
+
+fn to_confirm(what: &Value) -> String {
+    let it = &what["pass"];
+    if it.is_object() {
+        let (from, to) = (part(it, "from"), part(it, "to"));
+        return pass_text(from, to, part(it, "allows"), &part(it, "nonce"));
+    }
+    let it = &what["order"];
+    let (from, to) = (part(it, "from"), part(it, "to"));
+    let data: String = part(it, "data");
+    confirm_text(from, to, part(it, "action"), &data, &part(it, "nonce"))
+}
+
 impl Bridge {
     #[cfg(target_os = "macos")]
     pub(super) fn signs(&self, of: MachineId, text: &str) -> [u8; 64] {
@@ -70,19 +94,25 @@ impl Bridge {
         std::thread::spawn(move || {
             for line in BufReader::new(reads).lines().map_while(Result::ok) {
                 let line: Value = serde_json::from_str(&line).unwrap();
-                let asks = &line["asks"];
-                if asks.is_null() || bridge.is_silent.load(Ordering::Relaxed) {
+                let Some(said) = bridge.answers(&line) else {
                     continue;
-                }
-                bridge.errands.lock().unwrap().push(asks["errand"].clone());
-                let answer = bridge.answer(&asks["what"]);
-                let said = json!({"answers": {"number": asks["number"], "answer": answer}});
+                };
                 if says.write_all(format!("{said}\n").as_bytes()).is_err() {
                     return;
                 }
             }
         });
         link
+    }
+
+    pub(super) fn answers(&self, line: &Value) -> Option<Value> {
+        let asks = &line["asks"];
+        if asks.is_null() || self.is_silent.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.errands.lock().unwrap().push(asks["errand"].clone());
+        let answer = self.answer(&asks["what"]);
+        Some(json!({"answers": {"number": asks["number"], "answer": answer}}))
     }
 
     fn answer(&self, what: &Value) -> Value {
@@ -128,6 +158,9 @@ impl Bridge {
                 chip.kept.remove(&name);
                 json!("done")
             }
+            "signOrder" => signed(&chip.orders[parts["from"].as_str().unwrap()], &order(parts)),
+            "confirm" if chip.declines => json!("nothing"),
+            "confirm" => signed(&chip.made[&name], &to_confirm(&parts["what"])),
             "acceptJoin" => signed(&chip.made[&name], &text_of(&parts["joining"])),
             other => panic!("nobody asks {other}"),
         }

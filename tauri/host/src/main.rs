@@ -11,7 +11,7 @@ use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
-use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
+use bridge_host::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_here};
 use bridge_host::launch::{
     Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
 };
@@ -37,6 +37,9 @@ fn main() -> ExitCode {
     if keep_stdio().is_err() {
         eprintln!("bridge-host: não consegui guardar a ligação com a Bridge só pra mim.");
         return ExitCode::FAILURE;
+    }
+    if is_told_to_control() {
+        say("versão de testes: este Linux controla os outros.");
     }
     let is_privileged = is_privileged();
     let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));

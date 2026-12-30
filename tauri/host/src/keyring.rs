@@ -66,8 +66,18 @@ pub fn list_or_new(
     Ok(list)
 }
 
-pub const fn role_here() -> Role {
-    if cfg!(any(windows, target_os = "macos")) {
+#[cfg(all(target_os = "linux", debug_assertions))]
+pub fn is_told_to_control() -> bool {
+    std::env::var_os("KB_TEST_THIS_LINUX_CONTROLS").is_some()
+}
+
+#[cfg(not(all(target_os = "linux", debug_assertions)))]
+pub const fn is_told_to_control() -> bool {
+    false
+}
+
+pub fn role_here() -> Role {
+    if cfg!(any(windows, target_os = "macos")) || is_told_to_control() {
         Role::Controls
     } else {
         Role::Receives
@@ -442,6 +452,8 @@ mod tests {
     mod again;
     #[cfg(unix)]
     mod bridge;
+    #[cfg(target_os = "linux")]
+    mod two_computers;
 
     #[test]
     fn the_identity_is_made_once_and_signs_as_the_card_says() {

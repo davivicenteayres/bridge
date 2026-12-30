@@ -10,6 +10,11 @@ pub const FOLDER_MISSING: i32 = 126;
 pub const CLAUDE_MISSING: i32 = 127;
 pub const MAX_WINDOWS_COMMAND_LINE: usize = 30_000;
 
+pub(crate) const LOGIN_SHELL: &str = if cfg!(target_os = "linux") {
+    "/bin/sh"
+} else {
+    "/bin/zsh"
+};
 const MAC_SCRIPT: &str = "dir=$1; shift\n[ \"$dir\" = \"~\" ] && dir=$HOME\ncd -- \"$dir\" 2>/dev/null || exit 126\nexec \"$@\"";
 
 type FolderCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -68,7 +73,7 @@ impl ClaudeHost {
                     claude.to_owned(),
                 ];
                 all.extend(arguments.iter().cloned());
-                Ok(CommandRequest::new("/bin/zsh", all, timeout).in_area(Area::Sessoes))
+                Ok(CommandRequest::new(LOGIN_SHELL, all, timeout).in_area(Area::Sessoes))
             }
             Computer::Windows => {
                 let Some(claude) = self.claude.as_deref() else {
@@ -236,7 +241,7 @@ mod tests {
                 SHORT,
             )
             .unwrap();
-        assert_eq!(request.executable, "/bin/zsh");
+        assert_eq!(request.executable, super::LOGIN_SHELL);
         assert_eq!(request.arguments[..2], ["-l", "-c"]);
         assert!(request.arguments[2].contains("exit 126"));
         assert_eq!(

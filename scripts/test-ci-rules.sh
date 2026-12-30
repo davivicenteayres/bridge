@@ -190,6 +190,9 @@ for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+in_job host "run: ../scripts/two-computers.sh"
+in_job host "../scripts/check-test-role.sh linux"
+in_job tauri-build "run: ../scripts/check-test-role.sh windows"
 prints_job=$(job prints)
 grep -q 'needs: \[changes, mac, tauri-smoke\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
 grep -qF "    if: \${{ !cancelled() && needs.tauri-smoke.result == 'success' && (needs.mac.outputs.prints == 'success' || (needs.mac.result == 'skipped' && needs.changes.outputs.mac == 'false')) }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063), ou quando o changes dispensou o Mac (T13062)"

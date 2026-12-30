@@ -225,6 +225,8 @@ jobs:
           [ "$code" = 3 ]
       - name: the test login never ships
         run: ../scripts/check-test-login.sh windows
+      - name: the test role never ships
+        run: ../scripts/check-test-role.sh windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tauri-windows-app-${{ env.SMOKE_SHA }}
@@ -399,6 +401,12 @@ jobs:
           [ "$code" = 124 ]
           [ ! -s said.txt ]
           grep -q "aberto" told.txt
+      - name: the test role never ships
+        run: |
+          cargo build -p bridge-host --bin bridge-host --release --locked
+          ../scripts/check-test-role.sh linux
+      - name: two real programs enter, join, use each other and forget
+        run: ../scripts/two-computers.sh
 
   tauri-smoke:
     name: tauri / smoke
