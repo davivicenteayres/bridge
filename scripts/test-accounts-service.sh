@@ -69,6 +69,7 @@ grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "uma atualização co
 sudo systemctl stop bridge-accounts
 held=$(sudo stat -c %i /var/lib/private/bridge-accounts)
 sudo mv /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes
+sudo mkdir -m 700 /var/lib/private/bridge-accounts
 sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "não repôs as contas de uma atualização cortada"; }
 [ "$(sudo stat -c %i /var/lib/private/bridge-accounts)" = "$held" ] || fail "perdeu as contas de uma atualização cortada"
 sudo bridge-servidor instalar </dev/null >"$said" 2>&1 && fail "instalou sem pacote"
@@ -137,6 +138,13 @@ done
 for service in bridge-accounts bridge-door bridge-relay; do
   echo "memória de $service: $(($(systemctl show -P MemoryCurrent "$service") / 1048576)) MB, no pico $(($(systemctl show -P MemoryPeak "$service") / 1048576)) MB"
 done
+ssh-keygen -q -t ed25519 -N '' -f "$work/enter"
+sudo install -d -m 700 /root/.ssh
+sudo tee -a /root/.ssh/authorized_keys <"$work/enter.pub" >/dev/null
+sudo systemctl start ssh
+echo "root:$(openssl rand -hex 16)" | sudo chpasswd
+sudo passwd -l root >/dev/null
+[ "$(ssh -i "$work/enter" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null root@localhost id -u)" = 0 ] || fail "sem senha de root, a chave já não entra"
 printf 'nao\n' | sudo bridge-servidor desfazer | grep -q 'Nada mudou' || fail "desfez sem o sim"
 saved=$(sudo cat /etc/bridge-accounts/account-key)
 printf 'apagar\n' | sudo bridge-servidor desfazer || fail "não desfez"

@@ -241,7 +241,7 @@ install_all() {
   elif [ -e /usr/local/bin/caddy ] && [ ! -e /etc/systemd/system/bridge-door.service ]; then
     fail "já há um caddy nesta máquina. Este servidor tem de ser só para a Bridge"
   fi
-  if [ ! -d /var/lib/private/bridge-accounts ] && [ -d /var/lib/private/bridge-accounts.antes ]; then
+  if [ -d /var/lib/private/bridge-accounts.antes ] && { [ -d /var/lib/private/bridge-accounts.falhou ] || ! runs_what_is_here || ! look >/dev/null; }; then
     echo "Uma atualização parou a meio. Reponho as contas."
     put_accounts_back
   fi
@@ -270,14 +270,8 @@ install_all() {
     grep -q "^${line%%=*}=" "$place/place" || printf '%s\n' "$line" >>"$place/place"
   done < <(grep '^KB_' "$from/place.example")
   if [ -d "$before" ]; then
-    if cmp -s /usr/local/bin/bridge-accounts "$before/bridge-accounts"; then
-      copy_accounts
-    elif runs_what_is_here && look >/dev/null; then
-      set_aside
-      copy_accounts
-    elif [ ! -d /var/lib/private/bridge-accounts.antes ]; then
-      copy_accounts
-    fi
+    if runs_what_is_here && look >/dev/null; then set_aside; fi
+    copy_accounts
   fi
   put_in_place "$from"
   systemctl enable -q "${services[@]}"
