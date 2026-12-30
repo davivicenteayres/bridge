@@ -1,4 +1,6 @@
-use std::time::Duration;
+use std::io::{BufReader, PipeReader, PipeWriter, pipe};
+
+use serde_json::{Value, json};
 
 use super::*;
 use crate::order::{Action, Base64Bytes};
@@ -15,151 +17,172 @@ fn order() -> Unsigned {
 }
 
 struct Bridge {
-    link: Arc<Link>,
-    said: mpsc::Receiver<Vec<u8>>,
-    tell: mpsc::Sender<Line>,
-    end: tokio::task::JoinHandle<End>,
+    reads: BufReader<PipeReader>,
+    says: PipeWriter,
 }
 
 impl Bridge {
-    async fn new() -> Self {
-        let (say, said) = mpsc::channel(8);
-        let (tell, heard) = mpsc::channel(8);
-        let link = Link::new(say);
-        let listening = Arc::clone(&link);
-        let end = tokio::spawn(async move { listening.listen(heard).await });
+    fn new() -> (Self, Arc<Link>, oneshot::Receiver<End>) {
+        let (read, says) = pipe().unwrap();
+        let (reads, write) = pipe().unwrap();
+        let (link, end) = Link::over(read, write);
         let mut bridge = Self {
-            link,
-            said,
-            tell,
-            end,
+            reads: BufReader::new(reads),
+            says,
         };
-        assert_eq!(bridge.reads().await["ready"]["version"], VERSION);
-        bridge
+        assert_eq!(bridge.reads()["ready"]["version"], VERSION);
+        (bridge, link, end)
     }
 
-    async fn reads(&mut self) -> serde_json::Value {
-        let line = self.said.recv().await.unwrap();
-        assert_eq!(line.last(), Some(&b'\n'));
-        serde_json::from_slice(&line).unwrap()
+    fn reads(&mut self) -> Value {
+        let mut line = String::new();
+        self.reads.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
     }
 
-    async fn says(&self, line: &str) {
-        let line = Line::Whole(line.as_bytes().to_vec());
-        self.tell.send(line).await.unwrap();
+    fn says(&mut self, line: &str) {
+        self.says.write_all(format!("{line}\n").as_bytes()).unwrap();
     }
 
-    fn asks(&self) -> tokio::task::JoinHandle<Option<[u8; 64]>> {
-        let link = Arc::clone(&self.link);
-        tokio::spawn(async move { link.signer(5).sign(&order()).await })
+    fn answers(&mut self, number: &Value, answer: &Value) {
+        self.says(&json!({"answers": {"number": number, "answer": answer}}).to_string());
+    }
+
+    fn then<T: Send + 'static>(
+        mut self,
+        act: impl FnOnce(&mut Self) -> T + Send + 'static,
+    ) -> std::thread::JoinHandle<(Self, T)> {
+        std::thread::spawn(move || {
+            let done = act(&mut self);
+            (self, done)
+        })
     }
 }
 
-fn signed(number: &serde_json::Value, byte: u8, length: usize) -> String {
-    let signature = Confirmation(vec![byte; length]);
-    serde_json::json!({"signed": {"number": number, "signature": signature}}).to_string()
+fn bytes(byte: u8, length: usize) -> Value {
+    json!({"bytes": encoded::text(&vec![byte; length])})
 }
 
 #[tokio::test]
 async fn the_bridge_gets_the_parts_and_never_a_text_to_sign() {
-    let mut bridge = Bridge::new().await;
-    let asked = bridge.asks();
-    let sign = bridge.reads().await["sign"].clone();
-    assert_eq!(sign["errand"], 5);
-    let parts = &sign["what"]["order"];
+    let (bridge, link, _end) = Bridge::new();
+    let bridge = bridge.then(|bridge| {
+        let asks = bridge.reads()["asks"].clone();
+        bridge.answers(&asks["number"], &bytes(9, 64));
+        asks
+    });
+    let signature = link.signer(Some(5)).sign(&order()).await;
+    assert_eq!(signature, Some([9; 64]));
+    let (_bridge, asks) = bridge.join().unwrap();
+    assert_eq!(asks["errand"], 5);
+    let parts = &asks["what"]["signOrder"];
     assert_eq!(parts["action"], "stop");
     assert_eq!(parts["data"], order().data);
-    assert!(!sign.to_string().contains("kiwibridge-host"));
-    bridge.says(&signed(&sign["number"], 9, 64)).await;
-    assert_eq!(asked.await.unwrap(), Some([9; 64]));
+    assert!(!asks.to_string().contains("kiwibridge-host"));
 }
 
 #[tokio::test]
 async fn each_answer_goes_to_its_own_question_and_only_once() {
-    let mut bridge = Bridge::new().await;
-    let first = bridge.asks();
-    let one = bridge.reads().await["sign"]["number"].clone();
-    let second = bridge.asks();
-    let two = bridge.reads().await["sign"]["number"].clone();
-    bridge.says(&signed(&two, 2, 64)).await;
-    bridge.says(&signed(&two, 3, 64)).await;
-    bridge.says(&signed(&one, 1, 64)).await;
-    assert_eq!(first.await.unwrap(), Some([1; 64]));
-    assert_eq!(second.await.unwrap(), Some([2; 64]));
-    assert!(!bridge.end.is_finished());
+    let (bridge, link, mut end) = Bridge::new();
+    let bridge = bridge.then(|bridge| {
+        let one = bridge.reads()["asks"]["number"].clone();
+        let two = bridge.reads()["asks"]["number"].clone();
+        bridge.answers(&two, &bytes(2, 64));
+        bridge.answers(&two, &bytes(3, 64));
+        bridge.answers(&one, &bytes(1, 64));
+    });
+    let signer = link.signer(None);
+    let order = order();
+    let (first, second) = tokio::join!(signer.sign(&order), signer.sign(&order));
+    assert_eq!((first, second), (Some([1; 64]), Some([2; 64])));
+    let _bridge = bridge.join().unwrap();
+    assert!(end.try_recv().is_err());
 }
 
 #[tokio::test]
 async fn a_refusal_or_a_signature_of_another_size_signs_nothing() {
-    let mut bridge = Bridge::new().await;
-    for answer in ["null", "\"AAAA\""] {
-        let asked = bridge.asks();
-        let number = bridge.reads().await["sign"]["number"].clone();
-        let line = format!(r#"{{"signed":{{"number":{number},"signature":{answer}}}}}"#);
-        bridge.says(&line).await;
-        assert_eq!(asked.await.unwrap(), None);
+    for answer in [
+        json!("nothing"),
+        json!("failed"),
+        json!("done"),
+        bytes(1, 3),
+    ] {
+        let (bridge, link, _end) = Bridge::new();
+        let bridge = bridge.then(move |bridge| {
+            let number = bridge.reads()["asks"]["number"].clone();
+            bridge.answers(&number, &answer);
+        });
+        assert_eq!(link.signer(None).sign(&order()).await, None);
+        drop(bridge.join());
     }
 }
 
 #[tokio::test]
 async fn whoever_gives_up_closes_the_box_in_the_bridge() {
-    let mut bridge = Bridge::new().await;
-    let asked = bridge.asks();
-    let number = bridge.reads().await["sign"]["number"].clone();
-    asked.abort();
-    assert_eq!(bridge.reads().await["neverMind"]["number"], number);
-    bridge.says(&signed(&number, 1, 64)).await;
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(!bridge.end.is_finished());
+    let (mut bridge, link, mut end) = Bridge::new();
+    let asking = async { link.signer(Some(1)).sign(&order()).await };
+    let waited = tokio::time::timeout(Duration::from_millis(20), asking).await;
+    assert!(waited.is_err());
+    let number = bridge.reads()["asks"]["number"].clone();
+    assert_eq!(bridge.reads()["neverMind"]["number"], number);
+    bridge.answers(&number, &bytes(1, 64));
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(end.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_question_that_holds_the_only_thread_still_hears_its_answer() {
+    let (bridge, link, _end) = Bridge::new();
+    let bridge = bridge.then(|bridge| {
+        let asks = bridge.reads()["asks"].clone();
+        assert_eq!(asks["what"], "orderKey");
+        bridge.answers(&asks["number"], &bytes(4, 65));
+    });
+    let answer = link.ask_now(Question::OrderKey, QUICK);
+    assert_eq!(answer, Ok(Answer::Bytes(vec![4; 65])));
+    let (mut bridge, ()) = bridge.join().unwrap();
+    let name = Question::ConfirmKey {
+        bridge: "a1".repeat(16),
+    };
+    let late = link.ask_now(name, Duration::from_millis(20));
+    assert_eq!(late, Err(CouldNotAsk));
+    let number = bridge.reads()["asks"]["number"].clone();
+    assert_eq!(bridge.reads()["neverMind"]["number"], number);
 }
 
 #[tokio::test]
 async fn what_nobody_understands_ends_it_and_signs_nothing() {
+    let long = "a".repeat(LONGEST_LINE + 1);
     for line in [
         "",
         "{",
         r#"{"open":{}}"#,
-        r#"{"signed":{"number":99,"signature":null}}"#,
-        r#"{"signed":{"number":1,"signature":null,"text":"a"}}"#,
+        r#"{"answers":{"number":99,"answer":"nothing"}}"#,
+        r#"{"answers":{"number":0,"answer":"nothing"}}"#,
+        r#"{"answers":{"number":1,"answer":"nothing","text":"a"}}"#,
+        long.as_str(),
     ] {
-        let mut bridge = Bridge::new().await;
-        let asked = bridge.asks();
-        bridge.reads().await;
-        bridge.says(line).await;
-        assert_eq!(asked.await.unwrap(), None, "{line}");
-        assert_eq!(bridge.end.await.unwrap(), End::NotUnderstood, "{line}");
+        let (bridge, link, end) = Bridge::new();
+        let line = line.to_owned();
+        let bridge = bridge.then(move |bridge| {
+            bridge.reads();
+            bridge.says(&line);
+        });
+        assert_eq!(link.signer(None).sign(&order()).await, None);
+        assert_eq!(end.await, Ok(End::NotUnderstood));
+        assert_eq!(link.ask_now(Question::OrderKey, QUICK), Err(CouldNotAsk));
+        drop(bridge.join());
     }
 }
 
 #[tokio::test]
 async fn a_bridge_that_closes_ends_it_and_signs_nothing() {
-    let mut bridge = Bridge::new().await;
-    let asked = bridge.asks();
-    bridge.reads().await;
-    drop(bridge.tell);
-    assert_eq!(asked.await.unwrap(), None);
-    assert_eq!(bridge.end.await.unwrap(), End::BridgeGone);
-}
-
-#[test]
-fn a_line_has_a_limit_and_half_a_line_is_not_a_line() {
-    let long = vec![b'a'; LONGEST_LINE + 1];
-    for (bytes, lines) in [
-        (
-            b"one\ntwo\n".to_vec(),
-            vec![Line::Whole(b"one".into()), Line::Whole(b"two".into())],
-        ),
-        (
-            b"one\ntw".to_vec(),
-            vec![Line::Whole(b"one".into()), Line::TooLong],
-        ),
-        (long, vec![Line::TooLong]),
-    ] {
-        let (_say, mut heard) = over(io::Cursor::new(bytes), io::sink());
-        let mut got = Vec::new();
-        while let Some(line) = heard.blocking_recv() {
-            got.push(line);
-        }
-        assert!(got == lines);
-    }
+    let (mut bridge, link, end) = Bridge::new();
+    let bridge = std::thread::spawn(move || {
+        bridge.reads();
+        drop(bridge);
+    });
+    assert_eq!(link.signer(None).sign(&order()).await, None);
+    assert_eq!(end.await, Ok(End::BridgeGone));
+    bridge.join().unwrap();
 }

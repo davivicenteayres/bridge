@@ -1,19 +1,19 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc as threads};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::confirm::Confirmation;
+use crate::order::encoded;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
 pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
+pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
-
-type Signature = Option<Vec<u8>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -21,10 +21,11 @@ pub enum ToBridge {
     Ready {
         version: u32,
     },
-    Sign {
+    Asks {
         number: u64,
-        errand: u64,
-        what: ToSign,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        errand: Option<u64>,
+        what: Question,
     },
     NeverMind {
         number: u64,
@@ -32,10 +33,15 @@ pub enum ToBridge {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ToSign {
-    Order(Unsigned),
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Question {
+    SignOrder(Unsigned),
     Confirm(ToConfirm),
+    OrderKey,
+    MakeConfirmKey { bridge: String },
+    KeepConfirmKey { bridge: String },
+    ConfirmKey { bridge: String },
+    DeleteConfirmKey { bridge: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -45,10 +51,16 @@ pub enum ToSign {
     deny_unknown_fields
 )]
 pub enum FromBridge {
-    Signed {
-        number: u64,
-        signature: Option<Confirmation>,
-    },
+    Answers { number: u64, answer: Answer },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Bytes(#[serde(with = "encoded")] Vec<u8>),
+    Done,
+    Nothing,
+    Failed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,62 +69,111 @@ pub enum End {
     NotUnderstood,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Line {
-    Whole(Vec<u8>),
-    TooLong,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CouldNotAsk;
+
+enum Waiting {
+    Task(oneshot::Sender<Answer>),
+    Thread(threads::Sender<Answer>),
 }
 
 pub struct Link {
     lines: mpsc::Sender<Vec<u8>>,
-    waiting: Mutex<BTreeMap<u64, oneshot::Sender<Signature>>>,
+    waiting: Mutex<Option<BTreeMap<u64, Waiting>>>,
     next: AtomicU64,
+    ended: Mutex<Option<oneshot::Sender<End>>>,
 }
 
 impl Link {
-    pub fn new(lines: mpsc::Sender<Vec<u8>>) -> Arc<Self> {
+    pub fn over(
+        read: impl Read + Send + 'static,
+        write: impl Write + Send + 'static,
+    ) -> (Arc<Self>, oneshot::Receiver<End>) {
+        let (lines, said) = mpsc::channel(MOST_UNREAD);
+        let (link, end) = Self::new(lines);
+        let (reader, writer) = (Arc::downgrade(&link), Arc::downgrade(&link));
+        std::thread::spawn(move || read_lines(read, &reader));
+        std::thread::spawn(move || {
+            write_lines(write, said);
+            if let Some(link) = writer.upgrade() {
+                link.end(End::BridgeGone);
+            }
+        });
+        (link, end)
+    }
+
+    fn new(lines: mpsc::Sender<Vec<u8>>) -> (Arc<Self>, oneshot::Receiver<End>) {
+        let (ended, end) = oneshot::channel();
         let link = Arc::new(Self {
             lines,
-            waiting: Mutex::default(),
+            waiting: Mutex::new(Some(BTreeMap::new())),
             next: AtomicU64::new(1),
+            ended: Mutex::new(Some(ended)),
         });
         link.say(&ToBridge::Ready { version: VERSION });
-        link
+        (link, end)
     }
 
-    pub async fn listen(&self, mut heard: mpsc::Receiver<Line>) -> End {
-        let end = loop {
-            tokio::select! {
-                () = self.lines.closed() => break End::BridgeGone,
-                line = heard.recv() => match line {
-                    None => break End::BridgeGone,
-                    Some(Line::TooLong) => break End::NotUnderstood,
-                    Some(Line::Whole(line)) => {
-                        if !self.hear(&line) {
-                            break End::NotUnderstood;
-                        }
-                    }
-                },
-            }
-        };
-        self.waiting().clear();
-        end
-    }
-
-    pub const fn signer(self: &Arc<Self>, errand: u64) -> LinkSigner<'_> {
+    pub const fn signer(self: &Arc<Self>, errand: Option<u64>) -> LinkSigner<'_> {
         LinkSigner { link: self, errand }
     }
 
+    pub async fn ask(&self, errand: Option<u64>, what: Question) -> Result<Answer, CouldNotAsk> {
+        let (answers, heard) = oneshot::channel();
+        let _asked = self.put(errand, what, Waiting::Task(answers))?;
+        heard.await.map_err(|_| CouldNotAsk)
+    }
+
+    pub fn ask_now(&self, what: Question, patience: Duration) -> Result<Answer, CouldNotAsk> {
+        let (answers, heard) = threads::channel();
+        let _asked = self.put(None, what, Waiting::Thread(answers))?;
+        heard.recv_timeout(patience).map_err(|_| CouldNotAsk)
+    }
+
+    fn put(
+        &self,
+        errand: Option<u64>,
+        what: Question,
+        waiting: Waiting,
+    ) -> Result<Asked<'_>, CouldNotAsk> {
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        held(&self.waiting)
+            .as_mut()
+            .ok_or(CouldNotAsk)?
+            .insert(number, waiting);
+        let asked = Asked { link: self, number };
+        let what = ToBridge::Asks {
+            number,
+            errand,
+            what,
+        };
+        if self.say(&what) {
+            Ok(asked)
+        } else {
+            Err(CouldNotAsk)
+        }
+    }
+
     fn hear(&self, line: &[u8]) -> bool {
-        let Ok(FromBridge::Signed { number, signature }) = serde_json::from_slice(line) else {
+        let Ok(FromBridge::Answers { number, answer }) = serde_json::from_slice(line) else {
             return false;
         };
-        let asked = self.waiting().remove(&number);
-        if let Some(asked) = asked {
-            drop(asked.send(signature.map(|Confirmation(bytes)| bytes)));
-            return true;
+        let asked = held(&self.waiting)
+            .as_mut()
+            .and_then(|all| all.remove(&number));
+        match asked {
+            Some(Waiting::Task(asked)) => drop(asked.send(answer)),
+            Some(Waiting::Thread(asked)) => drop(asked.send(answer)),
+            None => return (1..self.next.load(Ordering::Relaxed)).contains(&number),
         }
-        number < self.next.load(Ordering::Relaxed)
+        true
+    }
+
+    fn end(&self, end: End) {
+        drop(held(&self.waiting).take());
+        if let Some(ended) = held(&self.ended).take() {
+            let _is_heard = ended.send(end).is_ok();
+        }
     }
 
     fn say(&self, what: &ToBridge) -> bool {
@@ -121,28 +182,6 @@ impl Link {
         };
         line.push(b'\n');
         line.len() <= LONGEST_LINE && self.lines.try_send(line).is_ok()
-    }
-
-    fn waiting(&self) -> MutexGuard<'_, BTreeMap<u64, oneshot::Sender<Signature>>> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    async fn ask(&self, errand: u64, what: ToSign) -> Signature {
-        let number = self.next.fetch_add(1, Ordering::Relaxed);
-        let (signed, heard) = oneshot::channel();
-        self.waiting().insert(number, signed);
-        let asked = Asked { link: self, number };
-        let what = ToBridge::Sign {
-            number,
-            errand,
-            what,
-        };
-        if !self.say(&what) {
-            return None;
-        }
-        let signature = heard.await.ok().flatten();
-        drop(asked);
-        signature
     }
 }
 
@@ -153,7 +192,10 @@ struct Asked<'a> {
 
 impl Drop for Asked<'_> {
     fn drop(&mut self) {
-        if self.link.waiting().remove(&self.number).is_some() {
+        let left = held(&self.link.waiting)
+            .as_mut()
+            .and_then(|all| all.remove(&self.number));
+        if left.is_some() {
             self.link.say(&ToBridge::NeverMind {
                 number: self.number,
             });
@@ -163,32 +205,29 @@ impl Drop for Asked<'_> {
 
 pub struct LinkSigner<'a> {
     link: &'a Arc<Link>,
-    errand: u64,
+    errand: Option<u64>,
+}
+
+impl LinkSigner<'_> {
+    async fn bytes(&self, what: Question) -> Option<Vec<u8>> {
+        match self.link.ask(self.errand, what).await {
+            Ok(Answer::Bytes(bytes)) => Some(bytes),
+            _ => None,
+        }
+    }
 }
 
 impl OrderSigner for LinkSigner<'_> {
     async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
-        let signature = self.link.ask(self.errand, ToSign::Order(order.clone()));
-        signature.await?.try_into().ok()
+        let signature = self.bytes(Question::SignOrder(order.clone())).await?;
+        signature.try_into().ok()
     }
 }
 
 impl Confirmer for LinkSigner<'_> {
     async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-        let signature = self.link.ask(self.errand, ToSign::Confirm(what.clone()));
-        signature.await
+        self.bytes(Question::Confirm(what.clone())).await
     }
-}
-
-pub fn over(
-    read: impl Read + Send + 'static,
-    write: impl Write + Send + 'static,
-) -> (mpsc::Sender<Vec<u8>>, mpsc::Receiver<Line>) {
-    let (say, said) = mpsc::channel(MOST_UNREAD);
-    let (hear, heard) = mpsc::channel(MOST_UNREAD);
-    std::thread::spawn(move || write_lines(write, said));
-    std::thread::spawn(move || read_lines(read, &hear));
-    (say, heard)
 }
 
 fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
@@ -199,25 +238,24 @@ fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
     }
 }
 
-fn read_lines(read: impl Read, hear: &mpsc::Sender<Line>) {
+fn read_lines(read: impl Read, link: &Weak<Link>) {
     let mut read = io::BufReader::new(read);
     loop {
         let mut line = Vec::new();
         let most = LONGEST_LINE as u64 + 1;
         let got = read.by_ref().take(most).read_until(b'\n', &mut line);
+        let Some(link) = link.upgrade() else { return };
         if !matches!(got, Ok(1..)) {
-            return;
+            return link.end(End::BridgeGone);
         }
-        let is_whole = line.pop() == Some(b'\n');
-        let line = if is_whole {
-            Line::Whole(line)
-        } else {
-            Line::TooLong
-        };
-        if hear.blocking_send(line).is_err() || !is_whole {
-            return;
+        if line.pop() != Some(b'\n') || !link.hear(&line) {
+            return link.end(End::NotUnderstood);
         }
     }
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]
