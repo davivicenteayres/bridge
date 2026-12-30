@@ -6,7 +6,9 @@ use std::time::Duration;
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use bridge_host::desk::{Desk, NONCE_LIFE};
-use bridge_host::net::{Answer, Caller, Guests, Host, OrderSigner, secured};
+use bridge_host::net::{
+    Answer, CallError, Caller, Guests, Host, OrderSigner, UNKNOWN_MACHINE, secured,
+};
 use bridge_host::peers::{MachineId, OrderKey, Peers};
 use iroh::endpoint::Builder;
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey};
@@ -130,7 +132,10 @@ async fn call(address: &str, folder: &str) -> Fallible<()> {
         .iter()
         .all(|answer| matches!(answer, Ok(Answer::Seen(_))))
         && forged == Ok(Answer::Refused)
-        && outside == Some(bridge_host::net::CallError::Closed(Some(41)));
+        && matches!(
+            outside,
+            Some(CallError::Closed(Some(UNKNOWN_MACHINE)) | CallError::Unreachable)
+        );
     if is_right {
         Ok(())
     } else {

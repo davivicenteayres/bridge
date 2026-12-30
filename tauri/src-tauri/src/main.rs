@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
-use bridge_core::instance::{Opening, STILL_CLOSING};
+use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
 use tauri::webview::PageLoadEvent;
@@ -186,11 +186,11 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             return ExitCode::FAILURE;
         }
-        Opening::StillClosing => {
-            eprintln!("{STILL_CLOSING}");
+        Opening::Refused(why) => {
+            eprintln!("{why}");
             #[cfg(windows)]
             if !bridge_core::autostart::starts_in_the_tray(std::env::args()) {
-                bridge_win_sys::show_message("Bridge", STILL_CLOSING);
+                bridge_win_sys::show_message("Bridge", why);
             }
             return ExitCode::FAILURE;
         }
@@ -383,6 +383,17 @@ fn main() -> ExitCode {
             }
             if demo_tray_ask {
                 tray::ask_from_tray(app.handle());
+            }
+            if bridge_core::demo::wants_demo_tunnel(std::env::args()) {
+                match std::env::current_exe().and_then(|exe| {
+                    let folder = exe.parent().unwrap_or(&exe);
+                    bridge_core::tunnel::Tunnel::open_to_weigh(folder)
+                }) {
+                    Ok(tunnel) => {
+                        app.manage(std::sync::Mutex::new(tunnel));
+                    }
+                    Err(why) => eprintln!("a demonstração não abriu o túnel: {why}"),
+                }
             }
             tray::answer_second_openings(app.handle(), alone);
             Ok(())

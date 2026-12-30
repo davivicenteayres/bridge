@@ -2,7 +2,7 @@ param([int]$LoadSeconds = 50)
 $ErrorActionPreference = "Stop"
 $exe = Join-Path (Split-Path $PSScriptRoot -Parent) "tauri\target\release\bridge.exe"
 if (-not (Test-Path -LiteralPath $exe)) {
-  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
 $clock = [System.Diagnostics.Stopwatch]::StartNew()
 $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-glass", "nenhum" -PassThru

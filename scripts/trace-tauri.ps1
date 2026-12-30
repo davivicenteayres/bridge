@@ -11,7 +11,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
 $out = if ($WarmUp) { Join-Path $root "tauri\target\trace-warm" } elseif ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
 if (-not (Test-Path -LiteralPath $exe)) {
-  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
 if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
