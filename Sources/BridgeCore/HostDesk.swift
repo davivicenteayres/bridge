@@ -23,11 +23,26 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big }
+    public enum Shows: Sendable { case stuck, big, orders, seat }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
     private static let big: UInt64 = 180 * 1024 * 1024
+    private static let seat = HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")
+    public static let orders = HostOrdersAsked(
+        changes: [
+            HostClaudeChange(
+                path: ".claude/settings.json", kind: .edited,
+                lines: [
+                    .init(.skips), .init(.stays, "  \"permissions\": {"), .init(.stays, "    \"allow\": ["), .init(.goes, "      \"Read\""),
+                    .init(.comes, "      \"Read\","), .init(.comes, "      \"Bash(make test)\""), .init(.stays, "    ]"), .init(.stays, "  }"),
+                ], come: 2, go: 1, isCut: false),
+            HostClaudeChange(
+                path: ".mcp.json", kind: .added,
+                lines: [
+                    .init(.comes, "{"), .init(.comes, "  \"mcpServers\": { \"notas\": { \"command\": \"notas-mcp\" } }"), .init(.comes, "}"),
+                ], come: 3, go: 0, isCut: false),
+        ], secondsLeft: 600)
 
     private let shows: Shows?
     private var stuck: [HostStuck]
@@ -75,8 +90,8 @@ public actor DemoHostDesk: HostDesk {
         if case .code = request { return end(errand, Self.code ?? .noRoad) }
         if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
-        if shows == .big, request.isMove, going[errand] != nil {
-            told.yield(.news(errand: errand, .isBig(bytes: Self.big)))
+        if let asks, request.isMove, going[errand] != nil {
+            told.yield(.news(errand: errand, asks))
             await withCheckedContinuation { waits[errand] = $0 }
         }
         if request.isMove {
@@ -87,6 +102,15 @@ public actor DemoHostDesk: HostDesk {
         }
         guard !Task.isCancelled else { return }
         end(errand, happens(request))
+    }
+
+    private var asks: HostNews? {
+        switch shows {
+        case .big: .isBig(bytes: Self.big)
+        case .orders: .ordersClaude(Self.orders)
+        case .seat: .leavesSeat(Self.seat)
+        case .stuck, nil: nil
+        }
     }
 
     private func happens(_ request: HostRequest) -> HostEnded {
@@ -100,7 +124,9 @@ public actor DemoHostDesk: HostDesk {
         case .sendAway: return .moved(.arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say: return .done(.said(.delivered))
-        case .crossings: return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
+        case .crossings:
+            let mute = shows == .stuck ? [HostMute(agent: "8", name: "docs-b3", channel: "docs")] : []
+            return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck, mute: mute))
         case .turnOnHere(let crossing, _):
             stuck.removeAll { $0.crossing == crossing }
             return .here(.back)

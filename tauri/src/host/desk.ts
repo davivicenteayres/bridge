@@ -263,6 +263,12 @@ const demoOrders: OrdersAsked = {
     },
   ],
 };
+const demoSeat = {
+  channel: "docs",
+  handle: "b1",
+  release: "kiwi -c docs --as b1 seat release --stale --force",
+};
+const demoMute = { agent: "8", name: "docs-b3", channel: "docs" };
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({
@@ -276,7 +282,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "orders" | null = null,
+  shows: "stuck" | "big" | "orders" | "seat" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -311,7 +317,13 @@ export function demoDesk(
         return { code: demoCode };
       case "sawKeptAside":
       case "crossings":
-        return { crossings: [], stuck: [...stuck], unreadable, kept: [], mute: [] };
+        return {
+          crossings: [],
+          stuck: [...stuck],
+          unreadable,
+          kept: [],
+          mute: shows === "stuck" ? [demoMute] : [],
+        };
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };
@@ -336,6 +348,11 @@ export function demoDesk(
     if (shows === "orders" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
       tell({ kind: "news", errand, what: { ordersClaude: demoOrders } });
+      await said;
+    }
+    if (shows === "seat" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { leavesSeat: demoSeat } });
       await said;
     }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {

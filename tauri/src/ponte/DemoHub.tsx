@@ -29,6 +29,7 @@ const hubWords = [
   "hubStuck",
   "hubStuckAll",
   "hubBig",
+  "hubSeat",
   "startAgain",
   "startAgainAll",
 ] as const;
@@ -83,7 +84,13 @@ const reach: Reach = { server: "ok", wrongClocks: [lost] };
 
 const laptop = "06".repeat(32);
 const shows = (word: DemoComputer) =>
-  word.startsWith("hubStuck") ? "stuck" : word === "hubBig" ? "big" : null;
+  word.startsWith("hubStuck")
+    ? "stuck"
+    : word === "hubBig"
+      ? "big"
+      : word === "hubSeat"
+        ? "seat"
+        : null;
 
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
@@ -107,14 +114,14 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubCut"].includes(word) ? server.machine : HOME,
+    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut"].includes(word) ? server.machine : HOME,
   );
   const view = useHost(store);
   useEffect(() => {
     store.follow();
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
-    if (word === "hubBig") {
+    if (word === "hubBig" || word === "hubSeat") {
       const landing = { name: "side-project-b1", preset: "builder", project: null };
       void store.ask(
         { kind: "sendAway", on: server.machine, agent: "9", landing },
