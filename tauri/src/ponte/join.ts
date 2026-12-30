@@ -77,6 +77,30 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
         "Sem ligação com o servidor",
         "Quem já está ligado continua ligado. Confira a internet.",
       );
+    case "moving":
+      return again(
+        "Há um agente mudando de computador",
+        "Nada foi ligado. Espere ele chegar e junte de novo.",
+      );
+    case "noKey":
+      return again(
+        `O ${here === "mac" ? "Touch ID" : "Windows Hello"} não respondeu`,
+        `Nada foi ligado. Confira se ele está ativo neste computador e ${inBoth.toLowerCase()}`,
+      );
+    case "forgottenHere":
+      return {
+        title: "Este computador foi esquecido",
+        lines: ["Outro computador seu esqueceu este. Nada foi ligado."],
+        first: "close",
+        second: null,
+      };
+    case "needsAVouch":
+      return {
+        title: "Falta o sim de um computador seu",
+        lines: ["Os dois já têm pontes diferentes. Nada foi ligado."],
+        first: "close",
+        second: null,
+      };
     case "notInAnAccount":
       return account("Entre na conta primeiro", "Os dois computadores precisam da mesma conta.");
     default:
@@ -132,10 +156,12 @@ export function hear(joining: Joining, news: AccountNews, now: number, here: Com
 export const onlyDigits = (typed: string): string => typed.replaceAll(/[^0-9]/g, "").slice(0, 6);
 
 export function send(joining: Joining, typed: string): Joining {
-  return joining.at === "numbers" && /^[0-9]{6}$/.test(typed)
+  return joining.at === "numbers" && /^[0-9]{6}$/.test(typed) && !isOwn(typed, joining.met)
     ? { ...joining, at: "confirming", typed }
     : joining;
 }
+
+export const isOwn = (typed: string, met: Met): boolean => typed === met.number;
 
 export const spaced = (number: string): string => `${number.slice(0, 3)} ${number.slice(3)}`;
 

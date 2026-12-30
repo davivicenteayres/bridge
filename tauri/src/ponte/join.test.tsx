@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AccountEnded, AccountNews, Met } from "../host/people.ts";
+import { lookWhileShown } from "../shell/looking.ts";
 import { Join } from "./Join.tsx";
 import { hear, leftOf, onlyDigits, send, stepOf, waiting, type Joining } from "./join.ts";
 
@@ -55,6 +56,13 @@ test("what this computer shows is never offered as what was typed", () => {
   expect(page).toContain("disabled");
 });
 
+test("the number of this computer is refused as the other one, typed or pasted", () => {
+  for (const pasted of [met.number, "048 291", " 048-291\n"]) {
+    expect(send(numbers, onlyDigits(pasted))).toBe(numbers);
+  }
+  expect(send(numbers, "048292").at).toBe("confirming");
+});
+
 test("an end nobody is sure about never says that nothing was joined", () => {
   for (const ended of ["unknown", "unsure", { notDone: "incomplete" }] as const) {
     const page = shown(ends(ended));
@@ -68,19 +76,30 @@ test("different numbers put closing first and say why to stop", () => {
   expect(stepOf(wrong)).toBe(2);
   const page = shown(wrong);
   expect(page).toContain("alguém pode estar no meio da ligação");
-  expect(page).toContain('capsule primary">Fechar');
+  expect(page).toContain('capsule plain">Fechar');
 });
 
 test("every other end has words of its own, and an end is the last word", () => {
   const titles = (
-    ["otherStopped", "expired", "notAccepted", "twoOthers", "tooManyTries", "noServer"] as const
+    [
+      "otherStopped",
+      "expired",
+      "notAccepted",
+      "twoOthers",
+      "tooManyTries",
+      "noServer",
+      "moving",
+      "noKey",
+      "forgottenHere",
+      "needsAVouch",
+    ] as const
   ).map((notDone) => {
     const over = ends({ notDone });
     return over.at === "failed" ? over.why.title : "";
   });
-  expect(new Set(titles).size).toBe(6);
+  expect(new Set(titles).size).toBe(10);
   expect(titles).not.toContain("Não deu para juntar");
-  expect(shown(ends({ notDone: "noKey" }))).toContain("Não deu para juntar");
+  expect(shown(ends({ notDone: "failed" }))).toContain("Não deu para juntar");
   const over = ends("givenUp");
   expect(told(over, { met }, "waitsForOther")).toBe(over);
 });
@@ -89,4 +108,48 @@ test("the time left counts down to zero and stops there", () => {
   expect(leftOf(300_000, 48_000)).toBe("Acaba em 4:12");
   expect(leftOf(300_000, 295_500)).toBe("Acaba em 0:05");
   expect(leftOf(300_000, 400_000)).toBe("Acaba em 0:00");
+});
+
+test("back from the tray, the time left is the real one, not where it stopped", () => {
+  let now = 10_000;
+  let isHidden = false;
+  const changes: (() => void)[] = [];
+  const ticks = new Set<() => void>();
+  const seen: string[] = [];
+  const joining = hear(waiting, { met }, now, "windows");
+  const endsAt = joining.at === "numbers" ? joining.endsAt : 0;
+  const stop = lookWhileShown(
+    () => seen.push(leftOf(endsAt, now)),
+    {
+      hidden: () => isHidden,
+      onChange: (then) => {
+        changes.push(then);
+        return () => undefined;
+      },
+    },
+    1000,
+    {
+      soon: (then) => {
+        then();
+        return () => undefined;
+      },
+      every: (_, then) => {
+        ticks.add(then);
+        return () => ticks.delete(then);
+      },
+    },
+  );
+  const turn = (hidden: boolean) => {
+    isHidden = hidden;
+    for (const change of changes) change();
+  };
+  turn(true);
+  expect(ticks.size).toBe(0);
+  now += 120_000;
+  turn(false);
+  turn(true);
+  now += 600_000;
+  turn(false);
+  stop();
+  expect(seen).toEqual(["Acaba em 5:00", "Acaba em 3:00", "Acaba em 0:00"]);
 });

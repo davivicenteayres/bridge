@@ -137,7 +137,7 @@ struct ComputersHub: View {
                     Text(under).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if spoke.opens == .join {
-                    Text("Juntar").scaledFont(.callout) { $0.bold() }.foregroundStyle(.tint)
+                    Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
                 }
             }
             .multilineTextAlignment(isLeft ? .trailing : .leading)
