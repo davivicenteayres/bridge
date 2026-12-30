@@ -9,22 +9,15 @@ use super::{
     ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
     stays_in,
 };
-use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
+use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
-use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
+use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
 
 const LONGEST_CONFIRMATION: usize = 1024;
-
-pub trait OrderSigner {
-    fn sign(&self, text: &str) -> Option<[u8; 64]>;
-}
-
-pub trait Confirmer {
-    fn confirm(&self, text: String) -> impl Future<Output = Option<Vec<u8>>> + Send;
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallError {
@@ -100,7 +93,8 @@ impl Caller {
     ) -> Result<Answer, CallError> {
         self.fits(action, data)?;
         let nonce = self.number().await?;
-        let order = self.signed(signer, action, data, nonce)?;
+        let order = self.unsigned(action, data, nonce);
+        let order = signed(signer, order).await?;
         self.send(&order).await
     }
 
@@ -124,12 +118,10 @@ impl Caller {
     ) -> Result<Order, CallError> {
         self.fits(action, data)?;
         let nonce = self.number().await?;
-        let text = confirm_text(self.here, self.there, action, data, &nonce);
-        let confirmation = confirmer
-            .confirm(text)
-            .await
-            .ok_or(CallError::NotConfirmed)?;
-        let mut order = self.signed(signer, action, data, nonce)?;
+        let order = self.unsigned(action, data, nonce);
+        let confirmation = confirmer.confirm(&ToConfirm::Order(order.clone())).await;
+        let confirmation = confirmation.ok_or(CallError::NotConfirmed)?;
+        let mut order = signed(signer, order).await?;
         order.confirmation = Some(Confirmation(confirmation));
         Ok(order)
     }
@@ -140,10 +132,14 @@ impl Caller {
         allows: Allows,
     ) -> Result<Answer, CallError> {
         let nonce = self.number().await?;
-        let signature = confirmer
-            .confirm(pass_text(self.here, self.there, allows, &nonce))
-            .await
-            .ok_or(CallError::NotConfirmed)?;
+        let pass = ToConfirm::Pass(UnsignedPass {
+            from: self.here,
+            to: self.there,
+            allows,
+            nonce,
+        });
+        let signature = confirmer.confirm(&pass).await;
+        let signature = signature.ok_or(CallError::NotConfirmed)?;
         self.ask(&Asked::Pass(Pass {
             to: self.there,
             allows,
@@ -169,23 +165,14 @@ impl Caller {
         Ok(())
     }
 
-    fn signed(
-        &self,
-        signer: &impl OrderSigner,
-        action: Action,
-        data: &str,
-        nonce: Nonce,
-    ) -> Result<Order, CallError> {
-        let text = signed_text(self.here, self.there, action, data, &nonce);
-        let signature = signer.sign(&text).ok_or(CallError::NotSigned)?;
-        Ok(Order {
+    fn unsigned(&self, action: Action, data: &str, nonce: Nonce) -> Unsigned {
+        Unsigned {
+            from: self.here,
             to: self.there,
             action,
             data: data.to_owned(),
             nonce,
-            signature: Base64Bytes(signature),
-            confirmation: None,
-        })
+        }
     }
 
     pub async fn number(&self) -> Result<Nonce, CallError> {
@@ -304,4 +291,16 @@ const fn why_not(why: &ConnectError) -> CallError {
         } => CallError::Distrusted,
         _ => CallError::Unreachable,
     }
+}
+
+async fn signed(signer: &impl OrderSigner, order: Unsigned) -> Result<Order, CallError> {
+    let signature = signer.sign(&order).await.ok_or(CallError::NotSigned)?;
+    Ok(Order {
+        to: order.to,
+        action: order.action,
+        data: order.data,
+        nonce: order.nonce,
+        signature: Base64Bytes(signature),
+        confirmation: None,
+    })
 }

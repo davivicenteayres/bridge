@@ -1,0 +1,60 @@
+use serde::Serialize;
+
+use crate::confirm::{Allows, confirm_text, pass_text};
+use crate::order::{Action, Nonce, signed_text};
+use crate::peers::MachineId;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unsigned {
+    pub from: MachineId,
+    pub to: MachineId,
+    pub action: Action,
+    pub data: String,
+    pub nonce: Nonce,
+}
+
+impl Unsigned {
+    pub fn text(&self) -> String {
+        signed_text(self.from, self.to, self.action, &self.data, &self.nonce)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnsignedPass {
+    pub from: MachineId,
+    pub to: MachineId,
+    pub allows: Allows,
+    pub nonce: Nonce,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToConfirm {
+    Order(Unsigned),
+    Pass(UnsignedPass),
+}
+
+impl ToConfirm {
+    pub fn text(&self) -> String {
+        match self {
+            Self::Order(order) => confirm_text(
+                order.from,
+                order.to,
+                order.action,
+                &order.data,
+                &order.nonce,
+            ),
+            Self::Pass(pass) => pass_text(pass.from, pass.to, pass.allows, &pass.nonce),
+        }
+    }
+}
+
+pub trait OrderSigner {
+    fn sign(&self, order: &Unsigned) -> impl Future<Output = Option<[u8; 64]>> + Send;
+}
+
+pub trait Confirmer {
+    fn confirm(&self, what: &ToConfirm) -> impl Future<Output = Option<Vec<u8>>> + Send;
+}

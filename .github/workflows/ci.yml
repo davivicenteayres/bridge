@@ -312,7 +312,8 @@ jobs:
       - name: without a bridge it opens nothing, and it never opens as root
         run: |
           cargo build -p bridge-host --bin bridge-host --locked
-          ./target/debug/bridge-host | grep -q "sem ponte"
+          ./target/debug/bridge-host 2>&1 >/dev/null | grep -q "sem ponte"
+          [ -z "$(./target/debug/bridge-host 2>/dev/null)" ]
           code=0
           sudo ./target/debug/bridge-host || code=$?
           [ "$code" = 3 ]

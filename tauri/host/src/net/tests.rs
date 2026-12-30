@@ -13,9 +13,8 @@ use super::caller::NoPiece;
 use super::host::{ORDERS_PER_PEER, Rules};
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
-    ALPN, Answer, CallError, Caller, Confirmer, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
-    OrderSigner, PATIENCE, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of,
-    secured,
+    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
+    Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::crossing::ledger::CrossingId;
@@ -24,6 +23,7 @@ use crate::desk::{Desk, Moment, NONCE_LIFE};
 use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
+use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
 struct TestKey(EcdsaKeyPair, Vec<u8>);
 
@@ -51,21 +51,27 @@ impl TestKey {
 }
 
 impl Confirmer for TestKey {
-    async fn confirm(&self, text: String) -> Option<Vec<u8>> {
-        self.sign(&text).map(|signature| signature.to_vec())
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        self.signs(&what.text()).map(|signature| signature.to_vec())
     }
 }
 
 struct Nobody;
 
 impl Confirmer for Nobody {
-    async fn confirm(&self, _text: String) -> Option<Vec<u8>> {
+    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
         None
     }
 }
 
 impl OrderSigner for TestKey {
-    fn sign(&self, text: &str) -> Option<[u8; 64]> {
+    async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+        self.signs(&order.text())
+    }
+}
+
+impl TestKey {
+    fn signs(&self, text: &str) -> Option<[u8; 64]> {
         let signature = self.0.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
         signature.as_ref().try_into().ok()
     }
@@ -257,7 +263,7 @@ impl House {
             action: Action::See,
             data: String::new(),
             nonce,
-            signature: Base64Bytes(self.key.sign(&text).unwrap()),
+            signature: Base64Bytes(self.key.signs(&text).unwrap()),
             confirmation: None,
         }
     }
@@ -626,9 +632,9 @@ async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
 struct Counting<'a>(&'a TestKey, AtomicU64);
 
 impl Confirmer for Counting<'_> {
-    async fn confirm(&self, text: String) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        self.0.confirm(text).await
+        self.0.confirm(what).await
     }
 }
 

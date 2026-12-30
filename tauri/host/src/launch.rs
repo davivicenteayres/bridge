@@ -61,6 +61,16 @@ pub fn is_privileged() -> io::Result<bool> {
     Ok(rustix::process::geteuid().is_root())
 }
 
+#[cfg(windows)]
+pub fn keep_stdio() -> io::Result<()> {
+    bridge_win_sys::keep_stdio_from_children()
+}
+
+#[cfg(unix)]
+pub const fn keep_stdio() -> io::Result<()> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
