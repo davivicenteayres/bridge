@@ -185,6 +185,7 @@ struct AddressPut {
 #[serde(rename_all = "camelCase")]
 struct Addresses {
     has_your_key: bool,
+    has_notices: bool,
     with: Vec<Letter>,
 }
 
@@ -452,9 +453,12 @@ impl Server {
                 .await
             }
             "notices-read" => {
-                let Nothing {} = read(body)?;
-                self.on_disk(move |book| Ok(book.notices_were_read(who.from, unix_now())?))
-                    .await?;
+                let Leave { machine, notice } = read(body)?;
+                let text = BASE64.decode(notice.as_bytes()).map_err(|_| BAD_BODY)?;
+                self.on_disk(move |book| {
+                    Ok(book.a_notice_was_read(who.from, machine.0, &text, unix_now())?)
+                })
+                .await?;
                 said(&Nothing {})
             }
             "account" => {
@@ -564,6 +568,7 @@ impl Server {
                     said(&Addresses {
                         with: with.collect(),
                         has_your_key: letters.has_key_of(who.from),
+                        has_notices: book.has_unread(who.from),
                     })
                 })
                 .await

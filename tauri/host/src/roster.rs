@@ -13,7 +13,7 @@ use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::disk::lock_soon;
-use crate::forgetting::{Notice, notice_text};
+use crate::forgetting::{Mail, Notice, notice_text};
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{Base64Bytes, LIST_HEADER, OrderSignature, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
@@ -136,6 +136,7 @@ struct Gone {
     told: BTreeMap<MachineId, OrderSignature>,
     card: Option<KeptCard>,
     taken_by: BTreeSet<MachineId>,
+    by_a_person: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -483,11 +484,17 @@ impl<K: Keys> Roster<K> {
     pub fn forget(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
         self.settle()?;
         let turned_us_out = self.body.forgotten_by.contains_key(&machine);
-        if self.find(machine).is_none() && !turned_us_out {
-            let is_done = self.has_forgotten(machine);
-            return is_done.then(Vec::new).ok_or(RosterError::NotThere);
+        let is_here = self.find(machine).is_some() || turned_us_out;
+        let (mut next, gone) = if is_here {
+            self.without(machine)?
+        } else {
+            (self.body.clone(), Vec::new())
+        };
+        let kept = next.forgotten.get_mut(&machine);
+        kept.ok_or(RosterError::NotThere)?.by_a_person = true;
+        if next == self.body {
+            return Ok(Vec::new());
         }
-        let (next, gone) = self.without(machine)?;
         if let Err(why) = self.write(next) {
             self.settle()?;
             if !self.has_forgotten(machine) {
@@ -509,7 +516,7 @@ impl<K: Keys> Roster<K> {
             return Err(RosterError::Tampered);
         }
         let out = self.body.forgotten.get(&from);
-        if out.is_some_and(|it| !it.taken_by.contains(&gone)) {
+        if out.is_some_and(|it| it.by_a_person || !it.taken_by.contains(&gone)) {
             return Err(RosterError::Forgotten);
         }
         self.settle()?;
@@ -590,6 +597,9 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn to_tell(&self, machine: MachineId) -> Vec<Notice> {
+        if self.role() == Role::Receives {
+            return Vec::new();
+        }
         let untold = self.body.forgotten.iter();
         let untold = untold.filter(|(_, gone)| !gone.told.contains_key(&machine));
         let untold = untold.map(|(&gone, kept)| Notice {
@@ -602,8 +612,12 @@ impl<K: Keys> Roster<K> {
     pub fn not_told(&self) -> BTreeMap<MachineId, BTreeSet<MachineId>> {
         let met = self.body.bridges.iter();
         let met = met.filter(|bridge| bridge.waiting_since.is_none());
-        let met: BTreeSet<_> = met.map(Bridge::machine).collect();
+        let mut met: BTreeSet<_> = met.map(Bridge::machine).collect();
+        met.extend(self.forgotten_by());
         let mut missing = BTreeMap::new();
+        if self.role() == Role::Receives {
+            return missing;
+        }
         for (&gone, kept) in &self.body.forgotten {
             let still = met.iter().filter(|it| !kept.told.contains_key(it));
             let still: BTreeSet<_> = still.copied().collect();
@@ -612,6 +626,37 @@ impl<K: Keys> Roster<K> {
             }
         }
         missing
+    }
+
+    pub fn mail(&self) -> BTreeMap<MachineId, Mail> {
+        let mut mail = BTreeMap::new();
+        for gone in self.shown_out() {
+            let mut notices: Vec<_> = self.notice_of(gone).into_iter().collect();
+            notices.extend(self.answers_to(gone));
+            let forgets = true;
+            mail.insert(gone, Mail { notices, forgets });
+        }
+        for by in self.forgotten_by() {
+            let mut notices = self.to_tell(by);
+            notices.sort_by_key(|it| {
+                let gone = self.body.forgotten.get(&it.gone);
+                gone.is_none_or(|gone| gone.card.is_none())
+            });
+            let forgets = false;
+            if !notices.is_empty() {
+                mail.insert(by, Mail { notices, forgets });
+            }
+        }
+        mail
+    }
+
+    fn answers_to(&self, machine: MachineId) -> impl Iterator<Item = Notice> {
+        let said = self.body.forgotten.iter();
+        let said = said.filter(move |(_, gone)| gone.told.contains_key(&machine));
+        said.map(|(&gone, kept)| Notice {
+            gone,
+            signature: kept.signed,
+        })
     }
 
     fn strangers_by(&self, from: MachineId) -> usize {
@@ -645,6 +690,7 @@ impl<K: Keys> Roster<K> {
             told: BTreeMap::new(),
             card: self.kept_card(machine).cloned(),
             taken_by: BTreeSet::new(),
+            by_a_person: false,
         };
         let mut next = self.body.clone();
         next.bridges = kept;

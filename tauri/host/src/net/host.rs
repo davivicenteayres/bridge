@@ -18,7 +18,7 @@ use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
-use crate::forgetting::{MOST_AT_ONCE, Notice};
+use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
@@ -39,6 +39,7 @@ pub(super) struct Rules {
 }
 
 pub struct Host {
+    here: MachineId,
     desk: Mutex<Desk>,
     guests: Guests,
     open: Mutex<BTreeMap<u64, Connection>>,
@@ -51,6 +52,13 @@ pub struct Host {
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
     door: Mutex<()>,
+}
+
+const fn is_of_the_disk(why: RosterError) -> bool {
+    matches!(
+        why,
+        RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign
+    )
 }
 
 impl Host {
@@ -69,6 +77,7 @@ impl Host {
         rules: Rules,
     ) -> Arc<Self> {
         Arc::new(Self {
+            here: desk.here(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -158,6 +167,7 @@ impl Host {
     fn see_who_is_out(&self) {
         if let Some(members) = self.members.get() {
             self.guests.only_these_are_out(members.shown_out());
+            self.guests.only_these_are_called(members.forgotten_by());
         }
     }
 
@@ -238,13 +248,13 @@ impl Host {
         let host = Arc::clone(self);
         let known = tokio::task::spawn_blocking(move || {
             let members = host.members.get()?;
-            Some((members.transcript_of(machine)?, members.to_tell(machine)))
+            Some((members.transcript_of(machine), members.to_tell(machine)))
         });
         let known = known.await.ok().flatten();
         let (ours, notices) = known.ok_or(CallError::NotTheSame)?;
         let line = Caller::knock(endpoint, address, relays).await?;
         if line.shown_out().is_none() {
-            line.is_the_same(ours).await?;
+            line.is_the_same(ours.ok_or(CallError::NotTheSame)?).await?;
         }
         for some in notices.chunks(MOST_AT_ONCE) {
             let said = line.tell(some.to_vec()).await?;
@@ -262,20 +272,54 @@ impl Host {
         };
         let host = Arc::clone(self);
         let kept = tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature));
-        let is_kept = kept.await.unwrap_or(false);
+        let is_kept = matches!(kept.await, Ok(Ok(())));
         is_kept.then_some(()).ok_or(CallError::NotUnderstood)
     }
 
-    fn was_forgotten_by(&self, by: MachineId, signature: OrderSignature) -> bool {
+    fn was_forgotten_by(
+        &self,
+        by: MachineId,
+        signature: OrderSignature,
+    ) -> Result<(), RosterError> {
         let _one_at_a_time = held(&self.door);
-        let members = self.members.get();
-        let Some(Ok(gone)) = members.map(|it| it.was_forgotten_by(by, signature)) else {
-            return false;
-        };
-        for machine in gone {
+        let members = self.members.get().ok_or(RosterError::NotThere)?;
+        for machine in members.was_forgotten_by(by, signature)? {
             self.forget(machine);
         }
-        true
+        self.see_who_is_out();
+        Ok(())
+    }
+
+    pub async fn mail(self: &Arc<Self>) -> BTreeMap<MachineId, Mail> {
+        let host = Arc::clone(self);
+        let mail = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(BTreeMap::new, |members| members.mail())
+        });
+        mail.await.unwrap_or_default()
+    }
+
+    pub async fn reads_mail(self: &Arc<Self>, from: MachineId, mail: &[u8]) -> bool {
+        let (host, notices) = (Arc::clone(self), opened(mail));
+        let read = tokio::task::spawn_blocking(move || {
+            let mut is_kept = true;
+            for notice in notices {
+                is_kept &= !host.reads_one(from, &notice).is_err_and(is_of_the_disk);
+            }
+            is_kept
+        });
+        read.await.unwrap_or(false)
+    }
+
+    fn reads_one(&self, from: MachineId, notice: &Notice) -> Result<(), RosterError> {
+        if notice.gone == self.here {
+            return self.was_forgotten_by(from, notice.signature);
+        }
+        let members = self.members.get().ok_or(RosterError::NotThere)?;
+        if members.forgotten_by().contains(&from) {
+            return members.heard(from, std::slice::from_ref(notice));
+        }
+        self.hear_from(from, notice).map(drop)
     }
 
     pub async fn forgotten_by(self: &Arc<Self>) -> Vec<MachineId> {
@@ -301,25 +345,26 @@ impl Host {
     }
 
     pub(super) fn hear_one(&self, from: MachineId, notice: &Notice) -> Option<Notice> {
+        self.hear_from(from, notice).ok()
+    }
+
+    fn hear_from(&self, from: MachineId, notice: &Notice) -> Result<Notice, RosterError> {
         let _one_at_a_time = held(&self.door);
         if !self.guests.has(from) && !self.guests.was_shown_out(from) {
-            return None;
+            return Err(RosterError::NotThere);
         }
-        let members = self.members.get()?;
-        let (ours, gone) = match members.hear(from, notice) {
-            Ok(heard) => heard,
-            Err(RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign) => {
+        let members = self.members.get().ok_or(RosterError::NotThere)?;
+        let (ours, gone) = members.hear(from, notice).inspect_err(|why| {
+            if is_of_the_disk(*why) {
                 (self.journal)("não gravei que outro computador foi esquecido; fica cortado.");
                 self.forget(notice.gone);
-                return None;
             }
-            Err(_) => return None,
-        };
+        })?;
         for machine in gone {
             self.forget(machine);
         }
         self.see_who_is_out();
-        Some(ours)
+        Ok(ours)
     }
 
     pub async fn leave(self: &Arc<Self>, peer: MachineId, how: Leaving) -> bool {

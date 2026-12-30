@@ -809,6 +809,7 @@ fn strangers_have_a_ceiling_for_each_one_that_tells_and_those_we_know_have_none(
             told: BTreeMap::new(),
             card: None,
             taken_by: BTreeSet::from([from]),
+            by_a_person: false,
         };
         next.forgotten.insert(MachineId::new(bytes), gone);
     }
@@ -903,4 +904,45 @@ fn being_forgotten_takes_that_bridge_only_and_is_never_our_word() {
     assert_eq!(again.forget(by), Ok(Vec::new()), "it was not me");
     assert_eq!(again.forgotten_by().count(), 0);
     assert_eq!(again.to_tell(of_windows.machine()).len(), 1);
+}
+
+#[test]
+fn one_a_person_forgot_takes_nobody_whoever_says_it_too() {
+    for person_is_first in [true, false] {
+        let here = computer(Role::Controls);
+        let (mac, tower) = (computer(Role::Controls), computer(Role::Controls));
+        let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+        let mut roster = open(&folder, &chip).unwrap();
+        let (of_tower, _) = joined(&here, &tower);
+        roster.add("two", &of_tower, None, NOW).unwrap();
+        let stolen = of_tower.machine();
+        let by_mac = forgets(&Chip::of(&mac), stolen);
+        if person_is_first {
+            roster.forget(stolen).unwrap();
+        }
+        roster.hear(of_mac.machine(), &by_mac).unwrap();
+        if !person_is_first {
+            assert_eq!(roster.forget(stolen), Ok(Vec::new()));
+        }
+        drop(roster);
+        let mut again = open(&folder, &chip).unwrap();
+        let by_tower = forgets(&Chip::of(&tower), of_mac.machine());
+        let refused = again.hear(stolen, &by_tower);
+        assert_eq!(refused, Err(RosterError::Forgotten));
+    }
+}
+
+#[test]
+fn one_that_only_receives_has_nobody_to_tell() {
+    let (here, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let from = of_mac.machine();
+    let said = of_mac.transcript().unwrap();
+    roster.met(from, &said, NOW).unwrap();
+    let gone = MachineId::new([9; 32]);
+    let (ours, _) = roster.hear(from, &forgets(&Chip::of(&mac), gone)).unwrap();
+    assert!(ours.is_by(&here.card()), "it still answers");
+    roster.body.forgotten.get_mut(&gone).unwrap().told.clear();
+    assert!(roster.to_tell(from).is_empty() && roster.not_told().is_empty());
 }

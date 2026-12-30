@@ -554,6 +554,14 @@ async fn a_disk_that_refuses_the_notice_still_cuts_the_forgotten_one() {
     assert!(a.host.not_told().await.is_empty());
 }
 
+fn word(by: &Computer, gone: MachineId) -> Notice {
+    let text = notice_text(by.card().identity, gone);
+    let signed = by.orders.sign(&SystemRandom::new(), text.as_bytes());
+    let signed = signed.unwrap().as_ref().try_into().unwrap();
+    let signature = Base64Bytes(signed);
+    Notice { gone, signature }
+}
+
 #[tokio::test]
 async fn one_forgotten_learns_it_at_the_door_after_saying_who_it_forgot() {
     let Pair { sides: [a, b], .. } = pair(true).await;
@@ -561,14 +569,7 @@ async fn one_forgotten_learns_it_at_the_door_after_saying_who_it_forgot() {
     let (ours, theirs) = (a.keys.identity(), b.keys.identity());
     let thief = computer().0;
     let stolen = both_know([&a, &b], &thief);
-    let text = notice_text(stolen, ours);
-    let signed = thief.orders.sign(&SystemRandom::new(), text.as_bytes());
-    let signed = signed.unwrap().as_ref().try_into().unwrap();
-    let word = Notice {
-        gone: ours,
-        signature: Base64Bytes(signed),
-    };
-    assert!(b.host.hear_one(stolen, &word).is_some());
+    assert!(b.host.hear_one(stolen, &word(&thief, ours)).is_some());
     assert!(!b.has(&a));
     assert!(a.host.leave(stolen, Leaving::Forgotten).await);
     assert_eq!(a.sees(&b).await, Err(CallError::Forgotten));

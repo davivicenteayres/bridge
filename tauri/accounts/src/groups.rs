@@ -124,6 +124,10 @@ impl Account {
         self.forgotten_by.contains(&(by, gone))
     }
 
+    pub fn has_a_mailbox(&self, one: Identity, other: Identity) -> bool {
+        self.forgot(one, other) || self.forgot(other, one)
+    }
+
     pub fn is_loose(&self, machine: Identity) -> bool {
         let machine = self.machines.get(&machine);
         machine.is_some_and(|it| it.standing == Standing::Loose)

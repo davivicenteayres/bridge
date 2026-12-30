@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep_until};
 use crate::client::{Line, ServerError};
 use crate::net::Host;
 use crate::peers::MachineId;
-use crate::post::Post;
+use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
@@ -47,6 +47,7 @@ struct Aside {
     meeting: BTreeSet<MachineId>,
     settling: BTreeMap<MachineId, Try>,
     telling: BTreeMap<MachineId, Try>,
+    out: BTreeSet<MachineId>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -111,16 +112,17 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
     }
 
     async fn once(&mut self, waiting: &BTreeSet<MachineId>, aside: &mut Aside, now: u64) -> State {
-        let mut all = self.bridges.machines();
-        all.extend(waiting);
+        let mut bridges = self.bridges.machines();
+        bridges.extend(waiting);
+        aside.out = self.host.forgotten_by().await.into_iter().collect();
+        let all = &bridges | &aside.out;
         self.addresses.keep_only(&all);
         aside
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
-        if all.is_empty() {
+        let Some(round) = self.trade(&bridges, &aside.out, now).await else {
             return State::default();
-        }
-        let round = self.post.round(&all, &self.endpoint.addr(), now).await;
+        };
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
             for tries in [&mut aside.settling, &mut aside.telling] {
@@ -133,6 +135,27 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
         }
+    }
+
+    pub(crate) async fn trade(
+        &mut self,
+        bridges: &BTreeSet<MachineId>,
+        out: &BTreeSet<MachineId>,
+        now: u64,
+    ) -> Option<Round> {
+        let mail = self.host.mail().await;
+        if bridges.is_empty() && out.is_empty() && mail.is_empty() {
+            return None;
+        }
+        let mail = &mail;
+        let with = With { bridges, out, mail };
+        let mut round = self.post.round(&with, &self.endpoint.addr(), now).await;
+        for (from, text) in std::mem::take(&mut round.mail) {
+            if self.host.reads_mail(from, &text).await {
+                self.post.was_read(from, text).await;
+            }
+        }
+        Some(round)
     }
 
     fn meet(&self, waiting: &BTreeSet<MachineId>, aside: &mut Aside) {
@@ -152,7 +175,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
     }
 
     fn tell(&self, aside: &mut Aside) {
-        let machines = self.bridges.machines();
+        let machines = &self.bridges.machines() | &aside.out;
         let telling = &mut aside.telling;
         telling.retain(|machine, it| it.is_running || machines.contains(machine));
         for machine in machines {
@@ -164,7 +187,8 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             if seen.is_running || is_early {
                 continue;
             }
-            if !self.host.has_to_tell(machine) && !self.bridges.has_shut_us_out(machine) {
+            let is_shut = !aside.out.contains(&machine) && self.bridges.has_shut_us_out(machine);
+            if !self.host.has_to_tell(machine) && !is_shut {
                 aside.telling.remove(&machine);
                 continue;
             }

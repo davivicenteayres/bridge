@@ -2,16 +2,24 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 
 use crate::join::Card;
-use crate::order::{FORGET_HEADER, OrderSignature};
+use crate::order::{Base64Bytes, FORGET_HEADER, OrderSignature};
 use crate::peers::MachineId;
 
 pub const MOST_AT_ONCE: usize = 64;
+pub const MOST_IN_THE_MAIL: usize = 10;
+const ONE: usize = 32 + 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Notice {
     pub gone: MachineId,
     pub signature: OrderSignature,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mail {
+    pub notices: Vec<Notice>,
+    pub forgets: bool,
 }
 
 impl Notice {
@@ -29,4 +37,42 @@ impl Notice {
 
 pub fn notice_text(by: MachineId, gone: MachineId) -> String {
     format!("{FORGET_HEADER}\nby:{by}\ngone:{gone}\n")
+}
+
+pub fn mailed(notices: &[Notice]) -> Vec<u8> {
+    let some = notices.iter().take(MOST_IN_THE_MAIL);
+    let some = some.flat_map(|it| [&it.gone.bytes()[..], &it.signature.0].concat());
+    some.collect()
+}
+
+pub fn opened(mail: &[u8]) -> Vec<Notice> {
+    let some = mail.as_chunks::<ONE>().0.iter().take(MOST_IN_THE_MAIL);
+    let read = |one: &[u8; ONE]| {
+        let (gone, signature) = one.split_first_chunk::<32>()?;
+        Some(Notice {
+            gone: MachineId::new(*gone),
+            signature: Base64Bytes(signature.try_into().ok()?),
+        })
+    };
+    some.filter_map(read).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use bridge_accounts::book::LONGEST_NOTICE;
+
+    use super::*;
+
+    #[test]
+    fn a_full_mail_fits_the_server_and_comes_back_whole() {
+        let one = |number: u8| Notice {
+            gone: MachineId::new([number; 32]),
+            signature: Base64Bytes([number; 64]),
+        };
+        let all: Vec<Notice> = (0..20).map(one).collect();
+        let mail = mailed(&all);
+        assert!(mail.len() <= LONGEST_NOTICE);
+        assert_eq!(opened(&mail), all[..MOST_IN_THE_MAIL]);
+        assert_eq!(opened(&mail[..mail.len() - 1]).len(), MOST_IN_THE_MAIL - 1);
+    }
 }

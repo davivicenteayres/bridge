@@ -5,7 +5,7 @@ use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use super::*;
 use crate::client::{Call, Said};
 use crate::confirm::Role;
-use crate::joining::tests::server::{Loses, Scene, scene};
+use crate::joining::tests::server::{Loses, Scene, accounts_with, line_to, scene};
 use crate::roster::Keys;
 
 const NOW: u64 = 1_000 * LIFE_MILLIS;
@@ -44,7 +44,12 @@ impl Two {
     ) -> Round {
         let bridges = BTreeSet::from([self.ids[1 - at]]);
         let ours = address_of(self.ids[at], 5000);
-        post.round(&bridges, &ours, now).await
+        let with = With {
+            bridges: &bridges,
+            out: &BTreeSet::new(),
+            mail: &BTreeMap::new(),
+        };
+        post.round(&with, &ours, now).await
     }
 }
 
@@ -235,4 +240,26 @@ async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
         let then = two.round(0, &mut mac, NOW).await;
         assert_eq!(then, Round::default(), "{lost}");
     }
+}
+
+#[tokio::test]
+async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other() {
+    let two = Two::new().await;
+    let (mut mac, mut linux) = (post(&two.scene, 0), post(&two.scene, 1));
+    let mut has = [false, false];
+    for _ in 0..3 {
+        has[0] |= !two.round(0, &mut mac, NOW).await.arrived.is_empty();
+        has[1] |= !two.round(1, &mut linux, NOW).await.arrived.is_empty();
+    }
+    assert_eq!(has, [true, true]);
+    let (place, _folder) = accounts_with(two.ids).await;
+    *mac.server.line_mut() = line_to(&place, None);
+    *linux.server.line_mut() = line_to(&place, None);
+    let mut has = [false, false];
+    let later = NOW + SAY_AGAIN_AFTER;
+    for _ in 0..3 {
+        has[0] |= !two.round(0, &mut mac, later).await.arrived.is_empty();
+        has[1] |= !two.round(1, &mut linux, later).await.arrived.is_empty();
+    }
+    assert_eq!(has, [true, true], "nobody joined them again");
 }

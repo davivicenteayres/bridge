@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, presets};
+use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, Side, presets};
 use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use noq::crypto::rustls::HandshakeData;
 use rustls::NamedGroup;
@@ -93,6 +93,7 @@ pub struct Guests {
     machines: Arc<Mutex<BTreeSet<MachineId>>>,
     waiting: Arc<Mutex<BTreeSet<MachineId>>>,
     shown_out: Arc<Mutex<BTreeSet<MachineId>>>,
+    only_called: Arc<Mutex<BTreeSet<MachineId>>>,
     missed: Arc<Mutex<Tally>>,
 }
 
@@ -102,6 +103,7 @@ impl Guests {
             machines: Arc::new(Mutex::new(machines.into_iter().collect())),
             waiting: Arc::default(),
             shown_out: Arc::default(),
+            only_called: Arc::default(),
             missed: Arc::default(),
         }
     }
@@ -124,6 +126,14 @@ impl Guests {
 
     fn only_these_are_out(&self, machines: impl IntoIterator<Item = MachineId>) {
         *held(&self.shown_out) = machines.into_iter().collect();
+    }
+
+    fn may_be_called(&self, machine: MachineId) -> bool {
+        self.may_knock(machine) || held(&self.only_called).contains(&machine)
+    }
+
+    fn only_these_are_called(&self, machines: impl IntoIterator<Item = MachineId>) {
+        *held(&self.only_called) = machines.into_iter().collect();
     }
 
     fn miss(&self, count: impl FnOnce(&mut Tally) -> &mut u32) {
@@ -159,7 +169,11 @@ impl EndpointHooks for Gate {
                 reason: b"weak group".to_vec(),
             };
         }
-        if !self.0.may_knock(peer_of(line)) {
+        let is_welcome = match line.side() {
+            Side::Client => self.0.may_be_called(peer_of(line)),
+            Side::Server => self.0.may_knock(peer_of(line)),
+        };
+        if !is_welcome {
             self.0.miss(|tally| &mut tally.strangers);
             return AfterHandshakeOutcome::Reject {
                 error_code: UNKNOWN_MACHINE.into(),
