@@ -1065,6 +1065,7 @@ fn a_body_with_everything() -> Body {
     };
     let signed = crate::order::Base64Bytes([9; 64]);
     Body {
+        format: Some(FORMAT),
         role: KeptRole::Receives,
         bridges: vec![Bridge {
             name: "a1".repeat(16),
@@ -1077,6 +1078,10 @@ fn a_body_with_everything() -> Body {
             vouched: Some(KeptVouch {
                 by: machine(40),
                 signature: key(41),
+            }),
+            stands: Some(KeptStand {
+                gone: machine(50),
+                signature: Confirmation(vec![42; 70]),
             }),
             waiting_since: Some(NOW),
             called: Some(Called {
@@ -1184,4 +1189,197 @@ fn a_bridge_sealed_by_every_earlier_version_opens_and_keeps_its_computer() {
             assert_eq!(roster.peers().machines().count(), 1, "{name} {number}");
         }
     }
+}
+
+fn orders(at: &Computer, by: &Computer, bridge: &Proof, gone: MachineId) -> Stand {
+    let standing = Standing {
+        at: at.card().identity,
+        by: by.card().identity,
+        gone,
+        bridge: bridge.transcript().unwrap(),
+    };
+    Stand {
+        by: standing.by,
+        gone,
+        signature: Confirmation(by.sign(&standing.text())),
+    }
+}
+
+fn lets_in(
+    roster: &mut Roster<Chip>,
+    name: &str,
+    here: &Computer,
+    by: &Computer,
+) -> (Rc<Computer>, Proof) {
+    let new = computer(Role::Controls);
+    let (proof, _) = joined(here, &new);
+    let vouch = vouch(by, &proof);
+    roster.add(name, &proof, Some(vouch), NOW).unwrap();
+    roster
+        .met(proof.machine(), &proof.transcript().unwrap(), NOW)
+        .unwrap();
+    (new, proof)
+}
+
+#[test]
+fn whoever_orders_a_forgetting_stays_with_those_it_let_in_and_the_others_leave() {
+    let (server, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&server, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    let (_, of_tower) = lets_in(&mut roster, "tower", &server, &mac);
+    let (_, of_laptop) = lets_in(&mut roster, "laptop", &server, &windows);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    assert_eq!(roster.obey(&order).unwrap(), ["one", "tower"]);
+    let counter = roster.counter();
+    assert_eq!(roster.obey(&order), Ok(Vec::new()), "said twice");
+    assert_eq!(roster.counter(), counter);
+    drop(roster);
+    let mut again = open(&folder, &chip).unwrap();
+    let stay = BTreeSet::from([of_windows.machine(), of_laptop.machine()]);
+    assert_eq!(again.controllers(), stay);
+    assert!(
+        !again.has_forgotten(of_tower.machine()),
+        "it may be a good one"
+    );
+    let by_mac = forgets(&Chip::of(&mac), of_windows.machine());
+    let refused = again.hear(of_mac.machine(), &by_mac);
+    assert_eq!(refused, Err(RosterError::Forgotten));
+    let by_windows = forgets(&Chip::of(&windows), of_mac.machine());
+    let heard = again.hear(of_windows.machine(), &by_windows).unwrap();
+    assert!(heard.1.is_empty());
+    lets_in(&mut again, "new", &server, &windows);
+    drop(again);
+    assert_eq!(open(&folder, &chip).unwrap().machines().len(), 3);
+}
+
+#[test]
+fn an_order_about_who_let_in_the_one_that_let_us_in_takes_both() {
+    let (server, first) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_first) = with_a_bridge(&server, &first);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (mac, of_mac) = lets_in(&mut roster, "mac", &server, &first);
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    let order = orders(&server, &windows, &of_windows, of_first.machine());
+    assert_eq!(roster.obey(&order).unwrap(), ["one", "mac"]);
+    assert!(!roster.has_forgotten(of_mac.machine()));
+    drop(roster);
+    let again = open(&folder, &chip).unwrap();
+    assert_eq!(again.machines(), BTreeSet::from([of_windows.machine()]));
+}
+
+#[test]
+fn an_order_for_elsewhere_or_another_bridge_or_by_another_key_changes_nothing() {
+    let (server, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&server, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    let gone = of_mac.machine();
+    let good = orders(&server, &windows, &of_windows, gone);
+    let text = Standing {
+        at: server.card().identity,
+        by: good.by,
+        gone,
+        bridge: of_windows.transcript().unwrap(),
+    }
+    .text();
+    let signed = |signature: Vec<u8>| Stand {
+        signature: Confirmation(signature),
+        ..good.clone()
+    };
+    let by_orders = windows.orders.sign(&SystemRandom::new(), text.as_bytes());
+    let (elsewhere, _) = joined(&server, &windows);
+    let other = computer(Role::Receives);
+    let before = fs::read(folder.0.join(LIST)).unwrap();
+    for bad in [
+        orders(&other, &windows, &of_windows, gone),
+        orders(&server, &windows, &elsewhere, gone),
+        orders(&server, &windows, &of_windows, good.by),
+        orders(&server, &windows, &of_windows, server.card().identity),
+        signed(by_orders.unwrap().as_ref().to_vec()),
+        signed(windows.identity.sign(text.as_bytes()).as_ref().to_vec()),
+        signed(mac.sign(&text)),
+        Stand {
+            gone: other.card().identity,
+            ..good.clone()
+        },
+    ] {
+        assert_eq!(roster.obey(&bad), Err(RosterError::Tampered));
+    }
+    let stranger = computer(Role::Controls);
+    let unknown = orders(&server, &stranger, &of_windows, gone);
+    assert_eq!(roster.obey(&unknown), Err(RosterError::NotThere));
+    assert_eq!(fs::read(folder.0.join(LIST)).unwrap(), before);
+}
+
+#[test]
+fn a_notice_that_comes_first_takes_both_and_the_order_brings_nobody_back() {
+    let (server, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&server, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    let (_, of_tower) = lets_in(&mut roster, "tower", &server, &windows);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    let notice = forgets(&Chip::of(&windows), of_mac.machine());
+    roster.hear(of_windows.machine(), &notice).unwrap();
+    assert!(roster.machines().is_empty());
+    assert_eq!(roster.obey(&order), Err(RosterError::NotThere));
+    assert!(!roster.has_forgotten(of_tower.machine()));
+}
+
+#[test]
+fn an_order_that_was_not_needed_only_forgets_and_writes_the_list_as_before() {
+    let (server, windows) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_windows) = with_a_bridge(&server, &windows);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (_, of_mac) = lets_in(&mut roster, "mac", &server, &windows);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    assert_eq!(roster.obey(&order).unwrap(), ["mac"]);
+    let list = fs::read_to_string(folder.0.join(LIST)).unwrap();
+    assert!(
+        !list.contains("stands") && !list.contains("format"),
+        "{list}"
+    );
+}
+
+#[test]
+fn an_order_kept_in_the_list_is_checked_on_every_opening_even_on_the_first() {
+    let (server, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&server, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    roster.obey(&order).unwrap();
+    drop(roster);
+    let path = folder.0.join(LIST);
+    let whole = fs::read(&path).unwrap();
+    let mut spoiled = order.signature.0.clone();
+    spoiled[9] ^= 1;
+    let spoiled = json!(Confirmation(spoiled));
+    let changes: [&dyn Fn(&mut Value); 5] = [
+        &|body| body["bridges"][0]["stands"]["signature"] = spoiled.clone(),
+        &|body| body["forgotten"] = json!({}),
+        &|body| {
+            let vouch = json!({"by": of_mac.machine(), "signature": order.signature});
+            body["bridges"][0]["vouched"] = vouch;
+        },
+        &|body| {
+            body.as_object_mut().unwrap().remove("format");
+        },
+        &|body| {
+            body["bridges"][0].as_object_mut().unwrap().remove("stands");
+        },
+    ];
+    for change in changes {
+        resealed(&folder, &chip, change);
+        assert_eq!(why(&folder, &chip), Some(RosterError::Tampered));
+        fs::write(&path, &whole).unwrap();
+    }
+    let mut again = open(&folder, &chip).unwrap();
+    again.forget(of_windows.machine()).unwrap();
+    let list = fs::read_to_string(&path).unwrap();
+    assert!(
+        !list.contains("stands") && !list.contains("format"),
+        "{list}"
+    );
 }

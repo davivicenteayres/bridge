@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::called::Called;
 use crate::client::System;
 use crate::computers::Listed;
-use crate::confirm::{ConfirmKey, Role};
+use crate::confirm::{ConfirmKey, Confirmation, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::disk::lock_soon;
-use crate::forgetting::{Mail, Notice, notice_text};
+use crate::forgetting::{Mail, Notice, Stand, Standing, notice_text};
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::{Base64Bytes, LIST_HEADER, OrderSignature, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
@@ -30,6 +30,7 @@ const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
 const NAMES: &str = "key-names.json";
+const FIRST_FORMAT: u32 = 1;
 const FORMAT: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +116,8 @@ struct Bridge {
     signed_here: Key,
     signed_there: Key,
     vouched: Option<KeptVouch>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stands: Option<KeptStand>,
     waiting_since: Option<u64>,
     called: Option<Called>,
 }
@@ -128,7 +131,16 @@ struct KeptVouch {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KeptStand {
+    gone: MachineId,
+    signature: Confirmation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Body {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<u32>,
     role: KeptRole,
     bridges: Vec<Bridge>,
     forgotten: BTreeMap<MachineId, Gone>,
@@ -160,7 +172,7 @@ struct Written {
 }
 
 const fn first_format() -> u32 {
-    FORMAT
+    FIRST_FORMAT
 }
 
 impl From<Role> for KeptRole {
@@ -254,6 +266,13 @@ impl KeptProof {
     }
 }
 
+impl Body {
+    fn needs_format(&self) -> Option<u32> {
+        let stands = self.bridges.iter().any(|it| it.stands.is_some());
+        stands.then_some(FORMAT)
+    }
+}
+
 impl Bridge {
     fn keep(name: &str, proof: &Proof, vouch: Option<Vouch>, now: u64) -> Self {
         Self {
@@ -268,6 +287,7 @@ impl Bridge {
                 by,
                 signature: Key(signature),
             }),
+            stands: None,
             waiting_since: Some(now),
             called: None,
         }
@@ -334,6 +354,7 @@ impl<K: Keys> Roster<K> {
         }
         let lock = lock_of(folder)?;
         let empty = Body {
+            format: None,
             role: role.into(),
             bridges: Vec::new(),
             forgotten: BTreeMap::new(),
@@ -625,6 +646,65 @@ impl<K: Keys> Roster<K> {
         Ok((Notice { gone, signature }, names(dropped)))
     }
 
+    pub fn obey(&mut self, order: &Stand) -> Result<Vec<String>, RosterError> {
+        self.settle()?;
+        let Stand { by, gone, .. } = *order;
+        let at = self.find(by).ok_or(RosterError::NotThere)?;
+        let bridge = self.body.bridges.get(at).ok_or(RosterError::NotThere)?;
+        if bridge.waiting_since.is_some() {
+            return Err(RosterError::NotThere);
+        }
+        let is_one_of_us = gone == by || gone == self.keys.identity();
+        let is_signed = self.is_ordered(bridge, gone, &order.signature);
+        if self.role() != Role::Receives || is_one_of_us || !is_signed {
+            return Err(RosterError::Tampered);
+        }
+        let (mut next, mut dropped) = (self.body.clone(), Vec::new());
+        if !self.has_forgotten(gone) {
+            if self.card_of(gone).is_none() && self.strangers_by(by) >= MOST_STRANGERS {
+                return Err(RosterError::TooMany);
+            }
+            let mut leaving = self.leaving_with(gone);
+            let stays = self.leaving_with(by);
+            let would_leave = leaving.contains(&by);
+            leaving.retain(|it| *it == gone || !stays.contains(it));
+            (next, dropped) = self.without_these(gone, &leaving)?;
+            if would_leave {
+                let kept = next.bridges.iter_mut().find(|it| it.machine() == by);
+                let kept = kept.ok_or(RosterError::NotThere)?;
+                kept.vouched = None;
+                kept.stands = Some(KeptStand {
+                    gone,
+                    signature: order.signature.clone(),
+                });
+            }
+        }
+        let kept = next.forgotten.get_mut(&gone);
+        let kept = kept.ok_or(RosterError::NotThere)?;
+        kept.taken_by.insert(by);
+        kept.by_a_person = true;
+        if next != self.body {
+            self.write(next)?;
+        }
+        Ok(names(dropped))
+    }
+
+    fn is_ordered(&self, bridge: &Bridge, gone: MachineId, signature: &Confirmation) -> bool {
+        let Some(proof) = bridge.proof() else {
+            return false;
+        };
+        let Ok(exchange) = proof.transcript() else {
+            return false;
+        };
+        let standing = Standing {
+            at: self.keys.identity(),
+            by: bridge.machine(),
+            gone,
+            bridge: exchange,
+        };
+        standing.is_by(&proof.theirs.card, signature)
+    }
+
     pub fn heard(&mut self, from: MachineId, said: &[Notice]) -> Result<(), RosterError> {
         self.settle()?;
         let theirs = self.card_of(from).ok_or(RosterError::NotThere)?;
@@ -800,7 +880,14 @@ impl<K: Keys> Roster<K> {
     }
 
     fn without(&self, machine: MachineId) -> Result<(Body, Vec<Bridge>), RosterError> {
-        let leaving = self.leaving_with(machine);
+        self.without_these(machine, &self.leaving_with(machine))
+    }
+
+    fn without_these(
+        &self,
+        machine: MachineId,
+        leaving: &BTreeSet<MachineId>,
+    ) -> Result<(Body, Vec<Bridge>), RosterError> {
         let (left, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
         let signed = self
             .keys
@@ -1003,6 +1090,7 @@ impl<K: Keys> Roster<K> {
         let names: BTreeSet<_> = bridges.iter().map(|bridge| &bridge.name).collect();
         let is_single = machines.len() == bridges.len() && names.len() == bridges.len();
         if !is_single
+            || body.format != body.needs_format()
             || machines
                 .iter()
                 .any(|it| body.forgotten.contains_key(it) || body.forgotten_by.contains_key(it))
@@ -1011,7 +1099,16 @@ impl<K: Keys> Roster<K> {
         }
         bridges.iter().enumerate().try_for_each(|(at, bridge)| {
             let earlier = bridges.get(..at).unwrap_or_default();
-            if !has_its_vouch(body.role.into(), bridge, earlier) {
+            let is_let_in = match &bridge.stands {
+                Some(stand) => {
+                    body.role == KeptRole::Receives
+                        && bridge.vouched.is_none()
+                        && body.forgotten.contains_key(&stand.gone)
+                        && self.is_ordered(bridge, stand.gone, &stand.signature)
+                }
+                None => has_its_vouch(body.role.into(), bridge, earlier),
+            };
+            if !is_let_in {
                 return Err(RosterError::Tampered);
             }
             self.check_bridge(body.role.into(), bridge)
@@ -1033,10 +1130,11 @@ impl<K: Keys> Roster<K> {
         proof.check().map_err(|_| RosterError::Tampered)
     }
 
-    fn write(&mut self, next: Body) -> Result<(), RosterError> {
+    fn write(&mut self, mut next: Body) -> Result<(), RosterError> {
         if self.is_unsure || self.is_replaced {
             return Err(RosterError::Disk);
         }
+        next.format = next.needs_format();
         let counter = self.counter.checked_add(1).ok_or(RosterError::Tampered)?;
         let body = serde_json::to_string(&next).map_err(|_| RosterError::Disk)?;
         let text = self.text(counter, &body);
