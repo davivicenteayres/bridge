@@ -2579,7 +2579,7 @@ dialog > .window-buttons {
 .hub-rest {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 4px 6px;
 }
 
 .hub-rest > .spoke {

@@ -548,10 +548,23 @@ function Test-RowDrag([System.Diagnostics.Process]$app) {
   Write-Host "o duplo clique maximiza, e arrastar a maximizada restaura e segue o ponteiro: $loose."
 }
 
+function Find-Pressable([System.Diagnostics.Process]$app, [string]$name) {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $window = $automation::FromHandle($app.MainWindowHandle)
+  $named = [System.Windows.Automation.PropertyCondition]::new($automation::NameProperty, $name)
+  $invokes = [System.Windows.Automation.PropertyCondition]::new($automation::IsInvokePatternAvailableProperty, $true)
+  $toggles = [System.Windows.Automation.PropertyCondition]::new($automation::IsTogglePatternAvailableProperty, $true)
+  $presses = [System.Windows.Automation.OrCondition]::new($invokes, $toggles)
+  $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.AndCondition]::new($named, $presses))
+  if ($null -eq $button) { return $null }
+  if (-not (Test-OnScreen $button.Current.IsOffscreen $button.Current.BoundingRectangle $window.Current.BoundingRectangle)) { return $null }
+  return $button
+}
+
 function Invoke-Named($page, [string]$name) {
   $found = @{ Button = $null }
   $app = $page.App
-  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Named $app $name)) }
+  $ready = { param($seen) ($seen -contains $name) -and ($null -ne ($found.Button = Find-Pressable $app $name)) }
   $pressing = Wait-Page $app $ready "antes de apertar '$name'" -Visible
   if (-not $pressing.Ready) { Fail-Page $pressing "a janela dizia '$name', mas a acessibilidade não achou esse botão à vista em $LoadSeconds s. O que ela diz: $($pressing.Texts -join ' | ')" }
   $press = $null

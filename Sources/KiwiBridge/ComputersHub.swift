@@ -234,7 +234,7 @@ private struct HubRow: Layout {
         var x = 0.0, y = 0.0, line = 0.0, widest = 0.0
         for subview in subviews {
             let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 2, 0) }
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 4, 0) }
             all.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             x += size.width + spacing
             line = max(line, size.height)
