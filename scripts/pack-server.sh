@@ -2,6 +2,8 @@
 set -euo pipefail
 to=${1:?"diz a pasta"}
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || { echo "pack-server: só em Linux x86, no CI." >&2; exit 2; }
+. /etc/os-release
+[ "$ID $VERSION_ID" = "ubuntu 26.04" ] || { echo "pack-server: o servidor é Ubuntu 26.04, e isto é $ID $VERSION_ID. Muda os dois juntos." >&2; exit 2; }
 to=$(mkdir -p "$to" && cd "$to" && pwd)
 cd "$(dirname "$0")/../tauri"
 cargo build --release -p bridge-accounts -p bridge-relay --bins --locked

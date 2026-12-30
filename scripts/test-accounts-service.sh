@@ -13,6 +13,7 @@ why_no_door() {
 }
 fail() {
   echo "test-accounts-service: $1" >&2
+  [ ! -f "${said:-}" ] || { echo "o instalador disse:"; cat "$said"; } >&2
   sudo systemctl status --no-pager bridge-accounts bridge-door bridge-relay >&2 || true
   sudo journalctl --no-pager -u bridge-accounts -u bridge-door -u bridge-relay >&2 || true
   why_no_door >&2 || true

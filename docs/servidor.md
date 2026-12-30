@@ -28,7 +28,7 @@ Os exemplos usam `contas.exemplo.com.br`. Troque pelo seu endereço.
 
 O servidor tem de ser só para isto: o instalador usa as portas da web e, ao desfazer, apaga o que pôs. Qualquer fornecedor serve, desde que tenha:
 
-- **Sistema:** Ubuntu 24.04, em x86 (Intel ou AMD, não ARM).
+- **Sistema:** Ubuntu 26.04, em x86 (Intel ou AMD, não ARM).
 - **Tamanho:** 1 processador, 1 GB de memória, 20 GB de disco. (Medida por confirmar no ensaio.)
 - **Tráfego:** 20 TB por mês incluídos. O servidor abranda a passagem para ficar por volta disso, mesmo no pior mês.
 - **IPv4** próprio. IPv6 é opcional.

@@ -233,7 +233,7 @@ opens() {
 
 install_all() {
   . /etc/os-release
-  [ "$ID" = ubuntu ] && [ "$VERSION_ID" = 24.04 ] && [ "$(uname -m)" = x86_64 ] || fail "este pacote é só para Ubuntu 24.04 em x86"
+  [ "$ID" = ubuntu ] && [ "$VERSION_ID" = 26.04 ] && [ "$(uname -m)" = x86_64 ] || fail "este pacote é só para Ubuntu 26.04 em x86"
   from=$(cd "$(dirname "$0")" && pwd)
   for file in bridge-accounts bridge-relay caddy Caddyfile place.example "${services[@]/%/.service}"; do
     [ -f "$from/$file" ] || fail "falta $file no pacote; baixe-o de novo"
