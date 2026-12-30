@@ -49,7 +49,12 @@ mod tests {
         }
 
         fn prova(&self, version: &str) -> (bool, String) {
+            self.prova_with(version, None)
+        }
+
+        fn prova_with(&self, version: &str, only_mode: Option<&str>) -> (bool, String) {
             let ran = Command::new(PROVA)
+                .envs(only_mode.map(|mode| ("KB_FAKE_CLAUDE_ONLY_MODE", mode)))
                 .args(["--data", self.0.to_str().unwrap(), "--fake", FAKE])
                 .env("KB_FAKE_CLAUDE_VERSION", version)
                 .output()
@@ -123,9 +128,39 @@ mod tests {
         assert_eq!(world.agents(), other);
     }
 
+    #[test]
+    fn a_computer_in_auto_mode_does_not_change_the_proof() {
+        let world = World::new("auto");
+        let claude = world.0.join("home").join(".claude");
+        std::fs::create_dir_all(&claude).unwrap();
+        std::fs::write(
+            claude.join("settings.json"),
+            r#"{"permissions":{"defaultMode":"auto"}}"#,
+        )
+        .unwrap();
+        let (passed, said) = world.prova("2.1.358");
+        assert!(passed, "{said}");
+    }
+
+    #[test]
+    fn an_agent_that_reads_without_asking_fails_at_once_and_the_rest_still_runs() {
+        let world = World::new("sem-pedir");
+        let started = std::time::Instant::now();
+        let (passed, said) = world.prova_with("2.1.358", Some("auto"));
+        assert!(!passed);
+        assert!(said.contains("caixinha desligada: pede"), "{said}");
+        assert!(said.contains("): leu sem pedir"), "{said}");
+        assert!(
+            said.contains("ok     as mensagens não estão no log"),
+            "{said}"
+        );
+        assert!(started.elapsed().as_secs() < 60, "{said}");
+        assert_eq!(world.agents(), [] as [Value; 0]);
+    }
+
     #[cfg(windows)]
     #[test]
-    fn a_failure_midway_stops_there_and_closes_what_it_opened() {
+    fn a_failed_step_does_not_hide_the_next_and_closes_what_it_opened() {
         let world = World::new("falha");
         let (passed, said) = world.prova("2.1.200");
         assert!(!passed);
@@ -133,7 +168,7 @@ mod tests {
             said.contains("FALHOU arquivo de fora com a caixinha ligada: lê"),
             "{said}"
         );
-        assert!(!said.contains("hook a falhar"));
+        assert!(said.contains("ok     arquivo de fora com o hook a falhar: pede"));
         assert!(said.contains("ok     fechar só o que a prova abriu"));
         assert_eq!(world.agents(), [] as [Value; 0]);
     }

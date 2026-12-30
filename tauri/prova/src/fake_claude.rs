@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 
 const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
+const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
 const FIRST_NEED: &str = "send a prompt to start";
-const TAKES_A_VALUE: [&str; 9] = [
+const TAKES_A_VALUE: [&str; 10] = [
     "--name",
     "--settings",
     "--model",
@@ -20,6 +21,7 @@ const TAKES_A_VALUE: [&str; 9] = [
     "--append-system-prompt",
     "--allowedTools",
     "--setting-sources",
+    "--permission-mode",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,6 +31,7 @@ struct Agent {
     name: String,
     cwd: String,
     settings: Option<String>,
+    mode: String,
     pid: Option<u32>,
     state: String,
     status: String,
@@ -257,6 +260,7 @@ impl Fake {
             name: asked.values.get("--name").cloned().unwrap_or_default(),
             cwd: here()?,
             settings: asked.values.get("--settings").cloned(),
+            mode: self.mode(&asked),
             pid: Some(std::process::id()),
             state: "blocked".to_owned(),
             status: "idle".to_owned(),
@@ -265,6 +269,20 @@ impl Fake {
             id,
         };
         self.first(agent, asked.text)
+    }
+
+    fn mode(&self, asked: &Asked) -> String {
+        std::env::var(ONLY_MODE)
+            .ok()
+            .or_else(|| asked.values.get("--permission-mode").cloned())
+            .or_else(|| {
+                let kept = std::fs::read(self.home.join(".claude").join("settings.json")).ok()?;
+                let kept: Value = serde_json::from_slice(&kept).ok()?;
+                kept["permissions"]["defaultMode"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .unwrap_or_else(|| "manual".to_owned())
     }
 
     fn first(&self, mut agent: Agent, text: Option<String>) -> Answer {
@@ -300,6 +318,7 @@ impl Fake {
                 name: asked.values.get("--name").cloned().unwrap_or_default(),
                 cwd: here()?,
                 settings: asked.values.get("--settings").cloned(),
+                mode: self.mode(&asked),
                 pid: None,
                 state: "stopped".to_owned(),
                 status: "idle".to_owned(),
@@ -397,6 +416,9 @@ impl Fake {
         }
         if !Path::new(path).starts_with(&self.home) {
             return Ok(false);
+        }
+        if agent.mode == "auto" {
+            return Ok(true);
         }
         let Some(settings) = &agent.settings else {
             return Ok(false);
