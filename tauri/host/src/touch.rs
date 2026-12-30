@@ -196,15 +196,16 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         } else {
             None
         };
-        let word = round.as_ref().and_then(|it| it.account);
+        let word = round.as_ref().and_then(|it| it.word);
         if let (Some(Word::Ended), Some(about), Some(login)) = (word, &self.about, login) {
             about.account_is_gone(login);
         }
         if let Some((inside, turn)) = inside.zip(turn) {
             if let Some(word) = word {
-                inside.heard(turn, word);
+                let account = round.as_ref().and_then(|it| it.account.clone());
+                inside.heard(turn, word, account).await;
             }
-            inside.keeps();
+            inside.keeps().await;
         }
         let may_relay = if self.bridges.is_closed() {
             Some(false)

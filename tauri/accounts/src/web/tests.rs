@@ -470,8 +470,12 @@ async fn a_letter_passes_only_between_two_with_a_bridge() {
     assert_eq!(open.ask(&mac, "address-put", &put).await.status, 200);
     let got = open.ask(&windows, "addresses", "{}").await.body;
     let id = mac.id();
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
+    let account = seen["account"].as_str().unwrap();
+    assert_eq!(account.len(), 64);
     let wanted = format!(
-        r#"{{"hasYourKey":false,"hasNotices":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
+        r#"{{"account":"{account}","hasYourKey":false,"hasNotices":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
     );
     assert_eq!(got, wanted);
 }

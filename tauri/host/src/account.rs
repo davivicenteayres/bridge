@@ -99,6 +99,8 @@ pub enum Why {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
+    #[serde(default, skip_serializing)]
+    pub account: Option<String>,
     pub has_no_owner: bool,
     pub deletes_now: bool,
     pub may_cancel: bool,
@@ -295,7 +297,7 @@ impl<L: Line> Desk<L> {
             Ok(Ended::Entered { profile, account }) => {
                 let name = profile.name.as_deref().and_then(clean_name);
                 if let Some(inside) = &self.inside {
-                    inside.entered(account.clone());
+                    inside.entered(account.clone()).await;
                 }
                 if let Some(about) = &self.about {
                     about.entered(Entered {
@@ -311,6 +313,15 @@ impl<L: Line> Desk<L> {
             Err(Fell::Ended(done)) => done,
             Err(Fell::Lost) => match self.look().await {
                 Err(why) if Word::is_out(&why) => Done::NotDone(Why::NoAnswer),
+                Ok(Seen {
+                    account: Some(account),
+                    ..
+                }) => {
+                    if let Some(inside) = &self.inside {
+                        inside.entered(Some(account)).await;
+                    }
+                    Done::Unknown
+                }
                 _ => Done::Unknown,
             },
         }
@@ -407,13 +418,14 @@ impl<L: Line> Desk<L> {
     async fn look(&self) -> Result<Seen, ServerError> {
         let login = self.about.as_ref().map(|it| it.login());
         let turn = self.inside.as_ref().map(|it| it.login());
-        let seen = self.server.ask("account", &Nothing {}).await;
+        let seen: Result<Seen, _> = self.server.ask("account", &Nothing {}).await;
         let word = Word::of(&seen);
         if let (Some(Word::Ended), Some(about), Some(login)) = (word, &self.about, login) {
             about.account_is_gone(login);
         }
         if let (Some(word), Some(inside), Some(turn)) = (word, &self.inside, turn) {
-            inside.heard(turn, word);
+            let account = seen.as_ref().ok().and_then(|it| it.account.clone());
+            inside.heard(turn, word, account).await;
         }
         seen
     }

@@ -1,11 +1,16 @@
+use std::rc::Rc;
+
 use bridge_accounts::book::{AccountKey, Book as Accounts, System, Way};
 use tokio::time::timeout;
 
 use super::touching::{touch, until};
 use super::visiting::visits;
 use super::*;
+use crate::account::{Done, Signs};
+use crate::client::Server;
 use crate::inside::{Inside, Standing, Word};
-use crate::joining::tests::server::{accounts_in, accounts_with};
+use crate::joining::tests::server::{NAME, accounts_in, accounts_with, line_to};
+use crate::joins::{Asked, Joins};
 use crate::visits::How;
 
 const SOON: Duration = Duration::from_secs(20);
@@ -23,15 +28,17 @@ fn inside_with(side: &Side, clock: &Arc<AtomicU64>) -> Arc<Inside> {
     )
 }
 
-fn enters(inside: &Inside, account: &str) {
-    inside.entered(Some(account.to_owned()));
+async fn enters(inside: &Inside, account: &str) {
+    inside.entered(Some(account.to_owned())).await;
 }
 
 async fn met() -> ([Side; 2], [Arc<Inside>; 2], Arc<AtomicU64>) {
     let Pair { sides, clock } = pair(true).await;
     sides[0].goes_to_meet(&sides[1]).await.unwrap();
     let insides = [0, 1].map(|at: usize| inside_with(&sides[at], &clock));
-    insides.iter().for_each(|it| enters(it, ONE));
+    for inside in &insides {
+        enters(inside, ONE).await;
+    }
     (sides, insides, clock)
 }
 
@@ -103,7 +110,9 @@ async fn a_deleted_account_cuts_both_sides_even_the_open_lines_and_the_same_one_
     let still = opened_again.iter().all(|it| it.standing() == Standing::Cut);
     assert!(still, "written on the disk, with no server at all");
     is_apart(&sides).await;
-    opened_again.iter().for_each(|it| enters(it, ONE));
+    for inside in &opened_again {
+        enters(inside, ONE).await;
+    }
     is_together(&sides).await;
 }
 
@@ -121,7 +130,7 @@ async fn one_that_leaves_neither_calls_nor_answers_and_the_other_stays() {
     assert_eq!(insides[1].standing(), Standing::Fine);
     assert!(sides[1].has(&sides[0]) && !sides[0].has(&sides[1]));
     assert!(sides[1].bridges.of(sides[0].keys.identity()).is_some());
-    enters(&insides[0], ONE);
+    enters(&insides[0], ONE).await;
     is_together(&sides).await;
 }
 
@@ -140,41 +149,41 @@ async fn a_server_that_knows_nobody_cuts_nobody() {
 #[tokio::test]
 async fn seven_days_of_not_knowing_cut_and_only_being_known_forgives_them() {
     let (sides, [inside, _], clock) = met().await;
-    let hears = |inside: &Inside, day: u64, word| {
+    let hears = async |inside: &Inside, day: u64, word| {
         clock.store(NOW + day * DAY, Ordering::Relaxed);
-        inside.heard(inside.login(), word);
+        inside.heard(inside.login(), word, None).await;
         inside.standing()
     };
-    hears(&inside, 0, Word::Unknown);
+    hears(&inside, 0, Word::Unknown).await;
     let loosens = Standing::LoosensAt(NOW + 7 * DAY);
-    assert_eq!(hears(&inside, 6, Word::Unknown), loosens);
-    assert_eq!(hears(&inside, 6, Word::Known), Standing::Fine);
+    assert_eq!(hears(&inside, 6, Word::Unknown).await, loosens);
+    assert_eq!(hears(&inside, 6, Word::Known).await, Standing::Fine);
     let loosens = Standing::LoosensAt(NOW + 13 * DAY);
-    assert_eq!(hears(&inside, 6, Word::Unknown), loosens);
+    assert_eq!(hears(&inside, 6, Word::Unknown).await, loosens);
     let inside = inside_with(&sides[0], &clock);
     assert_eq!(inside.standing(), loosens, "opening again forgives nothing");
     clock.store(NOW + 30 * DAY, Ordering::Relaxed);
     assert_eq!(inside.standing(), loosens, "nobody said it again");
     is_together(&sides).await;
-    assert_eq!(hears(&inside, 30, Word::Unknown), Standing::Cut);
+    assert_eq!(hears(&inside, 30, Word::Unknown).await, Standing::Cut);
     is_apart(&sides).await;
     assert!(inside.asks_the_server());
-    assert_eq!(hears(&inside, 31, Word::Known), Standing::Fine);
+    assert_eq!(hears(&inside, 31, Word::Known).await, Standing::Fine);
     is_together(&sides).await;
 }
 
 #[tokio::test]
 async fn a_clock_that_goes_back_does_not_make_it_longer() {
     let (_sides, [inside, _], clock) = met().await;
-    let hears = |day: u64| {
+    let hears = async |day: u64| {
         clock.store(NOW + day * DAY, Ordering::Relaxed);
-        inside.heard(inside.login(), Word::Unknown);
+        inside.heard(inside.login(), Word::Unknown, None).await;
         inside.standing()
     };
-    hears(100);
-    hears(104);
-    assert_eq!(hears(1), Standing::LoosensAt(NOW + 4 * DAY));
-    assert_eq!(hears(4), Standing::Cut);
+    hears(100).await;
+    hears(104).await;
+    assert_eq!(hears(1).await, Standing::LoosensAt(NOW + 4 * DAY));
+    assert_eq!(hears(4).await, Standing::Cut);
 }
 
 #[tokio::test]
@@ -182,11 +191,11 @@ async fn hours_that_add_up_little_by_little_are_counted() {
     let (_sides, [inside, _], clock) = met().await;
     for minutes in (0..7 * 24 * 60).step_by(5) {
         clock.store(NOW + minutes * 60, Ordering::Relaxed);
-        inside.heard(inside.login(), Word::Unknown);
+        inside.heard(inside.login(), Word::Unknown, None).await;
         assert_ne!(inside.standing(), Standing::Cut, "{minutes}");
     }
     clock.store(NOW + 7 * DAY, Ordering::Relaxed);
-    inside.heard(inside.login(), Word::Unknown);
+    inside.heard(inside.login(), Word::Unknown, None).await;
     assert_eq!(inside.standing(), Standing::Cut);
 }
 
@@ -194,24 +203,24 @@ async fn hours_that_add_up_little_by_little_are_counted() {
 async fn another_account_does_not_wake_the_bridges_of_the_one_before() {
     let (sides, [inside, _], clock) = met().await;
     inside.ended();
-    enters(&inside, "two");
+    enters(&inside, "two").await;
     assert_eq!(inside.standing(), Standing::AnotherAccount);
     assert!(inside.is_of_another_account() && !inside.asks_the_server());
-    inside.heard(inside.login(), Word::Known);
+    inside.heard(inside.login(), Word::Known, None).await;
     is_apart(&sides).await;
     let inside = inside_with(&sides[0], &clock);
     assert_eq!(inside.standing(), Standing::AnotherAccount);
     inside.left();
-    enters(&inside, ONE);
+    enters(&inside, ONE).await;
     is_together(&sides).await;
-    enters(&inside, "two");
+    enters(&inside, "two").await;
     is_apart(&sides).await;
     inside.left();
     sides[0]
         .host
         .leave(sides[1].keys.identity(), Leaving::TakenOut)
         .await;
-    enters(&inside, "two");
+    enters(&inside, "two").await;
     assert_eq!(
         inside.standing(),
         Standing::Fine,
@@ -224,12 +233,12 @@ async fn an_answer_from_before_the_login_cuts_nothing() {
     let (sides, [inside, _], _) = met().await;
     let before = inside.login();
     inside.ended();
-    enters(&inside, ONE);
-    inside.heard(before, Word::Ended);
+    enters(&inside, ONE).await;
+    inside.heard(before, Word::Ended, None).await;
     assert_eq!(inside.standing(), Standing::Fine);
     is_together(&sides).await;
     inside.left();
-    inside.heard(inside.login(), Word::Known);
+    inside.heard(inside.login(), Word::Known, None).await;
     assert_eq!(
         inside.standing(),
         Standing::Cut,
@@ -247,7 +256,7 @@ async fn what_the_disk_did_not_keep_cuts_anyway_and_is_written_later() {
     let opened_again = inside_with(&sides[0], &clock).standing();
     assert_eq!(opened_again, Standing::Fine, "it could not be written");
     std::fs::remove_dir(&blocks).unwrap();
-    inside.keeps();
+    inside.keeps().await;
     let opened_again = inside_with(&sides[0], &clock).standing();
     assert_eq!(opened_again, Standing::Cut);
 }
@@ -294,4 +303,105 @@ async fn an_order_begun_when_it_leaves_is_not_sent_and_the_bridge_is_not_said_to
         "a crossing waits, and is not given up"
     );
     assert!(!a.bridges.has_shut_us_out(there));
+}
+
+#[tokio::test]
+async fn nobody_joins_while_the_bridges_are_of_another_account() {
+    let (sides, [inside, _], _) = met().await;
+    let secret = sides[0].endpoint.secret_key().clone();
+    let signs: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
+    let line = line_to("http://127.0.0.1:9", None);
+    let heard = Rc::clone(&line.heard);
+    let joins = Joins {
+        server: Server::new(line, NAME.to_owned(), sides[0].keys.identity(), signs),
+        list: Arc::clone(&sides[0].list),
+        expects: Box::new(|_| ()),
+        inside: Some(Arc::clone(&inside)),
+        is_moving: Box::new(|_| false),
+        now: || NOW,
+        one: tokio::sync::Mutex::new(()),
+    };
+    let join = async || {
+        let asked = Asked {
+            errand: 1,
+            news: |_| (),
+            typed: None,
+        };
+        timeout(SOON, joins.join(asked, || false)).await
+    };
+    enters(&inside, "two").await;
+    let refused = join().await.unwrap();
+    assert_eq!(refused, Done::NotDone(crate::account::Why::AnotherAccount));
+    assert!(heard.borrow().is_empty());
+    let there = sides[1].keys.identity();
+    assert!(sides[0].host.leave(there, Leaving::Forgotten).await);
+    drop(join().await);
+    assert!(
+        !heard.borrow().is_empty(),
+        "no computer of the other is left"
+    );
+}
+
+#[tokio::test]
+async fn once_the_last_computer_of_the_other_account_is_forgotten_this_one_is_free() {
+    let (sides, [inside, _], clock) = met().await;
+    enters(&inside, "two").await;
+    inside.keeps().await;
+    assert_eq!(inside.standing(), Standing::AnotherAccount);
+    let there = sides[1].keys.identity();
+    assert!(sides[0].host.leave(there, Leaving::Forgotten).await);
+    inside.keeps().await;
+    assert_eq!(inside.standing(), Standing::Fine);
+    let kept = std::fs::read_to_string(sides[0].folder.0.join("account.json")).unwrap();
+    assert!(kept.contains(r#""account":"two""#) && !kept.contains(ONE));
+    let inside = inside_with(&sides[0], &clock);
+    assert_eq!(inside.standing(), Standing::Fine);
+}
+
+#[tokio::test]
+async fn a_file_nobody_can_read_closes_until_the_server_knows_it_again() {
+    let (sides, [inside, _], clock) = met().await;
+    inside.left();
+    std::fs::write(sides[0].folder.0.join("account.json"), b"{").unwrap();
+    sides[0].host.closes(false);
+    let inside = inside_with(&sides[0], &clock);
+    assert_eq!(inside.standing(), Standing::Cut);
+    is_apart(&sides).await;
+    inside.heard(inside.login(), Word::Unknown, None).await;
+    assert_eq!(inside.standing(), Standing::Cut, "not seven days more");
+    let account = Some(ONE.to_owned());
+    inside.heard(inside.login(), Word::Known, account).await;
+    is_together(&sides).await;
+    inside.left();
+    enters(&inside, ONE).await;
+    assert_eq!(
+        inside.standing(),
+        Standing::Fine,
+        "the server said whose it is"
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_says_another_account_does_not_open_the_bridges_of_this_one() {
+    let (sides, [inside, _], _) = met().await;
+    let account = Some("two".to_owned());
+    inside.heard(inside.login(), Word::Known, account).await;
+    assert_eq!(inside.standing(), Standing::AnotherAccount);
+    is_apart(&sides).await;
+}
+
+#[test]
+fn closed_nobody_knocks_nor_is_called_not_even_one_that_is_awaited() {
+    let guests = Guests::new([MachineId::new([1; 32])]);
+    let [bridged, awaited, called, out] = [1, 2, 3, 4].map(|it| MachineId::new([it; 32]));
+    guests.expect(awaited);
+    guests.only_these_are_called([called]);
+    guests.only_these_are_out([out]);
+    for is_closed in [false, true, false] {
+        guests.close(is_closed);
+        let all = [bridged, awaited, called, out];
+        assert_eq!(all.map(|it| guests.may_be_called(it)), [!is_closed; 4]);
+        let knocks = [bridged, awaited, out];
+        assert_eq!(knocks.map(|it| guests.may_knock(it)), [!is_closed; 3]);
+    }
 }

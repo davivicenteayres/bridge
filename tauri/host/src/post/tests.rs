@@ -243,7 +243,8 @@ async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
         let quiet = Round {
             may_relay: Some(true),
             has_news: then.has_news,
-            account: Some(Word::Known),
+            word: Some(Word::Known),
+            account: then.account.clone(),
             ..Round::default()
         };
         assert_eq!(then, quiet, "{lost}");
