@@ -46,12 +46,20 @@ pub fn list_at(
     if !has_a_list(folder) {
         return Ok(None);
     }
+    list_or_new(folder, link, now).map(Some)
+}
+
+pub fn list_or_new(
+    folder: &Path,
+    link: Option<Arc<Link>>,
+    now: u64,
+) -> Result<Roster<Keyring>, ListError> {
     let mut keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
     keys.link = link;
     let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
     list.drop_the_late(now).map_err(ListError::List)?;
     let _ = delete_left_keys(&mut list);
-    Ok(Some(list))
+    Ok(list)
 }
 
 pub const fn role_here() -> Role {

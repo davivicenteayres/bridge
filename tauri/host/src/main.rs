@@ -8,7 +8,7 @@ use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
-use bridge_host::keyring::{Keyring, list_at, role_here};
+use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
     Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
 };
@@ -36,9 +36,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let is_privileged = is_privileged();
-    let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
+    let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
-    let read = may_read.then(|| read_list(until)).transpose();
+    let read = may_read.then(|| read_list(mode, until)).transpose();
     let (list, heard) = match read.map(Option::unwrap_or_default) {
         Ok(read) => read,
         Err(why) => {
@@ -79,14 +79,18 @@ type Ending = oneshot::Receiver<End>;
 type Heard = (Talk, Ending);
 type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
-fn read_list(until: Until) -> Result<ListRead, String> {
+fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let folder = data.join("KiwiBridge").join("computers");
-    let talks = until == Until::Bridge && has_a_list(&folder);
+    let talks = until == Until::Bridge && (mode == Mode::Join || has_a_list(&folder));
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
     let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
     let link = heard.as_ref().map(|(talk, _)| Arc::clone(&talk.link));
-    let list = list_at(&folder, link, now()).map_err(|why| why.to_string())?;
+    let list = match mode {
+        Mode::Join => list_or_new(&folder, link, now()).map(Some),
+        Mode::Serve | Mode::Weigh => list_at(&folder, link, now()),
+    };
+    let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
 }
 
@@ -117,7 +121,7 @@ async fn serve(
     closed: impl Future<Output = ()>,
 ) -> ExitCode {
     let relays = match mode {
-        Mode::Serve => Vec::new(),
+        Mode::Serve | Mode::Join => Vec::new(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
     };
     let Some(data) = data_folder() else {
@@ -129,7 +133,7 @@ async fn serve(
         .map_or_else(SecretKey::generate, |list| list.keys().secret().clone());
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
-    let hands = CoreHands::here(data, mode == Mode::Serve);
+    let hands = CoreHands::here(data, mode != Mode::Weigh);
     let book = list.map(|list| {
         let hands = hands.clone();
         let tell = Box::new(move |controllers| hands.these_control(controllers));

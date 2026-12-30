@@ -340,6 +340,28 @@ jobs:
           code=0
           sudo ./target/debug/bridge-host || code=$?
           [ "$code" = 3 ]
+      - name: opened to join, with no list, it waits for the Bridge, asks the server nothing and closes with it
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/empty"
+          KIWIBRIDGE_ACCOUNTS=https://127.0.0.1:9 cargo build -p bridge-host --bin bridge-host --locked
+          cp target/debug/bridge-host "$RUNNER_TEMP/joins"
+          cargo build -p bridge-host --bin bridge-host --locked
+          mkfifo "$RUNNER_TEMP/bridge"
+          timeout 60 "$RUNNER_TEMP/joins" --join <"$RUNNER_TEMP/bridge" >said.txt 2>told.txt &
+          host=$!
+          exec 3>"$RUNNER_TEMP/bridge"
+          sleep 8
+          kill -0 "$host"
+          exec 3>&-
+          code=0
+          wait "$host" || code=$?
+          cat said.txt told.txt
+          [ "$code" = 0 ]
+          grep -q '"ready"' said.txt
+          grep -q "aberto" told.txt
+          if grep "servidor" told.txt; then exit 1; fi
+          [ ! -e "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          rm said.txt told.txt
       - name: as a service, with a bridge and no input, it stays open
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
