@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use bridge_host::account::{Desk as People, Here, Signs};
 use bridge_host::client::{Server, ServerError, Web};
+use bridge_host::computers::keep_telling;
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
@@ -174,8 +175,11 @@ async fn serve(
             relays: relays.clone(),
             link: Arc::clone(&link),
             addresses: addresses.clone(),
-            bridges,
+            bridges: bridges.clone(),
         });
+        let telling = Arc::clone(&link);
+        let tells = move |all| telling.computers(all);
+        tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
         let (expecting, moving) = (Arc::clone(&host), hands.clone());
         let people = to_server().zip(to_server()).zip(list);
         let people = people.map(|((ours, joining), list)| Here {

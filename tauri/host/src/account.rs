@@ -70,6 +70,8 @@ pub enum Why {
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
     pub has_no_owner: bool,
+    pub deletes_now: bool,
+    pub may_cancel: bool,
     pub deletion: Option<Waiting>,
     pub not_delivered: Vec<u64>,
     pub machines: Vec<Computer>,
@@ -90,6 +92,7 @@ pub struct Computer {
     pub says_it_is: System,
     pub machine: Option<MachineId>,
     pub is_you: bool,
+    pub is_linked_to_you: bool,
     pub is_loose: bool,
     pub is_forgotten: bool,
     pub entered_by_code: bool,

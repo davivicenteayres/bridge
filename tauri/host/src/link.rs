@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::computers::Listed;
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
 use crate::hands::Moved;
@@ -42,6 +43,7 @@ pub enum ToBridge {
         crossing: CrossingId,
         how: Moved,
     },
+    Computers(Vec<Listed>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -190,6 +192,10 @@ impl Link {
 
     pub fn settled(&self, crossing: CrossingId, how: Moved) {
         self.say_or_end(&ToBridge::Settled { crossing, how });
+    }
+
+    pub fn computers(&self, all: Vec<Listed>) {
+        self.say_or_end(&ToBridge::Computers(all));
     }
 
     fn say_or_end(&self, what: &ToBridge) {

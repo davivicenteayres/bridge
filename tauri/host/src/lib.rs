@@ -2,6 +2,7 @@ pub mod account;
 #[cfg(windows)]
 pub mod chip;
 pub mod client;
+pub mod computers;
 pub mod confirm;
 pub mod crossing;
 pub mod desk;

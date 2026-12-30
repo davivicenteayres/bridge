@@ -261,6 +261,8 @@ struct Notices {
 #[serde(rename_all = "camelCase")]
 struct Seen {
     has_no_owner: bool,
+    deletes_now: bool,
+    may_cancel: bool,
     deletion: Option<book::Waiting>,
     not_delivered: Vec<u64>,
     machines: Vec<Machine>,
@@ -275,6 +277,7 @@ struct Machine {
     #[serde(skip_serializing_if = "Option::is_none")]
     machine: Option<String>,
     is_you: bool,
+    is_linked_to_you: bool,
     is_loose: bool,
     is_forgotten: bool,
     entered_by_code: bool,
@@ -833,6 +836,7 @@ fn see(book: &Book, from: Identity) -> Said {
     let account = book.account_of(from).filter(|_| book.is_in(from));
     let account = account.ok_or(book::Refused::NotThere)?;
     let seen = account.machines().filter(|it| account.sees(from, *it));
+    let linked = account.linked_to(from);
     let shown = seen.filter_map(|machine| {
         let about = book.about(machine)?;
         let is_you = machine == from;
@@ -843,6 +847,7 @@ fn see(book: &Book, from: Identity) -> Said {
             says_it_is: about.system,
             machine: is_met.then(|| HEXLOWER.encode(&machine)),
             is_you,
+            is_linked_to_you: linked.contains(&machine),
             is_loose: account.is_loose(machine),
             is_forgotten: account.is_forgotten(machine),
             entered_by_code: book.entered_by_code(machine),
@@ -854,6 +859,8 @@ fn see(book: &Book, from: Identity) -> Said {
     let not_delivered = not_delivered.filter_map(|it| account.number_of(it));
     said(&Seen {
         has_no_owner: account.has_no_owner(),
+        deletes_now: account.deletes_now(from),
+        may_cancel: account.may_cancel_a_deletion(from),
         deletion: book.deletion(from),
         not_delivered: not_delivered.collect(),
         machines,

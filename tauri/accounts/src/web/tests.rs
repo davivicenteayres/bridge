@@ -560,3 +560,28 @@ async fn the_name_is_given_once_and_kept_nowhere() {
         assert!(!text.contains("Some One") && !text.contains("googleusercontent"));
     }
 }
+
+#[tokio::test]
+async fn the_account_says_what_each_one_may_do() {
+    let (open, mac, linux) = (open().await, Computer::new(1), Computer::new(2));
+    let may = async |who: &Computer| {
+        let seen = open.ask(who, "account", "{}").await.body;
+        let seen: serde_json::Value = serde_json::from_str(&seen).unwrap();
+        let machines = seen["machines"].as_array().unwrap().iter();
+        let linked: Vec<_> = machines.map(|it| it["isLinkedToYou"] == true).collect();
+        (
+            seen["deletesNow"] == true,
+            seen["mayCancel"] == true,
+            linked,
+        )
+    };
+    open.enter(&mac).await;
+    assert_eq!(may(&mac).await, (true, true, vec![true]));
+    open.enter(&linux).await;
+    assert_eq!(may(&mac).await, (true, true, vec![true, false]));
+    assert_eq!(may(&linux).await, (false, false, vec![false, true]));
+    for (by, with) in [(&mac, &linux), (&linux, &mac)] {
+        open.ask(by, "say-bridge", &other(with)).await;
+    }
+    assert_eq!(may(&linux).await, (true, true, vec![true, true]));
+}

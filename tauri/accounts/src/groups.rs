@@ -238,6 +238,18 @@ impl Account {
         })
     }
 
+    pub fn is_alone(&self, machine: Identity) -> bool {
+        self.machines().eq([machine])
+    }
+
+    pub fn deletes_now(&self, by: Identity) -> bool {
+        self.is_alone(by) || self.deletion_by(by) == Ok(Deletion::Now)
+    }
+
+    pub fn linked_to(&self, machine: Identity) -> BTreeSet<Identity> {
+        self.kin_of(machine)
+    }
+
     pub fn may_cancel_a_deletion(&self, by: Identity) -> bool {
         self.is_of_the_oldest(by)
     }

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::computers::Listed;
 use crate::joining::{JoinKeys, delete_left_keys};
 use crate::peers::{MachineId, Peer};
 use crate::roads::Bridges;
@@ -15,6 +16,9 @@ pub trait Members: Send + Sync {
     fn met(&self, machine: MachineId, said: &Transcript, now: u64) -> Result<Peer, RosterError>;
     fn leave(&self, machine: MachineId, how: Leaving) -> Result<Vec<MachineId>, RosterError>;
     fn look_again(&self) {}
+    fn listed(&self, _now: u64) -> Vec<Listed> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,5 +104,12 @@ impl<K: JoinKeys + Send> Members for Book<K> {
 
     fn look_again(&self) {
         self.publish(&self.list());
+    }
+
+    fn listed(&self, now: u64) -> Vec<Listed> {
+        let list = self.list();
+        let cut = self.cut();
+        let all = list.listed(now);
+        all.filter(|it| !cut.contains(&it.machine)).collect()
     }
 }

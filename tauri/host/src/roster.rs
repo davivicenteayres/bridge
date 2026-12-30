@@ -8,6 +8,7 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::computers::Listed;
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
@@ -352,6 +353,18 @@ impl<K: Keys> Roster<K> {
             .iter()
             .filter(move |bridge| bridge.waiting_since.is_some() && !bridge.is_over(now));
         waiting.map(Bridge::machine)
+    }
+
+    pub fn listed(&self, now: u64) -> impl Iterator<Item = Listed> {
+        let still = self.body.bridges.iter();
+        let still = still.filter(move |bridge| !bridge.is_over(now));
+        still.map(|bridge| Listed {
+            machine: bridge.machine(),
+            name: None,
+            system: None,
+            controls: Role::from(bridge.theirs.role) == Role::Controls,
+            waiting: bridge.waiting_since.is_some(),
+        })
     }
 
     pub fn bridge_names(&self) -> impl Iterator<Item = &str> {

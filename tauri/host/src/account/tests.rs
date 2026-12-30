@@ -81,8 +81,7 @@ fn pass() -> String {
     format!("pass={}", "cd".repeat(32))
 }
 
-const SEEN: &str =
-    r#"{"hasNoOwner":false,"deletion":{"at":9,"askedBy":1},"notDelivered":[],"machines":[]}"#;
+const SEEN: &str = r#"{"hasNoOwner":false,"deletesNow":true,"mayCancel":true,"deletion":{"at":9,"askedBy":1},"notDelivered":[],"machines":[]}"#;
 
 #[tokio::test]
 async fn the_person_enters_and_the_name_comes_clean() {
@@ -273,7 +272,7 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
     let thief = |is_forgotten: bool| {
         let row = |number: u64, is_you: bool| {
             json!({
-                "number": number, "since": 1, "saysItIs": "linux", "machine": null, "isYou": is_you,
+                "number": number, "since": 1, "saysItIs": "linux", "machine": null, "isYou": is_you, "isLinkedToYou": is_you,
                 "isLoose": false, "isForgotten": is_you && is_forgotten, "enteredByCode": false,
             })
         };
@@ -281,7 +280,7 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
         if !is_forgotten {
             machines.push(row(2, false));
         }
-        json!({"hasNoOwner": false, "deletion": {"at": 9, "askedBy": 2}, "notDelivered": [], "machines": machines})
+        json!({"hasNoOwner": false, "deletesNow": true, "mayCancel": true, "deletion": {"at": 9, "askedBy": 2}, "notDelivered": [], "machines": machines})
     };
     let no_answer = Done::NotDone(Why::NoAnswer);
     let out = Done::NotDone(Why::NotInAnAccount);

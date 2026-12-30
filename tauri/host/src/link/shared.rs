@@ -4,6 +4,7 @@ use serde_json::Value;
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
+use crate::computers::Listed;
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -331,6 +332,7 @@ fn of_account() -> [Done; 11] {
         says_it_is: System::Mac,
         machine: Some(TO),
         is_you: true,
+        is_linked_to_you: true,
         is_loose: false,
         is_forgotten: false,
         entered_by_code: false,
@@ -340,6 +342,7 @@ fn of_account() -> [Done; 11] {
         says_it_is: System::Linux,
         machine: None,
         is_you: false,
+        is_linked_to_you: false,
         is_loose: true,
         entered_by_code: true,
         ..mac
@@ -352,6 +355,8 @@ fn of_account() -> [Done; 11] {
         Done::LeftAccount,
         Done::Account(Seen {
             has_no_owner: false,
+            deletes_now: true,
+            may_cancel: false,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
             machines: vec![mac, linux],
@@ -393,6 +398,22 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             how: Moved::Unsettled(Because::TwoAwake),
         },
         ToBridge::NeverMind { number: 3 },
+        ToBridge::Computers(vec![
+            Listed {
+                machine: TO,
+                name: Some("Some Computer".to_owned()),
+                system: Some(System::Linux),
+                controls: false,
+                waiting: false,
+            },
+            Listed {
+                machine: FROM,
+                name: None,
+                system: None,
+                controls: true,
+                waiting: true,
+            },
+        ]),
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,

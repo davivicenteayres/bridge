@@ -94,7 +94,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 51 && shared.others.count == 10)
+        #expect(news.count == 51 && shared.others.count == 11)
         #expect(
             Array(news[24..<27]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -104,6 +104,11 @@ extension HostTalk {
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
+        let listed = shared.others.compactMap { line in
+            if case .computers(let all) = line { all } else { nil }
+        }
+        #expect(listed.first?.map(\.name) == ["Some Computer", nil] && listed.first?.map(\.system) == [.linux, nil])
+        #expect(listed.first?.map(\.controls) == [false, true] && listed.first?.map(\.waiting) == [false, true])
         guard case .met(let met) = news[37] else {
             Issue.record("nobody met")
             return
@@ -119,6 +124,7 @@ extension HostTalk {
             Issue.record("no account")
             return
         }
+        #expect(account.deletesNow && !account.mayCancel && account.machines.map(\.isLinkedToYou) == [true, false])
         #expect(account.deletion?.askedBy == 2 && account.notDelivered == [2] && !account.hasNoOwner)
         #expect(account.machines.map(\.saysItIs) == [.mac, .linux] && account.machines.map(\.isYou) == [true, false])
         #expect(account.machines[0].machine != nil && account.machines[1].machine == nil && account.machines[1].enteredByCode)

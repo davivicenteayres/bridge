@@ -277,15 +277,26 @@ public struct HostAccount: Sendable, Equatable, Decodable {
         public let saysItIs: System
         public let machine: HostMachine?
         public let isYou: Bool
+        public let isLinkedToYou: Bool
         public let isLoose: Bool
         public let isForgotten: Bool
         public let enteredByCode: Bool
     }
 
     public let hasNoOwner: Bool
+    public let deletesNow: Bool
+    public let mayCancel: Bool
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
     public let machines: [Computer]
+}
+
+public struct HostComputer: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let name: String?
+    public let system: HostAccount.System?
+    public let controls: Bool
+    public let waiting: Bool
 }
 
 public struct HostMet: Sendable, Equatable, Decodable {

@@ -344,7 +344,7 @@ impl Book {
         }
         let power = kept.account.deletion_by(by);
         let power = power.map_err(|_| Refused::NotThere)?;
-        let is_alone = kept.account.machines().eq([by]);
+        let is_alone = kept.account.is_alone(by);
         if is_alone || (power == Deletion::Now && way == Way::Browser) {
             self.delete(home)?;
             return Ok(None);

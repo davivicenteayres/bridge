@@ -14,6 +14,7 @@ use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
+use crate::computers::Listed;
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
@@ -157,6 +158,15 @@ impl Host {
             members.map_or_else(Vec::new, |members| members.waiting(host.now()))
         });
         waiting.await.unwrap_or_default().into_iter().collect()
+    }
+
+    pub async fn listed(self: &Arc<Self>) -> Vec<Listed> {
+        let host = Arc::clone(self);
+        let listed = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(Vec::new, |members| members.listed(host.now()))
+        });
+        listed.await.unwrap_or_default()
     }
 
     pub fn joined(&self, machine: MachineId) {
