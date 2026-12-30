@@ -273,3 +273,43 @@ async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other(
     }
     assert_eq!(has, [true, true], "nobody joined them again");
 }
+
+#[test]
+fn the_post_is_as_the_contract_says() {
+    use crate::client::tests::{contract, reads, writes};
+    let contract = contract();
+    let mut requests = contract["requests"].as_array().unwrap().iter();
+    let forget = requests.find(|it| it["action"] == "forget").unwrap();
+    let forget: serde_json::Value = serde_json::from_str(forget["body"].as_str().unwrap()).unwrap();
+    let machine: MachineId = serde_json::from_value(forget["machine"].clone()).unwrap();
+    let bytes = |text: &str| Bytes(text.as_bytes().to_vec());
+    let notice = || bytes("a notice");
+    for action in ["say-bridge", "undo-bridge", "forget"] {
+        writes(action, &Other { machine });
+    }
+    for action in ["notice", "notices-read"] {
+        let notice = notice();
+        writes(action, &Leave { machine, notice });
+    }
+    writes(
+        "address-key",
+        &AddressKey {
+            key: bytes("a key"),
+        },
+    );
+    let letter = bytes("a letter");
+    writes("address-put", &AddressPut { machine, letter });
+    reads::<Addresses>("addresses");
+    reads::<Notices>("notices");
+    for action in [
+        "say-bridge",
+        "undo-bridge",
+        "forget",
+        "notice",
+        "notices-read",
+        "address-key",
+        "address-put",
+    ] {
+        reads::<Nothing>(action);
+    }
+}

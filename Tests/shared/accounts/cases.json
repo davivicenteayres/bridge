@@ -375,5 +375,228 @@
       "status": 503,
       "app": "noAnswer"
     }
+  ],
+  "answers": [
+    {
+      "actions": [
+        "login"
+      ],
+      "body": "{\"page\":\"https://ours.example/go/abababababababababababababababababababababababababababababababab\"}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "code"
+      ],
+      "body": "{\"code\":\"AB-CD\",\"page\":\"https://github.com/login/device\",\"life\":900,\"wait\":5}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "login-finish",
+        "code-ask",
+        "delete",
+        "code-delete"
+      ],
+      "body": "{\"state\":\"notYet\"}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "login-finish",
+        "code-ask",
+        "delete",
+        "code-delete"
+      ],
+      "body": "{\"state\":\"entered\",\"profile\":{\"name\":\"Ana\",\"photo\":\"https://avatars.githubusercontent.com/u/1\"},\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\"}",
+      "mayMiss": [
+        "name",
+        "photo",
+        "account"
+      ]
+    },
+    {
+      "actions": [
+        "login-finish",
+        "code-ask",
+        "delete",
+        "code-delete"
+      ],
+      "body": "{\"state\":\"entered\",\"profile\":{\"name\":null,\"photo\":null},\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\"}",
+      "mayMiss": [
+        "name",
+        "photo",
+        "account"
+      ]
+    },
+    {
+      "actions": [
+        "login-finish",
+        "code-ask",
+        "delete",
+        "code-delete"
+      ],
+      "body": "{\"state\":\"deleted\"}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "login-finish",
+        "code-ask",
+        "delete",
+        "code-delete"
+      ],
+      "body": "{\"state\":\"deletedLater\",\"at\":9000}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "account"
+      ],
+      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}",
+      "mayMiss": [
+        "account",
+        "slowUntil",
+        "deletion",
+        "machine"
+      ]
+    },
+    {
+      "actions": [
+        "account"
+      ],
+      "body": "{\"account\":null,\"hasNoOwner\":true,\"deletesNow\":false,\"mayCancel\":false,\"deletion\":null,\"notDelivered\":[],\"machines\":[]}",
+      "mayMiss": [
+        "account",
+        "deletion"
+      ]
+    },
+    {
+      "actions": [
+        "join",
+        "join-next"
+      ],
+      "body": "{\"state\":\"waiting\"}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "join",
+        "join-next"
+      ],
+      "body": "{\"state\":\"twoOthers\",\"others\":[{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"enteredByCode\":true}]}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "join",
+        "join-next"
+      ],
+      "body": "{\"state\":\"met\",\"session\":\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\",\"side\":\"a\",\"with\":{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"enteredByCode\":true},\"message\":null}",
+      "mayMiss": [
+        "message"
+      ]
+    },
+    {
+      "actions": [
+        "join",
+        "join-next"
+      ],
+      "body": "{\"state\":\"met\",\"session\":\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\",\"side\":\"a\",\"with\":{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"enteredByCode\":true},\"message\":\"YSBtZXNzYWdl\"}",
+      "mayMiss": [
+        "message"
+      ]
+    },
+    {
+      "actions": [
+        "addresses"
+      ],
+      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasYourKey\":true,\"hasNotices\":false,\"with\":[{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"key\":\"YSBrZXk=\",\"letter\":\"YSBsZXR0ZXI=\",\"hasYours\":true},{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"key\":null,\"letter\":null,\"hasYours\":false}]}",
+      "mayMiss": [
+        "account",
+        "key",
+        "letter"
+      ]
+    },
+    {
+      "actions": [
+        "notices"
+      ],
+      "body": "{\"notices\":[{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"notice\":\"YSBub3RpY2U=\"}]}",
+      "mayMiss": []
+    },
+    {
+      "actions": [
+        "login-give-up",
+        "delete-cancel",
+        "leave",
+        "say-bridge",
+        "undo-bridge",
+        "forget",
+        "was-not-me",
+        "notice",
+        "notices-read",
+        "join-send",
+        "join-give-up",
+        "address-key",
+        "address-put"
+      ],
+      "body": "{}",
+      "mayMiss": []
+    }
+  ],
+  "returns": [
+    {
+      "query": "pass=0808080808080808080808080808080808080808080808080808080808080808",
+      "pass": "0808080808080808080808080808080808080808080808080808080808080808"
+    },
+    {
+      "query": "failed=saidNo",
+      "failed": "saidNo"
+    },
+    {
+      "query": "failed=expired",
+      "failed": "expired"
+    },
+    {
+      "query": "failed=notAllowed",
+      "failed": "notAllowed"
+    },
+    {
+      "query": "failed=providerBusy",
+      "failed": "providerBusy"
+    },
+    {
+      "query": "failed=providerNoAnswer",
+      "failed": "providerNoAnswer"
+    },
+    {
+      "query": "failed=providerStrange",
+      "failed": "providerStrange"
+    },
+    {
+      "query": ""
+    },
+    {
+      "query": "pass="
+    },
+    {
+      "query": "pass=08"
+    },
+    {
+      "query": "pass=0808080808080808080808080808080808080808080808080808080808080808&x=1"
+    },
+    {
+      "query": "pass=0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G0G"
+    },
+    {
+      "query": "failed="
+    },
+    {
+      "query": "failed=a%20b"
+    },
+    {
+      "query": "failed=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
   ]
 }

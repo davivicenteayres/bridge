@@ -20,7 +20,7 @@ impl Line for Gives {
     }
 }
 
-fn contract() -> Value {
+pub(crate) fn contract() -> Value {
     serde_json::from_str(include_str!("../../../../Tests/shared/accounts/cases.json")).unwrap()
 }
 
@@ -123,4 +123,74 @@ async fn the_server_cannot_say_what_only_this_app_may_say() {
 async fn a_door_with_no_server_behind_it_is_no_answer() {
     assert_eq!(hears(502, "").await, ServerError::NoAnswer);
     assert_eq!(hears(409, "").await, ServerError::Strange);
+}
+
+pub(crate) fn writes(action: &str, what: &impl Serialize) {
+    let contract = contract();
+    let mut requests = contract["requests"].as_array().unwrap().iter();
+    let asked = requests.find(|it| it["action"] == action).unwrap();
+    let body = serde_json::to_string(what).unwrap();
+    assert_eq!(asked["body"], body, "{action}");
+}
+
+fn objects(value: &Value, at: &str, found: &mut Vec<String>) {
+    match value {
+        Value::Object(fields) => {
+            found.push(at.to_owned());
+            for (name, field) in fields {
+                objects(field, &format!("{at}/{name}"), found);
+            }
+        }
+        Value::Array(items) => {
+            for (number, item) in items.iter().enumerate() {
+                objects(item, &format!("{at}/{number}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn reads<T: DeserializeOwned>(action: &str) {
+    let contract = contract();
+    let answers = contract["answers"].as_array().unwrap().iter();
+    let ours = answers.filter(|it| it["actions"].as_array().unwrap().contains(&json!(action)));
+    let mut count = 0;
+    for answer in ours {
+        count += 1;
+        let body: Value = serde_json::from_str(answer["body"].as_str().unwrap()).unwrap();
+        let is_read = |body: Value| serde_json::from_value::<T>(body).is_ok();
+        assert!(is_read(body.clone()), "{action}: {body}");
+        let mut places = Vec::new();
+        objects(&body, "", &mut places);
+        for place in places {
+            let mut more = body.clone();
+            more.pointer_mut(&place).unwrap()["somethingNew"] = json!([1]);
+            assert!(is_read(more), "{action}: one more in {place:?}");
+            let fields = body.pointer(&place).unwrap().as_object().unwrap();
+            for name in fields.keys() {
+                let mut less = body.clone();
+                let there = less.pointer_mut(&place).unwrap();
+                there.as_object_mut().unwrap().remove(name);
+                let may = answer["mayMiss"].as_array().unwrap().contains(&json!(name));
+                assert_eq!(is_read(less), may, "{action}: {place} without {name}");
+                let mut strange = body.clone();
+                strange.pointer_mut(&place).unwrap()[name] = json!(1.5);
+                assert!(!is_read(strange), "{action}: {place} with a strange {name}");
+            }
+        }
+    }
+    assert!(count > 0, "{action}");
+}
+
+#[test]
+fn joining_is_as_the_contract_says() {
+    writes("join", &Join { role: "controls" });
+    writes("join-next", &JoinNext { seen: 0 });
+    let message = Bytes(b"a message".to_vec());
+    writes("join-send", &JoinSend { turn: 0, message });
+    reads::<Joining>("join");
+    reads::<Joining>("join-next");
+    for action in ["join-send", "join-give-up"] {
+        reads::<Nothing>(action);
+    }
 }

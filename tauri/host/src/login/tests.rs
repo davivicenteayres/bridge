@@ -269,3 +269,31 @@ async fn a_slow_server_does_not_leave_the_browser_waiting() {
     let (ended, ()) = tokio::join!(login, person);
     assert_eq!(ended, Ok(()), "and the login still ends well");
 }
+
+#[test]
+fn the_way_back_is_as_the_contract_says() {
+    use crate::client::tests::{contract, reads, writes};
+    let ask = Ask {
+        provider: Provider::GitHub,
+        secret_hash: hex(digest(&SHA256, &[7; 32]).as_ref()),
+        port: 5000,
+    };
+    writes("login", &ask);
+    reads::<Page>("login");
+    let contract = contract();
+    let came = |query: &str| {
+        let request = format!("GET /entered?{query} HTTP/1.1\r\nHost: 127.0.0.1:5000\r\n\r\n");
+        match came_with(&request, 5000) {
+            Some(Came::Pass(pass)) => json!({"query": query, "pass": pass}),
+            Some(Came::Failed(why)) => json!({"query": query, "failed": why}),
+            None => json!({"query": query}),
+        }
+    };
+    for wanted in contract["returns"].as_array().unwrap() {
+        assert_eq!(came(wanted["query"].as_str().unwrap()), *wanted);
+    }
+    for refusal in contract["refusals"].as_array().unwrap() {
+        let why = refusal["why"].as_str().unwrap();
+        assert_eq!(came(&format!("failed={why}"))["failed"], why);
+    }
+}

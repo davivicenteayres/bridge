@@ -572,3 +572,31 @@ fn lost_login() -> Desk<Fake> {
         _ => None,
     }))
 }
+
+#[test]
+fn the_account_is_as_the_contract_says() {
+    use crate::client::tests::{reads, writes};
+    let system = System::Linux;
+    let proof = || Proof {
+        pass: "08".repeat(32),
+        secret: "07".repeat(32),
+    };
+    let finish = |system| Finish {
+        proof: proof(),
+        system,
+    };
+    writes("login-finish", &finish(Some(system)));
+    writes("delete", &finish(None));
+    let provider = Provider::GitHub;
+    writes("code", &Asking { provider });
+    writes("code-ask", &Entering { system });
+    writes("was-not-me", &Numbered { number: 2 });
+    reads::<Code>("code");
+    for action in ["login-finish", "code-ask", "delete", "code-delete"] {
+        reads::<Ended>(action);
+    }
+    reads::<Seen>("account");
+    for action in ["login-give-up", "leave", "delete-cancel", "was-not-me"] {
+        reads::<Nothing>(action);
+    }
+}

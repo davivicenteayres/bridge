@@ -16,9 +16,18 @@
 | 200 | Foi feito. |
 | 4xx com motivo | Este pedido não fez nada. O app diz porquê. |
 | `usedNonce` | **Esta cópia** não fez nada, mas a primeira pode ter feito. É como não ter resposta. |
+| 4xx sem um motivo que se leia | **Não se sabe,** como num 5xx. Pode vir de quem está no meio. |
 | 5xx, ou sem resposta | **Não se sabe.** O app nunca diz que não foi feito. |
 
 Em cada motivo, `app` é o que o app diz. O servidor só pode dizer os motivos desta lista: os que são só do app, como um número que não bate, não se aceitam dele.
+
+## As respostas boas
+
+O app ignora um campo a mais, em qualquer lugar. Recusa um campo em falta ou de outro tipo, menos os que estão em `mayMiss`, que podem faltar ou vir a `null`.
+
+## A volta do navegador
+
+O servidor manda o navegador para `http://127.0.0.1:<porta>/entered?pass=<64 algarismos>` ou `/entered?failed=<motivo>`. O app só aceita essas duas formas, sem mais nada, e só com `Host: 127.0.0.1:<porta>`.
 
 ## Mudar
 
