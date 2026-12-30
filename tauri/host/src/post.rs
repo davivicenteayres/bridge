@@ -23,7 +23,8 @@ pub struct Round {
     pub mail: Vec<(MachineId, Vec<u8>)>,
     pub may_relay: Option<bool>,
     pub failed: Option<ServerError>,
-    pub account: Option<Word>,
+    pub word: Option<Word>,
+    pub account: Option<String>,
     pub has_news: bool,
 }
 
@@ -97,6 +98,8 @@ struct Other {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Addresses {
+    #[serde(default)]
+    account: Option<String>,
     has_your_key: bool,
     has_notices: bool,
     with: Vec<One>,
@@ -149,12 +152,14 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         round: &mut Round,
     ) -> Result<(), ServerError> {
         let said = self.server.ask("addresses", &Nothing {}).await;
-        round.account = Word::of(&said);
+        round.word = Word::of(&said);
         let Addresses {
+            account,
             has_your_key,
             has_notices,
             with,
         } = said?;
+        round.account = account;
         let with = with.into_iter().filter(|it| wanted.has(it.machine));
         let with: Vec<One> = with.collect();
         round.may_relay = Some(!with.is_empty());

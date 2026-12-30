@@ -65,6 +65,8 @@ struct NotKnown {
 struct Kept {
     owner: MachineId,
     account: Option<String>,
+    #[serde(default)]
+    entered: Option<String>,
     closed: Option<Closed>,
     not_known: Option<NotKnown>,
 }
@@ -74,6 +76,7 @@ impl Kept {
         Self {
             owner,
             account: None,
+            entered: None,
             closed: None,
             not_known: None,
         }
@@ -125,8 +128,14 @@ impl Inside {
         host: Arc<Host>,
         bridges: Bridges,
     ) -> Arc<Self> {
-        let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == owner);
-        let kept = kept.unwrap_or(Kept::new(owner));
+        let kept = match kept::read::<Kept>(folder, FILE) {
+            Some(kept) if kept.owner == owner => kept,
+            None if folder.join(FILE).try_exists().unwrap_or(true) => Kept {
+                closed: Some(Closed::NotKnown),
+                ..Kept::new(owner)
+            },
+            _ => Kept::new(owner),
+        };
         let inside = Self {
             folder: folder.to_owned(),
             clock,
@@ -170,7 +179,10 @@ impl Inside {
         self.held().kept.closed == Some(Closed::OtherAccount)
     }
 
-    pub fn heard(&self, login: u64, word: Word) {
+    pub async fn heard(&self, login: u64, word: Word, account: Option<String>) {
+        if word == Word::Known && account.is_some() && self.is_not_of(login, account.as_ref()) {
+            return self.entered(account).await;
+        }
         let now = (self.clock)();
         self.change(|state| {
             let kept = &mut state.kept;
@@ -178,7 +190,12 @@ impl Inside {
                 return;
             }
             match word {
-                Word::Known => (kept.closed, kept.not_known) = (None, None),
+                Word::Known => {
+                    (kept.closed, kept.not_known) = (None, None);
+                    if account.is_some() {
+                        kept.account = account;
+                    }
+                }
                 Word::Left => kept.closed = Some(Closed::Left),
                 Word::Ended => kept.closed = Some(Closed::Ended),
                 Word::Unknown => {
@@ -208,8 +225,15 @@ impl Inside {
         self.closes(Closed::Ended);
     }
 
-    pub fn entered(&self, account: Option<String>) {
-        let has_computers = self.host.has_computers();
+    fn is_not_of(&self, login: u64, account: Option<&String>) -> bool {
+        let state = self.held();
+        let is_asked = matches!(state.kept.closed, None | Some(Closed::NotKnown));
+        let before = state.kept.account.as_ref();
+        is_asked && state.login == login && before.is_some_and(|it| Some(it) != account)
+    }
+
+    pub async fn entered(&self, account: Option<String>) {
+        let has_computers = self.host.has_computers().await;
         self.change(|state| {
             state.login += 1;
             let kept = &mut state.kept;
@@ -217,9 +241,9 @@ impl Inside {
             let is_new = kept.account.is_none() && kept.closed.is_none();
             let is_the_same = kept.account.is_some() && kept.account == account;
             if is_new || is_the_same || !has_computers {
-                (kept.account, kept.closed) = (account, None);
+                (kept.account, kept.entered, kept.closed) = (account, None, None);
             } else {
-                kept.closed = Some(Closed::OtherAccount);
+                (kept.entered, kept.closed) = (account, Some(Closed::OtherAccount));
             }
         });
     }
@@ -233,7 +257,14 @@ impl Inside {
         self.obeys(&state);
     }
 
-    pub fn keeps(&self) {
+    pub async fn keeps(&self) {
+        if self.is_of_another_account() && !self.host.has_computers().await {
+            self.change(|State { kept, .. }| {
+                if kept.closed == Some(Closed::OtherAccount) {
+                    (kept.account, kept.closed) = (kept.entered.take(), None);
+                }
+            });
+        }
         let mut state = self.held();
         if !state.is_written {
             self.write(&mut state);
@@ -243,7 +274,7 @@ impl Inside {
     fn closes(&self, why: Closed) {
         self.change(|state| {
             state.login += 1;
-            state.kept.closed = Some(why);
+            (state.kept.entered, state.kept.closed) = (None, Some(why));
         });
     }
 

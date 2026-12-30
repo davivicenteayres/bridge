@@ -435,6 +435,7 @@ fn of_account() -> [Done; 11] {
         Done::Entered { name: None },
         Done::LeftAccount,
         Done::Account(Seen {
+            account: None,
             has_no_owner: false,
             deletes_now: true,
             may_cancel: false,

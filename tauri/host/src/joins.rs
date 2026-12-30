@@ -94,12 +94,11 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
         let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
             return Done::GivenUp;
         };
-        if self
-            .inside
-            .as_ref()
-            .is_some_and(|it| it.is_of_another_account())
-        {
-            return Done::NotDone(Why::AnotherAccount);
+        if let Some(inside) = &self.inside {
+            inside.keeps().await;
+            if inside.is_of_another_account() {
+                return Done::NotDone(Why::AnotherAccount);
+            }
         }
         let role = {
             let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);

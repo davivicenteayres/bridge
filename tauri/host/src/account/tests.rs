@@ -8,7 +8,12 @@ use tokio::net::TcpStream;
 use super::*;
 use crate::client::{Call, Said};
 use crate::confirm::Role;
+use crate::hands::CoreHands;
+use crate::inside::Standing;
 use crate::joining::tests::server::{Loses, NAME, Scene, scene};
+use crate::net::Host;
+use crate::peers::Peers;
+use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 
 type Answers = Box<dyn Fn(&str, &Value) -> Option<Result<Value, &'static str>>>;
@@ -489,4 +494,55 @@ async fn a_code_with_a_page_that_is_not_the_providers_is_never_shown() {
     let shows = |code| unreachable!("{code:?}");
     let done = desk.enter_by_code(Provider::GitHub, shows, || false).await;
     assert_eq!(done, Done::NotDone(Why::Failed));
+}
+
+#[tokio::test]
+async fn the_bridges_follow_what_the_person_does_with_the_account() {
+    let folder = Folder::new();
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let here = MachineId::new([1; 32]);
+    let keys = crate::desk::Desk::new(here, Role::Controls, Peers::default());
+    let hands = Box::new(CoreHands::here(folder.0.join("data"), false));
+    let host = Host::new(keys, hands, Box::new(|_| ()));
+    let inside = Inside::at(&folder.0, here, Box::new(|| 9), host, Bridges::default());
+    let mut desk = desk(Box::new(|action, _| match action {
+        "login-finish" => Some(Ok(
+            json!({"state": "entered", "profile": {}, "account": "one"}),
+        )),
+        "delete" => Some(Ok(json!({"state": "deleted"}))),
+        _ => Some(Ok(json!({}))),
+    }));
+    desk.inside = Some(Arc::clone(&inside));
+    let mut told = vec![inside.standing()];
+    assert_eq!(desk.leave().await, Done::LeftAccount);
+    told.push(inside.standing());
+    assert_eq!(
+        both(&desk, false, || false).await,
+        Done::Entered { name: None }
+    );
+    told.push(inside.standing());
+    desk.server.line().port.set(0);
+    assert_eq!(both(&desk, true, || false).await, Done::AccountDeleted);
+    told.push(inside.standing());
+    let wanted = [Standing::Fine, Standing::Cut, Standing::Fine, Standing::Cut];
+    assert_eq!(told, wanted);
+    desk.server.line().port.set(0);
+    desk.server = lost_login().server;
+    assert_eq!(both(&desk, false, || false).await, Done::Unknown);
+    assert_eq!(
+        inside.standing(),
+        Standing::Fine,
+        "the server says it entered"
+    );
+}
+
+fn lost_login() -> Desk<Fake> {
+    desk(Box::new(|action, _| match action {
+        "account" => {
+            let mut seen: Value = serde_json::from_str(SEEN).unwrap();
+            seen["account"] = json!("one");
+            Some(Ok(seen))
+        }
+        _ => None,
+    }))
 }

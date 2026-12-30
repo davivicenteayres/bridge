@@ -118,9 +118,8 @@ impl Host {
         }
     }
 
-    pub fn has_computers(&self) -> bool {
-        let members = self.members.get();
-        members.is_some_and(|members| !members.listed(self.now()).is_empty())
+    pub async fn has_computers(self: &Arc<Self>) -> bool {
+        !self.listed().await.is_empty()
     }
 
     pub async fn serve(self: Arc<Self>, endpoint: Endpoint) {
