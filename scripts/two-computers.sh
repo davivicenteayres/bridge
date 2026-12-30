@@ -14,10 +14,11 @@ trap 'stop; rm -rf "${work:?}"' EXIT
 fail() {
   echo "two-computers: $1" >&2
   tail -n 40 "$work"/*.log >&2 || true
+  sudo ss -lntp '( sport = :443 or sport = :8443 )' >&2 || true
   exit 1
 }
 origin=https://localhost:8443
-github=127.0.0.2
+github=127.0.4.43
 mkdir "$work/bin" "$work/secrets" "$work/computers"
 ../scripts/get-caddy.sh "$work/bin"
 sudo setcap cap_net_bind_service=+ep "$work/bin/caddy"
