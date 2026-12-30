@@ -142,6 +142,7 @@ extension CrossingEngine {
         guard r.phase == .returning, var back = r.back else { return [] }
         let a = r.traveller
         var problems: [String] = []
+        var warnings: [String] = []
         let running = ReturnStep.allCases.first { !back.done.contains($0) }
         let partial = running.map { [.preflight, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
         let steps = Array((back.done + partial).reversed())
@@ -169,6 +170,7 @@ extension CrossingEngine {
                 case .moveConversation, .moveKey, .moveCursor:
                     for file in r.backFiles.reversed() where name.kinds.contains(file.kind) && back.moved.contains(file.kind) {
                         _ = try await ops.moveToMac(file)
+                        if file.kind == .conversation, let left = await ops.leaveResults(file, onWindows: true) { warnings.append(left) }
                         back.moved.removeAll { $0 == file.kind }
                         r.back = back
                         try? store.save(r)
@@ -191,7 +193,7 @@ extension CrossingEngine {
         }
         try? store.save(r)
         updateSleep()
-        return problems
+        return problems + warnings
     }
 
     private func resumeOnMac(_ a: CrossingAgent, midway: Bool, asked: Bool) async throws(CrossingError) -> String? {

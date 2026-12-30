@@ -70,6 +70,11 @@ struct RootView: View {
                     model.presetEditor.draft.name += " 2"
                     choose(.agents)
                 }
+                if let reads = Self.demoReading {
+                    try? await Task.sleep(for: .seconds(1))
+                    model.presetEditor.draft.skipPermissions = false
+                    model.presetEditor.draft.readOutside = reads
+                }
                 if let target = Self.demoScrollTarget {
                     try? await Task.sleep(for: .seconds(1))
                     proxy.scrollTo(target, anchor: .top)
@@ -142,6 +147,12 @@ struct RootView: View {
         } else {
             tab = next
         }
+    }
+
+    private static var demoReading: Bool? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-reading"), i + 1 < args.count else { return nil }
+        return args[i + 1] == "on"
     }
 
     private static var demoScrollTarget: String? {
