@@ -240,7 +240,7 @@ async fn done(
             None => Ended::NoRoad,
         },
         Wanted::TurnOnHere { crossing, may } => {
-            turns_on(link, hands, roads, wish.errand, &crossing, may).await
+            turns_on(hands, roads, wish.errand, &crossing, may).await
         }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Crossings => match hands.crossings() {
@@ -407,7 +407,6 @@ async fn order(
 }
 
 async fn turns_on(
-    link: &Link,
     hands: &CoreHands,
     roads: &impl Roads,
     errand: u64,
@@ -415,7 +414,11 @@ async fn turns_on(
     may: May,
 ) -> Ended {
     let said = if may == May::TurnOnAnyway {
-        told_first(link, hands, roads, errand, crossing).await
+        match told_first(hands, roads, errand, crossing).await {
+            Some(Err(why)) => return Ended::Refused(why),
+            Some(Ok(said)) => Some(said),
+            None => None,
+        }
     } else {
         None
     };
@@ -437,27 +440,17 @@ async fn turns_on(
 const ASKS_FOR: Duration = Duration::from_secs(15);
 
 async fn told_first(
-    link: &Link,
     hands: &CoreHands,
     roads: &impl Roads,
     errand: u64,
     crossing: &CrossingId,
-) -> Option<Moved> {
+) -> Option<Result<Moved, Why>> {
     let known = hands.crossing(crossing)?;
     if known.phase != Phase::Sent {
         return None;
     }
     let road = roads.to(known.with, Some(errand))?;
-    let mut said = None;
-    let settled = tokio::time::timeout(ASKS_FOR, hands.settle(&road)).await;
-    for (id, how) in settled.unwrap_or_default() {
-        if id == *crossing {
-            said = Some(how);
-        } else {
-            link.settled(id, how);
-        }
-    }
-    said
+    Some(hands.settle_one(&road, crossing, ASKS_FOR).await)
 }
 
 const fn closed_as(said: Moved) -> Option<Ended> {

@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
+use tokio::time::Instant;
 
 use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
@@ -59,6 +60,49 @@ pub trait Far: Sync {
         piece: &[u8],
     ) -> impl Future<Output = Result<Result<u64, Why>, Lost>> + Send;
     fn is_direct(&self) -> impl Future<Output = Result<bool, Lost>> + Send;
+}
+
+struct Until<'a, F> {
+    far: &'a F,
+    end: Instant,
+}
+
+impl<F: Far> Until<'_, F> {
+    async fn within<T>(&self, asked: impl Future<Output = Result<T, Lost>>) -> Result<T, Lost> {
+        let answer = tokio::time::timeout_at(self.end, asked).await;
+        answer.unwrap_or(Err(Lost::NeverSent))
+    }
+}
+
+impl<F: Far> Far for Until<'_, F> {
+    fn machine(&self) -> MachineId {
+        self.far.machine()
+    }
+
+    async fn begin(&self, moving: &Moving, is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        self.within(self.far.begin(moving, is_cancelled)).await
+    }
+
+    async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
+        self.within(self.far.follow(following)).await
+    }
+
+    async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
+        self.within(self.far.piece(crossing, at)).await
+    }
+
+    async fn give_piece(
+        &self,
+        crossing: &CrossingId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<Result<u64, Why>, Lost> {
+        self.within(self.far.give_piece(crossing, at, piece)).await
+    }
+
+    async fn is_direct(&self) -> Result<bool, Lost> {
+        self.within(self.far.is_direct()).await
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -264,6 +308,21 @@ impl CoreHands {
 
     pub fn crossing(&self, id: &CrossingId) -> Option<Crossing> {
         self.0.known(id).ok()?
+    }
+
+    pub async fn settle_one(
+        &self,
+        far: &impl Far,
+        id: &CrossingId,
+        patience: Duration,
+    ) -> Result<Moved, Why> {
+        let alone = tokio::time::timeout(patience, self.0.conducting.lock()).await;
+        let _alone = alone.map_err(|_| Why::OneAtATime)?;
+        let far = Until {
+            far,
+            end: Instant::now() + patience,
+        };
+        Ok(self.end_of(&far, id, Asked::MayBeAwake).await)
     }
 
     pub async fn settle(&self, far: &impl Far) -> Vec<(CrossingId, Moved)> {

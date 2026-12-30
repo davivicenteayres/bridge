@@ -13,10 +13,14 @@ use crate::signing::Unsigned;
 const HERE: MachineId = MachineId::new([1; 32]);
 const THERE: MachineId = MachineId::new([2; 32]);
 
-struct Direct(CoreHands, Option<Lost>);
+struct Direct(CoreHands, Option<Lost>, Option<CrossingId>);
 
 impl Direct {
     async fn act(&self, action: Action, data: String) -> Result<Outcome, Lost> {
+        let is_slow = |id: &CrossingId| data.contains(id.as_str());
+        if self.2.as_ref().is_some_and(is_slow) {
+            tokio::time::sleep(Duration::from_secs(20)).await;
+        }
         match self.1 {
             Some(lost) => Err(lost),
             None => Ok(self.0.act(HERE, action, &data, &|| true).await),
@@ -68,13 +72,13 @@ impl Far for Direct {
     }
 }
 
-struct OneRoad(CoreHands, Option<Lost>);
+struct OneRoad(CoreHands, Option<Lost>, Option<CrossingId>);
 
 impl Roads for OneRoad {
     type Road = Direct;
 
     fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
-        (machine == THERE).then(|| Direct(self.0.clone(), self.1))
+        (machine == THERE).then(|| Direct(self.0.clone(), self.1, self.2.clone()))
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
@@ -98,7 +102,7 @@ struct Bridge {
 
 impl Bridge {
     fn of(here: &There, there: &There) -> Self {
-        Self::over(here, OneRoad(there.hands.clone(), None))
+        Self::over(here, OneRoad(there.hands.clone(), None, None))
     }
 
     fn over(here: &There, road: OneRoad) -> Self {
@@ -177,7 +181,7 @@ async fn an_old_card_never_turns_on_a_second_one() {
         let (here, there) = pair(false);
         left_unsure(&here, &there, 3).await;
         let pressed = card(&here);
-        let road = Direct(there.hands.clone(), None);
+        let road = Direct(there.hands.clone(), None, None);
         let bridge = Bridge::of(&here, &there);
         let ended = if is_in_time {
             let (_, (_bridge, _, ended)) =
@@ -218,7 +222,7 @@ async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
     for lost in [Lost::Forgotten, Lost::JoinAgain] {
         let (here, there) = pair(false);
         left_unsure(&here, &there, 3).await;
-        let bridge = Bridge::over(&here, OneRoad(there.hands.clone(), Some(lost)));
+        let bridge = Bridge::over(&here, OneRoad(there.hands.clone(), Some(lost), None));
         let (_bridge, _, ended) = bridge.asks(7, card(&here)).await;
         assert_eq!(ended["here"], "back", "{lost:?}: {ended}");
         assert!(here.agent().status.is_some());
@@ -229,14 +233,45 @@ async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
 async fn one_whose_line_is_down_is_given_up_on_in_15_seconds() {
     let (here, there) = pair(false);
     left_unsure(&here, &there, 3).await;
-    let (link, _end, _wishes) = Link::over(pipe().unwrap().0, pipe().unwrap().1);
-    let road = OneRoad(there.hands.clone(), Some(Lost::Line));
+    let road = OneRoad(there.hands.clone(), Some(Lost::Line), None);
     let crossing = here.arrivals.ledger().all().unwrap().remove(0).id;
     let begun = tokio::time::Instant::now();
     let may = May::TurnOnAnyway;
-    let ended = turns_on(&link, &here.hands, &road, 7, &crossing, may).await;
+    let ended = turns_on(&here.hands, &road, 7, &crossing, may).await;
     assert_eq!(ended, Ended::Here(Followed::Back));
     assert!(begun.elapsed() <= ASKS_FOR + Duration::from_secs(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_slow_move_never_makes_the_card_turn_on_a_second_one() {
+    for digit in ["0", "f"] {
+        for is_settling in [false, true] {
+            let (here, there) = pair(false);
+            left_unsure(&here, &there, 3).await;
+            let ledger = here.arrivals.ledger();
+            let card = ledger.all().unwrap().remove(0).id;
+            let slow = CrossingId::new(&digit.repeat(32)).unwrap();
+            let other = "0f0f0f0f-b982-4015-a022-6f47f914e501";
+            let to = serde_json::from_value(landing()).unwrap();
+            ledger.asking(&slow, THERE, other, to, 1).unwrap();
+            let road = OneRoad(there.hands.clone(), None, Some(slow.clone()));
+            let far = road.to(THERE, None).unwrap();
+            let begun = tokio::time::Instant::now();
+            let pressed = turns_on(&here.hands, &road, 7, &card, May::TurnOnAnyway);
+            let ended = if is_settling {
+                tokio::join!(here.hands.settle(&far), pressed).1
+            } else {
+                let ended = pressed.await;
+                assert!(begun.elapsed() < Duration::from_secs(1));
+                assert!(here.hands.crossing(&slow).unwrap().is_open());
+                ended
+            };
+            let has_arrived = ended == Ended::Moved(Moved::Arrived(Arrival::Awake));
+            let is_busy = is_settling && ended == Ended::Refused(Why::OneAtATime);
+            assert!(has_arrived || is_busy, "{digit} {is_settling}: {ended:?}");
+            assert!(here.agent().status.is_none() && there.agent().status.is_some());
+        }
+    }
 }
 
 #[tokio::test]
@@ -267,7 +302,7 @@ async fn two_awake_are_told_even_when_nobody_asked() {
     let (read, _says) = pipe().unwrap();
     let (reads, write) = pipe().unwrap();
     let (link, _end, _wishes) = Link::over(read, write);
-    settle(&link, &here.hands, &Direct(there.hands.clone(), None)).await;
+    settle(&link, &here.hands, &Direct(there.hands.clone(), None, None)).await;
     let mut lines = BufReader::new(reads).lines();
     lines.next().unwrap().unwrap();
     let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
