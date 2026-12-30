@@ -16,6 +16,7 @@ export type AccountRequest =
   | { kind: "startAgain" }
   | { kind: "switchAccount" }
   | { kind: "nameComputer"; machine: string; name: string }
+  | { kind: "vouch"; request: number; typed: string | null }
   | AboutYou;
 
 export type AboutYou =
@@ -64,6 +65,16 @@ export type Met = {
   with: { number: number; since: number; saysItIs: System; enteredByCode: boolean };
 };
 
+export type VouchWait = { secondsLeft: number; by: string[] };
+
+export type VouchAsked = {
+  request: number;
+  on: string;
+  secondsLeft: number;
+  joins: string | null;
+  answered: boolean;
+};
+
 const systems = ["mac", "windows", "linux"] as const;
 
 const accountWhys = [
@@ -90,12 +101,15 @@ const accountWhys = [
   "twoOthers",
   "onlyReceives",
   "wrongNumber",
+  "wrongNumberThere",
   "otherStopped",
   "incomplete",
   "notAccepted",
   "moving",
   "forgottenHere",
   "needsAVouch",
+  "notVouched",
+  "answeredElsewhere",
   "tooManyTries",
   "noKey",
   "notOpenYet",
@@ -116,6 +130,7 @@ const plainEnds = [
   "startAgain",
   "youChanged",
   "computerNamed",
+  "vouched",
 ] as const;
 
 export type AccountEnded =
@@ -131,6 +146,7 @@ export type AccountNews =
   | "waitsForOther"
   | "waitsForTheirYes"
   | { met: Met }
+  | { waitsForAVouch: VouchWait }
   | { ended: AccountEnded };
 
 export function wireOfAccount(request: AccountRequest): unknown {
@@ -143,6 +159,8 @@ export function wireOfAccount(request: AccountRequest): unknown {
       return { forget: { machine: request.machine } };
     case "nameComputer":
       return { nameComputer: { machine: request.machine, name: request.name } };
+    case "vouch":
+      return { vouch: { request: request.request, typed: request.typed } };
     case "wasNotMe":
       return { wasNotMe: { number: request.number } };
     case "renameMe":
@@ -165,6 +183,18 @@ const identity = (value: unknown) => {
 export type Forgotten = { machine: string; notTold: string[] };
 
 export const readMachines = (value: unknown): string[] => list(value).map(identity);
+
+export const readVouchAsked = (value: unknown): VouchAsked[] =>
+  list(value).map((asked) => {
+    const read = fields(asked);
+    return {
+      request: count(read["request"]),
+      on: identity(read["on"]),
+      secondsLeft: count(read["secondsLeft"]),
+      joins: orNothing(read["joins"], identity),
+      answered: orNothing(read["answered"], flag) ?? false,
+    };
+  });
 
 export const readForgotten = (value: unknown): Forgotten[] =>
   list(value).map((gone) => {
@@ -245,6 +275,12 @@ export function readAccountNews(value: unknown): AccountNews {
   switch (name) {
     case "met":
       return { met: met(inside) };
+    case "waitsForAVouch": {
+      const read = fields(inside);
+      return {
+        waitsForAVouch: { secondsLeft: count(read["secondsLeft"]), by: readMachines(read["by"]) },
+      };
+    }
     case "ended":
       return { ended: ended(inside) };
     default:

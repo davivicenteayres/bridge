@@ -4,6 +4,7 @@ import type { DemoComputer } from "../host/live.tsx";
 import type { AccountNews, Met } from "../host/people.ts";
 import { hear, send, waiting, type Joining } from "./join.ts";
 import { Join } from "./Join.tsx";
+import { whereToVouch } from "./vouch.ts";
 
 const joinWords = [
   "join",
@@ -13,11 +14,14 @@ const joinWords = [
   "joinDone",
   "joinWrong",
   "joinUnsure",
+  "joinVouch",
 ] as const;
 type JoinWord = (typeof joinWords)[number];
 
 export const isJoinWord = (word: DemoComputer | null): word is JoinWord =>
   joinWords.some((one) => one === word);
+
+const vouches = "02".repeat(32);
 
 const metIn = (here: Computer): Met => ({
   number: here === "mac" ? "482915" : "730264",
@@ -51,6 +55,8 @@ function opening(word: JoinWord, here: Computer): Joining {
       return told(confirming, done);
     case "joinWrong":
       return told(confirming, { ended: { notDone: "wrongNumber" } });
+    case "joinVouch":
+      return told(confirming, { waitsForAVouch: { secondsLeft: 240, by: [vouches] } });
     case "joinUnsure":
       return told(confirming, { ended: { notDone: "incomplete" } });
   }
@@ -87,6 +93,9 @@ export function DemoJoin({
       joining={joining}
       here={here}
       name={here === "mac" ? "Torre" : "Mac da sala"}
+      askWhere={(by) =>
+        whereToVouch(by, {}, [{ machine: vouches, saysItIs: here === "mac" ? "windows" : "mac" }])
+      }
       acts={{
         onSend: (typed) => setJoining((so) => send(so, typed)),
         onAgain: () => setJoining(waiting),

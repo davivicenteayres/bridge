@@ -2574,6 +2574,26 @@ dialog > .window-buttons {
   }
 }
 
+.vouch {
+  position: absolute;
+  inset: auto 24px 48px auto;
+  z-index: 5;
+  width: min(440px, calc(100% - 48px));
+  max-height: calc(100% - 112px);
+  overflow-y: auto;
+}
+
+.vouch-card {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  background: var(--canvas);
+}
+
+.vouch-card .ask-message {
+  margin: 6px 0 0;
+}
+
 .join-card {
   display: grid;
   align-items: center;

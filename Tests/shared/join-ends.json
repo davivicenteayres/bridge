@@ -320,5 +320,47 @@
     ],
     "first": "account",
     "second": null
+  },
+  {
+    "here": "mac",
+    "why": "wrongNumberThere",
+    "title": "O número digitado no outro não é este. Nada foi ligado.",
+    "lines": [
+      "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "mac",
+    "why": "notVouched",
+    "title": "Você disse que não no outro computador",
+    "lines": [
+      "Nada foi ligado."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "wrongNumberThere",
+    "title": "O número digitado no outro não é este. Nada foi ligado.",
+    "lines": [
+      "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+      "Se foi engano, comece de novo nos dois. Os números mudam."
+    ],
+    "first": "close",
+    "second": "again"
+  },
+  {
+    "here": "windows",
+    "why": "notVouched",
+    "title": "Você disse que não no outro computador",
+    "lines": [
+      "Nada foi ligado."
+    ],
+    "first": "close",
+    "second": "again"
   }
 ]

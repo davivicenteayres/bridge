@@ -86,6 +86,7 @@ export function AlsoInTheAccount({
   doing = null,
   onShow,
   isCut = false,
+  leaves = [],
 }: {
   name: string;
   home: string | null;
@@ -93,6 +94,7 @@ export function AlsoInTheAccount({
   doing?: Doing | null;
   onShow?: () => void;
   isCut?: boolean;
+  leaves?: readonly string[];
 }) {
   const [isAsking, setAsking] = useState(false);
   return (
@@ -115,7 +117,13 @@ export function AlsoInTheAccount({
         </button>
       </span>
       {isAsking ? (
-        <ForgetAsk name={name} home={home} onDone={() => setAsking(false)} onForget={onForget} />
+        <ForgetAsk
+          name={name}
+          home={home}
+          leaves={leaves}
+          onDone={() => setAsking(false)}
+          onForget={onForget}
+        />
       ) : null}
     </Glass>
   );
@@ -125,12 +133,14 @@ export function ForgetAsk({
   name,
   home = null,
   entered = null,
+  leaves = [],
   onDone,
   onForget,
 }: {
   name: string;
   home?: string | null;
   entered?: string | null;
+  leaves?: readonly string[];
   onDone: () => void;
   onForget: () => void;
 }) {
@@ -145,6 +155,9 @@ export function ForgetAsk({
         <ul className="ask-message ask-steps">
           <li>Os agentes já abertos nele continuam lá.</li>
           <li>Os seus outros computadores também o esquecem, assim que souberem.</li>
+          {leaves.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
           {home ? <li>{home}</li> : null}
         </ul>
         <p className="ask-message ask-note">

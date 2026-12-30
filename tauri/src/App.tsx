@@ -1,3 +1,5 @@
+import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
+import { Vouch } from "./ponte/Vouch.tsx";
 import {
   useCallback,
   useEffect,
@@ -85,7 +87,7 @@ function Content({
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      if (isHubWord(demoComputer) || isJoinWord(demoComputer))
+      if (isHubWord(demoComputer) || isJoinWord(demoComputer) || isVouchWord(demoComputer))
         return <DemoHub here={here} asks={asks} word={demoComputer} onAway={onAway} />;
       if (demoComputer !== null && !isProfileWord(demoComputer))
         return <DemoPonte word={demoComputer} />;
@@ -239,6 +241,11 @@ export function Shell({
           channels={status.channels}
         />
       </div>
+      {isVouchWord(demoComputer) ? (
+        <DemoVouch word={demoComputer} here={hereComputer(here) ?? "windows"} />
+      ) : hasAccounts && !covered ? (
+        <LiveVouch here={here} />
+      ) : null}
       {leaving !== null && !covered ? (
         <LeaveDrafts
           name={drafts.read()?.name ?? ""}
@@ -258,6 +265,22 @@ export function Shell({
       ) : null}
     </div>
   );
+}
+
+function LiveVouch({ here }: { here: Here }) {
+  const { vouching, names } = useAccount(accountStore);
+  useEffect(() => hostStore.seeAll(), []);
+  return vouching ? (
+    <Vouch
+      vouching={vouching}
+      here={hereComputer(here) ?? "windows"}
+      names={names}
+      acts={{
+        onAnswer: (typed) => accountStore.vouch(typed),
+        onClose: () => accountStore.closeVouch(),
+      }}
+    />
+  ) : null;
 }
 
 const readsIn = () => accountStore.read().isIn === true;

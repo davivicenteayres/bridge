@@ -20,6 +20,7 @@ import {
   readPath,
   readReach,
   readStanding,
+  readVouchAsked,
   readUnopened,
   readYou,
   type Path,
@@ -30,6 +31,7 @@ import {
   type Forgotten,
   type Unopened,
   type Standing,
+  type VouchAsked,
   type You,
 } from "./people.ts";
 
@@ -44,6 +46,7 @@ export type HostEvent =
   | { kind: "reach"; reach: Reach }
   | { kind: "forgotYou"; by: string[] }
   | { kind: "standing"; standing: Standing }
+  | { kind: "vouchAsked"; all: VouchAsked[] }
   | { kind: "you"; you: You }
   | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
@@ -60,6 +63,7 @@ export type HostDesk = {
   askAccount: (request: AccountRequest, errand: number) => Promise<Unasked | null>;
   typed: (errand: number, number: string) => Promise<boolean>;
   watched: (isWatched: boolean) => Promise<void>;
+  inSight: (isInSight: boolean) => Promise<void>;
   openedPhoto: (number: number, pixels: string | null) => Promise<void>;
 };
 
@@ -89,6 +93,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return isNumber(errand) ? { kind: "pageRefused", errand } : null;
       case "forgotten":
         return { kind: "forgotten", all: readForgotten(inside) };
+      case "vouchAsked":
+        return { kind: "vouchAsked", all: readVouchAsked(inside) };
       case "path":
         return { kind: "path", path: readPath(inside) };
       case "reach":
@@ -165,6 +171,7 @@ export const coreDesk: HostDesk = {
       () => false,
     ),
   watched: (isWatched) => invoke("host_watched", { isWatched }),
+  inSight: (isInSight) => invoke("host_in_sight", { isInSight }),
   openedPhoto: (number, pixels) => invoke("host_opened_photo", { number, pixels }),
 };
 
@@ -259,6 +266,7 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
     watched: () => Promise.resolve(),
+    inSight: () => Promise.resolve(),
     openedPhoto: () => Promise.resolve(),
     cancel: (errand) => {
       end(errand, () => "cancelled");

@@ -66,6 +66,7 @@ function fakeDesk(unasked: Unasked | null = null) {
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
     watched: () => Promise.resolve(),
+    inSight: () => Promise.resolve(),
     openedPhoto: () => Promise.resolve(),
   };
   const store = new HostStore(desk);

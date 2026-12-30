@@ -50,6 +50,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       return Promise.resolve(types);
     },
     watched: () => Promise.resolve(),
+    inSight: () => Promise.resolve(),
     openedPhoto: (number, pixels) => {
       opened.push([number, pixels]);
       return Promise.resolve();

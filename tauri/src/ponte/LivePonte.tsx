@@ -34,6 +34,7 @@ import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
+import { leavesToo, whereToVouch } from "./vouch.ts";
 
 function useMine(): HostHere {
   const { agents } = useAgents();
@@ -138,6 +139,7 @@ export function LivePonte({
         joining={joining}
         here={mine}
         name={other ? nameOf(other) : null}
+        askWhere={(who) => whereToVouch(who, people.names, account?.machines ?? [])}
         acts={{
           onSend: (typed) => accounts.type(typed),
           onAgain: () => {
@@ -206,6 +208,7 @@ export function LivePonte({
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
               cut={cut}
+              leaves={leavesToo(picked.vouched ?? [], people.names, nameOf(picked))}
             />
           ) : null
         }
@@ -217,6 +220,7 @@ export function LivePonte({
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
           doing={doing}
           isCut={cut !== null}
+          leaves={leavesToo(same.vouched ?? [], people.names, nameOf(same))}
           onShow={showAgain}
         />
       ) : null}

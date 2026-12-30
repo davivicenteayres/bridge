@@ -1,6 +1,7 @@
 import type { Computer } from "../computer.ts";
 import { nameOf } from "../ponte/hub.ts";
 import { calling, hear, send, type Joining } from "../ponte/join.ts";
+import { nextOf, saidOf, timed, type Asked, type Vouching } from "../ponte/vouch.ts";
 import { openOfAccount } from "../profile/photo.ts";
 import type { HostDesk, HostEvent } from "./desk.ts";
 import type {
@@ -48,6 +49,7 @@ export type AccountView = {
   forgotten: readonly Forgotten[];
   forgotYou: readonly string[];
   standing: Standing;
+  vouching: Vouching | null;
   names: Readonly<Record<string, string>>;
   since: Readonly<Record<string, number>>;
 };
@@ -74,6 +76,7 @@ const nothing: AccountView = {
   forgotten: [],
   forgotYou: [],
   standing: "fine",
+  vouching: null,
   names: {},
   since: {},
 };
@@ -88,6 +91,8 @@ export class AccountStore {
   private readonly going = new Map<number, AccountRequest>();
   private readonly starting = new Set<AccountRequest>();
   private failures = 0;
+  private asked: Asked[] = [];
+  private readonly replied = new Set<number>();
 
   constructor(
     private readonly desk: HostDesk,
@@ -129,6 +134,7 @@ export class AccountStore {
       | { kind: "login" }
       | { kind: "join" }
       | { kind: "nameComputer" }
+      | { kind: "vouch" }
       | AboutYou
     >,
   ): void {
@@ -181,6 +187,22 @@ export class AccountStore {
     void this.ask({ kind: "nameComputer", machine, name });
   }
 
+  vouch(typed: string | null): void {
+    const { vouching } = this.view;
+    if (vouching?.at !== "asking") return;
+    const { asked } = vouching;
+    this.replied.add(asked.request);
+    this.put({ vouching: typed === null ? null : { asked, at: "confirming", typed } });
+    void this.ask({ kind: "vouch", request: asked.request, typed });
+    this.showAsked();
+  }
+
+  closeVouch(): void {
+    if (this.view.vouching?.at !== "over") return;
+    this.put({ vouching: null });
+    this.showAsked();
+  }
+
   change(request: AboutYou): void {
     this.put({ refused: null });
     void this.ask(request);
@@ -198,6 +220,11 @@ export class AccountStore {
         return this.put({ forgotYou: event.by });
       case "standing":
         return this.put({ standing: event.standing });
+      case "vouchAsked":
+        this.asked = timed(event.all, this.asked, this.now());
+        for (const request of this.replied)
+          if (!this.asked.some((one) => one.request === request)) this.replied.delete(request);
+        return this.showAsked();
       case "you":
         return this.know(event.you);
       case "accountPhoto": {
@@ -243,6 +270,23 @@ export class AccountStore {
   private put(some: Partial<AccountView>): void {
     this.view = { ...this.view, ...some };
     for (const listener of this.listeners) listener();
+  }
+
+  private showAsked(): void {
+    const { vouching } = this.view;
+    const next = nextOf(vouching, this.asked, this.replied);
+    if (next !== vouching) this.put({ vouching: next });
+  }
+
+  private answered(request: number, ended: AccountEnded): void {
+    const { vouching } = this.view;
+    if (vouching?.at !== "confirming" || vouching.asked.request !== request) return;
+    const { asked } = vouching;
+    const name = this.view.names[asked.on];
+    const on = name === undefined ? "um computador seu" : `“${name}”`;
+    const said = saidOf(ended, this.here, on);
+    this.put({ vouching: said === null ? null : { asked, at: "over", said } });
+    this.showAsked();
   }
 
   private know(you: You): void {
@@ -333,6 +377,8 @@ export class AccountStore {
       case "nameComputer":
         if (ended !== "computerNamed") this.notNamed(whyOf(ended) ?? "unsure");
         return;
+      case "vouch":
+        return this.answered(request.request, ended);
       default:
         return this.finished(request, ended);
     }
@@ -391,7 +437,7 @@ export class AccountStore {
       case "join": {
         const { joining } = this.view;
         if (!joining) return;
-        const mayHaveJoined = joining.at === "confirming" || joining.at === "theirs";
+        const mayHaveJoined = ["confirming", "theirs", "vouch"].includes(joining.at);
         const ended: AccountEnded = mayHaveJoined ? "unsure" : { notDone: "failed" };
         this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
         return this.look();
@@ -403,6 +449,8 @@ export class AccountStore {
         return this.unchanged(request, "unsure");
       case "nameComputer":
         return this.notNamed("unsure");
+      case "vouch":
+        return this.answered(request.request, "unsure");
       default:
         this.put({
           doing: null,

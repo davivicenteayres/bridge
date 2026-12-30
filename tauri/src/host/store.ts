@@ -250,7 +250,15 @@ export class HostStore {
   }
 
   watchAll(page: Page = documentPage): () => void {
-    const tell = (isWatched: boolean) => void this.desk.watched(isWatched).catch(() => {});
+    return this.sees((isWatched) => this.desk.watched(isWatched), page);
+  }
+
+  seeAll(page: Page = documentPage): () => void {
+    return this.sees((isInSight) => this.desk.inSight(isInSight), page);
+  }
+
+  private sees(says: (isSeen: boolean) => Promise<void>, page: Page): () => void {
+    const tell = (isSeen: boolean) => void says(isSeen).catch(() => {});
     const follow = () => tell(!page.hidden());
     follow();
     const stop = page.onChange(follow);
