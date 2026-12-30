@@ -16,7 +16,7 @@ use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
     Code, Crossing, CrossingId, Holds, LedgerError, Phase, Process, Proof,
 };
-use crate::crossing::parcel::{Incoming, PIECE, piece_at};
+use crate::crossing::parcel::{Incoming, PIECE, PieceError, piece_at};
 use crate::disk::free_bytes;
 use crate::peers::MachineId;
 use crate::process::{is_gone, started};
@@ -67,6 +67,14 @@ pub struct Leaving {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Arrival {
+    Awake,
+    Asleep,
+    CopyAwake,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Followed {
     Released { still_listed: bool },
@@ -74,7 +82,7 @@ pub enum Followed {
     BackAsleep,
     CopyAwake,
     Have(u64),
-    Arrived { is_asleep: bool },
+    Arrived(Arrival),
     NeverArrives,
 }
 
@@ -100,6 +108,7 @@ impl Core {
         let moving = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;
+        self.close_what_was_waking().await?;
         let giving = match moving {
             Moving::Give(giving) => giving,
             Moving::Take(taking) => {
@@ -123,12 +132,13 @@ impl Core {
         let following = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;
+        self.close_what_was_waking().await?;
         let followed = match following {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
             Following::Have { crossing } => self.have(from, &crossing),
             Following::Land { crossing } => self.land(from, &crossing).await,
-            Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent),
+            Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent).await,
         };
         if followed.as_ref().is_err_and(waits) {
             self.wait_for_the_rest();
@@ -525,6 +535,7 @@ fn theirs(known: Result<Option<Crossing>, LedgerError>, from: MachineId) -> Resu
 pub(super) const fn refused(why: LedgerError) -> Why {
     match why {
         LedgerError::OneAtATime => Why::OneAtATime,
+        LedgerError::Piece(PieceError::TooMuch) => Why::TalkTooBig,
         LedgerError::Disk | LedgerError::AlreadyOpen => Why::CrossingsUnread,
         _ => Why::CrossingClosed,
     }

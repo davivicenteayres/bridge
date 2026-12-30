@@ -56,6 +56,13 @@ impl Talk {
         }
     }
 
+    fn unpacked(folder: &Path) -> Self {
+        Self {
+            file: folder.join("talk.jsonl"),
+            beside: folder.join("beside"),
+        }
+    }
+
     fn is_free(&self) -> io::Result<bool> {
         Ok(!is_there(&self.file)? && !is_there(&self.beside)?)
     }
@@ -113,6 +120,27 @@ impl Home {
         Ok(moved?)
     }
 
+    pub fn fits(
+        &self,
+        id: &TalkId,
+        folder: &Path,
+        unpacked: &Path,
+    ) -> Result<(Talk, Option<Talk>), HomeError> {
+        let new = Talk::within(&self.projects.join(folder_name(folder)?), id);
+        let before = self.find(id)?;
+        match &before {
+            Some(before) => {
+                goes_on(before, &Talk::unpacked(unpacked))?;
+                if *before != new && !new.is_free()? {
+                    return Err(HomeError::Changed);
+                }
+            }
+            None if !new.is_free()? => return Err(HomeError::Changed),
+            None => {}
+        }
+        Ok((new, before))
+    }
+
     pub fn place(
         &self,
         id: &TalkId,
@@ -121,23 +149,9 @@ impl Home {
         crossing: &Path,
     ) -> Result<Talk, HomeError> {
         self.put_back(crossing)?;
-        let within = self.projects.join(folder_name(folder)?);
-        let new = Talk::within(&within, id);
-        let before = self.find(id)?;
-        let coming = Talk {
-            file: unpacked.join("talk.jsonl"),
-            beside: unpacked.join("beside"),
-        };
-        match &before {
-            Some(before) => {
-                goes_on(before, &coming)?;
-                if *before != new && !new.is_free()? {
-                    return Err(HomeError::Changed);
-                }
-            }
-            None if !new.is_free()? => return Err(HomeError::Changed),
-            None => {}
-        }
+        let coming = Talk::unpacked(unpacked);
+        let (new, before) = self.fits(id, folder, unpacked)?;
+        let within = new.file.parent().ok_or(HomeError::FolderName)?.to_owned();
         fs::create_dir_all(&self.projects)?;
         if !is_there(&within)? {
             new_folder(&within)?;

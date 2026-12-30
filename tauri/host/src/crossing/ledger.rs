@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use super::bundle::{Total, new_file, new_folder};
+use super::bundle::{MAX_TOTAL, Total, new_file, new_folder};
 use super::parcel::{Incoming, PieceError};
 use crate::peers::MachineId;
 
@@ -188,6 +188,7 @@ impl Ledger {
         for mut known in ledger.readable()? {
             if known.phase == Phase::Waking {
                 known.phase = Phase::Arrived;
+                known.is_asleep = true;
                 known.since = now;
                 ledger.write(&known)?;
             }
@@ -285,6 +286,9 @@ impl Ledger {
         landing: Option<Landing>,
         now: u64,
     ) -> Result<Incoming, LedgerError> {
+        if total.bytes == 0 || total.bytes > MAX_TOTAL {
+            return Err(LedgerError::Piece(PieceError::TooMuch));
+        }
         let _turn = self.turn();
         if let Some(known) = self.known(id, with)? {
             match known.phase {

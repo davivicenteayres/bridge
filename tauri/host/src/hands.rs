@@ -8,7 +8,6 @@ use bridge_core::elo::message_problem;
 use bridge_core::session_end::{self, EndState, Kiwi};
 use bridge_core::sessions::{
     self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, Sessions, Status,
-    live_names,
 };
 use bridge_core::{ClaudeHost, CommandRunner, ParkedStore, ProcessRunner};
 use serde::{Deserialize, Serialize};
@@ -23,7 +22,7 @@ mod receiving;
 mod shelf;
 mod waiting;
 
-pub use moving::{Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
+pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
 pub use waiting::{Ending, LastMessage};
@@ -341,15 +340,7 @@ impl Core {
         go(still)?;
         let preset = self.shelf.preset(&ask.preset)?;
         let folder = self.shelf.folder_of(ask.project.as_deref())?;
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
-        let name = ask.name.trim().to_lowercase();
-        let mut live = live_names(&list.sessions).into_iter();
-        if live.any(|live| live.to_lowercase() == name) {
-            return Err(Why::NameTaken);
-        }
+        self.name_is_free(&ask.name).await?;
         let ask = OpenAsk {
             preset: &preset,
             models: &self.shelf.models(),

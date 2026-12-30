@@ -1,10 +1,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::sessions::{self, SessionResume, Woken};
+use bridge_core::sessions::{self, SessionResume, Woken, live_names};
 use serde::{Deserialize, Serialize};
 
-use super::moving::{Followed, Mover, now, refused};
+use super::moving::{Arrival, Followed, Mover, now, refused};
 use super::{Core, LONGEST_NAME, Why};
 use crate::crossing::arrival::{ArrivalError, Arrivals, Landed};
 use crate::crossing::bundle::{BundleError, Total};
@@ -34,6 +34,7 @@ impl Core {
         let known = mover.arrivals.ledger().get(&taking.crossing);
         if known.map_err(refused)?.is_none() {
             self.nobody_awake(&taking.agent).await?;
+            self.name_is_free(&landing.name).await?;
             if self.holds(&taking.agent, true)? {
                 return Err(Why::Moving);
             }
@@ -87,12 +88,7 @@ impl Core {
             .ok_or(Why::CrossingClosed)?;
         match known.phase {
             Phase::Receiving => {}
-            Phase::Waking => return Ok(Followed::Arrived { is_asleep: true }),
-            Phase::Arrived => {
-                return Ok(Followed::Arrived {
-                    is_asleep: known.is_asleep,
-                });
-            }
+            Phase::Arrived => return self.arrival_of(&known).await,
             _ => return Err(Why::CrossingClosed),
         }
         let landing = known.landing.clone().ok_or(Why::CrossingClosed)?;
@@ -100,6 +96,11 @@ impl Core {
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
         off_the_line(move || arrivals.prepare(&which, from))
+            .await?
+            .map_err(|why| not_placed(&why))?;
+        self.nobody_awake(&known.agent).await?;
+        let (arrivals, which, project) = (Arc::clone(&mover.arrivals), id.clone(), folder.clone());
+        off_the_line(move || arrivals.fits(&which, from, Path::new(&project)))
             .await?
             .map_err(|why| not_placed(&why))?;
         self.nobody_awake(&known.agent).await?;
@@ -113,14 +114,44 @@ impl Core {
         let (arrivals, which, project) = (Arc::clone(&mover.arrivals), id.clone(), folder.clone());
         let landed = off_the_line(move || arrivals.land(&which, from, Path::new(&project), now()));
         if landed.await?.map_err(|why| not_placed(&why))? == Landed::StaysAsleep {
-            return Ok(Followed::Arrived { is_asleep: true });
+            return Ok(Followed::Arrived(Arrival::Asleep));
         }
-        let is_awake = self.wake_here(&known, &landing, &preset, folder).await;
-        let closed = mover.arrivals.landed(id, from, !is_awake, now());
+        let arrival = self.wake_here(&known, &landing, &preset, folder).await;
+        let closed = mover
+            .arrivals
+            .landed(id, from, arrival != Arrival::Awake, now());
         closed.map_err(|_| Why::CrossingsUnread)?;
-        Ok(Followed::Arrived {
-            is_asleep: !is_awake,
-        })
+        Ok(Followed::Arrived(arrival))
+    }
+
+    async fn arrival_of(&self, known: &Crossing) -> Result<Followed, Why> {
+        let listed = if known.is_asleep {
+            self.listed(&known.agent).await?
+        } else {
+            None
+        };
+        let is_awake = !known.is_asleep || listed.is_some_and(|one| one.is_alive());
+        Ok(Followed::Arrived(if is_awake {
+            Arrival::Awake
+        } else {
+            Arrival::Asleep
+        }))
+    }
+
+    pub(super) async fn close_what_was_waking(&self) -> Result<(), Why> {
+        let Ok(mover) = self.mover() else {
+            return Ok(());
+        };
+        let all = mover.arrivals.ledger().all().map_err(refused)?;
+        for known in all.iter().filter(|known| known.phase == Phase::Waking) {
+            let listed = self.listed(&known.agent).await?;
+            let is_asleep = !listed.is_some_and(|one| one.is_alive());
+            let closed = mover
+                .arrivals
+                .landed(&known.id, known.with, is_asleep, now());
+            closed.map_err(|_| Why::CrossingsUnread)?;
+        }
+        Ok(())
     }
 
     async fn wake_here(
@@ -129,7 +160,7 @@ impl Core {
         landing: &Landing,
         preset: &bridge_core::Preset,
         folder: String,
-    ) -> bool {
+    ) -> Arrival {
         let models = self.shelf.models();
         let request = SessionResume {
             session_id: known.agent.clone(),
@@ -141,19 +172,21 @@ impl Core {
         let accepting = self.sessions.accepting(self.shelf.accepted_steps());
         match accepting.wake(&request).await {
             Ok(Woken::Back(started)) if started.is_copy() => {
-                let _is_stopped = self.sessions.stop(&started.short_id).await.is_ok();
-                false
+                match self.sessions.stop(&started.short_id).await {
+                    Ok(()) => Arrival::Asleep,
+                    Err(_) => Arrival::CopyAwake,
+                }
             }
             Ok(Woken::Back(started)) => {
                 self.shelf.remember(&started.short_id, &preset.id);
-                true
+                Arrival::Awake
             }
-            Ok(Woken::AlreadyRunning(_)) => true,
-            Err(_) => false,
+            Ok(Woken::AlreadyRunning(_)) => Arrival::Awake,
+            Err(_) => Arrival::Asleep,
         }
     }
 
-    pub(super) fn fate(
+    pub(super) async fn fate(
         &self,
         from: MachineId,
         id: &CrossingId,
@@ -167,12 +200,23 @@ impl Core {
             Ok(Fate::NeverArrives) => Ok(Followed::NeverArrives),
             Ok(Fate::Arrived) => {
                 let known = mover.arrivals.ledger().get(id).map_err(refused)?;
-                Ok(Followed::Arrived {
-                    is_asleep: known.is_none_or(|known| known.is_asleep),
-                })
+                self.arrival_of(&known.ok_or(Why::CrossingsUnread)?).await
             }
             Err(why) => Err(not_placed(&why)),
         }
+    }
+
+    pub(super) async fn name_is_free(&self, name: &str) -> Result<(), Why> {
+        let list = self.sessions.list().await;
+        if list.problem.is_some() {
+            return Err(Why::ListUnread);
+        }
+        let name = name.trim().to_lowercase();
+        let mut live = live_names(&list.sessions).into_iter();
+        if live.any(|live| live.to_lowercase() == name) {
+            return Err(Why::NameTaken);
+        }
+        Ok(())
     }
 
     async fn nobody_awake(&self, agent: &str) -> Result<(), Why> {

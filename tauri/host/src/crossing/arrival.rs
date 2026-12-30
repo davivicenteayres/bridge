@@ -122,6 +122,19 @@ impl Arrivals {
         Ok(fs::rename(&unpacking, folder.join(UNPACKED))?)
     }
 
+    pub fn fits(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        project: &Path,
+    ) -> Result<(), ArrivalError> {
+        let known = self.receiving(id, with)?;
+        let talk = TalkId::new(&known.agent).ok_or(ArrivalError::NotReady)?;
+        let unpacked = self.ledger.folder_of(id).join(UNPACKED);
+        self.home.fits(&talk, project, &unpacked)?;
+        Ok(())
+    }
+
     pub fn land(
         &self,
         id: &CrossingId,

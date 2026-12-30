@@ -37,8 +37,8 @@ const fn have(bytes: u64) -> Outcome {
     Outcome::Followed(Followed::Have(bytes))
 }
 
-const fn arrived(is_asleep: bool) -> Outcome {
-    Outcome::Followed(Followed::Arrived { is_asleep })
+const fn arrived(arrival: Arrival) -> Outcome {
+    Outcome::Followed(Followed::Arrived(arrival))
 }
 
 async fn carry(from: &There, to: &There, digit: char) -> Total {
@@ -74,9 +74,9 @@ async fn an_agent_goes_from_one_computer_to_the_other_and_wakes_once() {
     let (from, to) = (There::new(), receiver());
     let total = carry(&from, &to, 'a').await;
     assert_eq!(to.follow(OTHER, &land('a')).await, not(Why::CrossingClosed));
-    assert_eq!(to.follow(MAC, &land('a')).await, arrived(false));
-    assert_eq!(to.follow(MAC, &land('a')).await, arrived(false));
-    assert_eq!(to.follow(MAC, &fate('a')).await, arrived(false));
+    assert_eq!(to.follow(MAC, &land('a')).await, arrived(Arrival::Awake));
+    assert_eq!(to.follow(MAC, &land('a')).await, arrived(Arrival::Awake));
+    assert_eq!(to.follow(MAC, &fate('a')).await, arrived(Arrival::Awake));
     let release = Following::Release {
         crossing: id('a'),
         total,
@@ -111,8 +111,8 @@ async fn a_lost_answer_never_leaves_two_awake() {
         Outcome::Followed(Followed::Back)
     );
     carry(&from, &to, 'b').await;
-    assert_eq!(to.follow(MAC, &land('b')).await, arrived(false));
-    assert_eq!(to.follow(MAC, &fate('b')).await, arrived(false));
+    assert_eq!(to.follow(MAC, &land('b')).await, arrived(Arrival::Awake));
+    assert_eq!(to.follow(MAC, &fate('b')).await, arrived(Arrival::Awake));
 }
 
 #[tokio::test(start_paused = true)]
@@ -132,7 +132,7 @@ async fn pieces_go_on_from_where_they_stopped() {
     assert_eq!(to.follow(MAC, &again).await, have(0));
     assert_eq!(keep(MAC, 0, &piece).await, Ok(total.bytes));
     assert!(to.hands.expects(MAC) && !to.hands.expects(OTHER));
-    assert_eq!(to.follow(MAC, &land('a')).await, arrived(false));
+    assert_eq!(to.follow(MAC, &land('a')).await, arrived(Arrival::Awake));
     assert!(!to.hands.expects(MAC));
 }
 
@@ -184,6 +184,10 @@ async fn one_that_wakes_here_meanwhile_keeps_its_talk() {
     assert_eq!(to.follow(MAC, &land('a')).await, not(Why::TalkNotTheSame));
     assert_eq!(fs::read_to_string(talk_of(&to.place)).unwrap(), "outra\n");
     assert_eq!(to.phase('a'), Some(Phase::Receiving));
+    assert_eq!(to.did("rm"), 0);
+    fs::write(talk_of(&to.place), "a\n").unwrap();
+    assert_eq!(to.follow(MAC, &land('a')).await, arrived(Arrival::Awake));
+    assert_eq!(to.did("rm"), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -191,8 +195,8 @@ async fn one_that_does_not_wake_has_arrived_and_stays_asleep() {
     let (from, to) = (There::new(), receiver());
     carry(&from, &to, 'a').await;
     to.agent().comes_back = false;
-    assert_eq!(to.follow(MAC, &land('a')).await, arrived(true));
-    assert_eq!(to.follow(MAC, &fate('a')).await, arrived(true));
+    assert_eq!(to.follow(MAC, &land('a')).await, arrived(Arrival::Asleep));
+    assert_eq!(to.follow(MAC, &fate('a')).await, arrived(Arrival::Asleep));
     assert_eq!(fs::read_to_string(talk_of(&to.place)).unwrap(), "a\n");
 }
 
@@ -204,7 +208,7 @@ async fn an_agent_goes_and_comes_back_twice() {
     for (digit, back) in [('a', 'b'), ('c', 'd')] {
         for (from, to, digit) in [(&home, &away, digit), (&away, &home, back)] {
             let total = carry(from, to, digit).await;
-            assert_eq!(to.follow(MAC, &land(digit)).await, arrived(false));
+            assert_eq!(to.follow(MAC, &land(digit)).await, arrived(Arrival::Awake));
             let release = Following::Release {
                 crossing: id(digit),
                 total,
@@ -216,4 +220,56 @@ async fn an_agent_goes_and_comes_back_twice() {
         }
     }
     assert_eq!(fs::read_to_string(talk_of(&home.place)).unwrap(), said);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_total_that_never_fits_leaves_the_way_free() {
+    let (from, to) = (There::new(), receiver());
+    let total = from.left('a').await;
+    for bytes in [0, crate::crossing::bundle::MAX_TOTAL + 1] {
+        let wrong = Total { bytes, ..total };
+        assert_eq!(take(&to, taking('b', wrong)).await, not(Why::TalkTooBig));
+        assert_eq!(to.phase('b'), None);
+    }
+    assert_eq!(take(&to, taking('a', total)).await, have(0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_left_half_awake_is_closed_with_what_the_list_says() {
+    for is_awake in [true, false] {
+        let (from, to) = (There::new(), receiver());
+        carry(&from, &to, 'a').await;
+        to.arrivals.prepare(&id('a'), MAC).unwrap();
+        let project = to.place.project();
+        to.arrivals.land(&id('a'), MAC, &project, 100).unwrap();
+        to.agent().is_listed = is_awake;
+        to.agent().status = is_awake.then_some("idle");
+        let said = if is_awake {
+            Arrival::Awake
+        } else {
+            Arrival::Asleep
+        };
+        assert_eq!(to.follow(MAC, &fate('a')).await, arrived(said));
+        assert_eq!(to.phase('a'), Some(Phase::Arrived));
+        assert_eq!(to.did("--resume"), 0);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_copy_that_does_not_stop_is_told() {
+    let (from, to) = (There::new(), receiver());
+    carry(&from, &to, 'a').await;
+    to.agent().comes_as_copy = true;
+    to.agent().can_stop = false;
+    let told = to.follow(MAC, &land('a')).await;
+    assert_eq!(told, arrived(Arrival::CopyAwake));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_name_in_use_is_refused_before_a_byte_comes() {
+    let (from, to) = (There::new(), receiver());
+    let total = from.left('a').await;
+    to.agent().copy_runs = true;
+    assert_eq!(take(&to, taking('a', total)).await, not(Why::NameTaken));
+    assert_eq!(to.phase('a'), None);
 }
