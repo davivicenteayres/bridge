@@ -65,7 +65,7 @@ answers api.github.com https://api.github.com/user || fail "o GitHub falso não 
 
 (cat /etc/hosts; echo "$github github.com api.github.com") >"$work/hosts"
 export SSL_CERT_FILE="$root"
-sudo --preserve-env=KB_ORIGIN,KB_PORT,KB_FOLDER,CREDENTIALS_DIRECTORY,SSL_CERT_FILE \
+sudo --preserve-env=KB_ORIGIN,KB_PORT,KB_ACCOUNT_MONTH_GB,KB_MONTH_GB,KB_FOLDER,CREDENTIALS_DIRECTORY,SSL_CERT_FILE \
   unshare --mount --propagation private sh -c 'mount --bind "$1" /etc/hosts && exec setpriv --reuid "$2" --regid "$3" --clear-groups "$4"' \
   sh "$work/hosts" "$(id -u)" "$(id -g)" "$PWD/target/debug/bridge-accounts" >"$work/server.log" 2>&1 &
 unset SSL_CERT_FILE
