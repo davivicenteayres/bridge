@@ -30,10 +30,15 @@ pub struct Alone {
 pub enum Opening {
     First(Alone),
     Second(Option<String>),
-    StillClosing,
+    Refused(&'static str),
 }
 
 pub const CLOSING_PATIENCE: Duration = Duration::from_secs(15);
+
+#[cfg(windows)]
+const LINGER: Duration = Duration::from_millis(500);
+
+pub const NO_ANSWER: &str = "A Bridge que já está aberta não respondeu, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
 
 pub const STILL_CLOSING: &str = "A Bridge que você fechou ainda não terminou de sair, por isso esta não abriu. Espere um pouco e abra de novo. Se continuar assim, reinicie o Windows.";
 
@@ -43,6 +48,20 @@ pub const STILL_CLOSING: &str = "A Bridge que você fechou ainda não terminou d
 pub struct ClosingNotice {
     #[cfg(windows)]
     signal: Option<bridge_win_sys::ClosingSignal>,
+}
+
+#[cfg(windows)]
+pub use bridge_win_sys::Answer;
+
+#[cfg(not(windows))]
+#[derive(Clone)]
+pub struct Answer;
+
+#[cfg(not(windows))]
+impl Answer {
+    pub const fn tell(&self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 impl ClosingNotice {
@@ -76,7 +95,7 @@ impl Alone {
         }
     }
 
-    pub fn on_second(self, opened: impl FnMut() + Send + 'static) -> Option<String> {
+    pub fn on_second(self, opened: impl FnMut(Answer) + Send + 'static) -> Option<String> {
         #[cfg(windows)]
         if let Some(first) = self.first {
             return first.on_second(opened).err().map(|why| {
@@ -103,23 +122,36 @@ fn claim<A: AsRef<str>>(arguments: impl IntoIterator<Item = A>) -> Opening {
     use bridge_win_sys::{BRIDGE_INSTANCE, Instance, claim_instance};
 
     match claim_instance(BRIDGE_INSTANCE, CLOSING_PATIENCE) {
-        Ok(Instance::StillClosing) => Opening::StillClosing,
+        Ok(Instance::StillClosing) => Opening::Refused(STILL_CLOSING),
         Ok(Instance::First(first)) => Opening::First(Alone {
             first: Some(first),
             trouble: None,
         }),
-        Ok(Instance::Second(second)) => Opening::Second(
-            match on_second_opening(arguments) {
-                SecondOpening::ShowsTheFirst => second.wake_first().err(),
-                SecondOpening::LeavesQuietly => None,
-            }
-            .map(|why| {
-                format!("Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}.")
-            }),
-        ),
+        Ok(Instance::Second(second)) => match on_second_opening(arguments) {
+            SecondOpening::ShowsTheFirst => call(second),
+            SecondOpening::LeavesQuietly => Opening::Second(None),
+        },
         Err(why) => Opening::First(Alone::unclaimed(Some(format!(
             "Não deu pra conferir se já há uma Bridge aberta: {why}. Esta abriu mesmo assim."
         )))),
+    }
+}
+
+#[cfg(windows)]
+fn call(second: bridge_win_sys::SecondInstance) -> Opening {
+    use bridge_win_sys::Called;
+
+    match second.call(LINGER, CLOSING_PATIENCE) {
+        Ok(Called::First(first)) => Opening::First(Alone {
+            first: Some(first),
+            trouble: None,
+        }),
+        Ok(Called::Answered) => Opening::Second(None),
+        Ok(Called::StillClosing) => Opening::Refused(STILL_CLOSING),
+        Ok(Called::NoAnswer) => Opening::Refused(NO_ANSWER),
+        Err(why) => Opening::Second(Some(format!(
+            "Já há uma Bridge aberta, e não deu pra chamar a janela dela: {why}."
+        ))),
     }
 }
 
@@ -163,7 +195,7 @@ mod tests {
         let called = Arc::new(AtomicBool::new(false));
         let mark = Arc::clone(&called);
         assert_eq!(
-            alone.on_second(move || mark.store(true, Ordering::SeqCst)),
+            alone.on_second(move |_| mark.store(true, Ordering::SeqCst)),
             None
         );
         assert!(matches!(
