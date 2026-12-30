@@ -51,11 +51,6 @@ function fontsNow(): Fonts {
   };
 }
 
-const pageNow = () => ({
-  width: window.innerWidth * window.devicePixelRatio,
-  height: window.innerHeight * window.devicePixelRatio,
-});
-
 function Drawing({
   className,
   view,
@@ -67,7 +62,6 @@ function Drawing({
   framesPerSecond = FRAMES_PER_SECOND,
   onTime,
   measured = false,
-  covers = false,
 }: {
   className: string;
   view: Frame;
@@ -79,7 +73,6 @@ function Drawing({
   framesPerSecond?: number | undefined;
   onTime?: (t: number) => void;
   measured?: boolean;
-  covers?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const shown = useRef(at ?? 0);
@@ -94,11 +87,10 @@ function Drawing({
           view,
           look.current.colors,
           look.current.fonts,
-          covers ? pageNow() : null,
         );
       look.current.onTime?.(t);
     },
-    [view, covers],
+    [view],
   );
   useEffect(() => {
     look.current = { layers, colors, onTime, fonts: fontsNow() };
@@ -288,7 +280,6 @@ export function Film({
       <Drawing
         key={jumped ? "welcome" : "film"}
         className="first-stage"
-        covers
         view={STAGE}
         layers={layers}
         colors={colors}
@@ -345,7 +336,6 @@ export function FirstOpen({
         <div className="first-columns">
           <Drawing
             className="first-hub"
-            covers
             view={HUB}
             layers={hubLayers}
             colors={colors}

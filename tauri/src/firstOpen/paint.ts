@@ -232,48 +232,14 @@ function sheetOf(width: number, height: number): OffscreenCanvasRenderingContext
   return pen;
 }
 
-export type Backdrop = { width: number; height: number };
-
-let wall: { sheet: OffscreenCanvas; colors: Colors; backdrop: Backdrop } | null = null;
-
-function backdropOf(width: number, height: number, backdrop: Backdrop, colors: Colors) {
-  if (
-    wall?.colors === colors &&
-    wall.sheet.width === width &&
-    wall.sheet.height === height &&
-    wall.backdrop.width === backdrop.width &&
-    wall.backdrop.height === backdrop.height
-  )
-    return wall.sheet;
-  const made = new OffscreenCanvas(width, height);
-  const pen = made.getContext("2d", { alpha: false });
-  if (!pen) return null;
-  pen.setTransform(
-    backdrop.width * 0.8,
-    0,
-    0,
-    backdrop.height * 0.8,
-    backdrop.width / 2,
-    backdrop.height * 0.3,
-  );
-  const gradient = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
-  gradient.addColorStop(0, colors.backdropTop);
-  gradient.addColorStop(1, colors.backdropBottom);
-  pen.fillStyle = gradient;
-  pen.fillRect(-1, -1, 3, 3);
-  wall = { sheet: made, colors, backdrop };
-  return made;
-}
-
 export function paintLayers(
   canvas: HTMLCanvasElement,
   layers: readonly Layer[],
   view: Frame,
   colors: Colors,
   fonts: Fonts,
-  backdrop: Backdrop | null = null,
 ): void {
-  const pen = canvas.getContext("2d", { alpha: backdrop === null });
+  const pen = canvas.getContext("2d");
   if (!pen) return;
   const { width, height } = canvas;
   if (width === 0 || height === 0) return;
@@ -284,9 +250,7 @@ export function paintLayers(
     y: (height - view.height * scale) / 2 - view.y * scale,
   };
   pen.setTransform(1, 0, 0, 1, 0, 0);
-  const behind = backdrop ? backdropOf(width, height, backdrop, colors) : null;
-  if (behind) pen.drawImage(behind, 0, 0);
-  else pen.clearRect(0, 0, width, height);
+  pen.clearRect(0, 0, width, height);
   for (const layer of layers) {
     if (layer.alpha <= 0) continue;
     if (layer.alpha >= 1) {
