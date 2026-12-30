@@ -73,7 +73,7 @@ fn told(raw: &str) -> MessageOutcome {
         .unwrap_or_else(|| "o Mac não disse o motivo.".to_owned());
     match told.delivery {
         Delivery::Delivered => MessageOutcome::Delivered,
-        Delivery::Queued if told.asks_permission => MessageOutcome::QueuedBehindPermission,
+        Delivery::Queued if told.asks_permission => MessageOutcome::QueuedBehindPermissionOnTheMac,
         Delivery::Queued => MessageOutcome::Queued,
         Delivery::NeedsAnswer => MessageOutcome::NotDelivered(WAITS_THERE.to_owned()),
         Delivery::NotDelivered => MessageOutcome::NotDelivered(why),

@@ -26,6 +26,7 @@ pub enum MessageOutcome {
     Delivered,
     Queued,
     QueuedBehindPermission,
+    QueuedBehindPermissionOnTheMac,
     NeedsAnswer,
     NotDelivered(String),
     Unsure(String),
@@ -57,6 +58,10 @@ impl MessageOutcome {
                 Tone::Waiting,
                 "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente para responder.".to_owned(),
             ),
+            Self::QueuedBehindPermissionOnTheMac => (
+                Tone::Waiting,
+                "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder.".to_owned(),
+            ),
             Self::NeedsAnswer => (
                 Tone::Waiting,
                 "Não entregue. Ele está esperando uma resposta tua.".to_owned(),
@@ -72,7 +77,10 @@ impl MessageOutcome {
             tone,
             keeps_text: !matches!(
                 self,
-                Self::Delivered | Self::Queued | Self::QueuedBehindPermission
+                Self::Delivered
+                    | Self::Queued
+                    | Self::QueuedBehindPermission
+                    | Self::QueuedBehindPermissionOnTheMac
             ),
             needs_answer: matches!(self, Self::NeedsAnswer | Self::QueuedBehindPermission),
         }
