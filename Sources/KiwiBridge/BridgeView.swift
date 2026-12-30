@@ -117,7 +117,7 @@ struct BridgeView: View {
 
 @MainActor
 struct PonteScene {
-    enum Kind: Equatable {
+    enum Kind: Equatable, CaseIterable {
         case looking
         case onWindows, crossing, onMac, offline
         case nobody, free
@@ -422,9 +422,11 @@ struct BridgeColumn: View {
     @State private var confirmFree: ModeTarget?
     @State private var details = false
 
+    static func shown(_ kind: PonteScene.Kind, isAway: Bool) -> PonteScene.Kind { isAway && kind != .looking ? .offline : kind }
+
     var body: some View {
         VStack(spacing: 12) {
-            switch scene.kind {
+            switch Self.shown(scene.kind, isAway: isAway) {
             case .looking:
                 ProgressView().controlSize(.small)
             case .onWindows:

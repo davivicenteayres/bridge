@@ -116,6 +116,14 @@ struct ComputersHubTests {
         #expect(page.frame.height > 60 && page.frame.height <= (600 - Self.bars) * 0.6, "\(page.frame.height)")
     }
 
+    @Test("fora de casa, nada por baixo do painel usa a ponte de casa")
+    func awayBringsNobody() {
+        for kind in PonteScene.Kind.allCases {
+            #expect([.offline, .looking].contains(BridgeColumn.shown(kind, isAway: true)))
+            #expect(BridgeColumn.shown(kind, isAway: false) == kind)
+        }
+    }
+
     @Test("outro computador escolhido mostra o painel dele, no escuro e no claro", arguments: [true, false])
     func anotherIsChosen(isDark: Bool) async throws {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
