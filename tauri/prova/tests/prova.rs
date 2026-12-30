@@ -1,0 +1,144 @@
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output, Stdio};
+
+    use serde_json::Value;
+
+    const FAKE: &str = env!("CARGO_BIN_EXE_fake-claude");
+    const PROVA: &str = env!("CARGO_BIN_EXE_kb-prova");
+
+    struct World(PathBuf);
+
+    impl World {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("kb-prova-{name}-{}", std::process::id()));
+            std::fs::remove_dir_all(&root).ok();
+            std::fs::create_dir_all(root.join("home").join("projeto")).unwrap();
+            std::fs::write(root.join("kb-prova.txt"), "teste").unwrap();
+            Self(root)
+        }
+
+        fn claude(&self, arguments: &[&str]) -> Output {
+            let mut child = Command::new(FAKE)
+                .args(arguments)
+                .current_dir(self.0.join("home").join("projeto"))
+                .env("KB_FAKE_CLAUDE_HOME", self.0.join("home"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(b"\n").unwrap();
+            child.wait_with_output().unwrap()
+        }
+
+        fn trust(&self) {
+            let answered = self.claude(&["--settings", "{}"]);
+            assert!(answered.status.success());
+        }
+
+        fn agents(&self) -> Vec<Value> {
+            let listed = self.claude(&["agents", "--json", "--all"]);
+            serde_json::from_slice(&listed.stdout).unwrap()
+        }
+
+        fn prova(&self, version: &str) -> (bool, String) {
+            let ran = Command::new(PROVA)
+                .args(["--data", self.0.to_str().unwrap(), "--fake", FAKE])
+                .env("KB_FAKE_CLAUDE_VERSION", version)
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+            print!("{said}{}", String::from_utf8_lossy(&ran.stderr));
+            (ran.status.success(), said)
+        }
+    }
+
+    impl Drop for World {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn open_someone_elses(world: &World, message: &str) -> Value {
+        world.trust();
+        let opened = world.claude(&["--bg", "--name", "do-harry", message]);
+        assert!(
+            opened.status.success(),
+            "{}",
+            String::from_utf8_lossy(&opened.stderr)
+        );
+        world.agents().remove(0)
+    }
+
+    #[test]
+    fn the_whole_route_passes_and_leaves_the_other_agent_as_it_was() {
+        let world = World::new("inteira");
+        let other = open_someone_elses(&world, "oi");
+        let (passed, said) = world.prova("2.1.358");
+        assert!(passed, "{said}");
+        assert!(said.contains("ok     recusar um agente que não é da prova"));
+        assert_eq!(
+            said.contains("ok     arquivo de fora com o hook a falhar: pede"),
+            cfg!(windows)
+        );
+        assert_eq!(world.agents(), [other]);
+    }
+
+    #[test]
+    fn nothing_opens_while_another_agent_is_working() {
+        let world = World::new("a-meio");
+        let other = open_someone_elses(&world, "[kb:ocupado]");
+        let (passed, said) = world.prova("2.1.358");
+        assert!(!passed);
+        assert!(
+            said.contains("há um agente a meio de um trabalho (do-harry)"),
+            "{said}"
+        );
+        assert!(said.contains("nada foi aberto"));
+        assert_eq!(world.agents(), [other]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failure_midway_stops_there_and_closes_what_it_opened() {
+        let world = World::new("falha");
+        let (passed, said) = world.prova("2.1.200");
+        assert!(!passed);
+        assert!(
+            said.contains("FALHOU arquivo de fora com a caixinha ligada: lê"),
+            "{said}"
+        );
+        assert!(!said.contains("hook a falhar"));
+        assert!(said.contains("ok     fechar só o que a prova abriu"));
+        assert_eq!(world.agents(), [] as [Value; 0]);
+    }
+
+    #[test]
+    fn a_folder_with_other_things_is_refused() {
+        let world = World::new("ocupada");
+        std::fs::remove_file(world.0.join("kb-prova.txt")).unwrap();
+        let (passed, said) = world.prova("2.1.358");
+        assert!(!passed && said.is_empty(), "{said}");
+        assert!(!world.0.join("log").exists());
+    }
+
+    #[test]
+    fn it_asks_for_a_folder_and_for_one_claude() {
+        let folder = std::env::temp_dir().join("kb-prova-nunca");
+        let folder = folder.to_str().unwrap();
+        for arguments in [
+            &["--fake", FAKE][..],
+            &["--data", folder],
+            &["--data", folder, "--real", "--fake", FAKE],
+            &["--data", "relativa", "--fake", FAKE],
+            &["--data", folder, "--real", "--any"],
+        ] {
+            let ran = Command::new(PROVA).args(arguments).output().unwrap();
+            assert_eq!(ran.status.code(), Some(2), "{arguments:?}");
+        }
+        assert!(!Path::new(folder).exists());
+    }
+}

@@ -454,6 +454,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bridge-prova"
+version = "0.1.0"
+dependencies = [
+ "bridge-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "bridge-win-sys"
 version = "0.1.0"
 dependencies = [
