@@ -34,7 +34,7 @@ public actor HostKeeper {
     private var talk: HostTalk?
     private var keeping: Task<Void, Never>?
     private var resting: Task<Void, Never>?
-    private var seen: HostList?
+    private var timesIdle = 0
     private var isWanted = false
     private var isStopped = false
 
@@ -74,23 +74,24 @@ public actor HostKeeper {
     public func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
         last += 1
         let errand = last
-        if talk == nil { start() }
-        var hasWoken = talk == nil
+        var idleBefore: Int?
         let asked = ContinuousClock.now
-        while keeping != nil, !Task.isCancelled, ContinuousClock.now - asked < Self.openingPatience {
-            do throws(HostUnasked) {
-                if talk == nil, !hasWoken {
-                    hasWoken = true
-                    start()
-                } else if let talk {
+        repeat {
+            if let talk {
+                do throws(HostUnasked) {
                     try await talk.ask(request, as: errand)
                     return errand
-                }
-            } catch  where error != .notOpen {
-                throw error
-            } catch {}
+                } catch  where error != .notOpen {
+                    throw error
+                } catch {}
+            } else if let idleBefore {
+                guard timesIdle == idleBefore else { throw .notOpen }
+            } else {
+                idleBefore = timesIdle
+                start()
+            }
             try? await Task.sleep(for: .milliseconds(20))
-        }
+        } while keeping != nil && !Task.isCancelled && ContinuousClock.now - asked < Self.openingPatience
         throw .notOpen
     }
 
@@ -102,10 +103,11 @@ public actor HostKeeper {
         var delay = Self.firstDelay
         while !Task.isCancelled, list() != nil {
             let opened = awake()
+            let seen = list()
             let how = await listen()
             if awake() - opened >= Self.longEnough { delay = Self.firstDelay }
             guard !Task.isCancelled else { break }
-            if how == .nothingToDo {
+            if how == .nothingToDo, list() == seen {
                 await wait { [list, pause, seen] in
                     while !Task.isCancelled, list() == seen { await pause(Self.restingLook) }
                 }
@@ -136,7 +138,7 @@ public actor HostKeeper {
         for await event in talk.events {
             if case .closed(let closing) = event {
                 how = closing
-                seen = list()
+                if closing == .nothingToDo { timesIdle += 1 }
                 self.talk = nil
             }
             told.yield(event)

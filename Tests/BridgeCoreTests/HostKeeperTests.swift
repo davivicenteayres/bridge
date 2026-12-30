@@ -24,6 +24,7 @@ private struct NoKeys: HostKeys {
         let clock = Mutex(Duration.zero)
         let lasts = Mutex(Duration.zero)
         let holds = Mutex(false)
+        let changesOnTheWayOut = Mutex(0)
 
         init(closingAfter most: Int, hasNothingToDo: Bool = false) {
             self.most = most
@@ -42,7 +43,14 @@ private struct NoKeys: HostKeys {
                     }
                     pipe.say(#"{"ready":{"version":1}}"#)
                     if count <= self.most { pipe.windows.finish() }
-                    return HostTalk(pipe: pipe, keys: NoKeys()) { self.hasNothingToDo }
+                    return HostTalk(pipe: pipe, keys: NoKeys()) {
+                        let changes = self.changesOnTheWayOut.withLock { left in
+                            defer { left = max(0, left - 1) }
+                            return left > 0
+                        }
+                        if changes { self.list.withLock { $0 = HostKeeperTests.list(count + 1) } }
+                        return self.hasNothingToDo
+                    }
                 },
                 pause: { delay in
                     if self.holds.withLock({ $0 }) { try? await Task.sleep(for: WallClock.slowRunner * 10) }
@@ -129,6 +137,29 @@ private struct NoKeys: HostKeys {
             #expect(computer.pauses.withLock { $0 } == expected.map { Duration.seconds($0) })
             await keeper.stop()
         }
+    }
+
+    @Test func aChangeWhileTheProgramLeavesIsNotLost() async {
+        let computer = Computer(closingAfter: 9, hasNothingToDo: true)
+        computer.changesOnTheWayOut.withLock { $0 = 3 }
+        let keeper = computer.keeper()
+        await keeper.start()
+        for _ in 0..<500 where computer.pauses.withLock({ $0.count < 5 }) { try? await Task.sleep(for: .milliseconds(5)) }
+        #expect(computer.pipes.withLock { $0.count } == 4)
+        #expect(computer.pauses.withLock { $0 } == [.seconds(2), .seconds(4), .seconds(8), HostKeeper.restingLook, HostKeeper.restingLook])
+        await keeper.stop()
+    }
+
+    @Test func aRequestWithNothingToDoIsAnsweredWithoutWaiting() async {
+        let computer = Computer(closingAfter: 99, hasNothingToDo: true)
+        let keeper = computer.keeper()
+        let refused = await WallClock.time {
+            for _ in 0..<10 { await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) } }
+        }
+        #expect(refused.took < WallClock.slowRunner)
+        let opened = computer.pipes.withLock { $0.count }
+        #expect((1...10).contains(opened))
+        await keeper.stop()
     }
 
     @Test func aChangeInTheListOpensItAgain() async throws {
