@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 
-use super::ways::Same;
 use super::*;
 use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
 use crate::hands::{Arrival, Because, Errand, Lost, Moved, Orders};
+use crate::members::{Leaving, Members, Transcript};
 use crate::net::Road;
 use crate::roads::{Bridged, Bridges};
+use crate::roster::RosterError;
 
 const LONG: usize = PIECE * 3 + 77;
 
@@ -222,6 +223,26 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
         assert_eq!(there.did("stop"), 0);
         let from = if brings { &there } else { &here };
         assert!(from.agent().status.is_some());
+    }
+}
+
+pub(super) struct Same;
+
+impl Members for Same {
+    fn waiting(&self, _now: u64) -> Vec<MachineId> {
+        Vec::new()
+    }
+
+    fn transcript_of(&self, _machine: MachineId) -> Option<Transcript> {
+        Some([7; 32])
+    }
+
+    fn met(&self, _: MachineId, _: &Transcript, _: u64) -> Result<Peer, RosterError> {
+        Err(RosterError::NotThere)
+    }
+
+    fn leave(&self, _: MachineId, _: Leaving) -> Result<Vec<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
     }
 }
 

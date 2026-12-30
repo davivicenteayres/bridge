@@ -3,38 +3,18 @@ use std::io::{BufRead, BufReader, Write, pipe};
 
 use serde_json::{Value, json};
 
+use super::road::Same;
 use super::*;
 use crate::errands;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::AGENT;
 use crate::link::Link;
-use crate::members::{Leaving, Members, Transcript};
+use crate::members::Transcript;
 use crate::order::encoded;
 use crate::roads::{Addresses, Bridged, Bridges, Ways};
-use crate::roster::RosterError;
 use crate::signing::UnsignedPass;
 
 const EXCHANGE: Transcript = [7; 32];
-
-pub(super) struct Same;
-
-impl Members for Same {
-    fn waiting(&self, _now: u64) -> Vec<MachineId> {
-        Vec::new()
-    }
-
-    fn transcript_of(&self, _machine: MachineId) -> Option<Transcript> {
-        Some(EXCHANGE)
-    }
-
-    fn met(&self, _: MachineId, _: &Transcript, _: u64) -> Result<Peer, RosterError> {
-        Err(RosterError::NotThere)
-    }
-
-    fn leave(&self, _: MachineId, _: Leaving) -> Result<Vec<MachineId>, RosterError> {
-        Err(RosterError::NotThere)
-    }
-}
 
 fn text_of(what: &Value) -> (String, &'static str) {
     let id = |value: &Value| serde_json::from_value::<MachineId>(value.clone()).unwrap();
