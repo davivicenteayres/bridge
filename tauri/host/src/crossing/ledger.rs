@@ -110,6 +110,8 @@ pub struct Crossing {
     pub left_out: LeftOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_aside: Option<KeptAside>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_code: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -449,6 +451,7 @@ impl Ledger {
                 stood: None,
                 left_out: LeftOut::default(),
                 kept_aside: None,
+                has_code: false,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -487,6 +490,7 @@ impl Ledger {
             stood: None,
             left_out: LeftOut::default(),
             kept_aside: None,
+            has_code: false,
         })
     }
 
@@ -523,6 +527,13 @@ impl Ledger {
         let _turn = self.turn();
         let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
         known.kept_aside = kept;
+        self.write(&known)
+    }
+
+    pub fn has_code(&self, id: &CrossingId) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.has_code = true;
         self.write(&known)
     }
 
@@ -599,6 +610,7 @@ impl Ledger {
                 stood: None,
                 left_out: LeftOut::default(),
                 kept_aside: None,
+                has_code: false,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -688,6 +700,7 @@ impl Ledger {
             stood: stopped.stood,
             left_out: LeftOut::default(),
             kept_aside: None,
+            has_code: false,
         })
     }
 

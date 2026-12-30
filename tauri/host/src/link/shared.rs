@@ -1,6 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
-use crate::hands::KeptHere;
+use crate::hands::{KeptHere, SeatThere};
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -125,6 +125,7 @@ fn both_sides_read_and_sign_the_same_words() {
             crossing: crossing.clone(),
             agent: agent.clone(),
             code,
+            seat_stays: false,
         })
     };
     let with_code = giving(Some(crate::hands::Wanted {
@@ -359,6 +360,7 @@ fn news() -> Vec<News> {
         stood: None,
         left_out: left_out(Some(WhyLeftOut::ClaudeCodeWontRead), false, true),
         kept_aside: None,
+        has_code: false,
     };
     let agents = AgentList {
         agents: vec![Agent {
@@ -450,6 +452,10 @@ fn news() -> Vec<News> {
         sign,
         text: text.to_owned(),
     };
+    news.push(News::LeavesSeat(SeatThere {
+        channel: "docs".to_owned(),
+        handle: "b1".to_owned(),
+    }));
     news.push(News::OrdersClaude {
         changes: vec![
             Change {

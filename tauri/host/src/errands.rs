@@ -13,7 +13,7 @@ use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
     Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
-    Lost, May, Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
+    Lost, May, Moved, Opening, Orders, Outcome, Saying, SeatThere, Stuck, Which, Why, WithCode,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
@@ -139,6 +139,7 @@ pub enum News {
     IsBig {
         bytes: u64,
     },
+    LeavesSeat(SeatThere),
     OrdersClaude {
         changes: Vec<Change>,
         seconds_left: u64,
@@ -263,6 +264,10 @@ async fn done(
         big: crate::hands::BIG,
         goes_big: &|bytes| {
             news(News::IsBig { bytes });
+            Box::pin(wish.is_told_to_go_on())
+        },
+        leaves_seat: &|seat| {
+            news(News::LeavesSeat(seat));
             Box::pin(wish.is_told_to_go_on())
         },
         code: match &wish.what {

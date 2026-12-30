@@ -54,7 +54,9 @@ enum HostWords {
                 ("branch", wanted.branch.map { text($0.text) } ?? "null"), ("accepted", wanted.accepted.map { text($0.text) }),
             ])
         }
-        return object([("give", object([("crossing", text(give.crossing.text)), ("agent", text(agent)), ("code", wanted)]))])
+        let stays = give.seatStays == true ? "true" : nil
+        let gives = object([("crossing", text(give.crossing.text)), ("agent", text(agent)), ("code", wanted), ("seatStays", stays)])
+        return object([("give", gives)])
     }
 
     static func taking(_ agent: String, _ landing: HostLanding, _ invented: HostInvented) -> String? {
@@ -77,6 +79,7 @@ struct HostInvented: Decodable {
 
         let crossing: BridgeName
         let code: Code?
+        let seatStays: Bool?
     }
 
     struct Take: Decodable {
@@ -104,6 +107,7 @@ struct HostLooked: Decodable {
     }
 
     let there: One?
+    let seat: One?
     let room: One?
 }
 

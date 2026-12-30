@@ -117,3 +117,13 @@ public struct HostKeptAside: Sendable, Equatable, Decodable {
         self.commit = commit
     }
 }
+
+public struct HostSeat: Sendable, Equatable, Decodable {
+    public let channel: String
+    public let handle: String
+
+    public init(channel: String, handle: String) {
+        self.channel = channel
+        self.handle = handle
+    }
+}

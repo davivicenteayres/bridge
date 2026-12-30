@@ -28,6 +28,8 @@
     "going": "Levando “{agent}”: {percent}%",
     "coming": "Trazendo “{agent}”: {percent}%",
     "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
+    "seat": "“{agent}” está no canal “{channel}” como @{handle}. Em {there}, fica fora do canal. O lugar dele fica guardado aqui e volta com ele.",
+    "seatComes": "“{agent}” está no canal “{channel}” como @{handle}. Aqui, fica fora do canal. O lugar dele fica guardado em {there} e volta com ele.",
     "claude": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
   },
   "code": {
@@ -44,6 +46,7 @@
     "makes": "“{project}” ainda não existe em {there}. Vai ser criada uma pasta nova para ele, dentro da pasta padrão de lá.",
     "makesHere": "“{project}” ainda não existe neste computador. Vai ser criada uma pasta nova para ele, dentro da pasta padrão.",
     "apart": "{there} só recebe. Por isso o código abre numa pasta nova, ao lado da pasta do projeto, que não muda.",
+    "noAddress": "O endereço do repositório não vem. Junte-o você, se quiser mandar o código para o GitHub.",
     "someoneElse": "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
     "ignored": "O que o .gitignore esconde, como .env, não vai.",
     "ignoredComes": "O que o .gitignore esconde, como .env, não vem.",
@@ -170,6 +173,8 @@
     "codeNames": "há nomes de arquivo que não servem no computador de destino",
     "codeTooBig": "o código é grande demais",
     "codeFolderTaken": "já existe um projeto ou uma pasta com esse nome no computador de destino, e não mexi neles",
+    "codeFolderGone": "a pasta onde o código dele estava já não existe",
+    "seatNotHeld": "não consegui guardar o lugar dele no canal, e por isso não o parei",
     "codeLink": "a pasta .claude tem um atalho para outro lugar, e isso não sei levar",
     "codeNewFiles": "apareceram arquivos novos na pasta depois que você conferiu",
     "codeNotAccepted": "as ordens para o Claude que vinham com o código não foram aceitas",

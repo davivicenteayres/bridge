@@ -33,6 +33,8 @@ pub(super) struct Wire<'a> {
     is_direct: Result<bool, Lost>,
     says: Result<(), Because>,
     asked_big: StdMutex<Vec<u64>>,
+    pub(super) leaves: Result<(), Because>,
+    pub(super) asked_seat: StdMutex<Vec<SeatThere>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,
@@ -52,6 +54,8 @@ impl<'a> Wire<'a> {
             is_direct: Ok(true),
             says: Ok(()),
             asked_big: StdMutex::default(),
+            leaves: Ok(()),
+            asked_seat: StdMutex::default(),
             presses_on: None,
             pressed: StdMutex::default(),
             left_out: StdMutex::default(),
@@ -172,6 +176,10 @@ pub(super) async fn lands_with(
         goes_big: &|bytes| {
             wire.asked_big.lock().unwrap().push(bytes);
             Box::pin(std::future::ready(wire.says))
+        },
+        leaves_seat: &|seat| {
+            wire.asked_seat.lock().unwrap().push(seat);
+            Box::pin(std::future::ready(wire.leaves))
         },
         code: code.map(|(seen, _)| WithCode {
             seen,
@@ -527,7 +535,7 @@ pub(crate) async fn two_awake(brings: bool) -> (There, There) {
     let (here, there) = pair(brings);
     here.place.with_choices();
     there.place.with_choices();
-    let last = if brings { 2 } else { 3 };
+    let last = 3;
     let fault = if brings {
         Fault::AllFrom
     } else {
@@ -803,7 +811,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
             let moved = go(&here, &wire, brings).await;
             assert_eq!(moved, Moved::Stayed(Because::Cancelled));
             assert_eq!((here.did("stop"), there.did("stop")), (0, 0));
-            assert_eq!(wire.steps(), usize::from(!brings));
+            assert_eq!(wire.steps(), 1);
             check(&here, &there, moved, brings, "before");
         }
     }
@@ -816,6 +824,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         opens_without: &|_| {},
         big: BIG,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
@@ -875,7 +884,7 @@ async fn one_cut_at_any_step_but_the_order_still_arrives() {
                 let (here, there) = pair(brings);
                 let wire = Wire::new(&there, Some((step, fault)));
                 let moved = go(&here, &wire, brings).await;
-                let is_the_order = step == usize::from(!brings);
+                let is_the_order = step == 1;
                 let end = if is_the_order {
                     Moved::Stayed(Because::LineLost)
                 } else {
@@ -904,7 +913,7 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
             if step < last {
                 assert_eq!(moved, Moved::Stayed(Because::Forgotten), "{brings} {step}");
                 assert_eq!(is_awake_here, !brings, "{brings} {step}");
-                assert!(!brings || !awake(&there) || step == 0);
+                assert!(!brings || !awake(&there) || step <= 1);
             } else if brings {
                 assert_eq!(
                     (moved, is_awake_here),
@@ -916,6 +925,36 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
                 let on = here.hands.turn_on_here_anyway(AGENT).await;
                 assert!(on.is_ok() && awake(&here), "{on:?}");
             }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_in_a_channel_only_goes_when_the_person_agrees_and_its_seat_waits() {
+    let seat = format!(
+        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
+    );
+    for brings in [false, true] {
+        for leaves in [Ok(()), Err(Because::Cancelled)] {
+            let (here, there) = pair(brings);
+            let from = if brings { &there } else { &here };
+            from.agent().seats.clone_from(&seat);
+            let mut wire = Wire::new(&there, None);
+            wire.leaves = leaves;
+            let moved = go(&here, &wire, brings).await;
+            let asked = wire.asked_seat.lock().unwrap().clone();
+            assert_eq!(asked.len(), 1, "{brings}");
+            assert_eq!((&*asked[0].channel, &*asked[0].handle), ("docs", "b1"));
+            let goes = leaves.is_ok();
+            assert_eq!(from.did("hold"), usize::from(goes), "{brings}");
+            assert_eq!(from.did("bind"), 0, "{brings}");
+            let end = if goes {
+                Moved::Arrived(Arrival::Awake)
+            } else {
+                Moved::Stayed(Because::Cancelled)
+            };
+            assert_eq!(moved, end, "{brings}");
+            check(&here, &there, moved, brings, "seat");
         }
     }
 }

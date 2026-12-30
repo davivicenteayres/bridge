@@ -56,6 +56,7 @@ function said(name: string, news: unknown): string[] {
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
   if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
+  if ("leavesSeat" in read) return [stepLine({ seat: read.leavesSeat }, request, shown)];
   if ("ordersClaude" in read)
     return [stepLine({ claude: read.ordersClaude, since: 0 }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);

@@ -23,6 +23,7 @@ mod carrying;
 mod conducting;
 mod moving;
 mod receiving;
+mod seats;
 mod shelf;
 mod stuck;
 mod waiting;
@@ -33,6 +34,7 @@ pub use conducting::{
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
+pub use seats::SeatThere;
 pub use shelf::Shelf;
 pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
@@ -199,6 +201,7 @@ pub enum Why {
     WaitedTooLong,
     Busy,
     HasSeat,
+    SeatNotHeld,
     SeatsUnread,
     MessagesWaiting,
     CodeToSend,
@@ -219,6 +222,7 @@ pub enum Why {
     CodeTooBig,
     CodeLink,
     CodeFolderTaken,
+    CodeFolderGone,
     CodeNewFiles,
     CodeNotAccepted,
     CodeNotUndone,
@@ -252,6 +256,7 @@ pub enum Outcome {
     Leaving(Leaving),
     Code(CodeThere),
     Room(Room),
+    Seat(Option<SeatThere>),
     Followed(Followed),
     NotDone(Why),
 }

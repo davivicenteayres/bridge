@@ -51,6 +51,8 @@ pub struct Giving {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Wanted>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub seat_stays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,6 +192,7 @@ impl Core {
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         self.stop_what_was_asked();
         self.finish_code().await;
+        self.seats_that_can_sit().await;
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -337,7 +340,7 @@ impl Core {
             _ => return Err(Why::Busy),
         }
         let seat = session_end::seat_of(&self.kiwi, &session).await;
-        if seat.map_err(|_| Why::SeatsUnread)?.is_some() {
+        if seat.map_err(|_| Why::SeatsUnread)?.is_some() && !giving.seat_stays {
             return Err(Why::HasSeat);
         }
         if held(&self.waiting).count(&giving.agent) > 0 {
@@ -401,6 +404,9 @@ impl Core {
     ) -> Result<Total, Why> {
         let short = session.short_id.as_deref().ok_or(Why::NotFound)?;
         let pid = session.pid.ok_or(Why::NotRunning)?;
+        if giving.seat_stays {
+            self.hold_seat(session).await?;
+        }
         self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
         let mut looks = 0;
         while !(mover.look.is_gone)(pid) {
@@ -503,6 +509,7 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             mover.arrivals.drop_leaving(&known.id);
             self.has_woken(known);
+            self.sit_again(&known.agent).await;
             let closed = ledger.back(&known.id, known.with, None, now());
             return closed.map_err(refused);
         }
@@ -529,6 +536,7 @@ impl Core {
         let turned = self.turned_on(known).await;
         if turned == Followed::Back {
             self.has_woken(known);
+            self.sit_again(&known.agent).await;
         }
         turned
     }
@@ -548,6 +556,9 @@ impl Core {
             let folder = self.folder_for(known).ok()?;
             Some((landing, opens, folder))
         });
+        if landed.is_none() && known.has_code {
+            return Followed::BackAsleep;
+        }
         if let Some((landing, opens, folder)) = landed {
             return match self.wake_here(known, landing, &opens, folder).await {
                 Arrival::Awake => Followed::Back,

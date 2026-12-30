@@ -1606,6 +1606,54 @@
  {
   "request": "agents",
   "news": {
+   "leavesSeat": {
+    "channel": "docs",
+    "handle": "b1"
+   }
+  },
+  "says": [
+   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "leavesSeat": {
+    "channel": "docs",
+    "handle": "b1"
+   }
+  },
+  "says": [
+   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "leavesSeat": {
+    "channel": "docs",
+    "handle": "b1"
+   }
+  },
+  "says": [
+   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "leavesSeat": {
+    "channel": "docs",
+    "handle": "b1"
+   }
+  },
+  "says": [
+   "“docs-1” está no canal “docs” como @b1. Aqui, fica fora do canal. O lugar dele fica guardado em Servidor e volta com ele."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
    "ordersClaude": {
     "changes": [
      {

@@ -515,3 +515,77 @@ async fn a_new_project_never_takes_a_name_or_a_folder_that_is_there() {
         assert_eq!(shelf.new_project(Some(name)), Err(Why::CodeNames), "{name}");
     }
 }
+
+#[tokio::test]
+async fn code_is_never_taken_from_under_an_agent_that_woke() {
+    for creates in [false, true] {
+        let (here, there) = with_code(false);
+        let sha = seen(&here).await;
+        let steps = {
+            let (here, there) = with_code(false);
+            let wire = Wire::new(&there, None);
+            go_with(&here, &wire, false, Some((&seen(&here).await, true))).await;
+            wire.steps()
+        };
+        let wire = Wire::new(&there, Some((steps - 1, Fault::AllFrom)));
+        let landing = Landing {
+            project: creates.then(|| "novo".to_owned()).or(landing().project),
+            creates,
+            ..landing()
+        };
+        lands_with(&here, &wire, false, landing, Some((&sha, true))).await;
+        let known = there.arrivals.ledger().all().unwrap().remove(0);
+        assert_eq!(known.phase, Phase::Receiving, "{creates}");
+        let state = there.arrivals.ledger().folder_of(&known.id);
+        there.agent().blocks = Some(state.join("state.next"));
+        let landed = there.hands.0.land(MAC, &known.id, None).await;
+        assert!(landed.is_err(), "{creates}");
+        assert!(there.agent().status.is_some(), "{creates}");
+        let made = there.hands.0.shelf.made_for(Some("novo")).unwrap();
+        let folder = if creates { made } else { there.place.project() };
+        let text = fs::read_to_string(folder.join("a.txt")).unwrap();
+        assert_eq!(text.trim(), "changed", "{creates}");
+    }
+}
+
+#[tokio::test]
+async fn without_its_folder_what_came_apart_never_opens_in_the_project() {
+    let (here, there) = with_code(true);
+    here.hands.these_control(BTreeSet::new());
+    let sha = seen(&there).await;
+    let wire = Wire::new(&there, None);
+    go_with(&here, &wire, true, Some((&sha, true))).await;
+    let known = here.arrivals.ledger().all().unwrap().remove(0);
+    let core = &here.hands.0;
+    let apart = core.folder_for(&known).unwrap();
+    assert_ne!(Path::new(&apart), here.place.project());
+    fs::remove_dir_all(&apart).unwrap();
+    assert_eq!(core.folder_for(&known), Err(Why::CodeFolderGone));
+    here.agent().status = None;
+    let before = here.did("--resume");
+    assert_eq!(core.turn_on(&known).await, Followed::BackAsleep);
+    assert_eq!(here.did("--resume"), before);
+}
+
+#[tokio::test]
+async fn a_new_project_only_takes_the_address_of_one_that_controls() {
+    for controls in [true, false] {
+        let (here, there) = with_code(true);
+        if !controls {
+            here.hands.these_control(BTreeSet::new());
+        }
+        let address = "https://example.com/a/b.git";
+        git(&there, &["remote", "add", "origin", address]);
+        let sha = seen(&there).await;
+        let wire = Wire::new(&there, None);
+        let landing = Landing {
+            project: Some("novo".to_owned()),
+            creates: true,
+            ..landing()
+        };
+        lands_with(&here, &wire, true, landing, Some((&sha, true))).await;
+        let made = here.hands.0.shelf.made_for(Some("novo")).unwrap();
+        let config = fs::read_to_string(made.join(".git/config")).unwrap();
+        assert_eq!(config.contains(address), controls);
+    }
+}

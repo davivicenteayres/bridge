@@ -31,6 +31,7 @@ import {
   clean,
   manyLine,
   apartLine,
+  codeWords,
   isLook,
   keptAsideLine,
   makesLine,
@@ -450,7 +451,10 @@ export function HostFormCard({
   const isLooking = takesCode && seen === "looking" && (project !== null || chose === null);
   const isComing = form.kind === "bring";
   const also = creates
-    ? [makesLine(folder, computer.name, isComing)]
+    ? [
+        makesLine(folder, computer.name, isComing),
+        ...(isComing && computer.controls === false ? [codeWords.noAddress] : []),
+      ]
     : isComing && computer.controls === false
       ? [apartLine(computer.name)]
       : [];

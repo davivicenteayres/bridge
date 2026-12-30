@@ -19,6 +19,7 @@ pub struct Apart {
     pub from: Option<PathBuf>,
     pub into: PathBuf,
     pub crossing: String,
+    pub takes_address: bool,
 }
 
 impl Apart {
@@ -56,7 +57,7 @@ impl Apart {
     async fn address(&self, told: Option<&str>) -> Result<Option<String>, CodeWhy> {
         match &self.from {
             Some(from) => address_of(&Repo::new(Arc::clone(&self.runner), from)).await,
-            None => Ok(told.and_then(safe_address)),
+            None => Ok(told.filter(|_| self.takes_address).and_then(safe_address)),
         }
     }
 

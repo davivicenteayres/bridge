@@ -72,6 +72,9 @@ pub enum Looking {
     There {
         agent: String,
     },
+    Seat {
+        agent: String,
+    },
     Room {
         agent: String,
         landing: Landing,
@@ -173,6 +176,7 @@ impl Core {
         go(still)?;
         match looking {
             Looking::There { agent } => self.code_there(&agent).await.map(Outcome::Code),
+            Looking::Seat { agent } => self.seat_there(&agent).await.map(Outcome::Seat),
             Looking::Room {
                 agent,
                 landing,
@@ -404,17 +408,23 @@ impl Core {
             from,
             into,
             crossing: known.id.as_str().to_owned(),
+            takes_address: landing.through.is_none(),
         }))
     }
 
     pub(super) fn folder_for(&self, known: &Crossing) -> Result<String, Why> {
-        if let Ok(Some(apart)) = self.apart_of(known)
-            && apart.into.is_dir()
-        {
+        let landing = known.landing.as_ref().ok_or(Why::CrossingClosed)?;
+        let listed = self.shelf.folder_of(landing.project.as_deref());
+        let Some(apart) = self.apart_of(known)?.filter(|_| known.has_code) else {
+            return listed;
+        };
+        if apart.into.is_dir() {
             return Ok(apart.into.to_string_lossy().into_owned());
         }
-        let landing = known.landing.as_ref().ok_or(Why::CrossingClosed)?;
-        self.shelf.folder_of(landing.project.as_deref())
+        listed
+            .ok()
+            .filter(|_| landing.creates)
+            .ok_or(Why::CodeFolderGone)
     }
 
     pub(super) async fn place_code(
@@ -431,6 +441,11 @@ impl Core {
             if !is_accepted {
                 apart.clear()?;
                 return Err(shown.err().unwrap_or(Why::CodeNotAccepted));
+            }
+            let noted = self.mover()?.arrivals.ledger().has_code(&known.id);
+            if noted.is_err() {
+                apart.clear()?;
+                return Err(Why::CrossingsUnread);
             }
             return Ok(apart.open(&ready.repo, &ready.snapshot).await?);
         }

@@ -227,11 +227,18 @@ impl Core {
         if let Some(ready) = self.code_in(&known).await? {
             self.place_code(&known, &ready, accepted).await?;
         }
+        let placed = mover.arrivals.ledger().get(id).map_err(refused)?;
+        let known = placed.ok_or(Why::CrossingClosed)?;
         let folder = self.folder_for(&known)?;
         let landed = self.open_what_came(&known, &landing, &opens, folder).await;
         match &landed {
             Ok(_) => self.code_stays(&known).await?,
-            Err(_) => self.take_code_back(&known).await?,
+            Err(_) => {
+                let now = mover.arrivals.ledger().get(id).map_err(refused)?;
+                if now.is_some_and(|now| matches!(now.phase, Phase::Receiving | Phase::Dead)) {
+                    self.take_code_back(&known).await?;
+                }
+            }
         }
         landed
     }
@@ -258,6 +265,9 @@ impl Core {
             return Ok(Followed::Arrived(Arrival::Asleep));
         }
         let arrival = self.wake_here(known, landing, opens, folder).await;
+        if arrival == Arrival::Awake {
+            self.sit_again(&known.agent).await;
+        }
         let closed = mover
             .arrivals
             .landed(id, from, arrival != Arrival::Awake, now());

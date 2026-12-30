@@ -48,6 +48,7 @@ export type Stuck = {
   name: string | null;
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
+export type Seat = { channel: string; handle: string };
 export type KeptAside = {
   crossing: string;
   name: string | null;
@@ -108,6 +109,7 @@ export type News =
   | { opensWithout: LeftOut }
   | { isBig: number }
   | { ordersClaude: OrdersAsked }
+  | { leavesSeat: Seat }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null; creates?: true };
@@ -131,7 +133,8 @@ export type Step =
   | "confirming"
   | { at: number; of: number }
   | { big: number }
-  | { claude: OrdersAsked; since: number };
+  | { claude: OrdersAsked; since: number }
+  | { seat: Seat };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -453,6 +456,10 @@ export function readNews(value: unknown): News {
     }
     case "isBig":
       return { isBig: count(fields(inside)["bytes"]) };
+    case "leavesSeat": {
+      const seat = fields(inside);
+      return { leavesSeat: { channel: text(seat["channel"]), handle: text(seat["handle"]) } };
+    }
     case "ordersClaude":
       return {
         ordersClaude: {
@@ -502,6 +509,11 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
   if ("claude" in step) return fill(steps.claude, shown);
+  if ("seat" in step) {
+    const { channel, handle } = step.seat;
+    const line = request.kind === "bringHere" ? steps.seatComes : steps.seat;
+    return fill(line, shown, { channel: clean(channel), handle: clean(handle) });
+  }
   if ("big" in step) {
     const size = Math.ceil(step.big / 1048576);
     const minutes = Math.max(1, Math.ceil(size / 60));

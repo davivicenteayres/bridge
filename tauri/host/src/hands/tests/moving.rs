@@ -25,6 +25,7 @@ pub(crate) struct Agent {
     pub(crate) says_no_room: bool,
     pub(crate) last_words: bool,
     pub(crate) version: &'static str,
+    pub(crate) blocks: Option<PathBuf>,
 }
 
 pub(crate) struct There {
@@ -85,6 +86,7 @@ impl There {
             says_no_room: false,
             last_words: false,
             version: "2.1.358 (Claude Code)",
+            blocks: None,
         }));
         Self::with(place, agent)
     }
@@ -103,6 +105,12 @@ impl There {
                     CommandResult::success(if has("status") { changes } else { unsent })
                 });
                 return said.unwrap_or_else(|| CommandResult::failure(128, "not a repository"));
+            }
+            if call.executable == "/opt/kiwi" && has("hold") {
+                return CommandResult::success("a-token-of-more-than-20-letters\n");
+            }
+            if call.executable == "/opt/kiwi" && has("bind") {
+                return CommandResult::success("");
             }
             if call.executable == "/opt/kiwi" {
                 return CommandResult::success(now.seats.clone());
@@ -148,6 +156,9 @@ impl There {
                 if now.comes_as_copy {
                     now.copy_runs = true;
                     return CommandResult::success("backgrounded · c9f0f45b\n");
+                }
+                if let Some(state) = &now.blocks {
+                    fs::create_dir_all(state.join("x")).unwrap();
                 }
                 now.status = Some("idle");
                 now.is_listed = true;
@@ -208,6 +219,7 @@ impl There {
             crossing,
             agent: AGENT.to_owned(),
             code: None,
+            seat_stays: false,
         });
         let data = serde_json::to_string(&giving).unwrap();
         self.hands.act(from, Action::Move, &data, &|| true).await
@@ -350,6 +362,7 @@ async fn one_forgotten_while_it_stops_is_turned_on_again_here() {
         crossing: id('a'),
         agent: AGENT.to_owned(),
         code: None,
+        seat_stays: false,
     });
     let data = serde_json::to_string(&giving).unwrap();
     let agent = there.agent.clone();
@@ -560,4 +573,32 @@ const fn stopped(code: Code) -> Stopped {
         code,
         stood: None,
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_seat_waits_here_and_comes_back_with_the_agent() {
+    let seat = format!(
+        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
+    );
+    let there = There::new();
+    there.agent().seats = seat;
+    let giving = Moving::Give(Giving {
+        crossing: id('a'),
+        agent: AGENT.to_owned(),
+        code: None,
+        seat_stays: true,
+    });
+    let data = serde_json::to_string(&giving).unwrap();
+    let left = there.hands.act(MAC, Action::Move, &data, &|| true).await;
+    assert!(matches!(left, Outcome::Leaving(_)), "{left:?}");
+    let ledger = there.arrivals.ledger().folder().to_owned();
+    let kept = ledger.join(format!("seat-{AGENT}.json"));
+    assert!(kept.is_file());
+    let state = fs::read_to_string(ledger.join("a".repeat(32)).join("state.json"));
+    assert!(!state.unwrap().contains("a-token-of"));
+    assert_eq!((there.did("hold"), there.did("bind")), (1, 0));
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await;
+    assert_eq!((there.did("bind"), there.did("--resume")), (1, 1));
+    assert!(!kept.exists());
 }

@@ -53,6 +53,7 @@ impl Two {
             from: from.map(|from| self.at(from)),
             into: self.at(into),
             crossing: "a".repeat(32),
+            takes_address: true,
         }
     }
 

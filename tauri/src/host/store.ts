@@ -118,7 +118,7 @@ export function surelyNotSent({ ended, notAsked }: Errand): boolean {
 }
 
 export const asksToGoOn = (step: Step): boolean =>
-  typeof step === "object" && ("big" in step || "claude" in step);
+  typeof step === "object" && ("big" in step || "claude" in step || "seat" in step);
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
@@ -385,6 +385,10 @@ export class HostStore {
         }
         if ("isBig" in event.what) {
           const step = { big: event.what.isBig };
+          return this.change(event.errand, () => ({ step }));
+        }
+        if ("leavesSeat" in event.what) {
+          const step = { seat: event.what.leavesSeat };
           return this.change(event.errand, () => ({ step }));
         }
         if ("ordersClaude" in event.what) {

@@ -47,7 +47,7 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
     case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
-    case codeNotThere, codeFolderTaken, codeBelow, codeNoBranch, codeShallow, codeMidway
+    case codeNotThere, codeFolderTaken, codeFolderGone, seatNotHeld, codeBelow, codeNoBranch, codeShallow, codeMidway
     case codeFilters, codeHidden, codeInnerRepo, codeOtherRepo, codeFolderChanged, codeSomeoneThere
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
@@ -520,6 +520,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case opensWithout(HostLeftOut)
     case isBig(bytes: UInt64)
     case ordersClaude(HostOrdersAsked)
+    case leavesSeat(HostSeat)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -550,6 +551,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "isBig": self = .isBig(bytes: try one.read(Big.self).bytes)
+        case "leavesSeat": self = .leavesSeat(try one.read())
         case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)

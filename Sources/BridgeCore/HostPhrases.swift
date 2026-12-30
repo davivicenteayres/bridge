@@ -35,7 +35,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, claude }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, claude, seat, seatComes }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
@@ -46,6 +46,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     public enum Code: String, CaseIterable, Sendable {
         case title, looking, send, bring, branch, branchComes, changed, new, newMore, someoneElse, someoneElseComes, newProject, makes, makesHere, apart,
+            noAddress,
             ignored, ignoredComes, stays
         case needsFolder, needsFolderComes, onlyTalk, onlyTalkComes, cannot, cannotComes, notSeen, notSeenComes
         case see, ordersTitle, ordersNote, ordersCome, ordersGo, refusing, added, removed, edited, counts, onlyMode, cut, skips, comes, goes, lastMinute
@@ -119,6 +120,9 @@ public struct HostPhrases: Sendable, Decodable {
             let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
             return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
         case .claude: return fill(steps[Step.claude.rawValue], shown)
+        case .seat(let seat):
+            let which: Step = if case .bringHere = request { .seatComes } else { .seat }
+            return fill(steps[which.rawValue], shown, ["channel": HostShown.clean(seat.channel), "handle": HostShown.clean(seat.handle)])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }

@@ -522,7 +522,9 @@ struct HostFormSheet: View {
 
     private var also: [String] {
         switch folder {
-        case .new(let project): [model.phrases.makes(project, computer.called, isComing: isComing)]
+        case .new(let project):
+            [model.phrases.makes(project, computer.called, isComing: isComing)]
+                + (isComing && !computer.controls ? [model.phrases.code(.noAddress)] : [])
         case .listed where isComing && !computer.controls: [model.phrases.apart(computer.called)]
         default: []
         }
