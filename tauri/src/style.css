@@ -1750,6 +1750,21 @@ dialog > .window-buttons {
   transition: transform var(--smooth-press) var(--smooth);
 }
 
+.capsule:active:not(:disabled)::after,
+.tab:active:not(:disabled)::after,
+.refresh:active:not(:disabled)::after,
+.segmented button:active:not(:disabled)::after,
+.preset-card:active:not(:disabled)::after,
+.preset-new:active:not(:disabled)::after,
+.theme-choice:active:not(:disabled)::after,
+[role="menuitem"]:active:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: calc((1 - 1 / var(--press)) * 50% - 1px);
+  z-index: -1;
+  border-radius: inherit;
+}
+
 .preset-card,
 .preset-new,
 .theme-choice,

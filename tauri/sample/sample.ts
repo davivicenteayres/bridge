@@ -106,6 +106,10 @@ choices("quique", (value) => {
   root.style.setProperty("--spring-press-time", `${press.ms / 1000}s`);
 });
 choices("luz", (value) => root.style.setProperty("--sample-light", lights[feel(value)]));
+const asked = document.querySelector<HTMLButtonElement>(
+  '[data-choice="modo"] [aria-pressed="true"]',
+);
+if (asked) root.style.setProperty("color-scheme", asked.value);
 choices("modo", (value) => root.style.setProperty("color-scheme", value));
 choices("movimento", (value) => {
   root.dataset["motion"] = value;

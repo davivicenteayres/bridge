@@ -92,3 +92,10 @@ test("a layer that opens puts out the lights under it, so its blur has nothing m
 test("the light is not a span, so nothing that reads a button's text by its spans finds it", () => {
   expect(read("./light.ts")).toContain('const layer = document.createElement("i");');
 });
+
+test("a pressed button still takes the click up to its edge: only the drawing yields", () => {
+  const area = rule(PRESSABLE.map((each) => `${each}:active:not(:disabled)::after`).join(",\n"));
+  expect(area).toContain('content: "";');
+  expect(area).toContain("position: absolute;");
+  expect(area).toContain("inset: calc((1 - 1 / var(--press)) * 50% - 1px);");
+});
