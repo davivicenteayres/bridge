@@ -113,6 +113,12 @@ impl Session {
         self.pid.is_some()
     }
 
+    pub fn asks_permission(&self) -> bool {
+        self.waiting_for
+            .as_deref()
+            .is_some_and(|what| what.contains("permission"))
+    }
+
     pub fn is_asleep(&self) -> bool {
         self.kind == Kind::Background
             && self.pid.is_none()

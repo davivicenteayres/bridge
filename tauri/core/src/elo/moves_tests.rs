@@ -1181,7 +1181,16 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
     };
     for (answer, tone, expected) in [
         (Ok(r#"{"delivery":"delivered"}"#), Tone::Good, "Entregue."),
-        (Ok(r#"{"delivery":"queued"}"#), Tone::Waiting, "Na fila"),
+        (
+            Ok(r#"{"delivery":"queued"}"#),
+            Tone::Waiting,
+            "Na fila: ele lê",
+        ),
+        (
+            Ok(r#"{"delivery":"queued","asksPermission":true}"#),
+            Tone::Waiting,
+            "Na fila: ele está esperando resposta a um pedido de licença.",
+        ),
         (
             Ok(r#"{"delivery":"needsAnswer"}"#),
             Tone::Bad,
