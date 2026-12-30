@@ -24,19 +24,40 @@ type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 type Line = Extract<Paint, { kind: "line" }>;
 
-let latest: { pen: Pen; paint: Line; colors: Colors; gradient: CanvasGradient } | null = null;
+type Base = { scale: number; x: number; y: number };
 
-const sameLine = (a: Line, b: Line): boolean =>
-  a.from === b.from && a.to === b.to && a.start === b.start && a.end === b.end;
+let base: Base = { scale: 1, x: 0, y: 0 };
 
-function gradientOf(pen: Pen, paint: Line, colors: Colors): CanvasGradient {
-  if (latest?.pen === pen && latest.colors === colors && sameLine(latest.paint, paint))
-    return latest.gradient;
-  const gradient = pen.createLinearGradient(...paint.from, ...paint.to);
-  gradient.addColorStop(0, colors[paint.start]);
-  gradient.addColorStop(1, colors[paint.end]);
-  latest = { pen, paint, colors, gradient };
+const setBase = (pen: Pen): void => pen.setTransform(base.scale, 0, 0, base.scale, base.x, base.y);
+
+function moved(pen: Pen, a: number, b: number, c: number, d: number, e: number, f: number): void {
+  const { scale, x, y } = base;
+  pen.setTransform(scale * a, scale * b, scale * c, scale * d, scale * e + x, scale * f + y);
+}
+
+const gradients = new Map<string, CanvasGradient>();
+
+function gradientOf(pen: Pen, paint: Line | null, colors: Colors): CanvasGradient {
+  const start = paint ? colors[paint.start] : colors.plateTop;
+  const end = paint ? colors[paint.end] : colors.plateBottom;
+  const name = `${paint ? "line" : "plate"} ${start} ${end}`;
+  const known = gradients.get(name);
+  if (known) return known;
+  const gradient = paint
+    ? pen.createLinearGradient(0, 0, 1, 0)
+    : pen.createRadialGradient(0, -0.3, 0, 0, -0.3, 1.5);
+  gradient.addColorStop(0, start);
+  gradient.addColorStop(1, end);
+  gradients.set(name, gradient);
   return gradient;
+}
+
+function along(pen: Pen, { from, to }: Line, draw: (length: number) => void): void {
+  const x = to[0] - from[0];
+  const y = to[1] - from[1];
+  moved(pen, x, y, -y, x, from[0], from[1]);
+  draw(Math.hypot(x, y));
+  setBase(pen);
 }
 
 type Dots = Extract<Shape, { kind: "dots" }>;
@@ -61,13 +82,12 @@ function groundOf({ tiles, r, turn }: Dots): { shade: number; path: Path2D }[] {
 
 function paintDots(pen: Pen, shape: Dots, colors: Colors): void {
   pen.fillStyle = colors[shape.color];
-  pen.save();
-  pen.transform(...shape.turn);
+  moved(pen, ...shape.turn);
   for (const { shade, path } of groundOf(shape)) {
     pen.globalAlpha = shade * shape.alpha;
     pen.fill(path);
   }
-  pen.restore();
+  setBase(pen);
 }
 
 function paintLines(pen: Pen, shape: Extract<Shape, { kind: "lines" }>, colors: Colors): void {
@@ -78,20 +98,24 @@ function paintLines(pen: Pen, shape: Extract<Shape, { kind: "lines" }>, colors: 
     pen.moveTo(ends[i] ?? 0, ends[i + 1] ?? 0);
     pen.lineTo(ends[i + 2] ?? 0, ends[i + 3] ?? 0);
   }
-  pen.globalAlpha = shape.stroke.alpha;
-  pen.strokeStyle = styleOf(pen, shape.stroke, shape, colors);
-  pen.lineWidth = shape.width;
-  pen.stroke();
+  strokeWith(pen, shape.stroke, shape.width, colors);
 }
 
-function styleOf(pen: Pen, paint: Paint, shape: Shape, colors: Colors): string | CanvasGradient {
+function strokeWith(pen: Pen, paint: Paint, width: number, colors: Colors, path?: Path2D): void {
+  const draw = (length: number) => {
+    pen.lineWidth = width / length;
+    if (path) pen.stroke(path);
+    else pen.stroke();
+  };
+  pen.globalAlpha = paint.alpha;
+  pen.strokeStyle = styleOf(pen, paint, colors);
+  if (paint.kind === "line") along(pen, paint, draw);
+  else draw(1);
+}
+
+function styleOf(pen: Pen, paint: Paint, colors: Colors): string | CanvasGradient {
   if (paint.kind === "flat") return colors[paint.color];
-  if (paint.kind === "line") return gradientOf(pen, paint, colors);
-  if (shape.kind !== "ellipse" || shape.rx <= 0) return colors.plateTop;
-  const gradient = pen.createRadialGradient(0, -0.3, 0, 0, -0.3, 1.5);
-  gradient.addColorStop(0, colors.plateTop);
-  gradient.addColorStop(1, colors.plateBottom);
-  return gradient;
+  return gradientOf(pen, paint.kind === "line" ? paint : null, colors);
 }
 
 function trace(pen: Pen, shape: Exclude<Shape, { kind: "dots" | "lines" | "text" }>): void {
@@ -137,26 +161,24 @@ function fillAndStroke(
 ): void {
   if (shape.fill && shape.fill.alpha > 0) {
     pen.globalAlpha = shape.fill.alpha;
-    pen.fillStyle = styleOf(pen, shape.fill, shape, colors);
+    pen.fillStyle =
+      shape.fill.kind === "plate" && (shape.kind !== "ellipse" || shape.rx <= 0)
+        ? colors.plateTop
+        : styleOf(pen, shape.fill, colors);
     if (path) pen.fill(path);
+    else if (shape.fill.kind === "line") along(pen, shape.fill, () => pen.fill());
     else if (shape.fill.kind === "plate" && shape.kind === "ellipse") {
-      pen.save();
-      pen.translate(shape.x, shape.y);
-      pen.scale(shape.rx, shape.ry);
+      moved(pen, shape.rx, 0, 0, shape.ry, shape.x, shape.y);
       pen.beginPath();
       pen.arc(0, 0, 1, 0, 2 * Math.PI);
       pen.fill();
-      pen.restore();
+      setBase(pen);
       trace(pen, shape);
     } else pen.fill();
   }
   if (shape.stroke && shape.stroke.alpha > 0) {
-    pen.globalAlpha = shape.stroke.alpha;
-    pen.strokeStyle = styleOf(pen, shape.stroke, shape, colors);
-    pen.lineWidth = shape.width ?? 1;
     if (shape.dash) pen.setLineDash([...shape.dash]);
-    if (path) pen.stroke(path);
-    else pen.stroke();
+    strokeWith(pen, shape.stroke, shape.width ?? 1, colors, path);
     if (shape.dash) pen.setLineDash([]);
   }
 }
@@ -176,16 +198,15 @@ export function paintShapes(
     else if (shape.kind === "text") {
       if (shape.fill.alpha <= 0) continue;
       pen.globalAlpha = shape.fill.alpha;
-      pen.fillStyle = styleOf(pen, shape.fill, shape, colors);
+      pen.fillStyle = styleOf(pen, shape.fill, colors);
       pen.font = `${shape.weight} ${shape.size}px ${shape.mono ? fonts.mono : fonts.text}`;
       pen.textAlign = shape.anchor === "start" ? "left" : "center";
       pen.fillText(shape.text, shape.x, shape.y);
     } else if (shape.kind === "cloud" || shape.kind === "body") {
       cloud ??= new Path2D(CLOUD);
-      pen.save();
-      pen.translate(shape.x, shape.y);
-      pen.scale(shape.scale, shape.scale);
-      if (shape.kind === "body") pen.translate(-50, -88);
+      const size = shape.scale;
+      const [left, top] = shape.kind === "body" ? [-50, -88] : [0, 0];
+      moved(pen, size, 0, 0, size, shape.x + left * size, shape.y + top * size);
       const width = (shape.width ?? 1) / shape.scale;
       fillAndStroke(
         pen,
@@ -193,7 +214,7 @@ export function paintShapes(
         colors,
         shape.kind === "cloud" ? cloud : bodyOf(shape.role),
       );
-      pen.restore();
+      setBase(pen);
     } else {
       trace(pen, shape);
       fillAndStroke(pen, shape, colors);
@@ -258,15 +279,11 @@ export function paintLayers(
   const { width, height } = canvas;
   if (width === 0 || height === 0) return;
   const scale = Math.min(width / view.width, height / view.height);
-  const place = (each: Pen) =>
-    each.setTransform(
-      scale,
-      0,
-      0,
-      scale,
-      (width - view.width * scale) / 2 - view.x * scale,
-      (height - view.height * scale) / 2 - view.y * scale,
-    );
+  base = {
+    scale,
+    x: (width - view.width * scale) / 2 - view.x * scale,
+    y: (height - view.height * scale) / 2 - view.y * scale,
+  };
   pen.setTransform(1, 0, 0, 1, 0, 0);
   const behind = backdrop ? backdropOf(width, height, backdrop, colors) : null;
   if (behind) pen.drawImage(behind, 0, 0);
@@ -274,14 +291,14 @@ export function paintLayers(
   for (const layer of layers) {
     if (layer.alpha <= 0) continue;
     if (layer.alpha >= 1) {
-      place(pen);
+      setBase(pen);
       paintShapes(pen, layer.shapes, colors, fonts);
       giveBack(layer.shapes);
       continue;
     }
     const faded = sheetOf(width, height);
     if (!faded) continue;
-    place(faded);
+    setBase(faded);
     paintShapes(faded, layer.shapes, colors, fonts);
     giveBack(layer.shapes);
     pen.setTransform(1, 0, 0, 1, 0, 0);
