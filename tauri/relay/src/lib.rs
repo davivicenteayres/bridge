@@ -165,6 +165,7 @@ mod tests {
     use iroh_relay::client::{Client, ClientBuilder};
     use iroh_relay::protos::relay::{ClientToRelayMsg, RelayToClientMsg};
     use n0_future::{SinkExt, StreamExt};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::*;
 
@@ -230,5 +231,31 @@ mod tests {
             () = relay.keep_asking() => unreachable!(),
             () = person => {}
         }
+    }
+
+    #[tokio::test]
+    async fn a_second_request_in_the_same_line_is_never_answered() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let door = listener.local_addr().unwrap();
+        let place = Place {
+            url: format!("http://{door}").parse().unwrap(),
+            listener,
+            finds_addresses: None,
+            speeds: Speeds {
+                total: 1 << 30,
+                slow: 1 << 20,
+            },
+        };
+        let _relay = Relay::open(place, Everyone).await.unwrap();
+        let mut line = tokio::net::TcpStream::connect(door).await.unwrap();
+        let first = "GET /ping HTTP/1.1\r\nHost: ours\r\nConnection: keep-alive\r\n\r\n";
+        let second = "GET /ping HTTP/1.1\r\nHost: ours\r\nkb-line: 00\r\n\r\n";
+        line.write_all(first.as_bytes()).await.unwrap();
+        line.write_all(second.as_bytes()).await.unwrap();
+        let mut said = String::new();
+        let read = line.read_to_string(&mut said);
+        let read = tokio::time::timeout(Duration::from_secs(5), read).await;
+        assert!(read.is_ok(), "the line stayed open");
+        assert_eq!(said.matches("HTTP/1.1 200").count(), 1, "{said}");
     }
 }

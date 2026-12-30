@@ -57,7 +57,7 @@ async fn bench(speeds: Speeds) -> Bench {
 impl Bench {
     async fn opens(&self, of: Option<EndpointId>) -> Wire {
         let mut outside = TcpStream::connect(self.door).await.unwrap();
-        let head = b"GET /relay HTTP/1.1\r\nKB-Line: mine\r\nHost: ours\r\n\r\n";
+        let head = b"GET /relay HTTP/1.1\r\nKB-Line: mine\r\nHost: ours\r\nUpgrade: x\r\n\r\n";
         outside.write_all(head).await.unwrap();
         let (mut inside, _) = self.relay.accept().await.unwrap();
         let mut head = Vec::new();
@@ -65,7 +65,8 @@ impl Bench {
             head.push(inside.read_u8().await.unwrap());
         }
         let head = String::from_utf8(head).unwrap();
-        let [first, line, host, "", ""] = head.split("\r\n").collect::<Vec<_>>()[..] else {
+        let [first, line, host, "Upgrade: x", "", ""] = head.split("\r\n").collect::<Vec<_>>()[..]
+        else {
             panic!("{head}");
         };
         assert_eq!((first, host), ("GET /relay HTTP/1.1", "Host: ours"));

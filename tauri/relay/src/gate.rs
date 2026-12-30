@@ -213,14 +213,21 @@ async fn head_of(from: &mut (impl AsyncRead + Unpin), name: &str) -> io::Result<
         }
     };
     let rest = read.split_off(end);
-    let is_ours = |line: &[u8]| {
-        let named = line.get(..LINE.len());
-        named.is_some_and(|it| it.eq_ignore_ascii_case(LINE.as_bytes()))
+    let is_named = |line: &[u8], name: &str| {
+        let named = line.get(..name.len());
+        named.is_some_and(|it| it.eq_ignore_ascii_case(name.as_bytes()))
     };
+    let mut lines = read.split(|byte| *byte == b'\n');
+    let stays_open = lines.any(|line| is_named(line, "upgrade:"));
+    let is_ours =
+        |line: &[u8]| is_named(line, LINE) || (!stays_open && is_named(line, "connection:"));
     let mut head = Vec::with_capacity(read.len() + rest.len() + 64);
     for (at, line) in read.split_inclusive(|byte| *byte == b'\n').enumerate() {
         if at == 1 {
             head.extend_from_slice(format!("{LINE}: {name}\r\n").as_bytes());
+            if !stays_open {
+                head.extend_from_slice(b"connection: close\r\n");
+            }
         }
         if at == 0 || !is_ours(line) {
             head.extend_from_slice(line);
