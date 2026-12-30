@@ -1,5 +1,6 @@
 #[cfg(windows)]
 pub mod chip;
+pub mod client;
 pub mod confirm;
 pub mod crossing;
 pub mod desk;

@@ -13,6 +13,8 @@ use crate::peers::OrderKey;
 use crate::roster::CouldNotAsk;
 use crate::roster::tests::Folder;
 
+mod server;
+
 pub(crate) struct Safe {
     computer: Computer,
     made: RefCell<BTreeMap<String, EcdsaKeyPair>>,
