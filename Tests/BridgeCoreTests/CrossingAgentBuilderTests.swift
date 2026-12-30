@@ -169,6 +169,8 @@ private func tempURL(_ name: String) -> URL {
         #expect(store.load() == ["docs": docs])
         try Data("{".utf8).write(to: store.url)
         #expect(refused("site", docs) == ProjectFoldersStore.unread)
+        #expect(throws: ProjectFolderRefusal(ProjectFoldersStore.unread)) { try store.set("docs", macFolder: home.path) }
+        #expect(throws: ProjectFolderRefusal(ProjectFoldersStore.unread)) { try store.set("docs", macFolder: nil) }
         #expect(try String(contentsOf: store.url, encoding: .utf8) == "{")
     }
 

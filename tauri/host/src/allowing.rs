@@ -11,10 +11,11 @@ mod tests;
 const MAY_THEY: &str = "Os seus outros computadores podem abrir agentes aqui?";
 const THESE_TOO: &str = "Estes também? Eles agem sem pedir confirmação.";
 const NOTHING_CHANGED: &str = "Nada mudou. Para decidir depois: bridge-host allow";
+const LATER: &str = "Certo. Para mudar depois, rode bridge-host allow.";
 const NONE: &str = "Nenhum outro computador abre agentes aqui. Para mudar isso: bridge-host allow";
-const NONE_IS_LEFT: &str = "Então nenhum preset abre a partir de outro computador: todos os daqui agem sem pedir confirmação. Para mudar isso: bridge-host allow";
 const UNREAD: &str = "Não consegui ler os presets deste computador, e por isso não mudei nada.";
-const UNWRITTEN: &str = "Não consegui guardar a escolha toda. Corra outra vez: bridge-host allow";
+const UNWRITTEN: &str =
+    "Não consegui guardar a escolha toda, e alguns presets podem continuar abertos.";
 
 pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
     let presets = PresetStore::new(ours.join("presets.json"));
@@ -22,30 +23,34 @@ pub async fn allow(ours: &Path, screen: &impl Screen) -> bool {
         screen.say(UNREAD);
         return false;
     };
-    let Some(may) = decides(MAY_THEY, screen).await else {
+    let (skipping, asking): (Vec<&Preset>, Vec<&Preset>) =
+        all.iter().partition(|preset| preset.skip_permissions);
+    let skipping = names(skipping.into_iter());
+    let is_one_question = asking.is_empty();
+    let first = if is_one_question {
+        format!("{MAY_THEY} Eles agem sem pedir confirmação: {skipping}.")
+    } else {
+        MAY_THEY.to_owned()
+    };
+    let Some(may) = decides(&first, screen).await else {
         screen.say(NOTHING_CHANGED);
         return false;
     };
     if !may {
-        return keep(&presets, all, |_| false, screen);
+        return keep(&presets, all, |_| false, ("allow", LATER), screen);
     }
-    let skipping = names(all.iter().filter(|preset| preset.skip_permissions));
-    if skipping.is_empty() {
-        return keep(&presets, all, |_| true, screen);
-    }
-    screen.say(&format!("Agem sem pedir confirmação: {skipping}."));
-    let Some(these_too) = decides(THESE_TOO, screen).await else {
-        screen.say(NOTHING_CHANGED);
-        return false;
+    let these_too = if is_one_question || skipping.is_empty() {
+        true
+    } else {
+        screen.say(&format!("Agem sem pedir confirmação: {skipping}."));
+        let Some(these_too) = decides(THESE_TOO, screen).await else {
+            screen.say(NOTHING_CHANGED);
+            return false;
+        };
+        these_too
     };
-    let is_none_left = !these_too && all.iter().all(|preset| preset.skip_permissions);
     let is_kept = |preset: &Preset| these_too || !preset.skip_permissions;
-    if is_none_left {
-        let is_done = write(&presets, all, is_kept).is_some();
-        screen.say(if is_done { NONE_IS_LEFT } else { UNWRITTEN });
-        return is_done;
-    }
-    keep(&presets, all, is_kept, screen)
+    keep(&presets, all, is_kept, ("allow", LATER), screen)
 }
 
 pub fn allow_none(ours: &Path, screen: &impl Screen) -> bool {
@@ -54,21 +59,24 @@ pub fn allow_none(ours: &Path, screen: &impl Screen) -> bool {
         screen.say(UNREAD);
         return false;
     };
-    keep(&presets, all, |_| false, screen)
+    keep(&presets, all, |_| false, ("allow --off", NONE), screen)
 }
 
 fn keep(
     presets: &PresetStore,
     all: Vec<Preset>,
     may_open: impl Fn(&Preset) -> bool,
+    (command, none): (&str, &str),
     screen: &impl Screen,
 ) -> bool {
     let Some(open) = write(presets, all, may_open) else {
-        screen.say(UNWRITTEN);
+        screen.say(&format!(
+            "{UNWRITTEN} Corra outra vez: bridge-host {command}"
+        ));
         return false;
     };
     if open.is_empty() {
-        screen.say(NONE);
+        screen.say(none);
     } else {
         screen.say(&format!(
             "Os seus outros computadores já podem abrir agentes aqui, com: {open}."

@@ -53,12 +53,41 @@ async fn a_second_yes_turns_them_on_and_a_later_no_turns_all_off() {
 }
 
 #[tokio::test]
-async fn it_never_says_they_can_open_when_no_preset_is_left() {
+async fn when_all_act_without_asking_there_is_one_question_that_says_so() {
     let (folder, presets) = ours();
-    let paper = Paper::that_types(&["s", "n"]);
+    let paper = Paper::that_types(&["", "n"]);
     assert!(allow(&folder.0, &paper).await);
     assert!(open(&presets).is_empty());
-    assert_eq!(paper.said.borrow().last().unwrap(), NONE_IS_LEFT);
+    assert_eq!(paper.said.borrow().last().unwrap(), LATER);
+    let paper = Paper::that_types(&["s"]);
+    assert!(allow(&folder.0, &paper).await);
+    assert_eq!(open(&presets).len(), Preset::built_ins().len());
+    let said = paper.said.borrow();
+    let named = "Eles agem sem pedir confirmação: Lead, Builder";
+    assert!(said[0].starts_with(MAY_THEY) && said[0].contains(named));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_choice_it_could_not_keep_says_to_repeat_the_same_command() {
+    use std::os::unix::fs::PermissionsExt;
+    let (folder, _) = ours();
+    let all = Paper::that_types(&["s"]);
+    assert!(allow(&folder.0, &all).await);
+    let may_write = |mode| fs::set_permissions(&folder.0, fs::Permissions::from_mode(mode));
+    may_write(0o500).unwrap();
+    let (off, no) = (Paper::that_types(&[]), Paper::that_types(&["n"]));
+    let kept = (allow_none(&folder.0, &off), allow(&folder.0, &no).await);
+    may_write(0o700).unwrap();
+    assert_eq!(kept, (false, false));
+    for (paper, command) in [(off, "bridge-host allow --off"), (no, "bridge-host allow")] {
+        let said = paper.said.borrow();
+        let last = said.last().unwrap();
+        assert!(
+            last.starts_with(UNWRITTEN) && last.ends_with(command),
+            "{last}"
+        );
+    }
 }
 
 #[tokio::test]

@@ -31,15 +31,17 @@ public struct ProjectFoldersStore: Sendable {
         URL.applicationSupportDirectory.appending(path: "KiwiBridge/project-folders.json")
     }
 
-    public func load() -> [String: String] {
-        guard let data = try? Data(contentsOf: url),
-            let map = try? JSONDecoder().decode([String: String].self, from: data)
-        else { return [:] }
-        return map
+    public func load() -> [String: String] { (try? read()) ?? [:] }
+
+    public func read() throws(ProjectFolderRefusal) -> [String: String] {
+        do { return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url)) } catch {
+            guard FileManager.default.fileExists(atPath: url.path) else { return [:] }
+            throw ProjectFolderRefusal(Self.unread)
+        }
     }
 
     public func set(_ project: String, macFolder: String?) throws {
-        var map = load()
+        var map = try read()
         map[project] = macFolder
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
@@ -57,14 +59,8 @@ public struct ProjectFoldersStore: Sendable {
             throw ProjectFolderRefusal(Self.nameBad)
         }
         if let why = standard.refusal(macFolder) { throw ProjectFolderRefusal(why) }
-        guard isReadable else { throw ProjectFolderRefusal(Self.unread) }
-        guard !load().keys.contains(where: { $0.lowercased() == name.lowercased() }) else { throw ProjectFolderRefusal(Self.nameTaken) }
+        guard try !read().keys.contains(where: { $0.lowercased() == name.lowercased() }) else { throw ProjectFolderRefusal(Self.nameTaken) }
         do { try set(name, macFolder: macFolder) } catch { throw ProjectFolderRefusal("Não consegui gravar: \(error.localizedDescription)") }
-    }
-
-    private var isReadable: Bool {
-        guard FileManager.default.fileExists(atPath: url.path) else { return true }
-        return (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))) != nil
     }
 
     public static func guess(project: String, macAgents: [Agent]) -> String? {

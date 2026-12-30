@@ -8,6 +8,7 @@ struct ProjectFoldersSection: View {
     @State private var problem: String?
     @State private var adding: Adding?
     @State private var forgetting: String?
+    @State private var isUnread = false
 
     private struct Adding {
         var folder: String
@@ -29,14 +30,14 @@ struct ProjectFoldersSection: View {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decide)
             }
-            if projects.isEmpty {
+            if projects.isEmpty, !isUnread {
                 Text(SettingsTexts.projectFoldersEmpty)
                     .foregroundStyle(.secondary)
             }
-            ForEach(projects, id: \.self) { project in
-                row(project)
-            }
-            if adding == nil {
+            if !isUnread { ForEach(projects, id: \.self) { row($0) } }
+            if isUnread {
+                EmptyView()
+            } else if adding == nil {
                 GrowingButton("Adicionar pasta…") { pickNew() }.buttonStyle(.glass).controlSize(.small)
             } else {
                 form
@@ -46,7 +47,7 @@ struct ProjectFoldersSection: View {
             if model.isDemo, !FileManager.default.fileExists(atPath: store.url.path) {
                 for (project, folder) in DemoService.story.projectFolders { try? store.set(project, macFolder: folder) }
             }
-            folders = store.load()
+            read()
         }
         .alert("Esquecer \(forgetting ?? "")?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
             Button("Esquecer", role: .destructive) { if let forgetting { set(forgetting, nil) } }
@@ -99,6 +100,10 @@ struct ProjectFoldersSection: View {
         }
     }
 
+    private func read() {
+        do { (folders, isUnread, problem) = (try store.read(), false, nil) } catch { (isUnread, problem) = (true, error.description) }
+    }
+
     private func pickNew() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -114,8 +119,8 @@ struct ProjectFoldersSection: View {
         guard let new = adding else { return }
         do {
             try store.add(new.name, macFolder: new.folder)
-            folders = store.load()
-            (adding, problem) = (nil, nil)
+            read()
+            adding = nil
         } catch {
             problem = error.description
         }
@@ -136,8 +141,9 @@ struct ProjectFoldersSection: View {
     private func set(_ project: String, _ folder: String?) {
         do {
             try store.set(project, macFolder: folder)
-            folders = store.load()
-            problem = nil
+            read()
+        } catch let refused as ProjectFolderRefusal {
+            problem = refused.description
         } catch {
             problem = "Não consegui gravar: \(error.localizedDescription)"
         }

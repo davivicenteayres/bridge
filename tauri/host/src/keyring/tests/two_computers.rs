@@ -406,9 +406,10 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert_eq!(list["agents"], json!([]));
     assert_eq!(list["presets"], json!([]));
     assert_eq!(home.does(&open("cedo")), "presetClosed");
-    server.place.types(&["allow"], "s\nn\n");
+    let said = server.place.types(&["allow"], "\nn\n");
+    assert!(said.contains("Eles agem sem pedir confirmação"), "{said}");
     assert_eq!(home.reaches(&on)["presets"], json!([]));
-    server.place.types(&["allow"], "s\ns\n");
+    server.place.types(&["allow"], "s\n");
     let list = home.reaches(&on);
     let presets = list["presets"].as_array().unwrap();
     assert!(
