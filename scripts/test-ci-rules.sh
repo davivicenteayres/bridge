@@ -9,7 +9,6 @@ needs() {
     mac: {result: $mac, outputs: {prints: "success"}},
     prints: {result: $prints, outputs: {}},
     host: {result: $tauri, outputs: {}},
-    "server-pack": {result: $tauri, outputs: {}},
     server: {result: $tauri, outputs: {}},
     static: {result: "success", outputs: {}}
   } + ([$parts | split(" ")[] | {(.): {result: $tauri, outputs: {}}}] | add)'
@@ -51,7 +50,7 @@ ok falha "os pares do Mac e do Windows falharam" "$(needs success true success s
 ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
 ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
 ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
-for part in $parts host server-pack server; do
+for part in $parts host server; do
   for result in failure cancelled skipped; do
     ok falha "só o $part deu $result" "$(needs success true success | jq --arg part "$part" --arg result "$result" '.[$part].result = $result')"
   done
@@ -77,7 +76,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml .github/workflows/server.yml scripts/pack-server.sh scripts/test-accounts-service.sh scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -182,7 +181,7 @@ traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri
 [ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
-[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host, server-pack, server]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints, host e server: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host, server]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints, host e server: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
@@ -196,10 +195,34 @@ for name in host tauri-checks; do
 done
 in_job mac "run: scripts/real-host.sh"
 in_job host "run: ../scripts/two-computers.sh"
-in_job server-pack "runs-on: ubuntu-24.04"
-in_job server-pack 'run: scripts/pack-server.sh "$RUNNER_TEMP/server"'
-in_job server "os: [ubuntu-24.04, ubuntu-26.04]"
-in_job server 'run: scripts/test-accounts-service.sh "$RUNNER_TEMP/server"'
+in_job tauri-build "if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''"
+[ "$(scripts/ci-accounts.sh https://bridge.exemplo.com 2>/dev/null)" = "KIWIBRIDGE_ACCOUNTS=https://bridge.exemplo.com" ] || broken "o endereço do servidor entra no instalador do Windows (T15123)"
+for wrong in '' http://bridge.exemplo.com https://bridge.exemplo.com/a $'https://bridge.exemplo.com\nPATH=/x' 'https://a b.com'; do
+  scripts/ci-accounts.sh "$wrong" >/dev/null 2>&1 && broken "um endereço mal escrito não entra na compilação: $wrong (T15123)"
+done
+in_job server "uses: ./.github/workflows/server.yml"
+in_job server "if: needs.changes.outputs.tauri == 'true'"
+shared=$(cat .github/workflows/server.yml)
+for wants in "runs-on: ubuntu-24.04" 'run: scripts/pack-server.sh "$RUNNER_TEMP/server"' "os: [ubuntu-24.04, ubuntu-26.04]" 'run: scripts/test-accounts-service.sh "$RUNNER_TEMP/server"'; do
+  grep -qF -- "$wants" <<<"$shared" || broken "falta no server.yml: $wants"
+done
+draft=.github/workflows/server-draft.yml
+[ "$(sed -n '/^on:$/,/^[a-z]*:$/p' "$draft" | grep -c '^  [a-z_]*:$')" = 1 ] && grep -q '^  workflow_dispatch:$' "$draft" || broken "o pacote do servidor só se monta à mão (T15123)"
+[ "$(grep -c 'contents: write' "$draft")" = 1 ] || broken "só o último job do rascunho escreve no repositório (T15123)"
+grep -q "^    if: github.ref == 'refs/heads/main'$" "$draft" || broken "o rascunho só sai do main (T15123)"
+grep -q 'gh release create .*' scripts/server-draft.sh && grep -q -- ' --draft ' scripts/server-draft.sh || broken "o pacote do servidor fica em rascunho (T15123)"
+grep -rnE --include='*.yml' --include='*.sh' -e '--draft=false|gh release edit|draft: false' .github scripts | grep -v 'scripts/test-ci-rules.sh' && broken "nada no repositório publica uma release sozinho (T15123)"
+stub=$(mktemp -d)
+printf '#!/bin/sh\ncase "$*" in *matching-refs*) echo refs/tags/server-1.0.0 ;; *) echo "gh: $*" >&2; exit 1 ;; esac\n' >"$stub/gh"
+chmod +x "$stub/gh"
+may() {
+  PATH="$stub:$PATH" GITHUB_REPOSITORY=a/b scripts/server-draft.sh allowed "$1" "$2" >/dev/null 2>&1
+}
+may refs/heads/main server-1.0.1 || broken "uma versão nova, do main, pode ser montada (T15123)"
+may refs/heads/outro server-1.0.1 && broken "um ramo não faz o pacote do servidor (T15123)"
+may refs/heads/main server-1.0.0 && broken "uma versão que já existe não se faz outra vez (T15123)"
+may refs/heads/main 'server-1.0.1;x' && broken "uma versão mal escrita não passa (T15123)"
+rm -rf "${stub:?}"
 in_job host "../scripts/check-test-role.sh linux"
 in_job tauri-build "run: ../scripts/check-test-role.sh windows"
 prints_job=$(job prints)

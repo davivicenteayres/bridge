@@ -1,0 +1,60 @@
+name: server draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A versão do pacote do servidor, como server-1.0.0. Deixa um rascunho; publicar é à mão
+        type: string
+        required: true
+
+concurrency:
+  group: server-draft
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  allowed:
+    name: only main, and only a new version
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: may this be a draft?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: scripts/server-draft.sh allowed "$GITHUB_REF" "$VERSION"
+
+  server:
+    name: server
+    needs: allowed
+    uses: ./.github/workflows/server.yml
+    with:
+      cache: false
+
+  draft:
+    name: draft
+    needs: server
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bridge-servidor-${{ github.sha }}
+          path: ${{ runner.temp }}/server
+      - name: leave a draft, which nobody outside can see
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: scripts/server-draft.sh draft "$GITHUB_REF" "$VERSION" "$RUNNER_TEMP/server"
