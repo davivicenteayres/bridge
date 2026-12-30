@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::Path;
 
+use aws_lc_rs::hmac::{self, HMAC_SHA256, Key};
 use serde::{Deserialize, Serialize};
 
 use crate::groups::Account;
+use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
-use crate::shelf::Shelf;
+use crate::shelf::{Found, Shelf};
 
 #[cfg(test)]
 mod tests;
@@ -14,9 +16,37 @@ mod tests;
 pub const MOST_MACHINES: usize = 50;
 pub const MOST_FORGOTTEN: usize = 500;
 pub const ENTRIES_A_DAY: usize = 10;
+const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
 pub type AccountId = [u8; 32];
+
+pub struct AccountKey(Key);
+
+impl AccountKey {
+    pub fn new(secret: &[u8; 32]) -> Self {
+        Self(Key::new(HMAC_SHA256, secret))
+    }
+
+    pub fn id_of(&self, login: &Login) -> AccountId {
+        let provider = match login.provider {
+            Provider::GitHub => "github",
+            Provider::Google => "google",
+        };
+        let text = format!("account\n{provider}\n{}", login.number);
+        let mut id = [0; 32];
+        id.copy_from_slice(hmac::sign(&self.0, text.as_bytes()).as_ref());
+        id
+    }
+
+    fn mark(&self) -> Vec<u8> {
+        hmac::sign(&self.0, MARK_TEXT).as_ref().to_vec()
+    }
+
+    fn made(&self, mark: &[u8]) -> bool {
+        hmac::verify(&self.0, MARK_TEXT, mark).is_ok()
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -38,29 +68,54 @@ struct Kept {
 
 pub struct Book {
     shelf: Shelf,
+    key: AccountKey,
+    unsure: BTreeSet<AccountId>,
     unreadable: BTreeSet<AccountId>,
     accounts: BTreeMap<AccountId, Kept>,
     home: BTreeMap<Identity, AccountId>,
 }
 
 impl Book {
-    pub fn open(folder: &Path) -> io::Result<Self> {
+    pub fn open(folder: &Path, key: AccountKey) -> io::Result<Self> {
         let shelf = Shelf::open(folder)?;
+        let ids = shelf.all()?;
+        match shelf.mark()? {
+            Some(mark) if key.made(&mark) => {}
+            None if ids.is_empty() => shelf.leave_mark(&key.mark())?,
+            _ => return Err(io::Error::other("not the key of these accounts")),
+        }
         let mut book = Self {
             shelf,
+            key,
+            unsure: BTreeSet::new(),
             unreadable: BTreeSet::new(),
             accounts: BTreeMap::new(),
             home: BTreeMap::new(),
         };
-        for id in book.shelf.all()? {
-            match book.shelf.read::<Kept>(id) {
-                Some(kept) => book.put(id, kept),
-                None => {
-                    book.unreadable.insert(id);
+        let mut homes: BTreeMap<Identity, Vec<AccountId>> = BTreeMap::new();
+        let mut read = Vec::new();
+        for id in ids {
+            if let Found::This(kept) = book.shelf.read::<Kept>(id) {
+                for machine in kept.account.machines() {
+                    homes.entry(machine).or_default().push(id);
                 }
+                read.push((id, kept));
+            } else {
+                book.unreadable.insert(id);
+            }
+        }
+        let shared = homes.into_values().filter(|ids| ids.len() > 1);
+        book.unreadable.extend(shared.flatten());
+        for (id, kept) in read {
+            if !book.unreadable.contains(&id) {
+                book.put(id, kept);
             }
         }
         Ok(book)
+    }
+
+    pub fn id_of(&self, login: &Login) -> AccountId {
+        self.key.id_of(login)
     }
 
     pub fn unreadable(&self) -> usize {
@@ -68,6 +123,7 @@ impl Book {
     }
 
     pub fn enter(&mut self, into: AccountId, machine: Identity, now: u64) -> Result<(), Refused> {
+        self.settle(into)?;
         if self.unreadable.contains(&into) {
             return Err(Refused::Unreadable);
         }
@@ -97,10 +153,13 @@ impl Book {
 
     pub fn is_in(&self, machine: Identity) -> bool {
         let kept = self.kept_of(machine);
-        kept.is_some_and(|(_, kept)| !kept.out.contains(&machine))
+        kept.is_some_and(|(home, kept)| {
+            !self.unsure.contains(&home) && !kept.out.contains(&machine)
+        })
     }
 
     pub fn leave(&mut self, machine: Identity) -> Result<(), Refused> {
+        self.settle_home_of(machine)?;
         let (home, kept) = self.kept_of(machine).ok_or(Refused::NotThere)?;
         let mut kept = kept.clone();
         kept.out.insert(machine);
@@ -116,6 +175,7 @@ impl Book {
         by: Identity,
         act: impl FnOnce(&mut Account) -> Result<T, E>,
     ) -> Result<Result<T, E>, Refused> {
+        self.settle_home_of(by)?;
         if !self.is_in(by) {
             return Err(Refused::NotThere);
         }
@@ -130,17 +190,54 @@ impl Book {
     }
 
     pub fn delete(&mut self, account: AccountId) -> Result<(), Refused> {
-        self.shelf.remove(account).map_err(|_| Refused::Disk)?;
-        self.unreadable.remove(&account);
-        self.accounts.remove(&account);
-        self.home.retain(|_, home| *home != account);
+        if self.shelf.remove(account).is_err() {
+            self.unsure.insert(account);
+            self.settle(account)?;
+            let is_there =
+                self.accounts.contains_key(&account) || self.unreadable.contains(&account);
+            return if is_there { Err(Refused::Disk) } else { Ok(()) };
+        }
+        self.unsure.remove(&account);
+        self.take_away(account);
         Ok(())
     }
 
     fn write(&mut self, id: AccountId, kept: Kept) -> Result<(), Refused> {
-        self.shelf.write(id, &kept).map_err(|_| Refused::Disk)?;
+        if self.shelf.write(id, &kept).is_err() {
+            self.unsure.insert(id);
+            self.settle(id)?;
+            return Err(Refused::Disk);
+        }
         self.put(id, kept);
         Ok(())
+    }
+
+    fn settle_home_of(&mut self, machine: Identity) -> Result<(), Refused> {
+        let home = self.home.get(&machine).copied();
+        home.map_or(Ok(()), |home| self.settle(home))
+    }
+
+    fn settle(&mut self, id: AccountId) -> Result<(), Refused> {
+        if !self.unsure.contains(&id) {
+            return Ok(());
+        }
+        self.shelf.sync().map_err(|_| Refused::Disk)?;
+        self.unsure.remove(&id);
+        self.take_away(id);
+        match self.shelf.read(id) {
+            Found::This(kept) => self.put(id, kept),
+            Found::Nothing => {}
+            Found::Unreadable => {
+                self.unreadable.insert(id);
+            }
+        }
+        Ok(())
+    }
+
+    fn take_away(&mut self, id: AccountId) {
+        self.unreadable.remove(&id);
+        self.accounts.remove(&id);
+        self.home.retain(|_, home| *home != id);
     }
 
     fn put(&mut self, id: AccountId, kept: Kept) {

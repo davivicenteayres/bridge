@@ -11,6 +11,10 @@ const MAC: Identity = [1; 32];
 const WINDOWS: Identity = [2; 32];
 const DAY: u64 = 24 * 60 * 60;
 
+fn key() -> AccountKey {
+    AccountKey::new(&[42; 32])
+}
+
 struct Folder(PathBuf);
 
 impl Folder {
@@ -22,7 +26,7 @@ impl Folder {
     }
 
     fn book(&self) -> Book {
-        Book::open(&self.0).unwrap()
+        Book::open(&self.0, key()).unwrap()
     }
 
     fn file(&self) -> PathBuf {
@@ -94,9 +98,9 @@ fn an_unreadable_account_stays_shut_and_the_others_open() {
 fn two_servers_never_write_in_the_same_folder() {
     let folder = Folder::new();
     let book = folder.book();
-    assert!(Book::open(&folder.0).is_err());
+    assert!(Book::open(&folder.0, key()).is_err());
     drop(book);
-    assert!(Book::open(&folder.0).is_ok());
+    assert!(Book::open(&folder.0, key()).is_ok());
 }
 
 #[cfg(unix)]
@@ -167,4 +171,91 @@ fn an_account_has_a_ceiling_by_day_and_in_all() {
     assert_eq!(full, Err(Refused::TooManyMachines));
     assert_eq!(book.enter(ACCOUNT, [1; 32], 9 * DAY), Ok(()), "already in");
     assert_eq!(book.enter(OTHER, [250; 32], 9 * DAY), Ok(()));
+}
+
+#[test]
+fn after_a_failure_the_disk_says_what_happened() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.shelf.cannot_sync.set(true);
+    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    assert_eq!(forgets, Err(Refused::Disk));
+    assert!(
+        !book.is_in(MAC),
+        "nobody acts on an account nobody is sure of"
+    );
+    let again = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    assert_eq!(again, Err(Refused::Disk));
+    book.shelf.cannot_sync.set(false);
+    let refused = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    assert_eq!(refused, Ok(Err(NotDone::Forgotten)), "it had been written");
+}
+
+#[test]
+fn a_deleted_account_is_not_born_again_after_a_failure() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.shelf.cannot_sync.set(true);
+    assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
+    book.shelf.cannot_sync.set(false);
+    let acts = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    assert_eq!(acts, Err(Refused::NotThere));
+    assert!(!folder.file().exists());
+}
+
+#[test]
+fn with_another_key_it_does_not_open() {
+    let folder = Folder::new();
+    drop(joined(&folder));
+    let other = || AccountKey::new(&[43; 32]);
+    assert!(Book::open(&folder.0, other()).is_err());
+    fs::remove_file(folder.0.join("key-mark")).unwrap();
+    assert!(Book::open(&folder.0, other()).is_err());
+    assert!(
+        Book::open(&folder.0, key()).is_err(),
+        "nor without the mark"
+    );
+}
+
+#[test]
+fn an_identity_in_two_accounts_shuts_both() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.enter(OTHER, [3; 32], 0).unwrap();
+    book.enter([102; 32], [4; 32], 0).unwrap();
+    drop(book);
+    let other = folder.0.join(format!("{}.json", "65".repeat(32)));
+    fs::copy(folder.file(), other).unwrap();
+    let mut book = folder.book();
+    assert_eq!(book.unreadable(), 2);
+    for account in [ACCOUNT, OTHER] {
+        assert_eq!(book.enter(account, MAC, 0), Err(Refused::Unreadable));
+    }
+    assert!(book.is_in([4; 32]) && !book.is_in(MAC));
+}
+
+#[test]
+fn the_same_number_in_two_places_is_two_accounts() {
+    let login = |provider, number: &str| Login {
+        provider,
+        number: number.to_owned(),
+    };
+    let ids = [
+        login(Provider::GitHub, "123"),
+        login(Provider::Google, "123"),
+        login(Provider::GitHub, "124"),
+    ]
+    .map(|login| key().id_of(&login));
+    assert_eq!(BTreeSet::from(ids).len(), 3);
+    assert_eq!(ids[0], key().id_of(&login(Provider::GitHub, "123")));
+}
+
+#[test]
+fn an_account_the_disk_did_not_delete_is_not_said_to_be_gone() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    fs::remove_file(folder.file()).unwrap();
+    fs::create_dir(folder.file()).unwrap();
+    assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
+    assert_eq!(book.enter(ACCOUNT, MAC, 0), Err(Refused::Unreadable));
 }

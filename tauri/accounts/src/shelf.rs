@@ -8,9 +8,19 @@ use serde::de::DeserializeOwned;
 
 type Id = [u8; 32];
 
+const MARK: &str = "key-mark";
+
 pub struct Shelf {
     folder: PathBuf,
     _lock: fs::File,
+    #[cfg(test)]
+    pub cannot_sync: std::cell::Cell<bool>,
+}
+
+pub enum Found<T> {
+    Nothing,
+    Unreadable,
+    This(T),
 }
 
 impl Shelf {
@@ -21,6 +31,8 @@ impl Shelf {
         Ok(Self {
             folder: folder.to_owned(),
             _lock: lock,
+            #[cfg(test)]
+            cannot_sync: std::cell::Cell::default(),
         })
     }
 
@@ -35,18 +47,35 @@ impl Shelf {
         Ok(all)
     }
 
-    pub fn read<T: DeserializeOwned>(&self, id: Id) -> Option<T> {
-        let bytes = fs::read(self.path(id)).ok()?;
-        serde_json::from_slice(&bytes).ok()
+    pub fn read<T: DeserializeOwned>(&self, id: Id) -> Found<T> {
+        match fs::read(self.path(id)) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => Found::Nothing,
+            Err(_) => Found::Unreadable,
+            Ok(bytes) => serde_json::from_slice(&bytes).map_or(Found::Unreadable, Found::This),
+        }
+    }
+
+    pub fn mark(&self) -> io::Result<Option<Vec<u8>>> {
+        match fs::read(self.folder.join(MARK)) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
+            read => read.map(Some),
+        }
+    }
+
+    pub fn leave_mark(&self, mark: &[u8]) -> io::Result<()> {
+        self.replace(&self.folder.join(MARK), mark)
     }
 
     pub fn write(&self, id: Id, what: &impl Serialize) -> io::Result<()> {
-        let bytes = serde_json::to_vec(what)?;
+        self.replace(&self.path(id), &serde_json::to_vec(what)?)
+    }
+
+    fn replace(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         let next = self.folder.join("next");
         let mut file = private_file(&next, true)?;
-        file.write_all(&bytes)?;
+        file.write_all(bytes)?;
         file.sync_all()?;
-        fs::rename(&next, self.path(id))?;
+        fs::rename(&next, path)?;
         self.sync()
     }
 
@@ -65,7 +94,11 @@ impl Shelf {
         self.folder.join(name + ".json")
     }
 
-    fn sync(&self) -> io::Result<()> {
+    pub fn sync(&self) -> io::Result<()> {
+        #[cfg(test)]
+        if self.cannot_sync.get() {
+            return Err(io::Error::other("a disk that fails"));
+        }
         if cfg!(unix) {
             fs::File::open(&self.folder)?.sync_all()?;
         }
