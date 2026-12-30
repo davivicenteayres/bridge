@@ -514,7 +514,10 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let list = home.reaches(&on);
     assert_eq!(list["agents"], json!([]));
     assert_eq!(list["presets"], json!([]));
-    assert_eq!(home.does(&open("cedo")), "presetClosed");
+    assert_eq!(
+        home.does(&open("cedo")),
+        json!({"done": {"notDone": "presetClosed"}})
+    );
     let said = server.place.types(&["allow"], "\nn\n");
     assert!(said.contains("Eles agem sem pedir confirmação"), "{said}");
     assert_eq!(home.reaches(&on)["presets"], json!([]));
@@ -599,7 +602,8 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let opened = home.does(&json!({"open": {"on": by_terminal, "opening": opening}}));
     assert_eq!(opened["done"]["opened"]["name"], "novo", "{opened}");
     let agents = third.place.agents();
-    let folder = agents[0]["cwd"].as_str().unwrap();
+    let opened = agents.iter().find(|it| it["name"] == "novo").unwrap();
+    let folder = opened["cwd"].as_str().unwrap();
     assert!(folder.ends_with("/Bridge"), "{agents:?}");
     third.closes();
 
