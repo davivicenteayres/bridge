@@ -27,6 +27,10 @@ impl CrossingId {
                 .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'));
         is_one.then(|| Self(text.to_owned()))
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 impl<'de> Deserialize<'de> for CrossingId {
@@ -73,6 +77,8 @@ pub struct Crossing {
     pub process: Option<Process>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Code>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub landing: Option<Landing>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +92,15 @@ pub struct Process {
 pub enum Code {
     AllSent,
     NotChecked,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Landing {
+    pub name: String,
+    pub preset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +195,10 @@ impl Ledger {
         Ok(ledger)
     }
 
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     pub fn folder_of(&self, id: &CrossingId) -> PathBuf {
         self.folder.join(&id.0)
     }
@@ -263,6 +282,7 @@ impl Ledger {
         with: MachineId,
         agent: &str,
         total: Total,
+        landing: Option<Landing>,
         now: u64,
     ) -> Result<Incoming, LedgerError> {
         let _turn = self.turn();
@@ -272,7 +292,7 @@ impl Ledger {
                 Phase::Dead => return Err(LedgerError::Dead),
                 _ => return Err(LedgerError::Finished),
             }
-            if known.agent != agent || known.total != Some(total) {
+            if known.agent != agent || known.total != Some(total) || known.landing != landing {
                 return Err(LedgerError::NotTheSame);
             }
         } else {
@@ -294,6 +314,7 @@ impl Ledger {
                 back_by: None,
                 process: None,
                 code: None,
+                landing,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -353,6 +374,7 @@ impl Ledger {
                 back_by: None,
                 process: None,
                 code: None,
+                landing: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -416,6 +438,7 @@ impl Ledger {
             back_by: None,
             process,
             code: Some(code),
+            landing: None,
         })
     }
 

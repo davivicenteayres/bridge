@@ -37,7 +37,7 @@ fn id(digit: char) -> CrossingId {
 }
 
 fn begin(ledger: &Ledger, id: &CrossingId) -> Result<Incoming, LedgerError> {
-    ledger.receive(id, MAC, AGENT, TOTAL, 100)
+    ledger.receive(id, MAC, AGENT, TOTAL, None, 100)
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn a_crossing_goes_on_only_with_the_same_computer_agent_and_total() {
         (MAC, "4c86d518-b982-4015-a022-6f47f914e502", TOTAL),
         (MAC, AGENT, other_total),
     ] {
-        let told = ledger.receive(&id, with, agent, total, 100).err();
+        let told = ledger.receive(&id, with, agent, total, None, 100).err();
         assert_eq!(told, Some(LedgerError::NotTheSame));
     }
     assert_eq!(

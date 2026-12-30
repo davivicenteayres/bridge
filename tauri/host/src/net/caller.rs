@@ -4,9 +4,12 @@ use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connec
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::timeout;
 
-use super::{ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, machine_of, stays_in};
+use super::frame::{Frame, MARK};
+use super::{ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, stays_in};
 use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
-use crate::hands::MAX_ANSWER_BYTES;
+use crate::crossing::ledger::CrossingId;
+use crate::crossing::parcel::PIECE;
+use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::MachineId;
 
@@ -20,7 +23,7 @@ pub trait Confirmer {
     fn confirm(&self, text: String) -> impl Future<Output = Option<Vec<u8>>> + Send;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CallError {
     ForeignRelay,
     Late,
@@ -31,6 +34,18 @@ pub enum CallError {
     NotConfirmed,
     TooBig,
     NotUnderstood,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoPiece {
+    Line(CallError),
+    Refused(Why),
+}
+
+impl From<CallError> for NoPiece {
+    fn from(why: CallError) -> Self {
+        Self::Line(why)
+    }
 }
 
 pub struct Caller {
@@ -179,14 +194,66 @@ impl Caller {
             return Err(closed(&self.connection));
         }
         let patience = match asked {
-            Asked::Number | Asked::Pass(_) => PATIENCE,
+            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } => PATIENCE,
             Asked::Order(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await
     }
 
+    pub async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Vec<u8>, NoPiece> {
+        let asked = Asked::Piece {
+            crossing: crossing.clone(),
+            at,
+        };
+        let words = serde_json::to_vec(&asked).map_err(|_| CallError::NotUnderstood)?;
+        let bytes = self.exchange(&[&words], PIECE + 1).await?;
+        match bytes.split_first() {
+            Some((&MARK, piece)) if !piece.is_empty() => Ok(piece.to_vec()),
+            _ => Err(refusal(&bytes)),
+        }
+    }
+
+    pub async fn give_piece(
+        &self,
+        crossing: &CrossingId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<u64, NoPiece> {
+        let head = Frame::head(crossing, at);
+        let bytes = self.exchange(&[&head, piece], MAX_ANSWER_BYTES).await?;
+        match serde_json::from_slice(&bytes) {
+            Ok(Answer::Outcome(Outcome::Followed(Followed::Have(have)))) => Ok(have),
+            _ => Err(refusal(&bytes)),
+        }
+    }
+
+    async fn exchange(&self, parts: &[&[u8]], longest: usize) -> Result<Vec<u8>, CallError> {
+        let talk = async {
+            let (mut send, mut recv) = self.connection.open_bi().await.ok()?;
+            let mut is_heard = true;
+            for part in parts {
+                is_heard = is_heard && send.write_all(part).await.is_ok();
+            }
+            if is_heard {
+                send.finish().ok()?;
+            }
+            recv.read_to_end(longest).await.ok()
+        };
+        timeout(PIECE_PATIENCE, talk)
+            .await
+            .map_err(|_| CallError::Late)?
+            .ok_or_else(|| closed(&self.connection))
+    }
+
     pub const fn connection(&self) -> &Connection {
         &self.connection
+    }
+}
+
+fn refusal(bytes: &[u8]) -> NoPiece {
+    match serde_json::from_slice(bytes) {
+        Ok(Answer::Outcome(Outcome::NotDone(why))) => NoPiece::Refused(why),
+        _ => NoPiece::Line(CallError::NotUnderstood),
     }
 }
 

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,6 +9,7 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 use tokio::sync::Notify;
 
+use super::caller::NoPiece;
 use super::host::{ORDERS_PER_PEER, Rules};
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
@@ -18,8 +19,9 @@ use super::{
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::crossing::ledger::CrossingId;
+use crate::crossing::parcel::PIECE;
 use crate::desk::{Desk, Moment, NONCE_LIFE};
-use crate::hands::{Doing, Hands, Outcome, Piece, Still, Stopped, Why};
+use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
@@ -84,14 +86,46 @@ struct Work {
     go: Notify,
     done: Notify,
     forgotten: Mutex<Vec<MachineId>>,
+    is_closed: AtomicBool,
+    kept: Mutex<Vec<u8>>,
 }
 
 #[derive(Default)]
 struct Worker(Arc<Work>);
 
 impl Hands for Worker {
-    fn piece<'a>(&'a self, _from: MachineId, _crossing: &'a CrossingId, _at: u64) -> Piece<'a> {
-        Box::pin(async { Err(Why::NotYet) })
+    fn piece<'a>(&'a self, _from: MachineId, _crossing: &'a CrossingId, at: u64) -> Piece<'a> {
+        Box::pin(async move {
+            let kept = self.0.kept.lock().unwrap();
+            let start = usize::try_from(at).unwrap();
+            let rest = kept.get(start..).filter(|rest| !rest.is_empty());
+            let rest = rest.ok_or(Why::CrossingClosed)?;
+            Ok(rest[..rest.len().min(PIECE)].to_vec())
+        })
+    }
+
+    fn expects(&self, _from: MachineId) -> bool {
+        !self.0.is_closed.load(Ordering::Relaxed)
+    }
+
+    fn keep<'a>(
+        &'a self,
+        _from: MachineId,
+        _crossing: &'a CrossingId,
+        at: u64,
+        piece: Vec<u8>,
+    ) -> Kept<'a> {
+        Box::pin(async move {
+            let mut kept = self.0.kept.lock().unwrap();
+            if at == kept.len() as u64 {
+                kept.extend(piece);
+            }
+            Ok(kept.len() as u64)
+        })
+    }
+
+    fn sweep(&self) -> bool {
+        true
     }
 
     fn change(&self, from: MachineId) -> bool {
@@ -691,4 +725,41 @@ async fn a_computer_cannot_pile_up_orders_by_calling_again() {
         async { while caller.act(&house.key, Action::Open, "{}").await == Ok(many.clone()) {} };
     let freed = tokio::time::timeout(Duration::from_secs(5), freed).await;
     assert!(freed.is_ok());
+}
+
+#[tokio::test]
+async fn pieces_go_over_the_line_both_ways_and_whole() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let id = CrossingId::new(&"a".repeat(32)).unwrap();
+    let whole: Vec<u8> = (0..PIECE * 2 + 7).map(|at| (at % 251) as u8).collect();
+    let mut at = 0;
+    for piece in whole.chunks(PIECE) {
+        at = caller.give_piece(&id, at, piece).await.unwrap();
+    }
+    assert_eq!(at, whole.len() as u64);
+    assert!(*house.work.kept.lock().unwrap() == whole);
+    let mut back = Vec::new();
+    while back.len() < whole.len() {
+        back.extend(caller.piece(&id, back.len() as u64).await.unwrap());
+    }
+    assert!(back == whole);
+    let past = caller.piece(&id, at).await;
+    assert_eq!(past, Err(NoPiece::Refused(Why::CrossingClosed)));
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+}
+
+#[tokio::test]
+async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
+    let id = CrossingId::new(&"a".repeat(32)).unwrap();
+    for (is_closed, length) in [(true, 10), (false, PIECE + 1)] {
+        let house = House::new().await;
+        house.work.is_closed.store(is_closed, Ordering::Relaxed);
+        let endpoint = house.door(house.mac.clone()).await;
+        let caller = house.call(&endpoint).await.unwrap();
+        let told = caller.give_piece(&id, 0, &vec![1; length]).await;
+        assert!(matches!(told, Err(NoPiece::Line(_))), "{told:?}");
+        assert!(house.work.kept.lock().unwrap().is_empty());
+    }
 }

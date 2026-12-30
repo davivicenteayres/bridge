@@ -51,6 +51,7 @@ pub struct Arrivals {
     home: Home,
     preparing: Mutex<()>,
     turn: Mutex<()>,
+    keeping: Mutex<()>,
 }
 
 impl Arrivals {
@@ -60,6 +61,7 @@ impl Arrivals {
             home,
             preparing: Mutex::default(),
             turn: Mutex::default(),
+            keeping: Mutex::default(),
         };
         for known in arrivals.ledger.readable()? {
             arrivals.tidy(&known)?;
@@ -81,6 +83,23 @@ impl Arrivals {
 
     pub fn drop_leaving(&self, id: &CrossingId) {
         drop(fs::remove_file(self.leaving_of(id)));
+    }
+
+    pub fn keep(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<u64, ArrivalError> {
+        let _keeping = held(&self.keeping);
+        let known = self.receiving(id, with)?;
+        let total = known.total.ok_or(ArrivalError::NotReady)?;
+        let parts = Incoming::at(&self.ledger.parts_of(id), total).map_err(ArrivalError::Piece)?;
+        match parts.add(at, piece) {
+            Err(PieceError::WrongPlace(have)) => Ok(have),
+            kept => kept.map_err(ArrivalError::Piece),
+        }
     }
 
     pub fn prepare(&self, id: &CrossingId, with: MachineId) -> Result<(), ArrivalError> {

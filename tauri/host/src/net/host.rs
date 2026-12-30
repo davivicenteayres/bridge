@@ -3,18 +3,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use iroh::Endpoint;
-use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError};
+use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError, RecvStream};
 use tokio::sync::Semaphore;
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
+use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
-    Answer, Asked, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, Seen, TELL_EVERY, held,
-    peer_of,
+    Answer, Asked, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, PIECE_PATIENCE, Seen,
+    TELL_EVERY, held, peer_of,
 };
 use crate::confirm::Role;
+use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
-use crate::hands::{Hands, Outcome, Why};
+use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::order::{Action, MAX_ORDER_BYTES};
 use crate::peers::{MachineId, Peer};
 
@@ -84,6 +86,7 @@ impl Host {
                 incoming = endpoint.accept() => incoming,
                 _ = tick.tick() => {
                     self.tell_missed();
+                    self.sweep();
                     continue;
                 }
             };
@@ -117,6 +120,15 @@ impl Host {
             });
         }
         self.tell_missed();
+    }
+
+    fn sweep(self: &Arc<Self>) {
+        let host = Arc::clone(self);
+        tokio::task::spawn_blocking(move || {
+            if !host.worker.sweep() {
+                (host.journal)("não limpei tudo o que ficou das travessias.");
+            }
+        });
     }
 
     fn tell_missed(&self) {
@@ -207,26 +219,86 @@ impl Host {
         greeting.finish().ok()?;
         loop {
             let (mut send, mut recv) = connection.accept_bi().await.ok()?;
-            let answer = match timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES))
+            let mut mark = [0];
+            timeout(PATIENCE, recv.read_exact(&mut mark))
                 .await
                 .ok()?
-            {
-                Ok(bytes) => self.answer(&bytes, line).await,
-                Err(ReadToEndError::TooLong) => None,
-                Err(ReadToEndError::Read(_)) => return None,
+                .ok()?;
+            let answer = if mark == [MARK] {
+                self.keep(&mut recv, line).await?
+            } else {
+                match timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES - 1))
+                    .await
+                    .ok()?
+                {
+                    Ok(rest) => self.answer(&[&mark[..], &rest].concat(), line).await,
+                    Err(ReadToEndError::TooLong) => None,
+                    Err(ReadToEndError::Read(_)) => return None,
+                }
             };
             let Some(answer) = answer else {
                 self.guests.miss(|tally| &mut tally.orders.garbled);
                 return None;
             };
-            send.write_all(&words(&answer)?).await.ok()?;
+            match answer {
+                Reply::Words(answer) => send.write_all(&words(&answer)?).await.ok()?,
+                Reply::Piece(piece) => {
+                    send.write_all(&[MARK]).await.ok()?;
+                    timeout(PIECE_PATIENCE, send.write_all(&piece))
+                        .await
+                        .ok()?
+                        .ok()?;
+                }
+            }
             send.finish().ok()?;
         }
     }
 
-    async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line) -> Option<Answer> {
+    async fn keep(self: &Arc<Self>, recv: &mut RecvStream, line: Line) -> Option<Option<Reply>> {
+        let told = |why| Some(Some(Reply::Words(Answer::Outcome(Outcome::NotDone(why)))));
+        if !self.worker.expects(line.peer) {
+            return Some(None);
+        }
+        let Some(_place) = Place::take(self, line.peer) else {
+            return told(Why::TooManyOrders);
+        };
+        let read = timeout(PIECE_PATIENCE, recv.read_to_end(LONGEST_FRAME)).await;
+        let bytes = match read.ok()? {
+            Ok(bytes) => bytes,
+            Err(ReadToEndError::TooLong) => return Some(None),
+            Err(ReadToEndError::Read(_)) => return None,
+        };
+        let Some(frame) = Frame::read(bytes) else {
+            return Some(None);
+        };
+        let kept = self
+            .worker
+            .keep(line.peer, &frame.crossing, frame.at, frame.piece)
+            .await;
+        match kept {
+            Ok(have) => Some(Some(Reply::Words(Answer::Outcome(Outcome::Followed(
+                Followed::Have(have),
+            ))))),
+            Err(why) => told(why),
+        }
+    }
+
+    async fn piece(self: &Arc<Self>, crossing: &CrossingId, at: u64, line: Line) -> Reply {
+        let Some(_place) = Place::take(self, line.peer) else {
+            return Reply::Words(Answer::Outcome(Outcome::NotDone(Why::TooManyOrders)));
+        };
+        match self.worker.piece(line.peer, crossing, at).await {
+            Ok(piece) => Reply::Piece(piece),
+            Err(why) => Reply::Words(Answer::Outcome(Outcome::NotDone(why))),
+        }
+    }
+
+    async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line) -> Option<Reply> {
         let asked = Asked::read(bytes)?;
-        Some(match self.check(&asked, line) {
+        if let Asked::Piece { crossing, at } = &asked {
+            return Some(self.piece(crossing, *at, line).await);
+        }
+        Some(Reply::Words(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,
             Ok(Next::Act(action, data, standing)) => {
                 self.act(line.peer, action, data, standing).await
@@ -240,13 +312,14 @@ impl Host {
                     _ => Answer::Refused,
                 }
             }
-        })
+        }))
     }
 
     fn check(&self, asked: &Asked, line: Line) -> Result<Next, Refusal> {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
+            Asked::Piece { .. } => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)
@@ -309,6 +382,11 @@ impl Drop for Place {
         }
         doing.retain(|_, count| *count > 0);
     }
+}
+
+enum Reply {
+    Words(Answer),
+    Piece(Vec<u8>),
 }
 
 enum Next {

@@ -4,47 +4,48 @@ use crate::crossing::bundle::{Total, total_of};
 use crate::crossing::home::{Home, folder_name};
 use crate::crossing::ledger::{Code, CrossingId, Phase};
 
-const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
-const SHORT: &str = "7d86d518";
+pub(super) const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
+pub(super) const SHORT: &str = "7d86d518";
 type Change<'a> = &'a dyn Fn(&mut Agent);
 
 const NO_SEATS: &str = r#"{"version":1,"seats":[]}"#;
 
-struct Agent {
-    status: Option<&'static str>,
-    git: Option<(&'static str, &'static str)>,
-    seats: String,
-    comes_back: bool,
-    can_stop: bool,
-    comes_as_copy: bool,
-    copy_runs: bool,
-    is_listed: bool,
-    last_words: bool,
+pub(super) struct Agent {
+    pub(super) status: Option<&'static str>,
+    pub(super) git: Option<(&'static str, &'static str)>,
+    pub(super) seats: String,
+    pub(super) comes_back: bool,
+    pub(super) can_stop: bool,
+    pub(super) comes_as_copy: bool,
+    pub(super) copy_runs: bool,
+    pub(super) is_listed: bool,
+    pub(super) says_no_room: bool,
+    pub(super) last_words: bool,
 }
 
-struct There {
-    place: Place,
-    agent: Arc<StdMutex<Agent>>,
-    runner: Arc<FakeRunner>,
-    hands: CoreHands,
-    arrivals: Arc<Arrivals>,
-    process_stays: Arc<AtomicBool>,
-    process_begun: Arc<AtomicU64>,
+pub(super) struct There {
+    pub(super) place: Place,
+    pub(super) agent: Arc<StdMutex<Agent>>,
+    pub(super) runner: Arc<FakeRunner>,
+    pub(super) hands: CoreHands,
+    pub(super) arrivals: Arc<Arrivals>,
+    pub(super) process_stays: Arc<AtomicBool>,
+    pub(super) process_begun: Arc<AtomicU64>,
 }
 
-fn talk_of(place: &Place) -> PathBuf {
+pub(super) fn talk_of(place: &Place) -> PathBuf {
     let folder = place.0.join("projects");
     folder
         .join(folder_name(&place.project()).unwrap())
         .join(format!("{AGENT}.jsonl"))
 }
 
-fn id(digit: char) -> CrossingId {
+pub(super) fn id(digit: char) -> CrossingId {
     CrossingId::new(&digit.to_string().repeat(32)).unwrap()
 }
 
 impl There {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let place = Place::new();
         let talk = talk_of(&place);
         fs::create_dir_all(talk.parent().unwrap()).unwrap();
@@ -52,7 +53,7 @@ impl There {
         Self::at(place, false)
     }
 
-    fn at(place: Place, starts_asleep: bool) -> Self {
+    pub(super) fn at(place: Place, starts_asleep: bool) -> Self {
         let agent = Arc::new(StdMutex::new(Agent {
             status: (!starts_asleep).then_some("idle"),
             git: Some(("", "")),
@@ -62,6 +63,7 @@ impl There {
             comes_as_copy: false,
             copy_runs: false,
             is_listed: true,
+            says_no_room: false,
             last_words: false,
         }));
         let (now, cwd, talk) = (agent.clone(), place.project(), talk_of(&place));
@@ -114,6 +116,7 @@ impl There {
                     return CommandResult::success("backgrounded · c9f0f45b\n");
                 }
                 now.status = Some("idle");
+                now.is_listed = true;
                 return CommandResult::success(format!("backgrounded · {SHORT}\n"));
             }
             CommandResult::success("")
@@ -122,6 +125,7 @@ impl There {
         let crossings = place.0.join("KiwiBridge").join("crossings");
         let arrivals = Arc::new(Arrivals::open(&crossings, home, 100).unwrap());
         let looks = AtomicU64::new(0);
+        let room = agent.clone();
         let (process_stays, process_begun) = (
             Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicU64::new(7)),
@@ -134,6 +138,10 @@ impl There {
                     looks.fetch_add(1, Ordering::Relaxed) > 1 && !stays.load(Ordering::Relaxed)
                 }),
                 started: Box::new(move |_| Some(begun.load(Ordering::Relaxed).to_string())),
+                free_bytes: Box::new(move |_| {
+                    let is_full = room.lock().unwrap().says_no_room;
+                    Some(if is_full { 10 } else { u64::MAX })
+                }),
             },
             runner: runner.clone(),
         };
@@ -157,11 +165,11 @@ impl There {
         }
     }
 
-    fn agent(&self) -> MutexGuard<'_, Agent> {
+    pub(super) fn agent(&self) -> MutexGuard<'_, Agent> {
         self.agent.lock().unwrap()
     }
 
-    async fn give(&self, from: MachineId, crossing: CrossingId) -> Outcome {
+    pub(super) async fn give(&self, from: MachineId, crossing: CrossingId) -> Outcome {
         let giving = Moving::Give(Giving {
             crossing,
             agent: AGENT.to_owned(),
@@ -170,36 +178,36 @@ impl There {
         self.hands.act(from, Action::Move, &data, &|| true).await
     }
 
-    async fn follow(&self, from: MachineId, following: &Following) -> Outcome {
+    pub(super) async fn follow(&self, from: MachineId, following: &Following) -> Outcome {
         let data = serde_json::to_string(following).unwrap();
         self.hands.act(from, Action::Follow, &data, &|| true).await
     }
 
-    async fn left(&self, digit: char) -> Total {
+    pub(super) async fn left(&self, digit: char) -> Total {
         match self.give(MAC, id(digit)).await {
             Outcome::Leaving(leaving) => leaving.total,
             other => panic!("{other:?}"),
         }
     }
 
-    async fn say(&self) -> Outcome {
+    pub(super) async fn say(&self) -> Outcome {
         let data = serde_json::json!({"agent": AGENT, "text": "oi"}).to_string();
         self.hands.act(MAC, Action::Message, &data, &|| true).await
     }
 
-    fn did(&self, word: &str) -> usize {
+    pub(super) fn did(&self, word: &str) -> usize {
         let calls = self.runner.calls();
         let has = |call: &&Call| call.arguments.iter().any(|argument| argument == word);
         calls.iter().filter(has).count()
     }
 
-    fn phase(&self, digit: char) -> Option<Phase> {
+    pub(super) fn phase(&self, digit: char) -> Option<Phase> {
         let known = self.arrivals.ledger().get(&id(digit)).unwrap();
         known.map(|known| known.phase)
     }
 }
 
-const fn not(why: Why) -> Outcome {
+pub(super) const fn not(why: Why) -> Outcome {
     Outcome::NotDone(why)
 }
 

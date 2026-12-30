@@ -10,18 +10,20 @@ use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use serde::{Deserialize, Serialize};
 
 use crate::confirm::Pass;
+use crate::crossing::ledger::CrossingId;
 use crate::hands::Outcome;
 use crate::order::{MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 
 mod caller;
+mod frame;
 mod host;
 mod origin;
 mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use caller::{CallError, Caller, Confirmer, OrderSigner};
+pub use caller::{CallError, Caller, Confirmer, NoPiece, OrderSigner};
 pub use host::{Host, Journal};
 pub use tally::{Refused, TELL_EVERY, Tally};
 
@@ -33,6 +35,7 @@ pub const FORGOTTEN: u32 = 44;
 pub const NEWER_LINE: u32 = 45;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 pub const LONGEST_ACTION: Duration = Duration::from_mins(4);
+pub const PIECE_PATIENCE: Duration = Duration::from_mins(1);
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +65,7 @@ pub enum Asked {
     Number,
     Order(Order),
     Pass(Pass),
+    Piece { crossing: CrossingId, at: u64 },
 }
 
 impl Asked {

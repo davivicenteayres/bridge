@@ -48,7 +48,7 @@ impl Place {
         fs::write(self.at("there/talk"), text).unwrap();
         let total = pack(&self.at("there/talk"), &self.at("there/beside"), &bundle).unwrap();
         let ledger = arrivals.ledger();
-        let parts = ledger.receive(id, MAC, AGENT, total, 100).unwrap();
+        let parts = ledger.receive(id, MAC, AGENT, total, None, 100).unwrap();
         parts.add(0, &fs::read(&bundle).unwrap()).unwrap();
         arrivals.prepare(id, MAC).unwrap();
     }

@@ -5,7 +5,8 @@ pub mod children;
 #[cfg(windows)]
 mod chip;
 #[cfg(windows)]
-mod desktop;
+pub mod desktop;
+pub mod disk;
 #[cfg(windows)]
 mod elevated;
 #[cfg(windows)]

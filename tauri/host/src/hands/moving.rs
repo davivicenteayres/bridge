@@ -8,6 +8,7 @@ use bridge_core::sessions::{Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
+use super::receiving::Taking;
 use super::{Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
@@ -15,7 +16,8 @@ use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
     Code, Crossing, CrossingId, Holds, LedgerError, Phase, Process, Proof,
 };
-use crate::crossing::parcel::{PIECE, piece_at};
+use crate::crossing::parcel::{Incoming, PIECE, piece_at};
+use crate::disk::free_bytes;
 use crate::peers::MachineId;
 use crate::process::{is_gone, started};
 
@@ -25,15 +27,19 @@ const GIT_PATIENCE: Duration = Duration::from_secs(20);
 
 const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
+type FreeBytes = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
+
 pub struct Look {
     pub is_gone: Box<dyn Fn(i64) -> bool + Send + Sync>,
     pub started: Box<dyn Fn(i64) -> Option<String> + Send + Sync>,
+    pub free_bytes: FreeBytes,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Moving {
     Give(Giving),
+    Take(Taking),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +54,9 @@ pub struct Giving {
 pub enum Following {
     Release { crossing: CrossingId, total: Total },
     Back { crossing: CrossingId },
+    Have { crossing: CrossingId },
+    Land { crossing: CrossingId },
+    Fate { crossing: CrossingId, agent: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,12 +67,15 @@ pub struct Leaving {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Followed {
     Released { still_listed: bool },
     Back,
     BackAsleep,
     CopyAwake,
+    Have(u64),
+    Arrived { is_asleep: bool },
+    NeverArrives,
 }
 
 pub struct Mover {
@@ -85,9 +97,16 @@ impl Core {
         data: &str,
         still: Still<'_>,
     ) -> Result<Outcome, Why> {
-        let Moving::Give(giving) = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
+        let moving = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;
+        let giving = match moving {
+            Moving::Give(giving) => giving,
+            Moving::Take(taking) => {
+                let have = self.take(from, taking).await?;
+                return Ok(Outcome::Followed(Followed::Have(have)));
+            }
+        };
         let given = self.give(from, &giving, still).await;
         if given.as_ref().is_err_and(waits) {
             self.wait_for_the_rest();
@@ -107,6 +126,9 @@ impl Core {
         let followed = match following {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
+            Following::Have { crossing } => self.have(from, &crossing),
+            Following::Land { crossing } => self.land(from, &crossing).await,
+            Following::Fate { crossing, agent } => self.fate(from, &crossing, &agent),
         };
         if followed.as_ref().is_err_and(waits) {
             self.wait_for_the_rest();
@@ -201,6 +223,14 @@ impl Core {
         }
     }
 
+    pub(super) fn sweep(&self) -> bool {
+        match &self.moves {
+            Moves::Off => true,
+            Moves::Unread => false,
+            Moves::On(mover) => mover.arrivals.sweep(now()).is_ok(),
+        }
+    }
+
     pub(super) fn forget_crossings(&self, from: MachineId, for_good: bool) -> bool {
         match &self.moves {
             Moves::Off => true,
@@ -210,7 +240,17 @@ impl Core {
         }
     }
 
-    fn mover(&self) -> Result<&Mover, Why> {
+    fn have(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
+        let ledger = self.mover()?.arrivals.ledger();
+        let known = theirs(ledger.get(id), from)?;
+        let total = known.total.filter(|_| known.phase == Phase::Receiving);
+        let total = total.ok_or(Why::CrossingClosed)?;
+        let incoming = Incoming::at(&ledger.parts_of(id), total);
+        let have = incoming.and_then(|incoming| incoming.have());
+        have.map(Followed::Have).map_err(|_| Why::CrossingsUnread)
+    }
+
+    pub(super) fn mover(&self) -> Result<&Mover, Why> {
         match &self.moves {
             Moves::On(mover) => Ok(mover),
             Moves::Off | Moves::Unread => Err(Why::CrossingsUnread),
@@ -388,7 +428,7 @@ impl Core {
         }
     }
 
-    async fn listed(&self, agent: &str) -> Result<Option<Session>, Why> {
+    pub(super) async fn listed(&self, agent: &str) -> Result<Option<Session>, Why> {
         let list = self.sessions.list().await;
         if list.problem.is_some() {
             return Err(Why::ListUnread);
@@ -418,6 +458,7 @@ impl Moves {
                 look: Look {
                     is_gone: Box::new(is_gone),
                     started: Box::new(started),
+                    free_bytes: Box::new(free_bytes),
                 },
                 runner,
             })
@@ -481,7 +522,7 @@ fn theirs(known: Result<Option<Crossing>, LedgerError>, from: MachineId) -> Resu
         .ok_or(Why::CrossingClosed)
 }
 
-const fn refused(why: LedgerError) -> Why {
+pub(super) const fn refused(why: LedgerError) -> Why {
     match why {
         LedgerError::OneAtATime => Why::OneAtATime,
         LedgerError::Disk | LedgerError::AlreadyOpen => Why::CrossingsUnread,

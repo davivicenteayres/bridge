@@ -19,10 +19,12 @@ use crate::order::Action;
 use crate::peers::MachineId;
 
 mod moving;
+mod receiving;
 mod shelf;
 mod waiting;
 
 pub use moving::{Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
+pub use receiving::Taking;
 pub use shelf::Shelf;
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
@@ -33,6 +35,7 @@ const MOST_CHOICES: usize = 50;
 
 pub type Doing<'a> = Pin<Box<dyn Future<Output = Outcome> + Send + 'a>>;
 pub type Piece<'a> = Pin<Box<dyn Future<Output = Result<Vec<u8>, Why>> + Send + 'a>>;
+pub type Kept<'a> = Pin<Box<dyn Future<Output = Result<u64, Why>> + Send + 'a>>;
 pub type Still<'a> = &'a (dyn Fn() -> bool + Send + Sync);
 pub type Parked = Box<dyn Fn() -> ParkedRead + Send + Sync>;
 
@@ -45,6 +48,15 @@ pub trait Hands: Send + Sync {
         still: Still<'a>,
     ) -> Doing<'a>;
     fn piece<'a>(&'a self, from: MachineId, crossing: &'a CrossingId, at: u64) -> Piece<'a>;
+    fn expects(&self, from: MachineId) -> bool;
+    fn keep<'a>(
+        &'a self,
+        from: MachineId,
+        crossing: &'a CrossingId,
+        at: u64,
+        piece: Vec<u8>,
+    ) -> Kept<'a>;
+    fn sweep(&self) -> bool;
     fn change(&self, from: MachineId) -> bool;
     fn forget(&self, from: MachineId) -> bool;
     fn forget_everyone(&self);
@@ -162,6 +174,10 @@ pub enum Why {
     TalkTooBig,
     TalkChanged,
     DidNotLeave,
+    NoRoom,
+    TalkTwice,
+    TalkNotTheSame,
+    FolderName,
     CopyAwake,
     StillRunning,
     Moving,
@@ -516,6 +532,24 @@ impl Core {
 impl Hands for CoreHands {
     fn piece<'a>(&'a self, from: MachineId, crossing: &'a CrossingId, at: u64) -> Piece<'a> {
         Box::pin(self.0.piece(from, crossing, at))
+    }
+
+    fn expects(&self, from: MachineId) -> bool {
+        self.0.expects(from)
+    }
+
+    fn keep<'a>(
+        &'a self,
+        from: MachineId,
+        crossing: &'a CrossingId,
+        at: u64,
+        piece: Vec<u8>,
+    ) -> Kept<'a> {
+        Box::pin(self.0.keep(from, crossing, at, piece))
+    }
+
+    fn sweep(&self) -> bool {
+        self.0.sweep()
     }
 
     fn change(&self, from: MachineId) -> bool {

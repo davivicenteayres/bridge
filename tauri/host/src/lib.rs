@@ -3,6 +3,7 @@ pub mod chip;
 pub mod confirm;
 pub mod crossing;
 pub mod desk;
+pub mod disk;
 pub mod hands;
 pub mod launch;
 pub mod net;
