@@ -41,7 +41,7 @@
     "forgotten": "{there} não está mais ligado a este computador.",
     "notAnswered": "{there} não respondeu.",
     "tooLong": "A mensagem é comprida demais. Nada foi mandado.",
-    "notOpen": "A Bridge não conseguiu abrir a ligação aos outros computadores. Nada mudou."
+    "notOpen": "A Bridge não conseguiu ligar aos outros computadores. Nada mudou."
   },
   "because": {
     "notConfirmed": "não foi confirmado",
