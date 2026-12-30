@@ -7,6 +7,8 @@ import type { Vouching } from "./vouch.ts";
 
 export type VouchActs = {
   onAnswer: (typed: string | null) => void;
+  onType: (hasTyped: boolean) => void;
+  onRetry: () => void;
   onClose: () => void;
 };
 
@@ -28,7 +30,11 @@ function Asking({ endsAt, acts }: { endsAt: number; acts: VouchActs }) {
             inputMode="numeric"
             autoComplete="off"
             value={typed}
-            onChange={(event) => setTyped(onlyDigits(event.target.value))}
+            onChange={(event) => {
+              const digits = onlyDigits(event.target.value);
+              setTyped(digits);
+              acts.onType(digits !== "");
+            }}
           />
           <Boxes number={typed} />
         </span>
@@ -69,9 +75,20 @@ function Inside({ vouching, here, acts }: { vouching: Vouching; here: Computer; 
             <p key={line}>{line}</p>
           ))}
           <div className="join-buttons">
-            <button type="button" className="capsule" onClick={acts.onClose}>
-              Fechar
-            </button>
+            {vouching.mayRetry ? (
+              <>
+                <button type="button" className="capsule" onClick={() => acts.onAnswer(null)}>
+                  Não autorizar
+                </button>
+                <button type="button" className="capsule primary" onClick={acts.onRetry}>
+                  Tentar de novo
+                </button>
+              </>
+            ) : (
+              <button type="button" className="capsule" onClick={acts.onClose}>
+                Fechar
+              </button>
+            )}
           </div>
         </div>
       );

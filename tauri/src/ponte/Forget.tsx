@@ -44,16 +44,31 @@ export function forgetNotices(
   return [...refused, ...forgottenLines(view.forgotten, view.names, just, view.since)];
 }
 
-export function Notices({ lines }: { lines: readonly string[] }) {
+export function Notices({
+  lines,
+  enter = null,
+  onEnter = () => undefined,
+}: {
+  lines: readonly string[];
+  enter?: string | null;
+  onEnter?: () => void;
+}) {
   if (lines.length === 0) return null;
   return (
     <div className="host-notices">
-      <Glass>
-        {lines.map((line) => (
-          <p key={line} role="status">
-            {line}
-          </p>
-        ))}
+      <Glass className="notice-row">
+        <div>
+          {lines.map((line) => (
+            <p key={line} role="status">
+              {line}
+            </p>
+          ))}
+        </div>
+        {enter === null ? null : (
+          <button type="button" className="capsule" onClick={onEnter}>
+            {enter}
+          </button>
+        )}
       </Glass>
     </div>
   );

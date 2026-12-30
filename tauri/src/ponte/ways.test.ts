@@ -3,7 +3,7 @@ import { demoDesk, readEvent } from "../host/desk.ts";
 import { readStanding, type Path, type Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import type { HostListed } from "../host/words.ts";
-import { pontesLines, reachLines, seenAgo, spokesOf, standingLine } from "./hub.ts";
+import { pontesLines, enterWord, reachLines, seenAgo, spokesOf, standingLine } from "./hub.ts";
 import standings from "../../../Tests/shared/standing.json" with { type: "json" };
 
 const machine = "02".repeat(32);
@@ -126,7 +126,7 @@ test("a computer without the account says so, in the same words as the other app
     paths,
   };
   const noAnswer: Reach = { server: "noAnswer", wrongClocks: [] };
-  for (const { standing: said, line, word } of standings) {
+  for (const { standing: said, line, word, enter } of standings) {
     const standing = readStanding(said);
     expect(standingLine(standing)).toBe(line);
     const [seen] = spokesOf(null, { ...view, standing }, [], now);
@@ -136,5 +136,7 @@ test("a computer without the account says so, in the same words as the other app
     expect(about.filter((one) => one !== line)).toHaveLength(word === null ? 1 : 0);
     expect(about).toHaveLength((line === null ? 0 : 1) + (word === null ? 1 : 0));
     expect(pontesLines(standing, null, [])).toEqual([]);
+    expect(enterWord(standing, [torre])).toBe(enter);
+    expect(enterWord(standing, [])).toBeNull();
   }
 });

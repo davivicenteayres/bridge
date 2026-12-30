@@ -18,6 +18,7 @@ import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx
 import {
   asOne,
   cutWord,
+  enterWord,
   drawnAs,
   enteredOf,
   HOME,
@@ -169,7 +170,11 @@ export function LivePonte({
   return (
     <>
       <HostNotices store={hosts} className="host-notices" />
-      <Notices lines={notices} />
+      <Notices
+        lines={notices}
+        enter={enterWord(people.standing, view.computers)}
+        onEnter={onProfile}
+      />
       <LiveBridgeTab
         here={here}
         demo={demo}

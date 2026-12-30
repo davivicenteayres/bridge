@@ -13,7 +13,7 @@ import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
-import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord } from "./hub.ts";
+import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord, enterWord } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
 
@@ -156,7 +156,7 @@ export function DemoHub({
   ];
   return (
     <>
-      <Notices lines={notices} />
+      <Notices lines={notices} enter={enterWord(standing, computers)} />
       <LiveBridgeTab
         here={here}
         demo={demo}

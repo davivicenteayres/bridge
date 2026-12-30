@@ -394,4 +394,57 @@ struct AccountModelTests {
         model.hear(.vouchAsked([]))
         #expect(model.vouching == nil)
     }
+
+    @Test("um pedido que acaba com o número a meio diz porquê; sem nada digitado, fecha calado")
+    func endingUnderHalfANumber() throws {
+        for (seconds, title) in [(240, "Este pedido já acabou"), (1, "O tempo acabou")] {
+            let model = model(AskedDesk())
+            model.hear(.vouchAsked([try asks(1, seconds: UInt64(seconds))]))
+            model.typesVouch(true)
+            model.hear(.vouchAsked([]))
+            guard case .over(let said) = model.vouching?.step else { return #expect(model.vouching != nil) }
+            #expect(said.title == title)
+            model.closeVouch()
+            model.hear(.vouchAsked([try asks(2)]))
+            model.typesVouch(true)
+            model.typesVouch(false)
+            model.hear(.vouchAsked([]))
+            #expect(model.vouching == nil)
+        }
+    }
+
+    @Test("uma caixa que falhou deixa tentar de novo o mesmo pedido, ou dizer que não")
+    func aFailedBoxMayBeTriedAgain() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.hear(.vouchAsked([try asks(1)]))
+        model.vouch("730264")
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.notDone(.failed))))
+        guard case .failed(let said) = model.vouching?.step else { return #expect(model.vouching?.hasFailed == true) }
+        #expect(said.title == "Não deu para abrir a confirmação" && said.lines == ["Nada foi ligado."])
+        model.retryVouch()
+        #expect(model.vouching?.step == .asking && model.vouching?.asked.request == 1)
+        model.vouch("730264")
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.notDone(.failed))))
+        model.vouch(nil)
+        #expect(model.vouching == nil)
+        try await asked(desk, 3)
+        #expect(await desk.asked.last == .vouch(request: 1, typed: nil))
+    }
+
+    @Test("com o pedido que falhou já acabado, só se pode fechar")
+    func aFailedBoxOfAnEndedRequest() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.hear(.vouchAsked([try asks(1)]))
+        model.vouch("730264")
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.notDone(.failed))))
+        model.hear(.vouchAsked([]))
+        #expect(model.vouching?.isOver == true && model.vouching?.hasFailed == false)
+        model.retryVouch()
+        #expect(model.vouching?.isOver == true)
+    }
 }

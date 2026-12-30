@@ -277,6 +277,8 @@ function LiveVouch({ here }: { here: Here }) {
       names={names}
       acts={{
         onAnswer: (typed) => accountStore.vouch(typed),
+        onType: (hasTyped) => accountStore.typesVouch(hasTyped),
+        onRetry: () => accountStore.retryVouch(),
         onClose: () => accountStore.closeVouch(),
       }}
     />

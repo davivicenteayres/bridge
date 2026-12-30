@@ -2141,6 +2141,20 @@ dialog > .window-buttons {
   border-top: 1px solid var(--divider);
 }
 
+.notice-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.notice-row > div {
+  flex: 1;
+}
+
+.notice-row > button {
+  flex: none;
+}
+
 .host-warning {
   color: var(--orange-text);
   line-height: 1.4;

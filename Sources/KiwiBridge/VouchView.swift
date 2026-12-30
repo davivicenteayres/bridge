@@ -5,12 +5,17 @@ struct VouchView: View {
     let vouching: Vouching
     let names: [HostMachine: String]
     let answer: (String?) -> Void
+    var types: (Bool) -> Void = { _ in }
+    var retry: () -> Void = {}
     let close: () -> Void
 
     private var server: String { names[vouching.asked.on] ?? "um computador seu" }
 
     private var title: String {
-        if case .over(let said) = vouching.step { said.title } else { "Autorizar mais um computador em “\(server)”?" }
+        switch vouching.step {
+        case .over(let said), .failed(let said): said.title
+        case .asking, .confirming: "Autorizar mais um computador em “\(server)”?"
+        }
     }
 
     var body: some View {
@@ -19,7 +24,7 @@ struct VouchView: View {
             switch vouching.step {
             case .asking:
                 who
-                VouchNumber(endsAt: vouching.asked.endsAt, answer: answer).id(vouching.asked.request)
+                VouchNumber(endsAt: vouching.asked.endsAt, answer: answer, types: types).id(vouching.asked.request)
             case .confirming(let typed):
                 who
                 line(Text("Confirme com o Touch ID o número que você digitou: \(Text(Joining.spaced(typed)).bold())."))
@@ -27,6 +32,12 @@ struct VouchView: View {
             case .over(let said):
                 ForEach(said.lines, id: \.self) { line($0) }
                 GrowingButton("Fechar", action: close).buttonStyle(.bordered)
+            case .failed(let said):
+                ForEach(said.lines, id: \.self) { line($0) }
+                HStack(spacing: 10) {
+                    GrowingButton("Não autorizar") { answer(nil) }.buttonStyle(.bordered)
+                    GrowingButton("Tentar de novo", action: retry).buttonStyle(.glassProminent).tint(Tone.live)
+                }
             }
         }
         .padding(20)
@@ -52,6 +63,7 @@ struct VouchView: View {
 private struct VouchNumber: View {
     let endsAt: Date
     let answer: (String?) -> Void
+    let types: (Bool) -> Void
     @State private var typed = ""
     @FocusState private var isTyping: Bool
 
@@ -73,6 +85,7 @@ private struct VouchNumber: View {
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
+        .onChange(of: typed.isEmpty) { types(!typed.isEmpty) }
         .task {
             try? await Task.sleep(for: .milliseconds(50))
             isTyping = false
@@ -93,7 +106,9 @@ struct LiveVouch: View {
     var body: some View {
         ZStack {
             if let vouching = account.vouching {
-                VouchView(vouching: vouching, names: account.names, answer: account.vouch, close: account.closeVouch)
+                VouchView(
+                    vouching: vouching, names: account.names, answer: account.vouch, types: account.typesVouch, retry: account.retryVouch,
+                    close: account.closeVouch)
             }
         }
         .task {

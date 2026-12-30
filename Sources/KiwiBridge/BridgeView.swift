@@ -18,7 +18,9 @@ struct BridgeView: View {
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
             if let host = hub?.host ?? host { HostNotices(model: host) }
-            if let notices = hub?.notices, !notices.isEmpty { HubNotices(lines: notices) }
+            if let hub, !hub.notices.isEmpty {
+                HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
+            }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)

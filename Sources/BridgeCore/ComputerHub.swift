@@ -189,6 +189,11 @@ public enum ComputerHub {
         }
     }
 
+    public static func enterWord(_ standing: HostStanding, among computers: [HostComputer]) -> String? {
+        guard !computers.isEmpty, standing != .fine else { return nil }
+        return standing == .anotherAccount ? "Abrir o Perfil" : "Entrar"
+    }
+
     public static func pontesLines(
         _ standing: HostStanding, _ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:]
     ) -> [String] {
