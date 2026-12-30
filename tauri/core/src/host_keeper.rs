@@ -26,18 +26,8 @@ pub enum Told {
     Crosses { errand: u64, crossing: String },
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
-    Computers(Vec<Listed>),
+    Computers(Vec<Value>),
     Closed { how: Closing, left: BTreeSet<u64> },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Listed {
-    pub machine: String,
-    pub name: Option<String>,
-    pub system: Option<String>,
-    pub controls: bool,
-    pub waiting: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -85,7 +75,6 @@ enum Line {
         crossing: String,
         how: Value,
     },
-    Computers(Vec<Listed>),
     Crosses {
         errand: u64,
         crossing: String,
@@ -94,6 +83,7 @@ enum Line {
         errand: u64,
         is_open: bool,
     },
+    Computers(Vec<Value>),
 }
 
 #[derive(Clone, Copy, Debug)]

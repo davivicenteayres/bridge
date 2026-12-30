@@ -78,7 +78,9 @@ struct DiskWindows: NativeWindows, Computer {
 
     func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> {
         guard case .success(let file?) = await info(path) else { return .success(nil) }
-        return copy(self.path(path), to: local, replace: replace).map { .failure($0) } ?? .success(file)
+        try? await Task.sleep(for: .milliseconds(100))
+        if let problem = copy(self.path(path), to: local, replace: replace) { return .failure(problem) }
+        return WindowsFiles.sha256(ofFile: local) == file.sha256 ? .success(file) : .failure(.changed(path))
     }
 
     func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? { copy(local, to: self.path(path), replace: replace) }

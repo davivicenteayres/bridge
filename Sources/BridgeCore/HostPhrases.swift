@@ -109,9 +109,7 @@ public struct HostPhrases: Sendable, Decodable {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
         case .here(let here): self.here(here, shown)
-        case .crossings, .setAside, .done(.agents), .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount,
-            .accountChanged, .accountDeleted, .givenUp, .unknown:
-            nil
+        case .crossings, .setAside, .done(.agents): nil
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
@@ -125,6 +123,8 @@ public struct HostPhrases: Sendable, Decodable {
         case .cancelled: say(.cancelled, shown)
         case .forgotten: say(.forgotten, shown)
         case .joinAgain: say(.joinAgain, shown)
+        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown:
+            nil
         }
     }
 

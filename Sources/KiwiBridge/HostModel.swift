@@ -2,13 +2,22 @@ import BridgeCore
 import Foundation
 import Observation
 
-struct HostComputer: Equatable, Identifiable {
-    let machine: HostMachine
-    let name: String
-    let symbol: String
-    var id: String { machine.text }
+extension HostComputer: Identifiable {
+    static let another = "outro computador"
+    static let demo = HostMachine(String(repeating: "02", count: 32)).map {
+        HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
+    }
 
-    static let demo = HostMachine(String(repeating: "02", count: 32)).map { HostComputer(machine: $0, name: "Servidor", symbol: "server.rack") }
+    public var id: String { machine.text }
+    var called: String { name.map(HostShown.clean) ?? Self.another }
+    var symbol: String {
+        switch system {
+        case .mac: "laptopcomputer"
+        case .windows: "pc"
+        case .linux: "server.rack"
+        case nil: "desktopcomputer"
+        }
+    }
 }
 
 struct HostWarning: Equatable, Identifiable {
@@ -19,6 +28,7 @@ struct HostWarning: Equatable, Identifiable {
 @MainActor @Observable final class HostModel {
     let phrases: HostPhrases
     private(set) var errands = HostErrands()
+    private(set) var computers: [HostComputer] = []
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
     private let desk: any HostDesk
@@ -33,8 +43,6 @@ struct HostWarning: Equatable, Identifiable {
         self.desk = desk
         self.phrases = phrases
     }
-
-    static let another = "outro computador"
 
     static func here(
         in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
@@ -66,6 +74,8 @@ struct HostWarning: Equatable, Identifiable {
         for await event in desk.events { hear(event) }
     }
 
+    func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
+
     func errands(with machine: HostMachine) -> [HostErrand] {
         errands.inSight.filter { $0.request.machine == machine && !$0.request.isLook }
     }
@@ -74,7 +84,7 @@ struct HostWarning: Equatable, Identifiable {
 
     var warnings: [HostWarning] {
         errands.warnings.map {
-            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "um agente", there: Self.another)))
+            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "um agente", there: HostComputer.another)))
         }
     }
 
@@ -95,7 +105,7 @@ struct HostWarning: Equatable, Identifiable {
 
     func look(at computer: HostComputer) {
         guard looking.insert(computer.machine).inserted else { return }
-        ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.name))
+        ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.called))
     }
 
     func ask(_ request: HostRequest, _ shown: HostShown) {
@@ -136,6 +146,7 @@ struct HostWarning: Equatable, Identifiable {
         closeLooks()
         switch event {
         case .closed: isDown = true
+        case .computers(let all): computers = all
         case .ready:
             isDown = false
             if let watched { look(at: watched) }
@@ -163,7 +174,7 @@ struct HostWarning: Equatable, Identifiable {
 
     private func askNames() {
         guard !errands.inSight.contains(where: { $0.request == .crossings }) else { return }
-        ask(.crossings, HostShown(agent: "", there: Self.another))
+        ask(.crossings, HostShown(agent: "", there: HostComputer.another))
     }
 
     private func closeLooks() {
@@ -178,7 +189,7 @@ struct HostWarning: Equatable, Identifiable {
             }
             if case .crossings(let known) = errand.ended {
                 for crossing in known.known {
-                    errands.name(crossing.id, HostShown(agent: crossing.landing?.name ?? "um agente", there: Self.another))
+                    errands.name(crossing.id, HostShown(agent: crossing.landing?.name ?? "um agente", there: name(of: crossing.with)))
                 }
             }
             errands.dismiss(errand.number)

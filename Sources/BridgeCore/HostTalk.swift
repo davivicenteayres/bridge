@@ -17,7 +17,7 @@ public enum HostEvent: Sendable, Equatable {
     case opens(errand: UInt64, URL)
     case pageRefused(errand: UInt64)
     case settled(crossing: String, HostMoved)
-    case computers([HostListed])
+    case computers([HostComputer])
     case closed(HostClosing, left: Set<UInt64> = [])
 }
 
@@ -114,7 +114,7 @@ enum HostLine: Decodable {
     case neverMind(Number)
     case news(News)
     case settled(Settled)
-    case computers([HostListed])
+    case computers([HostComputer])
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)

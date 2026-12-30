@@ -54,6 +54,7 @@ struct World {
     let windowsFolder: String
     let windowsRelative: String
     let patience: Duration
+    let calm: Duration
     let removeOnWindows: @Sendable (String) async -> WindowsFiles.Problem?
 
     static func ownFolder(_ path: String) throws -> URL {
@@ -122,6 +123,7 @@ struct World {
             publicKey = { await ProcessRunner().run(prova, ["--elo-key", "--data", there], timeout: .seconds(60)) }
             linkResult = { try String(contentsOfFile: "\(there)/elo.txt", encoding: .utf8) }
             patience = .seconds(20)
+            calm = .seconds(1)
             removeOnWindows = { await disk.remove($0) }
         } else {
             let folder = asked.windows ?? ""
@@ -150,6 +152,7 @@ struct World {
                 return try String(contentsOf: copy, encoding: .utf8)
             }
             patience = .seconds(240)
+            calm = .seconds(8)
             removeOnWindows = { await live.files.removeFolder($0) }
         }
         windowsRelative = windowsFolder.split(separator: "\\").dropFirst(3).joined(separator: "/")

@@ -16,6 +16,7 @@ import {
   type HostComputer,
   type HostStore,
   type HostView,
+  nameOf,
 } from "./store.ts";
 import {
   clean,
@@ -45,7 +46,8 @@ export function firstPreset(presets: readonly HostPreset[]): string {
 function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
   const over = isOver(errand);
   const { step } = errand;
-  const left = errand.leftOut ? leftLines(errand.leftOut, errand.shown) : [];
+  const called = (machine: string) => nameOf(store.read(), machine);
+  const left = errand.leftOut ? leftLines(errand.leftOut, errand.shown, called) : [];
   return (
     <Glass className="host-errand">
       <p role="status" className={over && !isGood(errand) ? "host-warning" : undefined}>

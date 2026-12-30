@@ -297,12 +297,20 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let machines: [Computer]
 }
 
-public struct HostListed: Sendable, Equatable, Decodable {
+public struct HostComputer: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let name: String?
     public let system: HostAccount.System?
     public let controls: Bool
     public let waiting: Bool
+
+    public init(machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool) {
+        self.machine = machine
+        self.name = name
+        self.system = system
+        self.controls = controls
+        self.waiting = waiting
+    }
 }
 
 public struct HostMet: Sendable, Equatable, Decodable {

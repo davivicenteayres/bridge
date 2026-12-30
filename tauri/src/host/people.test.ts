@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
-import { readAccountNews, readComputers, wireOfAccount, type AccountRequest } from "./people.ts";
+import { readAccountNews, wireOfAccount, type AccountRequest } from "./people.ts";
 
 const ofAccount =
   /"(waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown)"|\{"ended":\{"notDone"/;
@@ -11,12 +11,6 @@ const news = link.news
 test("everything the host says of the account and of joining is read as it was said", () => {
   expect(news.length).toBeGreaterThan(20);
   for (const what of news) expect(readAccountNews(what) as unknown).toEqual(what);
-});
-
-test("the list of computers is read as it was said", () => {
-  const said = link.others.flatMap((line) => ("computers" in line ? [line.computers] : []));
-  expect(said.length).toBe(1);
-  for (const all of said) expect(readComputers(all) as unknown).toEqual(all);
 });
 
 test("a number, a machine or an ending out of shape is not read", () => {

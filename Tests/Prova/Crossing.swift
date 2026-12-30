@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TestSupport
 
 @testable import BridgeCore
 
@@ -11,7 +12,6 @@ struct CrossingProof {
     let windowsRelative: String
 
     static let branch = "prova"
-    static let bigFile = "grande.txt"
 
     init(_ world: World, name: String) {
         self.world = world
@@ -20,6 +20,8 @@ struct CrossingProof {
         windowsFolder = "\(world.windowsFolder)\\\(name)"
         windowsRelative = "\(world.windowsRelative)/\(name)"
     }
+
+    static func bigFile(_ round: Int, _ side: Side) -> String { "grande-\(round)-\(side.rawValue.lowercased()).txt" }
 
     func macGit(_ arguments: String...) async throws -> String {
         let ran = await ProcessRunner().run("/usr/bin/git", ["-C", macFolder] + arguments, timeout: .seconds(60))
@@ -39,7 +41,11 @@ struct CrossingProof {
         _ = try await macGit("init", "-q", "-b", Self.branch)
         try await identify { try await macGit("config", $0, $1) }
         let lines = (1...20_000).map { "linha \($0) da prova da Bridge\n" }.joined()
-        try Data(lines.utf8).write(to: URL(filePath: "\(macFolder)/\(Self.bigFile)"))
+        for round in 1...2 {
+            for side in [Side.windows, .mac] {
+                try Data("\(round) no \(side.rawValue)\n\(lines)".utf8).write(to: URL(filePath: "\(macFolder)/\(Self.bigFile(round, side))"))
+            }
+        }
         try Data("zero\n".utf8).write(to: URL(filePath: "\(macFolder)/a.txt"))
         _ = try await macGit("add", "-A")
         _ = try await macGit("commit", "-q", "-m", "base")
@@ -89,31 +95,82 @@ struct CrossingProof {
         }
     }
 
+    struct Kept: Equatable {
+        var conversation: Data
+        var saved: [String: String]
+    }
+
+    struct Misses {
+        var count = 0
+        var last: WindowsFiles.Problem?
+        var said: String { last.map { "; li \(count) vezes sem conseguir: \($0)" } ?? "" }
+    }
+
+    private func unlessWriting<T>(_ misses: inout Misses, _ read: () async throws -> T) async throws -> T? {
+        do { return try await read() } catch let problem as WindowsFiles.Problem {
+            guard case .changed = problem else { throw problem }
+            misses.count += 1
+            misses.last = problem
+            return nil
+        }
+    }
+
+    func quiet(_ sessionID: String, on side: Side) async throws -> Kept {
+        var before: Kept?
+        var calm: Duration = .zero
+        var waited: Duration = .zero
+        var misses = Misses()
+        while true {
+            let (now, took) = try await WallClock.time { () async throws -> Kept? in
+                try await Task.sleep(for: .milliseconds(500))
+                guard try await isIdle(sessionID, on: side) else { return nil }
+                return try await unlessWriting(&misses) {
+                    Kept(conversation: try await conversation(sessionID, on: side), saved: try await saved(sessionID, on: side))
+                }
+            }
+            waited += took
+            calm = now != nil && now == before ? calm + took : .zero
+            before = now
+            if let now, calm >= world.calm { return now }
+            try check(
+                waited < world.patience,
+                "esperei \(Lines.seconds(world.patience)) e a conversa não ficou quieta no \(side.rawValue)\(misses.said)")
+        }
+    }
+
+    private func isIdle(_ sessionID: String, on side: Side) async throws -> Bool {
+        guard let session = try await world.ours.look(sessionID, on: side) else { return false }
+        if let what = session.waitingFor { throw ProofFailure("o agente ficou à espera de alguém no \(side.rawValue): \(what)") }
+        return session.isAlive && session.status == .idle
+    }
+
     func answers(_ word: String, _ sessionID: String, on side: Side) async throws {
-        try await wait(world.patience, for: "responder \(word) no \(side.rawValue)") {
-            Self.answered(try await conversation(sessionID, on: side), word)
+        var misses = Misses()
+        try await wait(world.patience, for: "responder \(word) no \(side.rawValue)", or: { misses.said }) {
+            guard let now = try await unlessWriting(&misses, { try await conversation(sessionID, on: side) }) else { return false }
+            return Self.answered(now, word)
         }
     }
 
     func rests(_ sessionID: String, on side: Side) async throws {
         try await wait(world.patience, for: "acabar o que fazia no \(side.rawValue)") {
-            guard let session = try await world.ours.look(sessionID, on: side) else { return false }
-            return session.isAlive && session.status == .idle
+            try await isIdle(sessionID, on: side)
         }
     }
 
-    func work(_ word: String, _ sessionID: String, on side: Side) async throws {
+    func work(_ round: Int, _ sessionID: String, on side: Side) async throws {
+        let word = "KB-\(side == .mac ? "M" : "W")\(round)"
+        let file = Self.bigFile(round, side)
         let text = """
-            Faça três coisas, por esta ordem: 1) peça a um subagente que responda só "pronto"; 2) mostre o arquivo \(Self.bigFile) inteiro \
-            com um único comando `cat \(Self.bigFile)` no terminal; 3) responda só com esta palavra: \(word) \
+            Faça três coisas, por esta ordem: 1) peça a um subagente que responda só "pronto"; 2) mostre o arquivo \(file) inteiro \
+            com um único comando `cat \(file)` no terminal; 3) responda só com esta palavra: \(word) \
             [kb:subagente \(word)][kb:guarda \(word).txt 3145745][kb:diz \(word)]
             """
-        let before = try await saved(sessionID, on: side)
+        let before = try await quiet(sessionID, on: side).saved
         let outcome = try await world.ours.say(text, to: sessionID, on: side)
         try check(outcome == .delivered || outcome == .queued, "a mensagem não entrou no \(side.rawValue): \(outcome)")
         try await answers(word, sessionID, on: side)
-        try await rests(sessionID, on: side)
-        let new = Set(try await saved(sessionID, on: side).keys).subtracting(before.keys)
+        let new = Set(try await quiet(sessionID, on: side).saved.keys).subtracting(before.keys)
         try check(new.contains { $0.hasPrefix("subagents/") }, "o subagente não ficou guardado no \(side.rawValue)")
         try check(new.contains { $0.hasPrefix("tool-results/") }, "o resultado grande não ficou guardado no \(side.rawValue)")
     }
@@ -138,9 +195,9 @@ struct CrossingProof {
         func git(_ words: String...) async throws -> String {
             words.count == 2 ? (side == .mac ? try await macGit(words[0], words[1]) : try await windowsGit(words[0], words[1])) : ""
         }
+        let kept = try await quiet(sessionID, on: side)
         return Before(
-            conversation: try await conversation(sessionID, on: side), saved: try await saved(sessionID, on: side),
-            status: try await git("status", "--porcelain"), head: try await git("rev-parse", "HEAD"))
+            conversation: kept.conversation, saved: kept.saved, status: try await git("status", "--porcelain"), head: try await git("rev-parse", "HEAD"))
     }
 
     func same(_ before: Before, _ sessionID: String, on side: Side) async throws {

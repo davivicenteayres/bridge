@@ -154,13 +154,16 @@ struct HostPanelTests {
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
         #expect(model.warnings.first?.text.contains("um agente") == true)
         try await asked(desk, 1)
+        model.hear(.computers([computer]))
+        #expect(model.computers == [computer] && model.name(of: computer.machine) == "Servidor")
         let landing = #"{"name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
         let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0}}"#
         let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
         model.hear(.news(errand: 1, .ended(ended)))
-        #expect(model.warnings.first?.text.contains("docs-1") == true && model.withoutComputer.isEmpty)
+        #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em Servidor. Pare um dos dois.")
+        #expect(model.withoutComputer.isEmpty)
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
         try await Task.sleep(for: .milliseconds(50))
         try await asked(desk, 1)

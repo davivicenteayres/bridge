@@ -1156,14 +1156,6 @@
    }
   }
  ],
- "typed": [
-  {
-   "typed": {
-    "errand": 7,
-    "number": "042917"
-   }
-  }
- ],
  "windows": [
   {
    "crosses": {
@@ -1175,6 +1167,14 @@
    "confirming": {
     "errand": 7,
     "isOpen": true
+   }
+  }
+ ],
+ "typed": [
+  {
+   "typed": {
+    "errand": 7,
+    "number": "042917"
    }
   }
  ]

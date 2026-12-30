@@ -39,7 +39,15 @@ export type LeftOut = {
   skipsPermissions: boolean;
   readsOutside: boolean;
 };
-export type KnownCrossing = { id: string; name: string | null };
+export type KnownCrossing = { id: string; machine: string; name: string | null };
+export type HostSystem = "mac" | "windows" | "linux";
+export type HostListed = {
+  machine: string;
+  name: string | null;
+  system: HostSystem | null;
+  controls: boolean;
+  waiting: boolean;
+};
 
 export type Ended =
   | { moved: Moved }
@@ -240,6 +248,7 @@ function crossing(value: unknown): KnownCrossing {
   const landing = read["landing"];
   return {
     id: text(read["id"]),
+    machine: text(read["with"]),
     name: landing === undefined || landing === null ? null : text(fields(landing)["name"]),
   };
 }
@@ -277,6 +286,22 @@ function leftOut(value: unknown): LeftOut {
   const [name, inside] = one(read["why"]);
   if (name === "through") return { why: { through: text(inside) }, ...rest };
   return { why: among(["notOpenFromOutside", "claudeCodeWontRead"], read["why"]), ...rest };
+}
+
+const orNull = <T>(read: (value: unknown) => T, value: unknown) =>
+  value === null || value === undefined ? null : read(value);
+
+export function readComputers(value: unknown): HostListed[] {
+  return list(value).map((computer) => {
+    const read = fields(computer);
+    return {
+      machine: text(read["machine"]),
+      name: orNull(text, read["name"]),
+      system: orNull((system) => among(["mac", "windows", "linux"], system), read["system"]),
+      controls: flag(read["controls"]),
+      waiting: flag(read["waiting"]),
+    };
+  });
 }
 
 export function readNews(value: unknown): News {
@@ -330,14 +355,18 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
   });
 }
 
-export function leftLines(out: LeftOut, shown: HostShown): string[] {
+export function leftLines(
+  out: LeftOut,
+  shown: HostShown,
+  called: (machine: string) => string = () => another,
+): string[] {
   const said = [
     ...(out.skipsPermissions ? [fill(left.skipsPermissions, shown)] : []),
     ...(out.readsOutside ? [fill(left.readsOutside, shown)] : []),
   ];
   if (said.length === 0 || out.why === null) return said;
   if (typeof out.why === "string") return [...said, fill(left[out.why], shown)];
-  return [...said, fill(left.through, shown, { through: another })];
+  return [...said, fill(left.through, shown, { through: clean(called(out.why.through)) })];
 }
 
 export const another = "outro computador";

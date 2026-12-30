@@ -75,13 +75,13 @@ struct HostPanel: View {
     }
 
     private var noPresets: String? {
-        list?.presets.isEmpty == true ? "Nenhum preset de \(computer.name) está marcado para abrir de fora" : nil
+        list?.presets.isEmpty == true ? "Nenhum preset de \(computer.called) está marcado para abrir de fora" : nil
     }
 
     private var header: some View {
         HStack(spacing: 12) {
             Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.secondary).frame(width: 32)
-            Text(computer.name).scaledFont(.title3) { $0.bold() }.lineLimit(1)
+            Text(computer.called).scaledFont(.title3) { $0.bold() }.lineLimit(1)
             if let list { Text("· \(Format.plural(list.agents.count, "agente", "agentes"))").foregroundStyle(.secondary) }
             Spacer(minLength: 0)
             Menu("Levar daqui", systemImage: "arrow.right") {
@@ -93,11 +93,11 @@ struct HostPanel: View {
             .buttonStyle(.glass)
             .fixedSize()
             .disabled(movable.isEmpty || list?.presets.isEmpty != false)
-            .help(noPresets ?? (movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.name)"))
+            .help(noPresets ?? (movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.called)"))
             Button("Agente", systemImage: "plus") { form = .open }
                 .buttonStyle(.glass)
                 .disabled(list?.presets.isEmpty != false)
-                .help(noPresets ?? "Abre um agente em \(computer.name)")
+                .help(noPresets ?? "Abre um agente em \(computer.called)")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -138,7 +138,7 @@ struct HostErrandRow: View {
     let model: HostModel
 
     private var left: [String] {
-        errand.leftOut.map { model.phrases.left($0, errand.shown) { _ in "outro computador" } } ?? []
+        errand.leftOut.map { model.phrases.left($0, errand.shown) { model.name(of: $0) } } ?? []
     }
 
     var body: some View {
@@ -181,7 +181,7 @@ struct HostAgentRow: View {
     @State private var stopping = false
     @State private var writing = false
 
-    private var shown: HostShown { HostShown(agent: agent.name, there: computer.name) }
+    private var shown: HostShown { HostShown(agent: agent.name, there: computer.called) }
 
     var body: some View {
         HStack(spacing: NameColumn.gap) {
@@ -296,7 +296,7 @@ struct HostFormSheet: View {
     @State private var name = ""
     @State private var message = ""
 
-    private var there: String { HostShown(agent: "", there: computer.name).there }
+    private var there: String { HostShown(agent: "", there: computer.called).there }
 
     private var agent: String {
         switch form {
@@ -408,15 +408,15 @@ struct HostFormSheet: View {
 
     private func go() {
         let landing = HostLanding(name: trimmed, preset: preset, project: project)
-        let shown = HostShown(agent: trimmed, there: computer.name)
+        let shown = HostShown(agent: trimmed, there: computer.called)
         switch form {
         case .open:
             model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: project, name: trimmed, message: message)), shown)
         case .bring(let agent):
-            model.ask(.bringHere(from: computer.machine, agent: agent.id, landing), HostShown(agent: agent.name, there: computer.name))
+            model.ask(.bringHere(from: computer.machine, agent: agent.id, landing), HostShown(agent: agent.name, there: computer.called))
         case .send(let session):
             guard let id = session.sessionID else { return }
-            model.ask(.sendAway(to: computer.machine, agent: id, landing), HostShown(agent: session.label, there: computer.name))
+            model.ask(.sendAway(to: computer.machine, agent: id, landing), HostShown(agent: session.label, there: computer.called))
         }
         dismiss()
     }
@@ -463,7 +463,7 @@ struct HostPanelDemo: View {
     var body: some View {
         if let host, let computer = HostComputer.demo {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeader(title: "Ponte", subtitle: "Os agentes de \(computer.name), vistos daqui.")
+                PageHeader(title: "Ponte", subtitle: "Os agentes de \(computer.called), vistos daqui.")
                 HostNotices(model: host)
                 HostPanel(
                     computer: computer, model: host, mine: model.sessions(on: .mac)?.sessions ?? [],
@@ -474,7 +474,7 @@ struct HostPanelDemo: View {
                 guard CommandLine.arguments.contains("--demo-computer-moving") else { return }
                 host.ask(
                     .bringHere(from: computer.machine, agent: "2", HostLanding(name: "web-server-rev", preset: "reviewer")),
-                    HostShown(agent: "web-server-rev", there: computer.name))
+                    HostShown(agent: "web-server-rev", there: computer.called))
             }
         }
     }

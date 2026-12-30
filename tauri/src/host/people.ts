@@ -101,14 +101,6 @@ export type AccountNews =
   | { met: Met }
   | { ended: AccountEnded };
 
-export type Listed = {
-  machine: string;
-  name: string | null;
-  system: System | null;
-  controls: boolean;
-  waiting: boolean;
-};
-
 export function wireOfAccount(request: AccountRequest): unknown {
   switch (request.kind) {
     case "login":
@@ -206,17 +198,4 @@ export function readAccountNews(value: unknown): AccountNews {
     default:
       return among(["waitsForOther", "waitsForTheirYes"], value);
   }
-}
-
-export function readComputers(value: unknown): Listed[] {
-  return list(value).map((said) => {
-    const read = fields(said);
-    return {
-      machine: identity(read["machine"]),
-      name: orNothing(read["name"], text),
-      system: orNothing(read["system"], system),
-      controls: flag(read["controls"]),
-      waiting: flag(read["waiting"]),
-    };
-  });
 }
