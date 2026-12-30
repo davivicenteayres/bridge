@@ -1056,7 +1056,7 @@ dialog > .window-buttons {
 }
 
 .orange-text {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .preset-side {
@@ -1606,7 +1606,7 @@ dialog > .window-buttons {
 }
 
 .warning {
-  color: var(--orange);
+  color: var(--orange-text);
   line-height: 1.4;
 }
 
@@ -1751,7 +1751,7 @@ dialog > .window-buttons {
 }
 
 .history-card .orange {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 
 .day-end {

@@ -21,7 +21,7 @@ struct DefaultFolderSection: View {
         SettingsCard("Pasta padrão dos agentes", note: SettingsTexts.defaultFolder) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.decide)
+                    .foregroundStyle(.decideText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {

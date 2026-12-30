@@ -220,7 +220,7 @@ struct ComputerSection: View {
                 HStack(spacing: 8) {
                     Text(agents.isEmpty ? "Em segundo plano" : "Outros agentes").scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
-                        Text(problem).scaledFont(.caption).foregroundStyle(.decide).lineLimit(2)
+                        Text(problem).scaledFont(.caption).foregroundStyle(.decideText).lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -405,7 +405,7 @@ struct AgentStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
+            .foregroundStyle(state == .waiting && seat.needsPerson ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
             .background(color.opacity(0.14), in: .capsule)
             .contentShape(.capsule)
     }
@@ -552,7 +552,7 @@ struct SessionStateBadge: View {
             .scaledFont(.caption) { $0.bold() }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .foregroundStyle(color)
+            .foregroundStyle(shown == .needsYou ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
             .background(color.opacity(0.14), in: .capsule)
             .fixedSize()
             .help(stateHelp)

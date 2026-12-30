@@ -233,3 +233,34 @@ test("the page never paints with the system's Canvas or CanvasText directly, so 
   const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   expect(style).not.toMatch(/\bCanvas(Text)?\b/);
 });
+
+const mixedHex = (top: string, under: string, share: number): string =>
+  `#${[1, 3, 5]
+    .map((at) => {
+      const [one, other] = [top, under].map((hex) => parseInt(hex.slice(at, at + 2), 16));
+      const part = Math.round((one ?? 0) * share + (other ?? 0) * (1 - share));
+      return part.toString(16).padStart(2, "0");
+    })
+    .join("")}`;
+
+const warningReads = (text: string, tint: string, card: string) => {
+  for (const back of [card, mixedHex(tint, card, 0.15)])
+    expect(contrast(text, back)).toBeGreaterThanOrEqual(4.5);
+};
+
+test("a warning reads at 4.5:1 on every theme, on the plain card and on its own pill", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const darkens = Number(css.match(/var\(--theme-decide-text\) (\d+)%, #000/)?.[1]) / 100;
+  const plain = css.match(/--orange-text: light-dark\((#\w{6}), (#\w{6})\)/);
+  const orange = css.match(/--orange: light-dark\((#\w{6}), (#\w{6})\)/);
+  for (const card of ["#ffffff", "#ececec"])
+    warningReads(plain?.[1] ?? "", orange?.[1] ?? "", card);
+  for (const card of ["#1f1f1f", "#333333"])
+    warningReads(plain?.[2] ?? "", orange?.[2] ?? "", card);
+  for (const item of book?.themes ?? []) {
+    const own = derivedOf(item)?.["decide-text"] ?? "#000000";
+    const text = item.appearance === "light" ? mixedHex(own, "#000000", darkens) : own;
+    for (const card of ["bg", "bg-2"])
+      warningReads(text, item.colors["decide"] ?? "", item.colors[card] ?? "");
+  }
+});

@@ -301,7 +301,7 @@ struct StatusFooter: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
-                Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decide)
+                Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
             }
             if !isQuiet { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
             if !isQuiet, let status = model.status {

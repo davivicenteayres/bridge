@@ -70,7 +70,7 @@
   --role-none: light-dark(#6b7280, #a6adbb);
 
   --green-text: var(--green);
-  --orange-text: var(--orange);
+  --orange-text: light-dark(#9a3f00, #ff9f0a);
   --red-text: var(--red);
 
   --ink: CanvasText;
@@ -284,7 +284,10 @@
   --red: var(--theme-alert);
   --badge-red: var(--theme-alert);
   --green-text: var(--theme-live-text);
-  --orange-text: var(--theme-decide-text);
+  --orange-text: light-dark(
+    color-mix(in srgb, var(--theme-decide-text) 86%, #000),
+    var(--theme-decide-text)
+  );
   --red-text: var(--theme-alert-text);
   --ink: var(--theme-ink);
   --canvas: var(--theme-bg);
