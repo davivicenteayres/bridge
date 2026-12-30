@@ -103,7 +103,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         let mut address = self.endpoint.watch_addr();
         let mut bridged = self.bridges.seen();
         let (mut last, mut failures) = (None, 0);
-        let mut quick_until = Instant::now();
+        let mut quick_until = Instant::now() + QUICK_FOR;
         let entered = Arc::clone(&self.entered);
         let mut aside = Aside::default();
         let mut was_watched = false;

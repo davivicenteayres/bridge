@@ -1,5 +1,6 @@
 use std::rc::Rc;
 use std::sync::Mutex;
+use std::time::SystemTime;
 
 use iroh::Watcher;
 use iroh::tls::CaTlsConfig;
@@ -511,4 +512,56 @@ async fn through_the_real_front_door_two_far_apart_meet_and_one_learns_its_addre
         }
     };
     assert!(timeout(SOON, learns).await.is_ok(), "{:?}", reports.get());
+}
+
+#[tokio::test]
+async fn two_that_open_again_together_find_each_other_in_seconds() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let ids = [a.keys.identity(), b.keys.identity()];
+    let (place, _folder) = accounts_with(ids).await;
+    for in_time in [SOON, Duration::from_secs(12)] {
+        let (of_a, of_b) = (touch(&a, &place, None), touch(&b, &place, None));
+        let addresses = [of_a.addresses.clone(), of_b.addresses.clone()];
+        let both = || addresses[0].of(ids[1]).is_some() && addresses[1].of(ids[0]).is_some();
+        let found = timeout(in_time, async {
+            tokio::select! {
+                () = of_a.keep(|_| ()) => {}
+                () = of_b.keep(|_| ()) => {}
+                () = until(|| both() && a.has(&b) && b.has(&a)) => {}
+            }
+        });
+        assert!(found.await.is_ok(), "{in_time:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_letter_that_cannot_be_read_does_not_make_it_ask_faster() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let ids = [a.keys.identity(), b.keys.identity()];
+    let (place, _folder) = accounts_with(ids).await;
+    for (side, with) in [(&a, ids[1]), (&b, ids[0])] {
+        let old = touch(side, &place, None);
+        old.post.says_bridge_for_tests(with).await;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let now = u64::try_from(now.as_millis()).unwrap();
+    for turn in 0..2 {
+        for (side, with) in [(&a, ids[1]), (&b, ids[0])] {
+            let mut old = touch(side, &place, None);
+            let (with, out) = (BTreeSet::from([with]), BTreeSet::new());
+            let round = old.trade(&with, &out, now + turn).await;
+            assert_eq!(round.unwrap().failed, None);
+        }
+    }
+    let line = line_to(&place, None);
+    let heard = Rc::clone(&line.heard);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
+    let addresses = of_a.addresses.clone();
+    let kept = of_a.keep(|_| ());
+    assert!(timeout(Duration::from_secs(10), kept).await.is_err());
+    assert_eq!(addresses.of(ids[1]), None);
+    let rounds = heard.borrow();
+    let rounds = rounds.iter().filter(|it| *it == "/v1/addresses").count();
+    assert!((3..=4).contains(&rounds), "{rounds}");
 }
