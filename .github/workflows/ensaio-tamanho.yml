@@ -1,0 +1,36 @@
+name: ensaio-tamanho
+on:
+  push:
+    branches: [ensaio-tamanho]
+permissions:
+  contents: read
+jobs:
+  size:
+    name: tamanho e rapidez
+    runs-on: windows-latest
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: build
+        run: |
+          for kind in s rede rede-nosso z; do
+            cargo build --release --locked -p bridge-host --config ensaio/size-$kind.toml --example rapidez
+            cp target/release/examples/rapidez.exe "$RUNNER_TEMP/rapidez-$kind.exe"
+            [ "$kind" = z ] && continue
+            cargo build --release --locked -p bridge-host --config ensaio/size-$kind.toml --bin bridge-host
+            stat -c "TAMANHO $kind %s" target/release/bridge-host.exe
+          done
+      - name: speed
+        run: |
+          for _ in 1 2 3 4 5 6; do
+            for kind in s rede rede-nosso z; do echo "$kind $("$RUNNER_TEMP/rapidez-$kind.exe" kiwibridge/host/1)"; done
+          done

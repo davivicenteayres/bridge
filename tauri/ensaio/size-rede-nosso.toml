@@ -1,0 +1,33 @@
+[profile.release]
+opt-level = "z"
+
+[profile.release.package]
+iroh = { opt-level = "s" }
+iroh-base = { opt-level = "s" }
+iroh-dns = { opt-level = "s" }
+iroh-relay = { opt-level = "s" }
+noq = { opt-level = "s" }
+noq-proto = { opt-level = "s" }
+noq-udp = { opt-level = "s" }
+netwatch = { opt-level = "s" }
+n0-future = { opt-level = "s" }
+n0-watcher = { opt-level = "s" }
+tokio = { opt-level = "s" }
+tokio-util = { opt-level = "s" }
+rustls = { opt-level = "s" }
+rustls-webpki = { opt-level = "s" }
+aws-lc-rs = { opt-level = "s" }
+aws-lc-sys = { opt-level = "s" }
+bytes = { opt-level = "s" }
+blake3 = { opt-level = "s" }
+curve25519-dalek = { opt-level = "s" }
+ed25519-dalek = { opt-level = "s" }
+futures-util = { opt-level = "s" }
+hashbrown = { opt-level = "s" }
+mio = { opt-level = "s" }
+papaya = { opt-level = "s" }
+rustc-hash = { opt-level = "s" }
+slab = { opt-level = "s" }
+smallvec = { opt-level = "s" }
+socket2 = { opt-level = "s" }
+bridge-host = { opt-level = "s" }
