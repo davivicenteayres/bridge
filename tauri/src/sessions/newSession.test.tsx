@@ -64,6 +64,12 @@ test("the outcome from the core is read whole, or not at all", () => {
   expect(parseOutcome({ outcome: "started", name: "b-side-project" })).toEqual({
     outcome: "started",
     name: "b-side-project",
+    note: null,
+  });
+  expect(parseOutcome({ outcome: "started", name: "b1", note: "Ele abriu sem isso." })).toEqual({
+    outcome: "started",
+    name: "b1",
+    note: "Ele abriu sem isso.",
   });
   expect(parseOutcome({ outcome: "refused", why: "Escolha uma pasta." })).toEqual({
     outcome: "refused",
@@ -79,6 +85,7 @@ test("the outcome from the core is read whole, or not at all", () => {
     null,
     "started",
     { outcome: "started" },
+    { outcome: "started", name: "b1", note: 3 },
     { outcome: "refused", why: 3 },
     { outcome: "needsPerson", step: "other", tried: true, command: null },
     { outcome: "needsPerson", step: "trustFolder", tried: "yes", command: null },
@@ -116,6 +123,9 @@ test("the words are the ones of the Mac sheet", () => {
   expect(sheetTexts.opened("b-1", "windows")).toBe(
     "O agente b-1 abriu em segundo plano no Windows.",
   );
+  expect(sheetTexts.opened("b-1", "windows", "Ele abriu sem isso.")).toBe(
+    "O agente b-1 abriu em segundo plano no Windows. Ele abriu sem isso.",
+  );
 });
 
 test("the preset line says model, effort and window, with ⚡ when it acts alone", () => {
@@ -152,7 +162,7 @@ test("each answer moves the sheet: opened, refused or a step for the person", ()
   const refused = afterOutcome(asked, { outcome: "refused", why: "Escolha uma pasta." });
   expect(refused.ask).toBeNull();
   expect(refused.problem).toBe("Escolha uma pasta.");
-  const opened = afterOutcome(refused, { outcome: "started", name: "b1" });
+  const opened = afterOutcome(refused, { outcome: "started", name: "b1", note: null });
   expect(opened.problem).toBeNull();
   expect(accepted(accepted(read(), "trustFolder"), "trustFolder").accepting).toEqual([
     "trustFolder",

@@ -192,7 +192,7 @@ export function NewSessionDialog({
   onCancel,
 }: {
   computer: Computer;
-  onOpened: (name: string) => void;
+  onOpened: (name: string, note: string | null) => void;
   onCancel: () => void;
 }) {
   const { sheet, actions } = useNewSession(onOpened);

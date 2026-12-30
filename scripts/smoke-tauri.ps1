@@ -822,7 +822,10 @@ if ($Demo) {
   foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
     $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
     try {
-      $page = Wait-Page $alone { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" } "com --demo-no-channels, na aba '$section'"
+      $page = Wait-Page $alone {
+        param($seen)
+        $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "requests" -or @($seen | Where-Object { $_ -like "*opcional*Kiwi Channels*" }).Count -gt 0)
+      } "com --demo-no-channels, na aba '$section'"
       Save-Screen (Join-Path $shots "bridge-windows-$section-sem-channels-$sha.png")
       if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
       $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
@@ -837,6 +840,16 @@ if ($Demo) {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
     }
   }
+  $alike = Open-Bridge @("--demo", "--section", "bridge", "--demo-names", "--demo-no-channels")
+  try {
+    $names = @(1, 2 | ForEach-Object { "loja-de-bicicletas-painel-novo-b$_" })
+    $page = Wait-Page $alike { param($seen) @($names | Where-Object { $seen -notcontains $_ }).Count -eq 0 } "com --demo-names, na aba Ponte"
+    Save-Screen (Join-Path $shots "bridge-windows-bridge-names-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-names, a Ponte devia dizer os nomes inteiros $($names -join ', '). O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $alike.HasExited) { & taskkill /PID $alike.Id /T /F | Out-Null }
+  }
   $readyApp = Open-Bridge @("--demo", "--section", "agents", "--demo-ready")
   try {
     $page = Wait-Page $readyApp { param($seen) $seen -contains "pronto" } "com --demo-ready"
@@ -845,6 +858,32 @@ if ($Demo) {
   }
   finally {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
+  }
+  $reading = Open-Bridge @("--demo", "--section", "presets")
+  try {
+    $button = [System.Windows.Automation.ControlType]::Button
+    $bolt = "Agir sem pedir confirma$([char]0xE7)$([char]0xE3)o"
+    $box = "Pode consultar arquivos fora da pasta"
+    $below = "Instru$([char]0xE7)$([char]0xF5)es extras"
+    $edit = [System.Windows.Automation.ControlType]::Edit
+    $page = Wait-Page $reading { param($seen) ($seen -contains $bolt) -and ($seen -contains $box) } "antes de mexer na caixinha dos arquivos de fora"
+    if (-not $page.Ready) { Fail-Page $page "a aba Presets devia ter '$box'. O que ela diz: $($page.Texts -join ' | ')" }
+    if ((Find-Kind $reading $box $button).Current.IsEnabled) { throw "com o preset sem confirma$([char]0xE7)$([char]0xE3)o, '$box' devia estar travada." }
+    Show-Named $page $below $edit
+    Start-Sleep -Milliseconds 800
+    Save-Screen (Join-Path $shots "bridge-windows-presets-reading-locked-$sha.png")
+    foreach ($step in @(@{ Press = $bolt; Says = "no manual, o agente pede"; Name = "off" }, @{ Press = $box; Says = "chaves tamb$([char]0xE9)m"; Name = "on" })) {
+      Show-Named $page $step.Press $button
+      Invoke-Named $page $step.Press
+      $page = Wait-Page $reading { param($seen) @($seen | Where-Object { $_.Contains($step.Says) }).Count -gt 0 } "depois de apertar '$($step.Press)'"
+      if (-not $page.Ready) { Fail-Page $page "depois de apertar '$($step.Press)', a tela devia dizer '$($step.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
+      Show-Named $page $below $edit
+      Start-Sleep -Milliseconds 800
+      Save-Screen (Join-Path $shots "bridge-windows-presets-reading-$($step.Name)-$sha.png")
+    }
+  }
+  finally {
+    if (-not $reading.HasExited) { & taskkill /PID $reading.Id /T /F | Out-Null }
   }
   $drafting = Open-Bridge @("--demo", "--section", "presets")
   try {

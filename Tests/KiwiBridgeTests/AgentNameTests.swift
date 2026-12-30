@@ -43,6 +43,18 @@ struct AgentNameTests {
         #expect(try drawn(names[0], among: names) != drawn(names[1], among: names))
     }
 
+    @Test("na aba Ponte, nomes compridos que só mudam no fim se distinguem")
+    func ponteKeepsTheEnd() throws {
+        func drawn(_ name: String) throws -> Data {
+            let token = AgentToken(token: PonteScene.Token(id: "a", name: name, role: .builder, caption: "sem tarefa")).frame(width: 110)
+            let image = try #require(ImageRenderer(content: token).cgImage)
+            return try #require(NSBitmapImageRep(cgImage: image).tiffRepresentation)
+        }
+        let names = (1...3).map { "\(DemoStory.alikeName)\($0)" }
+        #expect(try drawn(names[0]) == drawn(names[0]))
+        #expect(try Set(names.map(drawn)).count == 3)
+    }
+
     @Test("a coluna cabe o nome mais comprido, e nunca fica menor que o mínimo")
     func columnFitsTheLongest() {
         #expect(NameColumn.width(of: [], scale: 1) == NameColumn.least)

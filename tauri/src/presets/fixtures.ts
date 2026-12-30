@@ -12,6 +12,7 @@ export function preset(over: Partial<Preset> = {}): Preset {
     name: "Builder",
     openFromOutside: false,
     program: "claude",
+    readOutside: false,
     shortcut: "b",
     skipPermissions: false,
     tools: "lean",

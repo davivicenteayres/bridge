@@ -103,6 +103,7 @@ pub fn parse_started(output: &str) -> Option<StartedSession> {
                 name: name.map(|name| (*name).to_owned()),
                 note: None,
                 copy: false,
+                without_reading: None,
             });
         }
     }
