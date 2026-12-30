@@ -13,13 +13,14 @@ use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
-    Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
-    peers_for, verdict,
+    Mode, PHOTO, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of,
+    open_until, peers_for, verdict,
 };
 use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured, with_relays_later};
 use bridge_host::peers::{MachineId, Peers};
+use bridge_host::photo::read_apart;
 use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
@@ -35,6 +36,9 @@ fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(command) = command_of(words.iter().map(String::as_str)) {
         return commanded(command);
+    }
+    if words == [PHOTO] {
+        return read_apart().map_or(ExitCode::FAILURE, |()| ExitCode::SUCCESS);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
         eprintln!("bridge-host: argumento desconhecido.");
