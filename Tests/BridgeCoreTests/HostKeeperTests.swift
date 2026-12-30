@@ -38,6 +38,8 @@ extension HostKeeper {
         let lasts = Mutex(Duration.zero)
         let holds = Mutex(false)
         let changesOnTheWayOut = Mutex(0)
+        let saysReady = Mutex(true)
+        let onNap = Mutex<(@Sendable () async -> Void)?>(nil)
 
         init(closingAfter most: Int, hasNothingToDo: Bool = false) {
             self.most = most
@@ -55,7 +57,7 @@ extension HostKeeper {
                         pipes.append(pipe)
                         return pipes.count
                     }
-                    pipe.say(#"{"ready":{"version":1}}"#)
+                    if joining || self.saysReady.withLock({ $0 }) { pipe.say(HostKeeperTests.ready) }
                     if count <= self.most, !joining { pipe.windows.finish() }
                     return HostTalk(pipe: pipe, keys: NoKeys()) {
                         let changes = self.changesOnTheWayOut.withLock { left in
@@ -81,9 +83,19 @@ extension HostKeeper {
                         clock += lasted
                         return clock
                     }
+                },
+                nap: {
+                    let once = self.onNap.withLock { nap in
+                        defer { nap = nil }
+                        return nap
+                    }
+                    if let once { return await once() }
+                    try? await Task.sleep(for: .milliseconds(5))
                 })
         }
     }
+
+    private static let ready = #"{"ready":{"version":1}}"#
 
     private static func list(_ number: Int) -> HostList? {
         let folder = FileManager.default.temporaryDirectory.appending(path: "host-list-\(UUID().uuidString)")
@@ -106,6 +118,52 @@ extension HostKeeper {
         await keeper.start()
         #expect(await events.next() == .ready)
         #expect(await events.next() == .closed(.nothingToDo))
+        await keeper.stop()
+    }
+
+    @Test func readyJustAsTheTimeRunsOutStillTakesTheRequest() async throws {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock {
+            $0 = {
+                for _ in 0..<500 where computer.pipes.withLock({ $0.isEmpty }) { try? await Task.sleep(for: .milliseconds(5)) }
+                computer.pipes.withLock { $0.first }?.say(Self.ready)
+                var events = keeper.events.makeAsyncIterator()
+                #expect(await events.next() == .ready)
+                computer.clock.withLock { $0 += HostKeeper.openingPatience }
+            }
+        }
+        #expect(try await keeper.ask(.crossings) == 1)
+        #expect(computer.pipes.withLock { $0.map(\.lines.count) } == [1])
+        await keeper.stop()
+    }
+
+    @Test func aRequestGivenUpWhileItWaitsIsNeverSent() async throws {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock {
+            $0 = {
+                for _ in 0..<500 where computer.pipes.withLock({ $0.isEmpty }) { try? await Task.sleep(for: .milliseconds(5)) }
+                computer.pipes.withLock { $0.first }?.say(Self.ready)
+                var events = keeper.events.makeAsyncIterator()
+                #expect(await events.next() == .ready)
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        let asking = Task { try await keeper.ask(.crossings) }
+        await #expect(throws: HostUnasked.notOpen) { try await asking.value }
+        #expect(computer.pipes.withLock { $0.map(\.lines.count) } == [0])
+        await keeper.stop()
+    }
+
+    @Test func aProgramThatNeverSaysReadyIsGivenUpInTime() async {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock { $0 = { computer.clock.withLock { $0 += HostKeeper.openingPatience } } }
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
         await keeper.stop()
     }
 
@@ -166,6 +224,7 @@ extension HostKeeper {
 
     @Test func aRequestWithNothingToDoIsAnsweredWithoutWaiting() async {
         let computer = Computer(closingAfter: 99, hasNothingToDo: true)
+        computer.saysReady.withLock { $0 = false }
         let keeper = computer.keeper()
         let refused = await WallClock.time {
             for _ in 0..<10 { await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) } }
@@ -242,6 +301,7 @@ extension HostKeeper {
 
     @Test func withAListButNoBridgeTheAccountStillAnswers() async throws {
         let computer = Computer(closingAfter: 99, hasNothingToDo: true)
+        computer.saysReady.withLock { $0 = false }
         let keeper = computer.keeper()
         await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
         _ = try await keeper.ask(.account)

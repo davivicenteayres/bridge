@@ -33,12 +33,19 @@ fn the_keeper_opens_the_real_program_only_when_asked_and_closes_it() {
     let errand = keeper.number();
     let asked = keeper.ask(errand, &json!({"login": {"with": "github"}}));
     assert_eq!(asked, Ok(()), "{:?}", said.lock().unwrap());
-    let next = || told.recv_timeout(Duration::from_secs(20)).unwrap();
+    let next = || {
+        let what = told.recv_timeout(Duration::from_secs(20));
+        what.unwrap_or_else(|why| panic!("{why}; it said {:?}", said.lock().unwrap()))
+    };
     assert_eq!(next(), Told::Ready);
     let ends = |errand: u64| loop {
-        if let Told::News { errand: of, what } = next() {
-            assert_eq!(of, errand);
-            break what;
+        match next() {
+            Told::News { errand: of, what } => {
+                assert_eq!(of, errand);
+                break what;
+            }
+            Told::Closed { how, .. } => panic!("{how:?}; it said {:?}", said.lock().unwrap()),
+            _ => {}
         }
     };
     let no_server = json!({"ended": {"notDone": "noServer"}});
