@@ -170,7 +170,11 @@ impl Fake {
         let needs = (agent.state == "blocked" && agent.waiting_for.is_none()).then_some(FIRST_NEED);
         std::fs::write(
             folder.join("state.json"),
-            serde_json::to_vec(&json!({ "needs": needs }))?,
+            serde_json::to_vec(&json!({
+                "needs": needs,
+                "tempo": if agent.status == "busy" { "active" } else { "idle" },
+                "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
+            }))?,
         )?;
         Ok(())
     }
@@ -363,7 +367,12 @@ impl Fake {
             std::os::unix::process::CommandExt::process_group(&mut worker, 0);
             worker.spawn()?;
         } else {
+            let read_in_the_same_turn = agent.status == "busy";
             self.work(&mut agent, text)?;
+            if read_in_the_same_turn && agent.status == "idle" {
+                "working".clone_into(&mut agent.state);
+                self.keep(&agent)?;
+            }
         }
         Ok(format!(
             "Sent your prompt to the background session ({})\r\n",

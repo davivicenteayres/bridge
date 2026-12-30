@@ -78,7 +78,9 @@ func opens(_ world: World, in folder: String, on side: Side) async throws {
         try check(waitingInLine ? outcome == .queued : outcome == .delivered || outcome == .queued, "\(word): a mensagem não entrou como devia: \(outcome)")
         try await wait(world.patience, for: "acabar de responder \(word)") {
             guard let session = try await world.ours.look(id, on: side) else { return false }
-            return session.isAlive && session.status == .idle && session.state == .done
+            guard session.isAlive, session.status == .idle, session.state == .done else { return false }
+            if session.listWasStuck { print("       a lista do Claude ficou presa em \"working\" no \(side.rawValue); a Bridge viu que ele acabou") }
+            return true
         }
     }
     func stops() async throws {

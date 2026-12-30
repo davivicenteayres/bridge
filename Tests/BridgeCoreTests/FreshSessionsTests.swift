@@ -39,6 +39,39 @@ import Testing
         #expect(await shown(.windows, Self.asking, jobs: none, before: "kb-first:4c86d518\n") == .needsYou)
     }
 
+    struct Finished: Decodable {
+        var name: String
+        var over: Bool
+    }
+
+    static let working = idle.replacing(#""state":"blocked""#, with: #""state":"working""#)
+
+    @Test func anAgentWithNothingLeftToDoIsNotWorking() async throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/finished-agents.json")
+        let data = try Data(contentsOf: file)
+        let cases = try JSONDecoder().decode([Finished].self, from: data)
+        let raw = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let folder = try jobs(needs: nil)
+        #expect(await shown(.mac, Self.working, jobs: folder) == .working)
+        for (one, raw) in zip(cases, raw) {
+            let job = try JSONSerialization.data(withJSONObject: try #require(raw["job"]))
+            try job.write(to: folder.appending(path: "4c86d518/state.json"))
+            #expect(await shown(.mac, Self.working, jobs: folder) == (one.over ? .waiting : .working), "\(one.name)")
+            let busy = Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#)
+            #expect(await shown(.mac, busy, jobs: folder) == .working, "\(one.name)")
+        }
+    }
+
+    @Test func theWindowsSaysWhichOnesAreOverInTheSameAnswer() async throws {
+        let none = try jobs(needs: nil)
+        let over = "kb-first:\nkb-over:0a1b2c3d,4c86d518\n"
+        #expect(await shown(.windows, Self.working, jobs: none, before: over) == .waiting)
+        #expect(await shown(.windows, Self.working, jobs: none, before: "kb-first:4c86d518\nkb-over:\n") == .working)
+        #expect(await shown(.windows, Self.working, jobs: none) == .working)
+        #expect(await shown(.windows, Self.idle, jobs: none, before: over) == .needsYou)
+        #expect(await shown(.windows, Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#), jobs: none, before: over) == .working)
+    }
+
     @Test func onlyTheListAsksForTheReadyOnes() throws {
         #expect(!String(decoding: try #require(BackgroundSessions.windowsJob(commandLine: "stop x", folder: nil)), as: UTF8.self).isEmpty)
         #expect(BackgroundSession.Shown.ready.title == "pronto")
