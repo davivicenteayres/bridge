@@ -19,7 +19,7 @@ pub const MOST_FORGOTTEN: usize = 500;
 pub const ENTRIES_A_DAY: usize = 10;
 pub const CHANGES_A_MINUTE: usize = 30;
 pub const DELETED_AFTER: u64 = 7 * DAY_SECONDS;
-pub const LONGEST_NOTICE: usize = 256;
+pub const LONGEST_NOTICE: usize = 1024;
 pub const MOST_NOTICES: usize = 5;
 const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
@@ -318,7 +318,7 @@ impl Book {
                 kept.deletion = None;
             }
             kept.notices
-                .retain(|(by, gone), _| account.forgot(*by, *gone));
+                .retain(|(by, gone), _| account.has_a_mailbox(*by, *gone));
             kept.out.retain(|machine| kept.account.has(*machine));
             kept.by_code.retain(|machine| kept.account.has(*machine));
             kept.about.retain(|machine, _| kept.account.has(*machine));
@@ -409,7 +409,7 @@ impl Book {
         }
         self.settle()?;
         let (home, kept) = self.kept_of(by).ok_or(Refused::NotThere)?;
-        if kept.out.contains(&by) || !kept.account.forgot(by, gone) {
+        if kept.out.contains(&by) || !kept.account.has_a_mailbox(by, gone) {
             return Err(Refused::NotThere);
         }
         if kept
@@ -419,12 +419,14 @@ impl Book {
         {
             return Ok(());
         }
-        let others = kept.notices.keys();
-        let others = others.filter(|(from, to)| *to == gone && *from != by);
-        if others.count() >= MOST_NOTICES {
-            return Err(Refused::TooManyNotices);
-        }
         let mut kept = kept.clone();
+        let others = kept.notices.iter();
+        let others = others.filter(|((from, to), _)| *to == gone && *from != by);
+        if others.clone().count() >= MOST_NOTICES {
+            let mut read = others.filter(|(_, it)| it.delivered);
+            let read = read.next().map(|(&whose, _)| whose);
+            kept.notices.remove(&read.ok_or(Refused::TooManyNotices)?);
+        }
         let notice = Notice {
             text,
             delivered: false,
@@ -440,12 +442,24 @@ impl Book {
         ours.map(|((by, _), it)| (*by, it.text.clone())).collect()
     }
 
-    pub fn notices_were_read(&mut self, gone: Identity, now: u64) -> Result<(), Refused> {
+    pub fn has_unread(&self, gone: Identity) -> bool {
+        let notices = self.kept_of(gone).map(|(_, kept)| &kept.notices);
+        let mut notices = notices.into_iter().flatten();
+        notices.any(|((_, to), it)| *to == gone && !it.delivered)
+    }
+
+    pub fn a_notice_was_read(
+        &mut self,
+        gone: Identity,
+        by: Identity,
+        text: &[u8],
+        now: u64,
+    ) -> Result<(), Refused> {
         self.settle()?;
         let (home, kept) = self.kept_of(gone).ok_or(Refused::NotThere)?;
         let mut kept = kept.clone();
-        for ((_, to), notice) in &mut kept.notices {
-            notice.delivered |= *to == gone;
+        if let Some(notice) = kept.notices.get_mut(&(by, gone)) {
+            notice.delivered |= notice.text == text;
         }
         self.write_if_new(gone, home, kept, now)
     }

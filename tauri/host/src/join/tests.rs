@@ -2,6 +2,8 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, Ed25519KeyPair, KeyPair,
 };
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 
 use super::*;
 
@@ -74,6 +76,38 @@ fn compared(a: &Computer, b: &Computer) -> (Compared, Compared) {
         at_a.receive(open_b, NOW).unwrap(),
         at_b.receive(open_a, NOW).unwrap(),
     )
+}
+
+pub(crate) fn known_accepting() -> [Accepting; 2] {
+    const POINTS: [&str; 3] = [
+        "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+        "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E=",
+        "BF7L5NGmMwpEyPfvlR1L8WXmxrch762phftBZhvG5/1shzRkDEmY/343SwbOGmSi7NgqsDY4T7g9mnmxJ6J9UDI=",
+    ];
+    let point = |at: usize| {
+        let bytes = STANDARD.decode(POINTS[at]).unwrap();
+        OrderKey::new(bytes.try_into().unwrap()).unwrap()
+    };
+    let opening = |identity: u8, orders, confirms, role| Opening {
+        card: Card {
+            identity: MachineId::new([identity; 32]),
+            orders,
+            confirms,
+            role,
+        },
+        salt: [identity + 4; 32],
+    };
+    let ours = || {
+        let confirms = Some(ConfirmKey::Enclave(point(1)));
+        opening(1, Some(point(0)), confirms, Role::Controls)
+    };
+    let hello = Some(ConfirmKey::Hello(vec![9; 91]));
+    let windows = opening(2, Some(point(2)), hello, Role::Controls);
+    let linux = opening(0xab, None, None, Role::Receives);
+    [(Side::A, windows), (Side::B, linux)].map(|(side, theirs)| Accepting {
+        exchange: Exchange::new(SESSION, side, ours(), theirs).unwrap(),
+        since: Clock(NOW),
+    })
 }
 
 pub(crate) fn accepting(a: &Computer, b: &Computer) -> (Accepting, Accepting) {

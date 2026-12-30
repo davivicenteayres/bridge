@@ -19,14 +19,24 @@ public struct HostErrand: Sendable, Equatable {
     public var isOver: Bool { ended != nil || notAsked != nil }
 }
 
+public struct HostWho: Sendable, Equatable {
+    public let shown: HostShown
+    public let machine: HostMachine?
+
+    public init(_ shown: HostShown, on machine: HostMachine?) {
+        self.shown = shown
+        self.machine = machine
+    }
+}
+
 public struct HostErrands: Sendable, Equatable {
     public private(set) var inSight: [HostErrand] = []
     public private(set) var twoAwake: Set<String> = []
-    private var names: [String: HostShown] = [:]
+    private var names: [String: HostWho] = [:]
 
     public init() {}
 
-    public var warnings: [(crossing: String, shown: HostShown?)] {
+    public var warnings: [(crossing: String, who: HostWho?)] {
         let seen = Set(inSight.filter { $0.ended?.saysTwoAwake == true }.compactMap(\.crossing))
         return twoAwake.subtracting(seen).sorted().map { ($0, names[$0]) }
     }
@@ -36,8 +46,8 @@ public struct HostErrands: Sendable, Equatable {
         inSight.append(HostErrand(number: number, request: request, shown: shown))
     }
 
-    public mutating func name(_ crossing: String, _ shown: HostShown) {
-        if names[crossing] == nil { names[crossing] = shown }
+    public mutating func name(_ crossing: String, _ who: HostWho) {
+        if names[crossing] == nil { names[crossing] = who }
     }
 
     public mutating func notAsked(_ number: UInt64, _ why: HostUnasked) {
@@ -54,10 +64,14 @@ public struct HostErrands: Sendable, Equatable {
 
     public mutating func hear(_ event: HostEvent) {
         switch event {
-        case .ready, .opens, .pageRefused, .computers, .news(_, .openPage), .news(_, .waitsForOther), .news(_, .waitsForTheirYes), .news(_, .met): break
+        case .ready, .opens, .pageRefused, .computers, .forgotten, .forgotYou, .news(_, .openPage), .news(_, .waitsForOther),
+            .news(_, .waitsForTheirYes), .news(_, .met):
+            break
         case .crosses(let number, let crossing):
             change(number) { $0.crossing = crossing }
-            if let shown = inSight.first(where: { $0.crossing == crossing })?.shown { names[crossing] = shown }
+            if let known = inSight.first(where: { $0.crossing == crossing }) {
+                names[crossing] = HostWho(known.shown, on: known.request.machine)
+            }
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }

@@ -3,7 +3,7 @@ import link from "../../../Tests/shared/host-link.json";
 import { readAccountNews, wireOfAccount, type AccountRequest } from "./people.ts";
 
 const ofAccount =
-  /"(waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown)"|\{"ended":\{"notDone"/;
+  /"(waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown|forgot|notForgot|startAgain)"|\{"ended":\{"notDone"/;
 const news = link.news
   .map(({ news: { what } }): unknown => what)
   .filter((what) => ofAccount.test(JSON.stringify(what)));
@@ -38,6 +38,8 @@ test("requests of the account go out as the host reads them", () => {
     { kind: "deleteAccount", with: "google" },
     { kind: "cancelDeletion" },
     { kind: "join" },
+    { kind: "forget", machine: "02".repeat(32) },
+    { kind: "startAgain" },
   ];
   const known = link.wants.map(({ wants }): unknown => wants.what);
   expect(known.slice(known.length - all.length)).toEqual(all.map(wireOfAccount));

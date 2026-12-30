@@ -69,6 +69,14 @@ impl Roads for OneRoad {
     fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
         (machine == THERE).then(|| Direct(self.0.clone()))
     }
+
+    async fn forget(&self, machine: MachineId) -> bool {
+        machine == THERE
+    }
+
+    async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
+        is_free().then_some(()).ok_or(RosterError::Moving)
+    }
 }
 
 struct Bridge {
@@ -237,4 +245,28 @@ fn what_the_person_wrote_is_in_no_printed_form() {
         confirmation: None,
     };
     assert!(!format!("{order:?}").contains(secret));
+}
+
+#[tokio::test]
+async fn starting_again_is_said_and_only_then_the_link_closes() {
+    for is_moving in [false, true] {
+        let (here, there) = if is_moving {
+            two_awake(false).await
+        } else {
+            pair(false)
+        };
+        let bridge = Bridge::of(&here, &there);
+        let (mut bridge, _, ended) = bridge.asks(3, json!("startAgain")).await;
+        if is_moving {
+            assert_eq!(ended, json!({"notDone": "moving"}));
+            let (_bridge, _, ended) = bridge.asks(4, json!("crossings")).await;
+            assert!(ended["crossings"].is_object());
+            continue;
+        }
+        assert_eq!(ended, "startAgain");
+        let mut left = String::new();
+        let closed = tokio::task::spawn_blocking(move || bridge.reads.read_line(&mut left));
+        let closed = tokio::time::timeout(std::time::Duration::from_secs(5), closed).await;
+        assert_eq!(closed.unwrap().unwrap().unwrap(), 0);
+    }
 }

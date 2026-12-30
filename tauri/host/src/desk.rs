@@ -81,6 +81,10 @@ impl Desk {
         }
     }
 
+    pub const fn here(&self) -> MachineId {
+        self.here
+    }
+
     pub const fn peers(&self) -> &Peers {
         &self.peers
     }

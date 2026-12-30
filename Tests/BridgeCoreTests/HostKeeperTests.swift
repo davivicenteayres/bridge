@@ -6,16 +6,19 @@ import Testing
 @testable import BridgeCore
 
 private struct NoKeys: HostKeys {
-    func orderPoint() throws -> Data? { nil }
-    func makeOrderKey() throws -> Data { Data() }
-    func signOrder(_ text: String) throws -> Data? { nil }
+    func orderPoint(of machine: HostMachine) throws -> Data? { nil }
+    func makeOrderKey(of machine: HostMachine) throws -> Data { Data() }
+    func signOrder(_ text: String, by machine: HostMachine) throws -> Data? { nil }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { nil }
+    func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data() }
+    func keepConfirmKey(of bridge: BridgeName) throws {}
+    func deleteOrderKey(of machine: HostMachine) throws {}
     func deleteConfirmKey(of bridge: BridgeName) throws {}
     func confirm(_ box: HostBox) async -> Data? { nil }
 }
 
 extension HostKeeper {
-    fileprivate func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
+    func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
         let errand = number()
         try await ask(request, as: errand)
         return errand
@@ -26,6 +29,8 @@ extension HostKeeper {
     private final class Computer: Sendable {
         let pipes = Mutex<[FakeEloPipe]>([])
         let pauses = Mutex<[Duration]>([])
+        let joinings = Mutex<[Bool]>([])
+        let joiningStarts = Mutex(true)
         let list = Mutex(HostKeeperTests.list(1))
         let hasNothingToDo: Bool
         let most: Int
@@ -33,6 +38,8 @@ extension HostKeeper {
         let lasts = Mutex(Duration.zero)
         let holds = Mutex(false)
         let changesOnTheWayOut = Mutex(0)
+        let saysReady = Mutex(true)
+        let onNap = Mutex<(@Sendable () async -> Void)?>(nil)
 
         init(closingAfter most: Int, hasNothingToDo: Bool = false) {
             self.most = most
@@ -42,15 +49,16 @@ extension HostKeeper {
         func keeper(starts: Bool = true) -> HostKeeper {
             HostKeeper(
                 list: { self.list.withLock { $0 } },
-                open: {
-                    guard starts else { return nil }
+                open: { joining in
+                    self.joinings.withLock { $0.append(joining) }
+                    guard starts, !joining || self.joiningStarts.withLock({ $0 }) else { return nil }
                     let pipe = FakeEloPipe()
                     let count = self.pipes.withLock { pipes in
                         pipes.append(pipe)
                         return pipes.count
                     }
-                    pipe.say(#"{"ready":{"version":1}}"#)
-                    if count <= self.most { pipe.windows.finish() }
+                    if joining || self.saysReady.withLock({ $0 }) { pipe.say(HostKeeperTests.ready) }
+                    if count <= self.most, !joining { pipe.windows.finish() }
                     return HostTalk(pipe: pipe, keys: NoKeys()) {
                         let changes = self.changesOnTheWayOut.withLock { left in
                             defer { left = max(0, left - 1) }
@@ -75,9 +83,19 @@ extension HostKeeper {
                         clock += lasted
                         return clock
                     }
+                },
+                nap: {
+                    let once = self.onNap.withLock { nap in
+                        defer { nap = nil }
+                        return nap
+                    }
+                    if let once { return await once() }
+                    try? await Task.sleep(for: .milliseconds(5))
                 })
         }
     }
+
+    private static let ready = #"{"ready":{"version":1}}"#
 
     private static func list(_ number: Int) -> HostList? {
         let folder = FileManager.default.temporaryDirectory.appending(path: "host-list-\(UUID().uuidString)")
@@ -100,6 +118,52 @@ extension HostKeeper {
         await keeper.start()
         #expect(await events.next() == .ready)
         #expect(await events.next() == .closed(.nothingToDo))
+        await keeper.stop()
+    }
+
+    @Test func readyJustAsTheTimeRunsOutStillTakesTheRequest() async throws {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock {
+            $0 = {
+                for _ in 0..<500 where computer.pipes.withLock({ $0.isEmpty }) { try? await Task.sleep(for: .milliseconds(5)) }
+                computer.pipes.withLock { $0.first }?.say(Self.ready)
+                var events = keeper.events.makeAsyncIterator()
+                #expect(await events.next() == .ready)
+                computer.clock.withLock { $0 += HostKeeper.openingPatience }
+            }
+        }
+        #expect(try await keeper.ask(.crossings) == 1)
+        #expect(computer.pipes.withLock { $0.map(\.lines.count) } == [1])
+        await keeper.stop()
+    }
+
+    @Test func aRequestGivenUpWhileItWaitsIsNeverSent() async throws {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock {
+            $0 = {
+                for _ in 0..<500 where computer.pipes.withLock({ $0.isEmpty }) { try? await Task.sleep(for: .milliseconds(5)) }
+                computer.pipes.withLock { $0.first }?.say(Self.ready)
+                var events = keeper.events.makeAsyncIterator()
+                #expect(await events.next() == .ready)
+                withUnsafeCurrentTask { $0?.cancel() }
+            }
+        }
+        let asking = Task { try await keeper.ask(.crossings) }
+        await #expect(throws: HostUnasked.notOpen) { try await asking.value }
+        #expect(computer.pipes.withLock { $0.map(\.lines.count) } == [0])
+        await keeper.stop()
+    }
+
+    @Test func aProgramThatNeverSaysReadyIsGivenUpInTime() async {
+        let computer = Computer(closingAfter: 0)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        computer.onNap.withLock { $0 = { computer.clock.withLock { $0 += HostKeeper.openingPatience } } }
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
         await keeper.stop()
     }
 
@@ -160,6 +224,7 @@ extension HostKeeper {
 
     @Test func aRequestWithNothingToDoIsAnsweredWithoutWaiting() async {
         let computer = Computer(closingAfter: 99, hasNothingToDo: true)
+        computer.saysReady.withLock { $0 = false }
         let keeper = computer.keeper()
         let refused = await WallClock.time {
             for _ in 0..<10 { await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) } }
@@ -218,6 +283,70 @@ extension HostKeeper {
         for _ in 0..<500 where computer.pauses.withLock({ $0.count < 10 }) { try? await Task.sleep(for: .milliseconds(5)) }
         let expected = [2, 4, 8, 16, 32, 64, 128, 256, 300, 300].map { Duration.seconds($0) }
         #expect(computer.pauses.withLock { $0 } == expected)
+        await keeper.stop()
+    }
+
+    @Test(arguments: [HostRequest.login(with: .github), .join]) func theFirstEntryOpensItWithoutAList(_ request: HostRequest) async throws {
+        let computer = Computer(closingAfter: 0)
+        computer.list.withLock { $0 = nil }
+        let keeper = computer.keeper()
+        await keeper.start()
+        #expect(computer.joinings.withLock { $0.isEmpty })
+        #expect(try await keeper.ask(request) == 1)
+        #expect(computer.joinings.withLock { $0 } == [true])
+        #expect(try await keeper.ask(.account) == 2)
+        #expect(computer.pipes.withLock { $0.map(\.lines.count) } == [2])
+        await keeper.stop()
+    }
+
+    @Test func withAListButNoBridgeTheAccountStillAnswers() async throws {
+        let computer = Computer(closingAfter: 99, hasNothingToDo: true)
+        computer.saysReady.withLock { $0 = false }
+        let keeper = computer.keeper()
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
+        _ = try await keeper.ask(.account)
+        #expect(computer.joinings.withLock { $0.last } == true)
+        #expect(computer.joinings.withLock { $0.filter { $0 }.count } == 1)
+        await keeper.stop()
+    }
+
+    @Test func lookingAtTheAccountNeverOpensItWithoutAList() async {
+        let computer = Computer(closingAfter: 0)
+        computer.list.withLock { $0 = nil }
+        let keeper = computer.keeper()
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        #expect(computer.joinings.withLock { $0.isEmpty })
+        await keeper.stop()
+    }
+
+    @Test func startingAgainLetsTheNextLoginReachTheNewProgram() async throws {
+        let computer = Computer(closingAfter: 0, hasNothingToDo: true)
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        let errand = try await keeper.ask(.startAgain)
+        let old = try #require(computer.pipes.withLock { $0.first })
+        old.say(#"{"news":{"errand":\#(errand),"what":{"ended":"startAgain"}}}"#)
+        #expect(await events.next() == .news(errand: errand, .ended(.startAgain)))
+        async let login = keeper.ask(.login(with: .github))
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(old.lines.count == 1)
+        old.windows.finish()
+        _ = try await login
+        #expect(computer.joinings.withLock { $0 } == [false, true])
+        #expect(computer.pipes.withLock { $0.last?.lines.last?.contains("login") } == true)
+        await keeper.stop()
+    }
+
+    @Test(arguments: [false, true]) func aProgramThatWillNotOpenToJoinIsTriedOnce(hasList: Bool) async {
+        let computer = Computer(closingAfter: 0)
+        if !hasList { computer.list.withLock { $0 = nil } }
+        computer.joiningStarts.withLock { $0 = false }
+        computer.holds.withLock { $0 = true }
+        let keeper = computer.keeper()
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.join) }
+        #expect(computer.joinings.withLock { $0.filter { $0 }.count } == 1)
         await keeper.stop()
     }
 

@@ -5,12 +5,13 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
 use crate::confirm::Role;
-use crate::errands::{self, Roads};
+use crate::errands::{self, IsFree, Roads};
 use crate::hands::CoreHands;
 use crate::link::Link;
-use crate::members::Transcript;
-use crate::net::{Caller, Road};
+use crate::members::{Leaving, Transcript};
+use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
+use crate::roster::RosterError;
 use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,15 +22,34 @@ pub struct Bridged {
 }
 
 #[derive(Clone, Default)]
-pub struct Bridges(Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>);
+pub struct Bridges(
+    Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
+    Arc<Mutex<BTreeSet<MachineId>>>,
+);
 
 impl Bridges {
     pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
+        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        shut.retain(|machine| all.contains_key(machine));
+        drop(shut);
         self.0.send_replace(all);
     }
 
     pub fn cut(&self, machine: MachineId) {
         self.0.send_modify(|all| drop(all.remove(&machine)));
+    }
+
+    pub fn shut_us_out(&self, machine: MachineId) {
+        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        if shut.insert(machine) {
+            drop(shut);
+            self.0.send_modify(|_| ());
+        }
+    }
+
+    pub fn has_shut_us_out(&self, machine: MachineId) -> bool {
+        let shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        shut.contains(&machine)
     }
 
     pub fn of(&self, machine: MachineId) -> Option<Bridged> {
@@ -83,6 +103,7 @@ pub struct Ways {
     pub link: Arc<Link>,
     pub addresses: Addresses,
     pub bridges: Bridges,
+    pub host: Arc<Host>,
 }
 
 impl Ways {
@@ -128,6 +149,14 @@ impl Roads for Ways {
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         let road = Road::new(endpoint, address, relays, bridged.there, signer, confirmer);
         Some(road.of_bridge(self.bridges.clone(), bridged.exchange))
+    }
+
+    async fn forget(&self, machine: MachineId) -> bool {
+        self.host.leave(machine, Leaving::Forgotten).await
+    }
+
+    async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
+        self.host.start_again(is_free).await
     }
 }
 
@@ -198,8 +227,9 @@ mod here {
                 self.link.say(&ToBridge::Crosses { errand, crossing });
             }
             let order = order.clone();
-            let signed =
-                tokio::task::spawn_blocking(move || ChipSigner::open().ok()?.sign_order(&order));
+            let signed = tokio::task::spawn_blocking(move || {
+                ChipSigner::open(order.from).ok()?.sign_order(&order)
+            });
             signed.await.ok()?
         }
     }

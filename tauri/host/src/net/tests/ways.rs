@@ -77,6 +77,7 @@ async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
             link: Arc::clone(&link),
             addresses: addresses.clone(),
             bridges,
+            host: Arc::clone(&house.host),
         };
         tokio::spawn(errands::serve(
             link,
@@ -183,6 +184,7 @@ async fn a_move_cut_short_ends_when_the_other_answers_later_at_the_same_address(
         link,
         addresses: addresses.clone(),
         bridges: bridges.clone(),
+        host: Arc::clone(&house.host),
     });
     let touch = Touch {
         host: Arc::clone(&house.host),

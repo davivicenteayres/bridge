@@ -12,7 +12,7 @@ use windows_sys::Win32::Security::Cryptography::{
 };
 use windows_sys::core::{HRESULT, PCWSTR};
 
-pub const ORDER_KEY: &str = "kiwibridge-orders";
+pub const ORDER_KEYS: &str = "kiwibridge-orders-";
 const HALF: usize = 32;
 const BLOB: usize = 8 + 2 * HALF;
 

@@ -34,7 +34,7 @@ public struct HostShown: Sendable, Equatable {
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
-    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, lookAndStop, everything }
+    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
     enum Step: String, CaseIterable { case asking, confirming, going, coming }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
@@ -75,10 +75,13 @@ public struct HostPhrases: Sendable, Decodable {
                 case .say: .message
                 case .sendAway: .sendAway
                 case .bringHere: .bringHere
+                case .join: .join
                 default: nil
                 }
             }
-        return which.map { fill(box[$0.rawValue], shown) }
+        let number = asked.typed.map { "\($0.prefix(3)) \($0.dropFirst(3))" }
+        guard which != .join || number != nil else { return nil }
+        return which.map { fill(box[$0.rawValue], shown, ["number": number ?? ""]) }
     }
 
     public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {
@@ -124,7 +127,8 @@ public struct HostPhrases: Sendable, Decodable {
         case .cancelled: say(.cancelled, shown)
         case .forgotten: say(.forgotten, shown)
         case .joinAgain: say(.joinAgain, shown)
-        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown:
+        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown, .forgot,
+            .notForgot, .startAgain:
             nil
         }
     }

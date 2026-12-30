@@ -53,4 +53,18 @@ import Testing
         }
         #expect(!OrderChipKey.isOrder(text + String(repeating: "a", count: OrderChipKey.maxBytes)))
     }
+
+    @Test(.enabled(if: SecureEnclave.isAvailable)) func eachIdentityHasItsOwnKeyAndLosesOnlyThat() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "order-keys-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let keys = HostChipKeys(orderKeys: folder) { _ in "" }
+        let old = try #require(HostMachine(String(repeating: "01", count: 32)))
+        let new = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let points = try [keys.makeOrderKey(of: old), keys.makeOrderKey(of: new)]
+        #expect(points[0] != points[1])
+        try keys.deleteOrderKey(of: old)
+        try keys.deleteOrderKey(of: old)
+        #expect(try keys.orderPoint(of: old) == nil && keys.signOrder(text, by: old) == nil)
+        #expect(try keys.orderPoint(of: new) == points[1])
+    }
 }

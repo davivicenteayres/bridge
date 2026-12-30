@@ -160,7 +160,7 @@ import Testing
     @Test func twoAwakeIsOneWarningForEachMoveUntilItIsSolved() {
         var errands = HostErrands()
         for _ in 0..<3 { errands.hear(.settled(crossing: "x", .unsettled(.twoAwake))) }
-        #expect(errands.twoAwake == ["x"] && errands.warnings.count == 1 && errands.warnings[0].shown == nil)
+        #expect(errands.twoAwake == ["x"] && errands.warnings.count == 1 && errands.warnings[0].who == nil)
         errands.hear(.settled(crossing: "y", .arrived(.awake)))
         errands.hear(.settled(crossing: "x", .arrived(.awake)))
         #expect(errands.twoAwake.isEmpty)
@@ -170,7 +170,7 @@ import Testing
         errands.hear(.settled(crossing: "z", .unsettled(.twoAwake)))
         #expect(errands.warnings.isEmpty)
         errands.dismiss(1)
-        #expect(errands.warnings.map(\.shown) == [shown])
+        #expect(errands.warnings.map(\.who?.shown) == [shown])
     }
 
     @Test func dismissingTheRequestDoesNotDismissTwoAwake() {
@@ -181,7 +181,7 @@ import Testing
             errands.hear(.news(errand: 1, .ended(.moved(how))))
             #expect(errands.warnings.isEmpty)
             errands.dismiss(1)
-            #expect(errands.warnings.map(\.shown) == [shown])
+            #expect(errands.warnings.map(\.who?.shown) == [shown])
             errands.hear(.settled(crossing: "x", .arrived(.awake)))
             #expect(errands.warnings.isEmpty)
         }
@@ -193,7 +193,7 @@ import Testing
         errands.hear(.crosses(errand: 1, crossing: "x"))
         errands.hear(.news(errand: 1, .ended(.moved(.arrived(.awake)))))
         errands.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
-        #expect(errands.warnings.map(\.shown) == [shown])
+        #expect(errands.warnings.map(\.who?.shown) == [shown])
         errands.add(2, send, shown)
         errands.hear(.crosses(errand: 2, crossing: "y"))
         errands.hear(.news(errand: 2, .ended(.moved(.stayed(.twoAwake)))))

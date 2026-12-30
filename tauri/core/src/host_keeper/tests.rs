@@ -24,6 +24,10 @@ impl Drop for Kept {
 
 impl Kept {
     fn with(script: &str, has_list: bool) -> Self {
+        Self::running("/bin/sh", script, has_list)
+    }
+
+    fn running(program: &'static str, script: &str, has_list: bool) -> Self {
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder =
             std::env::temp_dir().join(format!("kb-keeper-{}-{number}", std::process::id()));
@@ -39,10 +43,14 @@ impl Kept {
         };
         let deaf: Hears = Arc::new(|_| {});
         let script = format!(
-            "KEPT='{0}'; echo x >> \"$KEPT/opened\"; {script}",
+            "KEPT='{0}'; echo \"x$1\" >> \"$KEPT/opened\"; {script}",
             folder.display()
         );
-        let open: Open = Box::new(move || opened(Path::new("/bin/sh"), &["-c", &script], &deaf));
+        let open: Open = Box::new(move |how| {
+            let mut arguments = vec!["-c", &script, "host"];
+            arguments.extend(how.arguments());
+            opened(Path::new(program), &arguments, &deaf)
+        });
         let (says, told) = mpsc::channel();
         let keeper = HostKeeper::new(folder.clone(), pace, open, accounts(), move |what| {
             drop(says.send(what));
@@ -58,8 +66,13 @@ impl Kept {
         self.told.recv_timeout(Duration::from_secs(10)).unwrap()
     }
 
+    fn openings(&self) -> Vec<String> {
+        let all = std::fs::read_to_string(self.folder.join("opened")).unwrap_or_default();
+        all.lines().map(str::to_owned).collect()
+    }
+
     fn times_opened(&self) -> usize {
-        std::fs::read_to_string(self.folder.join("opened")).map_or(0, |all| all.lines().count())
+        self.openings().len()
     }
 }
 
@@ -261,5 +274,80 @@ fn every_line_the_host_may_say_is_read() {
     }
     for case in cases["asks"].as_array().unwrap() {
         assert!(serde_json::from_value::<Line>(case["line"].clone()).is_ok());
+    }
+}
+
+const ONLY_TO_JOIN: &str = r#"[ "$1" = --join ] || exit 0"#;
+
+#[test]
+fn the_first_entry_opens_it_without_a_list() {
+    for what in [json!({"login": {"with": "github"}}), json!("join")] {
+        let kept = Kept::with(&format!("{READY}; cat >/dev/null"), false);
+        kept.keeper.wake();
+        assert_eq!(kept.keeper.ask(1, &json!("account")), Err(Unasked::NotOpen));
+        assert_eq!(kept.times_opened(), 0);
+        assert_eq!(kept.keeper.ask(2, &what), Ok(()));
+        assert_eq!(kept.keeper.ask(3, &json!("account")), Ok(()));
+        assert_eq!(kept.openings(), ["x--join"]);
+    }
+}
+
+#[test]
+fn with_a_list_but_no_bridge_the_account_still_answers() {
+    let kept = Kept::with(&format!("{ONLY_TO_JOIN}; {READY}; cat >/dev/null"), true);
+    let look = kept.keeper.ask(1, &json!("crossings"));
+    assert_eq!(look, Err(Unasked::NotOpen));
+    assert_eq!(kept.keeper.ask(2, &json!("account")), Ok(()));
+    assert_eq!(kept.openings(), ["x", "x--join"]);
+}
+
+#[test]
+fn starting_again_lets_the_next_login_reach_the_new_program() {
+    let script = format!(
+        r#"{READY}; if [ "$1" = --join ]; then read line; echo "$line" > "$KEPT/new"; cat >/dev/null; exit 0; fi
+        read line; echo '{{"news":{{"errand":1,"what":{{"ended":"startAgain"}}}}}}'; sleep 0.3"#
+    );
+    let kept = Kept::with(&script, true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    assert_eq!(kept.keeper.ask(1, &json!("startAgain")), Ok(()));
+    let ended = json!({"ended": "startAgain"});
+    assert_eq!(
+        kept.next(),
+        Told::News {
+            errand: 1,
+            what: ended
+        }
+    );
+    let login = json!({"login": {"with": "github"}});
+    assert_eq!(kept.keeper.ask(2, &login), Ok(()));
+    assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
+    assert_eq!(kept.next(), Told::Ready);
+    let started = Instant::now();
+    let arrived = || std::fs::read_to_string(kept.folder.join("new")).unwrap_or_default();
+    while !arrived().contains("login") && started.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(arrived().contains("login"));
+    assert_eq!(kept.openings().last().map(String::as_str), Some("x--join"));
+}
+
+#[test]
+fn a_program_that_will_not_open_to_join_is_tried_once() {
+    let kept = Kept::with("exit 3", false);
+    let asked = Instant::now();
+    assert_eq!(kept.keeper.ask(1, &json!("join")), Err(Unasked::NotOpen));
+    assert!(asked.elapsed() < Duration::from_secs(5));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(kept.openings(), ["x--join"]);
+}
+
+#[test]
+fn a_program_that_is_not_there_answers_without_waiting() {
+    for has_list in [false, true] {
+        let kept = Kept::running("/nowhere/bridge-host", "", has_list);
+        let asked = Instant::now();
+        assert_eq!(kept.keeper.ask(1, &json!("join")), Err(Unasked::NotOpen));
+        assert!(asked.elapsed() < Duration::from_secs(5), "{has_list}");
     }
 }

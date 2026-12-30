@@ -169,10 +169,13 @@ const fn why_of(why: JoinError) -> Why {
     }
 }
 
-const fn of_list(why: RosterError) -> Why {
+pub(crate) const fn of_list(why: RosterError) -> Why {
     match why {
         RosterError::AlreadyJoining => Why::Busy,
         RosterError::Forgotten => Why::ForgottenHere,
+        RosterError::Moving => Why::Moving,
+        RosterError::NotThere => Why::NotThere,
+        RosterError::CouldNotAsk | RosterError::CouldNotSign => Why::NoKey,
         RosterError::NeedsAVouch => Why::NeedsAVouch,
         RosterError::TooManyTries => Why::TooManyTries,
         _ => Why::Failed,

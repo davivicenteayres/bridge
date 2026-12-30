@@ -10,7 +10,9 @@ export type AccountRequest =
   | { kind: "wasNotMe"; number: number }
   | { kind: "deleteAccount"; with: Provider }
   | { kind: "cancelDeletion" }
-  | { kind: "join" };
+  | { kind: "join" }
+  | { kind: "forget"; machine: string }
+  | { kind: "startAgain" };
 
 export type AccountMachine = {
   number: number;
@@ -85,6 +87,9 @@ const plainEnds = [
   "unknown",
   "cancelled",
   "unsure",
+  "forgot",
+  "notForgot",
+  "startAgain",
 ] as const;
 
 export type AccountEnded =
@@ -107,6 +112,8 @@ export function wireOfAccount(request: AccountRequest): unknown {
       return { login: { with: request.with } };
     case "deleteAccount":
       return { deleteAccount: { with: request.with } };
+    case "forget":
+      return { forget: { machine: request.machine } };
     case "wasNotMe":
       return { wasNotMe: { number: request.number } };
     default:

@@ -54,7 +54,7 @@ struct HostWarning: Equatable, Identifiable {
         let keys = HostChipKeys { box in await asker.model?.reason(box) }
         let keeper = HostKeeper(
             list: { HostList.read(in: folder) },
-            open: { HostTalk.open(program, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+            open: { joining in HostTalk.open(program, joining: joining, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
         return model
@@ -76,6 +76,12 @@ struct HostWarning: Equatable, Identifiable {
 
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 
+    private func shown(_ who: HostWho?) -> HostShown {
+        guard let who else { return HostShown(agent: "um agente", there: HostComputer.another) }
+        let computer = computers.first { $0.machine == who.machine }
+        return HostShown(agent: who.shown.agent, there: computer?.name ?? who.shown.there)
+    }
+
     func errands(with machine: HostMachine) -> [HostErrand] {
         errands.inSight.filter { $0.request.machine == machine && !$0.request.isLook }
     }
@@ -84,7 +90,7 @@ struct HostWarning: Equatable, Identifiable {
 
     var warnings: [HostWarning] {
         errands.warnings.map {
-            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "um agente", there: HostComputer.another)))
+            HostWarning(id: $0.crossing, text: phrases.twoAwake(shown($0.who)))
         }
     }
 
@@ -152,7 +158,7 @@ struct HostWarning: Equatable, Identifiable {
             if let watched { look(at: watched) }
         case .settled:
             if let watched { lookAnew(at: watched) }
-            if errands.warnings.contains(where: { $0.shown == nil }) { askNames() }
+            if errands.warnings.contains(where: { $0.who == nil }) { askNames() }
         default: break
         }
         guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
@@ -189,7 +195,8 @@ struct HostWarning: Equatable, Identifiable {
             }
             if case .crossings(let known) = errand.ended {
                 for crossing in known.known {
-                    errands.name(crossing.id, HostShown(agent: crossing.landing?.name ?? "um agente", there: name(of: crossing.with)))
+                    let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
+                    errands.name(crossing.id, HostWho(shown, on: crossing.with))
                 }
             }
             errands.dismiss(errand.number)

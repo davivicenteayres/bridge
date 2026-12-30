@@ -27,6 +27,8 @@ pub enum Told {
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
     Computers(Vec<Value>),
+    Forgotten(Vec<Value>),
+    ForgotYou(Vec<Value>),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -84,6 +86,8 @@ enum Line {
         is_open: bool,
     },
     Computers(Vec<Value>),
+    Forgotten(Vec<Value>),
+    ForgotYou(Vec<Value>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,9 +118,24 @@ pub struct Opened {
     pub kills: Kill,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    Serving,
+    Joining,
+}
+
+impl Opening {
+    const fn arguments(self) -> &'static [&'static str] {
+        match self {
+            Self::Serving => &[],
+            Self::Joining => &["--join"],
+        }
+    }
+}
+
 type Kill = Box<dyn FnOnce() + Send>;
 
-type Open = Box<dyn Fn() -> io::Result<Opened> + Send + Sync>;
+type Open = Box<dyn Fn(Opening) -> io::Result<Opened> + Send + Sync>;
 type Tell = Box<dyn Fn(Told) + Send + Sync>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -125,8 +144,15 @@ struct ListSeen(Option<SystemTime>, u64);
 struct Talk {
     writes: mpsc::Sender<String>,
     is_ready: bool,
+    is_leaving: bool,
     going: BTreeSet<u64>,
     may_open: BTreeSet<u64>,
+}
+
+impl Talk {
+    const fn takes_requests(&self) -> bool {
+        self.is_ready && !self.is_leaving
+    }
 }
 
 #[derive(Default)]
@@ -134,6 +160,9 @@ struct State {
     talk: Option<Talk>,
     kills: Option<Kill>,
     is_wanted: bool,
+    joins_next: bool,
+    is_opening: bool,
+    times_joined: u64,
     is_keeping: bool,
     is_stopped: bool,
     times_idle: u64,
@@ -153,7 +182,7 @@ struct Shared {
 pub struct HostKeeper(Arc<Shared>);
 
 pub fn beside(folder: PathBuf, hears: Hears) -> Open {
-    Box::new(move || opened(&folder.join(PROGRAM), &[], &hears))
+    Box::new(move |how| opened(&folder.join(PROGRAM), how.arguments(), &hears))
 }
 
 fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opened> {
@@ -228,12 +257,17 @@ impl HostKeeper {
         let shared = &self.0;
         let asked = Instant::now();
         let mut state = shared.held();
-        let idle_before = state.times_idle;
-        if state.talk.is_none() {
+        let joins = shared.joins(what);
+        let (idle_before, joined_before) = (state.times_idle, state.times_joined);
+        if !joins && state.talk.is_none() {
             shared.wake(&mut state);
         }
         loop {
-            if let Some(talk) = state.talk.as_mut().filter(|talk| talk.is_ready) {
+            let State {
+                talk, joins_next, ..
+            } = &mut *state;
+            if let Some(talk) = talk.as_mut().filter(|talk| talk.takes_requests()) {
+                *joins_next &= !joins;
                 if !talk.going.insert(errand) {
                     return Err(Unasked::AlreadyAsked);
                 }
@@ -246,8 +280,18 @@ impl HostKeeper {
                     Unasked::NotOpen
                 });
             }
+            let has_joined = state.times_joined != joined_before;
+            if joins && !has_joined {
+                shared.open_to_join(&mut state);
+            }
+            let gave_up = if joins {
+                has_joined && state.talk.is_none() && !state.is_opening
+            } else {
+                state.times_idle != idle_before
+            };
             let left = shared.pace.patience.saturating_sub(asked.elapsed());
-            if left.is_zero() || !state.is_keeping || state.times_idle != idle_before {
+            if left.is_zero() || !state.is_keeping || gave_up {
+                state.joins_next &= !joins;
                 return Err(Unasked::NotOpen);
             }
             state = shared.wait(state, left);
@@ -337,13 +381,41 @@ impl Shared {
         }
     }
 
+    fn joins(&self, what: &Value) -> bool {
+        let first = what.as_object().and_then(|what| what.keys().next());
+        match what.as_str().or(first.map(String::as_str)) {
+            Some("login" | "join") => true,
+            Some(
+                "account" | "logout" | "wasNotMe" | "deleteAccount" | "cancelDeletion"
+                | "startAgain",
+            ) => self.list().is_some(),
+            _ => false,
+        }
+    }
+
+    fn open_to_join(self: &Arc<Self>, state: &mut State) {
+        if state.is_stopped || state.joins_next {
+            return;
+        }
+        state.joins_next = true;
+        state.is_wanted = true;
+        self.changed.notify_all();
+        self.start_keeping(state);
+    }
+
     fn wake(self: &Arc<Self>, state: &mut State) {
         if state.is_stopped || state.talk.is_some() {
             return;
         }
         state.is_wanted = true;
         self.changed.notify_all();
-        if state.is_keeping || self.list().is_none() {
+        if self.list().is_some() {
+            self.start_keeping(state);
+        }
+    }
+
+    fn start_keeping(self: &Arc<Self>, state: &mut State) {
+        if state.is_keeping {
             return;
         }
         let shared = Arc::clone(self);
@@ -354,19 +426,25 @@ impl Shared {
     fn keep(self: Arc<Self>) {
         let mut delay = self.pace.first;
         loop {
-            {
+            let opening = {
                 let mut state = self.held();
-                let seen = self.list();
-                if state.is_stopped || seen.is_none() {
+                if state.is_stopped || self.list().is_none() && !state.joins_next {
                     state.is_keeping = false;
                     self.changed.notify_all();
                     return;
                 }
                 state.is_wanted = false;
-            }
+                state.is_opening = true;
+                if std::mem::take(&mut state.joins_next) {
+                    state.times_joined += 1;
+                    Opening::Joining
+                } else {
+                    Opening::Serving
+                }
+            };
             let seen = self.list();
             let opened = Instant::now();
-            let how = self.listen();
+            let how = self.listen(opening);
             if opened.elapsed() >= self.pace.long_enough {
                 delay = self.pace.first;
             }
@@ -396,8 +474,12 @@ impl Shared {
         }
     }
 
-    fn listen(&self) -> Option<Closing> {
-        let opened = (self.open)().ok()?;
+    fn listen(&self, how: Opening) -> Option<Closing> {
+        let Ok(opened) = (self.open)(how) else {
+            self.held().is_opening = false;
+            self.changed.notify_all();
+            return None;
+        };
         let (writes, lines) = mpsc::channel::<String>();
         let mut hears = opened.hears;
         std::thread::spawn(move || {
@@ -411,10 +493,12 @@ impl Shared {
         {
             let mut state = self.held();
             state.kills = Some(opened.kills);
+            state.is_opening = false;
             if !state.is_stopped {
                 state.talk = Some(Talk {
                     writes,
                     is_ready: false,
+                    is_leaving: false,
                     going: BTreeSet::new(),
                     may_open: BTreeSet::new(),
                 });
@@ -488,6 +572,7 @@ impl Shared {
                 None
             }
             Line::News { errand, what } => {
+                talk.is_leaving |= what == json!({"ended": "startAgain"});
                 let is_known = if what.get("ended").is_some() {
                     talk.may_open.remove(&errand);
                     talk.going.remove(&errand)
@@ -511,6 +596,8 @@ impl Shared {
                 .contains(&errand)
                 .then_some(Told::Confirming { errand, is_open }),
             Line::Computers(all) => Some(Told::Computers(all)),
+            Line::Forgotten(all) => Some(Told::Forgotten(all)),
+            Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

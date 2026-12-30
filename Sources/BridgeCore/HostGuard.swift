@@ -11,6 +11,7 @@ public struct HostBox: Sendable, Equatable {
     public let shows: Shows
     let bridge: BridgeName
     let text: String
+    var typed: String?
 }
 
 public struct HostGuard: Sendable {
@@ -20,11 +21,20 @@ public struct HostGuard: Sendable {
         case refuse
     }
 
+    private struct Join {
+        let bridge: BridgeName
+        let confirms: Data
+        var hasOpenedBox = false
+        var isAccepted = false
+    }
+
     private struct Kept {
         let request: HostRequest
         var confirmed: HostOrder?
         var hasAskedForPass = false
         var isSigned = false
+        var typed: String?
+        var join: Join?
     }
 
     private var kept: [UInt64: Kept] = [:]
@@ -44,6 +54,39 @@ public struct HostGuard: Sendable {
 
     public func isKept(_ errand: UInt64) -> Bool {
         kept[errand] != nil
+    }
+
+    mutating func types(_ number: String, for errand: UInt64) -> Bool {
+        guard let known = kept[errand], known.request == .join, known.join != nil, known.typed == nil else { return false }
+        kept[errand]?.typed = number
+        return true
+    }
+
+    func mayMakeKey(for errand: UInt64?) -> Bool {
+        guard let errand, let known = kept[errand] else { return false }
+        return known.request == .join && known.join == nil
+    }
+
+    mutating func made(_ confirms: Data, of bridge: BridgeName, for errand: UInt64?) {
+        guard let errand, mayMakeKey(for: errand) else { return }
+        kept[errand]?.join = Join(bridge: bridge, confirms: confirms)
+    }
+
+    mutating func judge(accepting joining: HostJoining, with bridge: BridgeName, orders: Data, for errand: UInt64?) -> Verdict {
+        guard let errand, let known = kept[errand], let typed = known.typed, let join = known.join, join.bridge == bridge, !join.hasOpenedBox,
+            joining.isOurs(orders: orders, confirms: join.confirms)
+        else { return .refuse }
+        kept[errand]?.join?.hasOpenedBox = true
+        return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: joining.text, typed: typed))
+    }
+
+    mutating func accepted(_ errand: UInt64) {
+        kept[errand]?.join?.isAccepted = true
+    }
+
+    func mayKeepKey(of bridge: BridgeName, for errand: UInt64?) -> Bool {
+        guard let errand, let join = kept[errand]?.join else { return false }
+        return join.isAccepted && join.bridge == bridge
     }
 
     public mutating func judge(signing order: HostOrder, for errand: UInt64?) -> Verdict {

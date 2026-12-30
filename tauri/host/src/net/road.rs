@@ -67,8 +67,12 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
                 Some((_, ours)) => Caller::meet(endpoint, address, &self.relays, *ours).await,
                 None => Caller::dial(endpoint, address, &self.relays).await,
             };
+            if let (Err(CallError::Forgotten), Some((bridges, _))) = (&caller, &self.bridge) {
+                bridges.shut_us_out(machine_of_address(&self.address));
+            }
             *line = Some(caller.map_err(|why| match why {
                 CallError::NotTheSame => Lost::JoinAgain,
+                CallError::Forgotten => Lost::Forgotten,
                 _ => Lost::Line,
             })?);
         }
@@ -187,7 +191,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
         let mut line = self.line.lock().await;
         let piece = async {
-            let caller = self.dialled(&mut line).await?;
+            let caller = self.dialled(&mut line).await.map_err(halfway)?;
             Ok(caller.piece(crossing, at).await)
         };
         let piece = self.while_bridged(piece).await;
@@ -203,7 +207,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
     ) -> Result<Result<u64, Why>, Lost> {
         let mut line = self.line.lock().await;
         let kept = async {
-            let caller = self.dialled(&mut line).await?;
+            let caller = self.dialled(&mut line).await.map_err(halfway)?;
             Ok(caller.give_piece(crossing, at, piece).await)
         };
         let kept = self.while_bridged(kept).await;
@@ -251,9 +255,16 @@ fn never_sent(line: &mut Option<Caller>, why: CallError) -> Lost {
     Lost::NeverSent
 }
 
+const fn halfway(why: Lost) -> Lost {
+    match why {
+        Lost::Forgotten => Lost::Line,
+        _ => why,
+    }
+}
+
 const fn unsent(why: Lost) -> Lost {
     match why {
-        Lost::JoinAgain => Lost::JoinAgain,
+        Lost::JoinAgain | Lost::Forgotten => why,
         _ => Lost::NeverSent,
     }
 }

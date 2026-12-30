@@ -5,6 +5,7 @@ use iroh::{EndpointAddr, PublicKey, RelayUrl, TransportAddr};
 use serde::{Deserialize, Serialize};
 
 use crate::client::{Bytes, Line, Nothing, Server, ServerError};
+use crate::forgetting::{Mail, mailed};
 use crate::letter::{LIFE_MILLIS, LONGEST_ADDRESS, LetterBox, LetterError, TheirKey};
 use crate::peers::MachineId;
 
@@ -18,6 +19,7 @@ const SAY_AGAIN_AFTER: u64 = 10 * 60 * 1000;
 pub struct Round {
     pub arrived: Vec<(MachineId, EndpointAddr)>,
     pub wrong_clocks: BTreeSet<MachineId>,
+    pub mail: Vec<(MachineId, Vec<u8>)>,
     pub failed: Option<ServerError>,
 }
 
@@ -28,6 +30,42 @@ pub struct Post<L, S> {
     sent: BTreeMap<MachineId, Sent>,
     opened: BTreeMap<MachineId, Vec<u8>>,
     said: BTreeMap<MachineId, u64>,
+    left: BTreeMap<MachineId, Left>,
+}
+
+struct Left {
+    text: Vec<u8>,
+    at: u64,
+    is_there: bool,
+}
+
+pub struct With<'a> {
+    pub bridges: &'a BTreeSet<MachineId>,
+    pub out: &'a BTreeSet<MachineId>,
+    pub mail: &'a BTreeMap<MachineId, Mail>,
+}
+
+impl With<'_> {
+    fn has(&self, machine: MachineId) -> bool {
+        self.bridges.contains(&machine) || self.out.contains(&machine)
+    }
+}
+
+#[derive(Serialize)]
+struct Leave {
+    machine: MachineId,
+    notice: Bytes,
+}
+
+#[derive(Deserialize)]
+struct Notices {
+    notices: Vec<OneNotice>,
+}
+
+#[derive(Deserialize)]
+struct OneNotice {
+    machine: MachineId,
+    notice: Bytes,
 }
 
 struct Sent {
@@ -56,6 +94,7 @@ struct Other {
 #[serde(rename_all = "camelCase")]
 struct Addresses {
     has_your_key: bool,
+    has_notices: bool,
     with: Vec<One>,
 }
 
@@ -78,43 +117,54 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
             sent: BTreeMap::new(),
             opened: BTreeMap::new(),
             said: BTreeMap::new(),
+            left: BTreeMap::new(),
         })
     }
 
-    pub async fn round(
-        &mut self,
-        bridges: &BTreeSet<MachineId>,
-        ours: &EndpointAddr,
-        now: u64,
-    ) -> Round {
-        self.sent.retain(|machine, _| bridges.contains(machine));
-        self.opened.retain(|machine, _| bridges.contains(machine));
-        self.said.retain(|machine, _| bridges.contains(machine));
+    pub async fn round(&mut self, with: &With<'_>, ours: &EndpointAddr, now: u64) -> Round {
+        self.sent.retain(|machine, _| with.has(*machine));
+        self.opened.retain(|machine, _| with.has(*machine));
+        self.said
+            .retain(|machine, _| with.bridges.contains(machine));
         let mut round = Round::default();
-        let done = self.exchange(bridges, ours, now, &mut round).await;
+        self.left
+            .retain(|machine, _| with.mail.contains_key(machine));
+        let mut done = self.exchange(with, ours, now, &mut round).await;
+        if done.is_ok() {
+            done = self.leave(with.mail, now).await;
+        }
         round.failed = done.err();
         round
     }
 
     async fn exchange(
         &mut self,
-        bridges: &BTreeSet<MachineId>,
+        wanted: &With<'_>,
         ours: &EndpointAddr,
         now: u64,
         round: &mut Round,
     ) -> Result<(), ServerError> {
-        let Addresses { has_your_key, with } = self.server.ask("addresses", &Nothing {}).await?;
-        let with = with.into_iter().filter(|it| bridges.contains(&it.machine));
+        let Addresses {
+            has_your_key,
+            has_notices,
+            with,
+        } = self.server.ask("addresses", &Nothing {}).await?;
+        let with = with.into_iter().filter(|it| wanted.has(it.machine));
         let with: Vec<One> = with.collect();
         for one in &with {
             if let Some(Bytes(letter)) = &one.letter {
                 self.read(one.machine, letter, now, round);
             }
         }
+        if has_notices {
+            let Notices { notices } = self.server.ask("notices", &Nothing {}).await?;
+            let notices = notices.into_iter().map(|it| (it.machine, it.notice.0));
+            round.mail = notices.collect();
+        }
         if !has_your_key || is_due(self.key_sent, AGAIN_AFTER, now) {
             self.send_key(now).await?;
         }
-        for machine in bridges {
+        for machine in wanted.bridges {
             if with.iter().all(|it| it.machine != *machine) {
                 self.say_bridge(*machine, now).await?;
             }
@@ -136,6 +186,42 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
             }
         }
         Ok(())
+    }
+
+    async fn leave(
+        &mut self,
+        mail: &BTreeMap<MachineId, Mail>,
+        now: u64,
+    ) -> Result<(), ServerError> {
+        for (&machine, Mail { notices, forgets }) in mail {
+            let text = mailed(notices);
+            let is_left = self.left.get(&machine).is_some_and(|left| {
+                let after = if left.is_there {
+                    AGAIN_AFTER
+                } else {
+                    SAY_AGAIN_AFTER
+                };
+                left.text == text && !is_due(Some(left.at), after, now)
+            });
+            if is_left {
+                continue;
+            }
+            if *forgets {
+                is_done(self.server.ask("forget", &Other { machine }).await)?;
+            }
+            let notice = Bytes(text.clone());
+            let leave = Leave { machine, notice };
+            let is_there = is_done(self.server.ask("notice", &leave).await)?;
+            let at = now;
+            self.left.insert(machine, Left { text, at, is_there });
+        }
+        Ok(())
+    }
+
+    pub async fn was_read(&self, machine: MachineId, text: Vec<u8>) {
+        let notice = Bytes(text);
+        let read = Leave { machine, notice };
+        drop(is_done(self.server.ask("notices-read", &read).await));
     }
 
     fn read(&mut self, from: MachineId, letter: &[u8], now: u64, round: &mut Round) {
@@ -197,9 +283,17 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         let key = AddressKey {
             key: Bytes(key.map_err(|_| ServerError::Strange)?),
         };
-        let Nothing {} = self.server.ask("address-key", &key).await?;
-        self.key_sent = Some(now);
+        if is_done(self.server.ask("address-key", &key).await)? {
+            self.key_sent = Some(now);
+        }
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn says_bridge_for_tests(&self, machine: MachineId) {
+        let other = Other { machine };
+        let said = self.server.ask("say-bridge", &other).await;
+        assert_eq!(is_done(said), Ok(true));
     }
 
     async fn say_bridge(&mut self, machine: MachineId, now: u64) -> Result<(), ServerError> {

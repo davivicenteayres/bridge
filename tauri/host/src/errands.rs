@@ -10,11 +10,12 @@ use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
 use crate::hands::{
     CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
 };
-use crate::joins::Asked;
+use crate::joins::{Asked, of_list};
 use crate::link::{Link, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
+use crate::roster::RosterError;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(
@@ -69,6 +70,10 @@ pub enum Wanted {
     },
     CancelDeletion,
     Join,
+    Forget {
+        machine: MachineId,
+    },
+    StartAgain,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -111,13 +116,20 @@ pub enum Ended {
     Unsure,
     Forgotten,
     JoinAgain,
+    Forgot,
+    NotForgot,
+    StartAgain,
     #[serde(untagged)]
     OfAccount(account::Done),
 }
 
+pub type IsFree = Box<dyn Fn() -> bool + Send>;
+
 pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
+    fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
+    fn start_again(&self, is_free: IsFree) -> impl Future<Output = Result<(), RosterError>> + Send;
 }
 
 pub async fn serve(
@@ -132,7 +144,11 @@ pub async fn serve(
         let people = people.clone();
         tokio::spawn(async move {
             let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
+            let is_over = ended == Ended::StartAgain;
             link.ended(wish.errand, ended);
+            if is_over {
+                link.closes();
+            }
         });
     }
 }
@@ -188,6 +204,21 @@ async fn done(
             Ok(aside) => Ended::SetAside(aside),
             Err(why) => Ended::Refused(why),
         },
+        Wanted::Forget { machine } => {
+            if roads.forget(machine).await {
+                Ended::Forgot
+            } else {
+                Ended::NotForgot
+            }
+        }
+        Wanted::StartAgain => {
+            let hands = hands.clone();
+            let is_free = Box::new(move || !hands.has_one_open());
+            match roads.start_again(is_free).await {
+                Ok(()) => Ended::StartAgain,
+                Err(why) => Ended::OfAccount(account::Done::NotDone(of_list(why))),
+            }
+        }
         what @ (Wanted::Login { .. }
         | Wanted::Logout
         | Wanted::Account

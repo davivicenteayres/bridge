@@ -4,6 +4,7 @@
     "message": "mandar a sua mensagem ao agente “{agent}” no computador “{there}”",
     "sendAway": "levar o agente “{agent}” para o computador “{there}”",
     "bringHere": "trazer o agente “{agent}” do computador “{there}” para cá",
+    "join": "juntar este computador ao que mostra o número {number}",
     "lookAndStop": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
     "everything": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas"
   },
@@ -65,7 +66,7 @@
     "notFound": "esse agente não está mais na lista",
     "inTerminal": "o agente está aberto num terminal, e só dá pra mexer nele por lá",
     "notRunning": "o agente não está ligado",
-    "parked": "o agente está guardado pelo modo jogo",
+    "parked": "o agente está guardado porque o Windows foi liberado",
     "presetsUnread": "não consegui ler os presets",
     "presetClosed": "esse preset não existe lá ou não está marcado para abrir de fora",
     "projectOutside": "esse projeto não está nas Pastas dos projetos",

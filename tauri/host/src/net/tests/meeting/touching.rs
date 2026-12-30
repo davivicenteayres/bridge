@@ -5,6 +5,7 @@ use tokio::time::timeout;
 
 use super::*;
 use crate::client::{Server, ServerError};
+use crate::forgetting::mailed;
 use crate::joining::tests::server::{Loses, NAME, accounts_with, line_to};
 use crate::post::Post;
 use crate::roads::{Addresses, Settler};
@@ -177,4 +178,137 @@ async fn one_that_breaks_is_tried_again() {
         }
     });
     assert!(again.await.is_ok());
+}
+
+#[tokio::test]
+async fn one_told_later_still_hears_who_was_forgotten() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let gone = both_know([&a, &b], &computer().0);
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    let addresses = of_a.addresses.clone();
+    let there = b.keys.identity();
+    let told = async {
+        assert!(a.host.leave(gone, Leaving::Forgotten).await);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!b.list.lock().unwrap().has_forgotten(gone));
+        assert!(addresses.put(there, b.address.clone()));
+        while !a.host.not_told().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let told = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = told => {}
+        }
+    });
+    assert!(told.await.is_ok());
+    assert!(b.list.lock().unwrap().has_forgotten(gone));
+}
+
+#[tokio::test]
+async fn with_no_way_to_meet_the_mail_still_shows_the_thief_out() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (ours, theirs) = (a.keys.identity(), b.keys.identity());
+    let thief = computer().0;
+    let stolen = both_know([&a, &b], &thief);
+    assert!(b.host.hear_one(stolen, &word(&thief, ours)).is_some());
+    assert!(a.host.leave(stolen, Leaving::Forgotten).await);
+    let (place, _folder) = accounts_with([ours, theirs]).await;
+    let (mut of_a, mut of_b) = (touch(&a, &place, None), touch(&b, &place, None));
+    for (one, with) in [(&of_a, theirs), (&of_b, ours)] {
+        one.post.says_bridge_for_tests(with).await;
+    }
+    for turn in 0..4 {
+        for (side, touch) in [(&a, &mut of_a), (&b, &mut of_b)] {
+            let out = side.host.forgotten_by().await.into_iter().collect();
+            let round = touch.trade(&side.bridges.machines(), &out, turn).await;
+            assert_eq!(round.unwrap().failed, None);
+        }
+    }
+    assert_eq!(a.host.forgotten_by().await, [theirs]);
+    assert!(b.list.lock().unwrap().has_forgotten(stolen));
+    assert!(!b.host.guests().has(stolen));
+    let (none, out) = (BTreeSet::new(), BTreeSet::from([theirs]));
+    let round = of_a.trade(&none, &out, 4).await;
+    assert_eq!(round.unwrap().failed, None);
+    assert!(a.host.not_told().await.is_empty(), "the answer came too");
+}
+
+#[tokio::test]
+async fn who_already_showed_us_out_is_still_told_who_we_forget_later() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (ours, theirs) = (a.keys.identity(), b.keys.identity());
+    let thief = computer().0;
+    let stolen = both_know([&a, &b], &thief);
+    assert!(b.host.hear_one(stolen, &word(&thief, ours)).is_some());
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    assert!(of_a.addresses.put(theirs, b.address.clone()));
+    a.bridges.shut_us_out(theirs);
+    let owner = async {
+        while a.host.forgotten_by().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(b.host.guests().has(stolen));
+        assert!(a.host.leave(stolen, Leaving::Forgotten).await);
+        let missing = a.host.not_told().await;
+        assert_eq!(missing[0].not_told, BTreeSet::from([theirs]));
+        while !a.host.not_told().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let told = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = owner => {}
+        }
+    });
+    assert!(told.await.is_ok());
+    let back = Caller::knock(&b.endpoint, a.address.clone(), &[]).await;
+    assert!(back.is_err(), "we call it, it does not call us");
+    assert!(b.list.lock().unwrap().has_forgotten(stolen));
+    assert!(!b.host.guests().has(stolen));
+}
+
+#[tokio::test]
+async fn one_refused_at_the_door_goes_to_hear_why_by_itself() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    assert!(b.host.leave(a.keys.identity(), Leaving::Forgotten).await);
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    assert!(of_a.addresses.put(there, b.address.clone()));
+    let knows = async {
+        assert_eq!(a.stops_one_at(&b).await, Err(Lost::Forgotten));
+        while a.host.forgotten_by().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let knows = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = knows => {}
+        }
+    });
+    assert!(knows.await.is_ok());
+    assert_eq!(a.host.forgotten_by().await, [there]);
+}
+
+#[tokio::test]
+async fn mail_the_disk_did_not_keep_is_not_read() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (ours, gone) = (a.keys.identity(), both_know([&a, &b], &computer().0));
+    assert!(a.host.leave(gone, Leaving::Forgotten).await);
+    let notice = a.list.lock().unwrap().notice_of(gone).unwrap();
+    let mail = mailed(&[notice]);
+    let in_the_way = b.folder.0.join("computers.json.next");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert!(!b.host.reads_mail(ours, &mail).await);
+    std::fs::remove_dir(&in_the_way).unwrap();
+    assert!(b.host.reads_mail(ours, &mail).await);
+    assert!(b.list.lock().unwrap().has_forgotten(gone));
 }

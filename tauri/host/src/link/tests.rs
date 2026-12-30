@@ -6,6 +6,8 @@ use super::*;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 
+const OF: MachineId = MachineId::new([1; 32]);
+
 fn order() -> Unsigned {
     Unsigned {
         from: MachineId::new([1; 32]),
@@ -135,10 +137,10 @@ async fn a_question_that_holds_the_only_thread_still_hears_its_answer() {
     let (bridge, link, _end) = Bridge::new();
     let bridge = bridge.then(|bridge| {
         let asks = bridge.reads()["asks"].clone();
-        assert_eq!(asks["what"], "orderKey");
+        assert_eq!(asks["what"], json!({"orderKey": {"of": OF}}));
         bridge.answers(&asks["number"], &bytes(4, 65));
     });
-    let answer = link.ask_now(Question::OrderKey, QUICK);
+    let answer = link.ask_now(Question::OrderKey { of: OF }, QUICK);
     assert_eq!(answer, Ok(Answer::Bytes(vec![4; 65])));
     let (mut bridge, ()) = bridge.join().unwrap();
     let name = Question::ConfirmKey {
@@ -170,7 +172,10 @@ async fn what_nobody_understands_ends_it_and_signs_nothing() {
         });
         assert_eq!(link.signer(None, "uma").sign(&order()).await, None);
         assert_eq!(end.await, Ok(End::NotUnderstood));
-        assert_eq!(link.ask_now(Question::OrderKey, QUICK), Err(CouldNotAsk));
+        assert_eq!(
+            link.ask_now(Question::OrderKey { of: OF }, QUICK),
+            Err(CouldNotAsk)
+        );
         drop(bridge.join());
     }
 }

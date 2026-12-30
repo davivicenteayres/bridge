@@ -27,26 +27,32 @@ public actor HostKeeper {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
     private let list: @Sendable () -> HostList?
-    private let open: @Sendable () -> HostTalk?
+    private let open: @Sendable (_ joining: Bool) -> HostTalk?
     private let pause: @Sendable (Duration) async -> Void
     private let awake: @Sendable () -> Duration
+    private let nap: @Sendable () async -> Void
     private var last: UInt64 = 0
     private var talk: HostTalk?
     private var keeping: Task<Void, Never>?
     private var resting: Task<Void, Never>?
     private var timesIdle = 0
     private var isWanted = false
+    private var joinsNext = false
+    private var timesJoined = 0
+    private var isLeaving = false
     private var isStopped = false
 
     public init(
-        list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable () -> HostTalk?,
+        list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable (_ joining: Bool) -> HostTalk?,
         pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        awake: @escaping @Sendable () -> Duration = sinceNow()
+        awake: @escaping @Sendable () -> Duration = sinceNow(),
+        nap: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(20)) }
     ) {
         self.list = list
         self.open = open
         self.pause = pause
         self.awake = awake
+        self.nap = nap
         (events, told) = AsyncStream.makeStream()
     }
 
@@ -59,8 +65,16 @@ public actor HostKeeper {
         guard !isStopped else { return }
         isWanted = talk == nil
         resting?.cancel()
-        guard keeping == nil, list() != nil else { return }
+        guard keeping == nil, list() != nil || joinsNext else { return }
         keeping = Task { await self.keep() }
+    }
+
+    private func joins(_ request: HostRequest) -> Bool {
+        switch request.opens {
+        case .always: true
+        case .withAList: list() != nil
+        case .onlyWithABridge: false
+        }
     }
 
     public func stop() async {
@@ -77,25 +91,40 @@ public actor HostKeeper {
     }
 
     public func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) {
+        let joins = joins(request)
+        let joinedBefore = timesJoined
         var idleBefore: Int?
-        let asked = ContinuousClock.now
-        repeat {
-            if let talk {
+        defer { if joins { joinsNext = false } }
+        let asked = awake()
+        while true {
+            let isLastTry = awake() - asked >= Self.openingPatience
+            if let talk, !isLeaving {
                 do throws(HostUnasked) {
                     try await talk.ask(request, as: errand)
                     return
                 } catch  where error != .notOpen {
                     throw error
                 } catch {}
-            } else if let idleBefore {
-                guard timesIdle == idleBefore else { throw .notOpen }
-            } else {
-                idleBefore = timesIdle
-                start()
             }
-            try? await Task.sleep(for: .milliseconds(20))
-        } while keeping != nil && !Task.isCancelled && ContinuousClock.now - asked < Self.openingPatience
-        throw .notOpen
+            if joins {
+                if timesJoined == joinedBefore {
+                    joinsNext = true
+                    start()
+                } else if talk == nil {
+                    throw .notOpen
+                }
+            } else if talk == nil || isLeaving {
+                if let idleBefore {
+                    guard timesIdle == idleBefore else { throw .notOpen }
+                } else {
+                    idleBefore = timesIdle
+                    start()
+                }
+            }
+            guard keeping != nil, !isLastTry else { throw .notOpen }
+            await nap()
+            guard !Task.isCancelled else { throw .notOpen }
+        }
     }
 
     public func cancel(_ errand: UInt64) async {
@@ -104,7 +133,7 @@ public actor HostKeeper {
 
     private func keep() async {
         var delay = Self.firstDelay
-        while !Task.isCancelled, list() != nil {
+        while !Task.isCancelled, list() != nil || joinsNext {
             let opened = awake()
             let seen = list()
             let how = await listen()
@@ -134,7 +163,11 @@ public actor HostKeeper {
 
     private func listen() async -> HostClosing? {
         isWanted = false
-        guard let talk = open() else { return nil }
+        isLeaving = false
+        let joining = joinsNext
+        joinsNext = false
+        if joining { timesJoined += 1 }
+        guard let talk = open(joining) else { return nil }
         var how: HostClosing?
         self.talk = talk
         let running = Task { await talk.run() }
@@ -144,6 +177,7 @@ public actor HostKeeper {
                 if closing == .nothingToDo { timesIdle += 1 }
                 self.talk = nil
             }
+            if case .news(_, .ended(.startAgain)) = event { isLeaving = true }
             told.yield(event)
         }
         self.talk = nil

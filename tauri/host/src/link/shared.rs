@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
+
 use bridge_core::agents::Shown;
 use serde_json::Value;
 
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
-use crate::computers::Listed;
+use crate::computers::{Forgotten, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -115,6 +117,22 @@ fn both_sides_read_and_sign_the_same_words() {
     }
 }
 
+#[test]
+fn both_sides_sign_the_same_words_to_join() {
+    let said = crate::join::tests::known_accepting().map(|accepting| {
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::AcceptJoin {
+                bridge: "ab".repeat(16),
+                joining: Box::new(Joining::of(&accepting)),
+            },
+        };
+        serde_json::json!({"line": line, "text": accepting.to_sign()})
+    });
+    assert_eq!(said.to_vec(), shared("joins"));
+}
+
 fn confirms(what: ToConfirm) -> (Question, String) {
     let text = what.text();
     let bridge = "ab".repeat(16);
@@ -168,6 +186,8 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         },
         Wanted::CancelDeletion,
         Wanted::Join,
+        Wanted::Forget { machine: TO },
+        Wanted::StartAgain,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -262,6 +282,9 @@ fn news() -> Vec<News> {
         Ended::Unsure,
         Ended::Forgotten,
         Ended::JoinAgain,
+        Ended::Forgot,
+        Ended::NotForgot,
+        Ended::StartAgain,
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -376,9 +399,11 @@ fn of_account() -> [Done; 11] {
 fn the_bridge_reads_every_line_as_the_host_says_it() {
     let bridge = "ab".repeat(16);
     let asks = [
-        Question::OrderKey,
-        Question::MakeOrderKey,
+        Question::OrderKey { of: FROM },
+        Question::MakeOrderKey { of: FROM },
+        Question::DeleteOrderKey { of: FROM },
         Question::SignList {
+            of: FROM,
             text: "kiwibridge-host-list-v1\n1".to_owned(),
         },
         Question::MakeConfirmKey {
@@ -415,6 +440,11 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 waiting: true,
             },
         ]),
+        ToBridge::Forgotten(vec![Forgotten {
+            machine: FROM,
+            not_told: BTreeSet::from([TO]),
+        }]),
+        ToBridge::ForgotYou(vec![TO]),
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,

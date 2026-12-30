@@ -36,6 +36,23 @@ impl Safe {
 }
 
 impl Safe {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn keys_for_the_mac(&self) -> serde_json::Value {
+        use aws_lc_rs::signature::KeyPair as _;
+
+        let orders = self.computer.orders.to_pkcs8v1().unwrap();
+        let made = self.made.borrow();
+        let confirms = made.iter().map(|(name, key)| {
+            let point = key.public_key().as_ref().to_vec();
+            (name.clone(), serde_json::Value::from(point))
+        });
+        serde_json::json!({
+            "machine": self.computer.card().identity.to_string(),
+            "orders": orders.as_ref(),
+            "confirms": confirms.collect::<serde_json::Map<_, _>>(),
+        })
+    }
+
     pub(crate) fn secret_for_tests(&self) -> iroh::SecretKey {
         iroh::SecretKey::from_bytes(&self.computer.seed)
     }

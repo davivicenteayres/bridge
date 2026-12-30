@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::{Kind, Session, State, Status};
 use crate::agents::is_attach_id;
@@ -8,12 +9,40 @@ use crate::agents::is_attach_id;
 const FIRST_NEED: &str = "send a prompt to start";
 
 #[derive(Deserialize)]
-struct Job {
-    #[serde(default)]
+struct Asking {
     needs: Option<String>,
 }
 
-fn awaits_first_message(home: &Path, short_id: &str) -> bool {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Job {
+    tempo: Option<String>,
+    in_flight: Option<InFlight>,
+    children: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InFlight {
+    tasks: u64,
+    queued: u64,
+    drainable_monitors: u64,
+}
+
+impl Job {
+    fn is_over(&self) -> bool {
+        let nothing_left = self.in_flight.as_ref().is_some_and(|left| {
+            left.tasks == 0 && left.queued == 0 && left.drainable_monitors == 0
+        });
+        let no_children = self
+            .children
+            .as_ref()
+            .is_none_or(|children| children.as_array().is_some_and(Vec::is_empty));
+        self.tempo.as_deref() == Some("idle") && nothing_left && no_children
+    }
+}
+
+fn read<T: DeserializeOwned>(home: &Path, short_id: &str) -> Option<T> {
     let file = home
         .join(".claude")
         .join("jobs")
@@ -21,14 +50,13 @@ fn awaits_first_message(home: &Path, short_id: &str) -> bool {
         .join("state.json");
     std::fs::read(file)
         .ok()
-        .and_then(|text| serde_json::from_slice::<Job>(&text).ok())
-        .is_some_and(|job| job.needs.as_deref() == Some(FIRST_NEED))
+        .and_then(|text| serde_json::from_slice(&text).ok())
 }
 
-fn may_be_fresh(session: &Session) -> bool {
+fn may_differ(session: &Session) -> bool {
     session.kind == Kind::Background
         && session.is_alive()
-        && session.state == Some(State::Blocked)
+        && matches!(session.state, Some(State::Blocked | State::Working))
         && session.status == Some(Status::Idle)
         && session.waiting_for.is_none()
 }
@@ -37,13 +65,17 @@ pub(super) fn marked(mut sessions: Vec<Session>, home: Option<&str>) -> Vec<Sess
     let Some(home) = home.map(Path::new) else {
         return sessions;
     };
-    for session in sessions.iter_mut().filter(|session| may_be_fresh(session)) {
-        let fresh = session
-            .short_id
-            .as_deref()
-            .is_some_and(|id| is_attach_id(id) && awaits_first_message(home, id));
-        if fresh {
-            session.state = Some(State::Fresh);
+    for session in sessions.iter_mut().filter(|session| may_differ(session)) {
+        let Some(id) = session.short_id.as_deref().filter(|id| is_attach_id(id)) else {
+            continue;
+        };
+        if session.state == Some(State::Blocked) {
+            if read::<Asking>(home, id).is_some_and(|job| job.needs.as_deref() == Some(FIRST_NEED))
+            {
+                session.state = Some(State::Fresh);
+            }
+        } else if read::<Job>(home, id).is_some_and(|job| job.is_over()) {
+            session.state = Some(State::Done);
         }
     }
     sessions
@@ -82,7 +114,7 @@ mod tests {
         ] {
             std::fs::write(
                 job.join("state.json"),
-                format!(r#"{{"detail":"x","needs":"{needs}"}}"#),
+                format!(r#"{{"detail":"x","needs":"{needs}","inFlight":"another shape"}}"#),
             )
             .unwrap();
             assert_eq!(state(idle()), Some(expected));
@@ -95,5 +127,49 @@ mod tests {
         assert_eq!(state(asking), Some(State::Blocked));
         assert_eq!(marked(vec![idle()], None)[0].state, Some(State::Blocked));
         std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn an_agent_with_nothing_left_to_do_is_not_working() {
+        let home = std::env::temp_dir().join(format!("kb-over-{}", std::process::id()));
+        let job = home.join(".claude").join("jobs").join("4c86d518");
+        std::fs::create_dir_all(&job).unwrap();
+        let working = || Session {
+            state: Some(State::Working),
+            ..idle()
+        };
+        let state = |session: Session| marked(vec![session], home.to_str())[0].state.clone();
+        assert_eq!(state(working()), Some(State::Working));
+        let cases: Vec<Case> = serde_json::from_str(include_str!(
+            "../../../../Tests/shared/finished-agents.json"
+        ))
+        .unwrap();
+        for case in &cases {
+            std::fs::write(job.join("state.json"), case.job.to_string()).unwrap();
+            let expected = if case.over {
+                State::Done
+            } else {
+                State::Working
+            };
+            assert_eq!(state(working()), Some(expected), "{}", case.name);
+        }
+        let over = cases.iter().find(|case| case.over).unwrap();
+        std::fs::write(job.join("state.json"), over.job.to_string()).unwrap();
+        for status in [Status::Busy, Status::Waiting] {
+            let active = Session {
+                status: Some(status),
+                ..working()
+            };
+            assert_eq!(state(active), Some(State::Working));
+        }
+        assert_eq!(state(idle()), Some(State::Blocked));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        name: String,
+        over: bool,
+        job: serde_json::Value,
     }
 }

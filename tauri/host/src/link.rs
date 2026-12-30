@@ -7,11 +7,12 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
-use crate::computers::Listed;
+use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
 use crate::hands::Moved;
 use crate::order::encoded;
+use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
 
 pub const VERSION: u32 = 1;
@@ -52,6 +53,8 @@ pub enum ToBridge {
         is_open: bool,
     },
     Computers(Vec<Listed>),
+    Forgotten(Vec<Forgotten>),
+    ForgotYou(Vec<MachineId>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -62,9 +65,17 @@ pub enum Question {
         bridge: String,
         what: ToConfirm,
     },
-    OrderKey,
-    MakeOrderKey,
+    OrderKey {
+        of: MachineId,
+    },
+    MakeOrderKey {
+        of: MachineId,
+    },
+    DeleteOrderKey {
+        of: MachineId,
+    },
     SignList {
+        of: MachineId,
         text: String,
     },
     AcceptJoin {
@@ -198,12 +209,16 @@ impl Link {
         self.say_or_end(&ToBridge::News { errand, what });
     }
 
+    pub fn closes(&self) {
+        drop(self.lines.try_send(Vec::new()));
+    }
+
     pub fn settled(&self, crossing: CrossingId, how: Moved) {
         self.say_or_end(&ToBridge::Settled { crossing, how });
     }
 
-    pub fn computers(&self, all: Vec<Listed>) {
-        self.say_or_end(&ToBridge::Computers(all));
+    pub fn unasked(&self, what: &ToBridge) {
+        self.say_or_end(what);
     }
 
     fn say_or_end(&self, what: &ToBridge) {
@@ -376,6 +391,9 @@ impl Confirmer for LinkSigner {
 
 fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
     while let Some(line) = said.blocking_recv() {
+        if line.is_empty() {
+            return;
+        }
         if write.write_all(&line).and_then(|()| write.flush()).is_err() {
             return;
         }
