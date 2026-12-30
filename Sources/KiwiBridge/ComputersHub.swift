@@ -197,7 +197,7 @@ struct ComputersHub: View {
             }
             .multilineTextAlignment(isLeft ? .trailing : .leading)
         }
-        .buttonStyle(HubButton(isChosen: isChosen))
+        .buttonStyle(HubButton(isChosen: isChosen, warns: !spoke.isWell))
         .help(spoke.name)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
@@ -205,13 +205,16 @@ struct ComputersHub: View {
 
 private struct HubButton: ButtonStyle {
     let isChosen: Bool
+    var warns = false
     @State private var isOver = false
+    @Environment(\.palette) private var palette
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .background(isChosen || isOver || configuration.isPressed ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+            .background(warns ? palette.base : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
             .contentShape(.rect(cornerRadius: 10))
             .onHover { isOver = $0 }
     }

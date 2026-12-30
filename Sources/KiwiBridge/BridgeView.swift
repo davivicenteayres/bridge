@@ -503,6 +503,7 @@ struct BridgeColumn: View {
                 .scaledFont(.callout) { $0.bold() }
                 .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
+                .warningPlate()
         }
         if let notice = model.bringNotice, model.bringAsk == nil {
             Label(notice, systemImage: "touchid")
@@ -510,6 +511,7 @@ struct BridgeColumn: View {
                 .foregroundStyle(.decideText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         ForEach(plan.stayLines(), id: \.self) { line in
             note(line)
@@ -660,6 +662,7 @@ struct BridgeColumn: View {
                 .scaledFont(.caption)
                 .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
     }
@@ -670,6 +673,7 @@ struct BridgeColumn: View {
             .foregroundStyle(.decideText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+            .warningPlate()
     }
 
     private func eloWorking(_ line: String) -> some View {

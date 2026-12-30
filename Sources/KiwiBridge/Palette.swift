@@ -155,7 +155,22 @@ struct ToneGlass<S: Shape>: ViewModifier {
     }
 }
 
+struct WarningPlate: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(palette.base, in: .rect(cornerRadius: 10))
+    }
+}
+
 extension View {
+    func warningPlate() -> some View {
+        modifier(WarningPlate())
+    }
+
     func themed(demo: ThemeChoice?) -> some View {
         modifier(Themed(demo: demo))
     }
