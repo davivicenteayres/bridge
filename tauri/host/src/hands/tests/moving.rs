@@ -2,7 +2,7 @@ use super::*;
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{Total, total_of};
 use crate::crossing::home::{Home, folder_name};
-use crate::crossing::ledger::{Code, CrossingId, Phase};
+use crate::crossing::ledger::{Code, CrossingId, Phase, Stopped};
 
 pub(crate) const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
 pub(crate) const SHORT: &str = "7d86d518";
@@ -335,7 +335,7 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
         let there = There::new();
         let ledger = there.arrivals.ledger();
         ledger
-            .paused(&id('a'), MAC, AGENT, None, Code::AllSent, 100)
+            .paused(&id('a'), MAC, AGENT, stopped(Code::AllSent), 100)
             .unwrap();
         if was_sent {
             let total = Total {
@@ -500,4 +500,12 @@ async fn one_that_could_not_be_stopped_goes_on_untouched_and_hears_messages() {
         (0, Some(Phase::Back))
     );
     assert_ne!(there.say().await, not(Why::Moving));
+}
+
+const fn stopped(code: Code) -> Stopped {
+    Stopped {
+        process: None,
+        code,
+        stood: None,
+    }
 }

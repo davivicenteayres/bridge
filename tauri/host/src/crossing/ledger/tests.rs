@@ -182,9 +182,9 @@ fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let ledger = place.open();
     let (first, second, third) = (id('a'), id('b'), id('c'));
     ledger
-        .paused(&first, MAC, AGENT, None, Code::NotChecked, 100)
+        .paused(&first, MAC, AGENT, stopped(Code::NotChecked), 100)
         .unwrap();
-    let twice = ledger.paused(&second, MAC, AGENT, None, Code::NotChecked, 100);
+    let twice = ledger.paused(&second, MAC, AGENT, stopped(Code::NotChecked), 100);
     assert_eq!(twice, Err(LedgerError::OneAtATime));
     let too_soon = ledger.sent(&first, MAC, 101);
     assert_eq!(too_soon, Err(LedgerError::NotTheSame));
@@ -201,7 +201,7 @@ fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let late = ledger.back(&first, MAC, Some(Proof::ThePerson), 104);
     assert_eq!(late, Err(LedgerError::Finished));
     ledger
-        .paused(&second, MAC, AGENT, None, Code::NotChecked, 105)
+        .paused(&second, MAC, AGENT, stopped(Code::NotChecked), 105)
         .unwrap();
     ledger.weighed(&second, MAC, TOTAL).unwrap();
     ledger.sent(&second, MAC, 105).unwrap();
@@ -211,7 +211,7 @@ fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let late = ledger.release(&second, MAC, TOTAL, 107);
     assert_eq!(late, Err(LedgerError::Finished));
     ledger
-        .paused(&third, MAC, AGENT, None, Code::NotChecked, 108)
+        .paused(&third, MAC, AGENT, stopped(Code::NotChecked), 108)
         .unwrap();
     ledger.back(&third, MAC, None, 109).unwrap();
     assert_eq!(ledger.sent(&third, MAC, 110), Err(LedgerError::NotTheSame));
@@ -232,7 +232,7 @@ fn what_stopped_halfway_goes_after_a_day_or_with_its_computer() {
     ledger.forget(MAC, 102).unwrap();
     assert_eq!(begin(&ledger, &id('b')).err(), Some(LedgerError::Dead));
     ledger
-        .paused(&id('c'), MAC, AGENT, None, Code::NotChecked, 103)
+        .paused(&id('c'), MAC, AGENT, stopped(Code::NotChecked), 103)
         .unwrap();
     ledger.sweep(103 + PARTS_LIFE_SECONDS * 2).unwrap();
     ledger.forget(MAC, 104).unwrap();
@@ -284,5 +284,13 @@ fn a_new_key_stops_what_was_coming_and_keeps_what_never_arrives() {
     ledger.stop_receiving(MAC, 101).unwrap();
     for dead in ['a', 'b'] {
         assert_eq!(begin(&ledger, &id(dead)).err(), Some(LedgerError::Dead));
+    }
+}
+
+const fn stopped(code: Code) -> Stopped {
+    Stopped {
+        process: None,
+        code,
+        stood: None,
     }
 }

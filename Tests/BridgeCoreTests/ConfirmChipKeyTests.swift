@@ -63,6 +63,7 @@ import Testing
         #expect(!ConfirmChipKey.isConfirmation("kiwibridge-elo-action-v1\n"))
         #expect(OrderChipKey.isOrder(OrderChipKey.forgetHeader + "from:a\n"))
         #expect(!ConfirmChipKey.isConfirmation(OrderChipKey.forgetHeader + "from:a\n"))
+        #expect(!ConfirmChipKey.isConfirmation(OrderChipKey.listHeader + "from:a\n"))
         for header in ConfirmChipKey.headers {
             #expect(ConfirmChipKey.isConfirmation(header + "from:a\n"))
             #expect(!OrderChipKey.isOrder(header + "from:a\n"))

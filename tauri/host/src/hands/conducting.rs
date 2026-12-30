@@ -133,7 +133,7 @@ impl CoreHands {
         let at = match begun {
             Ok(answer) => have(answer),
             Err(why @ (Lost::NeverSent | Lost::NotConfirmed)) => {
-                let back = core.turn_back(&crossing, Proof::NeverSent).await;
+                let back = core.never_sent(&crossing).await;
                 return stayed(back, why.into());
             }
             Err(why) => Err(why.into()),
@@ -461,10 +461,20 @@ impl CoreHands {
 }
 
 impl CoreHands {
-    pub async fn turn_on_here_anyway(&self, id: &CrossingId) -> Result<Followed, Why> {
+    pub async fn turn_on_here_anyway(&self, agent: &str) -> Result<Followed, Why> {
         let core = &self.0;
         let _alone = core.conducting.try_lock().map_err(|_| Why::OneAtATime)?;
-        core.turn_back(id, Proof::ThePerson).await
+        let _turn = core.changing.lock().await;
+        core.close_what_was_waking().await?;
+        let mover = core.mover()?;
+        let ledger = mover.arrivals.ledger();
+        let known = ledger.holding(agent).map_err(refused)?;
+        let known = known.ok_or(Why::CrossingClosed)?;
+        core.nobody_awake(&known.agent).await?;
+        let wanted = ledger.the_person_wants_it_here(&known.id, known.with, now());
+        wanted.map_err(refused)?;
+        mover.arrivals.drop_leaving(&known.id);
+        Ok(core.turn_on(&known).await)
     }
 
     pub async fn cancel_coming(&self, id: &CrossingId) -> Result<Followed, Why> {
@@ -477,17 +487,17 @@ impl CoreHands {
 }
 
 impl Core {
-    async fn turn_back(&self, id: &CrossingId, proof: Proof) -> Result<Followed, Why> {
+    async fn never_sent(&self, id: &CrossingId) -> Result<Followed, Why> {
         let _turn = self.changing.lock().await;
         let mover = self.mover()?;
         let ledger = mover.arrivals.ledger();
         let known = ledger.get(id).map_err(refused)?;
         let known = known.filter(|known| known.phase == Phase::Sent);
         let known = known.ok_or(Why::CrossingClosed)?;
-        let back = ledger.back(id, known.with, Some(proof), now());
+        let back = ledger.back(id, known.with, Some(Proof::NeverSent), now());
         back.map_err(refused)?;
         mover.arrivals.drop_leaving(id);
-        Ok(self.turn_on(&known.agent).await)
+        Ok(self.turn_on(&known).await)
     }
 
     async fn never_asked(&self, id: &CrossingId) {
