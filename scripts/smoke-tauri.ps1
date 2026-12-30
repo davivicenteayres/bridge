@@ -994,9 +994,9 @@ if ($Demo) {
   }
   foreach ($shot in @(
       @{ Word = "list"; Says = "docs-b2" },
-      @{ Word = "moving"; Says = "Trazendo a conversa" },
+      @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
-      @{ Word = "bring"; Says = "Trazer" },
+      @{ Word = "bring"; Says = "vai parar em Servidor" },
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
