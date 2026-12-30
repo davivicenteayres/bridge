@@ -1217,3 +1217,34 @@ fn an_order_kept_in_the_list_is_checked_on_every_opening_even_on_the_first() {
         "{list}"
     );
 }
+
+#[test]
+fn those_let_in_by_the_one_that_goes_leave_too_when_the_one_that_orders_let_it_in() {
+    let (server, windows) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_windows) = with_a_bridge(&server, &windows);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (mac, of_mac) = lets_in(&mut roster, "mac", &server, &windows);
+    lets_in(&mut roster, "tower", &server, &mac);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    assert_eq!(roster.obey(&order).unwrap(), ["mac", "tower"]);
+    drop(roster);
+    let again = open(&folder, &chip).unwrap();
+    assert_eq!(again.machines(), BTreeSet::from([of_windows.machine()]));
+}
+
+#[test]
+fn only_the_branch_of_the_one_that_goes_leaves() {
+    let (server, mac) = (computer(Role::Receives), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&server, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (windows, of_windows) = lets_in(&mut roster, "windows", &server, &mac);
+    lets_in(&mut roster, "tower", &server, &mac);
+    let (laptop, of_laptop) = lets_in(&mut roster, "laptop", &server, &windows);
+    let (_, of_other) = lets_in(&mut roster, "other", &server, &laptop);
+    let order = orders(&server, &windows, &of_windows, of_mac.machine());
+    assert_eq!(roster.obey(&order).unwrap(), ["one", "tower"]);
+    drop(roster);
+    let stay = [&of_windows, &of_laptop, &of_other].map(Proof::machine);
+    let again = open(&folder, &chip).unwrap();
+    assert_eq!(again.controllers(), BTreeSet::from(stay));
+}

@@ -655,10 +655,8 @@ impl<K: Keys> Roster<K> {
             if self.card_of(gone).is_none() && self.strangers_by(by) >= MOST_STRANGERS {
                 return Err(RosterError::TooMany);
             }
-            let mut leaving = self.leaving_with(gone);
-            let stays = self.leaving_with(by);
-            let would_leave = leaving.contains(&by);
-            leaving.retain(|it| *it == gone || !stays.contains(it));
+            let would_leave = self.leaving_with(gone).contains(&by);
+            let leaving = self.leaving_but(gone, Some(by));
             (next, dropped) = self.without_these(gone, &leaving)?;
             if would_leave {
                 let kept = next.bridges.iter_mut().find(|it| it.machine() == by);
@@ -674,6 +672,8 @@ impl<K: Keys> Roster<K> {
         let kept = kept.ok_or(RosterError::NotThere)?;
         kept.taken_by.insert(by);
         kept.by_a_person = true;
+        next.format = next.needs_format();
+        self.check_body(&next)?;
         if next != self.body {
             self.write(next)?;
         }
@@ -898,10 +898,15 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
+        self.leaving_but(machine, None)
+    }
+
+    fn leaving_but(&self, machine: MachineId, stays: Option<MachineId>) -> BTreeSet<MachineId> {
         let mut leaving = BTreeSet::from([machine]);
         for bridge in &self.body.bridges {
             if let Some(vouch) = &bridge.vouched
                 && leaving.contains(&vouch.by)
+                && stays != Some(bridge.machine())
             {
                 leaving.insert(bridge.machine());
             }
