@@ -9,4 +9,5 @@ pub struct VouchAsked {
     pub on: MachineId,
     pub seconds_left: u64,
     pub joins: Option<MachineId>,
+    pub answered: bool,
 }

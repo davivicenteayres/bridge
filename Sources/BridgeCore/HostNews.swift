@@ -264,7 +264,7 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted
-    case moving, forgottenHere, needsAVouch, notVouched, tooManyTries, noKey, notOpenYet, failed
+    case moving, forgottenHere, needsAVouch, notVouched, answeredElsewhere, tooManyTries, noKey, notOpenYet, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
@@ -322,6 +322,7 @@ public struct HostVouchAsked: Sendable, Equatable, Decodable {
     public let on: HostMachine
     public let secondsLeft: UInt64
     public let joins: HostMachine?
+    public let answered: Bool
 }
 
 public struct HostVouchWait: Sendable, Equatable, Decodable {
