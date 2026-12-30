@@ -474,7 +474,8 @@ dialog > .window-buttons {
 }
 
 .computer-title {
-  white-space: nowrap;
+  max-width: calc(100% - 42px);
+  text-wrap: balance;
 }
 
 .status-pills {
@@ -610,7 +611,7 @@ dialog > .window-buttons {
 
 .stage {
   display: grid;
-  grid-template-columns: 1fr 250px 1fr;
+  grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
 }
