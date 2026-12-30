@@ -37,13 +37,11 @@ pub(crate) struct Scene {
     _accounts: Folder,
 }
 
-pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
-    let safes = roles.map(Safe::new);
+pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
     let folder = Folder::new();
     let mut book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
-    for safe in &safes {
-        let id = *safe.identity().bytes();
-        let entered = book.enter([1; 32], id, Way::Browser, System::Linux, 0);
+    for id in ids {
+        let entered = book.enter([1; 32], *id.bytes(), Way::Browser, System::Linux, 0);
         entered.unwrap();
     }
     let app = || App {
@@ -55,6 +53,21 @@ pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
     let door = Accounts::door(0).await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());
     tokio::spawn(Arc::clone(&accounts).serve(door));
+    (place, folder)
+}
+
+pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {
+    Loses {
+        web: Web::plain(place),
+        lost: Cell::new(lost),
+        heard: RefCell::default(),
+    }
+}
+
+pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
+    let safes = roles.map(Safe::new);
+    let ids = [0, 1].map(|at: usize| safes[at].identity());
+    let (place, folder) = accounts_with(ids).await;
     Scene {
         folders: [Folder::new(), Folder::new()],
         safes,
@@ -66,11 +79,7 @@ pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
 
 impl Scene {
     pub(crate) fn line(&self, lost: Option<&'static str>) -> Loses {
-        Loses {
-            web: Web::plain(&self.place),
-            lost: Cell::new(lost),
-            heard: RefCell::default(),
-        }
+        line_to(&self.place, lost)
     }
 
     pub(crate) fn server(

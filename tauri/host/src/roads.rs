@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
@@ -34,6 +34,14 @@ impl Bridges {
         self.0.borrow().get(&machine).cloned()
     }
 
+    pub fn machines(&self) -> BTreeSet<MachineId> {
+        self.0.borrow().keys().copied().collect()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, Bridged>> {
+        self.0.subscribe()
+    }
+
     pub async fn gone(&self, machine: MachineId, exchange: Transcript) {
         let mut seen = self.0.subscribe();
         let is_gone = |all: &BTreeMap<MachineId, Bridged>| {
@@ -56,7 +64,12 @@ impl Addresses {
         true
     }
 
-    fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
+    pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|machine, _| machines.contains(machine));
+    }
+
+    pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
         let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         all.get(&machine).cloned()
     }

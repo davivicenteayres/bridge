@@ -8,6 +8,7 @@ use crate::join::{Accepting, Asks, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
 use crate::members::{Book, Leaving, Members, Transcript};
 use crate::order::LIST_HEADER;
+use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
 
@@ -64,6 +65,8 @@ impl OrderSigner for Locker {
     }
 }
 
+mod touching;
+
 type Told = Arc<Mutex<Vec<(BTreeSet<MachineId>, bool)>>>;
 
 struct Side {
@@ -73,6 +76,7 @@ struct Side {
     endpoint: Endpoint,
     address: EndpointAddr,
     told: Told,
+    bridges: Bridges,
 }
 
 struct Pair {
@@ -110,10 +114,9 @@ impl Side {
             let may_order = guests.has(other);
             heard.lock().unwrap().push((controllers, may_order));
         };
-        host.keep_members(Box::new(Book::new(
-            Arc::new(Mutex::new(list)),
-            Box::new(tell),
-        )));
+        let book = Book::new(Arc::new(Mutex::new(list)), Box::new(tell));
+        let bridges = book.bridges();
+        host.keep_members(Box::new(book));
         let endpoint = at_home(secured(computer.1, &[], host.guests())).await;
         let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
         let address = EndpointAddr::from_parts(endpoint.id(), sockets);
@@ -125,6 +128,7 @@ impl Side {
             endpoint,
             address,
             told,
+            bridges,
         }
     }
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
@@ -148,6 +148,15 @@ impl Host {
             self.guests.expect(machine);
         }
         drop(self.members.set(members));
+    }
+
+    pub async fn waiting(self: &Arc<Self>) -> BTreeSet<MachineId> {
+        let host = Arc::clone(self);
+        let waiting = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(Vec::new, |members| members.waiting(host.now()))
+        });
+        waiting.await.unwrap_or_default().into_iter().collect()
     }
 
     pub fn expect(&self, machine: MachineId) {

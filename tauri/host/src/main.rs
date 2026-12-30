@@ -4,8 +4,9 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::desk::Desk;
-use bridge_host::errands;
+use bridge_host::errands::{self, Roads};
 use bridge_host::hands::CoreHands;
 use bridge_host::keyring::{Keyring, list_at, role_here};
 use bridge_host::launch::{
@@ -15,10 +16,14 @@ use bridge_host::link::{End, Link, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
+use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Ways};
 use bridge_host::roster::{Roster, has_a_list};
+use bridge_host::touch::{State, Touch};
 use iroh::SecretKey;
 use tokio::sync::{mpsc, oneshot};
+
+const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -140,6 +145,7 @@ async fn serve(
     if let Some(book) = book {
         host.keep_members(Box::new(book));
     }
+    let signs = identity.clone();
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
@@ -147,19 +153,51 @@ async fn serve(
             return ExitCode::FAILURE;
         }
     };
+    let addresses = Addresses::default();
+    let touch = bridges.clone().and_then(|bridges| {
+        let sign = move |text: &str| signs.sign(text.as_bytes()).to_bytes().to_vec();
+        let place = ACCOUNTS?;
+        let server = Server::new(Web::new(place)?, place.to_owned(), here, sign);
+        Some(Touch {
+            host: Arc::clone(&host),
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            addresses: addresses.clone(),
+            bridges,
+            post: Post::new(server).ok()?,
+        })
+    });
+    let mut roads = None;
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges) {
-        let ways = Ways {
+        let ways = Arc::new(Ways {
             endpoint: endpoint.clone(),
             relays,
             link: Arc::clone(&link),
-            addresses: Addresses::default(),
+            addresses,
             bridges,
-        };
-        tokio::spawn(errands::serve(link, hands, Arc::new(ways), wishes));
+        });
+        roads = Some((Arc::clone(&link), hands.clone(), Arc::clone(&ways)));
+        tokio::spawn(errands::serve(link, hands, ways, wishes));
     }
+    let in_reach = |machine| {
+        if let Some((link, hands, ways)) = roads.clone() {
+            tokio::spawn(async move {
+                if let Some(road) = ways.to(machine, None) {
+                    errands::settle(&link, &hands, &road).await;
+                }
+            });
+        }
+    };
+    let keeps_in_touch = async {
+        match touch {
+            Some(touch) => touch.keep(in_reach, say_state).await,
+            None => std::future::pending().await,
+        }
+    };
     say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
+        () = keeps_in_touch => {}
         () = closed => {}
     }
     endpoint.close().await;
@@ -178,6 +216,17 @@ fn data_folder() -> Option<PathBuf> {
             .map(PathBuf::from)
             .filter(|folder| folder.is_absolute())
             .or_else(|| home(".local/share"))
+    }
+}
+
+fn say_state(state: &State) {
+    match state.failed {
+        Some(ServerError::NoAnswer) => say("o servidor não respondeu."),
+        Some(_) => say("o servidor não aceitou o pedido."),
+        None => say("o servidor respondeu."),
+    }
+    if !state.wrong_clocks.is_empty() {
+        say("o relógio de um dos computadores está errado.");
     }
 }
 
