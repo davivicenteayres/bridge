@@ -5,7 +5,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+pub use serde_json::Value;
+use serde_json::json;
 
 use crate::tunnel::{GOODBYE, Hears, PROGRAM, listen, start};
 
@@ -105,7 +106,10 @@ pub struct Opened {
     pub says: Box<dyn Read + Send>,
     pub hears: Box<dyn Write + Send>,
     pub leaves: Box<dyn FnOnce() -> bool + Send>,
+    pub kills: Kill,
 }
+
+type Kill = Box<dyn FnOnce() + Send>;
 
 type Open = Box<dyn Fn() -> io::Result<Opened> + Send + Sync>;
 type Tell = Box<dyn Fn(Told) + Send + Sync>;
@@ -122,6 +126,7 @@ struct Talk {
 #[derive(Default)]
 struct State {
     talk: Option<Talk>,
+    kills: Option<Kill>,
     is_wanted: bool,
     is_keeping: bool,
     is_stopped: bool,
@@ -152,22 +157,31 @@ fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opene
     if let Some(said) = child.stderr.take() {
         listen(said, Arc::clone(hears));
     }
+    let child = Arc::new(Mutex::new(child));
+    let killed = Arc::clone(&child);
     Ok(Opened {
+        kills: Box::new(move || drop(held(&killed).kill())),
         says: Box::new(says),
         hears: Box::new(write),
         leaves: Box::new(move || {
             let started = Instant::now();
             while started.elapsed() < GOODBYE {
-                if let Ok(Some(status)) = child.try_wait() {
+                let seen = held(&child).try_wait();
+                if let Ok(Some(status)) = seen {
                     return status.success();
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
+            let mut child = held(&child);
             drop(child.kill());
             drop(child.wait());
             false
         }),
     })
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl HostKeeper {
@@ -244,9 +258,12 @@ impl HostKeeper {
         state.is_stopped = true;
         state.talk = None;
         shared.changed.notify_all();
-        let asked = Instant::now();
-        while state.is_keeping && asked.elapsed() < GOODBYE * 2 {
-            state = shared.wait(state, GOODBYE);
+        state = shared.until_it_leaves(state);
+        if state.is_keeping
+            && let Some(kills) = state.kills.take()
+        {
+            kills();
+            drop(shared.until_it_leaves(state));
         }
     }
 }
@@ -259,12 +276,20 @@ impl Drop for HostKeeper {
 
 impl Shared {
     fn held(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        held(&self.state)
     }
 
     fn wait<'a>(&self, state: MutexGuard<'a, State>, most: Duration) -> MutexGuard<'a, State> {
         let waited = self.changed.wait_timeout(state, most);
         waited.unwrap_or_else(PoisonError::into_inner).0
+    }
+
+    fn until_it_leaves<'a>(&self, mut state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        let asked = Instant::now();
+        while state.is_keeping && asked.elapsed() < GOODBYE {
+            state = self.wait(state, GOODBYE.saturating_sub(asked.elapsed()));
+        }
+        state
     }
 
     fn list(&self) -> Option<ListSeen> {
@@ -348,6 +373,7 @@ impl Shared {
         });
         {
             let mut state = self.held();
+            state.kills = Some(opened.kills);
             if !state.is_stopped {
                 state.talk = Some(Talk {
                     writes,
@@ -366,6 +392,7 @@ impl Shared {
             (true, false) => Closing::HostGone,
         };
         let mut state = self.held();
+        state.kills = None;
         if how == Closing::NothingToDo {
             state.times_idle += 1;
         }

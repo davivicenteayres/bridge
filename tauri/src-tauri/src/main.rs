@@ -10,6 +10,7 @@ mod frame;
 mod game_mode;
 mod glass;
 mod history;
+mod host;
 mod log_place;
 mod mac_moves;
 mod mac_view;
@@ -67,6 +68,11 @@ fn start_menu() -> bool {
 #[tauri::command]
 fn demo_scroll_to() -> Option<String> {
     bridge_core::demo::demo_scroll_to(std::env::args())
+}
+
+#[tauri::command]
+fn demo_computer() -> Option<String> {
+    bridge_core::demo::demo_computer(std::env::args())
 }
 
 fn home() -> Option<String> {
@@ -325,6 +331,11 @@ fn main() -> ExitCode {
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
             let bridge_folder = data.join("KiwiBridge");
+            app.manage(if demo {
+                host::Host::demo()
+            } else {
+                host::Host::at(&bridge_folder)
+            });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
             let standard = if demo {
@@ -423,6 +434,12 @@ fn main() -> ExitCode {
             demo_free,
             start_menu,
             demo_scroll_to,
+            demo_computer,
+            host::host_watch,
+            host::host_wake,
+            host::host_number,
+            host::host_ask,
+            host::host_cancel,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,
@@ -489,10 +506,13 @@ fn main() -> ExitCode {
         }
     };
     let mut asked = false;
-    let code = app.run_return(move |_, event| match event {
+    let code = app.run_return(move |app, event| match event {
         tauri::RunEvent::ExitRequested { .. } => asked = true,
         tauri::RunEvent::Exit => {
             closing.begin(exit_reason(Computer::current(), asked), Level::Info);
+            if let Some(host) = app.try_state::<host::Host>() {
+                host.stop();
+            }
             closing.end();
             if demo {
                 log.release();

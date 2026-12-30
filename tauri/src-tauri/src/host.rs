@@ -1,0 +1,110 @@
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use bridge_core::host_keeper::Value;
+use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
+use bridge_core::log::{self, Area, Level};
+use tauri::State;
+use tauri::ipc::Channel;
+
+const MOST_KEPT: usize = 256;
+
+#[derive(Default)]
+struct Screen {
+    channel: Option<Channel<Told>>,
+    kept: Vec<Told>,
+}
+
+impl Screen {
+    fn hear(&mut self, told: Told) {
+        match &self.channel {
+            Some(channel) => {
+                if let Err(why) = channel.send(told) {
+                    eprintln!("a tela não ouviu o bridge-host: {why}");
+                }
+            }
+            None if self.kept.len() < MOST_KEPT => self.kept.push(told),
+            None => {}
+        }
+    }
+
+    fn watch(&mut self, channel: Channel<Told>) {
+        self.channel = Some(channel);
+        for told in std::mem::take(&mut self.kept) {
+            self.hear(told);
+        }
+    }
+}
+
+fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
+    screen.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub struct Host {
+    keeper: Option<Arc<HostKeeper>>,
+    screen: Arc<Mutex<Screen>>,
+}
+
+impl Host {
+    pub fn demo() -> Self {
+        Self {
+            keeper: None,
+            screen: Arc::default(),
+        }
+    }
+
+    pub fn at(bridge_folder: &Path) -> Self {
+        let screen = Arc::<Mutex<Screen>>::default();
+        let program = std::env::current_exe().ok();
+        let keeper = program.as_deref().and_then(Path::parent).map(|beside_us| {
+            let says = Arc::new(|line: &str| log::write(Level::Info, Area::Elo, line));
+            let open = beside(beside_us.to_owned(), says);
+            let hears = Arc::clone(&screen);
+            let folder = bridge_folder.join("computers");
+            let keeper = HostKeeper::new(folder, Pace::default(), open, move |told| {
+                held(&hears).hear(told);
+            });
+            keeper.wake();
+            Arc::new(keeper)
+        });
+        Self { keeper, screen }
+    }
+
+    pub fn stop(&self) {
+        if let Some(keeper) = &self.keeper {
+            keeper.stop();
+        }
+    }
+}
+
+#[tauri::command]
+pub fn host_watch(host: State<'_, Host>, on_event: Channel<Told>) {
+    held(&host.screen).watch(on_event);
+}
+
+#[tauri::command]
+pub fn host_wake(host: State<'_, Host>) {
+    if let Some(keeper) = &host.keeper {
+        keeper.wake();
+    }
+}
+
+#[tauri::command]
+pub fn host_number(host: State<'_, Host>) -> Result<u64, Unasked> {
+    let keeper = host.keeper.as_ref().ok_or(Unasked::NotOpen)?;
+    Ok(keeper.number())
+}
+
+#[tauri::command]
+pub async fn host_ask(host: State<'_, Host>, errand: u64, what: Value) -> Result<(), Unasked> {
+    let keeper = Arc::clone(host.keeper.as_ref().ok_or(Unasked::NotOpen)?);
+    let asked = tauri::async_runtime::spawn_blocking(move || keeper.ask(errand, &what));
+    asked.await.unwrap_or(Err(Unasked::NotOpen))
+}
+
+#[tauri::command]
+pub fn host_cancel(host: State<'_, Host>, errand: u64) {
+    if let Some(keeper) = &host.keeper {
+        keeper.cancel(errand);
+    }
+}

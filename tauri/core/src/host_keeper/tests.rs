@@ -34,7 +34,10 @@ impl Kept {
             ..Pace::default()
         };
         let deaf: Hears = Arc::new(|_| {});
-        let script = format!("echo x >> '{}/opened'; {script}", folder.display());
+        let script = format!(
+            "KEPT='{0}'; echo x >> \"$KEPT/opened\"; {script}",
+            folder.display()
+        );
         let open: Open = Box::new(move || opened(Path::new("/bin/sh"), &["-c", &script], &deaf));
         let (says, told) = mpsc::channel();
         let keeper = HostKeeper::new(folder.clone(), pace, open, move |what| {
@@ -184,6 +187,25 @@ fn stopping_closes_the_host_for_good() {
     kept.keeper.wake();
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(kept.times_opened(), 1);
+}
+
+#[test]
+fn a_host_that_ignores_the_goodbye_is_killed() {
+    let kept = Kept::with(
+        &format!("echo $$ > \"$KEPT/pid\"; {READY}; exec sleep 60"),
+        true,
+    );
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    let started = Instant::now();
+    kept.keeper.stop();
+    assert!(started.elapsed() < GOODBYE + Duration::from_secs(2));
+    assert_eq!(kept.next(), closed(Closing::HostGone, &[]));
+    let pid = std::fs::read_to_string(kept.folder.join("pid")).unwrap();
+    let alive = std::process::Command::new("/bin/kill")
+        .args(["-0", pid.trim()])
+        .output();
+    assert!(!alive.unwrap().status.success());
 }
 
 #[test]

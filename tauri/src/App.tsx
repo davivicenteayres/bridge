@@ -8,6 +8,8 @@ import { LiveApprovalCard } from "./elo/ApprovalCard.tsx";
 import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { hereComputer, type Here } from "./here.ts";
+import { HostNotices } from "./host/HostPanel.tsx";
+import { DemoPonte, hostStore, parseDemoComputer, type DemoComputer } from "./host/live.tsx";
 import { asksBefore, drafts } from "./presets/drafts.ts";
 import { LeaveDrafts } from "./presets/LeaveDrafts.tsx";
 import { FirstQuestion } from "./settings/FirstQuestion.tsx";
@@ -40,6 +42,7 @@ function Content({
   link,
   marked,
   asks,
+  demoComputer,
 }: {
   tab: TabId;
   here: Here;
@@ -47,12 +50,21 @@ function Content({
   link: EloLinkState | null;
   marked: string | null;
   asks: TrayAsks;
+  demoComputer: DemoComputer | null;
 }) {
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
-      return <LiveBridgeTab here={here} demo={demo} asks={asks} />;
+      if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
+      return (
+        <>
+          <div className="host-notices">
+            <HostNotices store={hostStore} />
+          </div>
+          <LiveBridgeTab here={here} demo={demo} asks={asks} />
+        </>
+      );
     case "presets":
       return <LivePresetsTab here={here} channels={channels} />;
     case "requests":
@@ -72,6 +84,7 @@ export function Shell({
   over,
   focus = null,
   asks = noTrayAsks,
+  demoComputer = null,
 }: {
   here: Here;
   link?: EloLinkState | null;
@@ -80,6 +93,7 @@ export function Shell({
   over?: ReactNode | undefined;
   focus?: BuildFocus | null;
   asks?: TrayAsks;
+  demoComputer?: DemoComputer | null;
 }) {
   const [open, setOpen] = useState(() => opening(start, focus !== null));
   if (start !== open.start) setOpen(arrived(open, start));
@@ -142,6 +156,7 @@ export function Shell({
             link={link}
             marked={focus?.request ?? null}
             asks={asks}
+            demoComputer={demoComputer}
           />
         </main>
         <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
@@ -178,6 +193,21 @@ export function App() {
   const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
+  const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
+
+  useEffect(() => {
+    hostStore.follow();
+    let current = true;
+    invoke("demo_computer").then(
+      (word) => {
+        if (current) setDemoComputer(parseDemoComputer(word));
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
 
   useEffect(() => watchVisibility(document, tellCore), []);
 
@@ -248,6 +278,7 @@ export function App() {
           over={over}
           focus={focus}
           asks={asks}
+          demoComputer={demoComputer}
         />
       </MacViewProvider>
     </RefreshContext>

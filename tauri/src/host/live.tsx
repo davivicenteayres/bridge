@@ -1,0 +1,65 @@
+import { useEffect, useState } from "react";
+import { Page } from "../shell/Glass.tsx";
+import { coreDesk, demoDesk, demoList } from "./desk.ts";
+import { HostNotices, HostPanel, type HostForm, type HostHere } from "./HostPanel.tsx";
+import { HostStore, type HostComputer } from "./store.ts";
+import { shownAs } from "./words.ts";
+
+export const hostStore = new HostStore(coreDesk);
+
+const words = ["list", "moving", "open", "bring", "send"] as const;
+export type DemoComputer = (typeof words)[number];
+
+export const parseDemoComputer = (value: unknown): DemoComputer | null =>
+  words.find((word) => word === value) ?? null;
+
+const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
+
+const demoHere: HostHere = {
+  agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],
+  presets: demoList.presets,
+  projects: ["docs", "side-project"],
+};
+
+function demoForm(word: DemoComputer): HostForm | null {
+  const [theirs] = demoList.agents;
+  const [mine] = demoHere.agents;
+  if (word === "open") return { kind: "open" };
+  if (word === "bring" && theirs) return { kind: "bring", agent: theirs };
+  if (word === "send" && mine) return { kind: "send", agent: mine };
+  return null;
+}
+
+export function DemoPonte({ word }: { word: DemoComputer }) {
+  const [store] = useState(() => new HostStore(demoDesk()));
+  const [isReady, setReady] = useState(false);
+  useEffect(() => {
+    store.follow();
+    store.look(computer);
+    const wait = store.subscribe(() => {
+      if (store.read().lists[computer.machine]) setReady(true);
+    });
+    if (word === "moving") {
+      const landing = { name: "web-server-rev", preset: "reviewer", project: null };
+      void store.ask(
+        { kind: "bringHere", on: computer.machine, agent: "2", landing },
+        shownAs("web-server-rev", computer.name),
+      );
+    }
+    return wait;
+  }, [store, word]);
+  return (
+    <Page title="Ponte" lines={[{ text: `Os agentes de ${computer.name}, vistos daqui.` }]}>
+      <HostNotices store={store} />
+      {isReady ? (
+        <HostPanel
+          computer={computer}
+          store={store}
+          here={demoHere}
+          startForm={demoForm(word)}
+          {...(word === "send" ? { chosen: "builder" } : {})}
+        />
+      ) : null}
+    </Page>
+  );
+}

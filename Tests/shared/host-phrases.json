@@ -1,0 +1,1342 @@
+[
+ {
+  "request": "agents",
+  "news": {
+   "goes": {
+    "at": 4,
+    "total": {
+     "bytes": 10,
+     "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+    }
+   }
+  },
+  "says": [
+   "Levando a conversa: 40%"
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "goes": {
+    "at": 4,
+    "total": {
+     "bytes": 10,
+     "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+    }
+   }
+  },
+  "says": [
+   "Levando a conversa: 40%"
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "goes": {
+    "at": 4,
+    "total": {
+     "bytes": 10,
+     "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+    }
+   }
+  },
+  "says": [
+   "Levando a conversa: 40%"
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "goes": {
+    "at": 4,
+    "total": {
+     "bytes": 10,
+     "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+    }
+   }
+  },
+  "says": [
+   "Trazendo a conversa: 40%"
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "opensWithout": {
+    "why": {
+     "through": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    "skipsPermissions": true,
+    "readsOutside": false
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "A conversa passou por outro computador, que só recebe."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "opensWithout": {
+    "why": {
+     "through": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    "skipsPermissions": true,
+    "readsOutside": false
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "A conversa passou por outro computador, que só recebe."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "opensWithout": {
+    "why": {
+     "through": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    "skipsPermissions": true,
+    "readsOutside": false
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "A conversa passou por outro computador, que só recebe."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "opensWithout": {
+    "why": {
+     "through": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    "skipsPermissions": true,
+    "readsOutside": false
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "A conversa passou por outro computador, que só recebe."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "opensWithout": {
+    "why": "notOpenFromOutside",
+    "skipsPermissions": true,
+    "readsOutside": true
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "Abriu sem ler fora da pasta do projeto.",
+   "Este preset não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "opensWithout": {
+    "why": "notOpenFromOutside",
+    "skipsPermissions": true,
+    "readsOutside": true
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "Abriu sem ler fora da pasta do projeto.",
+   "Este preset não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "opensWithout": {
+    "why": "notOpenFromOutside",
+    "skipsPermissions": true,
+    "readsOutside": true
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "Abriu sem ler fora da pasta do projeto.",
+   "Este preset não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "opensWithout": {
+    "why": "notOpenFromOutside",
+    "skipsPermissions": true,
+    "readsOutside": true
+   }
+  },
+  "says": [
+   "Abriu sem o ⚡.",
+   "Abriu sem ler fora da pasta do projeto.",
+   "Este preset não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "opensWithout": {
+    "why": null,
+    "skipsPermissions": false,
+    "readsOutside": false
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "stop",
+  "news": {
+   "opensWithout": {
+    "why": null,
+    "skipsPermissions": false,
+    "readsOutside": false
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "opensWithout": {
+    "why": null,
+    "skipsPermissions": false,
+    "readsOutside": false
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "opensWithout": {
+    "why": null,
+    "skipsPermissions": false,
+    "readsOutside": false
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrived": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrived": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrived": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrived": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou aqui e já está ligado."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "busy"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: o agente está trabalhando."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "busy"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: o agente está trabalhando."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "busy"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: o agente está trabalhando."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": {
+      "refused": "busy"
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: o agente está trabalhando."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está ligado aqui e em Servidor. Pare um dos dois."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está ligado aqui e em Servidor. Pare um dos dois."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está ligado aqui e em Servidor. Pare um dos dois."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está ligado aqui e em Servidor. Pare um dos dois."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "here": "backAsleep"
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "here": "backAsleep"
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "here": "backAsleep"
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "here": "backAsleep"
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "here": {
+     "arrived": "asleep"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "here": {
+     "arrived": "asleep"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "here": {
+     "arrived": "asleep"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "here": {
+     "arrived": "asleep"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” ficou aqui, mas não ligou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "crossings": {
+     "known": [
+      {
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "total": {
+        "bytes": 10,
+        "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+       },
+       "phase": "arrived",
+       "since": 5,
+       "isAsleep": true,
+       "landing": {
+        "name": "docs-1",
+        "preset": "docs",
+        "project": "side-project"
+       },
+       "isBrought": true,
+       "leftOut": {
+        "why": "claudeCodeWontRead",
+        "skipsPermissions": false,
+        "readsOutside": true
+       }
+      }
+     ],
+     "unreadable": 1
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "crossings": {
+     "known": [
+      {
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "total": {
+        "bytes": 10,
+        "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+       },
+       "phase": "arrived",
+       "since": 5,
+       "isAsleep": true,
+       "landing": {
+        "name": "docs-1",
+        "preset": "docs",
+        "project": "side-project"
+       },
+       "isBrought": true,
+       "leftOut": {
+        "why": "claudeCodeWontRead",
+        "skipsPermissions": false,
+        "readsOutside": true
+       }
+      }
+     ],
+     "unreadable": 1
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "crossings": {
+     "known": [
+      {
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "total": {
+        "bytes": 10,
+        "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+       },
+       "phase": "arrived",
+       "since": 5,
+       "isAsleep": true,
+       "landing": {
+        "name": "docs-1",
+        "preset": "docs",
+        "project": "side-project"
+       },
+       "isBrought": true,
+       "leftOut": {
+        "why": "claudeCodeWontRead",
+        "skipsPermissions": false,
+        "readsOutside": true
+       }
+      }
+     ],
+     "unreadable": 1
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "crossings": {
+     "known": [
+      {
+       "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "total": {
+        "bytes": 10,
+        "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+       },
+       "phase": "arrived",
+       "since": 5,
+       "isAsleep": true,
+       "landing": {
+        "name": "docs-1",
+        "preset": "docs",
+        "project": "side-project"
+       },
+       "isBrought": true,
+       "leftOut": {
+        "why": "claudeCodeWontRead",
+        "skipsPermissions": false,
+        "readsOutside": true
+       }
+      }
+     ],
+     "unreadable": 1
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "setAside": 2
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "setAside": 2
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "setAside": 2
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "setAside": 2
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "refused": "crossingClosed"
+   }
+  },
+  "says": [
+   "Não deu certo: essa mudança já acabou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "refused": "crossingClosed"
+   }
+  },
+  "says": [
+   "Não deu certo: essa mudança já acabou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "refused": "crossingClosed"
+   }
+  },
+  "says": [
+   "Não deu certo: essa mudança já acabou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "refused": "crossingClosed"
+   }
+  },
+  "says": [
+   "Não deu certo: essa mudança já acabou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "agents": {
+      "agents": [
+       {
+        "id": "4c86d518-b982-4015-a022-6f47f914e501",
+        "name": "docs-1",
+        "project": "docs",
+        "shown": "needsYou",
+        "inTerminal": false,
+        "canStop": true,
+        "runningSinceMs": 3.5,
+        "messagesWaiting": 1,
+        "isMoving": false
+       }
+      ],
+      "leftOut": 0,
+      "presets": [
+       {
+        "id": "docs",
+        "name": "Docs",
+        "skipsPermissions": false
+       }
+      ],
+      "projects": [
+       "docs"
+      ],
+      "lastMessages": [
+       {
+        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+        "ending": {
+         "lost": "stopped"
+        },
+        "howMany": 2
+       }
+      ]
+     }
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "agents": {
+      "agents": [
+       {
+        "id": "4c86d518-b982-4015-a022-6f47f914e501",
+        "name": "docs-1",
+        "project": "docs",
+        "shown": "needsYou",
+        "inTerminal": false,
+        "canStop": true,
+        "runningSinceMs": 3.5,
+        "messagesWaiting": 1,
+        "isMoving": false
+       }
+      ],
+      "leftOut": 0,
+      "presets": [
+       {
+        "id": "docs",
+        "name": "Docs",
+        "skipsPermissions": false
+       }
+      ],
+      "projects": [
+       "docs"
+      ],
+      "lastMessages": [
+       {
+        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+        "ending": {
+         "lost": "stopped"
+        },
+        "howMany": 2
+       }
+      ]
+     }
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "agents": {
+      "agents": [
+       {
+        "id": "4c86d518-b982-4015-a022-6f47f914e501",
+        "name": "docs-1",
+        "project": "docs",
+        "shown": "needsYou",
+        "inTerminal": false,
+        "canStop": true,
+        "runningSinceMs": 3.5,
+        "messagesWaiting": 1,
+        "isMoving": false
+       }
+      ],
+      "leftOut": 0,
+      "presets": [
+       {
+        "id": "docs",
+        "name": "Docs",
+        "skipsPermissions": false
+       }
+      ],
+      "projects": [
+       "docs"
+      ],
+      "lastMessages": [
+       {
+        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+        "ending": {
+         "lost": "stopped"
+        },
+        "howMany": 2
+       }
+      ]
+     }
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "agents": {
+      "agents": [
+       {
+        "id": "4c86d518-b982-4015-a022-6f47f914e501",
+        "name": "docs-1",
+        "project": "docs",
+        "shown": "needsYou",
+        "inTerminal": false,
+        "canStop": true,
+        "runningSinceMs": 3.5,
+        "messagesWaiting": 1,
+        "isMoving": false
+       }
+      ],
+      "leftOut": 0,
+      "presets": [
+       {
+        "id": "docs",
+        "name": "Docs",
+        "skipsPermissions": false
+       }
+      ],
+      "projects": [
+       "docs"
+      ],
+      "lastMessages": [
+       {
+        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+        "ending": {
+         "lost": "stopped"
+        },
+        "howMany": 2
+       }
+      ]
+     }
+    }
+   }
+  },
+  "says": []
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "stopped": {
+      "stillListed": false,
+      "seatStuck": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "stopped": {
+      "stillListed": false,
+      "seatStuck": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "stopped": {
+      "stillListed": false,
+      "seatStuck": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "stopped": {
+      "stillListed": false,
+      "seatStuck": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” abriu em Servidor. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” abriu em Servidor. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” abriu em Servidor. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "opened": {
+      "name": "b1",
+      "withoutReading": true
+     }
+    }
+   }
+  },
+  "says": [
+   "“b1” abriu em Servidor. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queued"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está trabalhando. A mensagem é entregue quando ele terminar."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queued"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está trabalhando. A mensagem é entregue quando ele terminar."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queued"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está trabalhando. A mensagem é entregue quando ele terminar."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "said": "queued"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” está trabalhando. A mensagem é entregue quando ele terminar."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "presetClosed"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: esse preset não existe lá ou não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "presetClosed"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: esse preset não existe lá ou não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "presetClosed"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: esse preset não existe lá ou não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "done": {
+     "notDone": "presetClosed"
+    }
+   }
+  },
+  "says": [
+   "Não deu certo: esse preset não existe lá ou não está marcado para abrir de fora."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "noRoad"
+  },
+  "says": [
+   "Servidor não respondeu. Nada mudou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "noRoad"
+  },
+  "says": [
+   "Servidor não respondeu. Nada mudou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "noRoad"
+  },
+  "says": [
+   "Servidor não respondeu. Nada mudou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "noRoad"
+  },
+  "says": [
+   "Servidor não respondeu. Nada mudou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "notSent"
+  },
+  "says": [
+   "Não consegui mandar o pedido a Servidor. Nada mudou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "notSent"
+  },
+  "says": [
+   "Não consegui mandar o pedido a Servidor. Nada mudou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "notSent"
+  },
+  "says": [
+   "Não consegui mandar o pedido a Servidor. Nada mudou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "notSent"
+  },
+  "says": [
+   "Não consegui mandar o pedido a Servidor. Nada mudou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "notConfirmed"
+  },
+  "says": [
+   "Não foi confirmado. Nada mudou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "notConfirmed"
+  },
+  "says": [
+   "Não foi confirmado. Nada mudou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "notConfirmed"
+  },
+  "says": [
+   "Não foi confirmado. Nada mudou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "notConfirmed"
+  },
+  "says": [
+   "Não foi confirmado. Nada mudou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "cancelled"
+  },
+  "says": [
+   "Você cancelou."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "cancelled"
+  },
+  "says": [
+   "Você cancelou."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "cancelled"
+  },
+  "says": [
+   "Você cancelou."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "cancelled"
+  },
+  "says": [
+   "Você cancelou."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "unsure"
+  },
+  "says": [
+   "Servidor não respondeu."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "unsure"
+  },
+  "says": [
+   "Não sei se foi feito: a ligação caiu antes da resposta. Veja em Servidor antes de tentar de novo."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "unsure"
+  },
+  "says": [
+   "Não sei se foi feito: a ligação caiu antes da resposta. Veja em Servidor antes de tentar de novo."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "unsure"
+  },
+  "says": [
+   "Não sei se foi feito: a ligação caiu antes da resposta. Veja em Servidor antes de tentar de novo."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "forgotten"
+  },
+  "says": [
+   "Servidor não está mais ligado a este computador."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "forgotten"
+  },
+  "says": [
+   "Servidor não está mais ligado a este computador."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "forgotten"
+  },
+  "says": [
+   "Servidor não está mais ligado a este computador."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "forgotten"
+  },
+  "says": [
+   "Servidor não está mais ligado a este computador."
+  ]
+ }
+]
