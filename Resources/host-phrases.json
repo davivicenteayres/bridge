@@ -13,7 +13,7 @@
     "confirming": "“{agent}”: esperando você confirmar…",
     "going": "Levando “{agent}”: {percent}%",
     "coming": "Trazendo “{agent}”: {percent}%",
-    "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}, por isso pode demorar. O agente fica parado enquanto você decide."
+    "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide."
   },
   "ends": {
     "arrived": "“{agent}” chegou {where} e já está ligado.",
@@ -52,7 +52,8 @@
     "cancelled": "você cancelou",
     "twoAwake": "ele está ligado nos dois computadores",
     "forgotten": "{there} não está mais ligado a este computador",
-    "joinAgain": "a ligação com {there} ficou pela metade; junte os dois de novo"
+    "joinAgain": "a ligação com {there} ficou pela metade; junte os dois de novo",
+    "noAnswer": "ninguém respondeu em 2 minutos"
   },
   "leftOut": {
     "skipsPermissions": "Abriu sem o ⚡.",

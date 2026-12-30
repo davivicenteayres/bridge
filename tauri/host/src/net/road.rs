@@ -215,12 +215,21 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         carried(&mut line, kept)
     }
 
-    async fn is_direct(&self) -> bool {
+    async fn is_direct(&self) -> Result<bool, Lost> {
         let mut line = self.line.lock().await;
-        match self.dialled(&mut line).await {
-            Ok(caller) => caller.is_direct().await,
-            Err(_) => false,
-        }
+        let looked = async {
+            for _ in 0..2 {
+                let caller = self.dialled(&mut line).await?;
+                let is_direct = caller.is_direct().await;
+                if caller.connection().close_reason().is_none() {
+                    return Ok(is_direct);
+                }
+                hang_up(&mut line);
+            }
+            Err(Lost::Line)
+        };
+        let looked = self.while_bridged(looked).await;
+        unless_forgotten(&mut line, looked)?
     }
 }
 

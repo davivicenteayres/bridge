@@ -11,7 +11,8 @@ export type Because =
   | "cancelled"
   | "twoAwake"
   | "forgotten"
-  | "joinAgain";
+  | "joinAgain"
+  | "noAnswer";
 export type Moved = { arrived: Arrival } | { stayed: Because } | { unsettled: Because };
 export type HereNow =
   | { arrived: Arrival }
@@ -161,7 +162,7 @@ function because(value: unknown): Because {
   const [name, inside] = one(value);
   if (name === "refused") return { refused: why(inside) };
   return among(
-    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain"],
+    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain", "noAnswer"],
     value,
   );
 }
@@ -353,7 +354,12 @@ const { steps, ends, leftOut: left, because: reasons } = bundled;
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
   if (typeof step === "string") return fill(steps[step], shown);
-  if ("big" in step) return fill(steps.big, shown, { size: String(Math.ceil(step.big / 1048576)) });
+  if ("big" in step) {
+    const size = Math.ceil(step.big / 1048576);
+    const minutes = Math.max(1, Math.ceil(size / 60));
+    const time = minutes === 1 ? "1 minuto" : `${minutes} minutos`;
+    return fill(steps.big, shown, { size: String(size), time });
+  }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
     percent: String(percent),

@@ -1180,7 +1180,19 @@
     "errand": 7,
     "what": {
      "isBig": {
-      "bytes": 6291457
+      "bytes": 94371841
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": "noAnswer"
+      }
      }
     }
    }

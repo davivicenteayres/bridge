@@ -41,7 +41,7 @@ public struct HostPhrases: Sendable, Decodable {
         case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
         case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
-    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain }
+    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     private let box: [String: String]
@@ -90,7 +90,9 @@ public struct HostPhrases: Sendable, Decodable {
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
         case .big(let bytes):
             let size = (bytes + 1_048_575) / 1_048_576
-            return fill(steps[Step.big.rawValue], shown, ["size": String(size)])
+            let minutes = max(1, (size + 59) / 60)
+            let time = minutes == 1 ? "1 minuto" : "\(minutes) minutos"
+            return fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }
@@ -183,6 +185,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .twoAwake: which = .twoAwake
         case .forgotten: which = .forgotten
         case .joinAgain: which = .joinAgain
+        case .noAnswer: which = .noAnswer
         }
         return fill(self.because[which.rawValue], shown)
     }

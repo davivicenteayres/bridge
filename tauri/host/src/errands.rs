@@ -207,6 +207,7 @@ async fn done(
         told: &|at, total| news(News::Goes { at, total }),
         is_cancelled: &|| wish.is_given_up(),
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
+        big: crate::hands::BIG,
         goes_big: &|bytes| {
             news(News::IsBig { bytes });
             Box::pin(wish.is_told_to_go_on())

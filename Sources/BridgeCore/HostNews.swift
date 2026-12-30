@@ -57,7 +57,7 @@ public enum HostArrival: String, Sendable, Decodable {
 
 public enum HostBecause: Sendable, Equatable, Decodable {
     case refused(HostWhy)
-    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain
+    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -68,6 +68,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
             case "lineLost": try one.alone(.lineLost)
             case "cancelled": try one.alone(.cancelled)
             case "twoAwake": try one.alone(.twoAwake)
+            case "noAnswer": try one.alone(.noAnswer)
             case "forgotten": try one.alone(.forgotten)
             case "joinAgain": try one.alone(.joinAgain)
             default: throw one.unknown

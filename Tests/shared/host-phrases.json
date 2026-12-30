@@ -1379,44 +1379,96 @@
   "request": "agents",
   "news": {
    "isBig": {
-    "bytes": 6291457
+    "bytes": 94371841
    }
   },
   "says": [
-   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
   ]
  },
  {
   "request": "stop",
   "news": {
    "isBig": {
-    "bytes": 6291457
+    "bytes": 94371841
    }
   },
   "says": [
-   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
   ]
  },
  {
   "request": "sendAway",
   "news": {
    "isBig": {
-    "bytes": 6291457
+    "bytes": 94371841
    }
   },
   "says": [
-   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
   ]
  },
  {
   "request": "bringHere",
   "news": {
    "isBig": {
-    "bytes": 6291457
+    "bytes": 94371841
    }
   },
   "says": [
-   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+   "A conversa de “docs-1” tem 91 MB e não há caminho direto até Servidor. Deve levar cerca de 2 minutos. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua aqui: ninguém respondeu em 2 minutos."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "stayed": "noAnswer"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” continua em Servidor: ninguém respondeu em 2 minutos."
   ]
  }
 ]

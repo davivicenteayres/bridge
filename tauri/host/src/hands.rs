@@ -25,7 +25,9 @@ mod receiving;
 mod shelf;
 mod waiting;
 
-pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told};
+pub use conducting::{
+    BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
+};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;

@@ -5,7 +5,7 @@ use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
-use crate::hands::{Arrival, Because, Errand, Lost, Moved, Orders};
+use crate::hands::{Arrival, Because, Errand, Far, Lost, Moved, Orders};
 use crate::members::{Leaving, Members, Transcript};
 use crate::net::Road;
 use crate::roads::{Bridged, Bridges};
@@ -73,7 +73,8 @@ pub(super) async fn crossed(
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
-        goes_big: &|_| Box::pin(std::future::ready(true)),
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let hands = &here.hands;
     let moved = if brings {
@@ -114,11 +115,25 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
-        goes_big: &|_| Box::pin(std::future::ready(true)),
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));
     assert_eq!(here.did("stop"), 0);
+}
+
+#[tokio::test]
+async fn a_line_that_does_not_open_is_never_told_as_not_direct() {
+    let (_here, there) = pair(false);
+    let house = house_of(&there).await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let (key, finger) = (house.key.again(), house.finger.again());
+    let (door, address) = (endpoint.clone(), house.address.clone());
+    let road = Road::new(door, address, Vec::new(), Role::Controls, key, finger);
+    assert_eq!(road.is_direct().await, Ok(true));
+    endpoint.close().await;
+    assert_eq!(road.is_direct().await, Err(Lost::Line));
 }
 
 #[tokio::test]
@@ -130,7 +145,8 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
-        goes_big: &|_| Box::pin(std::future::ready(true)),
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
@@ -220,7 +236,8 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
             told: &|_, _| {},
             is_cancelled: &is_past_the_box,
             opens_without: &|_| {},
-            goes_big: &|_| Box::pin(std::future::ready(true)),
+            big: u64::MAX,
+            goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
         };
         let hands = &here.hands;
         let moved = if brings {
@@ -298,7 +315,8 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
             told: &|_, _| {},
             is_cancelled: &|| false,
             opens_without: &|_| {},
-            goes_big: &|_| Box::pin(std::future::ready(true)),
+            big: u64::MAX,
+            goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
         };
         let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
         assert_eq!(moved, Moved::Stayed(Because::Forgotten));
@@ -326,7 +344,8 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
-        goes_big: &|_| Box::pin(std::future::ready(true)),
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Forgotten));

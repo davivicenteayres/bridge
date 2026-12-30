@@ -60,8 +60,8 @@ impl Far for Direct {
         Ok(self.0.keep(HERE, crossing, at, piece.to_vec()).await)
     }
 
-    async fn is_direct(&self) -> bool {
-        true
+    async fn is_direct(&self) -> Result<bool, Lost> {
+        Ok(true)
     }
 }
 

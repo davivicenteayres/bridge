@@ -25,7 +25,7 @@ struct HostSharedPhrasesTests {
             "bringHere": .bringHere(from: there, agent: "a", landing),
         ]
         let shown = HostShown(agent: "docs-1", there: "Servidor")
-        #expect(cases.count == 25 * requests.count)
+        #expect(cases.count == 26 * requests.count)
         for one in cases {
             let request = try #require(requests[one.request])
             let said: [String] =
@@ -38,5 +38,6 @@ struct HostSharedPhrasesTests {
                 }
             #expect(said == one.says, "\(one.request)")
         }
+        #expect(phrases.step(.big(bytes: 62_914_560), of: .agents(on: there), shown).contains("de 1 minuto."))
     }
 }

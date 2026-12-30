@@ -359,6 +359,7 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   const number = errand()?.number ?? 0;
   store.hear({ kind: "news", errand: number, what: { isBig: 6291456 } });
   expect(errand()?.step).toEqual({ big: 6291456 });
+  expect(stepLine({ big: 62914560 }, { kind: "agents", on }, shown)).toContain("de 1 minuto.");
   store.goesOn(number);
   expect(wentOn).toEqual([number]);
   expect(errand()?.step).toBe("asking");

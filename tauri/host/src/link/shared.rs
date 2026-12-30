@@ -316,7 +316,8 @@ fn news() -> Vec<News> {
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
-    news.push(News::IsBig { bytes: 6_291_457 });
+    news.push(News::IsBig { bytes: 94_371_841 });
+    news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     news
 }
 

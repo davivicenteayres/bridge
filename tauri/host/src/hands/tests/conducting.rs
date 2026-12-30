@@ -1,4 +1,3 @@
-use super::super::conducting::BIG;
 use super::moving::{AGENT, There, talk_of};
 use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
@@ -7,6 +6,7 @@ use super::*;
 use crate::crossing::ledger::{LeftOut, Phase, WhyLeftOut};
 
 const THERE: MachineId = OTHER;
+const BIG: u64 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
@@ -24,7 +24,8 @@ struct Wire<'a> {
     refuses_the_box: bool,
     is_off_for_orders: bool,
     cancels_at: Option<usize>,
-    goes_big: Option<bool>,
+    is_direct: Result<bool, Lost>,
+    says: Result<(), Because>,
     asked_big: StdMutex<Vec<u64>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
@@ -41,7 +42,8 @@ impl<'a> Wire<'a> {
             refuses_the_box: false,
             is_off_for_orders: false,
             cancels_at: None,
-            goes_big: None,
+            is_direct: Ok(true),
+            says: Ok(()),
             asked_big: StdMutex::default(),
             presses_on: None,
             pressed: StdMutex::default(),
@@ -118,8 +120,8 @@ impl Far for Wire<'_> {
         self.carry(kept).await
     }
 
-    async fn is_direct(&self) -> bool {
-        self.goes_big.is_none()
+    async fn is_direct(&self) -> Result<bool, Lost> {
+        self.is_direct
     }
 }
 
@@ -128,9 +130,10 @@ async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
         told: &|_, _| {},
         is_cancelled: &|| wire.is_cancelled(),
         opens_without: &|left_out| wire.left_out.lock().unwrap().push(left_out),
+        big: BIG,
         goes_big: &|bytes| {
             wire.asked_big.lock().unwrap().push(bytes);
-            Box::pin(std::future::ready(wire.goes_big == Some(true)))
+            Box::pin(std::future::ready(wire.says))
         },
     };
     if brings {
@@ -695,7 +698,8 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         told: &|_, _| {},
         is_cancelled: &has_stopped,
         opens_without: &|_| {},
-        goes_big: &|_| Box::pin(std::future::ready(true)),
+        big: BIG,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Cancelled));
@@ -705,40 +709,35 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
 
 #[tokio::test(start_paused = true)]
 async fn a_big_talk_without_a_direct_way_goes_only_with_a_yes() {
-    let grows = |place: &There, bytes: u64| {
-        let line = "a".repeat(usize::try_from(bytes).unwrap());
-        fs::write(talk_of(&place.place), format!("{line}\n")).unwrap();
-    };
+    let no = [Because::Cancelled, Because::NoAnswer];
+    let cut = [Lost::Line, Lost::Forgotten, Lost::JoinAgain];
+    let mut cases = vec![
+        (BIG + 1, Ok(false), Ok(()), 1, None),
+        (BIG + 1, Ok(true), Err(no[0]), 0, None),
+        (BIG / 2, Ok(false), Err(no[0]), 0, None),
+    ];
+    cases.extend(no.map(|why| (BIG + 1, Ok(false), Err(why), 1, Some(why))));
+    cases.extend(cut.map(|why| (BIG + 1, Err(why), Ok(()), 0, Some(why.into()))));
     for brings in [false, true] {
-        for (size, says) in [
-            (BIG + 1, Some(false)),
-            (BIG + 1, Some(true)),
-            (BIG + 1, None),
-            (BIG / 2, Some(false)),
-        ] {
+        for (size, is_direct, says, times, stays) in cases.clone() {
             let (here, there) = pair(brings);
-            grows(if brings { &there } else { &here }, size);
-            let mut wire = Wire::new(&there, None);
-            wire.goes_big = says;
-            let moved = go(&here, &wire, brings).await;
-            let is_asked = size > BIG && says.is_some();
-            let asked = wire.asked_big.lock().unwrap().clone();
-            assert_eq!(asked.len(), usize::from(is_asked));
-            assert!(asked.iter().all(|bytes| *bytes > BIG));
-            let stays = is_asked && says == Some(false);
-            let expected = if stays {
-                Moved::Stayed(Because::Cancelled)
-            } else {
-                Moved::Arrived(Arrival::Awake)
-            };
-            assert_eq!(moved, expected, "{brings} {size} {says:?}");
             let (from, to) = if brings {
                 (&there, &here)
             } else {
                 (&here, &there)
             };
-            assert_eq!((awake(from), awake(to)), (stays, !stays));
-            let holder = if stays { from } else { to };
+            let line = "a".repeat(usize::try_from(size).unwrap());
+            fs::write(talk_of(&from.place), format!("{line}\n")).unwrap();
+            let mut wire = Wire::new(&there, None);
+            (wire.is_direct, wire.says) = (is_direct, says);
+            let moved = go(&here, &wire, brings).await;
+            let asked = wire.asked_big.lock().unwrap().clone();
+            assert_eq!(asked.len(), times);
+            assert!(asked.iter().all(|bytes| *bytes > BIG));
+            let expected = stays.map_or(Moved::Arrived(Arrival::Awake), Moved::Stayed);
+            assert_eq!(moved, expected, "{brings} {size} {is_direct:?} {says:?}");
+            assert_eq!((awake(from), awake(to)), (stays.is_some(), stays.is_none()));
+            let holder = if stays.is_some() { from } else { to };
             let kept = fs::metadata(talk_of(&holder.place)).unwrap().len();
             assert_eq!(kept, size + 1);
         }

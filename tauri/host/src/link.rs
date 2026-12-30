@@ -12,7 +12,7 @@ use crate::about_you::You;
 use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
-use crate::hands::Moved;
+use crate::hands::{Because, Moved};
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
@@ -163,16 +163,17 @@ impl Wish {
         self.given_up.load(Ordering::Acquire)
     }
 
-    pub async fn is_told_to_go_on(&self) -> bool {
+    pub async fn is_told_to_go_on(&self) -> Result<(), Because> {
         let told = timeout(TO_GO_ON, async {
             while !self.is_given_up() {
-                if timeout(GLANCE, self.goes_on.notified()).await.is_ok() {
-                    return !self.is_given_up();
+                let said = timeout(GLANCE, self.goes_on.notified()).await;
+                if said.is_ok() && !self.is_given_up() {
+                    return Ok(());
                 }
             }
-            false
+            Err(Because::Cancelled)
         });
-        told.await.unwrap_or(false)
+        told.await.unwrap_or(Err(Because::NoAnswer))
     }
 }
 
