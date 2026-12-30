@@ -22,6 +22,7 @@ use tokio::net::TcpListener;
 use crate::book::{self, Book, Role, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
+use crate::letters::{self, Letters};
 use crate::login::{self, Logins, Provider, Secret, Wish};
 use crate::meet::{self, LONGEST_MESSAGE, Meetings, Next, Side};
 use crate::providers::{Failed, Polled, Providers, why};
@@ -50,6 +51,7 @@ pub struct Server {
     logins: Mutex<Logins>,
     codes: Mutex<Codes>,
     meetings: Mutex<Meetings>,
+    letters: Mutex<Letters>,
     book: Mutex<Book>,
 }
 
@@ -160,6 +162,31 @@ enum Joining {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddressKey {
+    key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AddressPut {
+    machine: Hex,
+    letter: String,
+}
+
+#[derive(Serialize)]
+struct Addresses {
+    with: Vec<Letter>,
+}
+
+#[derive(Serialize)]
+struct Letter {
+    machine: String,
+    key: Option<String>,
+    letter: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct CameBack {
     state: String,
     code: Option<String>,
@@ -216,6 +243,7 @@ impl Server {
             logins: Mutex::default(),
             codes: Mutex::default(),
             meetings: Mutex::default(),
+            letters: Mutex::default(),
             book: Mutex::new(book),
         }))
     }
@@ -316,8 +344,13 @@ impl Server {
             }
             "leave" => {
                 let Nothing {} = read(body)?;
-                self.on_disk(move |book| Ok(book.leave(who.from, unix_now())?))
-                    .await?;
+                let server = Arc::clone(self);
+                self.on_disk(move |book| {
+                    book.leave(who.from, unix_now())?;
+                    held(&server.letters).forget_the_cut(book);
+                    Ok(())
+                })
+                .await?;
                 said(&Nothing {})
             }
             "say-bridge" => self.change(who, body, Account::say_bridge).await,
@@ -381,8 +414,50 @@ impl Server {
                 })
                 .await
             }
+            "address-key" => {
+                let AddressKey { key } = read(body)?;
+                let key = BASE64.decode(key.as_bytes()).map_err(|_| BAD_BODY)?;
+                self.post(move |book, letters, now| {
+                    letters.keep_key(book, who.from, key, now)?;
+                    said(&Nothing {})
+                })
+                .await
+            }
+            "address-put" => {
+                let AddressPut { machine, letter } = read(body)?;
+                let letter = BASE64.decode(letter.as_bytes()).map_err(|_| BAD_BODY)?;
+                self.post(move |book, letters, now| {
+                    letters.put(book, who.from, machine.0, letter, now)?;
+                    said(&Nothing {})
+                })
+                .await
+            }
+            "addresses" => {
+                let Nothing {} = read(body)?;
+                self.post(move |book, letters, now| {
+                    let with = letters.with(book, who.from, now)?.into_iter();
+                    let with = with.map(|it| Letter {
+                        machine: HEXLOWER.encode(&it.machine),
+                        key: it.key.map(|key| BASE64.encode(&key)),
+                        letter: it.letter.map(|letter| BASE64.encode(&letter)),
+                    });
+                    said(&Addresses {
+                        with: with.collect(),
+                    })
+                })
+                .await
+            }
             _ => Err(No(StatusCode::NOT_FOUND, "unknownAction")),
         }
+    }
+
+    async fn post(
+        self: &Arc<Self>,
+        act: impl FnOnce(&Book, &mut Letters, Instant) -> Said + Send + 'static,
+    ) -> Said {
+        let (server, now) = (Arc::clone(self), self.now());
+        self.on_disk(move |book| act(book, &mut held(&server.letters), now))
+            .await
     }
 
     async fn meet(
@@ -489,9 +564,12 @@ impl Server {
         who: Who,
         act: impl FnOnce(&mut Account, Identity) -> Result<(), groups::Refused> + Send + 'static,
     ) -> Said {
+        let server = Arc::clone(self);
         let changing = move |book: &mut Book| {
             let done = book.change(who.from, unix_now(), |account| act(account, who.from))?;
-            Ok(done?)
+            done?;
+            held(&server.letters).forget_the_cut(book);
+            Ok(())
         };
         self.on_disk(changing).await?;
         said(&Nothing {})
@@ -811,6 +889,17 @@ impl From<meet::Refused> for No {
             Why::NotOpen => Self(StatusCode::CONFLICT, "joinNotOpen"),
             Why::OutOfTurn => Self(StatusCode::CONFLICT, "outOfTurn"),
             Why::NotWhatWasSaid => Self(StatusCode::CONFLICT, "notWhatWasSaid"),
+        }
+    }
+}
+
+impl From<letters::Refused> for No {
+    fn from(why: letters::Refused) -> Self {
+        use letters::Refused as Why;
+        match why {
+            Why::TooLong => BAD_BODY,
+            Why::NotInAnAccount => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::NoBridge => Self(StatusCode::CONFLICT, "noBridge"),
         }
     }
 }

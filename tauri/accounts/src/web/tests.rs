@@ -421,6 +421,26 @@ async fn a_return_from_another_provider_asks_nobody() {
 }
 
 #[tokio::test]
+async fn a_letter_passes_only_between_two_with_a_bridge() {
+    let (open, mac, windows) = (open().await, Computer::new(1), Computer::new(2));
+    open.enter(&mac).await;
+    open.enter(&windows).await;
+    let put = format!(r#"{{"machine":"{}","letter":"c2VhbGVk"}}"#, windows.id());
+    let refused = open.ask(&mac, "address-put", &put).await;
+    assert_eq!(refused.body, r#"{"error":"noBridge"}"#);
+    for (by, with) in [(&mac, &windows), (&windows, &mac)] {
+        open.ask(by, "say-bridge", &other(with)).await;
+    }
+    let key = open.ask(&mac, "address-key", r#"{"key":"a2V5"}"#).await;
+    assert_eq!(key.status, 200);
+    assert_eq!(open.ask(&mac, "address-put", &put).await.status, 200);
+    let got = open.ask(&windows, "addresses", "{}").await.body;
+    let id = mac.id();
+    let wanted = format!(r#"{{"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk"}}]}}"#);
+    assert_eq!(got, wanted);
+}
+
+#[tokio::test]
 async fn two_computers_meet_through_the_server() {
     let (open, mac, windows, third) = (
         open().await,
