@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -246,6 +246,7 @@ struct Core {
     moves: Moves,
     waits_for_the_rest: AtomicBool,
     conducting: Mutex<()>,
+    advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
 }
 
@@ -282,6 +283,7 @@ impl CoreHands {
             moves,
             waits_for_the_rest: AtomicBool::new(false),
             conducting: Mutex::default(),
+            advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
         }))
     }

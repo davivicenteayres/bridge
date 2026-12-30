@@ -261,6 +261,12 @@ impl CoreHands {
         !self.0.open_with(there).is_empty()
     }
 
+    pub fn sent(&self, agent: &str) -> Option<(MachineId, CrossingId)> {
+        let ledger = self.0.mover().ok()?.arrivals.ledger();
+        let known = ledger.holding(agent).ok()??;
+        (known.phase == Phase::Sent).then_some((known.with, known.id))
+    }
+
     pub async fn settle(&self, far: &impl Far) -> Vec<(CrossingId, Moved)> {
         let _alone = self.0.conducting.lock().await;
         let mut ends = Vec::new();

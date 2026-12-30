@@ -12,7 +12,7 @@
     "turnOn": "“{agent}” está neste computador, mas parado.",
     "turnOnAnyway": "Não sei se “{agent}” chegou em {there}. Aqui ele está parado. Se ele estiver ligado lá e você ligar aqui também, ficam dois.",
     "cancel": "“{agent}” vinha de {there} e parou no caminho.",
-    "unreadable": "Não consigo ler o registro de algumas mudanças ({count}). Enquanto isso, nenhum agente muda de computador."
+    "unreadable": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado."
   },
   "steps": {
     "asking": "“{agent}”: falando com {there}…",

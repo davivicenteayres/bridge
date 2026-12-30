@@ -1,7 +1,10 @@
+use std::collections::BTreeSet;
+
+use bridge_core::sessions::Session;
 use serde::Serialize;
 
-use super::moving::{now, refused};
-use super::{CoreHands, Why};
+use super::moving::now;
+use super::{Core, CoreHands, Why, held};
 use crate::crossing::ledger::{Crossing, CrossingId, Phase};
 use crate::peers::MachineId;
 
@@ -36,18 +39,29 @@ impl CoreHands {
             return Ok(Vec::new());
         };
         let (known, _) = self.crossings()?;
+        let mut alive = None;
         let mut stuck = Vec::new();
         for one in known {
-            let Some(may) = may(&one, now) else {
+            let last = core.last_advance(&one);
+            let Some(may) = may(one.phase, now.saturating_sub(last) >= MAY_STILL_GO) else {
                 continue;
             };
             if may != May::Cancel {
                 let ledger = core.mover()?.arrivals.ledger();
-                let held = ledger.holding(&one.agent).map_err(refused)?;
-                let listed = core.listed(&one.agent).await?;
-                if held.is_none_or(|held| held.id != one.id)
-                    || listed.is_some_and(|it| it.is_alive())
-                {
+                let holding = ledger.holding(&one.agent);
+                if !matches!(holding, Ok(Some(it)) if it.id == one.id) {
+                    continue;
+                }
+                if alive.is_none() {
+                    alive = Some(core.alive().await);
+                }
+                let Some(Some(alive)) = &alive else {
+                    continue;
+                };
+                if alive.contains(&one.agent) {
+                    if matches!(one.phase, Phase::Arrived | Phase::Back) {
+                        core.has_woken(&one);
+                    }
                     continue;
                 }
             }
@@ -64,9 +78,26 @@ impl CoreHands {
     }
 }
 
-fn may(known: &Crossing, now: u64) -> Option<May> {
-    let has_waited = now.saturating_sub(known.since) >= MAY_STILL_GO;
-    match known.phase {
+impl Core {
+    async fn alive(&self) -> Option<BTreeSet<String>> {
+        let list = self.sessions.list().await;
+        let alive = list.sessions.into_iter().filter(Session::is_alive);
+        let alive = alive.filter_map(|one| one.session_id).collect();
+        list.problem.is_none().then_some(alive)
+    }
+
+    pub(super) fn advances(&self, id: &CrossingId) {
+        held(&self.advanced).insert(id.as_str().to_owned(), now());
+    }
+
+    fn last_advance(&self, known: &Crossing) -> u64 {
+        let advanced = held(&self.advanced).get(known.id.as_str()).copied();
+        advanced.map_or(known.since, |at| at.max(known.since))
+    }
+}
+
+const fn may(phase: Phase, has_waited: bool) -> Option<May> {
+    match phase {
         Phase::Arrived | Phase::Back => Some(May::TurnOn),
         Phase::Paused if has_waited => Some(May::TurnOn),
         Phase::Sent if has_waited => Some(May::TurnOnAnyway),

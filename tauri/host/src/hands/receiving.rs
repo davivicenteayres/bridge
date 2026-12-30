@@ -174,9 +174,11 @@ impl Core {
         piece: Vec<u8>,
     ) -> Result<u64, Why> {
         let arrivals = Arc::clone(&self.mover()?.arrivals);
-        let id = id.clone();
-        let kept = off_the_line(move || arrivals.keep(&id, from, at, &piece)).await?;
-        kept.map_err(|why| not_placed(&why))
+        let of = id.clone();
+        let kept = off_the_line(move || arrivals.keep(&of, from, at, &piece)).await?;
+        let kept = kept.map_err(|why| not_placed(&why))?;
+        self.advances(id);
+        Ok(kept)
     }
 
     pub(super) async fn land(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {

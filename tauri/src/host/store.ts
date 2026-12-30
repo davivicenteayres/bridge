@@ -153,6 +153,7 @@ export const draftOf = (view: HostView, machine: string, agent: string) =>
   view.drafts[draftKey(machine, agent)] ?? "";
 
 const listEvery = 20_000;
+const crossingsEvery = 60_000;
 
 const nothing: HostView = {
   computers: [],
@@ -272,16 +273,18 @@ export class HostStore {
     });
   }
 
-  watchAll(page: Page = documentPage): () => void {
+  watchAll(page: Page = documentPage, timers: Timers = windowTimers): () => void {
     const tell = (isWatched: boolean) => void this.desk.watched(isWatched).catch(() => {});
-    const follow = () => {
-      tell(!page.hidden());
-      if (!page.hidden() && !this.isDown && this.view.computers.length > 0) this.askCrossings();
+    const follow = () => tell(!page.hidden());
+    const ask = () => {
+      if (!this.isDown && !this.isAsking && this.view.computers.length > 0) this.askCrossings();
     };
+    const stopAsking = lookWhileShown(ask, page, crossingsEvery, timers);
     follow();
     const stop = page.onChange(follow);
     return () => {
       stop();
+      stopAsking();
       tell(false);
     };
   }

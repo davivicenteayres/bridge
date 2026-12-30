@@ -225,6 +225,21 @@ struct HostPanelTests {
         try await asked(desk, 3)
     }
 
+    @Test("com a janela à vista, os agentes parados são perguntados outra vez sozinhos")
+    func theStuckOnesAreAskedAgain() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        model.hear(.computers([computer]))
+        model.watchAll(true, every: .milliseconds(20))
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.noRoad)))
+        try await asked(desk, 2)
+        model.watchAll(false)
+        model.hear(.news(errand: 2, .ended(.noRoad)))
+        try await Task.sleep(for: .milliseconds(100))
+        try await asked(desk, 2)
+    }
+
     @Test("sem computadores juntados, o bridge-host nunca abre")
     func nothingOpensWithoutAList() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "kb-host-\(UUID().uuidString)")

@@ -89,6 +89,8 @@ pub struct Crossing {
     pub since: u64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_asleep: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_woken: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_by: Option<Proof>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -203,8 +205,8 @@ impl Hold {
 impl Crossing {
     fn stayed_asleep_here(&self) -> bool {
         match self.phase {
-            Phase::Back => self.back_by == Some(Proof::ThePerson),
-            Phase::Arrived => self.is_asleep,
+            Phase::Back => !self.has_woken,
+            Phase::Arrived => self.is_asleep && !self.has_woken,
             _ => false,
         }
     }
@@ -424,6 +426,7 @@ impl Ledger {
                 phase: Phase::Receiving,
                 since: now,
                 is_asleep: false,
+                has_woken: false,
                 back_by: None,
                 process: None,
                 code: None,
@@ -460,6 +463,7 @@ impl Ledger {
             phase: Phase::Asked,
             since: now,
             is_asleep: false,
+            has_woken: false,
             back_by: None,
             process: None,
             code: None,
@@ -563,6 +567,7 @@ impl Ledger {
                 phase: Phase::Dead,
                 since: now,
                 is_asleep: false,
+                has_woken: false,
                 back_by: None,
                 process: None,
                 code: None,
@@ -650,6 +655,7 @@ impl Ledger {
             phase: Phase::Paused,
             since: now,
             is_asleep: false,
+            has_woken: false,
             back_by: None,
             process: stopped.process,
             code: Some(stopped.code),
@@ -745,6 +751,16 @@ impl Ledger {
         Ok(all)
     }
 
+    pub fn woke(&self, id: &CrossingId, with: MachineId) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        if known.has_woken {
+            return Ok(());
+        }
+        known.has_woken = true;
+        self.write(&known)
+    }
+
     pub fn the_person_wants_it_here(
         &self,
         id: &CrossingId,
@@ -761,6 +777,7 @@ impl Ledger {
         ];
         self.step(id, with, &from, now, |known| {
             known.is_told = false;
+            known.has_woken = false;
             if matches!(known.phase, Phase::GaveWay | Phase::Arrived) {
                 known.phase = Phase::Arrived;
                 known.is_asleep = true;

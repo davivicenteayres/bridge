@@ -223,7 +223,10 @@ impl Core {
         let file = mover.arrivals.leaving_of(id);
         let read = tokio::task::spawn_blocking(move || piece_at(&file, at)).await;
         match read {
-            Ok(Ok(piece)) => Ok(piece),
+            Ok(Ok(piece)) => {
+                self.advances(id);
+                Ok(piece)
+            }
             _ => Err(Why::TalkUnread),
         }
     }
@@ -459,6 +462,7 @@ impl Core {
         let listed = self.listed(&known.agent).await?;
         if listed.is_some_and(|one| one.is_alive()) {
             mover.arrivals.drop_leaving(&known.id);
+            self.has_woken(known);
             let closed = ledger.back(&known.id, known.with, None, now());
             return closed.map_err(refused);
         }
@@ -482,6 +486,23 @@ impl Core {
     }
 
     pub(super) async fn turn_on(&self, known: &Crossing) -> Followed {
+        let turned = self.turned_on(known).await;
+        if turned == Followed::Back {
+            self.has_woken(known);
+        }
+        turned
+    }
+
+    pub(super) fn has_woken(&self, known: &Crossing) {
+        let noted = self
+            .mover()
+            .map(|mover| mover.arrivals.ledger().woke(&known.id, known.with));
+        if !matches!(noted, Ok(Ok(()))) {
+            eprintln!("bridge-host: não ficou escrito que o agente ligou.");
+        }
+    }
+
+    async fn turned_on(&self, known: &Crossing) -> Followed {
         let landed = known.landing.as_ref().and_then(|landing| {
             let opens = self.preset_for(landing, Comes::of(known)).ok()?;
             let folder = self.shelf.folder_of(landing.project.as_deref()).ok()?;

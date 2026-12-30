@@ -133,7 +133,7 @@ export function HostNotices({ store, className }: { store: HostStore; className:
       {unreadable === null ? null : (
         <StuckCard
           line={unreadable}
-          button="Pôr de lado"
+          button="Deixar de lado"
           act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another))}
         />
       )}

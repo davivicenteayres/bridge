@@ -390,7 +390,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   const read = readNews(known);
   if (!("ended" in read)) throw new Error("no crossings");
   end(1, read.ended);
-  for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Pôr de lado"])
+  for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
   expect(cards()).toContain("“um agente” vinha de outro computador e parou no caminho.");
@@ -402,4 +402,25 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   end(3, { crossings: [], stuck: [], unreadable: 0 });
   store.dismiss(2);
   expect(cards()).toBe("");
+});
+
+test("while the window is in sight the stuck ones are asked again on their own", async () => {
+  const { asked, store, end } = fakeDesk();
+  store.hear({
+    kind: "computers",
+    all: [{ ...computer, system: "linux", controls: true, waiting: false }],
+  });
+  const stop = store.watchAll(page, timers);
+  await settled();
+  expect(asked).toEqual([{ kind: "crossings" }]);
+  end(1, { crossings: [], stuck: [], unreadable: 0 });
+  again();
+  await settled();
+  expect(asked.length).toBe(2);
+  end(2, { crossings: [], stuck: [], unreadable: 0 });
+  store.hear({ kind: "closed", left: [] });
+  again();
+  await settled();
+  expect(asked.length).toBe(2);
+  stop();
 });

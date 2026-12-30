@@ -234,6 +234,7 @@ fn news() -> Vec<News> {
         phase: Phase::Arrived,
         since: 5,
         is_asleep: true,
+        has_woken: false,
         back_by: None,
         process: None,
         code: None,

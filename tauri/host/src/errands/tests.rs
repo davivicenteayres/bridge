@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::hands::tests::conducting::{pair, two_awake};
+use crate::hands::tests::conducting::{left_unsure, pair, two_awake};
 use crate::hands::tests::moving::{AGENT, There};
 use crate::hands::{Cancelled, Following, Hands, Lost, Moving, Outcome};
 use crate::link::Question;
@@ -151,6 +151,27 @@ async fn the_person_sends_and_brings_through_the_bridge_and_sees_it_go() {
         let (_bridge, _, ended) = bridge.asks(8, json!("crossings")).await;
         assert_eq!(ended["crossings"]["known"].as_array().unwrap().len(), 1);
         assert_eq!(ended["crossings"]["unreadable"], 0);
+    }
+}
+
+#[tokio::test]
+async fn before_turning_it_on_here_the_other_computer_is_asked() {
+    let turn_on = json!({"turnOnHere": {"agent": AGENT}});
+    for has_arrived in [true, false] {
+        let (here, there) = pair(false);
+        let step = if has_arrived { 3 } else { 1 };
+        left_unsure(&here, &there, step).await;
+        let (_bridge, _, ended) = Bridge::of(&here, &there).asks(7, turn_on.clone()).await;
+        let is_here = here.agent().status.is_some();
+        assert_eq!(
+            (is_here, there.agent().status.is_some()),
+            (!has_arrived, has_arrived)
+        );
+        if has_arrived {
+            assert_eq!(ended["moved"]["arrived"], "awake", "{ended}");
+        } else {
+            assert_eq!(ended["here"], "back", "{ended}");
+        }
     }
 }
 

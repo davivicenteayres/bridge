@@ -3,7 +3,7 @@ use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::crossing::ledger::{LeftOut, Phase, WhyLeftOut};
+use crate::crossing::ledger::{LeftOut, Phase, Proof, WhyLeftOut};
 use crate::hands::May;
 use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
@@ -393,11 +393,41 @@ async fn an_agent_that_went_and_was_never_heard_of_may_be_turned_on_here() {
     here.left('a').await;
     assert_eq!(may(&here, now()).await, []);
     assert_eq!(may(&here, later + 5).await, [May::TurnOnAnyway]);
+    let begun = now() - 2 * MAY_STILL_GO;
+    here.started('a', begun);
+    assert_eq!(may(&here, now()).await, [May::TurnOnAnyway]);
+    let piece = here.hands.piece(MAC, &super::moving::id('a'), 0).await;
+    assert!(piece.is_ok());
+    assert_eq!(may(&here, now()).await, []);
     let on = here.hands.turn_on_here_anyway(AGENT).await;
     assert_eq!(on, Ok(Followed::Back));
     assert_eq!(may(&here, later + 5).await, []);
     here.agent().status = None;
-    assert_eq!(may(&here, now()).await, [May::TurnOn]);
+    assert_eq!(may(&here, now()).await, []);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_came_back_without_waking_has_a_button_until_it_wakes() {
+    for by_the_terminal in [false, true] {
+        let here = There::new();
+        here.left('a').await;
+        here.agent().comes_back = false;
+        let ledger = here.arrivals.ledger();
+        let id = super::moving::id('a');
+        let proof = Some(Proof::NeverArrives);
+        ledger.back(&id, MAC, proof, now()).unwrap();
+        assert_eq!(may(&here, now()).await, [May::TurnOn]);
+        if by_the_terminal {
+            here.agent().status = Some("idle");
+        } else {
+            here.agent().comes_back = true;
+            let on = here.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(on, Ok(Followed::Back));
+        }
+        assert_eq!(may(&here, now()).await, []);
+        here.agent().status = None;
+        assert_eq!(may(&here, now()).await, [], "{by_the_terminal}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -446,6 +476,12 @@ pub(crate) async fn cut_short(here: &There, there: &There, ids: [MachineId; 2]) 
     let moved = go(here, &wire, false).await;
     assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
     assert!(here.hands.is_open_with(ids[1]));
+}
+
+pub(crate) async fn left_unsure(here: &There, there: &There, step: usize) {
+    let wire = Wire::new(there, Some((step, Fault::AnswerAndAllAfter)));
+    let moved = go(here, &wire, false).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
 }
 
 pub(crate) async fn two_awake(brings: bool) -> (There, There) {
@@ -552,7 +588,7 @@ async fn an_agent_locked_on_both_sides_is_turned_on_by_the_person_on_either() {
             let on = wanted.hands.turn_on_here_anyway(AGENT).await;
             assert_eq!(on, Ok(Followed::Back), "{case}");
             let again = wanted.hands.turn_on_here_anyway(AGENT).await;
-            assert_eq!(again, Err(Why::StillRunning), "{case}");
+            assert_eq!(again, Err(Why::CrossingClosed), "{case}");
             let whole = Wire::new(&there, None);
             for (_, end) in here.hands.settle(&whole).await {
                 assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");

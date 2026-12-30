@@ -45,6 +45,7 @@ struct HostWarning: Equatable, Identifiable {
     private var isDown = false
     private var following: Task<Void, Never>?
     private var watching: Task<Void, Never>?
+    private var askingAgain: Task<Void, Never>?
     @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
@@ -142,13 +143,21 @@ struct HostWarning: Equatable, Identifiable {
         if watched == computer { watched = nil }
     }
 
-    func watchAll(_ isWatched: Bool) {
+    func watchAll(_ isWatched: Bool, every pause: Duration = .seconds(60)) {
         let before = watching
         watching = Task {
             await before?.value
             await desk.watch(isWatched)
         }
-        if isWatched, !isDown, !computers.isEmpty { askCrossings() }
+        askingAgain?.cancel()
+        askingAgain = nil
+        guard isWatched else { return }
+        askingAgain = Task { [weak self] in
+            repeat {
+                guard let self else { return }
+                if !isDown, !isAsking, !computers.isEmpty { askCrossings() }
+            } while (try? await Task.sleep(for: pause)) != nil
+        }
     }
 
     func look(at computer: HostComputer) {

@@ -222,6 +222,18 @@ impl There {
         calls.iter().filter(has).count()
     }
 
+    pub(crate) fn started(&self, digit: char, since: u64) {
+        let state = self
+            .arrivals
+            .ledger()
+            .folder_of(&id(digit))
+            .join("state.json");
+        let mut known: serde_json::Value =
+            serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+        known["since"] = since.into();
+        fs::write(state, known.to_string()).unwrap();
+    }
+
     pub(crate) fn phase(&self, digit: char) -> Option<Phase> {
         let known = self.arrivals.ledger().get(&id(digit)).unwrap();
         known.map(|known| known.phase)

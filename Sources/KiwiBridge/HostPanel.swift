@@ -178,7 +178,7 @@ struct HostNotices: View {
             HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
         }
         if model.unreadable > 0 {
-            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Pôr de lado") { model.setUnreadableAside() }
+            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
         }
         ForEach(model.withoutComputer, id: \.number) { HostErrandRow(errand: $0, model: model) }
     }

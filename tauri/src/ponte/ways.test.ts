@@ -97,17 +97,20 @@ test("the host knows when the bridge tab is in sight, and a closed host leaves n
   });
   let isHidden = false;
   const turned: (() => void)[] = [];
-  const stop = store.watchAll({
-    hidden: () => isHidden,
-    onChange: (then) => {
-      turned.push(then);
-      return () => {};
+  const stop = store.watchAll(
+    {
+      hidden: () => isHidden,
+      onChange: (then) => {
+        turned.push(then);
+        return () => {};
+      },
     },
-  });
+    { soon: () => () => {}, every: () => () => {} },
+  );
   isHidden = true;
-  turned[0]?.();
+  for (const turn of turned) turn();
   isHidden = false;
-  turned[0]?.();
+  for (const turn of turned) turn();
   stop();
   expect(told).toEqual([true, false, true, false]);
   store.hear({ kind: "path", path: { machine, how: "direct", lastSeen: null } });

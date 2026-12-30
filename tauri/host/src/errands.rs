@@ -9,8 +9,8 @@ use crate::client::Short;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
 use crate::hands::{
-    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Stuck, Which,
-    Why,
+    Because, CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying,
+    Stuck, Which, Why,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, ToBridge, Wish};
@@ -228,7 +228,10 @@ async fn done(
             Some(road) => Ended::Moved(hands.bring_here(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
         },
-        Wanted::TurnOnHere { agent } => here(hands.turn_on_here_anyway(&agent).await),
+        Wanted::TurnOnHere { agent } => match told_first(link, hands, roads, wish, &agent).await {
+            Some(ended) => ended,
+            None => here(hands.turn_on_here_anyway(&agent).await),
+        },
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Crossings => match hands.crossings() {
             Ok((known, unreadable)) => Ended::Crossings {
@@ -385,6 +388,34 @@ async fn order(
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,
+    }
+}
+
+async fn told_first(
+    link: &Link,
+    hands: &CoreHands,
+    roads: &impl Roads,
+    wish: &Wish,
+    agent: &str,
+) -> Option<Ended> {
+    let (there, crossing) = hands.sent(agent)?;
+    let road = roads.to(there, Some(wish.errand))?;
+    let mut said = None;
+    for (id, how) in hands.settle(&road).await {
+        if id == crossing {
+            said = Some(how);
+        } else {
+            link.settled(id, how);
+        }
+    }
+    match said? {
+        Moved::Unsettled(Because::Refused(_) | Because::TwoAwake)
+        | Moved::Arrived(_)
+        | Moved::Stayed(Because::Refused(Why::StoppedNotBack) | Because::TwoAwake) => {
+            Some(Ended::Moved(said?))
+        }
+        Moved::Stayed(_) => Some(Ended::Here(Followed::Back)),
+        Moved::Unsettled(_) => None,
     }
 }
 
