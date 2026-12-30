@@ -21,3 +21,14 @@ test("two frames not yet painted never share a list", () => {
   hub(14, 14, false);
   expect(first).toEqual(copy);
 });
+
+test("only a list that was lent is kept, and only once", () => {
+  const own = Array.from({ length: 2468 }, () => 0);
+  giveBack([{ kind: "poly", closed: false, points: own }]);
+  expect(room(1234)).not.toBe(own);
+  const list = room(777);
+  const shape = { kind: "poly", closed: false, points: list } as const;
+  giveBack([shape, shape]);
+  expect(room(777)).toBe(list);
+  expect(room(777)).not.toBe(list);
+});

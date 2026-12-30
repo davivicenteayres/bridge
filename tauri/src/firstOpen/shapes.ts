@@ -49,14 +49,18 @@ export type Matrix = readonly [number, number, number, number, number, number];
 export type Machine = "note" | "desk" | "cloud" | "server";
 
 const spare = new Map<number, number[][]>();
+const lent = new WeakSet<number[]>();
 
-export const room = (points: number): number[] =>
-  spare.get(2 * points)?.pop() ?? Array.from({ length: 2 * points }, () => 0.5);
+export function room(points: number): number[] {
+  const list = spare.get(2 * points)?.pop() ?? Array.from({ length: 2 * points }, () => 0.5);
+  lent.add(list);
+  return list;
+}
 
 export function giveBack(shapes: readonly Shape[]): void {
   for (const shape of shapes) {
     const used = shape.kind === "poly" ? shape.points : shape.kind === "lines" ? shape.ends : null;
-    if (used === null) continue;
+    if (used === null || !lent.delete(used)) continue;
     const same = spare.get(used.length);
     if (same) same.push(used);
     else spare.set(used.length, [used]);
