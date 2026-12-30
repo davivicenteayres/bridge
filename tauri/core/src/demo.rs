@@ -198,6 +198,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 pub const DEMO_FIRST_OPEN_FLAG: &str = "--demo-first-open";
 pub const DEMO_FIRST_OPEN_AT_FLAG: &str = "--demo-first-open-at";
 pub const DEMO_FIRST_OPEN_60_FLAG: &str = "--demo-first-open-60";
+pub const DEMO_FIRST_OPEN_MEASURE_FLAG: &str = "--demo-first-open-measure";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -212,6 +213,7 @@ pub struct FirstOpen {
     pub part: FirstOpenPart,
     pub at: Option<f64>,
     pub frames_per_second: u8,
+    pub measured: bool,
 }
 
 pub fn demo_first_open<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<FirstOpen> {
@@ -234,6 +236,7 @@ pub fn demo_first_open<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) ->
         part,
         at,
         frames_per_second,
+        measured: words.contains(&DEMO_FIRST_OPEN_MEASURE_FLAG),
     })
 }
 
@@ -1322,6 +1325,7 @@ mod tests {
             part: FirstOpenPart::Login,
             at: None,
             frames_per_second: 30,
+            measured: false,
         };
         assert_eq!(demo_first_open(["bridge"]), None);
         assert_eq!(demo_first_open(["bridge", "--demo"]), None);
@@ -1346,11 +1350,13 @@ mod tests {
                 "--demo-first-open-at",
                 "17.5",
                 "--demo-first-open-60",
+                "--demo-first-open-measure",
             ]),
             Some(FirstOpen {
                 part: FirstOpenPart::Film,
                 at: Some(17.5),
                 frames_per_second: 60,
+                measured: true,
             })
         );
         for odd in ["-1", "NaN", "inf", "601", "soon"] {
@@ -1374,10 +1380,11 @@ mod tests {
             part: FirstOpenPart::Film,
             at: Some(2.5),
             frames_per_second: 60,
+            measured: false,
         };
         assert_eq!(
             serde_json::to_string(&asked)?,
-            r#"{"part":"film","at":2.5,"framesPerSecond":60}"#
+            r#"{"part":"film","at":2.5,"framesPerSecond":60,"measured":false}"#
         );
         Ok(())
     }

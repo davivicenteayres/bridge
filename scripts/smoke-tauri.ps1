@@ -40,14 +40,14 @@ function Save-Screen([string]$path, $box = $null) {
   $bitmap.Dispose()
 }
 
-function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what) {
+function Set-ShotFrame([System.Diagnostics.Process]$process, [string]$what, [int]$maxWidth = 1120, [int]$maxHeight = 760) {
   $window = Get-BridgeWindow $process
   if ($null -eq $window) { throw "$what, a página já tinha aparecido, mas o processo não tem uma janela 'Bridge' pra ser posta dentro da tela antes do print." }
   $handle = [IntPtr]$window.Current.NativeWindowHandle
   $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
   $margin = 16
-  $width = [math]::Min(1120, $area.Width - 2 * $margin)
-  $height = [math]::Min(760, $area.Height - 2 * $margin)
+  $width = [math]::Min($maxWidth, $area.Width - 2 * $margin)
+  $height = [math]::Min($maxHeight, $area.Height - 2 * $margin)
   $x = $area.Left + [math]::Floor(($area.Width - $width) / 2)
   $y = $area.Top + [math]::Floor(($area.Height - $height) / 2)
   Clear-OtherWindows $process.Id
@@ -901,6 +901,26 @@ if ($Demo) {
     }
     finally {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
+    }
+  }
+  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"))) {
+    $scene = $sample[0]
+    $side = $sample[3]
+    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $large = "$($sample[4])"
+    $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
+    if ($large) { $options += @("--demo-text-size", "maximo") }
+    $width = if ($large) { 900 } else { 1120 }
+    $height = if ($large) { 600 } else { 760 }
+    $first = Open-Bridge $options
+    try {
+      $page = Wait-Page $first { param($seen) @($seen | Where-Object { $_ -like "*$want*" }).Count -gt 0 } "na primeira abertura ($scene, $side)"
+      $box = if ($page.Ready) { Set-ShotFrame $first "na primeira abertura ($scene, $side$large)" $width $height } else { $null }
+      Save-Screen (Join-Path $shots "bridge-windows-first-$scene-$side$large-$sha.png") $box
+      if (-not $page.Ready) { Fail-Page $page "a primeira abertura ($scene, $side) devia mostrar '$want'. O que ela diz: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
     }
   }
   foreach ($sample in @(@("channels-dark", "dark"), @("nocturne-rose", "dark"), @("channels-light", "light"), @("sunlit-parchment", "light"), @("cathode-amber", "dark"), @("ember-hollow", "dark"), @("silver-point-light", "light"))) {

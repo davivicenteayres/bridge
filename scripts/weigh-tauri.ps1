@@ -13,6 +13,8 @@ param(
   [switch]$Tray,
   [ValidateSet("mica", "acrylic")]
   [string[]]$Glass = @(),
+  [ValidateSet(30, 60)]
+  [int[]]$FirstOpen = @(),
   [ValidateSet("0", "5", "bandeja")]
   [string[]]$Only = @("0", "5", "bandeja"),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
@@ -196,6 +198,76 @@ if ($Glass.Count -gt 0) {
     finally {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
       $app.WaitForExit(10000) | Out-Null
+    }
+  }
+  if ($over) { exit 1 }
+  exit 0
+}
+function Get-Passages([string]$Log) {
+  if (-not (Test-Path -LiteralPath $Log)) { return @() }
+  $mark = "Primeira abertura: "
+  return @(Select-String -LiteralPath $Log -SimpleMatch $mark -Encoding UTF8 | ForEach-Object { $_.Line.Substring($_.Line.IndexOf($mark) + $mark.Length) | ConvertFrom-Json })
+}
+
+function Wait-Passages([System.Diagnostics.Process]$App, [string]$Log, [int]$Count) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt 120) {
+    if ($App.HasExited) { throw "a primeira abertura fechou sozinha (saída $($App.ExitCode))." }
+    $found = @(Get-Passages $Log)
+    if ($found.Count -ge $Count) { return $found }
+    Start-Sleep -Seconds 1
+  }
+  throw "em 120 s, a primeira abertura devia ter escrito $Count medida(s) no log ($Log), e escreveu $($found.Count)."
+}
+
+if ($FirstOpen.Count -gt 0) {
+  Add-Type -AssemblyName Microsoft.VisualBasic
+  Add-Type -Namespace Weigh -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);'
+  $maxDropped = 16
+  $maxLongTasks = 1
+  $capOpen = Get-MemoryCap "0" $MaxMB
+  foreach ($rate in $FirstOpen) {
+    $overBefore = $over
+    $name = "a tela de login a $rate quadros por segundo"
+    $options = @("--demo", "--demo-glass", "nenhum", "--demo-first-open", "login", "--demo-first-open-measure")
+    if ($rate -eq 60) { $options += "--demo-first-open-60" }
+    $app = Start-Process -FilePath $exe -ArgumentList $options -PassThru
+    $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
+    $log = Join-Path $folder "Logs\bridge.log"
+    try {
+      Start-Sleep -Seconds $Settle
+      $app.Refresh()
+      [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
+      $before = (Wait-Passages $app $log 1).Count
+      Test-Weight $name $app.Id $true $capOpen $MaxCpu
+      $seen = @(Wait-Passages $app $log ($before + 1))
+      foreach ($one in $seen) {
+        Write-Output "$($name): $($one.frames) quadros em $($one.seconds) s, $($one.droppedFrames) perdidos; o desenho leva $($one.drawUsMedian) µs (o maior, $($one.drawUsLongest)); $($one.longTasks) tarefa(s) longa(s), a maior de $($one.longestTaskMs) ms."
+      }
+      $judged = @($seen | Select-Object -Skip $before)
+      foreach ($one in $judged) {
+        if ($one.frames -lt $rate * $one.seconds * 0.5) { Write-Output "  a animação não correu durante a medida ($($one.frames) quadros): o peso não vale."; $over = $true }
+        if ($one.droppedFrames -gt $maxDropped) { Write-Output "  perdeu $($one.droppedFrames) quadros, e o teto do trace é $maxDropped."; $over = $true }
+        if ($one.longTasks -gt $maxLongTasks) { Write-Output "  teve $($one.longTasks) tarefas longas, e o teto do trace é $maxLongTasks."; $over = $true }
+      }
+      if ($rate -eq 60) {
+        Write-Output "a 60, $(if ($over -and -not $overBefore) { 'passa de algum teto: fica a 30' } else { 'cabe nos tetos' }). Esta medida só informa."
+        $over = $overBefore
+        continue
+      }
+      $app.Refresh()
+      [void][Weigh.Window]::ShowWindow($app.MainWindowHandle, 6)
+      Start-Sleep -Seconds 3
+      $count = @(Get-Passages $log).Count
+      Test-Weight "a tela de login com a janela minimizada" $app.Id $true $capOpen $MaxCpu
+      $more = @(Get-Passages $log).Count - $count
+      if ($more -gt 0) { Write-Output "  com a janela minimizada, a animação devia parar, e desenhou o bastante pra $more medida(s)."; $over = $true }
+      else { Write-Output "minimizada, a animação parou: nenhuma medida nova em $($Samples * $Seconds) s, e à vista sai uma a cada 25 s." }
+    }
+    finally {
+      if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+      $app.WaitForExit(10000) | Out-Null
+      if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
     }
   }
   if ($over) { exit 1 }

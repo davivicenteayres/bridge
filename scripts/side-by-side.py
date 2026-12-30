@@ -17,6 +17,13 @@ THEMED = [
     ("agents", "dark", "ember-hollow"),
     ("agents", "light", "silver-point-light"),
 ]
+FIRST_OPEN = [
+    ("first-login", "light", "o login"),
+    ("first-login", "dark", "o login"),
+    ("first-pairing", "dark", "o parear"),
+    ("first-agent", "light", "o primeiro agente"),
+    ("first-welcome", "dark", "as boas-vindas"),
+]
 HEIGHT = 800
 GAP = 24
 HEADER = 56
@@ -75,6 +82,9 @@ def wanted():
                 yield section, theme, "", glass, f"{section} · {word}"
     for section, theme, palette in THEMED:
         yield section, theme, f"-{palette}", None, f"{section} · {palette}"
+    for section, theme, title in FIRST_OPEN:
+        yield section, theme, "", None, title
+    yield "first-welcome", "dark", "-maximo", None, "as boas-vindas, texto no Máximo e janela pequena"
 
 
 def main():

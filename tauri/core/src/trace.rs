@@ -216,9 +216,81 @@ pub fn report_line(report: &TraceReport) -> Result<String, String> {
         .map_err(|error| format!("o trace não virou texto: {error}"))
 }
 
+pub const PASSAGE_PREFIX: &str = "Primeira abertura: ";
+const MAX_US: u32 = 60_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FirstOpenPassage {
+    pub frames_per_second: u32,
+    pub seconds: u32,
+    pub frames: u32,
+    pub dropped_frames: u32,
+    pub draw_us_median: u32,
+    pub draw_us_longest: u32,
+    pub long_tasks: u32,
+    pub longest_task_ms: u32,
+}
+
+pub fn passage_line(passage: &FirstOpenPassage) -> Result<String, String> {
+    let small = [
+        passage.frames_per_second,
+        passage.seconds,
+        passage.frames,
+        passage.dropped_frames,
+        passage.long_tasks,
+        passage.longest_task_ms,
+    ];
+    if small.into_iter().any(|n| n > MAX_MS)
+        || passage.draw_us_median > passage.draw_us_longest
+        || passage.draw_us_longest > MAX_US
+    {
+        return Err("a medida da primeira abertura trouxe um número fora da conta.".to_owned());
+    }
+    serde_json::to_string(passage)
+        .map(|json| format!("{PASSAGE_PREFIX}{json}"))
+        .map_err(|error| format!("a medida da primeira abertura não virou texto: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_opening_measure_becomes_one_line_and_refuses_odd_numbers() {
+        let passage = FirstOpenPassage {
+            frames_per_second: 30,
+            seconds: 25,
+            frames: 750,
+            dropped_frames: 1,
+            draw_us_median: 1200,
+            draw_us_longest: 5400,
+            long_tasks: 0,
+            longest_task_ms: 0,
+        };
+        assert_eq!(
+            passage_line(&passage).as_deref(),
+            Ok(
+                r#"Primeira abertura: {"framesPerSecond":30,"seconds":25,"frames":750,"droppedFrames":1,"drawUsMedian":1200,"drawUsLongest":5400,"longTasks":0,"longestTaskMs":0}"#
+            )
+        );
+        for odd in [
+            FirstOpenPassage {
+                frames: u32::MAX,
+                ..passage
+            },
+            FirstOpenPassage {
+                draw_us_median: 5401,
+                ..passage
+            },
+            FirstOpenPassage {
+                draw_us_longest: u32::MAX,
+                ..passage
+            },
+        ] {
+            assert!(passage_line(&odd).is_err());
+        }
+    }
 
     fn report() -> TraceReport {
         TraceReport {
