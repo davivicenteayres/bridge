@@ -29,10 +29,17 @@ const LONGEST_NAME: usize = 80;
 const MOST_CHOICES: usize = 50;
 
 pub type Doing<'a> = Pin<Box<dyn Future<Output = Outcome> + Send + 'a>>;
+pub type Still<'a> = &'a (dyn Fn() -> bool + Send + Sync);
 pub type Parked = Box<dyn Fn() -> ParkedRead + Send + Sync>;
 
 pub trait Hands: Send + Sync {
-    fn act<'a>(&'a self, from: MachineId, action: Action, data: &'a str) -> Doing<'a>;
+    fn act<'a>(
+        &'a self,
+        from: MachineId,
+        action: Action,
+        data: &'a str,
+        still: Still<'a>,
+    ) -> Doing<'a>;
     fn forget(&self, from: MachineId);
     fn forget_everyone(&self);
 }
@@ -131,6 +138,7 @@ pub enum Why {
     NeedsPerson,
     NeedsAnswer,
     TooManyWaiting,
+    TooManyOrders,
     NotDelivered,
     Unsure,
     StoppedNotBack,
@@ -203,8 +211,9 @@ impl CoreHands {
 }
 
 impl Core {
-    async fn agents(&self) -> Result<Outcome, Why> {
+    async fn agents(&self, still: Still<'_>) -> Result<Outcome, Why> {
         let _turn = self.looking.lock().await;
+        go(still)?;
         let list = self.sessions.list().await;
         if list.problem.is_some() {
             return Err(Why::ListUnread);
@@ -233,10 +242,12 @@ impl Core {
         })))
     }
 
-    async fn stop(&self, data: &str) -> Result<Outcome, Why> {
+    async fn stop(&self, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
         let which: Which = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
+        go(still)?;
         let session = self.running(&which.agent).await?;
+        go(still)?;
         let ended = session_end::end(&self.sessions, &self.kiwi, &session).await;
         let still_listed = match ended.state {
             EndState::Removed => false,
@@ -250,12 +261,13 @@ impl Core {
         }))
     }
 
-    async fn open(&self, data: &str) -> Result<Outcome, Why> {
+    async fn open(&self, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
         let ask: Opening = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         if !ask.message.trim().is_empty() && message_problem(&ask.message).is_some() {
             return Err(Why::BadMessage);
         }
         let _turn = self.changing.lock().await;
+        go(still)?;
         let preset = self.shelf.preset(&ask.preset)?;
         let folder = self.shelf.folder_of(ask.project.as_deref())?;
         let list = self.sessions.list().await;
@@ -276,6 +288,7 @@ impl Core {
             message: &ask.message,
             accepts: self.shelf.accepted_steps(),
         };
+        go(still)?;
         match sessions::open(&self.sessions, ask).await {
             OpenOutcome::Started { name, short_id } => {
                 self.shelf.remember(&short_id, &preset.id);
@@ -290,13 +303,20 @@ impl Core {
         }
     }
 
-    async fn message(self: &Arc<Self>, from: MachineId, data: &str) -> Result<Outcome, Why> {
+    async fn message(
+        self: &Arc<Self>,
+        from: MachineId,
+        data: &str,
+        still: Still<'_>,
+    ) -> Result<Outcome, Why> {
         let saying: Saying = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         if message_problem(&saying.text).is_some() {
             return Err(Why::BadMessage);
         }
         let _turn = self.changing.lock().await;
+        go(still)?;
         let session = self.background(&saying.agent).await?;
+        go(still)?;
         if !self.restarts {
             let said = self.sessions.send(&saying.text, &saying.agent).await;
             return delivered(&said);
@@ -365,6 +385,9 @@ impl Core {
             }
             Err(_) => return,
         };
+        if session.is_alive() {
+            held(&self.waiting).seen_alive(agent);
+        }
         if is_busy(&session) {
             return;
         }
@@ -372,15 +395,15 @@ impl Core {
             held(&self.waiting).lose_all(agent, Why::Stopped);
             return;
         }
-        let Some(text) = held(&self.waiting).first(agent) else {
+        let Some((number, text)) = held(&self.waiting).first(agent) else {
             return;
         };
         let said = self.restart_with(&session, &text).await;
         let mut waiting = held(&self.waiting);
         match said {
-            Ok(_) => waiting.end_first(agent, Ending::Delivered),
-            Err(Why::Unsure) => waiting.end_first(agent, Ending::Lost(Why::Unsure)),
-            Err(why) => waiting.try_again(agent, why),
+            Ok(_) => waiting.end(agent, number, Ending::Delivered),
+            Err(Why::Unsure) => waiting.end(agent, number, Ending::Lost(Why::Unsure)),
+            Err(why) => waiting.try_again(agent, number, why),
         }
     }
 
@@ -437,14 +460,20 @@ impl Hands for CoreHands {
         held(&self.0.waiting).forget_everyone();
     }
 
-    fn act<'a>(&'a self, from: MachineId, action: Action, data: &'a str) -> Doing<'a> {
+    fn act<'a>(
+        &'a self,
+        from: MachineId,
+        action: Action,
+        data: &'a str,
+        still: Still<'a>,
+    ) -> Doing<'a> {
         let core = &self.0;
         Box::pin(async move {
             match action {
-                Action::Agents => core.agents().await,
-                Action::Stop => core.stop(data).await,
-                Action::Open => core.open(data).await,
-                Action::Message => core.message(from, data).await,
+                Action::Agents => core.agents(still).await,
+                Action::Stop => core.stop(data, still).await,
+                Action::Open => core.open(data, still).await,
+                Action::Message => core.message(from, data, still).await,
                 Action::See | Action::Move => Err(Why::NotYet),
             }
             .unwrap_or_else(Outcome::NotDone)
@@ -454,6 +483,10 @@ impl Hands for CoreHands {
 
 fn held(waiting: &std::sync::Mutex<Waiting>) -> MutexGuard<'_, Waiting> {
     waiting.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn go(still: Still<'_>) -> Result<(), Why> {
+    if still() { Ok(()) } else { Err(Why::Forgotten) }
 }
 
 fn is_busy(session: &Session) -> bool {

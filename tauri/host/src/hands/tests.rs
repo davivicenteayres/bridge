@@ -125,7 +125,7 @@ impl Desk {
             agent: agent.to_owned(),
         })
         .unwrap();
-        self.hands.act(MAC, Action::Stop, &data).await
+        self.hands.act(MAC, Action::Stop, &data, &|| true).await
     }
 
     fn stopped(&self) -> usize {
@@ -139,7 +139,10 @@ impl Desk {
 
 #[tokio::test]
 async fn the_list_says_who_is_there_and_no_folder_of_this_computer() {
-    let told = Desk::usual().hands.act(MAC, Action::Agents, "").await;
+    let told = Desk::usual()
+        .hands
+        .act(MAC, Action::Agents, "", &|| true)
+        .await;
     let json = serde_json::to_string(&told).unwrap();
     assert!(!json.contains("/Users"), "{json}");
     let Outcome::Agents(list) = told else {
@@ -166,7 +169,7 @@ async fn the_list_says_who_is_there_and_no_folder_of_this_computer() {
 async fn a_list_that_cannot_be_read_is_not_an_empty_one() {
     let desk = Desk::new("isto não é uma lista", true, Box::new(|| Ok(None)));
     assert_eq!(
-        desk.hands.act(MAC, Action::Agents, "").await,
+        desk.hands.act(MAC, Action::Agents, "", &|| true).await,
         Outcome::NotDone(Why::ListUnread)
     );
     assert_eq!(desk.stop(WORKING).await, Outcome::NotDone(Why::ListUnread));
@@ -220,7 +223,7 @@ async fn an_order_with_anything_else_in_it_is_refused() {
     let more = format!(r#"{{"agent":"{WORKING}","folder":"/"}}"#);
     for data in ["", "{}", WORKING, &more] {
         assert_eq!(
-            desk.hands.act(MAC, Action::Stop, data).await,
+            desk.hands.act(MAC, Action::Stop, data, &|| true).await,
             Outcome::NotDone(Why::NotUnderstood)
         );
     }
@@ -259,7 +262,9 @@ fn a_long_list_is_cut_and_says_how_many_stayed_out() {
 }
 
 async fn open(desk: &Desk, data: serde_json::Value) -> Outcome {
-    desk.hands.act(MAC, Action::Open, &data.to_string()).await
+    desk.hands
+        .act(MAC, Action::Open, &data.to_string(), &|| true)
+        .await
 }
 
 fn started(desk: &Desk) -> Vec<Call> {
@@ -272,7 +277,7 @@ fn started(desk: &Desk) -> Vec<Call> {
 async fn the_list_also_says_what_may_be_opened_from_outside() {
     let desk = Desk::usual();
     desk.place.with_choices();
-    let Outcome::Agents(list) = desk.hands.act(MAC, Action::Agents, "").await else {
+    let Outcome::Agents(list) = desk.hands.act(MAC, Action::Agents, "", &|| true).await else {
         panic!("no list");
     };
     let ids: Vec<_> = list.presets.iter().map(|preset| &preset.id).collect();
@@ -340,11 +345,15 @@ async fn nothing_outside_the_lists_of_this_computer_is_opened() {
     assert!(started(&desk).is_empty());
 }
 
+type Meanwhile = Arc<StdMutex<Option<Box<dyn FnOnce() + Send>>>>;
+
 struct Linux {
     agent: String,
     status: Arc<StdMutex<&'static str>>,
+    during: Meanwhile,
+    stops: Arc<AtomicBool>,
     runner: Arc<FakeRunner>,
-    hands: CoreHands,
+    hands: Arc<CoreHands>,
     _place: Place,
 }
 
@@ -356,6 +365,10 @@ impl Linux {
         let listed = agent.clone();
         let status = Arc::new(StdMutex::new(status));
         let now = Arc::clone(&status);
+        let during: Meanwhile = Arc::default();
+        let meanwhile = Arc::clone(&during);
+        let stops = Arc::new(AtomicBool::new(true));
+        let can_stop = Arc::clone(&stops);
         let runner = Arc::new(FakeRunner::new(move |call: &Call| {
             let has = |word: &str| call.arguments.iter().any(|argument| argument == word);
             let mut now = now.lock().unwrap();
@@ -369,10 +382,16 @@ impl Linux {
                     r#"[{{{alive}"id":"4c86d518","cwd":"/home/dev/x","kind":"background","startedAt":3,"sessionId":"{listed}","state":"done"}}]"#
                 ));
             }
+            if has("stop") && !can_stop.load(Ordering::Relaxed) {
+                return CommandResult::failure(1, "não deu");
+            }
             if has("stop") {
                 *now = "asleep";
             }
             if has("--resume") {
+                if let Some(then) = meanwhile.lock().unwrap().take() {
+                    then();
+                }
                 if !comes_back {
                     return CommandResult::failure(1, "não deu");
                 }
@@ -390,9 +409,12 @@ impl Linux {
             shelf(&place),
             true,
         );
+        let hands = Arc::new(hands);
         Self {
             agent,
             status,
+            during,
+            stops,
             runner,
             hands,
             _place: place,
@@ -401,7 +423,7 @@ impl Linux {
 
     async fn say(&self, text: &str) -> Outcome {
         let data = serde_json::json!({"agent": self.agent, "text": text}).to_string();
-        self.hands.act(MAC, Action::Message, &data).await
+        self.hands.act(MAC, Action::Message, &data, &|| true).await
     }
 
     fn done(&self) -> Vec<String> {
@@ -439,7 +461,7 @@ async fn on_linux_a_working_agent_is_never_stopped_and_gets_the_messages_in_orde
     assert_eq!(linux.say("dois").await, Outcome::Said(Said::Queued));
     tokio::time::sleep(LOOK_AGAIN * 3).await;
     assert!(linux.done().is_empty());
-    let Outcome::Agents(list) = linux.hands.act(MAC, Action::Agents, "").await else {
+    let Outcome::Agents(list) = linux.hands.act(MAC, Action::Agents, "", &|| true).await else {
         panic!("no list");
     };
     assert_eq!(list.agents[0].messages_waiting, 2);
@@ -468,7 +490,7 @@ async fn on_linux_an_agent_that_stopped_and_did_not_return_is_said() {
 }
 
 async fn endings(linux: &Linux) -> Vec<(Ending, usize)> {
-    let Outcome::Agents(list) = linux.hands.act(MAC, Action::Agents, "").await else {
+    let Outcome::Agents(list) = linux.hands.act(MAC, Action::Agents, "", &|| true).await else {
         panic!("no list");
     };
     let last = list.last_messages.iter();
@@ -496,7 +518,7 @@ async fn on_linux_stopping_an_agent_empties_what_waited_for_it() {
     let linux = Linux::new("busy", true);
     assert_eq!(linux.say("um").await, Outcome::Said(Said::Queued));
     let data = serde_json::json!({ "agent": linux.agent }).to_string();
-    let stopped = linux.hands.act(MAC, Action::Stop, &data).await;
+    let stopped = linux.hands.act(MAC, Action::Stop, &data, &|| true).await;
     assert!(matches!(stopped, Outcome::Stopped(_)), "{stopped:?}");
     tokio::time::sleep(LOOK_AGAIN * 3).await;
     assert_eq!(linux.done(), ["stop"]);
@@ -520,7 +542,10 @@ async fn on_linux_a_return_that_fails_is_tried_twice_and_then_said() {
 async fn on_linux_what_a_forgotten_computer_said_is_never_handed_over() {
     let linux = Linux::new("busy", true);
     let data = serde_json::json!({"agent": linux.agent, "text": "do outro"}).to_string();
-    let other = linux.hands.act(OTHER, Action::Message, &data).await;
+    let other = linux
+        .hands
+        .act(OTHER, Action::Message, &data, &|| true)
+        .await;
     assert_eq!(other, Outcome::Said(Said::Queued));
     assert_eq!(linux.say("meu").await, Outcome::Said(Said::Queued));
     linux.hands.forget(OTHER);
@@ -536,6 +561,65 @@ async fn on_linux_what_a_forgotten_computer_said_is_never_handed_over() {
     assert_eq!(linux.done(), ["stop", "meu"]);
 }
 
+#[tokio::test(start_paused = true)]
+async fn on_linux_forgetting_whoever_is_being_delivered_leaves_the_next_message_alone() {
+    for comes_back in [true, false] {
+        let linux = Linux::new("busy", comes_back);
+        let data = serde_json::json!({"agent": linux.agent, "text": "do outro"}).to_string();
+        let other = linux
+            .hands
+            .act(OTHER, Action::Message, &data, &|| true)
+            .await;
+        assert_eq!(other, Outcome::Said(Said::Queued));
+        assert_eq!(linux.say("meu").await, Outcome::Said(Said::Queued));
+        let hands = Arc::clone(&linux.hands);
+        *linux.during.lock().unwrap() = Some(Box::new(move || hands.forget(OTHER)));
+        set(&linux, "idle");
+        tokio::time::sleep(LOOK_AGAIN + LOOK_AGAIN / 2).await;
+        assert_eq!(linux.done(), ["stop", "do outro"]);
+        assert_eq!(held(&linux.hands.0.waiting).count(&linux.agent), 1);
+        assert_eq!(endings(&linux).await, [(Ending::Lost(Why::Forgotten), 1)]);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn on_linux_a_stop_of_ours_that_failed_does_not_count_as_ours() {
+    let linux = Linux::new("busy", true);
+    assert_eq!(linux.say("um").await, Outcome::Said(Said::Queued));
+    linux.stops.store(false, Ordering::Relaxed);
+    set(&linux, "idle");
+    tokio::time::sleep(LOOK_AGAIN + LOOK_AGAIN / 2).await;
+    assert_eq!(linux.done(), ["stop"]);
+    set(&linux, "asleep");
+    tokio::time::sleep(LOOK_AGAIN * 3).await;
+    assert_eq!(linux.done(), ["stop"]);
+    assert_eq!(endings(&linux).await, [(Ending::Lost(Why::Stopped), 1)]);
+}
+
+#[tokio::test]
+async fn an_order_waiting_its_turn_is_not_done_once_its_computer_is_forgotten() {
+    let desk = Desk::usual();
+    desk.place.with_choices();
+    let which = serde_json::json!({ "agent": WORKING }).to_string();
+    let saying = serde_json::json!({"agent": WORKING, "text": "oi"}).to_string();
+    let opening = r#"{"preset":"docs","project":"side-project"}"#;
+    for (action, data) in [
+        (Action::Stop, which.as_str()),
+        (Action::Open, opening),
+        (Action::Message, saying.as_str()),
+    ] {
+        let is_there = AtomicBool::new(true);
+        let still = || is_there.load(Ordering::Relaxed);
+        let turn = desk.hands.0.changing.lock().await;
+        let (told, ()) = tokio::join!(desk.hands.act(MAC, action, data, &still), async {
+            is_there.store(false, Ordering::Relaxed);
+            drop(turn);
+        });
+        assert_eq!(told, Outcome::NotDone(Why::Forgotten));
+    }
+    assert!(desk.runner.calls().is_empty());
+}
+
 #[test]
 fn the_messages_that_wait_have_a_limit_and_an_end() {
     let mut waiting = Waiting::default();
@@ -547,7 +631,10 @@ fn the_messages_that_wait_have_a_limit_and_an_end() {
     assert!(waiting.keep(MAC, "b", "novo".to_owned()));
     waiting.pass(LONGEST_WAIT / 2);
     assert_eq!(waiting.count("a"), 0);
-    assert_eq!(waiting.first("b").as_deref(), Some("novo"));
+    assert_eq!(
+        waiting.first("b").map(|(_, said)| said),
+        Some("novo".to_owned())
+    );
     let last = waiting.endings();
     assert_eq!(last.len(), 1);
     assert_eq!(last[0].ending, Ending::Lost(Why::WaitedTooLong));
@@ -572,6 +659,6 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
         shelf(&place),
     );
     let data = r#"{"preset":"docs","project":"side-project"}"#;
-    let told = hands.act(MAC, Action::Open, data).await;
+    let told = hands.act(MAC, Action::Open, data, &|| true).await;
     assert_eq!(told, Outcome::NotDone(Why::Unsure));
 }

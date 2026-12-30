@@ -9,7 +9,7 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 use tokio::sync::Notify;
 
-use super::host::Rules;
+use super::host::{ORDERS_PER_PEER, Rules};
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
     ALPN, Answer, CallError, Caller, Confirmer, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
@@ -18,7 +18,7 @@ use super::{
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::desk::{Desk, Moment, NONCE_LIFE};
-use crate::hands::{Doing, Hands, Outcome, Stopped, Why};
+use crate::hands::{Doing, Hands, Outcome, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
@@ -95,7 +95,13 @@ impl Hands for Worker {
 
     fn forget_everyone(&self) {}
 
-    fn act<'a>(&'a self, _from: MachineId, action: Action, _data: &'a str) -> Doing<'a> {
+    fn act<'a>(
+        &'a self,
+        _from: MachineId,
+        action: Action,
+        _data: &'a str,
+        _still: Still<'a>,
+    ) -> Doing<'a> {
         Box::pin(async move {
             if action != Action::Stop {
                 return Outcome::NotDone(Why::NotYet);
@@ -645,4 +651,33 @@ async fn what_ends_after_a_computer_is_forgotten_leaves_nothing_of_it_behind() {
         *house.work.forgotten.lock().unwrap(),
         [id_of(&house.mac), id_of(&house.mac)]
     );
+}
+
+#[tokio::test]
+async fn a_computer_cannot_pile_up_orders_by_calling_again() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    for _ in 0..ORDERS_PER_PEER {
+        let caller = house.call(&endpoint).await.unwrap();
+        tokio::select! {
+            told = caller.act(&house.key, Action::Stop, "{}") => panic!("{told:?}"),
+            () = house.work.began.notified() => {}
+        }
+        caller.connection().close(0_u32.into(), b"gone");
+    }
+    let caller = house.call(&endpoint).await.unwrap();
+    let many = Answer::Outcome(Outcome::NotDone(Why::TooManyOrders));
+    assert_eq!(
+        caller.act(&house.key, Action::Stop, "{}").await,
+        Ok(many.clone())
+    );
+    house.work.go.notify_one();
+    house.work.done.notified().await;
+    let freed =
+        async { while caller.act(&house.key, Action::Open, "{}").await == Ok(many.clone()) {} };
+    let freed = tokio::time::timeout(Duration::from_secs(5), freed).await;
+    assert!(freed.is_ok());
 }

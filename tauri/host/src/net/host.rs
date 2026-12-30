@@ -21,6 +21,7 @@ use crate::peers::{MachineId, Peer};
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
 const LINES_PER_PEER: usize = 4;
+pub(super) const ORDERS_PER_PEER: usize = 8;
 
 pub type Journal = Box<dyn Fn(&str) + Send + Sync>;
 
@@ -35,6 +36,7 @@ pub struct Host {
     open: Mutex<BTreeMap<u64, Connection>>,
     count: AtomicU64,
     worker: Box<dyn Hands>,
+    doing: Mutex<BTreeMap<MachineId, usize>>,
     pub(super) handshakes: Arc<Semaphore>,
     pub(super) crowd: Crowd,
     rules: Rules,
@@ -62,6 +64,7 @@ impl Host {
             open: Mutex::default(),
             count: AtomicU64::new(0),
             worker,
+            doing: Mutex::default(),
             handshakes: Arc::new(Semaphore::new(HANDSHAKES)),
             crowd: Crowd::default(),
             rules,
@@ -257,15 +260,45 @@ impl Host {
         data: String,
         standing: (u64, u64),
     ) -> Answer {
+        let Some(place) = Place::take(self, from) else {
+            return Answer::Outcome(Outcome::NotDone(Why::TooManyOrders));
+        };
         let host = Arc::clone(self);
         let doing = tokio::spawn(async move {
-            let outcome = host.worker.act(from, action, &data).await;
-            if held(&host.desk).standing(from) != standing {
+            let still = || held(&host.desk).standing(from) == standing;
+            let outcome = host.worker.act(from, action, &data, &still).await;
+            if !still() {
                 host.worker.forget(from);
             }
+            drop(place);
             outcome
         });
         Answer::Outcome(doing.await.unwrap_or(Outcome::NotDone(Why::Failed)))
+    }
+}
+
+struct Place(Arc<Host>, MachineId);
+
+impl Place {
+    fn take(host: &Arc<Host>, from: MachineId) -> Option<Self> {
+        let mut doing = held(&host.doing);
+        let count = doing.entry(from).or_default();
+        if *count >= ORDERS_PER_PEER {
+            return None;
+        }
+        *count += 1;
+        drop(doing);
+        Some(Self(Arc::clone(host), from))
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut doing = held(&self.0.doing);
+        if let Some(count) = doing.get_mut(&self.1) {
+            *count -= 1;
+        }
+        doing.retain(|_, count| *count > 0);
     }
 }
 

@@ -28,16 +28,19 @@ pub struct LastMessage {
 }
 
 struct Text {
+    number: u64,
     from: MachineId,
     said: String,
     waited: Duration,
     tries: u32,
+    stopped_by_us: bool,
 }
 
 #[derive(Default)]
 pub struct Waiting {
     lines: BTreeMap<String, VecDeque<Text>>,
     endings: VecDeque<LastMessage>,
+    kept: u64,
 }
 
 impl Waiting {
@@ -46,39 +49,56 @@ impl Waiting {
         if line.len() >= MOST_WAITING {
             return false;
         }
+        self.kept += 1;
         line.push_back(Text {
+            number: self.kept,
             from,
             said,
             waited: Duration::ZERO,
             tries: 0,
+            stopped_by_us: false,
         });
         true
     }
 
-    pub fn first(&self, agent: &str) -> Option<String> {
-        Some(self.lines.get(agent)?.front()?.said.clone())
+    pub fn first(&self, agent: &str) -> Option<(u64, String)> {
+        let text = self.lines.get(agent)?.front()?;
+        Some((text.number, text.said.clone()))
+    }
+
+    pub fn seen_alive(&mut self, agent: &str) {
+        for text in self.lines.get_mut(agent).into_iter().flatten() {
+            text.stopped_by_us = false;
+        }
     }
 
     pub fn was_stopped_by_us(&self, agent: &str) -> bool {
         self.lines
             .get(agent)
             .and_then(VecDeque::front)
-            .is_some_and(|text| text.tries > 0)
+            .is_some_and(|text| text.stopped_by_us)
     }
 
-    pub fn end_first(&mut self, agent: &str, ending: Ending) {
-        let gone = self.lines.get_mut(agent).and_then(VecDeque::pop_front);
+    pub fn end(&mut self, agent: &str, number: u64, ending: Ending) {
+        let line = self.lines.get_mut(agent);
+        let gone = line.and_then(|line| line.pop_front_if(|text| text.number == number));
         self.tidy();
         if gone.is_some() {
             self.tell(agent, ending, 1);
         }
     }
 
-    pub fn try_again(&mut self, agent: &str, why: Why) {
-        let Some(text) = self.lines.get_mut(agent).and_then(VecDeque::front_mut) else {
+    pub fn try_again(&mut self, agent: &str, number: u64, why: Why) {
+        let Some(text) = self
+            .lines
+            .get_mut(agent)
+            .and_then(VecDeque::front_mut)
+            .filter(|text| text.number == number)
+        else {
             return;
         };
         text.tries += 1;
+        text.stopped_by_us = why == Why::StoppedNotBack;
         if text.tries >= MOST_TRIES {
             self.lose_all(agent, why);
         }
