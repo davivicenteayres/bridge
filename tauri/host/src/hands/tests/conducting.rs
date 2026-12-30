@@ -11,7 +11,7 @@ use crate::hands::moving::now;
 use crate::hands::stuck::MAY_STILL_GO;
 use crate::hands::{Answers, Looking, May, WithCode};
 
-const THERE: MachineId = OTHER;
+pub(super) const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -691,7 +691,7 @@ async fn turning_on_the_old_copy_is_told_while_the_other_is_awake() {
     assert_eq!(ends[0].1, Moved::Unsettled(Because::TwoAwake));
 }
 
-fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
+pub(super) fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     let file = there.place.0.join("KiwiBridge").join("presets.json");
     let mut all: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     for preset in all["presets"].as_array_mut().unwrap() {
@@ -703,7 +703,7 @@ fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
     fs::write(&file, all.to_string()).unwrap();
 }
 
-fn opened_with(there: &There) -> (bool, bool) {
+pub(super) fn opened_with(there: &There) -> (bool, bool) {
     let calls = there.runner.calls();
     let mut resumed = calls.iter().rev();
     let resumed = resumed.find(|call| call.arguments.iter().any(|one| one == "--resume"));

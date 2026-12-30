@@ -254,7 +254,7 @@ impl CoreHands {
             return Moved::Stayed(Because::Refused(Why::Failed));
         };
         let mut landing = landing;
-        landing.through = match core.through_of(agent) {
+        landing.through = match core.through_of(agent, far.machine()) {
             Ok(through) => through,
             Err(why) => return Moved::Stayed(Because::Refused(why)),
         };
@@ -969,9 +969,11 @@ impl Core {
         self.mover()?.arrivals.ledger().get(id).map_err(refused)
     }
 
-    fn through_of(&self, agent: &str) -> Result<Option<MachineId>, Why> {
+    fn through_of(&self, agent: &str, there: MachineId) -> Result<Option<MachineId>, Why> {
         let ledger = self.mover()?.arrivals.ledger();
-        ledger.through(agent).map_err(refused)
+        ledger
+            .through_other_than(agent, Some(there))
+            .map_err(refused)
     }
 
     fn is_told(&self, id: &CrossingId) {

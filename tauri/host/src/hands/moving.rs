@@ -330,10 +330,14 @@ impl Core {
         let ledger = mover.arrivals.ledger();
         let id = &giving.crossing;
         if let Some(known) = ledger.get(id).map_err(refused)? {
-            let through = ledger.through(&giving.agent).map_err(refused)?;
+            let through = ledger
+                .through_other_than(&giving.agent, Some(from))
+                .map_err(refused)?;
             return again(&known, from, &giving.agent, through);
         }
-        let through = ledger.through(&giving.agent).map_err(refused)?;
+        let through = ledger
+            .through_other_than(&giving.agent, Some(from))
+            .map_err(refused)?;
         let session = self.running(&giving.agent).await?;
         match session.status {
             Some(Status::Idle) => {}

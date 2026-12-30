@@ -160,8 +160,10 @@ impl Core {
         if !self.controls(from) {
             return Ok(Some(from));
         }
-        let before = self.mover()?.arrivals.ledger().through(agent);
-        let told = told.filter(|it| self.this_one.get() != Some(it));
+        let this_one = self.this_one.get().copied();
+        let ledger = self.mover()?.arrivals.ledger();
+        let before = ledger.through_other_than(agent, this_one);
+        let told = told.filter(|it| Some(*it) != this_one);
         Ok(told.or(before.map_err(refused)?))
     }
 

@@ -4,7 +4,9 @@ use std::pin::pin;
 use std::process::{Command, Stdio};
 use std::task::Poll;
 
-use super::conducting::{Fault, Wire, both_control, check, go_with, lands_with, pair};
+use super::conducting::{
+    Fault, THERE, Wire, both_control, check, go_with, lands_with, opened_with, pair, powers,
+};
 use super::moving::{AGENT, There};
 use super::receiving::{landing, receiver};
 use super::*;
@@ -456,32 +458,52 @@ async fn what_comes_from_one_that_only_receives_opens_in_a_folder_apart() {
 
 #[tokio::test(start_paused = true)]
 async fn code_that_goes_home_enters_the_project_and_one_that_was_elsewhere_does_not() {
-    let (home, elsewhere) = (MachineId::new([8; 32]), MachineId::new([9; 32]));
-    for was_in in [home, elsewhere] {
+    let (home, elsewhere) = (THERE, MachineId::new([9; 32]));
+    let was_there = |side: &There, places: &[MachineId]| {
+        for (at, place) in (1..).zip(places) {
+            let was = Landing {
+                through: Some(*place),
+                ..landing()
+            };
+            let old = super::moving::id(if at == 1 { 'b' } else { 'c' });
+            let ledger = side.arrivals.ledger();
+            ledger.asking(&old, *place, AGENT, was, at).unwrap();
+            side.arrivals.fate(&old, *place, AGENT, at).unwrap();
+        }
+    };
+    let cases: [(&[MachineId], &[MachineId]); 5] = [
+        (&[home], &[]),
+        (&[elsewhere], &[]),
+        (&[elsewhere, home], &[]),
+        (&[home, elsewhere], &[]),
+        (&[home], &[elsewhere]),
+    ];
+    for (told_here, told_at_home) in cases {
+        let case = format!("{told_here:?} {told_at_home:?}");
         let (here, there) = with_code(false);
         there.hands.is_here(home);
-        let was = Landing {
-            through: Some(was_in),
-            ..landing()
-        };
-        let old = super::moving::id('b');
-        let ledger = here.arrivals.ledger();
-        ledger.asking(&old, was_in, AGENT, was, 1).unwrap();
-        here.arrivals.fate(&old, was_in, AGENT, 2).unwrap();
-        let shown = here.hands.code_there(AGENT).await.unwrap();
-        assert_eq!(shown.through, [was_in]);
+        powers(&there, true, false, true);
+        was_there(&here, told_here);
+        was_there(&there, told_at_home);
+        let shown = here.hands.code_there(AGENT).await.unwrap().through;
+        assert!(shown.iter().rev().eq(told_here), "{case}");
         let wire = Wire::new(&there, None);
         let sha = seen(&here).await;
         let moved = go_with(&here, &wire, false, Some((&sha, true))).await;
-        assert_eq!(moved, Moved::Arrived(Arrival::Awake));
-        let known = there.arrivals.ledger().all().unwrap().remove(0);
-        let is_home = was_in == home;
+        assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{case}");
+        let mut known = there.arrivals.ledger().all().unwrap();
+        known.retain(|one| one.phase == Phase::Arrived);
+        assert_eq!(known.len(), 1, "{case}");
+        let known = known.remove(0);
+        let is_clean = ![told_here, told_at_home].concat().contains(&elsewhere);
         let folder = there.hands.0.folder_for(&known).unwrap();
-        assert_eq!(Path::new(&folder) == there.place.project(), is_home);
+        let is_the_project = Path::new(&folder) == there.place.project();
+        assert_eq!(is_the_project, is_clean, "{case}");
         let text = read(&there, "a.txt").unwrap();
-        assert_eq!(text.trim() == "changed", is_home);
+        assert_eq!(text.trim() == "changed", is_clean, "{case}");
+        assert_eq!(opened_with(&there), (is_clean, false), "{case}");
         let through = known.landing.unwrap().through;
-        assert_eq!(through, (!is_home).then_some(elsewhere));
+        assert_eq!(through, (!is_clean).then_some(elsewhere), "{case}");
     }
 }
 

@@ -784,10 +784,13 @@ impl Ledger {
         Ok(seen)
     }
 
-    pub fn through(&self, agent: &str) -> Result<Option<MachineId>, LedgerError> {
-        let all = self.of(agent)?.into_iter().rev();
-        let mut through = all.filter_map(|known| known.landing?.through);
-        Ok(through.next())
+    pub fn through_other_than(
+        &self,
+        agent: &str,
+        machine: Option<MachineId>,
+    ) -> Result<Option<MachineId>, LedgerError> {
+        let all = self.all_through(agent)?;
+        Ok(all.into_iter().find(|it| Some(*it) != machine))
     }
 
     fn of(&self, agent: &str) -> Result<Vec<Crossing>, LedgerError> {
