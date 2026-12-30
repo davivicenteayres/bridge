@@ -186,6 +186,10 @@ grep -q 'continue-on-error' <<<"$host_job" && broken "nenhum passo do host / lin
 for run in "cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh ../scripts/test-host-terminal.sh; do
   in_job host "run: $run"
 done
+for name in host tauri-checks; do
+  in_job "$name" "run: ../scripts/real-host.sh"
+done
+in_job mac "run: scripts/real-host.sh"
 prints_job=$(job prints)
 grep -q 'needs: \[changes, mac, tauri-smoke\]' <<<"$prints_job" || broken "o prints / pairs espera o mac (os prints do Mac) e o tauri (os do Windows)"
 grep -qF "    if: \${{ !cancelled() && needs.tauri-smoke.result == 'success' && (needs.mac.outputs.prints == 'success' || (needs.mac.result == 'skipped' && needs.changes.outputs.mac == 'false')) }}" <<<"$prints_job" || broken "o prints / pairs roda quando os dois lados gravaram os prints, mesmo com um teste quebrado (T12063), ou quando o changes dispensou o Mac (T13062)"

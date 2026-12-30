@@ -12,7 +12,8 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: "kb-jobs-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appending(path: "4c86d518"), withIntermediateDirectories: true)
         if let needs {
-            try Data(#"{"state":"working","detail":"segredo","needs":"\#(needs)"}"#.utf8).write(to: folder.appending(path: "4c86d518/state.json"))
+            let job = #"{"state":"working","detail":"segredo","needs":"\#(needs)","inFlight":"outro formato"}"#
+            try Data(job.utf8).write(to: folder.appending(path: "4c86d518/state.json"))
         }
         return folder
     }
@@ -37,6 +38,48 @@ import Testing
         #expect(await shown(.windows, Self.idle, jobs: none, before: "kb-first:\n") == .needsYou)
         #expect(await shown(.windows, Self.idle, jobs: none) == .needsYou)
         #expect(await shown(.windows, Self.asking, jobs: none, before: "kb-first:4c86d518\n") == .needsYou)
+    }
+
+    struct Finished: Decodable {
+        struct Job: Codable {
+            struct InFlight: Codable {
+                var tasks, queued, drainableMonitors: Int
+                var kinds: [String]
+            }
+
+            var state, tempo: String
+            var inFlight: InFlight?
+            var children: [[String: String]]?
+        }
+
+        var name: String
+        var over: Bool
+        var job: Job
+    }
+
+    static let working = idle.replacing(#""state":"blocked""#, with: #""state":"working""#)
+
+    @Test func anAgentWithNothingLeftToDoIsNotWorking() async throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/finished-agents.json")
+        let cases = try JSONDecoder().decode([Finished].self, from: Data(contentsOf: file))
+        let folder = try jobs(needs: nil)
+        #expect(await shown(.mac, Self.working, jobs: folder) == .working)
+        for one in cases {
+            try JSONEncoder().encode(one.job).write(to: folder.appending(path: "4c86d518/state.json"))
+            #expect(await shown(.mac, Self.working, jobs: folder) == (one.over ? .waiting : .working), "\(one.name)")
+            let busy = Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#)
+            #expect(await shown(.mac, busy, jobs: folder) == .working, "\(one.name)")
+        }
+    }
+
+    @Test func theWindowsSaysWhichOnesAreOverInTheSameAnswer() async throws {
+        let none = try jobs(needs: nil)
+        let over = "kb-first:\nkb-over:0a1b2c3d,4c86d518\n"
+        #expect(await shown(.windows, Self.working, jobs: none, before: over) == .waiting)
+        #expect(await shown(.windows, Self.working, jobs: none, before: "kb-first:4c86d518\nkb-over:\n") == .working)
+        #expect(await shown(.windows, Self.working, jobs: none) == .working)
+        #expect(await shown(.windows, Self.idle, jobs: none, before: over) == .needsYou)
+        #expect(await shown(.windows, Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#), jobs: none, before: over) == .working)
     }
 
     @Test func onlyTheListAsksForTheReadyOnes() throws {

@@ -30,6 +30,7 @@ public actor HostKeeper {
     private let open: @Sendable (_ joining: Bool) -> HostTalk?
     private let pause: @Sendable (Duration) async -> Void
     private let awake: @Sendable () -> Duration
+    private let nap: @Sendable () async -> Void
     private var last: UInt64 = 0
     private var talk: HostTalk?
     private var keeping: Task<Void, Never>?
@@ -45,12 +46,14 @@ public actor HostKeeper {
     public init(
         list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable (_ joining: Bool) -> HostTalk?,
         pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        awake: @escaping @Sendable () -> Duration = sinceNow()
+        awake: @escaping @Sendable () -> Duration = sinceNow(),
+        nap: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(20)) }
     ) {
         self.list = list
         self.open = open
         self.pause = pause
         self.awake = awake
+        self.nap = nap
         (events, told) = AsyncStream.makeStream()
     }
 
@@ -93,8 +96,9 @@ public actor HostKeeper {
         let joinedBefore = timesJoined
         var idleBefore: Int?
         defer { if joins { joinsNext = false } }
-        let asked = ContinuousClock.now
-        repeat {
+        let asked = awake()
+        while true {
+            let isLastTry = awake() - asked >= Self.openingPatience
             if let talk, !isLeaving {
                 do throws(HostUnasked) {
                     try await talk.ask(request, as: errand)
@@ -118,9 +122,10 @@ public actor HostKeeper {
                     start()
                 }
             }
-            try? await Task.sleep(for: .milliseconds(20))
-        } while keeping != nil && !Task.isCancelled && ContinuousClock.now - asked < Self.openingPatience
-        throw .notOpen
+            guard keeping != nil, !isLastTry else { throw .notOpen }
+            await nap()
+            guard !Task.isCancelled else { throw .notOpen }
+        }
     }
 
     public func watch(_ isWatched: Bool) async {

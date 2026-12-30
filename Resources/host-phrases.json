@@ -66,7 +66,7 @@
     "notFound": "esse agente não está mais na lista",
     "inTerminal": "o agente está aberto num terminal, e só dá pra mexer nele por lá",
     "notRunning": "o agente não está ligado",
-    "parked": "o agente está guardado pelo modo jogo",
+    "parked": "o agente está guardado porque o Windows foi liberado",
     "presetsUnread": "não consegui ler os presets",
     "presetClosed": "esse preset não existe lá ou não está marcado para abrir de fora",
     "projectOutside": "esse projeto não está nas Pastas dos projetos",

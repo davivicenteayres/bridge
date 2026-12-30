@@ -141,6 +141,9 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: tauri
         run: cargo build --release --locked -p bridge-host --bin bridge-host
+      - name: test / the real program, opened and closed by the keeper of the Bridge
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.toolchain.outcome == 'success' }}
+        run: scripts/real-host.sh
       - name: test / the final proof, with a fake claude and a Windows made of folders
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: scripts/prova-mac.sh
@@ -303,6 +306,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: the real program, opened and closed by the keeper of the Bridge
+        run: ../scripts/real-host.sh
       - name: the final proof of the Windows side, line by line
         run: |
           cargo build -p bridge-prova --locked
@@ -359,6 +364,8 @@ jobs:
           code=0
           sudo ./target/debug/bridge-host || code=$?
           [ "$code" = 3 ]
+      - name: the real program, opened and closed by the keeper of the Bridge
+        run: ../scripts/real-host.sh
       - name: opened to join, with no list, it waits for the Bridge, asks the server nothing and closes with it
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/empty"
