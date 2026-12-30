@@ -300,7 +300,7 @@ impl<L: Line> Desk<L> {
             };
             match why.as_str() {
                 "tooSoon" => wait += SLOWER_BY,
-                "busy" | "providerBusy" | "providerNoAnswer" => {}
+                "busy" | "providerBusy" | "providerNoAnswer" | "providerStrange" => {}
                 "unknownLogin" if is_lost => return Err(Fell::Lost),
                 _ => return Err(Fell::Ended(Done::NotDone(why_of(why)))),
             }
@@ -559,6 +559,9 @@ pub(crate) fn not_done(why: ServerError) -> Done {
 fn why_of(word: String) -> Why {
     if matches!(word.as_str(), "accountEnded" | "leftTheAccount") {
         return Why::NotInAnAccount;
+    }
+    if word == "providerStrange" {
+        return Why::ProviderNoAnswer;
     }
     serde_json::from_value(Value::String(word)).unwrap_or(Why::Failed)
 }

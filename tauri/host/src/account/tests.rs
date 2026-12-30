@@ -424,11 +424,12 @@ async fn a_code_is_shown_and_asked_about_until_the_person_enters() {
             vec![
                 Some(Err("tooSoon")),
                 Some(Err("providerNoAnswer")),
+                Some(Err("providerStrange")),
                 Some(Ok(entered)),
             ],
             None,
             all,
-            25,
+            35,
         ),
         (vec![Some(Err("saidNo"))], None, no(Why::SaidNo), 5),
         (vec![Some(Err("expired"))], None, no(Why::Expired), 5),
@@ -469,6 +470,14 @@ async fn a_code_given_up_is_given_back_and_one_nobody_types_runs_out() {
     assert_eq!(asked, ["code", "code-ask", "code-ask", "login-give-up"]);
     let done = desk.enter_by_code(Provider::GitHub, |_| (), || false).await;
     assert_eq!(done, Done::NotDone(Why::Expired));
+}
+
+#[test]
+fn a_provider_that_answers_nonsense_is_told_as_one_that_did_not_answer() {
+    for word in ["providerNoAnswer", "providerStrange"] {
+        let refused = ServerError::Refused(word.to_owned());
+        assert_eq!(not_done(refused), Done::NotDone(Why::ProviderNoAnswer));
+    }
 }
 
 #[test]
