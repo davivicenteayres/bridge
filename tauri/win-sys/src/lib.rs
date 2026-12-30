@@ -7,6 +7,8 @@ mod chip;
 #[cfg(windows)]
 mod desktop;
 #[cfg(windows)]
+mod elevated;
+#[cfg(windows)]
 mod file;
 #[cfg(windows)]
 mod hello;
@@ -37,6 +39,8 @@ pub use chip::{ChipError, ChipKey, ORDER_KEY};
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
 };
+#[cfg(windows)]
+pub use elevated::is_elevated;
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]

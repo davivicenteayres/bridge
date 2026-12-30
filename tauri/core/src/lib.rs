@@ -33,6 +33,7 @@ pub mod text_size;
 pub mod themes;
 pub mod trace;
 pub mod tray_menu;
+pub mod tunnel;
 pub mod window;
 
 pub use claude::ClaudeHost;

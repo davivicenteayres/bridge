@@ -446,6 +446,7 @@ dependencies = [
  "bridge-win-sys",
  "iroh",
  "noq",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

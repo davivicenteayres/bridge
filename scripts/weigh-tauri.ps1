@@ -13,7 +13,7 @@ param(
   [switch]$Tray,
   [ValidateSet("mica", "acrylic")]
   [string[]]$Glass = @(),
-  [ValidateSet("0", "5", "bandeja")]
+  [ValidateSet("0", "5", "bandeja", "tunel")]
   [string[]]$Only = @("0", "5", "bandeja"),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
   [string]$RulerKey = ""
@@ -197,6 +197,32 @@ if ($Glass.Count -gt 0) {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
       $app.WaitForExit(10000) | Out-Null
     }
+  }
+  if ($over) { exit 1 }
+  exit 0
+}
+if ($Only -contains "tunel") {
+  $capHost = Get-MemoryCap "anfitriao" 0
+  $capBoth = (Get-MemoryCap "0" $MaxMB) + $capHost
+  $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", 0, "--demo-glass", "nenhum", "--demo-tunnel" -PassThru
+  try {
+    Start-Sleep -Seconds $Settle
+    if ($app.HasExited) { throw "a demonstração com o túnel fechou sozinha (saída $($app.ExitCode))." }
+    $hosts = @(Get-CimInstance Win32_Process -Filter "Name = 'bridge-host.exe' AND ParentProcessId = $($app.Id)")
+    if ($hosts.Count -ne 1) { throw "esperava um bridge-host.exe filho da Bridge e achei $($hosts.Count)." }
+    $hostId = [int]$hosts[0].ProcessId
+    Test-Weight "o túnel sozinho" $hostId $false $capHost $MaxCpu
+    Test-Weight "a Bridge com o túnel, 0 agentes" $app.Id $true $capBoth $MaxCpu
+    & taskkill /PID $app.Id /F | Out-Null
+    $app.WaitForExit(10000) | Out-Null
+    for ($i = 0; $i -lt 20 -and (Get-Process -Id $hostId -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+    if (Get-Process -Id $hostId -ErrorAction SilentlyContinue) { throw "a Bridge morreu e o bridge-host.exe (pid $hostId) continuou aberto 10 s depois." }
+    Write-Output "a Bridge morreu à força, e o túnel saiu sozinho."
+  }
+  finally {
+    if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+    $app.WaitForExit(10000) | Out-Null
+    Get-Process -Name "bridge-host" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   }
   if ($over) { exit 1 }
   exit 0
