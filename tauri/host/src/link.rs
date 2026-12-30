@@ -42,6 +42,14 @@ pub enum ToBridge {
         crossing: CrossingId,
         how: Moved,
     },
+    Crosses {
+        errand: u64,
+        crossing: CrossingId,
+    },
+    Confirming {
+        errand: u64,
+        is_open: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -198,7 +198,7 @@ extension HostErrand {
     var surelyNotSent: Bool {
         if notAsked != nil { return true }
         return switch ended {
-        case .noRoad, .notSent: true
+        case .noRoad, .notSent, .cancelled: true
         case .refused(let why), .done(.notDone(let why)): why != .unsure
         default: false
         }

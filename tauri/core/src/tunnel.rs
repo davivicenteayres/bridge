@@ -4,13 +4,13 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const PROGRAM: &str = if cfg!(windows) {
+pub const PROGRAM: &str = if cfg!(windows) {
     "bridge-host.exe"
 } else {
     "bridge-host"
 };
 const WEIGH: &str = "--weigh";
-const GOODBYE: Duration = Duration::from_secs(2);
+pub(crate) const GOODBYE: Duration = Duration::from_secs(2);
 const LONGEST_LINE: u64 = 2048;
 
 pub type Hears = Arc<dyn Fn(&str) + Send + Sync>;
@@ -23,18 +23,7 @@ impl Tunnel {
     }
 
     fn open(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Self> {
-        let mut command = Command::new(program);
-        command
-            .args(arguments)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(crate::command::CREATE_NO_WINDOW);
-        }
-        let mut child = command.spawn()?;
+        let mut child = start(program, arguments)?;
         if let Some(said) = child.stdout.take() {
             listen(said, Arc::clone(hears));
         }
@@ -50,7 +39,22 @@ impl Tunnel {
     }
 }
 
-fn listen(said: impl Read + Send + 'static, hears: Hears) {
+pub(crate) fn start(program: &Path, arguments: &[&str]) -> io::Result<Child> {
+    let mut command = Command::new(program);
+    command
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(crate::command::CREATE_NO_WINDOW);
+    }
+    command.spawn()
+}
+
+pub(crate) fn listen(said: impl Read + Send + 'static, hears: Hears) {
     std::thread::spawn(move || {
         let mut said = BufReader::new(said);
         let mut line = Vec::new();

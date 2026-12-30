@@ -1,0 +1,451 @@
+use std::collections::BTreeSet;
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
+use std::time::{Duration, Instant, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::tunnel::{GOODBYE, Hears, PROGRAM, listen, start};
+
+const VERSION: u32 = 1;
+const LONGEST_LINE: usize = 256 * 1024;
+const LONGEST_REQUEST: usize = 32 * 1024;
+const LIST: &str = "computers.json";
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Told {
+    Ready,
+    News { errand: u64, what: Value },
+    Crosses { errand: u64, crossing: String },
+    Confirming { errand: u64, is_open: bool },
+    Settled { crossing: String, how: Value },
+    Closed { how: Closing, left: BTreeSet<u64> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Closing {
+    HostGone,
+    NothingToDo,
+    NotUnderstood,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unasked {
+    NotOpen,
+    TooLong,
+    AlreadyAsked,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Line {
+    Ready {
+        version: u32,
+    },
+    Asks {
+        number: u64,
+        #[serde(default, rename = "errand")]
+        _errand: Option<u64>,
+        #[serde(rename = "what")]
+        _what: Value,
+    },
+    NeverMind {
+        #[serde(rename = "number")]
+        _number: u64,
+    },
+    News {
+        errand: u64,
+        what: Value,
+    },
+    Settled {
+        crossing: String,
+        how: Value,
+    },
+    Crosses {
+        errand: u64,
+        crossing: String,
+    },
+    Confirming {
+        errand: u64,
+        is_open: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pace {
+    pub first: Duration,
+    pub longest: Duration,
+    pub long_enough: Duration,
+    pub resting: Duration,
+    pub patience: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_secs(2),
+            longest: Duration::from_mins(5),
+            long_enough: Duration::from_mins(1),
+            resting: Duration::from_secs(30),
+            patience: Duration::from_secs(10),
+        }
+    }
+}
+
+pub struct Opened {
+    pub says: Box<dyn Read + Send>,
+    pub hears: Box<dyn Write + Send>,
+    pub leaves: Box<dyn FnOnce() -> bool + Send>,
+}
+
+type Open = Box<dyn Fn() -> io::Result<Opened> + Send + Sync>;
+type Tell = Box<dyn Fn(Told) + Send + Sync>;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ListSeen(Option<SystemTime>, u64);
+
+struct Talk {
+    writes: mpsc::Sender<String>,
+    is_ready: bool,
+    going: BTreeSet<u64>,
+}
+
+#[derive(Default)]
+struct State {
+    talk: Option<Talk>,
+    is_wanted: bool,
+    is_keeping: bool,
+    is_stopped: bool,
+    times_idle: u64,
+    last: u64,
+}
+
+struct Shared {
+    state: Mutex<State>,
+    changed: Condvar,
+    folder: PathBuf,
+    pace: Pace,
+    open: Open,
+    tell: Tell,
+}
+
+pub struct HostKeeper(Arc<Shared>);
+
+pub fn beside(folder: PathBuf, hears: Hears) -> Open {
+    Box::new(move || opened(&folder.join(PROGRAM), &[], &hears))
+}
+
+fn opened(program: &Path, arguments: &[&str], hears: &Hears) -> io::Result<Opened> {
+    let mut child = start(program, arguments)?;
+    let (Some(says), Some(write)) = (child.stdout.take(), child.stdin.take()) else {
+        return Err(io::Error::other("no pipes"));
+    };
+    if let Some(said) = child.stderr.take() {
+        listen(said, Arc::clone(hears));
+    }
+    Ok(Opened {
+        says: Box::new(says),
+        hears: Box::new(write),
+        leaves: Box::new(move || {
+            let started = Instant::now();
+            while started.elapsed() < GOODBYE {
+                if let Ok(Some(status)) = child.try_wait() {
+                    return status.success();
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            drop(child.kill());
+            drop(child.wait());
+            false
+        }),
+    })
+}
+
+impl HostKeeper {
+    pub fn new(
+        folder: PathBuf,
+        pace: Pace,
+        open: Open,
+        tell: impl Fn(Told) + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(Shared {
+            state: Mutex::default(),
+            changed: Condvar::new(),
+            folder,
+            pace,
+            open,
+            tell: Box::new(tell),
+        }))
+    }
+
+    pub fn wake(&self) {
+        self.0.wake(&mut self.0.held());
+    }
+
+    pub fn number(&self) -> u64 {
+        let mut state = self.0.held();
+        state.last += 1;
+        state.last
+    }
+
+    pub fn ask(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
+        let line = json!({"wants": {"errand": errand, "what": what}}).to_string();
+        if what.to_string().len() > LONGEST_REQUEST || line.len() >= LONGEST_LINE {
+            return Err(Unasked::TooLong);
+        }
+        let shared = &self.0;
+        let asked = Instant::now();
+        let mut state = shared.held();
+        let idle_before = state.times_idle;
+        if state.talk.is_none() {
+            shared.wake(&mut state);
+        }
+        loop {
+            if let Some(talk) = state.talk.as_mut().filter(|talk| talk.is_ready) {
+                if !talk.going.insert(errand) {
+                    return Err(Unasked::AlreadyAsked);
+                }
+                return talk.writes.send(line).map_err(|_| {
+                    talk.going.remove(&errand);
+                    Unasked::NotOpen
+                });
+            }
+            let left = shared.pace.patience.saturating_sub(asked.elapsed());
+            if left.is_zero() || !state.is_keeping || state.times_idle != idle_before {
+                return Err(Unasked::NotOpen);
+            }
+            state = shared.wait(state, left);
+        }
+    }
+
+    pub fn cancel(&self, errand: u64) {
+        if let Some(talk) = &self.0.held().talk
+            && talk.going.contains(&errand)
+        {
+            drop(
+                talk.writes
+                    .send(json!({"givesUp": {"errand": errand}}).to_string()),
+            );
+        }
+    }
+
+    pub fn stop(&self) {
+        let shared = &*self.0;
+        let mut state = shared.held();
+        state.is_stopped = true;
+        state.talk = None;
+        shared.changed.notify_all();
+        let asked = Instant::now();
+        while state.is_keeping && asked.elapsed() < GOODBYE * 2 {
+            state = shared.wait(state, GOODBYE);
+        }
+    }
+}
+
+impl Drop for HostKeeper {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+impl Shared {
+    fn held(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn wait<'a>(&self, state: MutexGuard<'a, State>, most: Duration) -> MutexGuard<'a, State> {
+        let waited = self.changed.wait_timeout(state, most);
+        waited.unwrap_or_else(PoisonError::into_inner).0
+    }
+
+    fn list(&self) -> Option<ListSeen> {
+        match std::fs::symlink_metadata(self.folder.join(LIST)) {
+            Ok(facts) => Some(ListSeen(facts.modified().ok(), facts.len())),
+            Err(why) if why.kind() == io::ErrorKind::NotFound => None,
+            Err(_) => Some(ListSeen(None, 0)),
+        }
+    }
+
+    fn wake(self: &Arc<Self>, state: &mut State) {
+        if state.is_stopped || state.talk.is_some() {
+            return;
+        }
+        state.is_wanted = true;
+        self.changed.notify_all();
+        if state.is_keeping || self.list().is_none() {
+            return;
+        }
+        let shared = Arc::clone(self);
+        let keeping = std::thread::Builder::new().name("bridge-host".to_owned());
+        state.is_keeping = keeping.spawn(move || shared.keep()).is_ok();
+    }
+
+    fn keep(self: Arc<Self>) {
+        let mut delay = self.pace.first;
+        loop {
+            {
+                let mut state = self.held();
+                let seen = self.list();
+                if state.is_stopped || seen.is_none() {
+                    state.is_keeping = false;
+                    self.changed.notify_all();
+                    return;
+                }
+                state.is_wanted = false;
+            }
+            let seen = self.list();
+            let opened = Instant::now();
+            let how = self.listen();
+            if opened.elapsed() >= self.pace.long_enough {
+                delay = self.pace.first;
+            }
+            if how == Some(Closing::NothingToDo) && self.list() == seen {
+                self.rest(self.pace.resting, || self.list() == seen);
+                delay = self.pace.first;
+            } else {
+                self.rest(delay, || false);
+                delay = (delay * 2).min(self.pace.longest);
+            }
+        }
+    }
+
+    fn rest(&self, pause: Duration, goes_on: impl Fn() -> bool) {
+        let mut state = self.held();
+        loop {
+            let started = Instant::now();
+            while started.elapsed() < pause {
+                if state.is_wanted || state.is_stopped {
+                    return;
+                }
+                state = self.wait(state, pause.saturating_sub(started.elapsed()));
+            }
+            if !goes_on() {
+                return;
+            }
+        }
+    }
+
+    fn listen(&self) -> Option<Closing> {
+        let opened = (self.open)().ok()?;
+        let (writes, lines) = mpsc::channel::<String>();
+        let mut hears = opened.hears;
+        std::thread::spawn(move || {
+            for line in lines {
+                let sent = hears.write_all(format!("{line}\n").as_bytes());
+                if sent.and_then(|()| hears.flush()).is_err() {
+                    return;
+                }
+            }
+        });
+        {
+            let mut state = self.held();
+            if !state.is_stopped {
+                state.talk = Some(Talk {
+                    writes,
+                    is_ready: false,
+                    going: BTreeSet::new(),
+                });
+            }
+        }
+        let was_understood = self.read(BufReader::new(opened.says));
+        let talk = self.held().talk.take();
+        let left = talk.map(|talk| talk.going).unwrap_or_default();
+        let left_well = (opened.leaves)();
+        let how = match (was_understood, left_well) {
+            (false, _) => Closing::NotUnderstood,
+            (true, true) => Closing::NothingToDo,
+            (true, false) => Closing::HostGone,
+        };
+        let mut state = self.held();
+        if how == Closing::NothingToDo {
+            state.times_idle += 1;
+        }
+        self.changed.notify_all();
+        drop(state);
+        (self.tell)(Told::Closed { how, left });
+        Some(how)
+    }
+
+    fn read(&self, mut says: impl BufRead) -> bool {
+        loop {
+            let mut line = Vec::new();
+            let most = LONGEST_LINE as u64 + 1;
+            if !matches!(
+                says.by_ref().take(most).read_until(b'\n', &mut line),
+                Ok(1..)
+            ) {
+                return true;
+            }
+            if line.pop() != Some(b'\n') {
+                return line.len() < LONGEST_LINE;
+            }
+            let Some(told) = self.hear(&line) else {
+                return false;
+            };
+            if let Some(told) = told {
+                (self.tell)(told);
+            }
+        }
+    }
+
+    fn hear(&self, line: &[u8]) -> Option<Option<Told>> {
+        let line: Line = serde_json::from_slice(line).ok()?;
+        let mut state = self.held();
+        let Some(talk) = state.talk.as_mut() else {
+            return Some(None);
+        };
+        if let Line::Ready { version } = line {
+            if talk.is_ready || version != VERSION {
+                return None;
+            }
+            talk.is_ready = true;
+            self.changed.notify_all();
+            return Some(Some(Told::Ready));
+        }
+        if !talk.is_ready {
+            return None;
+        }
+        Some(match line {
+            Line::Ready { .. } => return None,
+            Line::NeverMind { .. } => None,
+            Line::Asks { number, .. } => {
+                let failed = json!({"answers": {"number": number, "answer": "failed"}});
+                drop(talk.writes.send(failed.to_string()));
+                None
+            }
+            Line::News { errand, what } => {
+                let is_known = if what.get("ended").is_some() {
+                    talk.going.remove(&errand)
+                } else {
+                    talk.going.contains(&errand)
+                };
+                if !is_known {
+                    return None;
+                }
+                Some(Told::News { errand, what })
+            }
+            Line::Crosses { errand, crossing } => talk
+                .going
+                .contains(&errand)
+                .then_some(Told::Crosses { errand, crossing }),
+            Line::Confirming { errand, is_open } => talk
+                .going
+                .contains(&errand)
+                .then_some(Told::Confirming { errand, is_open }),
+            Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
+        })
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests;

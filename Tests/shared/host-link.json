@@ -763,5 +763,19 @@
     }
    }
   }
+ ],
+ "windows": [
+  {
+   "crosses": {
+    "errand": 7,
+    "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "confirming": {
+    "errand": 7,
+    "isOpen": true
+   }
+  }
  ]
 }

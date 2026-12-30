@@ -104,22 +104,52 @@ mod here {
     use bridge_win_sys::{BridgeName, confirm};
 
     use crate::chip::ChipSigner;
-    use crate::link::Link;
+    use crate::link::{Link, ToBridge};
     use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
     #[derive(Clone)]
     pub struct Signer {
         bridge: String,
+        errand: Option<u64>,
+        link: Arc<Link>,
     }
 
-    pub fn signer(_link: &Arc<Link>, _errand: Option<u64>, bridge: &str) -> Signer {
+    struct OpenBox(Signer);
+
+    impl OpenBox {
+        fn of(signer: &Signer) -> Self {
+            signer.says_box(true);
+            Self(signer.clone())
+        }
+    }
+
+    impl Drop for OpenBox {
+        fn drop(&mut self) {
+            self.0.says_box(false);
+        }
+    }
+
+    impl Signer {
+        fn says_box(&self, is_open: bool) {
+            if let Some(errand) = self.errand {
+                self.link.say(&ToBridge::Confirming { errand, is_open });
+            }
+        }
+    }
+
+    pub fn signer(link: &Arc<Link>, errand: Option<u64>, bridge: &str) -> Signer {
         Signer {
             bridge: bridge.to_owned(),
+            errand,
+            link: Arc::clone(link),
         }
     }
 
     impl OrderSigner for Signer {
         async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+            if let (Some(errand), Some(crossing)) = (self.errand, order.crossing()) {
+                self.link.say(&ToBridge::Crosses { errand, crossing });
+            }
             let order = order.clone();
             let signed =
                 tokio::task::spawn_blocking(move || ChipSigner::open().ok()?.sign_order(&order));
@@ -131,6 +161,7 @@ mod here {
         async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
             let bridge = BridgeName::new(&self.bridge)?;
             let text = what.text();
+            let _open = OpenBox::of(self);
             let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
             signed.await.ok()?.ok()
         }

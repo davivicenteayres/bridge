@@ -1,0 +1,204 @@
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use super::*;
+
+const READY: &str = r#"echo '{"ready":{"version":1}}'"#;
+static NEXT: AtomicU32 = AtomicU32::new(0);
+
+struct Kept {
+    keeper: HostKeeper,
+    told: mpsc::Receiver<Told>,
+    folder: PathBuf,
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        self.keeper.stop();
+        drop(std::fs::remove_dir_all(&self.folder));
+    }
+}
+
+impl Kept {
+    fn with(script: &str, has_list: bool) -> Self {
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder =
+            std::env::temp_dir().join(format!("kb-keeper-{}-{number}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        if has_list {
+            std::fs::write(folder.join(LIST), "{}").unwrap();
+        }
+        let pace = Pace {
+            first: Duration::from_millis(50),
+            longest: Duration::from_millis(100),
+            resting: Duration::from_millis(50),
+            ..Pace::default()
+        };
+        let deaf: Hears = Arc::new(|_| {});
+        let script = format!("echo x >> '{}/opened'; {script}", folder.display());
+        let open: Open = Box::new(move || opened(Path::new("/bin/sh"), &["-c", &script], &deaf));
+        let (says, told) = mpsc::channel();
+        let keeper = HostKeeper::new(folder.clone(), pace, open, move |what| {
+            drop(says.send(what));
+        });
+        Self {
+            keeper,
+            told,
+            folder,
+        }
+    }
+
+    fn next(&self) -> Told {
+        self.told.recv_timeout(Duration::from_secs(10)).unwrap()
+    }
+
+    fn times_opened(&self) -> usize {
+        std::fs::read_to_string(self.folder.join("opened")).map_or(0, |all| all.lines().count())
+    }
+}
+
+fn closed(how: Closing, left: &[u64]) -> Told {
+    Told::Closed {
+        how,
+        left: left.iter().copied().collect(),
+    }
+}
+
+#[test]
+fn a_request_goes_out_and_its_news_come_back() {
+    let script = format!(
+        r#"{READY}; read line; case "$line" in *'"wants"'*'"errand":1'*) ;; *) exit 3;; esac
+        echo '{{"asks":{{"number":4,"what":"orderKey"}}}}'; read line
+        case "$line" in *'"failed"'*'"number":4'*) ;; *) exit 3;; esac
+        echo '{{"crosses":{{"errand":1,"crossing":"x"}}}}'
+        echo '{{"confirming":{{"errand":1,"isOpen":true}}}}'
+        echo '{{"news":{{"errand":1,"what":{{"ended":"noRoad"}}}}}}'
+        echo '{{"settled":{{"crossing":"x","how":{{"arrived":"awake"}}}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.ask(errand, &json!("crossings")), Ok(()));
+    let crossing = "x".to_owned();
+    let expected = [
+        Told::Ready,
+        Told::Crosses {
+            errand,
+            crossing: crossing.clone(),
+        },
+        Told::Confirming {
+            errand,
+            is_open: true,
+        },
+        Told::News {
+            errand,
+            what: json!({"ended": "noRoad"}),
+        },
+        Told::Settled {
+            crossing,
+            how: json!({"arrived": "awake"}),
+        },
+    ];
+    for told in expected {
+        assert_eq!(kept.next(), told);
+    }
+}
+
+#[test]
+fn nothing_opens_without_a_list_until_there_is_one() {
+    let kept = Kept::with(&format!("{READY}; cat"), false);
+    kept.keeper.wake();
+    let asked = Instant::now();
+    assert_eq!(
+        kept.keeper.ask(1, &json!("crossings")),
+        Err(Unasked::NotOpen)
+    );
+    assert!(asked.elapsed() < Duration::from_secs(5));
+    assert_eq!(kept.times_opened(), 0);
+    std::fs::write(kept.folder.join(LIST), "{}").unwrap();
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    kept.keeper.wake();
+    assert_eq!(kept.keeper.ask(1, &json!("crossings")), Ok(()));
+    assert_eq!(kept.times_opened(), 1);
+}
+
+#[test]
+fn with_nothing_to_do_it_rests_until_the_list_changes() {
+    let kept = Kept::with("exit 0", true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(kept.times_opened(), 1);
+    std::fs::write(kept.folder.join(LIST), "{\"more\":1}").unwrap();
+    assert_eq!(kept.next(), closed(Closing::NothingToDo, &[]));
+    let asked = Instant::now();
+    assert_eq!(
+        kept.keeper.ask(1, &json!("crossings")),
+        Err(Unasked::NotOpen)
+    );
+    assert!(asked.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_host_that_dies_says_what_was_left_and_opens_again() {
+    let kept = Kept::with(&format!("{READY}; read line; exit 1"), true);
+    assert_eq!(kept.keeper.ask(7, &json!("crossings")), Ok(()));
+    assert_eq!(kept.next(), Told::Ready);
+    assert_eq!(kept.next(), closed(Closing::HostGone, &[7]));
+    assert_eq!(kept.next(), Told::Ready);
+}
+
+#[test]
+fn what_is_not_understood_closes_the_talk() {
+    let lines = [
+        r#"{"news":{"errand":1,"what":{"ended":"noRoad"}}}"#,
+        r#"{"ready":{"version":2}}"#,
+        "not json",
+    ];
+    for line in lines {
+        let kept = Kept::with(&format!("echo '{line}'; cat"), true);
+        kept.keeper.wake();
+        assert_eq!(kept.next(), closed(Closing::NotUnderstood, &[]), "{line}");
+    }
+}
+
+#[test]
+fn a_request_is_refused_when_too_long_or_repeated() {
+    let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
+    let long = json!("a".repeat(LONGEST_REQUEST));
+    assert_eq!(kept.keeper.ask(1, &long), Err(Unasked::TooLong));
+    assert_eq!(kept.keeper.ask(1, &json!("crossings")), Ok(()));
+    assert_eq!(
+        kept.keeper.ask(1, &json!("crossings")),
+        Err(Unasked::AlreadyAsked)
+    );
+}
+
+#[test]
+fn stopping_closes_the_host_for_good() {
+    let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    let started = Instant::now();
+    kept.keeper.stop();
+    assert!(started.elapsed() < GOODBYE);
+    kept.keeper.wake();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(kept.times_opened(), 1);
+}
+
+#[test]
+fn every_line_the_host_may_say_is_read() {
+    let cases = include_str!("../../../../Tests/shared/host-link.json");
+    let cases: Value = serde_json::from_str(cases).unwrap();
+    for part in ["news", "others", "windows"] {
+        for line in cases[part].as_array().unwrap() {
+            assert!(
+                serde_json::from_value::<Line>(line.clone()).is_ok(),
+                "{line}"
+            );
+        }
+    }
+    for case in cases["asks"].as_array().unwrap() {
+        assert!(serde_json::from_value::<Line>(case["line"].clone()).is_ok());
+    }
+}

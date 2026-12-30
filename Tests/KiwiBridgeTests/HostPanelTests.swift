@@ -190,7 +190,7 @@ struct HostPanelTests {
         let say = HostRequest.say(on: computer.machine, agent: "1", text: "olá")
         let shown = HostShown(agent: "docs-1", there: "Servidor")
         let ends: [(HostEnded, String)] = [
-            (.noRoad, "olá"), (.notSent, "olá"), (.refused(.badMessage), "olá"), (.done(.notDone(.badMessage)), "olá"),
+            (.noRoad, "olá"), (.notSent, "olá"), (.cancelled, "olá"), (.refused(.badMessage), "olá"), (.done(.notDone(.badMessage)), "olá"),
             (.unsure, ""), (.refused(.unsure), ""), (.done(.notDone(.unsure)), ""), (.done(.said(.delivered)), ""),
         ]
         for (end, back) in ends {
