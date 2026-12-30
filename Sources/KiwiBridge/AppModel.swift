@@ -421,7 +421,8 @@ final class AppModel {
                 if !isDemo { OpenedPresets().remember(started.shortID, preset: new.preset.id, skipPermissions: new.preset.skipPermissions) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                sessionNotice = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
                 Task { await refresh() }
                 return .started
             case .failure(let error):

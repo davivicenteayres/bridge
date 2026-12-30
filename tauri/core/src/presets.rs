@@ -158,7 +158,7 @@ pub struct Preset {
     pub extra: Map<String, Value>,
 }
 
-const READ_HOOK: &str = r#"{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","if":"Read(~/**)","command":"echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'","shell":"powershell","onFailure":"continue"}]}]}"#;
+pub(crate) const READ_HOOK: &str = r#"{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","if":"Read(~/**)","command":"echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"}}'","shell":"powershell","onFailure":"continue"}]}]}"#;
 pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
 pub const WINDOW_MIN: i64 = 50_000;
 pub const WINDOW_MAX: i64 = 1_000_000;

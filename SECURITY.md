@@ -105,6 +105,7 @@ Como ela aceita: a Bridge **não** escreve no `~/.claude.json`. Ela abre um `cla
 - **As regras da pessoa ganham:** `deny`, `ask`, os hooks dela e o `blockReadsOutsideWorkingDirectories`.
 - **Um hook sozinho não vê atalhos.** Um atalho (symlink) dentro da pasta do usuário leva a leitura até onde ele aponta, mesmo fora dela, e um `git clone` pode trazer um. Um hook que olha o caminho escrito não percebe; uma regra `deny` ou `ask` para a pasta de destino percebe. Pasta que hoje só um hook guarda precisa também de uma regra antes de ligar a caixinha.
 - **Se o hook falha, o agente pede,** como com a caixinha desligada (`"onFailure": "continue"`).
+- **Claude Code antigo não recebe o hook.** Um que ignorasse o campo `if` abriria qualquer arquivo do computador. Antes de abrir, retomar ou atravessar um agente com a caixinha ligada, a Bridge pergunta `claude --version` naquele computador; abaixo do 2.1.295, ou sem resposta clara, ele abre sem o hook e a Bridge diz porquê. Numa travessia, o motivo fica só no log. O comando que a pessoa copia da aba Presets não passa por essa conferência.
 - **Com o ⚡ o hook não vai:** esse modo já lê e muda tudo sem perguntar, e a tela mostra a caixinha ligada e travada.
 
 Por que não outra coisa: o `--add-dir` abre também a escrita no `acceptEdits`, e a regra `Read(~/**)` deixa o terminal ler uma pasta proibida por `grep -r` ou curinga. As duas foram provadas no Mac com o Claude Code 2.1.358. **No Windows ainda não foi provado.**

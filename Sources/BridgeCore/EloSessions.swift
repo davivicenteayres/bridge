@@ -330,8 +330,9 @@ public struct LiveEloSessions: EloSessions {
             switch await background().accepting(steps).start(request) {
             case .success(let started):
                 if start.project != nil { used.remember(planned.new.folder, on: .mac) }
+                let note = started.withoutReading.map { "O agente \(started.name ?? started.shortID) abriu no Mac. \($0)" }
                 opened.remember(started.shortID, preset: planned.new.preset.id, skipPermissions: planned.new.preset.skipPermissions)
-                return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: nil))
+                return .success(EloOut.SessionDone(shortID: started.shortID, name: started.name, note: note))
             case .failure(let error): return .failure(EloSessionRules.failure(error, project: start.project))
             }
         case .sessionStop(let id):
