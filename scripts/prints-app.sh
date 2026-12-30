@@ -107,7 +107,13 @@ for computer in mac windows; do
 done
 list=
 shoot presets light "bridge-mac-presets-leave-$sha.png" --demo-leave-presets
-shoot presets light "bridge-mac-presets-reading-$sha.png" --demo-scroll-to read-outside
+for size in padrao maximo; do
+  shoot presets light "bridge-mac-presets-narrow-$size-$sha.png" --demo-narrow --demo-text-size "$size"
+  shoot presets light "bridge-mac-presets-reading-locked-$size-$sha.png" --demo-narrow --demo-text-size "$size" --demo-scroll-to permissions
+  for reads in off on; do
+    shoot presets light "bridge-mac-presets-reading-$reads-$size-$sha.png" --demo-narrow --demo-text-size "$size" --demo-reading "$reads" --demo-scroll-to permissions
+  done
+done
 shoot settings dark "bridge-mac-settings-dark-nocturne-rose-$sha.png" --demo-color-theme nocturne-rose --demo-scroll-to appearance-dark
 shoot settings dark "bridge-mac-appearance-dark-$sha.png" --demo-scroll-to appearance-dark
 shoot settings light "bridge-mac-appearance-light-$sha.png" --demo-scroll-to appearance-light
@@ -116,4 +122,11 @@ for section in agents bridge presets; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
   done
 done
+for theme in light dark; do
+  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 6
+done
+shoot agents dark "bridge-mac-first-pairing-dark-$sha.png" --demo-first-open film --demo-first-open-at 5.5
+shoot agents light "bridge-mac-first-agent-light-$sha.png" --demo-first-open film --demo-first-open-at 17
+shoot agents dark "bridge-mac-first-welcome-dark-$sha.png" --demo-first-open film --demo-first-open-at 24
+shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."

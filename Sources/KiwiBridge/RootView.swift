@@ -41,11 +41,25 @@ struct RootView: View {
 
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
+    @State private var firstOpen = KiwiBridgeApp.firstOpen
+
     var body: some View {
         page.themed(demo: KiwiBridgeApp.demoColors)
     }
 
     private var page: some View {
+        Group {
+            if let firstOpen {
+                FirstOpenView(asked: firstOpen, linked: model.status?.windows == .reachable, door: .current, choice: KiwiBridgeApp.demoColors) {
+                    self.firstOpen = nil
+                }
+            } else {
+                tabs
+            }
+        }
+    }
+
+    private var tabs: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 Group {
@@ -69,6 +83,11 @@ struct RootView: View {
                     try? await Task.sleep(for: .seconds(2))
                     model.presetEditor.draft.name += " 2"
                     choose(.agents)
+                }
+                if let reads = Self.demoReading {
+                    try? await Task.sleep(for: .seconds(1))
+                    model.presetEditor.draft.skipPermissions = false
+                    model.presetEditor.draft.readOutside = reads
                 }
                 if let target = Self.demoScrollTarget {
                     try? await Task.sleep(for: .seconds(1))
@@ -142,6 +161,12 @@ struct RootView: View {
         } else {
             tab = next
         }
+    }
+
+    private static var demoReading: Bool? {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-reading"), i + 1 < args.count else { return nil }
+        return args[i + 1] == "on"
     }
 
     private static var demoScrollTarget: String? {

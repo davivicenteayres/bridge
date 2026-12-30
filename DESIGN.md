@@ -97,6 +97,17 @@ Na **primeira abertura**, antes de qualquer coisa, o app pergunta **"A Bridge po
 
 Toda tela nova tem um caminho no `--demo` que chega nela sem tocar em computador nenhum, e uma parada (`--demo-hold`, `--demo-stall`…) pra tirar o print. As opções estão no [`README.md`](README.md#demonstração).
 
+### A primeira abertura
+
+Login, filme do parear e "Boas-vindas" (T13595, spec #13215), iguais nas duas Bridges. O harry aprovou o desenho: forma, tempo e texto só mudam com o líder. Por enquanto só a demonstração abre estas telas.
+
+- **As pontes se constroem uma vez.** Depois só a troca do centro se repete, e a repetição acaba no quadro em que começa. O ícone se desenha uma vez e não pulsa.
+- **Do ponto de vista de quem olha:** no filme e na Ponte, o centro é "Este Mac" no Mac e "Este Windows" no Windows. A animação do login é a mesma nos dois.
+- **"Suas máquinas estão ligadas"** só aparece com uma pareada. Sem nenhuma, é só "Pode começar."
+- **Reduzir movimento** mostra as mesmas cenas, sem o movimento.
+- **Leitor de tela:** o desenho é enfeite. O login se lê sozinho e recebe o foco, e o filme é contado em palavras.
+- **Texto grande:** nas boas-vindas, o texto cresce até onde cabe entre o ícone e os personagens.
+
 ## 8. Ajustes
 
 - **Um cartão de vidro por grupo**, no molde do Histórico e dos Presets: cantos 20, título do cartão em `.headline`, uma frase de apoio em `.callout` `.secondary` e as linhas separadas por uma divisória fina. Nada do cinza do formulário padrão do macOS. A tela rola inteira, na largura das outras abas, e nada fica atrás do rodapé.
