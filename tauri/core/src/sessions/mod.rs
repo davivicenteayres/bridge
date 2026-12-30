@@ -311,7 +311,18 @@ impl Sessions {
     }
 
     pub async fn list(&self) -> SessionList {
-        let computer = self.computer();
+        let (sessions, problem) = match self.listed().await {
+            Ok(sessions) => (sessions, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        };
+        SessionList {
+            computer: self.computer(),
+            sessions,
+            problem,
+        }
+    }
+
+    pub async fn listed(&self) -> Result<Vec<Session>, SessionError> {
         let result = self
             .claude(
                 &["agents", "--json", "--all"],
@@ -321,27 +332,15 @@ impl Sessions {
             )
             .await;
         if let Some(error) = error_of(&result, "A lista de agentes", None) {
-            return SessionList {
-                computer,
-                sessions: Vec::new(),
-                problem: Some(error.to_string()),
-            };
+            return Err(error);
         }
-        match checks::parse_list(&result.stdout) {
-            Some(sessions) => SessionList {
-                computer,
-                sessions: fresh::marked(sessions, self.host.home.as_deref()),
-                problem: None,
-            },
-            None => SessionList {
-                computer,
-                sessions: Vec::new(),
-                problem: Some(format!(
-                    "O Claude Code do {} respondeu num formato que não conheço.",
-                    computer.name()
-                )),
-            },
-        }
+        let sessions = checks::parse_list(&result.stdout).ok_or_else(|| {
+            SessionError::Failed(format!(
+                "O Claude Code do {} respondeu num formato que não conheço.",
+                self.computer().name()
+            ))
+        })?;
+        Ok(fresh::marked(sessions, self.host.home.as_deref()))
     }
 
     pub(crate) async fn models(&self, timeout: Duration) -> Option<ModelList> {

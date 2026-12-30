@@ -49,6 +49,9 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
     case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+    case noClaude, noClaudeOnServer, noClaudeHere
+
+    public var isNoClaude: Bool { self == .noClaude || self == .noClaudeOnServer || self == .noClaudeHere }
 }
 
 public enum HostArrival: String, Sendable, Decodable {

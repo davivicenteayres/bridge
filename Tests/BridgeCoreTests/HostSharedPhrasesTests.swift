@@ -14,6 +14,16 @@ struct HostSharedPhrasesTests {
     private static let repo = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
+    @Test("o comando que se copia é sempre um dos nossos, mesmo com o nome do computador a imitar outro")
+    func theCommandIsOurs() throws {
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let there = "`rm -rf ~` bridge-host join"
+        #expect(HostCommand.within(phrases.noPresets(on: .linux, there)) == "bridge-host allow")
+        #expect(HostCommand.within(phrases.noPresets(on: .windows, "Torre")) == nil)
+        let lacks = phrases.end(.done(.notDone(.noClaudeOnServer)), of: .crossings, HostShown(agent: "", there: there))
+        #expect(lacks.flatMap(HostCommand.within) == "bridge-host find-claude")
+    }
+
     @Test func everyCaseSaysTheSame() throws {
         let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
         let cases = try JSONDecoder().decode(
@@ -25,7 +35,7 @@ struct HostSharedPhrasesTests {
             "bringHere": .bringHere(from: there, agent: "a", landing),
         ]
         let shown = HostShown(agent: "docs-1", there: "Servidor")
-        #expect(cases.count == 28 * requests.count)
+        #expect(cases.count == 32 * requests.count)
         for one in cases {
             let request = try #require(requests[one.request])
             let said: [String] =

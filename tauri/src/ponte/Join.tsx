@@ -16,6 +16,9 @@ import {
   type Joining,
 } from "./join.ts";
 import { whereToVouch } from "./vouch.ts";
+import { CopyCommand, WithCommand } from "../host/Command.tsx";
+
+const onLinux = "Num Linux, escreva bridge-host join no terminal dele.";
 
 export type JoinActs = {
   onSend: (typed: string) => void;
@@ -271,8 +274,9 @@ function Step({
           <h2>Abra “Juntar computador” no outro também</h2>
           <p>Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.</p>
           <p className="join-hint">
-            Num Linux, escreva <code>bridge-host join</code> no terminal dele.
+            <WithCommand line={onLinux} />
           </p>
+          <CopyCommand line={onLinux} />
           <Cancel onClose={acts.onClose} />
         </>
       );

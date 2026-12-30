@@ -10,7 +10,7 @@ use super::moving::{
 };
 use super::receiving::{Comes, Taking};
 use super::stuck::May;
-use super::{Core, CoreHands, Hands, Outcome, Why};
+use super::{Core, CoreHands, Outcome, Why};
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LeftOut, Phase, Proof};
 use crate::crossing::parcel::PIECE;
@@ -644,7 +644,7 @@ impl CoreHands {
 
     async fn locally(&self, there: MachineId, action: Action, data: &impl Serialize) -> Outcome {
         match serde_json::to_string(data) {
-            Ok(data) => self.act(there, action, &data, &|| true).await,
+            Ok(data) => self.does(there, action, &data, &|| true).await,
             Err(_) => Outcome::NotDone(Why::Failed),
         }
     }

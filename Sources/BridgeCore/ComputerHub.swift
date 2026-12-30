@@ -7,7 +7,7 @@ public enum ComputerHub {
     static let mostAround = 4
 
     public enum Reach: Equatable, Sendable {
-        case looking, silent
+        case looking, silent, withoutClaude
         case answers(agents: Int)
     }
 
@@ -21,6 +21,7 @@ public enum ComputerHub {
         init(_ reach: Reach) {
             switch reach {
             case .looking: (line, isWell, isLinked) = ("Procurando…", true, false)
+            case .withoutClaude: (line, isWell, isLinked) = ("Falta o Claude", false, true)
             case .silent: (line, isWell, isLinked) = ("Não responde agora", false, false)
             case .answers(let agents): (line, isWell, isLinked) = (ComputerHub.count(agents), true, true)
             }
@@ -102,6 +103,7 @@ public enum ComputerHub {
 
     public static func spokes(
         home: Home?, computers: [HostComputer], lists: [HostMachine: HostAgentList], problems: Set<HostMachine>,
+        withoutClaude: Set<HostMachine> = [],
         paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], standing: HostStanding = .fine, now: Date = .now,
         calendar: Calendar = .current
     ) -> [Spoke] {
@@ -115,14 +117,17 @@ public enum ComputerHub {
             }
             let path = paths[one.machine]
             let isLost = path?.how == .noAnswer
-            let reach: Reach =
-                isLost || problems.contains(one.machine) ? .silent : lists[one.machine].map { .answers(agents: $0.agents.count) } ?? .looking
+            let lacksClaude = !isLost && withoutClaude.contains(one.machine)
+            let isSilent = isLost || problems.contains(one.machine)
+            let answered: Reach = lists[one.machine].map { .answers(agents: $0.agents.count) } ?? .looking
+            let reach: Reach = lacksClaude ? .withoutClaude : isSilent ? .silent : answered
             let way = isLost ? nil : path.map { $0.how == .direct ? "Ligado direto" : "Ligado pela internet" }
             let isOnTheWay = reach == .looking && way != nil && !one.waiting
             let state = State(reach)
             let seen = isLost ? path?.lastSeen.map { seenAgo($0, now: now) } : nil
             let isWell = !one.waiting && state.isWell
-            let under = isWell ? entered ?? (isOnTheWay ? nil : way) : seen
+            let wellUnder = entered ?? (isOnTheWay ? nil : way)
+            let under = isWell ? wellUnder : lacksClaude ? way : seen
             return Spoke(
                 id: one.machine.text, name: name(of: one), line: one.waiting ? "Esperando o primeiro encontro" : isOnTheWay ? way ?? state.line : state.line,
                 under: one.waiting ? "Deixe os dois ligados e com internet" : under, entered: isWell ? nil : entered, isWell: isWell,
@@ -314,7 +319,8 @@ public struct DemoHub: Sendable {
     public init?(word: String, now: Date = .now) {
         guard
             [
-                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "startAgain",
+                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubNoClaude",
+                "startAgain",
                 "startAgainAll",
             ]
             .contains(word)
@@ -324,9 +330,9 @@ public struct DemoHub: Sendable {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
-        shows = word.hasPrefix("hubStuck") ? .stuck : word == "hubBig" ? .big : nil
+        shows = word.hasPrefix("hubStuck") ? .stuck : word == "hubBig" ? .big : word == "hubNoClaude" ? .noClaude : nil
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubCut"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget"
         forgets = word == "hubForgot"

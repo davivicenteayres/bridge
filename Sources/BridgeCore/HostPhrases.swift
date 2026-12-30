@@ -31,6 +31,17 @@ public struct HostShown: Sendable, Equatable {
     private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
 }
 
+public enum HostCommand: String, CaseIterable, Sendable {
+    case allow = "bridge-host allow"
+    case findClaude = "bridge-host find-claude"
+    case join = "bridge-host join"
+
+    public static func within(_ line: String) -> String? {
+        let found = allCases.compactMap { one in line.range(of: one.rawValue, options: .backwards).map { (one.rawValue, $0.lowerBound) } }
+        return found.max { $0.1 < $1.1 }?.0
+    }
+}
+
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
@@ -143,7 +154,8 @@ public struct HostPhrases: Sendable, Decodable {
         case .setAside: say(.setAside, shown)
         case .unsure where request.isLook: say(.notAnswered, shown)
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
-        case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
+        case .refused(let why), .done(.notDone(let why)):
+            why.isNoClaude ? Self.sentence(word(why, shown)) : say(.refused, shown, ["why": word(why, shown)])
         case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
             say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
@@ -190,7 +202,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .arrived(.copyAwake): return say(.arrivedCopy, shown, places)
         case .stayed(.twoAwake), .unsettled(.twoAwake): return say(.twoAwake, shown)
         case .stayed(.refused(.stoppedNotBack)):
-            return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack)]) { $1 })
+            return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack, shown)]) { $1 })
         case .stayed(let why): return say(.stayed, shown, places.merging(["why": word(why, shown)]) { $1 })
         case .unsettled(let why): return say(.unsettled, shown, ["why": word(why, shown)])
         }
@@ -209,12 +221,14 @@ public struct HostPhrases: Sendable, Decodable {
         fill(ends[end.rawValue], shown, more)
     }
 
-    private func word(_ why: HostWhy) -> String { self.why[why.rawValue] ?? "" }
+    private func word(_ why: HostWhy, _ shown: HostShown) -> String { fill(self.why[why.rawValue], shown) }
+
+    private static func sentence(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() + "." }
 
     private func word(_ because: HostBecause, _ shown: HostShown) -> String {
         let which: Because
         switch because {
-        case .refused(let why): return word(why)
+        case .refused(let why): return word(why, shown)
         case .notConfirmed: which = .notConfirmed
         case .lineLost: which = .lineLost
         case .cancelled: which = .cancelled

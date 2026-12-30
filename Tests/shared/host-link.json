@@ -824,6 +824,58 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": {
+      "done": {
+       "notDone": "noClaude"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "notDone": "noClaudeOnServer"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "noClaudeOnServer"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "noClaudeHere"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "ended": "noRoad"
     }
    }
