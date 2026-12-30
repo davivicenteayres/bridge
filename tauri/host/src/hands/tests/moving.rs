@@ -53,6 +53,18 @@ impl There {
         Self::at(place, false)
     }
 
+    pub(super) fn reopen(self) -> Self {
+        let Self {
+            place,
+            agent,
+            hands,
+            arrivals,
+            ..
+        } = self;
+        drop((hands, arrivals));
+        Self::with(place, agent)
+    }
+
     pub(super) fn at(place: Place, starts_asleep: bool) -> Self {
         let agent = Arc::new(StdMutex::new(Agent {
             status: (!starts_asleep).then_some("idle"),
@@ -66,6 +78,10 @@ impl There {
             says_no_room: false,
             last_words: false,
         }));
+        Self::with(place, agent)
+    }
+
+    fn with(place: Place, agent: Arc<StdMutex<Agent>>) -> Self {
         let (now, cwd, talk) = (agent.clone(), place.project(), talk_of(&place));
         let runner = Arc::new(FakeRunner::new(move |call: &Call| {
             let has = |word: &str| call.arguments.iter().any(|argument| argument == word);

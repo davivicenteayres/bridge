@@ -25,25 +25,10 @@ pub struct Taking {
 impl Core {
     pub(super) async fn take(&self, from: MachineId, taking: Taking) -> Result<u64, Why> {
         let mover = self.mover()?;
-        let landing = &taking.landing;
-        if TalkId::new(&taking.agent).is_none() || !is_a_name(&landing.name) {
-            return Err(Why::NotUnderstood);
-        }
-        self.shelf.preset(&landing.preset)?;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let known = mover.arrivals.ledger().get(&taking.crossing);
         if known.map_err(refused)?.is_none() {
-            self.nobody_awake(&taking.agent).await?;
-            self.name_is_free(&landing.name).await?;
-            if self.holds(&taking.agent, true)? {
-                return Err(Why::Moving);
-            }
+            self.can_land(&taking.agent, &taking.landing, false).await?;
             mover.has_room(taking.total)?;
-            let arrivals = Arc::clone(&mover.arrivals);
-            let checked = move || arrivals.can_take(Path::new(&folder));
-            off_the_line(checked)
-                .await?
-                .map_err(|why| not_placed(&why))?;
         }
         let receiving = mover.arrivals.ledger().receive(
             &taking.crossing,
@@ -57,6 +42,39 @@ impl Core {
             .map_err(refused)?
             .have()
             .map_err(|_| Why::CrossingsUnread)
+    }
+
+    pub(super) async fn can_land(
+        &self,
+        agent: &str,
+        landing: &Landing,
+        is_brought: bool,
+    ) -> Result<(), Why> {
+        if TalkId::new(agent).is_none() || !is_a_name(&landing.name) {
+            return Err(Why::NotUnderstood);
+        }
+        self.preset_for(landing, is_brought)?;
+        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        self.nobody_awake(agent).await?;
+        self.name_is_free(&landing.name).await?;
+        if self.holds(agent, true)? {
+            return Err(Why::Moving);
+        }
+        let arrivals = Arc::clone(&self.mover()?.arrivals);
+        off_the_line(move || arrivals.can_take(Path::new(&folder)))
+            .await?
+            .map_err(|why| not_placed(&why))
+    }
+
+    fn preset_for(&self, landing: &Landing, is_brought: bool) -> Result<bridge_core::Preset, Why> {
+        if !is_brought {
+            return self.shelf.preset(&landing.preset);
+        }
+        let preset = self.shelf.any_preset(&landing.preset)?;
+        if preset.skip_permissions {
+            return Err(Why::PresetSkipsPermissions);
+        }
+        Ok(preset)
     }
 
     pub(super) fn expects(&self, from: MachineId) -> bool {
@@ -92,7 +110,7 @@ impl Core {
             _ => return Err(Why::CrossingClosed),
         }
         let landing = known.landing.clone().ok_or(Why::CrossingClosed)?;
-        let preset = self.shelf.preset(&landing.preset)?;
+        let preset = self.preset_for(&landing, known.is_brought)?;
         let folder = self.shelf.folder_of(landing.project.as_deref())?;
         let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
         off_the_line(move || arrivals.prepare(&which, from))
@@ -142,7 +160,7 @@ impl Core {
         let Ok(mover) = self.mover() else {
             return Ok(());
         };
-        let all = mover.arrivals.ledger().all().map_err(refused)?;
+        let all = mover.arrivals.ledger().all_readable().map_err(refused)?;
         for known in all.iter().filter(|known| known.phase == Phase::Waking) {
             let listed = self.listed(&known.agent).await?;
             let is_asleep = !listed.is_some_and(|one| one.is_alive());
@@ -229,7 +247,7 @@ impl Core {
 }
 
 impl Mover {
-    fn has_room(&self, total: Total) -> Result<(), Why> {
+    pub(super) fn has_room(&self, total: Total) -> Result<(), Why> {
         let needs = total.bytes.saturating_mul(2);
         match (self.look.free_bytes)(self.arrivals.ledger().folder()) {
             Some(free) if free < needs => Err(Why::NoRoom),

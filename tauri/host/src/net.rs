@@ -19,12 +19,14 @@ mod caller;
 mod frame;
 mod host;
 mod origin;
+mod road;
 mod tally;
 #[cfg(test)]
 mod tests;
 
 pub use caller::{CallError, Caller, Confirmer, NoPiece, OrderSigner};
 pub use host::{Host, Journal};
+pub use road::Road;
 pub use tally::{Refused, TELL_EVERY, Tally};
 
 pub const ALPN: &[u8] = b"kiwibridge/host/1";
@@ -149,6 +151,10 @@ fn group_of(line: &Connection) -> Option<NamedGroup> {
 
 fn peer_of(line: &Connection) -> MachineId {
     MachineId::new(*line.remote_id().as_bytes())
+}
+
+fn machine_of_address(address: &EndpointAddr) -> MachineId {
+    MachineId::new(*address.id.as_bytes())
 }
 
 pub fn machine_of(endpoint: &Endpoint) -> MachineId {

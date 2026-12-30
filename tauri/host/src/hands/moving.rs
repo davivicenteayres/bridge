@@ -169,7 +169,9 @@ impl Core {
 
     async fn is_still_leaving(&self) -> bool {
         let _turn = self.changing.lock().await;
-        let all = self.mover().map(|mover| mover.arrivals.ledger().all());
+        let all = self
+            .mover()
+            .map(|mover| mover.arrivals.ledger().all_readable());
         let mut is_waiting = false;
         for known in all.into_iter().flatten().flatten() {
             if known.phase == Phase::Paused {
@@ -373,7 +375,14 @@ impl Core {
     async fn back(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
         let mover = self.mover()?;
         let ledger = mover.arrivals.ledger();
-        let known = theirs(ledger.get(id), from)?;
+        let known = ledger.get(id).map_err(refused)?;
+        if known.is_none() {
+            mover
+                .arrivals
+                .fate(id, from, "", now())
+                .map_err(|_| Why::CrossingsUnread)?;
+        }
+        let known = theirs(Ok(known), from)?;
         if known.phase == Phase::Paused {
             return match self.never_left(&known).await {
                 Ok(()) => Ok(Followed::Back),
@@ -556,6 +565,12 @@ async fn blocking(
         Ok(Err(BundleError::Disk(_))) => Err(Why::TalkUnread),
         Err(_) => Err(Why::Failed),
     }
+}
+
+pub fn random_crossing() -> Option<CrossingId> {
+    let mut bytes = [0; 16];
+    aws_lc_rs::rand::fill(&mut bytes).ok()?;
+    CrossingId::new(&bytes.map(|byte| format!("{byte:02x}")).concat())
 }
 
 pub fn now() -> u64 {

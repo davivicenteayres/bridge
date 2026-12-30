@@ -1,0 +1,118 @@
+use iroh::{Endpoint, EndpointAddr, RelayUrl};
+use tokio::sync::Mutex;
+
+use super::caller::{CallError, Caller, Confirmer, NoPiece, OrderSigner};
+use super::{Answer, machine_of_address};
+use crate::crossing::ledger::CrossingId;
+use crate::hands::{Far, Following, Lost, Moving, Outcome, Why};
+use crate::order::Action;
+use crate::peers::MachineId;
+
+pub struct Road<S, C> {
+    endpoint: Endpoint,
+    address: EndpointAddr,
+    relays: Vec<RelayUrl>,
+    signer: S,
+    confirmer: C,
+    line: Mutex<Option<Caller>>,
+}
+
+impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
+    pub fn new(
+        endpoint: Endpoint,
+        address: EndpointAddr,
+        relays: Vec<RelayUrl>,
+        signer: S,
+        confirmer: C,
+    ) -> Self {
+        Self {
+            endpoint,
+            address,
+            relays,
+            signer,
+            confirmer,
+            line: Mutex::default(),
+        }
+    }
+
+    async fn dialled<'a>(&self, line: &'a mut Option<Caller>) -> Result<&'a Caller, Lost> {
+        if line.is_none() {
+            let caller = Caller::dial(&self.endpoint, self.address.clone(), &self.relays).await;
+            *line = Some(caller.map_err(|_| Lost::Line)?);
+        }
+        line.as_ref().ok_or(Lost::Line)
+    }
+}
+
+impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C> {
+    fn machine(&self) -> MachineId {
+        machine_of_address(&self.address)
+    }
+
+    async fn begin(&self, moving: &Moving) -> Result<Outcome, Lost> {
+        let data = serde_json::to_string(moving).map_err(|_| Lost::Line)?;
+        let mut line = self.line.lock().await;
+        let caller = self.dialled(&mut line).await?;
+        let answer = caller
+            .act_confirmed(&self.signer, &self.confirmer, Action::Move, &data)
+            .await;
+        heard(&mut line, answer)
+    }
+
+    async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
+        let data = serde_json::to_string(following).map_err(|_| Lost::Line)?;
+        let mut line = self.line.lock().await;
+        let caller = self.dialled(&mut line).await?;
+        let answer = caller.act(&self.signer, Action::Follow, &data).await;
+        heard(&mut line, answer)
+    }
+
+    async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
+        let mut line = self.line.lock().await;
+        let caller = self.dialled(&mut line).await?;
+        let piece = caller.piece(crossing, at).await;
+        carried(&mut line, piece)
+    }
+
+    async fn give_piece(
+        &self,
+        crossing: &CrossingId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<Result<u64, Why>, Lost> {
+        let mut line = self.line.lock().await;
+        let caller = self.dialled(&mut line).await?;
+        let kept = caller.give_piece(crossing, at, piece).await;
+        carried(&mut line, kept)
+    }
+}
+
+fn heard(line: &mut Option<Caller>, answer: Result<Answer, CallError>) -> Result<Outcome, Lost> {
+    match answer {
+        Ok(Answer::Outcome(outcome)) => Ok(outcome),
+        Err(CallError::NotConfirmed) => Err(Lost::NotConfirmed),
+        Ok(Answer::NeedsConfirmation | Answer::NeedsPass) => Err(Lost::NotConfirmed),
+        Ok(Answer::Refused | Answer::Expired) => Ok(Outcome::NotDone(Why::OrderRefused)),
+        _ => {
+            hang_up(line);
+            Err(Lost::Line)
+        }
+    }
+}
+
+fn carried<T>(line: &mut Option<Caller>, told: Result<T, NoPiece>) -> Result<Result<T, Why>, Lost> {
+    match told {
+        Ok(told) => Ok(Ok(told)),
+        Err(NoPiece::Refused(why)) => Ok(Err(why)),
+        Err(NoPiece::Line(_)) => {
+            hang_up(line);
+            Err(Lost::Line)
+        }
+    }
+}
+
+fn hang_up(line: &mut Option<Caller>) {
+    if let Some(caller) = line.take() {
+        caller.connection().close(0u32.into(), b"again");
+    }
+}

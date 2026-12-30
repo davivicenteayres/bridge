@@ -43,6 +43,7 @@ impl<'de> Deserialize<'de> for CrossingId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Phase {
+    Asked,
     Receiving,
     Waking,
     Arrived,
@@ -51,6 +52,12 @@ pub enum Phase {
     Sent,
     Released,
     Back,
+}
+
+impl Phase {
+    const fn is_coming(self) -> bool {
+        matches!(self, Self::Asked | Self::Receiving | Self::Waking)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +86,10 @@ pub struct Crossing {
     pub code: Option<Code>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub landing: Option<Landing>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_brought: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_told: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,7 +139,17 @@ impl Hold {
 
 impl Crossing {
     fn is_unknown(&self) -> bool {
-        self.phase == Phase::Dead && self.total.is_none()
+        self.phase == Phase::Dead && self.total.is_none() && self.landing.is_none()
+    }
+
+    pub const fn is_open(&self) -> bool {
+        match self.phase {
+            Phase::Sent => true,
+            Phase::Asked | Phase::Receiving | Phase::Waking | Phase::Arrived | Phase::Dead => {
+                self.is_brought && !self.is_told
+            }
+            Phase::Paused | Phase::Released | Phase::Back => false,
+        }
     }
 }
 
@@ -292,7 +313,7 @@ impl Ledger {
         let _turn = self.turn();
         if let Some(known) = self.known(id, with)? {
             match known.phase {
-                Phase::Receiving => {}
+                Phase::Receiving if !known.is_brought => {}
                 Phase::Dead => return Err(LedgerError::Dead),
                 _ => return Err(LedgerError::Finished),
             }
@@ -300,10 +321,7 @@ impl Ledger {
                 return Err(LedgerError::NotTheSame);
             }
         } else {
-            let is_busy = self
-                .read_all()?
-                .iter()
-                .any(|other| matches!(other.phase, Phase::Receiving | Phase::Waking));
+            let is_busy = self.read_all()?.iter().any(|other| other.phase.is_coming());
             if is_busy {
                 return Err(LedgerError::OneAtATime);
             }
@@ -319,9 +337,73 @@ impl Ledger {
                 process: None,
                 code: None,
                 landing,
+                is_brought: false,
+                is_told: false,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
+    }
+
+    pub fn asking(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        agent: &str,
+        landing: Landing,
+        now: u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        if self.known(id, with)?.is_some() {
+            return Err(LedgerError::Finished);
+        }
+        if self.read_all()?.iter().any(|other| other.phase.is_coming()) {
+            return Err(LedgerError::OneAtATime);
+        }
+        self.write(&Crossing {
+            id: id.clone(),
+            with,
+            agent: agent.to_owned(),
+            total: None,
+            phase: Phase::Asked,
+            since: now,
+            is_asleep: false,
+            back_by: None,
+            process: None,
+            code: None,
+            landing: Some(landing),
+            is_brought: true,
+            is_told: false,
+        })
+    }
+
+    pub fn asked(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        total: Total,
+        now: u64,
+    ) -> Result<Incoming, LedgerError> {
+        if total.bytes == 0 || total.bytes > MAX_TOTAL {
+            return Err(LedgerError::Piece(PieceError::TooMuch));
+        }
+        let _turn = self.turn();
+        self.step(id, with, &[Phase::Asked], now, |known| {
+            known.phase = Phase::Receiving;
+            known.total = Some(total);
+        })?;
+        Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
+    }
+
+    pub fn told(&self, id: &CrossingId) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.is_told = true;
+        self.write(&known)
+    }
+
+    pub fn all_readable(&self) -> Result<Vec<Crossing>, LedgerError> {
+        let _turn = self.turn();
+        self.readable()
     }
 
     pub(super) fn waking(
@@ -379,13 +461,15 @@ impl Ledger {
                 process: None,
                 code: None,
                 landing: None,
+                is_brought: false,
+                is_told: false,
             })?;
             return Ok(Fate::NeverArrives);
         };
         match known.phase {
             Phase::Waking | Phase::Arrived => Ok(Fate::Arrived),
             Phase::Dead => Ok(Fate::NeverArrives),
-            Phase::Receiving => {
+            Phase::Asked | Phase::Receiving => {
                 self.kill(known, now)?;
                 Ok(Fate::NeverArrives)
             }
@@ -443,6 +527,8 @@ impl Ledger {
             process,
             code: Some(code),
             landing: None,
+            is_brought: false,
+            is_told: false,
         })
     }
 
@@ -520,7 +606,7 @@ impl Ledger {
         self.for_each_readable(|known| {
             let is_old = now.saturating_sub(known.since) >= PARTS_LIFE_SECONDS;
             match known.phase {
-                Phase::Receiving if is_old => self.kill(known, now),
+                Phase::Asked | Phase::Receiving if is_old => self.kill(known, now),
                 Phase::Dead | Phase::Arrived => self.drop_parts(&known.id),
                 _ => Ok(()),
             }
@@ -544,7 +630,7 @@ impl Ledger {
             if for_good && known.is_unknown() {
                 return Ok(fs::remove_dir_all(self.folder_of(&known.id))?);
             }
-            if known.phase == Phase::Receiving {
+            if matches!(known.phase, Phase::Asked | Phase::Receiving) {
                 return self.kill(known, now);
             }
             Ok(())

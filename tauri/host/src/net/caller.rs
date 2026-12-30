@@ -5,7 +5,10 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::timeout;
 
 use super::frame::{Frame, MARK};
-use super::{ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, stays_in};
+use super::{
+    ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
+    stays_in,
+};
 use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
@@ -63,7 +66,7 @@ impl Caller {
         if !stays_in(relays, &address) {
             return Err(CallError::ForeignRelay);
         }
-        let there = MachineId::new(*address.id.as_bytes());
+        let there = machine_of_address(&address);
         let connection = timeout(PATIENCE, endpoint.connect(address, ALPN))
             .await
             .map_err(|_| CallError::Late)?

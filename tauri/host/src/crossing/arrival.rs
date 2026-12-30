@@ -240,7 +240,7 @@ impl Arrivals {
     fn tidy_all(&self) -> Result<(), ArrivalError> {
         let mut worst = Ok(());
         for known in self.ledger.readable()? {
-            if known.phase != Phase::Receiving {
+            if !matches!(known.phase, Phase::Asked | Phase::Receiving) {
                 worst = worst.and(self.tidy(&known));
             }
         }
@@ -257,7 +257,7 @@ impl Arrivals {
     fn tidy(&self, known: &Crossing) -> Result<(), ArrivalError> {
         let folder: PathBuf = self.ledger.folder_of(&known.id);
         match known.phase {
-            Phase::Receiving | Phase::Dead => self.home.put_back(&folder)?,
+            Phase::Asked | Phase::Receiving | Phase::Dead => self.home.put_back(&folder)?,
             Phase::Arrived => self.home.settle(&folder)?,
             Phase::Waking | Phase::Paused | Phase::Sent | Phase::Released | Phase::Back => {
                 return Ok(());

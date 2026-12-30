@@ -48,6 +48,12 @@ impl Shelf {
             .ok_or(Why::PresetClosed)
     }
 
+    pub fn any_preset(&self, id: &str) -> Result<Preset, Why> {
+        let all = self.presets.load().map_err(|_| Why::PresetsUnread)?;
+        let mut all = all.into_iter();
+        all.find(|preset| preset.id == id).ok_or(Why::PresetClosed)
+    }
+
     pub fn projects(&self) -> BTreeMap<String, String> {
         std::fs::read(self.folder.join("project-folders.json"))
             .ok()

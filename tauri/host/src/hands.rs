@@ -17,11 +17,13 @@ use crate::crossing::ledger::{CrossingId, Holds};
 use crate::order::Action;
 use crate::peers::MachineId;
 
+mod conducting;
 mod moving;
 mod receiving;
 mod shelf;
 mod waiting;
 
+pub use conducting::{Because, Far, Lost, Moved};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
@@ -149,6 +151,7 @@ pub enum Why {
     Parked,
     PresetsUnread,
     PresetClosed,
+    PresetSkipsPermissions,
     ProjectOutside,
     NoStandardFolder,
     BadMessage,
@@ -157,6 +160,7 @@ pub enum Why {
     NeedsAnswer,
     TooManyWaiting,
     TooManyOrders,
+    OrderRefused,
     NotDelivered,
     Unsure,
     StoppedNotBack,
@@ -213,6 +217,7 @@ struct Core {
     watching: AtomicBool,
     moves: Moves,
     waits_for_the_rest: AtomicBool,
+    conducting: Mutex<()>,
 }
 
 impl CoreHands {
@@ -247,6 +252,7 @@ impl CoreHands {
             watching: AtomicBool::new(false),
             moves,
             waits_for_the_rest: AtomicBool::new(false),
+            conducting: Mutex::default(),
         }))
     }
 
