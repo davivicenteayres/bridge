@@ -2550,6 +2550,10 @@ dialog > .window-buttons {
   margin: 0;
 }
 
+.join-hint {
+  font-size: var(--text-callout);
+}
+
 .join-label {
   font-size: var(--text-callout);
   font-weight: 600;
@@ -2726,4 +2730,10 @@ body:has(.join-card) .footer > .secondary {
   background: var(--red);
   box-shadow: none;
   color: var(--on-red);
+}
+
+.join-steps > .unsure i {
+  background: var(--orange);
+  box-shadow: none;
+  color: var(--canvas);
 }

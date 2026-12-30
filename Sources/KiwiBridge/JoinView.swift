@@ -25,7 +25,7 @@ struct JoinView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Button(action: acts.close) { Label("Ponte", systemImage: "chevron.left").scaledFont(.callout) }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.quietText)
                 Text("Juntar computador").scaledFont(.largeTitle) { $0.bold() }
             }
             VStack(spacing: 14) {
@@ -68,7 +68,7 @@ struct JoinView: View {
         case .unsure:
             mark("questionmark.circle.fill", .decide)
             title("Não sei se o outro terminou")
-            line("Junte os dois outra vez.")
+            line("Junte os dois de novo.")
             HStack(spacing: 8) {
                 Button("Fechar", action: acts.close).buttonStyle(.bordered)
                 Button("Juntar de novo", action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
@@ -100,7 +100,7 @@ struct JoinView: View {
 
     private func line(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
 
-    private func hint(_ words: String) -> some View { line(words).scaledFont(.callout).foregroundStyle(.secondary) }
+    private func hint(_ words: String) -> some View { line(words).scaledFont(.callout) }
 
     private func after(_ after: Joining.After) -> some View {
         switch after {
@@ -136,7 +136,7 @@ private struct JoinLeft: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(Joining.left(until: end, now: context.date)).monospacedDigit().scaledFont(.callout).foregroundStyle(.secondary)
+            Text(Joining.left(until: end, now: context.date)).monospacedDigit().scaledFont(.callout).foregroundStyle(.quietText)
         }
     }
 }
@@ -197,7 +197,7 @@ private struct JoinNumbers: View {
             .task { isTyping = true }
         Text(isOwn ? "Esse é o número daqui. Digite o que aparece no outro." : "Digite só um número que você está vendo num computador seu.")
             .scaledFont(.callout)
-            .foregroundStyle(isOwn ? AnyShapeStyle(.decideText) : AnyShapeStyle(.secondary))
+            .foregroundStyle(isOwn ? AnyShapeStyle(.decideText) : AnyShapeStyle(.primary))
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 10) {
             Button("Cancelar", action: acts.close).buttonStyle(.bordered)
@@ -261,16 +261,20 @@ private struct JoinSteps: View {
         HStack(spacing: 20) {
             ForEach(Array(Joining.steps.enumerated()), id: \.offset) { at, words in
                 let isDone = at < joining.step
-                let isBad = at == joining.step && joining.isBad
+                let isOpen = at == joining.step && joining == .unsure
+                let isBad = at == joining.step && joining.isBad && !isOpen
                 Label {
                     Text(words).scaledFont(.callout) { at <= joining.step ? $0.bold() : $0 }
                 } icon: {
-                    Image(systemName: isDone ? "checkmark.circle.fill" : isBad ? "xmark.circle.fill" : "circle")
-                        .foregroundStyle(isDone ? AnyShapeStyle(Tone.live) : isBad ? AnyShapeStyle(Tone.alert) : AnyShapeStyle(.secondary))
+                    Image(systemName: isDone ? "checkmark.circle.fill" : isBad ? "xmark.circle.fill" : isOpen ? "questionmark.circle.fill" : "circle")
+                        .foregroundStyle(
+                            isDone
+                                ? AnyShapeStyle(Tone.live) : isBad ? AnyShapeStyle(Tone.alert) : isOpen ? AnyShapeStyle(Tone.decide) : AnyShapeStyle(.quietText)
+                        )
                 }
-                .foregroundStyle(at <= joining.step ? .primary : .secondary)
+                .foregroundStyle(at <= joining.step ? AnyShapeStyle(.primary) : AnyShapeStyle(.quietText))
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(isDone ? "feito" : isBad ? "falhou" : at == joining.step ? "agora" : "por fazer")
+                .accessibilityValue(isDone ? "feito" : isBad ? "falhou" : isOpen ? "não se sabe" : at == joining.step ? "agora" : "por fazer")
             }
         }
     }

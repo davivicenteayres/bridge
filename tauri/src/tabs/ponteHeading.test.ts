@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { unlinked, type MacView } from "../mac/macView.ts";
-import { ponteHeading, type PonteState } from "./ponteHeading.ts";
+import { ponteHeading, type PonteState, timeLine } from "./ponteHeading.ts";
 
 const live: MacView = { ...unlinked, link: "live", seen: "agora" };
 
@@ -83,4 +83,9 @@ test("a Mac that is linked but silent is never told to wait for the link, and a 
   expect(ponteHeading({ ...calm, mac: { ...unlinked, noAnswer: true } }).line).not.toContain(
     "quando o elo voltar",
   );
+});
+
+test("the time it promises is the time a real crossing took, one agent after the other", () => {
+  expect(timeLine(1)).toBe("Leva de 1 a 2 minutos. Ninguém perde o que estava fazendo.");
+  expect(timeLine(2)).toContain("Um de cada vez, de 1 a 2 minutos cada um.");
 });

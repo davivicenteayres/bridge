@@ -31,7 +31,7 @@ import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
-import { ponteHeading, quickLine } from "./ponteHeading.ts";
+import { ponteHeading, timeLine } from "./ponteHeading.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
 import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
@@ -283,7 +283,9 @@ export function BridgeTab({
               </button>
             ) : null}
             <MoveNoteLine moves={moves} />
-            {button && !moves.running ? <p className="secondary small">{quickLine}</p> : null}
+            {button && !moves.running ? (
+              <p className="secondary small">{timeLine(coming.length)}</p>
+            ) : null}
             {staying.map((agent) => (
               <p key={agent.name} className="secondary small">
                 {stayLine(agent, there)}

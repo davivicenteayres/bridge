@@ -83,6 +83,10 @@ public struct CrossingPlan: Sendable, Equatable {
         }
     }
 
+    public static func timeLine(_ agents: Int) -> String {
+        agents == 1 ? "Leva de 1 a 2 minutos." : "Um de cada vez, de 1 a 2 minutos cada um."
+    }
+
     public var filesLine: String? { Self.filesLine(coming.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem") }
 
     public static func filesLine(_ names: [String], on origin: String, verb: String) -> String? {

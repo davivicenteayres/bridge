@@ -97,7 +97,7 @@ struct ComputersHub: View {
                 colors: chosenColors.colors(KiwiBridgeApp.demoColors, book: book))
             VStack(spacing: 1) {
                 Text("Mac").bold()
-                Text("você está aqui").scaledFont(.callout).foregroundStyle(.secondary)
+                Text("você está aqui").scaledFont(.callout).foregroundStyle(.quietText)
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .accessibilityElement(children: .combine)
@@ -115,7 +115,7 @@ struct ComputersHub: View {
     }
 
     private var empty: some View {
-        Button(action: join) { Text("+ Juntar computador").scaledFont(.callout).foregroundStyle(.secondary) }
+        Button(action: join) { Text("+ Juntar computador").scaledFont(.callout).foregroundStyle(.quietText) }
             .buttonStyle(HubButton(isChosen: false))
     }
 
@@ -131,10 +131,10 @@ struct ComputersHub: View {
                 Text(spoke.name).bold().lineLimit(1)
                 Text(spoke.line)
                     .scaledFont(.callout)
-                    .foregroundStyle(spoke.isWell ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decideText))
+                    .foregroundStyle(spoke.isWell ? AnyShapeStyle(.quietText) : AnyShapeStyle(.decideText))
                     .fixedSize(horizontal: false, vertical: true)
                 if let under = spoke.under, spoke.isWell || !(isShort || inRow) {
-                    Text(under).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(under).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
                 if spoke.opens == .join {
                     Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)

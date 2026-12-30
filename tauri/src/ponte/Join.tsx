@@ -103,7 +103,7 @@ function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinAc
           Esse é o número daqui. Digite o que aparece no outro.
         </p>
       ) : (
-        <p className="secondary">Digite só um número que você está vendo num computador seu.</p>
+        <p className="join-hint">Digite só um número que você está vendo num computador seu.</p>
       )}
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={acts.onClose}>
@@ -255,7 +255,7 @@ function Step({
           <JoinIcon kind="two" />
           <h2>Abra “Juntar computador” no outro também</h2>
           <p>Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.</p>
-          <p className="secondary">
+          <p className="join-hint">
             Num Linux, escreva <code>bridge-host join</code> no terminal dele.
           </p>
           <Cancel onClose={acts.onClose} />
@@ -268,7 +268,7 @@ function Step({
         <>
           <JoinIcon kind={here === "mac" ? "touch" : "hello"} />
           <Confirming here={here} typed={joining.typed} />
-          <p className="secondary">Sem a confirmação, nada fica ligado.</p>
+          <p className="join-hint">Sem a confirmação, nada fica ligado.</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -281,7 +281,7 @@ function Step({
           <h2>Falta confirmar no outro computador</h2>
           <p>Este já está pronto. Digite lá o número daqui e confirme.</p>
           <Mine number={joining.met.number} />
-          <p className="secondary">Se ele não confirmar, nada passa entre os dois.</p>
+          <p className="join-hint">Se ele não confirmar, nada passa entre os dois.</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -296,7 +296,7 @@ function Step({
             ?
           </span>
           <h2>Não sei se o outro terminou</h2>
-          <p>Junte os dois outra vez.</p>
+          <p>Junte os dois de novo.</p>
           <div className="join-buttons">
             <button type="button" className="capsule" onClick={acts.onClose}>
               Fechar
@@ -312,16 +312,18 @@ function Step({
   }
 }
 
+const stepMarks = { done: "✓", ahead: "", now: "", bad: "✕", unsure: "?" } as const;
+
 function Steps({ joining }: { joining: Joining }) {
   const step = stepOf(joining);
-  const isBad = joining.at === "failed" || joining.at === "unsure";
+  const here = joining.at === "failed" ? "bad" : joining.at === "unsure" ? "unsure" : "now";
   return (
     <ol className="join-steps">
       {STEPS.map((words, at) => {
-        const state = at < step ? "done" : at > step ? "ahead" : isBad ? "bad" : "now";
+        const state = at < step ? "done" : at > step ? "ahead" : here;
         return (
           <li key={words} className={state} aria-current={state === "now" ? "step" : undefined}>
-            <i aria-hidden="true">{state === "done" ? "✓" : state === "bad" ? "✕" : ""}</i>
+            <i aria-hidden="true">{stepMarks[state]}</i>
             {words}
           </li>
         );

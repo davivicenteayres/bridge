@@ -78,6 +78,8 @@ test("an end nobody is sure about never says that nothing was joined", () => {
     const page = shown(ends(ended));
     expect(page).toContain("Não sei se o outro terminou");
     expect(page).not.toContain("Nada foi ligado");
+    expect(page).toContain('class="unsure"');
+    expect(page).not.toContain("✕");
   }
 });
 

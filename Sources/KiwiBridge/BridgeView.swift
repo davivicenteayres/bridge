@@ -462,7 +462,7 @@ struct BridgeColumn: View {
         }
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
-            note("Leva menos de 1 minuto. Ninguém perde o que estava fazendo.")
+            note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
         }
         freeButton(prominent: false)
     }
@@ -593,7 +593,7 @@ struct BridgeColumn: View {
         } else if let line = model.busy.eloLine {
             eloWorking(line)
         } else {
-            note("Leva menos de 1 minuto. Cada um continua de onde parou.")
+            note("\(CrossingPlan.timeLine(came.count)) Cada um continua de onde parou.")
         }
         if let files = CrossingPlan.filesLine(came.filter(\.record.agent.filesStay).map(\.agent.name), on: "Mac", verb: "vai") {
             note(files)
