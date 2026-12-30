@@ -473,7 +473,7 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::keyring::list_or_new;
+    use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::readiness::{Around, NOT_JOINED, status};
     use crate::roster::has_a_list;
@@ -535,6 +535,12 @@ mod terminal {
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if command == Command::Install && !is_joined {
             Out.say(NOT_JOINED);
+            return ExitCode::FAILURE;
+        }
+        if command == Command::Install
+            && let Some(why) = never_opens()
+        {
+            Out.say(&why);
             return ExitCode::FAILURE;
         }
         if command == Command::Install {
@@ -614,6 +620,7 @@ mod terminal {
             services: services.as_deref(),
             user: rustix::process::geteuid().as_raw(),
             is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+            never_opens: &never_opens,
         };
         match place() {
             Ok(place) => status(&place, around, screen).await,
@@ -683,6 +690,10 @@ mod terminal {
                 ExitCode::FAILURE
             }
         }
+    }
+
+    fn never_opens() -> Option<String> {
+        why_it_never_opens(&list_folder()?, now())
     }
 
     fn has_closed() -> bool {
