@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::Mutex as Turn;
+use tokio::sync::Notify;
 use tokio::time::sleep;
 
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
@@ -27,6 +28,7 @@ pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 pub struct Here {
     pub account: Desk<Web>,
     pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
+    pub entered: Arc<Notify>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

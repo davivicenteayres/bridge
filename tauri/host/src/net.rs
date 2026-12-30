@@ -9,6 +9,7 @@ use rustls::NamedGroup;
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use serde::{Deserialize, Serialize};
 
+use crate::called::Called;
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
 use crate::forgetting::Notice;
@@ -58,6 +59,7 @@ pub enum Answer {
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
     ShownOut(OrderSignature),
+    IAm(Called),
     NeedsPass,
     NeedsConfirmation,
     Outcome(Outcome),
@@ -74,6 +76,7 @@ pub enum Asked {
     Piece { crossing: CrossingId, at: u64 },
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
+    WhoAreYou,
 }
 
 impl Asked {

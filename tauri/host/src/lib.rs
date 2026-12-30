@@ -1,4 +1,5 @@
 pub mod account;
+pub mod called;
 #[cfg(windows)]
 pub mod chip;
 pub mod client;
@@ -29,3 +30,4 @@ pub mod roster;
 pub mod signing;
 pub mod starting_again;
 pub mod touch;
+pub mod visits;

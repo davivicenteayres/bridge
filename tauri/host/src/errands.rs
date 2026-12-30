@@ -76,6 +76,20 @@ pub enum Wanted {
     StartAgain,
 }
 
+impl Wanted {
+    pub const fn goes_far(&self) -> bool {
+        matches!(
+            self,
+            Self::SendAway { .. }
+                | Self::BringHere { .. }
+                | Self::Agents { .. }
+                | Self::Stop { .. }
+                | Self::Open { .. }
+                | Self::Say { .. }
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum News {
@@ -241,6 +255,7 @@ async fn of_account(
     let Here {
         account: people,
         joins,
+        entered,
     } = people;
     let is_given_up = || wish.is_given_up();
     let opens = |url| news(News::OpenPage { url });
@@ -253,7 +268,13 @@ async fn of_account(
             };
             joins.join(asked, is_given_up).await
         }
-        Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
+        Wanted::Login { with } => {
+            let done = people.enter(with, opens, is_given_up).await;
+            if matches!(done, account::Done::Entered { .. }) {
+                entered.notify_one();
+            }
+            done
+        }
         Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
         Wanted::Logout => people.leave().await,
         Wanted::WasNotMe { number } => people.was_not_me(number).await,

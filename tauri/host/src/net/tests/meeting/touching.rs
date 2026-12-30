@@ -31,6 +31,8 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         bridges: side.bridges.clone(),
         post: Post::new(server).unwrap(),
         settles: None,
+        entered: Arc::default(),
+        watched: tokio::sync::watch::Sender::default().subscribe(),
     }
 }
 
@@ -311,4 +313,73 @@ async fn mail_the_disk_did_not_keep_is_not_read() {
     std::fs::remove_dir(&in_the_way).unwrap();
     assert!(b.host.reads_mail(ours, &mail).await);
     assert!(b.list.lock().unwrap().has_forgotten(gone));
+}
+
+async fn switch(place: Arc<Mutex<String>>) -> (String, Arc<tokio::sync::Notify>) {
+    let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let here = format!("http://{}", door.local_addr().unwrap());
+    let cuts = Arc::new(tokio::sync::Notify::new());
+    let cut = Arc::clone(&cuts);
+    tokio::spawn(async move {
+        let mut open = tokio::task::JoinSet::new();
+        loop {
+            tokio::select! {
+                () = cut.notified() => open = tokio::task::JoinSet::new(),
+                Ok((mut from, _)) = door.accept() => {
+                    let there = place.lock().unwrap().replace("http://", "");
+                    open.spawn(async move {
+                        let mut to = tokio::net::TcpStream::connect(there).await.unwrap();
+                        let _ = tokio::io::copy_bidirectional(&mut from, &mut to).await;
+                    });
+                }
+            }
+        }
+    });
+    (here, cuts)
+}
+
+#[tokio::test]
+async fn whoever_enters_the_account_again_finds_the_other_in_seconds() {
+    for were_in in [false, true] {
+        let Pair { sides: [a, b], .. } = pair(true).await;
+        a.goes_to_meet(&b).await.unwrap();
+        let (ours, theirs) = (a.keys.identity(), b.keys.identity());
+        let strangers = [8, 9].map(|it| MachineId::new([it; 32]));
+        let first = if were_in { [ours, theirs] } else { strangers };
+        let (deleted, _one) = accounts_with(first).await;
+        let (entered, _two) = accounts_with([ours, theirs]).await;
+        let place = Arc::new(Mutex::new(deleted));
+        let (through, cuts) = switch(Arc::clone(&place)).await;
+        let (of_a, of_b) = (touch(&a, &through, None), touch(&b, &through, None));
+        let wakes = [Arc::clone(&of_a.entered), Arc::clone(&of_b.entered)];
+        let addresses = [of_a.addresses.clone(), of_b.addresses.clone()];
+        let person = async {
+            let found = || addresses[0].of(theirs).is_some() && addresses[1].of(ours).is_some();
+            if were_in {
+                wakes.iter().for_each(|it| it.notify_one());
+                until(found).await;
+            } else {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                assert!(!found());
+            }
+            addresses
+                .iter()
+                .for_each(|it| it.keep_only(&BTreeSet::new()));
+            *place.lock().unwrap() = entered;
+            cuts.notify_one();
+            let begun = tokio::time::Instant::now();
+            wakes.iter().for_each(|it| it.notify_one());
+            until(found).await;
+            begun.elapsed()
+        };
+        let found = timeout(SOON, async {
+            tokio::select! {
+                () = of_a.keep(|_| ()) => unreachable!(),
+                () = of_b.keep(|_| ()) => unreachable!(),
+                took = person => took,
+            }
+        });
+        let took = found.await.unwrap();
+        assert!(took < Duration::from_secs(12), "{took:?}");
+    }
 }

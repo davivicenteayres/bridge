@@ -17,6 +17,8 @@ public enum HostEvent: Sendable, Equatable {
     case computers([HostComputer])
     case forgotten([HostForgotten])
     case forgotYou(by: [HostMachine])
+    case path(HostPath)
+    case reach(HostReach)
     case closed(HostClosing)
 }
 
@@ -127,6 +129,8 @@ enum HostLine: Decodable {
     case computers([HostComputer])
     case forgotten([HostForgotten])
     case forgotYou([HostMachine])
+    case path(HostPath)
+    case reach(HostReach)
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -140,6 +144,8 @@ enum HostLine: Decodable {
             case "computers": .computers(try one.read())
             case "forgotten": .forgotten(try one.read())
             case "forgotYou": .forgotYou(try one.read())
+            case "path": .path(try one.read())
+            case "reach": .reach(try one.read())
             default: throw one.unknown
             }
     }
@@ -163,6 +169,7 @@ private struct HostSays: Encodable {
     var answers: Answers?
     var wants: Wants?
     var givesUp: GivesUp?
+    var watch: Bool?
 }
 
 private enum HostAnswer: Encodable {
@@ -239,6 +246,11 @@ public actor HostTalk {
         say(HostSays(givesUp: .init(errand: errand)))
     }
 
+    public func watch(_ isWatched: Bool) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(watch: isWatched))
+    }
+
     public func stop() {
         close(.hostGone)
     }
@@ -268,6 +280,8 @@ public actor HostTalk {
         case .computers(let all): told.yield(.computers(all))
         case .forgotten(let all): told.yield(.forgotten(all))
         case .forgotYou(let by): told.yield(.forgotYou(by: by))
+        case .path(let path): told.yield(.path(path))
+        case .reach(let reach): told.yield(.reach(reach))
         }
         return true
     }

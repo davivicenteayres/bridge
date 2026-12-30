@@ -218,6 +218,12 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         Ok(())
     }
 
+    pub fn starts_over(&mut self) {
+        self.said.clear();
+        self.left.clear();
+        self.key_sent = None;
+    }
+
     pub async fn was_read(&self, machine: MachineId, text: Vec<u8>) {
         let notice = Bytes(text);
         let read = Leave { machine, notice };
@@ -300,8 +306,9 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         if !is_due(self.said.get(&machine).copied(), SAY_AGAIN_AFTER, now) {
             return Ok(());
         }
-        is_done(self.server.ask("say-bridge", &Other { machine }).await)?;
-        self.said.insert(machine, now);
+        if is_done(self.server.ask("say-bridge", &Other { machine }).await)? {
+            self.said.insert(machine, now);
+        }
         Ok(())
     }
 }

@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::called::Called;
 use crate::computers::Listed;
 use crate::forgetting::{Mail, Notice};
 use crate::joining::{JoinKeys, delete_left_keys};
@@ -56,6 +57,7 @@ pub trait Members: Send + Sync {
     fn start_again(&self, _is_free: &dyn Fn() -> bool) -> Result<BTreeSet<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
+    fn is_called(&self, _machine: MachineId, _called: Called) {}
     fn listed(&self, _now: u64) -> Vec<Listed> {
         Vec::new()
     }
@@ -217,6 +219,13 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.cut().extend(&left);
         self.publish(&list);
         Ok(left)
+    }
+
+    fn is_called(&self, machine: MachineId, called: Called) {
+        let mut list = self.list();
+        if list.is_called(machine, called) == Ok(true) {
+            self.publish(&list);
+        }
     }
 
     fn listed(&self, now: u64) -> Vec<Listed> {

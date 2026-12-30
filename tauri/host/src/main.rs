@@ -13,9 +13,10 @@ use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
-    Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
+    Mode, Until, Verdict, exit_after, is_privileged, keep_stdio, mode_of, open_until, peers_for,
+    verdict,
 };
-use bridge_host::link::{End, Link, Wish};
+use bridge_host::link::{End, Link, ToBridge, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
@@ -23,8 +24,9 @@ use bridge_host::post::Post;
 use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
 use bridge_host::touch::{State, Touch};
+use bridge_host::visits::Visits;
 use iroh::SecretKey;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
@@ -169,6 +171,8 @@ async fn serve(
         Some(Server::new(Web::new(place)?, place.to_owned(), here, sign))
     };
     let mut settles = None;
+    let entered = Arc::new(Notify::new());
+    let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
         let ways = Arc::new(Ways {
             endpoint: endpoint.clone(),
@@ -179,11 +183,25 @@ async fn serve(
             host: Arc::clone(&host),
         });
         let telling = Arc::clone(&link);
+        let visits = Visits {
+            host: Arc::clone(&host),
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            addresses: addresses.clone(),
+            bridges: bridges.clone(),
+            watched: link.watched(),
+            person_asks: link.far_errands(),
+        };
+        let tells = Arc::clone(&link);
+        tokio::spawn(visits.keep(move |what| tells.unasked(&what)));
+        watched = link.watched();
+        reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
         let (expecting, moving) = (Arc::clone(&host), hands.clone());
         let people = to_server().zip(to_server()).zip(list);
         let people = people.map(|((ours, joining), list)| Here {
+            entered: Arc::clone(&entered),
             account: People::new(ours),
             joins: Joins {
                 server: joining,
@@ -215,11 +233,19 @@ async fn serve(
             bridges,
             post: Post::new(to_server()?).ok()?,
             settles,
+            entered,
+            watched,
         })
     });
+    let says = |state: &State| {
+        say_state(state);
+        if let Some(link) = &reaches {
+            link.unasked(&ToBridge::Reach(state.reach()));
+        }
+    };
     let keeps_in_touch = async {
         match touch {
-            Some(touch) => touch.keep(say_state).await,
+            Some(touch) => touch.keep(says).await,
             None => std::future::pending().await,
         }
     };
@@ -271,10 +297,15 @@ async fn told_to_close(until: Until, end: Option<Ending>) -> ExitCode {
             let Some(end) = end else {
                 return ExitCode::FAILURE;
             };
-            if end.await == Ok(End::NotUnderstood) {
-                eprintln!("bridge-host: não entendi a Bridge, e fechei.");
-                return ExitCode::FAILURE;
+            let end = end.await.ok();
+            match end {
+                Some(End::NotUnderstood) => {
+                    eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+                }
+                Some(End::StartsAgain) => say("começo do zero ao abrir de novo."),
+                Some(End::BridgeGone) | None => {}
             }
+            return ExitCode::from(exit_after(end));
         }
     }
     ExitCode::SUCCESS

@@ -2,13 +2,14 @@ use std::time::Duration;
 
 use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
-use tokio::time::timeout;
+use tokio::time::{Instant, sleep, timeout};
 
 use super::frame::{Frame, MARK};
 use super::{
     ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
     stays_in,
 };
+use crate::called::Called;
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
@@ -47,6 +48,9 @@ impl From<CallError> for NoPiece {
         Self::Line(why)
     }
 }
+
+const DIRECT_PATIENCE: Duration = Duration::from_secs(3);
+const DIRECT_LOOK: Duration = Duration::from_millis(100);
 
 pub struct Caller {
     connection: Connection,
@@ -119,6 +123,28 @@ impl Caller {
             Answer::SameBridge(theirs) if theirs == same => Ok(()),
             _ => Err(CallError::NotTheSame),
         }
+    }
+
+    pub async fn who_are_you(&self) -> Result<Called, CallError> {
+        match self.ask(&Asked::WhoAreYou).await? {
+            Answer::IAm(called) => Ok(called.as_told()),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn is_direct(&self) -> bool {
+        let is_direct = || {
+            let paths = self.connection.paths();
+            paths.iter().any(|path| path.is_selected() && path.is_ip())
+        };
+        let until = Instant::now() + DIRECT_PATIENCE;
+        while !is_direct() {
+            if Instant::now() >= until || self.connection.close_reason().is_some() {
+                return false;
+            }
+            sleep(DIRECT_LOOK).await;
+        }
+        true
     }
 
     pub const fn shown_out(&self) -> Option<OrderSignature> {
@@ -254,7 +280,11 @@ impl Caller {
             return Err(closed(&self.connection));
         }
         let patience = match asked {
-            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } | Asked::SameBridge(_) => PATIENCE,
+            Asked::Number
+            | Asked::Pass(_)
+            | Asked::Piece { .. }
+            | Asked::SameBridge(_)
+            | Asked::WhoAreYou => PATIENCE,
             Asked::Order(_) | Asked::Forgot(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await

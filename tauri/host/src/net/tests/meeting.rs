@@ -77,6 +77,7 @@ impl OrderSigner for Locker {
 }
 
 mod touching;
+mod visiting;
 
 type Told = Arc<Mutex<Vec<(BTreeSet<MachineId>, bool)>>>;
 

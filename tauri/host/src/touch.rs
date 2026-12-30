@@ -3,6 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use iroh::{Endpoint, RelayUrl, Watcher};
+use serde::Serialize;
+use tokio::sync::{Notify, watch};
 use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 
@@ -15,6 +17,7 @@ use crate::roads::{Addresses, Bridges};
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
 const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
+const QUICK_FOR: Duration = Duration::from_mins(2);
 const SHORTEST_REST: Duration = Duration::from_secs(1);
 const FIRST_TRY_AGAIN: Duration = Duration::from_secs(5);
 const LAST_TRY_AGAIN: Duration = Duration::from_secs(10 * 60);
@@ -23,6 +26,34 @@ const LAST_TRY_AGAIN: Duration = Duration::from_secs(10 * 60);
 pub struct State {
     pub wrong_clocks: BTreeSet<MachineId>,
     pub failed: Option<ServerError>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answers {
+    Ok,
+    NoAnswer,
+    Refused,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reach {
+    pub server: Answers,
+    pub wrong_clocks: BTreeSet<MachineId>,
+}
+
+impl State {
+    pub fn reach(&self) -> Reach {
+        Reach {
+            server: match self.failed {
+                None => Answers::Ok,
+                Some(ServerError::NoAnswer) => Answers::NoAnswer,
+                Some(_) => Answers::Refused,
+            },
+            wrong_clocks: self.wrong_clocks.clone(),
+        }
+    }
 }
 
 pub trait Settles: Clone + Send + Sync + 'static {
@@ -38,6 +69,8 @@ pub struct Touch<L, S, H> {
     pub bridges: Bridges,
     pub post: Post<L, S>,
     pub settles: Option<H>,
+    pub entered: Arc<Notify>,
+    pub watched: watch::Receiver<bool>,
 }
 
 #[derive(Default)]
@@ -68,25 +101,35 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
     pub async fn keep(mut self, says: impl Fn(&State)) {
         let mut address = self.endpoint.watch_addr();
         let mut bridged = self.bridges.seen();
-        let (mut last, mut failures) = (State::default(), 0);
+        let (mut last, mut failures) = (None, 0);
+        let mut quick_until = Instant::now();
+        let entered = Arc::clone(&self.entered);
         let mut aside = Aside::default();
+        let mut was_watched = false;
         loop {
             let _ = address.get();
             bridged.mark_unchanged();
+            if *self.watched.borrow_and_update() && !was_watched {
+                quick_until = Instant::now() + QUICK_FOR;
+            }
+            was_watched = *self.watched.borrow();
             let waiting = self.host.waiting().await;
             let state = self.once(&waiting, &mut aside, unix_millis()).await;
-            failures = if state.failed.is_some() {
+            failures = if state.as_ref().is_some_and(|it| it.failed.is_some()) {
                 failures + 1
             } else {
                 0
             };
-            if state != last {
+            if let Some(state) = state
+                && last.as_ref() != Some(&state)
+            {
                 says(&state);
-                last = state;
+                last = Some(state);
             }
             self.meet(&waiting, &mut aside);
             let begun = Instant::now();
-            let ends = begun + rest(!waiting.is_empty(), failures);
+            let is_quick = begun < quick_until && self.lacks_one();
+            let ends = begun + rest(!waiting.is_empty() || is_quick, failures);
             loop {
                 self.settle(&mut aside);
                 self.tell(&mut aside);
@@ -97,6 +140,17 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                     Some(ended) = aside.tasks.join_next_with_id() => {
                         aside.ended(ended);
                         continue;
+                    }
+                    () = entered.notified() => {
+                        self.post.starts_over();
+                        quick_until = Instant::now() + QUICK_FOR;
+                        failures = 0;
+                        break;
+                    }
+                    Ok(()) = self.watched.changed() => {
+                        if *self.watched.borrow() {
+                            break sleep_until(may_ask).await;
+                        }
                     }
                     Ok(_) = address.updated() => break sleep_until(may_ask).await,
                     Ok(()) = bridged.changed() => {
@@ -111,7 +165,12 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         }
     }
 
-    async fn once(&mut self, waiting: &BTreeSet<MachineId>, aside: &mut Aside, now: u64) -> State {
+    async fn once(
+        &mut self,
+        waiting: &BTreeSet<MachineId>,
+        aside: &mut Aside,
+        now: u64,
+    ) -> Option<State> {
         let mut bridges = self.bridges.machines();
         bridges.extend(waiting);
         aside.out = self.host.forgotten_by().await.into_iter().collect();
@@ -120,9 +179,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         aside
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
-        let Some(round) = self.trade(&bridges, &aside.out, now).await else {
-            return State::default();
-        };
+        let round = self.trade(&bridges, &aside.out, now).await?;
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
             for tries in [&mut aside.settling, &mut aside.telling] {
@@ -131,10 +188,15 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                 }
             }
         }
-        State {
+        Some(State {
             wrong_clocks: round.wrong_clocks,
             failed: round.failed,
-        }
+        })
+    }
+
+    fn lacks_one(&self) -> bool {
+        let mut bridges = self.bridges.machines().into_iter();
+        bridges.any(|machine| self.addresses.of(machine).is_none())
     }
 
     pub(crate) async fn trade(

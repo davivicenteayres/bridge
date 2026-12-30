@@ -1,5 +1,6 @@
 use std::io;
 
+use crate::link::End;
 use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
@@ -25,6 +26,14 @@ impl Verdict {
             Self::Open | Self::NoBridge => 0,
             Self::Privileged => 3,
         }
+    }
+}
+
+pub const fn exit_after(end: Option<End>) -> u8 {
+    match end {
+        Some(End::BridgeGone) | None => 0,
+        Some(End::NotUnderstood) => 1,
+        Some(End::StartsAgain) => 4,
     }
 }
 
@@ -145,5 +154,13 @@ mod tests {
         assert_eq!(mode_of([JOIN, WEIGH]), None);
         assert_eq!(mode_of(["--open"]), None);
         assert_eq!(mode_of([WEIGH, "extra"]), None);
+    }
+
+    #[test]
+    fn only_a_bridge_that_left_ends_with_nothing_more_to_do() {
+        let ends = [None, Some(End::BridgeGone)].map(exit_after);
+        assert_eq!(ends, [0, 0]);
+        let ends = [End::NotUnderstood, End::StartsAgain].map(|end| exit_after(Some(end)));
+        assert_eq!(ends, [1, 4]);
     }
 }

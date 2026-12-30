@@ -18,6 +18,8 @@ use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
+use crate::touch::{Answers, Reach};
+use crate::visits::{How, Path};
 
 const FROM: MachineId = MachineId::new([1; 32]);
 const TO: MachineId = MachineId::new([2; 32]);
@@ -332,6 +334,13 @@ fn the_number_the_person_types_is_read_as_text() {
     assert_eq!(typed, FromBridge::Typed { errand: 7, number });
 }
 
+#[test]
+fn the_bridge_says_whether_its_screen_is_seen() {
+    let said = shared("watch").into_iter();
+    let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
+    assert_eq!(said, [FromBridge::Watch(true), FromBridge::Watch(false)]);
+}
+
 fn of_account() -> [Done; 11] {
     let mac = Computer {
         number: 1,
@@ -428,6 +437,20 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             not_told: BTreeSet::from([TO]),
         }]),
         ToBridge::ForgotYou(vec![TO]),
+        ToBridge::Path(Path {
+            machine: TO,
+            how: How::Direct,
+            last_seen: Some(9),
+        }),
+        ToBridge::Path(Path {
+            machine: FROM,
+            how: How::None,
+            last_seen: None,
+        }),
+        ToBridge::Reach(Reach {
+            server: Answers::NoAnswer,
+            wrong_clocks: BTreeSet::from([TO]),
+        }),
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,

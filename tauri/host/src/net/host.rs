@@ -14,6 +14,7 @@ use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
+use crate::called::Called;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
@@ -53,6 +54,7 @@ pub struct Host {
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
     door: Mutex<()>,
+    seen_at: Mutex<BTreeMap<MachineId, u64>>,
 }
 
 const fn is_of_the_disk(why: RosterError) -> bool {
@@ -79,6 +81,7 @@ impl Host {
     ) -> Arc<Self> {
         Arc::new(Self {
             here: desk.here(),
+            seen_at: Mutex::default(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -368,6 +371,24 @@ impl Host {
         Ok(ours)
     }
 
+    pub fn saw(&self, machine: MachineId) {
+        held(&self.seen_at).insert(machine, self.now());
+    }
+
+    pub fn last_seen(&self, machine: MachineId) -> Option<u64> {
+        held(&self.seen_at).get(&machine).copied()
+    }
+
+    pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
+        let host = Arc::clone(self);
+        let kept = tokio::task::spawn_blocking(move || {
+            if let Some(members) = host.members.get() {
+                members.is_called(machine, called);
+            }
+        });
+        drop(kept.await);
+    }
+
     pub async fn start_again(self: &Arc<Self>, is_free: IsFree) -> Result<(), RosterError> {
         let host = Arc::clone(self);
         let done = tokio::task::spawn_blocking(move || {
@@ -418,15 +439,19 @@ impl Host {
         let members = self.members.get()?;
         let ours = members.transcript_of(machine)?;
         if self.guests.has(machine) {
-            return (ours == *said).then_some(ours);
+            let ours = (ours == *said).then_some(ours)?;
+            self.saw(machine);
+            return Some(ours);
         }
         let peer = members.met(machine, said, self.now()).ok()?;
+        self.saw(machine);
         held(&self.desk).change_peer(machine, peer);
         self.guests.add(machine);
         Some(ours)
     }
 
     pub fn forget(&self, peer: MachineId) {
+        held(&self.seen_at).remove(&peer);
         self.hang_up(peer);
         if !self.worker.forget(peer) {
             (self.journal)("não apaguei tudo o que era do computador esquecido.");
@@ -664,6 +689,9 @@ impl Host {
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }
+        if asked == Asked::WhoAreYou {
+            return Some(Reply::Words(Answer::IAm(Called::here())));
+        }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
             return Some(Reply::Words(answer));
@@ -689,7 +717,9 @@ impl Host {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) => Err(Refusal::NotAPeer),
+            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) | Asked::WhoAreYou => {
+                Err(Refusal::NotAPeer)
+            }
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

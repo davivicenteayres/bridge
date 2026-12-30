@@ -304,6 +304,26 @@ public struct HostForgotten: Sendable, Equatable, Decodable {
     public let notTold: [HostMachine]
 }
 
+public struct HostPath: Sendable, Equatable, Decodable {
+    public enum How: String, Sendable, Decodable {
+        case direct, internet
+        case noAnswer = "none"
+    }
+
+    public let machine: HostMachine
+    public let how: How
+    public let lastSeen: UInt64?
+}
+
+public struct HostReach: Sendable, Equatable, Decodable {
+    public enum Server: String, Sendable, Decodable {
+        case ok, noAnswer, refused
+    }
+
+    public let server: Server
+    public let wrongClocks: [HostMachine]
+}
+
 public struct HostMet: Sendable, Equatable, Decodable {
     public struct Other: Sendable, Equatable, Decodable {
         public let number: UInt64

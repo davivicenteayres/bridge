@@ -74,26 +74,35 @@ impl Bridges {
 }
 
 #[derive(Clone, Default)]
-pub struct Addresses(Arc<Mutex<BTreeMap<MachineId, EndpointAddr>>>);
+pub struct Addresses(Arc<watch::Sender<BTreeMap<MachineId, EndpointAddr>>>);
 
 impl Addresses {
     pub fn put(&self, machine: MachineId, address: EndpointAddr) -> bool {
         if machine != MachineId::new(*address.id.as_bytes()) {
             return false;
         }
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.insert(machine, address);
+        self.0.send_if_modified(|all| {
+            let is_new = all.get(&machine) != Some(&address);
+            all.insert(machine, address);
+            is_new
+        });
         true
     }
 
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.retain(|machine, _| machines.contains(machine));
+        self.0.send_if_modified(|all| {
+            let before = all.len();
+            all.retain(|machine, _| machines.contains(machine));
+            all.len() != before
+        });
     }
 
     pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
-        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.get(&machine).cloned()
+        self.0.borrow().get(&machine).cloned()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, EndpointAddr>> {
+        self.0.subscribe()
     }
 }
 
