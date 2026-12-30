@@ -101,14 +101,14 @@ impl LetterBox {
         now: u64,
         sign: impl FnOnce(&str) -> Vec<u8>,
     ) -> Result<Vec<u8>, LetterError> {
-        if address.len() > LONGEST_ADDRESS {
-            return Err(LetterError::TooLong);
-        }
+        let filled = filled(address)?;
         let last = self.last_sent.get(&their.of).copied().unwrap_or(0);
-        let sent = now.max(last.saturating_add(1));
+        let is_last_wrong = last.saturating_sub(now) > SKEW_MILLIS;
+        let next = if is_last_wrong { now } else { last + 1 };
+        let sent = now.max(next);
         let info = info(self.ours, their.of, &their.key, sent);
         let key = HpkePublicKey(their.key.clone());
-        let sealed = SUITE.seal(info.as_bytes(), &[], address, &key);
+        let sealed = SUITE.seal(info.as_bytes(), &[], &filled, &key);
         let (opens, sealed) = sealed.map_err(|_| LetterError::NoKey)?;
         self.last_sent.insert(their.of, sent);
         let signature = sign(&letter_text(&info, &opens.0, &sealed));
@@ -142,9 +142,7 @@ impl LetterBox {
         let opens = EncapsulatedSecret(letter.opens);
         let address = SUITE.open(&opens, info.as_bytes(), &[], &letter.sealed, &self.private);
         let address = address.map_err(|_| LetterError::NotForUs)?;
-        if address.len() > LONGEST_ADDRESS {
-            return Err(LetterError::TooLong);
-        }
+        let address = emptied(&address).ok_or(LetterError::NotUnderstood)?;
         self.last_opened.insert(from, letter.sent);
         Ok(address)
     }
@@ -190,6 +188,26 @@ fn is_in_time(at: u64, now: u64) -> Result<(), LetterError> {
     let is_ahead = at.saturating_sub(now) > SKEW_MILLIS;
     let is_good = !is_old && !is_ahead;
     is_good.then_some(()).ok_or(LetterError::OutOfTime)
+}
+
+fn filled(address: &[u8]) -> Result<Vec<u8>, LetterError> {
+    let length = u16::try_from(address.len()).map_err(|_| LetterError::TooLong)?;
+    if address.len() > LONGEST_ADDRESS {
+        return Err(LetterError::TooLong);
+    }
+    let mut filled = length.to_be_bytes().to_vec();
+    filled.extend_from_slice(address);
+    filled.resize(2 + LONGEST_ADDRESS, 0);
+    Ok(filled)
+}
+
+fn emptied(filled: &[u8]) -> Option<Vec<u8>> {
+    if filled.len() != 2 + LONGEST_ADDRESS {
+        return None;
+    }
+    let (length, rest) = filled.split_first_chunk()?;
+    let length = usize::from(u16::from_be_bytes(*length));
+    Some(rest.get(..length)?.to_vec())
 }
 
 fn written(what: &impl Serialize) -> Result<Vec<u8>, LetterError> {

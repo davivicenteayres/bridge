@@ -137,3 +137,29 @@ fn the_longest_fits_in_what_the_server_keeps() {
     let refused = mac.write(&longer, &windows.known(), NOW);
     assert_eq!(refused, Err(LetterError::TooLong));
 }
+
+#[test]
+fn a_clock_that_was_ahead_and_was_set_right_works_at_once() {
+    let (mut mac, mut windows) = (Computer::new(1), Computer::new(2));
+    let (their, ahead) = (windows.known(), NOW + 3 * 60 * 60 * 1000);
+    let early = mac.write(ADDRESS, &their, ahead).unwrap();
+    let refused = windows.letters.open(&early, mac.id(), NOW);
+    assert_eq!(refused, Err(LetterError::OutOfTime));
+    for _ in 0..2 {
+        let letter = mac.write(ADDRESS, &their, NOW).unwrap();
+        assert!(windows.letters.open(&letter, mac.id(), NOW).is_ok());
+    }
+}
+
+#[test]
+fn every_letter_is_the_same_size() {
+    let (mut mac, mut windows) = (Computer::new(1), Computer::new(2));
+    let their = windows.known();
+    let mut sizes = Vec::new();
+    for address in [vec![], ADDRESS.to_vec(), vec![7; LONGEST_ADDRESS]] {
+        let letter = mac.write(&address, &their, NOW).unwrap();
+        sizes.push(letter.len());
+        assert_eq!(windows.letters.open(&letter, mac.id(), NOW), Ok(address));
+    }
+    assert!(sizes.iter().all(|size| *size == sizes[0]));
+}
