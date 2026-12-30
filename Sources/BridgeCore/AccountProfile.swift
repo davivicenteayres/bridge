@@ -192,7 +192,9 @@ public struct LoginFailure: Sendable, Equatable {
 
     public var mayNeedTheLog: Bool { times > 1 && (why == .noPage || why == .lost || why == .said(.noPort)) }
 
-    public var mayEnterLater: Bool { [.said(.noServer), .said(.noAnswer), .said(.notOpenYet)].contains(why) || mayNeedTheLog }
+    public var mayEnterLater: Bool {
+        [HostAccountWhy.noServer, .noAnswer, .notOpenYet, .providerBusy, .providerNoAnswer].contains { why == .said($0) } || mayNeedTheLog
+    }
 
     public func lines(_ provider: HostProvider) -> [String] {
         let site = provider.site

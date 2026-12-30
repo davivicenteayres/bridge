@@ -15,7 +15,9 @@ export function oweFilm(shelf: Shelf, owes: boolean): void {
 }
 
 export const mayEnterLater = (failure: LoginFailure): boolean =>
-  ["noServer", "noAnswer", "notOpenYet"].includes(failure.why) || mayNeedTheLog(failure);
+  ["noServer", "noAnswer", "notOpenYet", "providerBusy", "providerNoAnswer"].includes(
+    failure.why,
+  ) || mayNeedTheLog(failure);
 
 export function liveLogin(
   { isIn, login }: Pick<AccountView, "isIn" | "login">,

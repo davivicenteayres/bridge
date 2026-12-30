@@ -75,6 +75,7 @@ struct ParkRunState: Equatable {
 }
 
 struct ShutdownCard: View {
+    var isAway = false
     @Environment(AppModel.self) private var model
     @State private var confirming = false
 
@@ -99,11 +100,11 @@ struct ShutdownCard: View {
                 Button {
                     confirming = true
                 } label: {
-                    Label("Desligar tudo", systemImage: "moon.zzz.fill")
+                    Label(isAway ? "Desligar só o Mac" : "Desligar tudo", systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)
-                .disabled(macCount + windowsCount == 0)
+                .disabled(running == 0)
             }
             .controlSize(.large)
             .disabled(!model.busy.canPark)
@@ -118,8 +119,8 @@ struct ShutdownCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
-        .confirmationDialog("Desligar todos os agentes?", isPresented: $confirming) {
-            Button("Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
+        .confirmationDialog(isAway ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
+            Button(isAway ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(now: false) }
             Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true) }
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
@@ -131,15 +132,17 @@ struct ShutdownCard: View {
     private var macAgents: [Agent] { model.macAgents?.agents ?? [] }
     private var macCount: Int { macAgents.count }
     private var windowsCount: Int { model.windowsAgents.count }
+    private var running: Int { isAway ? macCount : macCount + windowsCount }
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 
     private var headline: String {
         if !model.parked.isEmpty { return "\(Format.plural(model.parked.count, "agente estacionado", "agentes estacionados")) no Mac" }
-        if macCount + windowsCount == 0 { return "Nenhum agente rodando" }
-        return "\(Format.plural(macCount + windowsCount, "agente rodando", "agentes rodando"))"
+        let count = running == 0 ? "Nenhum agente rodando" : Format.plural(running, "agente rodando", "agentes rodando")
+        return isAway ? "\(count) neste Mac" : count
     }
 
     private var detail: String {
+        if isAway { return "O Windows está ligado pela internet: \"Desligar só o Mac\" desliga só os daqui, e os do Windows continuam." }
         let windows =
             switch model.mode {
             case .code: "Windows: \(windowsCount)"
@@ -162,7 +165,8 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if windowsCount > 0 { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
+        if isAway { parts.append("O Windows está ligado pela internet, e os agentes de lá continuam.") }
+        if windowsCount > 0, !isAway { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
         parts.append("São os agentes em segundo plano (claude --bg).")
         if !model.macTerminalAgents.isEmpty {
             parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")

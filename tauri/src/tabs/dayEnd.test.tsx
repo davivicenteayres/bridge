@@ -156,3 +156,13 @@ test("the last line is green only when the Windows side ended well", () => {
     'class="done-line small"',
   );
 });
+
+test("a Mac linked only through the account is not said to be silent", () => {
+  const away: DayEndFacts = { ...macDown, isMacAway: true };
+  expect(dayEndHeadline({ ...away, windows: [] })).toBe("Nenhum agente rodando neste Windows");
+  expect(dayEndHeadline({ ...away, windows: ["b1"] })).toBe("1 agente rodando neste Windows");
+  for (const words of [dayEndDetail(away), confirmMessage(away)]) {
+    expect(words).toContain("ligado pela internet");
+    expect(words).not.toMatch(/não responde|sem resposta/);
+  }
+});

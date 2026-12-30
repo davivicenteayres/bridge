@@ -68,8 +68,8 @@ struct BridgeView: View {
                 )
                 .id(other.id)
                 if isAway || staysOpen {
-                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0).frame(maxWidth: 320).frame(maxWidth: .infinity) }
-                    ShutdownCard()
+                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
+                    ShutdownCard(isAway: isAway)
                 }
             } else {
                 homeBridge(scene, plan)
@@ -406,6 +406,7 @@ struct BridgeColumn: View {
     let scene: PonteScene
     let plan: CrossingPlan
     var top = 54.0
+    var isAway = false
     @State private var confirmFree: ModeTarget?
     @State private var details = false
 
@@ -432,7 +433,11 @@ struct BridgeColumn: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 .disabled(model.isRefreshing)
-                note("Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar.")
+                note(
+                    isAway
+                        ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."
+                        : "Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar."
+                )
             case .nobody:
                 freeButton(prominent: true)
             case .free:

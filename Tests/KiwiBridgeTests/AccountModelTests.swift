@@ -302,8 +302,9 @@ struct AccountModelTests {
 
     @Test("Entrar depois só aparece quando a falha não é da pessoa")
     func mayEnterLater() {
-        for why in [HostAccountWhy.noServer, .noAnswer, .notOpenYet] { #expect(LoginFailure(why: .said(why), times: 1).mayEnterLater) }
-        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .providerNoAnswer, .inAnotherAccount] {
+        let ours: [HostAccountWhy] = [.noServer, .noAnswer, .notOpenYet, .providerBusy, .providerNoAnswer]
+        for why in ours { #expect(LoginFailure(why: .said(why), times: 1).mayEnterLater) }
+        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .inAnotherAccount] {
             #expect(!LoginFailure(why: .said(why), times: 3).mayEnterLater)
         }
         #expect(!LoginFailure(why: .lost, times: 1).mayEnterLater && LoginFailure(why: .lost, times: 2).mayEnterLater)

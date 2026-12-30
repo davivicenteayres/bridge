@@ -186,6 +186,7 @@ export function dayEndFacts(
   mac: Place | undefined,
   mode: WindowsModeControl | null,
   macParks: boolean,
+  isMacAway = false,
 ): DayEndFacts {
   const macAgents = mac?.agents ?? [];
   return {
@@ -194,7 +195,8 @@ export function dayEndFacts(
     windows: here.agents.map((agent) => agent.name),
     windowsFree: mode !== null && isFree(mode.view),
     windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
-    withMac: mac !== undefined && macParks,
+    withMac: mac !== undefined && macParks && !isMacAway,
+    isMacAway,
   };
 }
 
@@ -313,7 +315,13 @@ export function BridgeTab({
       )}
       {computer === "windows" && dayEnd && (another === null || keepsMine) ? (
         <DayEndCard
-          facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
+          facts={dayEndFacts(
+            mine.place,
+            fromMac ? therePlace : undefined,
+            mode,
+            moves.can("park"),
+            isAway,
+          )}
           dayEnd={dayEnd}
           busy={moves.running || (mode?.running ?? false)}
         />

@@ -166,9 +166,15 @@ test("the login of the first opening says where it is, and always has a way on",
     loginOf({ at: "failed", with: "google", failure: { why, times } });
   expect(failed("noServer").page).toContain("Confira a internet e tente de novo.");
   expect(failed("noServer").page).not.toContain("disabled");
-  for (const why of ["noServer", "noAnswer", "notOpenYet"] as const)
+  for (const why of [
+    "noServer",
+    "noAnswer",
+    "notOpenYet",
+    "providerBusy",
+    "providerNoAnswer",
+  ] as const)
     expect(failed(why).did).toEqual(["later"]);
-  for (const why of ["saidNo", "notAllowed", "expired", "providerNoAnswer"] as const)
+  for (const why of ["saidNo", "notAllowed", "expired"] as const)
     expect(failed(why).did).toEqual([]);
   expect(failed("inAnotherAccount").did).toEqual(["profile"]);
   expect(failed("lost").did).toEqual([]);
