@@ -119,7 +119,6 @@ export function LivePonte({
             if (machine !== null) setChosen(machine);
             close();
           },
-          onRename: () => undefined,
         }}
       />
     );

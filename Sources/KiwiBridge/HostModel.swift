@@ -79,10 +79,6 @@ struct HostWarning: Equatable, Identifiable {
         account?.look()
     }
 
-    func wake() {
-        Task { await desk.start() }
-    }
-
     func follow() async {
         await desk.start()
         for await event in desk.events { hear(event) }

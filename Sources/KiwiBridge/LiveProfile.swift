@@ -205,6 +205,6 @@ struct LivePonte: View {
             openAgent: {
                 if let machine = machine(joining) { chosen = machine.text }
                 account.closeJoining()
-            }, rename: { _ in })
+            })
     }
 }

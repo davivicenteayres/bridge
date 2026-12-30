@@ -12,7 +12,7 @@ struct JoinActs {
     var close: () -> Void
     var account: () -> Void
     var openAgent: () -> Void
-    var rename: (String) -> Void
+    var rename: ((String) -> Void)?
 }
 
 struct JoinView: View {
@@ -229,14 +229,16 @@ private struct JoinedStep: View {
         Image(systemName: "checkmark.circle.fill").font(.system(size: 40)).foregroundStyle(Tone.live).accessibilityHidden(true)
         Text("Os dois estão ligados").scaledFont(.title2) { $0.bold() }
         Text(
-            name.map { "O outro diz chamar-se “\($0)”. Você pode dar outro nome; ele muda só neste computador." }
-                ?? "Ele ainda não disse como se chama. Você pode dar um nome; ele muda só neste computador."
+            (name.map { "O outro diz chamar-se “\($0)”." } ?? "Ele ainda não disse como se chama.")
+                + (acts.rename == nil ? "" : " Você pode dar \(name == nil ? "um" : "outro") nome; ele muda só neste computador.")
         )
         .fixedSize(horizontal: false, vertical: true)
-        TextField("Nome do outro computador", text: Binding(get: { mine }, set: { edited = $0 }))
-            .textFieldStyle(.roundedBorder)
-            .frame(maxWidth: 280)
-            .onSubmit(keep)
+        if acts.rename != nil {
+            TextField("Nome do outro computador", text: Binding(get: { mine }, set: { edited = $0 }))
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 280)
+                .onSubmit(keep)
+        }
         HStack(spacing: 8) {
             GrowingButton("Ver na Ponte") {
                 keep()
@@ -254,7 +256,7 @@ private struct JoinedStep: View {
 
     private func keep() {
         let chosen = String(mine.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
-        if !chosen.isEmpty, chosen != name { acts.rename(chosen) }
+        if !chosen.isEmpty, chosen != name { acts.rename?(chosen) }
     }
 }
 
