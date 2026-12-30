@@ -2840,3 +2840,7 @@ body:has(.join-card) .footer > .secondary {
 .profile-buttons > .quiet-danger {
   color: var(--red-text);
 }
+
+.shell:has(.profile-you, .join-card) .footer > .secondary {
+  visibility: hidden;
+}
