@@ -1,0 +1,483 @@
+use std::collections::BTreeMap;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+const HOME: &str = "KB_FAKE_CLAUDE_HOME";
+const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
+const FIRST_NEED: &str = "send a prompt to start";
+const TAKES_A_VALUE: [&str; 9] = [
+    "--name",
+    "--settings",
+    "--model",
+    "--effort",
+    "--tools",
+    "--mcp-config",
+    "--append-system-prompt",
+    "--allowedTools",
+    "--setting-sources",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Agent {
+    id: String,
+    session: String,
+    name: String,
+    cwd: String,
+    settings: Option<String>,
+    pid: Option<u32>,
+    state: String,
+    status: String,
+    waiting_for: Option<String>,
+    started_at: u64,
+}
+
+struct Refusal(String);
+
+impl<E: std::error::Error> From<E> for Refusal {
+    fn from(error: E) -> Self {
+        Self(error.to_string())
+    }
+}
+
+type Answer = Result<String, Refusal>;
+
+fn refuse<T>(why: impl Into<String>) -> Result<T, Refusal> {
+    Err(Refusal(why.into()))
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let Some(home) = std::env::var_os(HOME).filter(|home| !home.is_empty()) else {
+        eprintln!("fake-claude: falta {HOME}; sem ela não toco em pasta nenhuma.");
+        return ExitCode::from(64);
+    };
+    match (Fake {
+        home: PathBuf::from(home),
+    })
+    .answer(&arguments)
+    {
+        Ok(said) => {
+            let mut out = std::io::stdout();
+            let said = out.write_all(said.as_bytes()).and_then(|()| out.flush());
+            ExitCode::from(u8::from(said.is_err()))
+        }
+        Err(Refusal(why)) => {
+            eprintln!("{why}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+struct Fake {
+    home: PathBuf,
+}
+
+struct Asked {
+    values: BTreeMap<String, String>,
+    text: Option<String>,
+}
+
+fn asked(arguments: &[String]) -> Asked {
+    let mut values = BTreeMap::new();
+    let mut text = None;
+    let mut left = arguments.iter();
+    while let Some(word) = left.next() {
+        if word == "--" {
+            text = left.next().cloned();
+            break;
+        }
+        if TAKES_A_VALUE.contains(&word.as_str()) {
+            values.insert(word.clone(), left.next().cloned().unwrap_or_default());
+        } else if !word.starts_with("--") {
+            text = Some(word.clone());
+        }
+    }
+    Asked { values, text }
+}
+
+fn conversation_folder(cwd: &str) -> String {
+    cwd.chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+fn marks(text: &str) -> Vec<(&str, &str)> {
+    text.split("[kb:")
+        .skip(1)
+        .filter_map(|rest| rest.split_once(']'))
+        .map(|(mark, _)| mark.split_once(' ').unwrap_or((mark, "")))
+        .collect()
+}
+
+impl Fake {
+    fn answer(&self, arguments: &[String]) -> Answer {
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+        match words.as_slice() {
+            ["--version"] => {
+                let version = std::env::var(VERSION).unwrap_or_else(|_| "2.1.358".to_owned());
+                Ok(format!("{version} (Claude Code)\n"))
+            }
+            ["agents", "--json", ..] => self.list(),
+            ["stop", id] => self.stop(id),
+            ["rm", id] => self.remove(id),
+            ["daemon", ..] => refuse("fake-claude: o serviço do Claude não se desliga numa prova."),
+            ["--resume", session, "--bg", ..] => self.wake(session, &arguments[3..]),
+            ["--resume", session, "--", text] => self.say(session, text),
+            ["--bg", ..] => self.open(&arguments[1..]),
+            ["--settings", _] => self.ask_for_trust(),
+            _ => refuse("fake-claude: não conheço esse comando."),
+        }
+    }
+
+    fn jobs(&self) -> PathBuf {
+        self.home.join(".claude").join("jobs")
+    }
+
+    fn agents(&self) -> Vec<Agent> {
+        let Ok(folders) = std::fs::read_dir(self.jobs()) else {
+            return Vec::new();
+        };
+        let mut agents: Vec<Agent> = folders
+            .flatten()
+            .filter_map(|folder| std::fs::read(folder.path().join("fake.json")).ok())
+            .filter_map(|text| serde_json::from_slice(&text).ok())
+            .collect();
+        agents.sort_by_key(|agent| agent.started_at);
+        agents
+    }
+
+    fn keep(&self, agent: &Agent) -> Result<(), Refusal> {
+        let folder = self.jobs().join(&agent.id);
+        std::fs::create_dir_all(&folder)?;
+        let half = folder.join("fake.json.half");
+        std::fs::write(&half, serde_json::to_vec(agent)?)?;
+        std::fs::rename(half, folder.join("fake.json"))?;
+        let needs = (agent.state == "blocked" && agent.waiting_for.is_none()).then_some(FIRST_NEED);
+        std::fs::write(
+            folder.join("state.json"),
+            serde_json::to_vec(&json!({ "needs": needs }))?,
+        )?;
+        Ok(())
+    }
+
+    fn list(&self) -> Answer {
+        let listed: Vec<Value> = self
+            .agents()
+            .into_iter()
+            .map(|agent| {
+                let mut entry = json!({
+                    "id": agent.id, "sessionId": agent.session, "name": agent.name, "cwd": agent.cwd,
+                    "kind": "background", "state": agent.state, "startedAt": agent.started_at,
+                });
+                if let Some(pid) = agent.pid {
+                    entry["pid"] = json!(pid);
+                    entry["status"] = json!(agent.status);
+                }
+                if let Some(waiting) = agent.waiting_for {
+                    entry["waitingFor"] = json!(waiting);
+                }
+                entry
+            })
+            .collect();
+        Ok(format!("{}\n", serde_json::to_string(&listed)?))
+    }
+
+    fn by_id(&self, id: &str) -> Result<Agent, Refusal> {
+        self.agents()
+            .into_iter()
+            .find(|agent| agent.id == id)
+            .ok_or_else(|| Refusal(format!("No job matching '{id}'")))
+    }
+
+    fn stop(&self, id: &str) -> Answer {
+        let mut agent = self.by_id(id)?;
+        agent.pid = None;
+        agent.waiting_for = None;
+        "stopped".clone_into(&mut agent.state);
+        self.keep(&agent)?;
+        Ok(format!("stopped {id}\n"))
+    }
+
+    fn remove(&self, id: &str) -> Answer {
+        let agent = self.by_id(id)?;
+        if agent.pid.is_some() {
+            return refuse(format!("{id} is still running"));
+        }
+        std::fs::remove_dir_all(self.jobs().join(&agent.id))?;
+        Ok(format!("removed {id}\n"))
+    }
+
+    fn trust(&self, folder: &str) -> PathBuf {
+        let name = conversation_folder(folder).to_lowercase();
+        self.home.join(".claude").join("fake-trust").join(name)
+    }
+
+    fn ask_for_trust(&self) -> Answer {
+        let mark = self.trust(&here()?);
+        let mut out = std::io::stdout();
+        write!(
+            out,
+            "Do you trust the files in this folder?\r\n\r\n   1. No, exit\r\n ❯ 2. Yes, I trust this folder\r\n"
+        )?;
+        out.flush()?;
+        std::io::stdin().read_line(&mut String::new())?;
+        if let Some(folder) = mark.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        std::fs::write(mark, "")?;
+        write!(out, "\x1b[2J\x1b[H> ")?;
+        out.flush()?;
+        std::io::stdin().read_line(&mut String::new())?;
+        Ok(String::new())
+    }
+
+    fn open(&self, arguments: &[String]) -> Answer {
+        if !self.trust(&here()?).is_file() {
+            return refuse("This folder is not trusted yet. Run claude in it once.");
+        }
+        let asked = asked(arguments);
+        let started = SystemTime::now().duration_since(UNIX_EPOCH)?;
+        let id = format!(
+            "{:08x}",
+            (started.as_nanos() as u64 ^ u64::from(std::process::id()) << 7) & 0xffff_ffff
+        );
+        let agent = Agent {
+            session: format!("{id}-0000-4000-8000-{:012x}", started.as_millis()),
+            name: asked.values.get("--name").cloned().unwrap_or_default(),
+            cwd: here()?,
+            settings: asked.values.get("--settings").cloned(),
+            pid: Some(std::process::id()),
+            state: "blocked".to_owned(),
+            status: "idle".to_owned(),
+            waiting_for: None,
+            started_at: started.as_millis() as u64,
+            id,
+        };
+        self.first(agent, asked.text)
+    }
+
+    fn first(&self, mut agent: Agent, text: Option<String>) -> Answer {
+        match text {
+            Some(text) => self.work(&mut agent, &text)?,
+            None => self.keep(&agent)?,
+        }
+        Ok(format!("backgrounded · {} · {}\n", agent.id, agent.name))
+    }
+
+    fn conversation(&self, agent: &Agent) -> PathBuf {
+        self.home
+            .join(".claude")
+            .join("projects")
+            .join(conversation_folder(&agent.cwd))
+            .join(format!("{}.jsonl", agent.session))
+    }
+
+    fn wake(&self, session: &str, arguments: &[String]) -> Answer {
+        let asked = asked(arguments);
+        let known = self
+            .agents()
+            .into_iter()
+            .find(|agent| agent.session == session);
+        let mut agent = match known {
+            Some(agent) if agent.pid.is_some() => {
+                return refuse(format!("{} is still running", agent.id));
+            }
+            Some(agent) => agent,
+            None => Agent {
+                id: session.chars().take(8).collect(),
+                session: session.to_owned(),
+                name: asked.values.get("--name").cloned().unwrap_or_default(),
+                cwd: here()?,
+                settings: asked.values.get("--settings").cloned(),
+                pid: None,
+                state: "stopped".to_owned(),
+                status: "idle".to_owned(),
+                waiting_for: None,
+                started_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64,
+            },
+        };
+        if !self.conversation(&agent).is_file() {
+            return refuse(format!("No conversation found with session ID: {session}"));
+        }
+        agent.pid = Some(std::process::id());
+        self.first(agent, asked.text)
+    }
+
+    fn say(&self, session: &str, text: &str) -> Answer {
+        let Some(mut agent) = self
+            .agents()
+            .into_iter()
+            .find(|agent| agent.session == session && agent.pid.is_some())
+        else {
+            return refuse(format!("No conversation found with session ID: {session}"));
+        };
+        if agent.waiting_for.is_some() {
+            return Ok(
+                "The session is waiting on your answer, so your prompt was not sent to it\r\n"
+                    .to_owned(),
+            );
+        }
+        if text.starts_with('/') {
+            return Ok(
+                "It would run as a command, so your prompt was not sent to it\r\n".to_owned(),
+            );
+        }
+        self.work(&mut agent, text)?;
+        Ok(format!(
+            "Sent your prompt to the background session ({})\r\n",
+            agent.id
+        ))
+    }
+
+    fn work(&self, agent: &mut Agent, text: &str) -> Result<(), Refusal> {
+        let file = self.conversation(agent);
+        let side = file.with_extension("");
+        line(&file, agent, "user", text)?;
+        agent.waiting_for = None;
+        let mut said = String::from("feito");
+        for (mark, value) in marks(text) {
+            match mark {
+                "diz" => value.clone_into(&mut said),
+                "subagente" => {
+                    line(
+                        &side.join("subagents").join(format!("agent-{value}.jsonl")),
+                        agent,
+                        "assistant",
+                        "feito pelo subagente",
+                    )?;
+                }
+                "guarda" => {
+                    let (name, size) = value.split_once(' ').unwrap_or((value, "0"));
+                    let folder = side.join("tool-results");
+                    std::fs::create_dir_all(&folder)?;
+                    std::fs::write(folder.join(name), big(name, size.parse()?))?;
+                }
+                "escreve" => {
+                    let (name, content) = value.split_once(' ').unwrap_or((value, ""));
+                    std::fs::write(Path::new(&agent.cwd).join(name), format!("{content}\n"))?;
+                }
+                "ocupado" => {
+                    line(&file, agent, "assistant", "a trabalhar")?;
+                    "busy".clone_into(&mut agent.status);
+                    "working".clone_into(&mut agent.state);
+                    return self.keep(agent);
+                }
+                "le" if self.may_read(agent, value)? => {
+                    std::fs::read_to_string(value)?.trim().clone_into(&mut said);
+                }
+                "le" => {
+                    agent.waiting_for = Some("permission prompt".to_owned());
+                    "waiting".clone_into(&mut agent.status);
+                    "blocked".clone_into(&mut agent.state);
+                    return self.keep(agent);
+                }
+                _ => return refuse(format!("fake-claude: não conheço a marca {mark}.")),
+            }
+        }
+        line(&file, agent, "assistant", &said)?;
+        "idle".clone_into(&mut agent.status);
+        "done".clone_into(&mut agent.state);
+        self.keep(agent)
+    }
+
+    fn may_read(&self, agent: &Agent, path: &str) -> Result<bool, Refusal> {
+        if Path::new(path).starts_with(&agent.cwd) {
+            return Ok(true);
+        }
+        if !Path::new(path).starts_with(&self.home) {
+            return Ok(false);
+        }
+        let Some(settings) = &agent.settings else {
+            return Ok(false);
+        };
+        let settings: Value = serde_json::from_str(settings)?;
+        let hooks = settings["hooks"]["PreToolUse"].as_array();
+        for group in hooks.into_iter().flatten() {
+            if group["matcher"] != "Read" {
+                continue;
+            }
+            for hook in group["hooks"].as_array().into_iter().flatten() {
+                if self.covers(hook, path) && self.allows(agent, hook, path) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn covers(&self, hook: &Value, path: &str) -> bool {
+        hook["if"]
+            .as_str()
+            .and_then(|rule| rule.strip_prefix("Read(~/")?.strip_suffix("**)"))
+            .is_some_and(|inside| Path::new(path).starts_with(self.home.join(inside)))
+    }
+
+    fn allows(&self, agent: &Agent, hook: &Value, path: &str) -> bool {
+        let Some(command) = hook["command"].as_str() else {
+            return false;
+        };
+        let (shell, first) = if hook["shell"] == "powershell" {
+            (
+                "powershell.exe",
+                &["-NoProfile", "-NonInteractive", "-Command"][..],
+            )
+        } else {
+            ("/bin/sh", &["-c"][..])
+        };
+        let ran = Command::new(shell)
+            .args(first)
+            .arg(command)
+            .current_dir(&agent.cwd)
+            .env("KB_FAKE_TOOL_PATH", path)
+            .stdin(Stdio::null())
+            .output();
+        ran.ok()
+            .filter(|ran| ran.status.success())
+            .and_then(|ran| serde_json::from_slice::<Value>(&ran.stdout).ok())
+            .is_some_and(|said| said["hookSpecificOutput"]["permissionDecision"] == "allow")
+    }
+}
+
+fn here() -> Result<String, Refusal> {
+    Ok(std::env::current_dir()?.to_string_lossy().into_owned())
+}
+
+fn big(name: &str, size: usize) -> Vec<u8> {
+    let mut seed = name.bytes().fold(0x9e37_79b9_u32, |seed, byte| {
+        seed.wrapping_mul(31).wrapping_add(u32::from(byte))
+    });
+    (0..size)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+fn line(file: &Path, agent: &Agent, who: &str, text: &str) -> Result<(), Refusal> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    let mut open = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)?;
+    let entry = json!({
+        "type": who, "sessionId": agent.session, "cwd": agent.cwd,
+        "message": { "role": who, "content": text },
+    });
+    Ok(writeln!(open, "{entry}")?)
+}

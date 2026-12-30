@@ -95,6 +95,8 @@ mac_reads() {
 }
 mac_reads false "só a tela e o núcleo do Windows" $'tauri/src/App.tsx\ntauri/src/style.css\ntauri/core/src/lib.rs\ntauri/Cargo.lock\n'
 mac_reads false "o smoke do Windows e a documentação" $'scripts/smoke-tauri.ps1\ndocs/codigo.md\nDESIGN.md\n'
+mac_reads true "a prova final corre no Mac com o código do Windows" $'tauri/prova/src/link.rs\n'
+mac_reads true "o elo do Windows, que a prova final liga ao Mac" $'tauri/core/src/elo/client.rs\n'
 mac_reads true "um PR misto" $'tauri/src/App.tsx\nSources/BridgeCore/Presets.swift\n'
 mac_reads true "só o Tests/shared" $'Tests/shared/log-scrub.tsv\n'
 mac_reads true "nenhum arquivo: na dúvida, roda" ""
@@ -211,6 +213,7 @@ mac_step toolchain scripts/test-format-rule.sh
 mac_step toolchain scripts/check-privileged-deps.sh
 mac_step toolchain "swift build"
 mac_step build "swift test"
+mac_step build scripts/prova-mac.sh
 mac_step toolchain "scripts/smoke-app.sh 10"
 mac_step app scripts/prints-app.sh
 for id in toolchain build app prints_mac; do
