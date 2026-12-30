@@ -8,10 +8,10 @@
     "everything": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas"
   },
   "steps": {
-    "asking": "Falando com {there}…",
-    "confirming": "Esperando você confirmar…",
-    "going": "Levando a conversa: {percent}%",
-    "coming": "Trazendo a conversa: {percent}%"
+    "asking": "“{agent}”: falando com {there}…",
+    "confirming": "“{agent}”: esperando você confirmar…",
+    "going": "Levando “{agent}”: {percent}%",
+    "coming": "Trazendo “{agent}”: {percent}%"
   },
   "ends": {
     "arrived": "“{agent}” chegou {where} e já está ligado.",

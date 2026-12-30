@@ -296,6 +296,8 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
     renderToStaticMarkup(<HostPanel computer={computer} store={store} here={here} />);
   expect(drawn()).toContain("4 agentes");
   expect(drawn()).toContain("num terminal");
+  for (const label of ["Trazer “docs-b2” pra cá", "Mandar mensagem a “docs-b2”", "Parar “docs-b2”"])
+    expect(drawn()).toContain(`aria-label="${label}" title="${label}"`);
   await store.ask({ kind: "bringHere", on, agent: "2", landing }, shown);
   await settled();
   expect(drawn()).toContain("3 agentes");

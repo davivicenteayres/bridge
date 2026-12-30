@@ -228,12 +228,12 @@ function AgentRow({
         </span>
       ) : (
         <span className="session-buttons">
-          {button(`Trazer ${shown.agent} pra cá`, <ActionIcon name="toHere" />, onBring)}
-          {button(`Enviar mensagem a ${shown.agent}`, <ActionIcon name="message" />, () =>
+          {button(`Trazer “${shown.agent}” pra cá`, <ActionIcon name="toHere" />, onBring)}
+          {button(`Mandar mensagem a “${shown.agent}”`, <ActionIcon name="message" />, () =>
             setOpen(open === "message" ? null : "message"),
           )}
           {button(
-            `Parar ${shown.agent}`,
+            `Parar “${shown.agent}”`,
             <ActionIcon name="stop" />,
             () => setOpen("stop"),
             !agent.canStop,

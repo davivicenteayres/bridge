@@ -210,17 +210,17 @@ struct HostAgentRow: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            Button("Trazer pra cá", systemImage: "arrow.left", action: bring)
+            Button("Trazer “\(shown.agent)” pra cá", systemImage: "arrow.left", action: bring)
                 .labelStyle(.iconOnly)
-                .help("Traz este agente para este computador")
-            Button("Enviar mensagem ao agente \(shown.agent)", systemImage: "paperplane") { writing = true }
+                .help("Trazer “\(shown.agent)” pra cá")
+            Button("Mandar mensagem a “\(shown.agent)”", systemImage: "paperplane") { writing = true }
                 .labelStyle(.iconOnly)
-                .help("Escreve uma mensagem pra este agente")
+                .help("Mandar mensagem a “\(shown.agent)”")
                 .popover(isPresented: $writing, arrowEdge: .bottom) { balloon }
-            Button("Parar o agente \(shown.agent)", systemImage: "stop.circle") { stopping = true }
+            Button("Parar “\(shown.agent)”", systemImage: "stop.circle") { stopping = true }
                 .labelStyle(.iconOnly)
                 .disabled(!agent.canStop)
-                .help("Para o agente. A conversa fica guardada.")
+                .help("Parar “\(shown.agent)”")
                 .confirmationDialog("Parar “\(shown.agent)” em \(shown.there)?", isPresented: $stopping) {
                     Button("Parar", role: .destructive) { model.ask(.stop(on: computer.machine, agent: agent.id), shown) }
                     Button("Cancelar", role: .cancel) {}
