@@ -36,6 +36,7 @@ pub const NONCE: &str = "x-bridge-nonce";
 pub const SIGNATURE: &str = "x-bridge-signature";
 pub const ADDRESS: &str = "x-forwarded-for";
 pub const LONGEST_BODY: usize = 8 * 1024;
+const TIDIES_EVERY: Duration = Duration::from_secs(60);
 const COOKIE_NAME: &str = "__Host-kb-login";
 const LOST: &str = "Este pedido de login já não vale. Volte à Bridge e tente outra vez.\n\
                     This login request is no longer valid. Go back to Bridge and try again.\n";
@@ -220,7 +221,7 @@ enum Wants {
 #[serde(rename_all = "camelCase", tag = "state")]
 enum Ended {
     NotYet,
-    Entered,
+    Entered { profile: login::Profile },
     Deleted,
     DeletedLater { at: u64 },
 }
@@ -304,7 +305,22 @@ impl Server {
     }
 
     pub async fn serve(self: Arc<Self>, door: TcpListener) -> io::Result<()> {
-        axum::serve(door, self.router()).await
+        let server = Arc::clone(&self);
+        let tidying = async move {
+            loop {
+                tokio::time::sleep(TIDIES_EVERY).await;
+                server.tidy().await;
+            }
+        };
+        tokio::select! {
+            ended = async { axum::serve(door, self.router()).await } => ended,
+            () = tidying => Ok(()),
+        }
+    }
+
+    async fn tidy(self: &Arc<Self>) {
+        held(&self.logins).drop_the_old(self.now());
+        let _ = self.on_disk(|_| Ok(())).await;
     }
 
     fn now(&self) -> Instant {
@@ -604,19 +620,20 @@ impl Server {
     async fn ask_code(self: &Arc<Self>, who: Who, wants: Wants) -> Said {
         let (place, opened) = held(&self.codes).ask(who.from, self.now())?;
         let polled = self.providers.poll(&opened, unix_now()).await?;
-        let Some(number) = self.ended(who.from, place, polled)? else {
+        let Some(account) = self.ended(who.from, place, polled)? else {
             return said(&Ended::NotYet);
-        };
-        let account = login::Account {
-            provider: opened.provider,
-            number,
         };
         self.end(who.from, account, Way::Code, wants).await
     }
 
-    fn ended(&self, from: Identity, place: Place, polled: Polled) -> Result<Option<String>, No> {
+    fn ended(
+        &self,
+        from: Identity,
+        place: Place,
+        polled: Polled,
+    ) -> Result<Option<login::Account>, No> {
         let mut codes = held(&self.codes);
-        let number = match polled {
+        let account = match polled {
             Polled::NotYet => return Ok(None),
             Polled::SlowDown => {
                 codes.slow_down(from, place, self.now());
@@ -624,10 +641,10 @@ impl Server {
             }
             Polled::Expired => Err(codes::Refused::Expired.into()),
             Polled::SaidNo => Err(Failed::SaidNo.into()),
-            Polled::Number(number) => Ok(Some(number)),
+            Polled::Number(account) => Ok(Some(account)),
         };
         codes.finish(from, place, self.now())?;
-        number
+        account
     }
 
     async fn end(
@@ -639,14 +656,15 @@ impl Server {
     ) -> Said {
         let server = Arc::clone(self);
         let ending = move |book: &mut Book| {
-            let (account, now) = (book.id_of(&account), unix_now());
+            let (profile, now) = (account.profile.clone(), unix_now());
+            let account = book.id_of(&account);
             let Wants::ToEnter(system) = wants else {
                 let at = book.ask_to_delete(machine, account, way, now)?;
                 held(&server.letters).forget_the_cut(book);
                 return Ok(at.map_or(Ended::Deleted, |at| Ended::DeletedLater { at }));
             };
             book.enter(account, machine, way, system, now)?;
-            Ok(Ended::Entered)
+            Ok(Ended::Entered { profile })
         };
         said(&self.on_disk(ending).await?)
     }
@@ -689,15 +707,15 @@ impl Server {
         let state = unhex(&came.state)?;
         let returned = held(&self.logins).come_back(&state, cookie.as_ref(), self.now());
         let returned = returned.ok().filter(|it| it.provider() == provider)?;
-        let number = match (&came.code, &came.error) {
+        let account = match (&came.code, &came.error) {
             (_, Some(error)) => Err(why(error)),
-            (Some(code), None) => self.providers.number(&returned, code, unix_now()).await,
+            (Some(code), None) => self.providers.account(&returned, code, unix_now()).await,
             (None, None) => Err(Failed::Strange),
         };
         let port = returned.port();
-        let said = match number {
-            Ok(number) => {
-                let home = held(&self.logins).send_home(&returned, number, self.now());
+        let said = match account {
+            Ok(account) => {
+                let home = held(&self.logins).send_home(&returned, account, self.now());
                 format!("pass={}", HEXLOWER.encode(&home.ok()?.pass))
             }
             Err(failed) => format!("failed={}", No::from(failed).1),

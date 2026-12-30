@@ -44,7 +44,7 @@ impl Two {
     ) -> Round {
         let bridges = BTreeSet::from([self.ids[1 - at]]);
         let ours = address_of(self.ids[at], 5000);
-        post.round(&bridges, &ours, now).await.unwrap()
+        post.round(&bridges, &ours, now).await
     }
 }
 
@@ -214,5 +214,25 @@ fn what_is_not_an_address_is_nothing() {
     let id = MachineId::new(*iroh::SecretKey::from_bytes(&[3; 32]).public().as_bytes());
     for bytes in [b"".as_slice(), b"[]", b"[\"what\"]", b"{}"] {
         assert_eq!(unpacked(id, bytes), None);
+    }
+}
+
+#[tokio::test]
+async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
+    for lost in ["/v1/address-key", "/v1/address-put"] {
+        let two = Two::new().await;
+        let mut linux = post(&two.scene, 1);
+        let mut before = post(&two.scene, 0);
+        two.round(0, &mut before, NOW).await;
+        let mut mac = Post::new(two.scene.server(0, Some(lost))).unwrap();
+        mac.letters = before.letters;
+        two.round(1, &mut linux, NOW).await;
+        two.round(1, &mut linux, NOW).await;
+        let first = two.round(0, &mut mac, NOW).await;
+        assert_eq!(first.failed, Some(ServerError::NoAnswer), "{lost}");
+        let other = two.ids[1];
+        assert_eq!(first.arrived, [(other, address_of(other, 5000))], "{lost}");
+        let then = two.round(0, &mut mac, NOW).await;
+        assert_eq!(then, Round::default(), "{lost}");
     }
 }

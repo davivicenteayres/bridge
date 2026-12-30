@@ -18,6 +18,7 @@ const SAY_AGAIN_AFTER: u64 = 10 * 60 * 1000;
 pub struct Round {
     pub arrived: Vec<(MachineId, EndpointAddr)>,
     pub wrong_clocks: BTreeSet<MachineId>,
+    pub failed: Option<ServerError>,
 }
 
 pub struct Post<L, S> {
@@ -85,28 +86,41 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         bridges: &BTreeSet<MachineId>,
         ours: &EndpointAddr,
         now: u64,
-    ) -> Result<Round, ServerError> {
+    ) -> Round {
         self.sent.retain(|machine, _| bridges.contains(machine));
         self.opened.retain(|machine, _| bridges.contains(machine));
         self.said.retain(|machine, _| bridges.contains(machine));
+        let mut round = Round::default();
+        let done = self.exchange(bridges, ours, now, &mut round).await;
+        round.failed = done.err();
+        round
+    }
+
+    async fn exchange(
+        &mut self,
+        bridges: &BTreeSet<MachineId>,
+        ours: &EndpointAddr,
+        now: u64,
+        round: &mut Round,
+    ) -> Result<(), ServerError> {
         let Addresses { has_your_key, with } = self.server.ask("addresses", &Nothing {}).await?;
+        let with = with.into_iter().filter(|it| bridges.contains(&it.machine));
+        let with: Vec<One> = with.collect();
+        for one in &with {
+            if let Some(Bytes(letter)) = &one.letter {
+                self.read(one.machine, letter, now, round);
+            }
+        }
         if !has_your_key || is_due(self.key_sent, AGAIN_AFTER, now) {
             self.send_key(now).await?;
         }
-        let with: Vec<One> = with
-            .into_iter()
-            .filter(|it| bridges.contains(&it.machine))
-            .collect();
         for machine in bridges {
             if with.iter().all(|it| it.machine != *machine) {
                 self.say_bridge(*machine, now).await?;
             }
         }
-        let (address, mut round) = (packed(ours), Round::default());
+        let address = packed(ours);
         for one in with {
-            if let Some(Bytes(letter)) = &one.letter {
-                self.read(one.machine, letter, now, &mut round);
-            }
             let Some(Bytes(key)) = &one.key else {
                 continue;
             };
@@ -121,7 +135,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
                 Err(_) => {}
             }
         }
-        Ok(round)
+        Ok(())
     }
 
     fn read(&mut self, from: MachineId, letter: &[u8], now: u64, round: &mut Round) {

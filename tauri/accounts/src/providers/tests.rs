@@ -115,6 +115,14 @@ pub fn proof(claims: &str) -> String {
 pub const GOOD: &str =
     r#"{"iss":"https://accounts.google.com","aud":"google-app","exp":1001,"sub":"42"}"#;
 
+pub fn bare(provider: Provider, number: &str) -> Account {
+    Account {
+        provider,
+        number: number.to_owned(),
+        profile: Profile::default(),
+    }
+}
+
 #[tokio::test]
 async fn the_page_asks_for_nothing_but_who_it_is() {
     let (_fake, providers) = providers().await;
@@ -122,7 +130,7 @@ async fn the_page_asks_for_nothing_but_who_it_is() {
         let (_, leaving) = away(provider);
         let page = Url::parse(&providers.page(&leaving).unwrap()).unwrap();
         let query: BTreeMap<_, _> = page.query_pairs().into_owned().collect();
-        let scope = (provider == Provider::Google).then_some("openid");
+        let scope = (provider == Provider::Google).then_some("openid profile");
         assert_eq!(query.get("scope").map(String::as_str), scope);
         let hashed = BASE64URL_NOPAD.encode(&hash(verifier(&leaving.verifier).as_bytes()));
         assert_eq!(query["code_challenge"], hashed);
@@ -140,8 +148,8 @@ async fn github_gives_the_number_and_the_token_is_revoked() {
     fake.says("/github/user", 200, r#"{"id":42,"login":"someone"}"#);
     fake.says("/github/revoke", 204, "");
     let returned = back(Provider::GitHub);
-    let number = providers.number(&returned, "c0de", NOW).await;
-    assert_eq!(number, Ok("42".to_owned()));
+    let number = providers.account(&returned, "c0de", NOW).await;
+    assert_eq!(number.map(|it| it.number), Ok("42".to_owned()));
     let seen = fake.seen();
     assert!(seen[0].contains(&format!("code_verifier={}", verifier(&returned.verifier))));
     assert_eq!(seen[1], "GET /github/user Bearer t0k ");
@@ -155,7 +163,9 @@ async fn a_number_that_was_not_read_still_revokes_the_token() {
     let (fake, providers) = providers().await;
     fake.says("/github/token", 200, r#"{"access_token":"t0k"}"#);
     fake.says("/github/user", 503, "");
-    let number = providers.number(&back(Provider::GitHub), "c0de", NOW).await;
+    let number = providers
+        .account(&back(Provider::GitHub), "c0de", NOW)
+        .await;
     assert_eq!(number, Err(Failed::NoAnswer));
     assert!(fake.seen()[2].starts_with("DELETE /github/revoke"));
     assert_eq!(providers.not_revoked(), 1, "the revoking failed too");
@@ -166,8 +176,10 @@ async fn google_gives_the_number_only_in_a_proof_for_us() {
     let (fake, providers) = providers().await;
     fake.says("/google/revoke", 200, "");
     fake.says("/google/token", 200, &proof(GOOD));
-    let number = providers.number(&back(Provider::Google), "c0de", NOW).await;
-    assert_eq!(number, Ok("42".to_owned()));
+    let number = providers
+        .account(&back(Provider::Google), "c0de", NOW)
+        .await;
+    assert_eq!(number.map(|it| it.number), Ok("42".to_owned()));
     assert_eq!(fake.seen()[1], "POST /google/revoke - token=t0k");
     for (right, wrong) in [
         ("https://accounts.google.com", "https://other.example"),
@@ -177,7 +189,9 @@ async fn google_gives_the_number_only_in_a_proof_for_us() {
         ("\"42\"", "\"4 2\""),
     ] {
         fake.says("/google/token", 200, &proof(&GOOD.replace(right, wrong)));
-        let number = providers.number(&back(Provider::Google), "c0de", NOW).await;
+        let number = providers
+            .account(&back(Provider::Google), "c0de", NOW)
+            .await;
         assert_eq!(number, Err(Failed::Strange), "{wrong}");
         assert_eq!(fake.seen().len(), 2, "revoked all the same");
     }
@@ -188,7 +202,9 @@ async fn a_code_refused_by_the_provider_gives_no_number() {
     let (fake, providers) = providers().await;
     let refused = r#"{"error":"bad_verification_code"}"#;
     fake.says("/github/token", 200, refused);
-    let number = providers.number(&back(Provider::GitHub), "c0de", NOW).await;
+    let number = providers
+        .account(&back(Provider::GitHub), "c0de", NOW)
+        .await;
     assert_eq!(number, Err(Failed::Expired));
     assert_eq!(fake.seen().len(), 1);
 }
@@ -228,11 +244,11 @@ async fn a_code_is_shown_and_asked_about_until_there_is_an_answer() {
     assert_eq!(browser_s, Err(Failed::Strange), "a proof for the other app");
     let ours = GOOD.replace("google-app", "google-code-app");
     fake.says("/google/token", 200, &proof(&ours));
-    let number = || Ok(Polled::Number("42".to_owned()));
+    let number = || Ok(Polled::Number(bare(Provider::Google, "42")));
     assert_eq!(providers.poll(&opened, NOW).await, number());
     fake.seen();
     fake.says("/google/token", 200, r#"{"access_token":"t0k"}"#);
-    fake.says("/google/user", 200, r#"{"sub":"42"}"#);
+    fake.says("/google/user", 200, r#"{"sub":"42","name":"Some One"}"#);
     assert_eq!(
         providers.poll(&opened, NOW).await,
         number(),
@@ -311,7 +327,64 @@ async fn a_token_of_someone_who_gave_up_is_revoked_and_enters_nowhere() {
     let (place, opened) = codes.ask([1; 32], later).unwrap();
     codes.give_up([1; 32]);
     let polled = providers.poll(&opened, NOW).await;
-    assert_eq!(polled, Ok(Polled::Number("42".to_owned())));
+    assert_eq!(polled, Ok(Polled::Number(bare(Provider::Google, "42"))));
     assert_eq!(codes.finish([1; 32], place, later), Err(Refused::Unknown));
     assert_eq!(fake.seen()[2], "POST /google/revoke - token=t0k");
+}
+
+#[tokio::test]
+async fn the_name_and_the_photo_come_only_from_where_they_should() {
+    let (fake, providers) = providers().await;
+    fake.says("/github/token", 200, r#"{"access_token":"t0k"}"#);
+    let photo = "https://avatars.githubusercontent.com/u/42?v=4";
+    for (name, photo, wanted_name, is_good) in [
+        ("\"Some One\"", photo, "Some One", true),
+        ("null", photo, "someone", true),
+        ("\"  \"", photo, "someone", true),
+        ("\"a\\u202eb\\n\\u001b[2J\"", photo, "ab[2J", true),
+        (
+            "null",
+            "http://avatars.githubusercontent.com/u/42",
+            "someone",
+            false,
+        ),
+        (
+            "null",
+            "https://avatars.githubusercontent.com.evil.example/",
+            "someone",
+            false,
+        ),
+        (
+            "null",
+            "https://avatars.githubusercontent.com@evil.example/",
+            "someone",
+            false,
+        ),
+        (
+            "null",
+            "https://avatars.githubusercontent.com:8443/",
+            "someone",
+            false,
+        ),
+        ("null", "file:///etc/passwd", "someone", false),
+        ("7", photo, "someone", true),
+        ("{\"a\":[]}", photo, "someone", true),
+    ] {
+        let user = format!(
+            r#"{{"id":42,"login":"someone","name":{name},"avatar_url":"{photo}","email":"a@b.example"}}"#
+        );
+        fake.says("/github/user", 200, &user);
+        let account = providers
+            .account(&back(Provider::GitHub), "c0de", NOW)
+            .await;
+        let profile = account.unwrap().profile;
+        assert_eq!(profile.name.as_deref(), Some(wanted_name));
+        assert_eq!(
+            profile.photo.as_deref(),
+            is_good.then_some(photo),
+            "{photo}"
+        );
+    }
+    let long = "é".repeat(LONGEST_NAME + 50);
+    assert_eq!(clean_name(&long).unwrap().chars().count(), LONGEST_NAME);
 }

@@ -4,11 +4,11 @@ use std::time::Duration;
 use data_encoding::{BASE64URL_NOPAD, HEXLOWER};
 use reqwest::redirect::Policy;
 use reqwest::{Client, RequestBuilder, Url};
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::codes::Opened;
-use crate::login::{Leaving, Provider, Returned, Secret, hash};
+use crate::login::{Account, Leaving, Profile, Provider, Returned, Secret, hash};
 
 #[cfg(test)]
 pub mod tests;
@@ -17,6 +17,10 @@ const ANSWER_LIFE: Duration = Duration::from_secs(5);
 const LONGEST_ANSWER: usize = 64 * 1024;
 const LONGEST_NUMBER: usize = 64;
 const LONGEST_SHOWN: usize = 200;
+const LONGEST_NAME: usize = 100;
+const LONGEST_PHOTO: usize = 1024;
+const GITHUB_PHOTOS: &str = "avatars.githubusercontent.com";
+const GOOGLE_PHOTOS: &str = "lh3.googleusercontent.com";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +68,7 @@ pub enum Polled {
     SlowDown,
     Expired,
     SaidNo,
-    Number(String),
+    Number(Account),
 }
 
 #[derive(Deserialize)]
@@ -82,6 +86,10 @@ struct Error {
 #[derive(Deserialize)]
 struct GoogleUser {
     sub: String,
+    #[serde(default, deserialize_with = "maybe_text")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "maybe_text")]
+    picture: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -98,6 +106,12 @@ struct Device {
 #[derive(Deserialize)]
 struct GitHubUser {
     id: u64,
+    #[serde(default, deserialize_with = "maybe_text")]
+    login: Option<String>,
+    #[serde(default, deserialize_with = "maybe_text")]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "maybe_text")]
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -105,7 +119,8 @@ struct GoogleClaims {
     iss: String,
     aud: String,
     exp: u64,
-    sub: String,
+    #[serde(flatten)]
+    user: GoogleUser,
 }
 
 #[derive(Serialize)]
@@ -185,18 +200,18 @@ impl Providers {
             ("prompt", "select_account"),
         ];
         if leaving.provider == Provider::Google {
-            query.push(("scope", "openid"));
+            query.push(("scope", "openid profile"));
         }
         let page = Url::parse_with_params(&site.authorize, query);
         page.map(String::from).map_err(|_| Failed::Strange)
     }
 
-    pub async fn number(
+    pub async fn account(
         &self,
         returned: &Returned,
         code: &str,
         now: u64,
-    ) -> Result<String, Failed> {
+    ) -> Result<Account, Failed> {
         let provider = returned.provider();
         let site = self.site(provider);
         let form = [
@@ -261,8 +276,11 @@ impl Providers {
                 };
             }
         };
-        let number = self.read_and_revoke(opened.provider, app, tokens, now);
-        Ok(Polled::Number(number.await?))
+        let account = self.read_and_revoke(opened.provider, app, tokens, now);
+        Ok(Polled::Number(Account {
+            profile: Profile::default(),
+            ..account.await?
+        }))
     }
 
     async fn read_and_revoke(
@@ -271,12 +289,12 @@ impl Providers {
         app: &App,
         tokens: Tokens,
         now: u64,
-    ) -> Result<String, Failed> {
+    ) -> Result<Account, Failed> {
         let token = tokens.access_token.ok_or(Failed::Strange)?;
         let number = match (provider, tokens.id_token) {
-            (Provider::GitHub, _) => self.github_number(&token).await,
-            (Provider::Google, Some(proof)) => google_number(&proof, &app.id, now),
-            (Provider::Google, None) => self.google_number(&token).await,
+            (Provider::GitHub, _) => self.github_account(&token).await,
+            (Provider::Google, Some(proof)) => google_proof(&proof, &app.id, now),
+            (Provider::Google, None) => self.google_account(&token).await,
         };
         if !self.revoke(provider, &token).await {
             self.not_revoked.fetch_add(1, Ordering::Relaxed);
@@ -284,18 +302,24 @@ impl Providers {
         number
     }
 
-    async fn github_number(&self, token: &str) -> Result<String, Failed> {
+    async fn github_account(&self, token: &str) -> Result<Account, Failed> {
         let user = self.client.get(&self.github_user).bearer_auth(token);
         let user: GitHubUser = self.answer(user).await?.map_err(|_| Failed::Strange)?;
-        Ok(user.id.to_string())
+        let name = user.name.filter(|name| !name.trim().is_empty());
+        Ok(Account {
+            provider: Provider::GitHub,
+            number: user.id.to_string(),
+            profile: Profile {
+                name: name.or(user.login).and_then(|name| clean_name(&name)),
+                photo: user.avatar_url.filter(|it| is_photo(it, GITHUB_PHOTOS)),
+            },
+        })
     }
 
-    async fn google_number(&self, token: &str) -> Result<String, Failed> {
+    async fn google_account(&self, token: &str) -> Result<Account, Failed> {
         let user = self.client.get(&self.google_user).bearer_auth(token);
         let user: GoogleUser = self.answer(user).await?.map_err(|_| Failed::Strange)?;
-        is_number(&user.sub)
-            .then_some(user.sub)
-            .ok_or(Failed::Strange)
+        user.account()
     }
 
     async fn revoke(&self, provider: Provider, token: &str) -> bool {
@@ -354,6 +378,22 @@ impl Providers {
     }
 }
 
+impl GoogleUser {
+    fn account(self) -> Result<Account, Failed> {
+        if !is_number(&self.sub) {
+            return Err(Failed::Strange);
+        }
+        Ok(Account {
+            provider: Provider::Google,
+            number: self.sub,
+            profile: Profile {
+                name: self.name.and_then(|name| clean_name(&name)),
+                photo: self.picture.filter(|it| is_photo(it, GOOGLE_PHOTOS)),
+            },
+        })
+    }
+}
+
 impl Site {
     fn code_app(&self) -> &App {
         self.code_app.as_ref().unwrap_or(&self.app)
@@ -374,7 +414,7 @@ fn verifier(secret: &Secret) -> String {
     HEXLOWER.encode(secret)
 }
 
-fn google_number(proof: &str, app: &str, now: u64) -> Result<String, Failed> {
+fn google_proof(proof: &str, app: &str, now: u64) -> Result<Account, Failed> {
     let middle = proof.split('.').nth(1).ok_or(Failed::Strange)?;
     let bytes = BASE64URL_NOPAD
         .decode(middle.as_bytes())
@@ -384,11 +424,47 @@ fn google_number(proof: &str, app: &str, now: u64) -> Result<String, Failed> {
     if !is_google.contains(&claims.iss.as_str())
         || claims.aud != app
         || claims.exp <= now
-        || !is_number(&claims.sub)
+        || !is_number(&claims.user.sub)
     {
         return Err(Failed::Strange);
     }
-    Ok(claims.sub)
+    claims.user.account()
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum MaybeText {
+    Text(String),
+    Other(IgnoredAny),
+}
+
+fn maybe_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    Ok(match MaybeText::deserialize(deserializer)? {
+        MaybeText::Text(text) => Some(text),
+        MaybeText::Other(IgnoredAny) => None,
+    })
+}
+
+fn clean_name(name: &str) -> Option<String> {
+    let is_odd = |it: char| {
+        it.is_control()
+            || matches!(it, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let clean: String = name.chars().filter(|it| !is_odd(*it)).collect();
+    let clean: String = clean.trim().chars().take(LONGEST_NAME).collect();
+    (!clean.is_empty()).then_some(clean)
+}
+
+fn is_photo(place: &str, host: &str) -> bool {
+    let page = Url::parse(place).ok();
+    let is_theirs = page.is_some_and(|it| {
+        it.scheme() == "https"
+            && it.host_str() == Some(host)
+            && it.port().is_none()
+            && it.username().is_empty()
+            && it.password().is_none()
+    });
+    is_theirs && place.len() <= LONGEST_PHOTO
 }
 
 fn is_number(text: &str) -> bool {

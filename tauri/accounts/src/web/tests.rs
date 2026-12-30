@@ -10,6 +10,7 @@ use crate::providers::tests::{Fake, GOOD, proof, providers};
 use crate::request::signed_text;
 
 const LINUX: &str = r#"{"system":"linux"}"#;
+const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null}}"#;
 const OURS: &str = "https://ours.example";
 
 struct Folder(PathBuf);
@@ -25,7 +26,7 @@ struct Open {
     door: String,
     client: reqwest::Client,
     ahead: Arc<AtomicU64>,
-    _folder: Folder,
+    folder: Folder,
 }
 
 struct Computer(Ed25519KeyPair);
@@ -68,7 +69,7 @@ async fn open() -> Open {
         door: address,
         client: client.build().unwrap(),
         ahead,
-        _folder: folder,
+        folder,
     }
 }
 
@@ -151,7 +152,7 @@ impl Open {
         let pass = self.pass(by).await;
         let finish = finish(&pass);
         let entered = self.ask(by, "login-finish", &finish).await;
-        assert_eq!(entered.body, r#"{"state":"entered"}"#);
+        assert_eq!(entered.body, ENTERED);
         let again = self.ask(by, "login-finish", &finish).await;
         assert_eq!(again.status, 409, "a pass is good once");
     }
@@ -257,7 +258,7 @@ async fn a_code_enters_and_only_receives() {
     open.fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     open.wait(5);
     let entered = open.ask(&linux, "code-ask", LINUX).await;
-    assert_eq!(entered.body, r#"{"state":"entered"}"#);
+    assert_eq!(entered.body, ENTERED);
     let mac = Computer::new(1);
     open.enter(&mac).await;
     let seen = open.ask(&mac, "account", "{}").await.body;
@@ -530,4 +531,28 @@ async fn a_notice_waits_for_the_one_that_was_forgotten() {
     assert!(seen.contains(r#""notDelivered":[]"#));
     let again = open.ask(&stolen, "notices", "{}").await.body;
     assert_eq!(again, wanted, "it is kept after being read");
+}
+
+#[tokio::test]
+async fn the_name_is_given_once_and_kept_nowhere() {
+    let (open, mac) = (open().await, Computer::new(1));
+    let photo = "https://lh3.googleusercontent.com/a";
+    let named = format!(r#""sub":"42","name":"Some One","picture":"{photo}""#);
+    let (state, cookie) = open.go(&mac, "google").await;
+    let claims = good().replace(r#""sub":"42""#, &named);
+    open.fake.says("/google/token", 200, &proof(&claims));
+    let back = format!("/back/google?state={state}&code=c0de");
+    let home = open.get(&back, &cookie).await.location;
+    assert!(!home.contains("Some"), "nor in the address of the browser");
+    let pass = home.split("pass=").nth(1).unwrap();
+    let entered = open.ask(&mac, "login-finish", &finish(pass)).await.body;
+    let profile = format!(r#""profile":{{"name":"Some One","photo":"{photo}"}}"#);
+    assert!(entered.contains(&profile));
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(!seen.contains("Some One"));
+    for file in std::fs::read_dir(&open.folder.0).unwrap() {
+        let bytes = std::fs::read(file.unwrap().path()).unwrap();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(!text.contains("Some One") && !text.contains("googleusercontent"));
+    }
 }

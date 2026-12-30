@@ -1,6 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use super::*;
+use crate::providers::tests::bare;
 
 const BRIDGE: Identity = [1; 32];
 const THIEF: Identity = [9; 32];
@@ -26,7 +27,9 @@ fn home(logins: &mut Logins, from: Identity, now: Instant) -> Home {
     let returned = logins.come_back(&leaving.state, Some(&leaving.cookie), now);
     let returned = returned.unwrap();
     assert_eq!(returned.verifier, leaving.verifier);
-    logins.send_home(&returned, "123".to_owned(), now).unwrap()
+    logins
+        .send_home(&returned, bare(Provider::GitHub, "123"), now)
+        .unwrap()
 }
 
 #[test]
@@ -133,7 +136,9 @@ fn nothing_secret_is_ever_printed() {
     let returned = logins.come_back(&leaving.state, Some(&leaving.cookie), now);
     let returned = returned.unwrap();
     assert_eq!(format!("{returned:?}"), "Returned");
-    let home = logins.send_home(&returned, "123".to_owned(), now).unwrap();
+    let home = logins
+        .send_home(&returned, bare(Provider::GitHub, "123"), now)
+        .unwrap();
     assert_eq!(format!("{home:?}"), "Home");
     let account = logins.finish(BRIDGE, &home.pass, &SECRET, now).unwrap();
     assert_eq!(format!("{account:?}"), "Account");

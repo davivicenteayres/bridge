@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::request::{Identity, Site};
 
@@ -29,9 +29,16 @@ pub enum Provider {
 pub struct Account {
     pub provider: Provider,
     pub number: String,
+    pub profile: Profile,
 }
 
-shows_only_its_name!(Account, Wish, Leaving, Returned, Home);
+#[derive(Clone, Default, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Profile {
+    pub name: Option<String>,
+    pub photo: Option<String>,
+}
+
+shows_only_its_name!(Account, Profile, Wish, Leaving, Returned, Home);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -170,15 +177,11 @@ impl Logins {
     pub fn send_home(
         &mut self,
         returned: &Returned,
-        number: String,
+        account: Account,
         now: Instant,
     ) -> Result<Home, Refused> {
         is_alive(returned.since, LOGIN_LIFE, now)?;
         let (wish, pass) = (returned.wish, random()?);
-        let account = Account {
-            provider: wish.provider,
-            number,
-        };
         let known = Known {
             wish,
             since: now,
@@ -213,7 +216,7 @@ impl Logins {
         self.known.retain(|_, it| it.wish.from != from);
     }
 
-    fn drop_the_old(&mut self, now: Instant) {
+    pub fn drop_the_old(&mut self, now: Instant) {
         let lives = |since, life| is_alive(since, life, now).is_ok();
         self.asked.retain(|_, it| lives(it.since, LOGIN_LIFE));
         self.away.retain(|_, it| lives(it.since, LOGIN_LIFE));

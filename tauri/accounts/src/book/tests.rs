@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use super::*;
 use crate::groups::Refused as NotDone;
+use crate::login::Profile;
 
 const ACCOUNT: AccountId = [100; 32];
 const OTHER: AccountId = [101; 32];
@@ -272,6 +273,7 @@ fn the_same_number_in_two_places_is_two_accounts() {
     let login = |provider, number: &str| Login {
         provider,
         number: number.to_owned(),
+        profile: Profile::default(),
     };
     let ids = [
         login(Provider::GitHub, "123"),
