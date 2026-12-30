@@ -20,9 +20,12 @@ export type Span = { from: Point; to: Point; along: Point; length: number };
 const TILT = 0.56;
 const LIFT = 0.83;
 
+let turned = { turn: 0, c: 1, s: 0 };
+
 export function project(stage: Stage, x: number, y: number, z = 0): Point {
-  const c = Math.cos(stage.turn);
-  const s = Math.sin(stage.turn);
+  if (turned.turn !== stage.turn)
+    turned = { turn: stage.turn, c: Math.cos(stage.turn), s: Math.sin(stage.turn) };
+  const { c, s } = turned;
   return [
     stage.x + (x * c - y * s) * stage.zoom,
     stage.y + ((x * s + y * c) * TILT - z * LIFT) * stage.zoom,

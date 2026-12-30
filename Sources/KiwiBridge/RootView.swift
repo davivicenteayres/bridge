@@ -44,19 +44,22 @@ struct RootView: View {
     @State private var firstOpen = KiwiBridgeApp.firstOpen
 
     var body: some View {
+        page.themed(demo: KiwiBridgeApp.demoColors)
+    }
+
+    private var page: some View {
         Group {
             if let firstOpen {
                 FirstOpenView(asked: firstOpen, linked: model.status?.windows == .reachable, door: .current, choice: KiwiBridgeApp.demoColors) {
                     self.firstOpen = nil
                 }
             } else {
-                page
+                tabs
             }
         }
-        .themed(demo: KiwiBridgeApp.demoColors)
     }
 
-    private var page: some View {
+    private var tabs: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 Group {

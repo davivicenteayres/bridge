@@ -105,7 +105,7 @@ struct FirstOpenPlayer<Content: View>: View {
         if let at {
             content(at)
         } else {
-            TimelineView(.animation(minimumInterval: 1 / FirstOpenCanvas.framesPerSecond, paused: !inFront)) { moment in
+            TimelineView(AnimationTimelineSchedule(minimumInterval: 1 / FirstOpenCanvas.framesPerSecond, paused: !inFront)) { moment in
                 content(clock.elapsed == 0 && !inFront ? still : clock.elapsed)
                     .onChange(of: moment.date) { _, now in
                         if inFront { clock.tick(now) }

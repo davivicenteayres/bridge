@@ -222,7 +222,7 @@ function Wait-Passages([System.Diagnostics.Process]$App, [string]$Log, [int]$Cou
 
 if ($FirstOpen.Count -gt 0) {
   Add-Type -AssemblyName Microsoft.VisualBasic
-  Add-Type -Namespace Weigh -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);'
+  Add-Type -Namespace Weigh -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);'
   $maxDropped = 16
   $maxLongTasks = 1
   $capOpen = Get-MemoryCap "0" $MaxMB
@@ -257,8 +257,12 @@ if ($FirstOpen.Count -gt 0) {
         continue
       }
       $app.Refresh()
-      [void][Weigh.Window]::ShowWindow($app.MainWindowHandle, 6)
+      $handle = $app.MainWindowHandle
+      [void][Weigh.Window]::ShowWindow($handle, 6)
       Start-Sleep -Seconds 3
+      if (-not [Weigh.Window]::IsIconic($handle)) { throw "a janela ($handle) devia estar minimizada, e não está: a medida não prova nada." }
+      $said = @(Select-String -LiteralPath $log -SimpleMatch "A página " -Encoding UTF8 | ForEach-Object { $_.Line })
+      Write-Output "minimizada de verdade (IsIconic). O que o log diz da página: $($said -join ' | ')"
       $count = @(Get-Passages $log).Count
       Test-Weight "a tela de login com a janela minimizada" $app.Id $true $capOpen $MaxCpu
       $more = @(Get-Passages $log).Count - $count

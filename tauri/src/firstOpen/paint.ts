@@ -22,14 +22,87 @@ function bodyOf(role: Role): Path2D {
 
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
+type Line = Extract<Paint, { kind: "line" }>;
+
+let latest: { pen: Pen; paint: Line; colors: Colors; gradient: CanvasGradient } | null = null;
+
+const sameLine = (a: Line, b: Line): boolean =>
+  a.from === b.from && a.to === b.to && a.start === b.start && a.end === b.end;
+
+function gradientOf(pen: Pen, paint: Line, colors: Colors): CanvasGradient {
+  if (latest?.pen === pen && latest.colors === colors && sameLine(latest.paint, paint))
+    return latest.gradient;
+  const gradient = pen.createLinearGradient(...paint.from, ...paint.to);
+  gradient.addColorStop(0, colors[paint.start]);
+  gradient.addColorStop(1, colors[paint.end]);
+  latest = { pen, paint, colors, gradient };
+  return gradient;
+}
+
+type Dots = Extract<Shape, { kind: "dots" }>;
+
+const DOT_SHADES = 256;
+
+function paintDots(pen: Pen, { dots, r, color }: Dots, colors: Colors): void {
+  const shades = new Map<number, Dots["dots"]>();
+  for (const dot of dots) {
+    const shade = Math.round(dot.alpha * DOT_SHADES);
+    const same = shades.get(shade);
+    if (same) same.push(dot);
+    else shades.set(shade, [dot]);
+  }
+  pen.fillStyle = colors[color];
+  for (const [shade, same] of shades) {
+    pen.globalAlpha = shade / DOT_SHADES;
+    pen.beginPath();
+    for (const { x, y } of same) {
+      pen.moveTo(x + r, y);
+      pen.arc(x, y, r, 0, 2 * Math.PI);
+    }
+    pen.fill();
+  }
+}
+
+type Stroke = Extract<Shape, { kind: "poly" }> & { stroke: Line };
+
+const isStroke = (shape: Shape | undefined): shape is Stroke =>
+  shape?.kind === "poly" &&
+  shape.points.length === 2 &&
+  shape.fill === undefined &&
+  shape.stroke?.kind === "line";
+
+export function runOf(shapes: readonly Shape[], from: number): number {
+  const first = shapes[from];
+  if (!isStroke(first)) return 1;
+  let count = 1;
+  for (let next = shapes[from + count]; isStroke(next); next = shapes[from + count]) {
+    if (next.width !== first.width || next.stroke.alpha !== first.stroke.alpha) break;
+    if (!sameLine(next.stroke, first.stroke)) break;
+    count++;
+  }
+  return count;
+}
+
+function paintRun(pen: Pen, shapes: readonly Shape[], colors: Colors): void {
+  const first = shapes[0];
+  if (!isStroke(first) || first.stroke.alpha <= 0) return;
+  pen.beginPath();
+  for (const shape of shapes) {
+    if (!isStroke(shape)) continue;
+    const [a, b] = shape.points;
+    if (!a || !b) continue;
+    pen.moveTo(a[0], a[1]);
+    pen.lineTo(b[0], b[1]);
+  }
+  pen.globalAlpha = first.stroke.alpha;
+  pen.strokeStyle = gradientOf(pen, first.stroke, colors);
+  pen.lineWidth = first.width ?? 1;
+  pen.stroke();
+}
+
 function styleOf(pen: Pen, paint: Paint, shape: Shape, colors: Colors): string | CanvasGradient {
   if (paint.kind === "flat") return colors[paint.color];
-  if (paint.kind === "line") {
-    const gradient = pen.createLinearGradient(...paint.from, ...paint.to);
-    gradient.addColorStop(0, colors[paint.start]);
-    gradient.addColorStop(1, colors[paint.end]);
-    return gradient;
-  }
+  if (paint.kind === "line") return gradientOf(pen, paint, colors);
   if (shape.kind !== "ellipse" || shape.rx <= 0) return colors.plateTop;
   const gradient = pen.createRadialGradient(0, -0.3, 0, 0, -0.3, 1.5);
   gradient.addColorStop(0, colors.plateTop);
@@ -110,16 +183,14 @@ export function paintShapes(
   pen.lineCap = "round";
   pen.lineJoin = "round";
   pen.textBaseline = "alphabetic";
-  for (const shape of shapes) {
-    if (shape.kind === "dots") {
-      pen.fillStyle = colors[shape.color];
-      for (const dot of shape.dots) {
-        pen.globalAlpha = dot.alpha;
-        pen.beginPath();
-        pen.arc(dot.x, dot.y, shape.r, 0, 2 * Math.PI);
-        pen.fill();
-      }
-    } else if (shape.kind === "text") {
+  let passed = 0;
+  for (const [index, shape] of shapes.entries()) {
+    if (index < passed) continue;
+    const run = runOf(shapes, index);
+    passed = index + run;
+    if (run > 1) paintRun(pen, shapes.slice(index, passed), colors);
+    else if (shape.kind === "dots") paintDots(pen, shape, colors);
+    else if (shape.kind === "text") {
       if (shape.fill.alpha <= 0) continue;
       pen.globalAlpha = shape.fill.alpha;
       pen.fillStyle = styleOf(pen, shape.fill, shape, colors);
@@ -148,16 +219,61 @@ export function paintShapes(
   pen.globalAlpha = 1;
 }
 
+let sheet: OffscreenCanvas | null = null;
+
+function sheetOf(width: number, height: number): OffscreenCanvasRenderingContext2D | null {
+  if (sheet?.width !== width || sheet.height !== height) sheet = new OffscreenCanvas(width, height);
+  const pen = sheet.getContext("2d");
+  pen?.setTransform(1, 0, 0, 1, 0, 0);
+  pen?.clearRect(0, 0, width, height);
+  return pen;
+}
+
+export type Backdrop = { width: number; height: number };
+
+let wall: { sheet: OffscreenCanvas; colors: Colors; backdrop: Backdrop } | null = null;
+
+function backdropOf(width: number, height: number, backdrop: Backdrop, colors: Colors) {
+  if (
+    wall?.colors === colors &&
+    wall.sheet.width === width &&
+    wall.sheet.height === height &&
+    wall.backdrop.width === backdrop.width &&
+    wall.backdrop.height === backdrop.height
+  )
+    return wall.sheet;
+  const made = new OffscreenCanvas(width, height);
+  const pen = made.getContext("2d", { alpha: false });
+  if (!pen) return null;
+  pen.setTransform(
+    backdrop.width * 0.8,
+    0,
+    0,
+    backdrop.height * 0.8,
+    backdrop.width / 2,
+    backdrop.height * 0.3,
+  );
+  const gradient = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gradient.addColorStop(0, colors.backdropTop);
+  gradient.addColorStop(1, colors.backdropBottom);
+  pen.fillStyle = gradient;
+  pen.fillRect(-1, -1, 3, 3);
+  wall = { sheet: made, colors, backdrop };
+  return made;
+}
+
 export function paintLayers(
   canvas: HTMLCanvasElement,
   layers: readonly Layer[],
   view: Frame,
   colors: Colors,
   fonts: Fonts,
+  backdrop: Backdrop | null = null,
 ): void {
-  const pen = canvas.getContext("2d");
+  const pen = canvas.getContext("2d", { alpha: backdrop === null });
   if (!pen) return;
   const { width, height } = canvas;
+  if (width === 0 || height === 0) return;
   const scale = Math.min(width / view.width, height / view.height);
   const place = (each: Pen) =>
     each.setTransform(
@@ -169,21 +285,23 @@ export function paintLayers(
       (height - view.height * scale) / 2 - view.y * scale,
     );
   pen.setTransform(1, 0, 0, 1, 0, 0);
-  pen.clearRect(0, 0, width, height);
+  const behind = backdrop ? backdropOf(width, height, backdrop, colors) : null;
+  if (behind) pen.drawImage(behind, 0, 0);
+  else pen.clearRect(0, 0, width, height);
   for (const layer of layers) {
-    if (layer.alpha <= 0 || width === 0 || height === 0) continue;
+    if (layer.alpha <= 0) continue;
     if (layer.alpha >= 1) {
       place(pen);
       paintShapes(pen, layer.shapes, colors, fonts);
       continue;
     }
-    const sheet = new OffscreenCanvas(width, height).getContext("2d");
-    if (!sheet) continue;
-    place(sheet);
-    paintShapes(sheet, layer.shapes, colors, fonts);
+    const faded = sheetOf(width, height);
+    if (!faded) continue;
+    place(faded);
+    paintShapes(faded, layer.shapes, colors, fonts);
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.globalAlpha = layer.alpha;
-    pen.drawImage(sheet.canvas, 0, 0);
+    pen.drawImage(faded.canvas, 0, 0);
     pen.globalAlpha = 1;
   }
 }
