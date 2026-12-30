@@ -2484,21 +2484,21 @@ dialog > .window-buttons {
   transform: translateY(-50%);
 }
 
-.hub-scene > .left {
+.hub-scene > .at-left {
   right: calc(50% + var(--beside));
   align-items: flex-end;
   text-align: right;
 }
 
-.hub-scene > .right {
+.hub-scene > .at-right {
   left: calc(50% + var(--beside));
 }
 
-.hub-scene > .top {
+.hub-scene > .at-top {
   top: 29%;
 }
 
-.hub-scene > .bottom {
+.hub-scene > .at-bottom {
   top: 71%;
 }
 

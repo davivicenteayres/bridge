@@ -4,7 +4,12 @@ import { MiddleName } from "../shell/MiddleName.tsx";
 import { hubLayers, PLACES, VIEW } from "./drawing.ts";
 import { around, type Spoke } from "./hub.ts";
 
-const sides = ["top left", "top right", "bottom left", "bottom right"] as const;
+const sides = [
+  "at-top at-left",
+  "at-top at-right",
+  "at-bottom at-left",
+  "at-bottom at-right",
+] as const;
 
 export type HubHere = { name: string; line: string; drawn: Machine };
 
@@ -83,8 +88,8 @@ export function Hub({
       </div>
       {places === seen.length ? (
         <div className="hub-rest">
-          {rest.map((spoke) => button(spoke, "spoke row"))}
-          <button type="button" className="spoke row" onClick={onJoin}>
+          {rest.map((spoke) => button(spoke, "spoke in-row"))}
+          <button type="button" className="spoke in-row" onClick={onJoin}>
             <span className="secondary">+ Juntar computador</span>
           </button>
         </div>

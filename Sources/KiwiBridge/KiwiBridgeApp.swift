@@ -56,7 +56,10 @@ struct KiwiBridgeApp: App {
                     }
                     if model.isDemo, CommandLine.arguments.contains("--demo-bring") {
                         for _ in 0..<40 where model.plan.coming.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-                        model.bringHere()
+                        for _ in 0..<40 where model.bringAsk == nil && model.crossing == nil {
+                            model.bringHere()
+                            try? await Task.sleep(for: .milliseconds(150))
+                        }
                         if CommandLine.arguments.contains("--demo-send") {
                             for _ in 0..<200 where model.crossing?.isRunning != false || !model.busy.canSwitchMode || model.mode != .game {
                                 try? await Task.sleep(for: .milliseconds(150))

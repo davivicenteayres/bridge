@@ -175,3 +175,30 @@ test("two computers without a name are told apart by when they entered", () => {
   ]);
   expect(enteredAt(today, now)).toBe("entrou hoje, 14:20");
 });
+
+test("the labels borrow no class from the rest of the app", async () => {
+  const css = await Bun.file(new URL("../style.css", import.meta.url)).text();
+  const page = renderToStaticMarkup(
+    <Hub
+      here={{ name: "Windows", line: "você está aqui", drawn: "desk" }}
+      spokes={spokesFor(6)}
+      chosen={HOME}
+      onChoose={() => undefined}
+      onJoin={() => undefined}
+    />,
+  );
+  const used = new Set(
+    [...page.matchAll(/class="(spoke[^"]*)"/g)].flatMap(([, all = ""]) => all.split(" ")),
+  );
+  expect(used.size).toBeGreaterThan(5);
+  used.delete("secondary");
+  for (const name of used) {
+    const selectors = [...css.matchAll(/^([^{}@\n][^{}]*)\{/gm)].flatMap(([, all = ""]) =>
+      all.split(",").map((part) => part.trim()),
+    );
+    const others = selectors.filter(
+      (rule) => new RegExp(`\\.${name}(?![\\w-])`).test(rule) && !/\.(hub|spoke)/.test(rule),
+    );
+    expect({ name, others }).toEqual({ name, others: [] });
+  }
+});

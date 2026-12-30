@@ -80,7 +80,7 @@ struct JoinView: View {
             HStack(spacing: 8) {
                 if let second = why.second { after(second).buttonStyle(.bordered) }
                 if why.first == .close {
-                    after(.close).foregroundStyle(.background).buttonStyle(.borderedProminent).tint(.primary)
+                    after(.close).buttonStyle(PlainStrong())
                 } else {
                     after(why.first).buttonStyle(.glassProminent).tint(Tone.live)
                 }
@@ -115,6 +115,19 @@ struct JoinView: View {
             Button("Cancelar", action: acts.close).buttonStyle(.bordered)
             if let end { JoinLeft(end: end) }
         }
+    }
+}
+
+private struct PlainStrong: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+            .background(Color(nsColor: .labelColor), in: .capsule)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(.capsule)
     }
 }
 
