@@ -205,6 +205,16 @@ extension NativeCrossingOps {
         guard file.kind == .conversation else { return try await moveToWindows(file) }
         let step = MacCrossingSide.step(file.kind)
         guard FileManager.default.fileExists(atPath: file.macPath) else { throw .failed(step, "não achei no Mac pra levar: \(file.macPath)") }
+        let added = try await carryResults(file, .toWindows)
+        do throws(CrossingError) {
+            return try await sendConversation(file, step)
+        } catch {
+            await dropResults(file, added, after: .toWindows)
+            throw error
+        }
+    }
+
+    private func sendConversation(_ file: CrossingFile, _ step: CrossingStep) async throws(CrossingError) -> Bool {
         switch await windows.upload(file.macPath, to: file.windowsPath, replace: false) {
         case nil: return true
         case .exists?:
@@ -246,6 +256,10 @@ extension NativeCrossingOps {
         let conversation = macConversation(a)
         try? fm.removeItem(atPath: conversation)
         if fm.fileExists(atPath: conversation) { warnings.append("A conversa ficou também no Mac: apague \(conversation).") }
+        if let folder = a.windowsFolder {
+            let talk = CrossingFile(kind: .conversation, windowsPath: Self.conversationPath(a, folder: folder), macPath: conversation)
+            if let left = await leaveResults(talk, after: .toWindows) { warnings.append(left) }
+        }
 
         let listed = await macSessions.list()
         if let found = listed.sessions.first(where: { $0.sessionID == a.sessionID }) {

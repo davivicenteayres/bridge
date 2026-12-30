@@ -149,6 +149,28 @@ final class FakeNativeWindows: NativeWindows {
         return nil
     }
 
+    func onDisk(_ work: () throws -> Void) -> WindowsFiles.Problem? {
+        do { try work() } catch { return .failed("\(error)") }
+        return nil
+    }
+
+    func sideTree(_ folder: String) async -> Result<SideTree, WindowsFiles.Problem> {
+        do { return .success(try SideFolder.tree(path(folder))) } catch { return .failure(.failed("\(error)")) }
+    }
+
+    func sidePack(_ folder: String, _ list: [SideFile], to archive: String) async -> WindowsFiles.Problem? {
+        onDisk {
+            try FileManager.default.createDirectory(atPath: (path(archive) as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try SideFolder.pack(path(folder), list, to: path(archive))
+        }
+    }
+
+    func sideUnpack(_ archive: String, _ list: [SideFile], into folder: String) async -> WindowsFiles.Problem? {
+        onDisk { try SideFolder.unpack(path(archive), list, into: path(folder)) }
+    }
+
+    func sideClear(_ folder: String, _ paths: [String]) async -> WindowsFiles.Problem? { onDisk { try SideFolder.clear(path(folder), paths) } }
+
     func isRunning(pid: Int) async -> Bool? { state.withLock { $0.running.contains(pid) } }
 
     func sessions() async -> BackgroundSessionList {

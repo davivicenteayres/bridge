@@ -339,14 +339,22 @@ public struct NativeCrossingOps: CrossingOps {
         if FileManager.default.fileExists(atPath: file.macPath), case .success(let there?) = await windows.info(file.windowsPath),
             there.sha256 == WindowsFiles.sha256(ofFile: file.macPath)
         {
+            if file.kind == .conversation { _ = try await carryResults(file, .toMac) }
             if let problem = await windows.remove(file.windowsPath) { throw .failed(step, "não consegui apagar no Windows: \(problem)") }
+            if file.kind == .conversation { _ = await leaveResults(file, after: .toMac) }
             return true
         }
         var replace = file.kind == .cursor || file.kind == .seen
         if file.kind == .conversation, FileManager.default.fileExists(atPath: file.macPath), try await conversationRelation(file) == .windowsAhead {
             replace = true
         }
-        switch await windows.download(file.windowsPath, to: file.macPath, replace: replace) {
+        var added: [String] = []
+        if file.kind == .conversation, replace || !FileManager.default.fileExists(atPath: file.macPath) {
+            added = try await carryResults(file, .toMac)
+        }
+        let got = await windows.download(file.windowsPath, to: file.macPath, replace: replace)
+        if case .success(.some) = got {} else { await dropResults(file, added, after: .toMac) }
+        switch got {
         case .failure(.exists): throw .failed(step, "já existe no Mac: \(file.macPath)")
         case .failure(let problem): throw .failed(step, problem.description)
         case .success(nil):
@@ -374,6 +382,11 @@ public struct NativeCrossingOps: CrossingOps {
             if file.optional || there != nil { return false }
             throw .failed(step, "não achei no Mac pra levar: \(file.macPath)")
         }
+        if file.kind == .conversation {
+            let relation = there == nil ? nil : try await conversationRelation(file)
+            guard relation != .diverged else { throw .failed(step, Self.divergedWhy) }
+            _ = try await carryResults(file, .toWindows, replacing: relation != .windowsAhead)
+        }
         var uploaded = false
         if let there, there.sha256 != WindowsFiles.sha256(ofFile: file.macPath) {
             guard file.kind == .conversation else { throw .failed(step, "o Windows tem outro \(file.windowsPath): não troco") }
@@ -400,6 +413,7 @@ public struct NativeCrossingOps: CrossingOps {
             if uploaded { _ = await windows.remove(file.windowsPath) }
             throw .failed(step, "não consegui apagar no Mac: \(file.macPath)")
         }
+        if file.kind == .conversation { _ = await leaveResults(file, after: .toWindows) }
         return true
     }
 
@@ -455,6 +469,8 @@ public struct NativeCrossingOps: CrossingOps {
         if let problem = await windows.remove(conversation) {
             warnings.append("A conversa ficou também no Windows (\(problem)): apague ~/\(conversation) lá.")
         }
+        let talk = CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation(a))
+        if let left = await leaveResults(talk, after: .toMac) { warnings.append(left) }
         switch await session(a) {
         case .failed(let why):
             warnings.append("Não consegui ver os agentes do Windows (\(why)): o agente pode continuar na lista de lá.")
