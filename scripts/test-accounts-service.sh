@@ -66,7 +66,7 @@ sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "a
 grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "não voltou à versão de antes"; }
 sudo test ! -e /var/lib/private/bridge-accounts/novo || fail "o que a versão nova gravou ficou"
 sudo test ! -e /var/lib/private/bridge-accounts.antes || fail "a cópia das contas ficou no disco"
-sudo cp "$work/broken/bridge-accounts" /usr/local/bin/bridge-accounts
+sudo install -m 755 "$work/broken/bridge-accounts" /usr/local/bin/bridge-accounts
 sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "aceitou outra vez a que não abre"
 grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "uma atualização cortada a meio perdeu a versão boa"; }
 sudo systemctl stop bridge-accounts
