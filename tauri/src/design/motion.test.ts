@@ -73,7 +73,8 @@ test("only transform and opacity move, so a motion never relayouts the page", ()
   const properties = moving.flatMap((each) =>
     each.split(",").map((part) => part.trim().split(" ")[0]),
   );
-  expect(new Set(properties)).toEqual(new Set(["opacity", "transform"]));
+  expect(properties.length).toBeGreaterThanOrEqual(3);
+  expect(properties.filter((name) => name !== "opacity" && name !== "transform")).toEqual([]);
   for (const frames of keyframes()) {
     const changed = [...frames.matchAll(/\n\s+([a-z-]+):/g)].map((match) => match[1]);
     expect(changed.every((name) => name === "opacity" || name === "transform")).toBe(true);
@@ -151,7 +152,6 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
       selector.endsWith("> *") ||
       selector === ".card.request-build > .request-body" ||
       selector === ".card.request-build.leaving" ||
-      selector === ".tab::before" ||
       selector === ".light > span" ||
       PRESSABLE.some((each) => selector === each || selector === `${each}:active:not(:disabled)`) ||
       selector === ".switch::after";

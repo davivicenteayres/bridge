@@ -145,8 +145,6 @@
     1
   );
   --smooth-default: 0.5s;
-  --smooth-quick: 0.2s;
-  --smooth-switch: 0.3s;
   --smooth-state: 0.35s;
   --smooth-record: 0.4s;
   --smooth-hero: 0.45s;

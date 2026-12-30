@@ -210,6 +210,9 @@ dialog > .window-buttons {
 }
 
 .tabs {
+  --mark-fill: var(--selected-fill);
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -243,11 +246,45 @@ dialog > .window-buttons {
   border-radius: inherit;
   background: var(--selected-fill);
   opacity: 0;
-  transition: opacity var(--smooth-quick) var(--smooth);
 }
 
 .tab.on::before {
   opacity: 1;
+}
+
+.tabs[data-sliding] .tab::before {
+  opacity: 0;
+}
+
+.mark {
+  --cap: 0px;
+  position: absolute;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.mark > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--cap);
+  background: var(--mark-fill);
+}
+
+.mark > :first-child {
+  border-radius: var(--cap) 0 0 var(--cap);
+}
+
+.mark > :nth-child(2) {
+  width: 1px;
+  transform-origin: left;
+}
+
+.mark > :last-child {
+  border-top-right-radius: var(--cap);
+  border-bottom-right-radius: var(--cap);
 }
 
 .tab.on {
@@ -875,7 +912,7 @@ dialog > .window-buttons {
   border-radius: var(--corner-capsule);
   background: var(--switch-thumb);
   box-shadow: 0 1px 3px var(--switch-thumb-shadow);
-  transition: transform var(--smooth-switch) var(--smooth);
+  transition: transform var(--spring-press-time) var(--spring-press);
 }
 
 .switch[aria-checked="true"] {
@@ -1134,6 +1171,9 @@ dialog > .window-buttons {
 }
 
 .segmented {
+  --mark-fill: var(--accent);
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   padding: 2px;
   border-radius: var(--corner-segmented);
@@ -1152,6 +1192,11 @@ dialog > .window-buttons {
   color: var(--on-accent);
   box-shadow: 0 1px 2px var(--glass-shadow);
   font-weight: 600;
+}
+
+.segmented[data-sliding] button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
 }
 
 .tool-chips {

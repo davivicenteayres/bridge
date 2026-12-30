@@ -115,7 +115,12 @@ export function windowGlassOf(marked: string | undefined): WindowGlass {
   return marked === "mica" || marked === "acrylic" ? marked : "nenhum";
 }
 
-type Step = { step: string; target: () => HTMLElement | null; done: () => boolean };
+type Step = {
+  step: string;
+  target: () => HTMLElement | null;
+  done: () => boolean;
+  turnsMidway?: true;
+};
 
 export type FrameCheck = { shown: boolean; at: number };
 
@@ -325,10 +330,11 @@ const ROUTE: Step[] = [
   otherPreset(),
   tab("settings", "Ajustes", "aba Ajustes", () => document.querySelector(".theme-choice") !== null),
   otherTheme(),
+  { ...tab("history", "Histórico", "sair pra aba Histórico"), turnsMidway: true },
   tab(
     "agents",
     "Agentes",
-    "voltar à aba Agentes",
+    "virar pra aba Agentes no meio",
     () => document.querySelector(".session-row") !== null,
   ),
 ];
@@ -456,12 +462,12 @@ async function route(): Promise<{ steps: StepTime[]; stamps: number[]; windows: 
       const scriptMs = await timeClick(() => press(target));
       const ms = await untilShown(each.done, clicked);
       if (ms === null) throw new StepFailed({ at: "step", index });
-      const settledMs = await untilSettled(clicked);
+      const settledMs = each.turnsMidway ? ms : await untilSettled(clicked);
       if (settledMs === null) throw new StepFailed({ at: "step", index });
       const dropped = droppedBetween(stamps, clicked, clicked + settledMs);
       steps.push({ step: each.step, ms, scriptMs, settledMs, droppedFrames: dropped });
       windows.push({ step: each.step, from: clicked, to: performance.now() });
-      await sleep(300);
+      if (!each.turnsMidway) await sleep(300);
     }
   } finally {
     running = false;

@@ -47,36 +47,7 @@ body.sample {
 }
 
 .sample-strip {
-  position: relative;
-  isolation: isolate;
   width: fit-content;
-}
-
-.sample-strip .tab[aria-pressed="true"] {
-  color: var(--ink);
-}
-
-.sample-mark {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.14;
-}
-
-.sample-mark > i {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 0;
-  width: var(--cap, 0);
-  border-radius: var(--corner-capsule);
-  background: var(--ink);
-}
-
-.sample-mark > i:nth-child(2) {
-  width: 1px;
-  border-radius: unset;
-  transform-origin: left;
 }
 
 .sample .light {
