@@ -34,10 +34,13 @@ import Observation
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
+    private var gone: [HostGone] = []
     private(set) var standing = HostStanding.fine
     private(set) var vouching: Vouching?
     private(set) var here: HostMachine?
     @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
+    @ObservationIgnored var tellsGone: (HostMachine, String?, HomeRoad.By) -> Void = { _, _, _ in }
+    @ObservationIgnored var tellsJoined: ([HostMachine]) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
     private(set) var since: [HostMachine: UInt64] = [:]
     private(set) var justForgot: HostMachine?
@@ -166,6 +169,11 @@ import Observation
         showAsked()
     }
 
+    func tellGone() {
+        for one in gone { tellsGone(one.machine, names[one.machine], one.isFromHere ? .us : .elsewhere) }
+        for one in forgotYou { tellsGone(one, names[one], .them) }
+    }
+
     func change(_ request: HostRequest) {
         problem = nil
         ask(request)
@@ -174,7 +182,12 @@ import Observation
     func hear(_ event: HostEvent) {
         switch event {
         case .forgotten(let all): forgotten = all
-        case .forgotYou(let by): forgotYou = by
+        case .gone(let all):
+            gone = all
+            tellGone()
+        case .forgotYou(let by):
+            forgotYou = by
+            tellGone()
         case .standing(let now): standing = now
         case .vouchAsked(let all):
             asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
@@ -197,7 +210,9 @@ import Observation
             if let request = going[errand] { hear(news, of: request, errand) }
         case .closed(_, let left):
             for errand in left { if let request = going[errand] { lost(errand, request, .lost) } }
-        case .computers(let all): for one in all { names[one.machine] = ComputerHub.name(of: one) }
+        case .computers(let all):
+            for one in all { names[one.machine] = ComputerHub.name(of: one) }
+            tellsJoined(all.filter { !$0.waiting }.map(\.machine))
         case .accountPhoto(let photo):
             Task { [desk] in
                 let opened = await Task.detached(priority: .utility) { HostPhoto(ofAccount: photo.bytes, photo.kind) }.value
@@ -331,7 +346,8 @@ import Observation
             (hasLeftOld, login) = (hasLeft, nil)
             return out()
         case .accountChanged: hasRemoved = request.isRemoval
-        case .forgot: if case .forget(let machine) = request { justForgot = machine }
+        case .forgot:
+            if case .forget(let machine) = request { justForgot = machine }
         case .notForgot: hasFailedToForget = true
         case .accountDeletedLater, .cancelled, .givenUp: break
         case .notDone(let why): problem = .refused(why)

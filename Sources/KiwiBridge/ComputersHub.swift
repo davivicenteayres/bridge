@@ -48,11 +48,11 @@ struct HubAround {
         isDemoAway || ComputerHub.opensInstead(all(home), twin: twin, home: home.reach)
     }
 
-    @MainActor func spokes(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
-        ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+    @MainActor func spokes(_ home: ComputerHub.Home, isHomeClosed: Bool = false) -> [ComputerHub.Spoke] {
+        isHomeClosed ? all(nil) : ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
     }
 
-    @MainActor private func all(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
+    @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
             account: account, standing: standing)
@@ -257,6 +257,7 @@ private struct HubRow: Layout {
 struct ComputersHubDemo: View {
     let demo: DemoHub
     var book = FirstOpenColors.book
+    @Environment(AppModel.self) private var app: AppModel?
     @State private var host: HostModel?
     @State private var chosen: String
     @State private var joins: DemoJoin?
@@ -307,6 +308,10 @@ struct ComputersHubDemo: View {
                 ) { joins = .join }
             )
             .task { await host.follow() }
+            .task {
+                guard demo.isHomeOff else { return }
+                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: "Torre", by: .them, tells: true))
+            }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
                 guard demo.shows == .big, let server = demo.computers.first else { return }

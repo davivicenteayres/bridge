@@ -2,7 +2,7 @@ import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
-import { ForgetAsk } from "../ponte/Forget.tsx";
+import { ForgetAsk, type Leaving } from "../ponte/Forget.tsx";
 import { sendsNow } from "../sessions/message.ts";
 import { ActionIcon } from "../shell/ActionIcon.tsx";
 import { Glass } from "../shell/Glass.tsx";
@@ -14,6 +14,7 @@ import {
   isBig,
   isGood,
   isOver,
+  mayTryAgain,
   lineOf,
   shownOf,
   stuckOf,
@@ -74,6 +75,15 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
             onClick={() => store.goesOn(errand.number)}
           >
             Continuar
+          </button>
+        ) : null}
+        {mayTryAgain(errand) ? (
+          <button
+            type="button"
+            className="capsule primary"
+            onClick={() => void store.tryAgain(errand)}
+          >
+            Tentar de novo
           </button>
         ) : null}
         <button
@@ -512,7 +522,7 @@ type PanelProps = {
   startForm?: HostForm | null;
   chosen?: string;
   onForget?: () => void;
-  homeAccess?: string | null;
+  home?: Leaving | null;
   entered?: string | null;
   asksToForget?: boolean;
   onAsk?: Asks;
@@ -531,7 +541,7 @@ function OnePanel({
   startForm = null,
   chosen,
   onForget,
-  homeAccess = null,
+  home = null,
   entered = null,
   asksToForget = false,
   onAsk,
@@ -649,7 +659,7 @@ function OnePanel({
       {isForgetting && onForget ? (
         <ForgetAsk
           name={there}
-          home={homeAccess}
+          home={home}
           entered={entered}
           {...(leaves ? { leaves } : {})}
           onDone={() => setForgetting(false)}

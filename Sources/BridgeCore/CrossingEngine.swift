@@ -13,6 +13,7 @@ public protocol CrossingOps: Sendable {
 
     func commitWork(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
     func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> String?
+    func undoUnnotedCommit(_ agent: CrossingAgent) async throws(CrossingError) -> String?
 
     func bringCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
     func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
@@ -40,6 +41,7 @@ public protocol CrossingOps: Sendable {
     func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError)
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
     func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
+    func undoUnnotedCommitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
     func sendCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
     func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
     func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
@@ -267,7 +269,9 @@ public actor CrossingEngine {
                 case .stopAgent:
                     try await ops.restartAgent(a)
                 case .commitWork:
-                    if let code = r.code, let warning = try await ops.undoCommit(a, code) { warnings.append(warning) }
+                    guard name.applies(to: a) else { break }
+                    let warning = if let code = r.code { try await ops.undoCommit(a, code) } else { try await ops.undoUnnotedCommit(a) }
+                    if let warning { warnings.append(warning) }
                 case .bringCode:
                     if let code = r.code, let was = r.macCheckout { try await ops.undoBringCode(a, code, was) }
                 case .moveConversation, .moveKey, .moveCursor:

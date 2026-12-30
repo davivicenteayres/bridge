@@ -16,7 +16,7 @@ struct HostPanel: View {
     var demoForm: String?
     var forget: (() -> Void)?
     var entered: String?
-    var mayBeHome = false
+    var home = HomeFarewell.nothing
     var asksToForget = false
     var cut: String?
     var leaves: [String] = []
@@ -88,7 +88,7 @@ struct HostPanel: View {
         .transformPreference(PanelAsks.self) { [form, isForgetting] in $0 = $0 || form != nil || isForgetting }
         .task { if asksToForget { isForgetting = true } }
         .sheet(isPresented: $isForgetting) {
-            ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget ?? {})
+            ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, home: home, leaves: leaves, forget: forget ?? {})
         }
         .sheet(item: $form) { form in
             HostFormSheet(
@@ -157,9 +157,10 @@ struct HostPanel: View {
 
 struct AlsoInTheAccount: View {
     var entered: String?
-    let mayBeHome: Bool
+    let home: HomeFarewell
     let forget: () -> Void
     var doing: HostModel.Doing?
+    var asksToForget = false
     var show: () -> Void = {}
     var isCut = false
     var leaves: [String] = []
@@ -179,17 +180,20 @@ struct AlsoInTheAccount: View {
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
-        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget) }
+        .task { if asksToForget { isAsking = true } }
+        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, home: home, leaves: leaves, forget: forget) }
     }
 }
 
 struct ForgetSheet: View {
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dismiss) private var dismiss
     let name: String
     var entered: String?
-    var mayBeHome = false
+    var home = HomeFarewell.nothing
     var leaves: [String] = []
     let forget: () -> Void
+    @State var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -197,16 +201,31 @@ struct ForgetSheet: View {
             if let entered { Text("É o que \(entered).") }
             Text("A ligação cai agora, e ele só volta se você juntar os dois de novo.")
             VStack(alignment: .leading, spacing: 6) {
+                if let first = home.first { Text("• \(first)") }
                 Text("• Os agentes já abertos nele continuam lá.")
                 Text("• Os seus outros computadores também o esquecem, assim que souberem.")
                 ForEach(leaves, id: \.self) { Text("• \($0)") }
-                if mayBeHome { Text("• Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa.") }
+                ForEach(home.lines, id: \.self) { Text("• \($0)") }
+            }
+            if !home.details.isEmpty {
+                DisclosureGroup("Mais detalhes", isExpanded: $showsDetails) {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(home.details, id: \.self) { Text("• \($0)") } }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                }
             }
             Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+            if let waits = home.waits { Label(waits, systemImage: "hourglass").foregroundStyle(.decideText) }
             HStack(spacing: 8) {
+                if home.offersWake {
+                    GrowingButton("Religar antes") {
+                        dismiss()
+                        app?.switchMode(to: .code)
+                    }
+                }
                 Spacer(minLength: 0)
                 GrowingButton("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 GrowingButton("Esquecer", role: .destructive) {
@@ -215,6 +234,7 @@ struct ForgetSheet: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Tone.alert)
+                .disabled(home.waits != nil)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -313,6 +333,9 @@ struct HostErrandRow: View {
             Spacer(minLength: 0)
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
+                if errand.mayTryAgain {
+                    GrowingButton("Tentar de novo") { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                }
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
                 if case .big = errand.step {

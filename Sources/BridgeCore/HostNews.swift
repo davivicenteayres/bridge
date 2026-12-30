@@ -60,7 +60,7 @@ public enum HostArrival: String, Sendable, Decodable {
 
 public enum HostBecause: Sendable, Equatable, Decodable {
     case refused(HostWhy)
-    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer
+    case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -68,6 +68,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
             switch one.name {
             case "refused": .refused(try one.read())
             case "notConfirmed": try one.alone(.notConfirmed)
+            case "boxFailed": try one.alone(.boxFailed)
             case "lineLost": try one.alone(.lineLost)
             case "cancelled": try one.alone(.cancelled)
             case "twoAwake": try one.alone(.twoAwake)
@@ -364,6 +365,16 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
     public let by: [HostMachine]
 }
 
+public struct HostGone: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let isFromHere: Bool
+
+    public init(machine: HostMachine, isFromHere: Bool) {
+        self.machine = machine
+        self.isFromHere = isFromHere
+    }
+}
+
 public struct HostForgotten: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let notTold: [HostMachine]
@@ -472,7 +483,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case setAside(Int)
     case refused(HostWhy)
     case done(HostOutcome)
-    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
+    case noRoad, notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
     case switchedAccount(hasLeft: Bool)
     case entered(name: String?)
     case account(HostAccount)
@@ -494,6 +505,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "noRoad": try one.alone(.noRoad)
             case "notSent": try one.alone(.notSent)
             case "notConfirmed": try one.alone(.notConfirmed)
+            case "boxFailed": try one.alone(.boxFailed)
             case "cancelled": try one.alone(.cancelled)
             case "unsure": try one.alone(.unsure)
             case "forgotten": try one.alone(.forgotten)

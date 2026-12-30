@@ -149,7 +149,7 @@ import Testing
         record.back?.macSeatToken = Self.token
         try store.save(record)
         _ = await engine.recover()
-        #expect(ops.calls == ["stopWin", "toMac:cursor", "toMac:key", "toMac:conversation", "startStayed", "bindMac:\(Self.token)"])
+        #expect(ops.calls == ["stopWin", "toMac:cursor", "toMac:key", "toMac:conversation", "undoUnnotedMac", "startStayed", "bindMac:\(Self.token)"])
         #expect(store.load(id)?.back == nil)
     }
 

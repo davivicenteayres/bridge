@@ -306,6 +306,7 @@ public struct DemoHub: Sendable {
     public let choosesAnother: Bool
     public let asksToForget: Bool
     public let forgets: Bool
+    public let isHomeOff: Bool
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
     public let news: [HostEvent]
@@ -320,6 +321,7 @@ public struct DemoHub: Sendable {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubNoClaude",
+                "hubHomeForget", "hubHomeOff",
                 "startAgain",
                 "startAgainAll",
             ]
@@ -334,12 +336,13 @@ public struct DemoHub: Sendable {
         showsAllStuck = word == "hubStuckAll"
         choosesAnother = ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
-        asksToForget = word == "hubForget"
+        asksToForget = word == "hubForget" || word == "hubHomeForget"
+        isHomeOff = word == "hubHomeOff"
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
         isAway = word == "hubAway"
-        let same = isAway || word == "hubOne" ? one(7, "Windows", .windows) : nil
+        let same = isAway || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
         twin = same?.machine
         let server = one(2, "Servidor", .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []

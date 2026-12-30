@@ -72,7 +72,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
 
     @Test(arguments: [
         ("pauseMac", ["alive?"]),
-        ("commitMac", ["startStayed"]),
+        ("commitMac", ["undoUnnotedMac", "startStayed"]),
         ("send", ["undoCommitMac", "startStayed"]),
         ("toWindows:key", ["toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
         (

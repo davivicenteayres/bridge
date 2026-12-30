@@ -143,6 +143,7 @@ struct ShutdownCard: View {
     }
 
     private var detail: String {
+        if model.isHomeClosed { return "\"Desligar só o Mac\" desliga só os daqui. Os do Windows continuam." }
         if isAway { return "O Windows está ligado pela internet: \"Desligar só o Mac\" desliga só os daqui, e os do Windows continuam." }
         let windows =
             switch model.mode {
@@ -166,7 +167,9 @@ struct ShutdownCard: View {
         }
         var parts: [String] = []
         if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
-        if asksOnlyMac { parts.append("O Windows está ligado pela internet, e os agentes de lá continuam.") }
+        if asksOnlyMac {
+            parts.append(model.isHomeClosed ? "Os agentes do Windows continuam." : "O Windows está ligado pela internet, e os agentes de lá continuam.")
+        }
         if windowsCount > 0, !asksOnlyMac { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
         parts.append("São os agentes em segundo plano (claude --bg).")
         if !model.macTerminalAgents.isEmpty {

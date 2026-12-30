@@ -32,6 +32,13 @@ pub struct Forgotten {
     pub not_told: BTreeSet<MachineId>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gone {
+    pub machine: MachineId,
+    pub is_from_here: bool,
+}
+
 pub async fn keep_telling(
     host: Arc<Host>,
     mut seen: watch::Receiver<BTreeMap<MachineId, Bridged>>,
@@ -40,6 +47,7 @@ pub async fn keep_telling(
     let mut named = host.names().map(|it| it.seen());
     let mut going = host.goes_with().map(|it| it.seen());
     let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
+    let mut last_all = Vec::new();
     loop {
         seen.mark_unchanged();
         if let Some(named) = &mut named {
@@ -58,6 +66,11 @@ pub async fn keep_telling(
         if last_gone != gone {
             tells(ToBridge::Forgotten(gone.clone()));
             last_gone = gone;
+        }
+        let all = host.gone().await;
+        if last_all != all {
+            tells(ToBridge::Gone(all.clone()));
+            last_all = all;
         }
         let by = host.forgotten_by().await;
         if last_by != by {

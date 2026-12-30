@@ -259,7 +259,7 @@ public struct NativeCrossingOps: CrossingOps {
             ? await windows.git(
                 [
                     "-c", "core.hooksPath=.git/kb-no-hooks", "-c", "commit.gpgsign=false", "-c", "user.name=Bridge",
-                    "-c", "user.email=bridge@kiwi.invalid", "commit", "-q", "--no-verify", "-m", "kiwibridge: travessia \(a.sessionID)",
+                    "-c", "user.email=bridge@kiwi.invalid", "commit", "-q", "--no-verify", "-m", UnnotedCommit.mark(a),
                 ], in: folder) : added
         guard committed.succeeded else {
             _ = await windows.git(["reset", "-q"], in: folder)
@@ -287,6 +287,13 @@ public struct NativeCrossingOps: CrossingOps {
         let r = await windows.git(["reset", "-q", "--mixed", code.base], in: folder)
         guard r.succeeded else { throw .failed(.commitWork, "não consegui desfazer o commit WIP no Windows: \(MacCrossingSide.why(r))") }
         return nil
+    }
+
+    public func undoUnnotedCommit(_ a: CrossingAgent) async throws(CrossingError) -> String? {
+        let (folder, windows) = (try folder(a, .commitWork), windows)
+        return try await UnnotedCommit(mark: UnnotedCommit.mark(a), place: "Windows", step: { .failed(.commitWork, $0) }) {
+            await windows.git($0, in: folder)
+        }.undo()
     }
 
     public func bringCode(_ a: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout {

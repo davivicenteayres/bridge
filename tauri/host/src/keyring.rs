@@ -32,6 +32,10 @@ impl fmt::Display for ListError {
             Self::List(RosterError::Tampered) => {
                 "a lista de computadores não confere: ninguém entra até ela ser refeita"
             }
+            Self::List(RosterError::Newer) => {
+                "a lista de computadores é de uma versão mais nova do bridge-host: atualize-o; \
+                 ninguém entra até lá, e a lista fica como estava"
+            }
             Self::List(RosterError::CouldNotAsk) => {
                 "não consegui perguntar pelas chaves deste computador: a lista ficou como estava"
             }
