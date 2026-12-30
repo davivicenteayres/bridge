@@ -7,6 +7,12 @@ why() {
   echo "ci-mac-decide: $2" >&2
   exit 0
 }
+is_kept() {
+  local kept
+  [ -n "${MAC_KEEPS:-}" ] || return 0
+  kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$MAC_KEEPS&ref=refs/heads/main") || return 0
+  jq -e --arg key "$MAC_KEEPS" 'any(.actions_caches[]?; .key == $key)' <<<"$kept" >/dev/null
+}
 case $event in
   pull_request)
     files=$(git diff --name-only --no-renames "$2...$3") || why true "não consegui ler o que o PR muda: o Mac roda."
@@ -16,6 +22,7 @@ case $event in
     why true "o PR muda, ou pode mudar, o Mac."
     ;;
   push)
+    is_kept || why true "o main ainda não guardou a compilação do bridge-host com estas dependências: ele roda, e os PRs seguintes poupam-na."
     proof=$("$here/ci-mac-proof.sh" "$2") || why true "não há prova de que este conteúdo passou no Mac: ele roda."
     read -r commit run _ <<<"$proof"
     if [ "$commit" = "$2" ]; then

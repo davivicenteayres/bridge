@@ -57,6 +57,7 @@ jobs:
           FROM: ${{ github.event.pull_request.base.sha || github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REHEARSAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac }}
+          MAC_KEEPS: mac-host-macOS-ARM64-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
         run: |
           mac=$(scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA")
           echo "mac=$mac" >> "$GITHUB_OUTPUT"
