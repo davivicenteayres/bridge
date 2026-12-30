@@ -33,6 +33,7 @@ public struct Vouching: Equatable, Sendable {
         case asking
         case confirming(typed: String)
         case over(Said)
+        case failed(Said)
     }
 
     public let asked: Asked
@@ -43,20 +44,39 @@ public struct Vouching: Equatable, Sendable {
         self.step = step
     }
 
+    public var hasFailed: Bool { if case .failed = step { true } else { false } }
+
     public var isOver: Bool { if case .over = step { true } else { false } }
 
     private static let elsewhere = Said("Já foi respondido em outro computador.")
+    private static let there = "Comece de novo no computador novo."
+    private static let tooLate = Said("O tempo acabou", "Nada foi ligado. \(there)")
+    private static let gone = Said("Este pedido já acabou", "Daqui, nada foi ligado.")
+    private static let notOpened = Said("Não deu para abrir a confirmação", "Nada foi ligado.")
+    private static let lookThere = "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
+    private static let unsure = Said("Não sei se a autorização chegou", lookThere)
+    private static let soon = 3.0
 
-    public static func next(after now: Vouching?, among all: [Asked], replied: Set<UInt64>) -> Vouching? {
+    public static func next(after now: Vouching?, among all: [Asked], replied: Set<UInt64>, isTyping: Bool = false, at: Date = .now) -> Vouching? {
         let first = all.first { !$0.answered && !replied.contains($0.request) }.map { Vouching($0) }
         guard let now else { return first }
+        if case .failed(let said) = now.step, !isOpen(now.asked, in: all) { return Vouching(now.asked, .over(said)) }
         guard now.step == .asking else { return now }
-        guard let same = all.first(where: { $0.request == now.asked.request }) else { return first }
+        guard let same = all.first(where: { $0.request == now.asked.request }) else {
+            guard isTyping else { return first }
+            return Vouching(now.asked, .over(at >= now.asked.endsAt.addingTimeInterval(-soon) ? tooLate : gone))
+        }
         return same.answered ? Vouching(same, .over(elsewhere)) : now
     }
 
+    private static func isOpen(_ asked: Asked, in all: [Asked]) -> Bool { all.contains { $0.request == asked.request && !$0.answered } }
+
+    public func answered(_ ended: HostEnded, among all: [Asked], on server: String) -> Vouching? {
+        if ended == .notDone(.failed), Self.isOpen(asked, in: all) { return Vouching(asked, .failed(Self.notOpened)) }
+        return Self.said(ended, on: server).map { Vouching(asked, .over($0)) }
+    }
+
     public static func said(_ ended: HostEnded, on server: String) -> Said? {
-        let there = "Comece de novo no computador novo."
         switch ended {
         case .vouched: return Said("Autorizado", "O computador novo já pode abrir agentes em \(server).", isGood: true)
         case .givenUp, .cancelled: return nil
@@ -66,15 +86,16 @@ public struct Vouching: Equatable, Sendable {
                 return Said(
                     "Os números não são iguais. Nada foi ligado.", "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
                     "Se foi engano, comece de novo no computador novo. O número muda.")
-            case .expired: return Said("O tempo acabou", "Nada foi ligado. \(there)")
+            case .expired: return tooLate
             case .tooManyTries, .tooManyToday: return Said("Chega por hoje", "Foram muitas tentativas neste computador. Tente amanhã.")
             case .answeredElsewhere: return elsewhere
-            case .notThere: return Said("Este pedido já acabou", "Daqui, nada foi ligado.")
+            case .notThere: return gone
+            case .noAnswer: return unsure
             case .notAccepted: return Said("Você não confirmou", "O Touch ID foi cancelado. Nada foi ligado. \(there)")
-            default: return Said("Não deu para autorizar", "Nada foi ligado. \(there)")
+            case .failed: return Said("Não deu para autorizar", "Nada foi ligado. \(there)")
+            default: return Said("Não deu para autorizar", lookThere)
             }
-        default:
-            return Said("Não sei se a autorização chegou", "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele.")
+        default: return unsure
         }
     }
 

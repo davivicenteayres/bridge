@@ -28,6 +28,7 @@ struct HubAround {
     var showsAllStuck = false
     var standing = HostStanding.fine
     var names: [HostMachine: String] = [:]
+    var enter: () -> Void = {}
     let join: () -> Void
 
     @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
@@ -76,12 +77,17 @@ extension PonteScene {
 
 struct HubNotices: View {
     let lines: [String]
+    var enterWord: String?
+    var enter: () -> Void = {}
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let enterWord { GrowingButton(enterWord, action: enter).buttonStyle(.bordered) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
     }

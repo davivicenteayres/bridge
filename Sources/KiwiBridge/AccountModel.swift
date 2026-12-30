@@ -53,6 +53,7 @@ import Observation
     private var failures = 0
     private var asked: [Vouching.Asked] = []
     private var replied: Set<UInt64> = []
+    private var typing: UInt64?
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
@@ -129,12 +130,20 @@ import Observation
     }
 
     func vouch(_ typed: String?) {
-        guard let vouching, vouching.step == .asking else { return }
+        guard let vouching, vouching.step == .asking || (vouching.hasFailed && typed == nil) else { return }
         let asked = vouching.asked
         replied.insert(asked.request)
         self.vouching = typed.map { Vouching(asked, .confirming(typed: $0)) }
         ask(.vouch(request: asked.request, typed: typed))
         showAsked()
+    }
+
+    func retryVouch() {
+        if let vouching, vouching.hasFailed { self.vouching = Vouching(vouching.asked) }
+    }
+
+    func typesVouch(_ hasTyped: Bool) {
+        typing = hasTyped && vouching?.step == .asking ? vouching?.asked.request : nil
     }
 
     func closeVouch() {
@@ -144,14 +153,16 @@ import Observation
     }
 
     private func showAsked() {
-        let next = Vouching.next(after: vouching, among: asked, replied: replied)
+        let next = Vouching.next(
+            after: vouching, among: asked, replied: replied, isTyping: typing != nil && typing == vouching?.asked.request, at: now())
         if next != vouching { vouching = next }
     }
 
     private func vouched(_ request: UInt64, _ ended: HostEnded) {
         guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
         let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
-        self.vouching = Vouching.said(ended, on: server).map { Vouching(vouching.asked, .over($0)) }
+        self.vouching = vouching.answered(ended, among: asked, on: server)
+        if self.vouching?.hasFailed == true { replied.remove(request) }
         showAsked()
     }
 

@@ -124,6 +124,14 @@ export function standingLine(standing: Standing): string | null {
 export const cutWord = (standing: Standing): string | null =>
   standing === "cut" ? "Entre na conta" : standing === "anotherAccount" ? "De outra conta" : null;
 
+export function enterWord(
+  standing: Standing,
+  computers: readonly Pick<HostListed, "machine">[],
+): string | null {
+  if (standing === "fine" || computers.length === 0) return null;
+  return standing === "anotherAccount" ? "Abrir o Perfil" : "Entrar";
+}
+
 export const pontesLines = (
   standing: Standing,
   reach: Reach | null,

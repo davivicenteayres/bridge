@@ -20,9 +20,11 @@ const one = (request: number, rest = {}) => ({
   ...rest,
 });
 const says = (where: string) => `Agora abra a Bridge ${where} e digite lá este número.`;
+const nothing = () => undefined;
+const acts = { onAnswer: nothing, onType: nothing, onRetry: nothing, onClose: nothing };
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
-function open() {
+function open(clock = { now: 1000 }) {
   const asked: AccountRequest[] = [];
   const desk = {
     ...demoDesk(),
@@ -31,7 +33,7 @@ function open() {
       return Promise.resolve(null);
     },
   };
-  const store = new AccountStore(desk, "windows", () => 1000);
+  const store = new AccountStore(desk, "windows", () => clock.now);
   const tell = (...all: ReturnType<typeof one>[]) => store.hear({ kind: "vouchAsked", all });
   const end = async (ended: AccountEnded) => {
     await settle();
@@ -116,7 +118,7 @@ test("the box that opens by itself does not take the keyboard", () => {
       vouching={{ asked: { ...one(1), endsAt: 0 }, at: "asking" }}
       here="windows"
       names={{ [server]: "Servidor" }}
-      acts={{ onAnswer: () => undefined, onClose: () => undefined }}
+      acts={acts}
     />,
   );
   expect(page).toContain("Autorizar mais um computador em “Servidor”?");
@@ -156,4 +158,69 @@ test("forgetting says who else leaves with it", () => {
     "“Torre” também perde a ligação com “Servidor”: entrou nele com o sim deste computador.",
     "Outro computador seu também perde a ligação com “Servidor”: entrou nele com o sim deste computador.",
   ]);
+});
+
+test("a request that ends under half a number says why, and says nothing when nothing was typed", () => {
+  for (const [at, title] of [
+    [1000, "Este pedido já acabou"],
+    [240_500, "O tempo acabou"],
+  ] as const) {
+    const clock = { now: 1000 };
+    const { store, tell } = open(clock);
+    tell(one(1));
+    store.typesVouch(true);
+    clock.now = at;
+    tell();
+    expect(store.read().vouching).toMatchObject({ at: "over", said: { title } });
+    store.closeVouch();
+    tell(one(2));
+    store.typesVouch(true);
+    store.typesVouch(false);
+    tell();
+    expect(store.read().vouching).toBeNull();
+  }
+});
+
+test("a box that failed lets the person try the same request again, or say no", async () => {
+  const { store, asked, tell, end } = open();
+  tell(one(1));
+  store.vouch("730264");
+  await end({ notDone: "failed" });
+  const failed = store.read().vouching;
+  expect(failed).toMatchObject({
+    at: "over",
+    mayRetry: true,
+    said: { title: "Não deu para abrir a confirmação", lines: ["Nada foi ligado."] },
+  });
+  if (failed === null) throw new Error("no box");
+  const page = renderToStaticMarkup(
+    <Vouch vouching={failed} here="windows" names={{}} acts={acts} />,
+  );
+  expect(page).toContain("Tentar de novo");
+  expect(page).not.toContain("Fechar");
+  store.retryVouch();
+  expect(store.read().vouching).toMatchObject({ at: "asking", asked: { request: 1 } });
+  store.vouch("730264");
+  await end({ notDone: "failed" });
+  store.vouch(null);
+  await settle();
+  expect(store.read().vouching).toBeNull();
+  expect(asked.map((ask) => (ask.kind === "vouch" ? ask.typed : ask))).toEqual([
+    "730264",
+    "730264",
+    null,
+  ]);
+});
+
+test("once the failed request is gone, the box can only be closed", async () => {
+  const { store, tell, end } = open();
+  tell(one(1));
+  store.vouch("730264");
+  await end({ notDone: "failed" });
+  tell();
+  const over = store.read().vouching;
+  expect(over).toMatchObject({ at: "over" });
+  expect(over).not.toHaveProperty("mayRetry");
+  store.retryVouch();
+  expect(store.read().vouching).toBe(over);
 });

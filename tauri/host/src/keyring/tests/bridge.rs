@@ -230,7 +230,7 @@ async fn what_joining_asks_the_bridge_says_whose_request_it_is() {
         proof: &proof,
         text: "",
     };
-    assert!(keys.vouch(&name, &what).await.is_some());
+    assert!(keys.vouch(&name, &what).await.is_ok());
     let said = [
         json!(null),
         json!(null),

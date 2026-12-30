@@ -16,7 +16,7 @@ use crate::hands::{Because, Moved};
 use crate::inside::Standing;
 use crate::order::encoded;
 use crate::peers::MachineId;
-use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
+use crate::signing::{Confirmer, Joining, NoYes, OrderSigner, ToConfirm, Unsigned};
 use crate::touch::Reach;
 use crate::visits::Path;
 use crate::vouching::VouchAsked;
@@ -456,6 +456,14 @@ impl Drop for Asked<'_> {
     }
 }
 
+pub(crate) fn yes_of<E>(answer: Result<Answer, E>) -> Result<Vec<u8>, NoYes> {
+    match answer {
+        Ok(Answer::Bytes(signature)) => Ok(signature),
+        Ok(Answer::Nothing) => Err(NoYes::SaidNo),
+        _ => Err(NoYes::Failed),
+    }
+}
+
 #[derive(Clone)]
 pub struct LinkSigner {
     link: Arc<Link>,
@@ -480,9 +488,10 @@ impl OrderSigner for LinkSigner {
 }
 
 impl Confirmer for LinkSigner {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         let (bridge, what) = (self.bridge.clone(), what.clone());
-        self.bytes(Question::Confirm { bridge, what }).await
+        let asked = Question::Confirm { bridge, what };
+        yes_of(self.link.ask(self.errand, asked).await)
     }
 }
 

@@ -1,9 +1,9 @@
 use aws_lc_rs::digest::{SHA256, digest};
-use bridge_win_sys::{ChipError, ChipKey, ORDER_KEYS};
+use bridge_win_sys::{BridgeName, ChipError, ChipKey, HelloError, ORDER_KEYS, confirm};
 
 use crate::order::{is_list_text, is_order_text};
 use crate::peers::{MachineId, OrderKey};
-use crate::signing::{OrderSigner, Unsigned};
+use crate::signing::{NoYes, OrderSigner, Unsigned};
 
 pub struct ChipSigner(ChipKey);
 
@@ -48,5 +48,18 @@ impl ChipSigner {
 impl OrderSigner for ChipSigner {
     async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
         self.sign_order(order)
+    }
+}
+
+pub(crate) async fn yes_here(bridge: BridgeName, text: String) -> Result<Vec<u8>, NoYes> {
+    let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
+    match signed.await {
+        Ok(Ok(signature)) => Ok(signature),
+        Ok(Err(HelloError::Canceled)) => Err(NoYes::SaidNo),
+        Ok(Err(why)) => {
+            eprintln!("bridge-host: o Windows Hello falhou: {why}");
+            Err(NoYes::Failed)
+        }
+        Err(_) => Err(NoYes::Failed),
     }
 }

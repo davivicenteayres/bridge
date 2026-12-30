@@ -279,3 +279,21 @@ async fn an_answer_that_was_on_its_way_does_not_bring_back_what_was_answered() {
     let next = bench.vouches.give(asked.request + 1, None, 1).await;
     assert_eq!(next, Done::NotDone(Why::NotThere));
 }
+
+#[tokio::test]
+async fn a_box_that_failed_or_was_closed_leaves_the_request_to_try_again() {
+    let mut bench = bench().await;
+    let (_rings, proof) = bench.rings(&new_one());
+    let asked = bench.shows_one().await;
+    let number = proof.shown_there();
+    for (why, end) in [
+        (NoYes::SaidNo, Why::NotAccepted),
+        (NoYes::Failed, Why::Failed),
+    ] {
+        GIVES_NO_YES.set(Some(why));
+        let done = bench.vouches.give(asked.request, Some(&number), 1).await;
+        assert_eq!(done, Done::NotDone(end));
+    }
+    let by = bench.mac.keys.identity();
+    assert!(bench.bell().seen_by(by, NOW).open.is_some());
+}

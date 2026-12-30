@@ -7,7 +7,7 @@ export type Asked = VouchAsked & { endsAt: number };
 export type Vouching = { asked: Asked } & (
   | { at: "asking" }
   | { at: "confirming"; typed: string }
-  | { at: "over"; said: Said }
+  | { at: "over"; said: Said; mayRetry?: boolean }
 );
 
 export type Said = { title: string; lines: string[]; isGood: boolean };
@@ -15,6 +15,11 @@ export type Said = { title: string; lines: string[]; isGood: boolean };
 const bad = (title: string, ...lines: string[]): Said => ({ title, lines, isGood: false });
 const there = "Comece de novo no computador novo.";
 const elsewhere = bad("Já foi respondido em outro computador.");
+const tooLate = bad("O tempo acabou", `Nada foi ligado. ${there}`);
+const gone = bad("Este pedido já acabou", "Daqui, nada foi ligado.");
+const notOpened = bad("Não deu para abrir a confirmação", "Nada foi ligado.");
+const lookThere = "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele.";
+const unsure = bad("Não sei se a autorização chegou", lookThere);
 
 export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | null {
   if (ended === "vouched")
@@ -24,12 +29,10 @@ export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | 
       isGood: true,
     };
   if (ended === "givenUp" || ended === "cancelled") return null;
-  if (typeof ended !== "object" || !("notDone" in ended))
-    return bad(
-      "Não sei se a autorização chegou",
-      "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele.",
-    );
+  if (typeof ended !== "object" || !("notDone" in ended)) return unsure;
   switch (ended.notDone) {
+    case "noAnswer":
+      return unsure;
     case "wrongNumber":
       return bad(
         "Os números não são iguais. Nada foi ligado.",
@@ -37,23 +40,27 @@ export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | 
         `Se foi engano, ${there.toLowerCase()} O número muda.`,
       );
     case "expired":
-      return bad("O tempo acabou", `Nada foi ligado. ${there}`);
+      return tooLate;
     case "tooManyTries":
     case "tooManyToday":
       return bad("Chega por hoje", "Foram muitas tentativas neste computador. Tente amanhã.");
     case "answeredElsewhere":
       return elsewhere;
     case "notThere":
-      return bad("Este pedido já acabou", "Daqui, nada foi ligado.");
+      return gone;
     case "notAccepted":
       return bad(
         "Você não confirmou",
         `O ${here === "mac" ? "Touch ID" : "Windows Hello"} foi cancelado. Nada foi ligado. ${there}`,
       );
-    default:
+    case "failed":
       return bad("Não deu para autorizar", `Nada foi ligado. ${there}`);
+    default:
+      return bad("Não deu para autorizar", lookThere);
   }
 }
+
+const SOON = 3000;
 
 export const timed = (all: readonly VouchAsked[], before: readonly Asked[], now: number): Asked[] =>
   all.map((one) => ({
@@ -67,15 +74,40 @@ const openIn = (all: readonly Asked[], replied: ReadonlySet<number>): Vouching |
   return asked ? { asked, at: "asking" } : null;
 };
 
+const isOpen = (request: number, all: readonly Asked[]): boolean =>
+  all.some((one) => one.request === request && !one.answered);
+
+export function afterAnswer(
+  asked: Asked,
+  ended: AccountEnded,
+  all: readonly Asked[],
+  here: Computer,
+  on: string,
+): Vouching | null {
+  const hasFailed = typeof ended === "object" && "notDone" in ended && ended.notDone === "failed";
+  if (hasFailed && isOpen(asked.request, all))
+    return { asked, at: "over", said: notOpened, mayRetry: true };
+  const said = saidOf(ended, here, on);
+  return said === null ? null : { asked, at: "over", said };
+}
+
 export function nextOf(
   now: Vouching | null,
   all: readonly Asked[],
   replied: ReadonlySet<number>,
+  isTyping = false,
+  at = 0,
 ): Vouching | null {
   if (now === null) return openIn(all, replied);
+  if (now.at === "over" && now.mayRetry && !isOpen(now.asked.request, all))
+    return { asked: now.asked, at: "over", said: now.said };
   if (now.at !== "asking") return now;
   const same = all.find(({ request }) => request === now.asked.request);
-  if (same === undefined) return openIn(all, replied);
+  if (same === undefined) {
+    if (!isTyping) return openIn(all, replied);
+    const isLate = at >= now.asked.endsAt - SOON;
+    return { asked: now.asked, at: "over", said: isLate ? tooLate : gone };
+  }
   return same.answered ? { asked: same, at: "over", said: elsewhere } : now;
 }
 
