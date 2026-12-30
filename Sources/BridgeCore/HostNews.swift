@@ -375,6 +375,25 @@ public struct HostReach: Sendable, Equatable, Decodable {
     }
 }
 
+public enum HostStanding: Sendable, Equatable, Decodable {
+    case fine
+    case loosens(at: UInt64)
+    case cut
+    case anotherAccount
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "fine": try one.alone(.fine)
+            case "loosensAt": .loosens(at: try one.read())
+            case "cut": try one.alone(.cut)
+            case "anotherAccount": try one.alone(.anotherAccount)
+            default: throw one.unknown
+            }
+    }
+}
+
 public struct HostMet: Sendable, Equatable, Decodable {
     public struct Other: Sendable, Equatable, Decodable {
         public let number: UInt64

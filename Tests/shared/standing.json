@@ -1,0 +1,18 @@
+[
+  { "standing": "fine", "line": null, "word": null },
+  {
+    "standing": { "loosensAt": 1798028800 },
+    "line": "Entre de novo na sua conta até o dia 23 de dezembro. Até lá, os seus computadores continuam ligados.",
+    "word": null
+  },
+  {
+    "standing": "cut",
+    "line": "Este computador está sem conta. Entre de novo para ligar os seus computadores.",
+    "word": "Entre na conta"
+  },
+  {
+    "standing": "anotherAccount",
+    "line": "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta.",
+    "word": "De outra conta"
+  }
+]

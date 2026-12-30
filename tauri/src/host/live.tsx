@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Page } from "../shell/Glass.tsx";
 import { coreDesk, demoDesk, demoList } from "./desk.ts";
@@ -5,9 +6,12 @@ import { HostNotices, HostPanel, type HostForm, type HostHere } from "./HostPane
 import { HostStore, type HostComputer } from "./store.ts";
 import { shownAs } from "./words.ts";
 import { AccountStore } from "./accountStore.ts";
+import { openOfAccount } from "../profile/photo.ts";
 
 export const hostStore = new HostStore(coreDesk);
-export const accountStore = new AccountStore(coreDesk, "windows");
+export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
+  void invoke("come_to_front").catch(() => {});
+});
 hostStore.alsoTell((event) => accountStore.hear(event));
 
 const words = [
@@ -22,6 +26,7 @@ const words = [
   "hubForget",
   "hubOne",
   "hubAway",
+  "hubCut",
   "hubForgot",
   "hubStuck",
   "hubStuckAll",

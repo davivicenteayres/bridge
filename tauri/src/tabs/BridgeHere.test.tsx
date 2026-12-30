@@ -5,7 +5,7 @@ import type { AgentLine, AgentsState } from "../agents.ts";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
-import { BridgeTab, herePlace, isOnThePonte, looking } from "./BridgeTab.tsx";
+import { BridgeTab, herePlace, inTerminalHere, isOnThePonte, looking } from "./BridgeTab.tsx";
 import { unlinked, type MacView } from "../mac/macView.ts";
 import { nameParts } from "../shell/MiddleName.tsx";
 
@@ -164,6 +164,7 @@ test("only a background session in the middle of its work is on the Ponte", () =
     ],
     [line({ id: "a-4", label: "side-project-terminal", inTerminal: true })],
   );
+  expect(inTerminalHere(sessions)).toBe(1);
   const place = herePlace("windows", sessions).place;
   expect(place.agents.map((agent) => agent.name)).toEqual(["side-project-b1"]);
   expect(place.kind).toBe("torre");

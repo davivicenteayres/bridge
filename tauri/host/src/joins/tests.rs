@@ -42,6 +42,7 @@ fn seat(scene: &Scene, at: usize, folder: &Folder) -> Seat {
             server,
             list,
             expects: Box::new(move |machine| expecting.lock().unwrap().push(machine)),
+            inside: None,
             is_moving: Box::new({
                 let moving = Arc::clone(&moving);
                 move |_| moving.load(Ordering::Relaxed)

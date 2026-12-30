@@ -514,6 +514,7 @@ type PanelProps = {
   entered?: string | null;
   asksToForget?: boolean;
   onAsk?: Asks;
+  cut?: string | null;
 };
 
 export function HostPanel(props: PanelProps) {
@@ -531,6 +532,7 @@ function OnePanel({
   entered = null,
   asksToForget = false,
   onAsk,
+  cut = null,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
@@ -539,8 +541,8 @@ function OnePanel({
   useEffect(() => store.watch(computer), [store, computer]);
   const { machine } = computer;
   const there = clean(computer.name);
-  const list = view.lists[machine];
-  const problem = view.problems[machine];
+  const list = cut === null ? view.lists[machine] : undefined;
+  const problem = cut ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
   const noPresets =
     list?.presets.length === 0 ? noPresetsLine(computer.system ?? null, computer.name) : null;
@@ -601,14 +603,16 @@ function OnePanel({
             <span className="host-warning" role="status">
               ⚠ {problem}
             </span>
-            <button
-              type="button"
-              className="capsule"
-              disabled={isLooking}
-              onClick={() => store.look(computer)}
-            >
-              Tentar de novo
-            </button>
+            {cut === null ? (
+              <button
+                type="button"
+                className="capsule"
+                disabled={isLooking}
+                onClick={() => store.look(computer)}
+              >
+                Tentar de novo
+              </button>
+            ) : null}
           </div>
         ) : null}
         {noPresets ? <p className="secondary">{noPresets}</p> : null}

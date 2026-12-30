@@ -122,7 +122,7 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
     }
 
-    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway"])
+    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
     }
@@ -197,5 +197,26 @@ struct ComputersHubTests {
         try save(view, "\(demo.rawValue)-\(scale)")
         let page = try #require(scrolled(in: view)?.documentView)
         #expect(page.frame.width <= KiwiBridgeApp.leastWidth && page.frame.height <= 600 - Self.bars, "\(page.frame)")
+    }
+
+    @Test("com agentes nos dois computadores, a Ponte não diz que estão todos no Windows")
+    func agentsOnBothSides() {
+        #expect(PonteScene.withAgentsThere(here: 0, mayCome: true).title == "Seus agentes estão no Windows")
+        let both = PonteScene.withAgentsThere(here: 1, mayCome: true)
+        #expect(both.title == "Seus agentes estão nos dois computadores")
+        #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
+    }
+
+    @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])
+    func onlyTheMac(onlyMac: Bool) async throws {
+        let model = AppModel(demo: true)
+        await model.refresh()
+        try #require(model.mode == .code)
+        model.shutdownAll(now: true, onlyMac: onlyMac)
+        #expect(model.parkRun != nil)
+        for _ in 0..<400 where model.modeRun == nil && !onlyMac { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect((model.modeRun == nil) == onlyMac)
     }
 }

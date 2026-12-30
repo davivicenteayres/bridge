@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use super::*;
 use crate::groups::Refused as NotDone;
 use crate::login::Profile;
+use crate::shelf::Word as _;
 
 const ACCOUNT: AccountId = [100; 32];
 const OTHER: AccountId = [101; 32];
@@ -155,7 +156,7 @@ fn an_identity_is_of_one_account_even_after_leaving_it() {
     book.leave(WINDOWS, 0).unwrap();
     let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, DAY);
     assert_eq!(elsewhere, Err(Refused::InAnotherAccount));
-    book.delete(ACCOUNT).unwrap();
+    book.delete(ACCOUNT, 0).unwrap();
     assert!(!folder.file().exists());
     assert_eq!(
         book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, DAY),
@@ -232,7 +233,12 @@ fn a_deleted_account_is_not_born_again_after_a_failure() {
     let folder = Folder::new();
     let mut book = joined(&folder);
     book.shelf.cannot_sync.set(true);
-    assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
+    assert_eq!(book.delete(ACCOUNT, 0), Err(Refused::Disk));
+    assert!(book.is_in(MAC), "what cannot be told is not deleted");
+    book.shelf.cannot_sync.set(false);
+    book.end([MAC, WINDOWS], 0).unwrap();
+    book.shelf.cannot_sync.set(true);
+    assert_eq!(book.delete(ACCOUNT, 0), Err(Refused::Disk));
     book.shelf.cannot_sync.set(false);
     let acts = book.change(MAC, 0, |account| account.say_bridge(MAC, WINDOWS));
     assert_eq!(acts, Err(Refused::NotThere));
@@ -298,7 +304,7 @@ fn an_account_the_disk_did_not_delete_is_not_said_to_be_gone() {
     let mut book = joined(&folder);
     fs::remove_file(folder.file()).unwrap();
     fs::create_dir(folder.file()).unwrap();
-    assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
+    assert_eq!(book.delete(ACCOUNT, 0), Err(Refused::Disk));
     assert_eq!(
         book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0),
         Err(Refused::Unreadable)
@@ -852,4 +858,63 @@ fn an_account_is_undone_only_within_the_hour() {
     let undone = book.undo_the_last(Some(0), (hour - 1, at));
     assert_eq!(undone, Ok(Undo::Undone));
     assert!(!book.is_in(MAC));
+}
+
+#[test]
+fn one_whose_account_ended_is_told_for_thirty_days_and_then_nobody_remembers() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    assert_eq!(book.why_not_in(MAC), None);
+    assert_eq!(book.why_not_in([9; 32]), Some(Refused::NotThere));
+    book.leave(MAC, 0).unwrap();
+    assert_eq!(book.why_not_in(MAC), Some(Refused::Left));
+    let deleted = 100 * DAY;
+    book.delete(ACCOUNT, deleted).unwrap();
+    drop(book);
+    let mut book = folder.book();
+    for (day, why) in [(29, Refused::Ended), (30, Refused::NotThere)] {
+        until(&mut book, deleted + day * DAY + 1).unwrap();
+        assert_eq!(book.why_not_in(MAC), Some(why), "{day}");
+        assert_eq!(book.why_not_in(WINDOWS), Some(why), "{day}");
+    }
+    let kept = fs::read_to_string(folder.0.join("ended")).unwrap();
+    assert_eq!(kept, "[]");
+}
+
+#[test]
+fn what_is_kept_of_an_ended_account_is_a_number_and_a_date() {
+    let folder = Folder::new();
+    joined(&folder).delete(ACCOUNT, 77).unwrap();
+    let kept = fs::read_to_string(folder.0.join("ended")).unwrap();
+    let rows = [MAC, WINDOWS].map(|it| format!(r#"["{}",77]"#, it.word()));
+    assert_eq!(kept, format!("[{}]", rows.join(",")));
+}
+
+#[test]
+fn one_taken_out_is_told_and_entering_again_clears_it() {
+    let folder = Folder::new();
+    let mut book = folder.book();
+    for machine in [MAC, WINDOWS] {
+        book.enter(ACCOUNT, machine, Way::Browser, System::Mac, 0)
+            .unwrap();
+    }
+    let taken = book.change(MAC, 0, |account| account.was_not_me(MAC, WINDOWS));
+    assert_eq!(taken, Ok(Ok(())));
+    assert_eq!(book.why_not_in(WINDOWS), Some(Refused::Ended));
+    assert_eq!(book.why_not_in(MAC), None);
+    book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, 0)
+        .unwrap();
+    assert_eq!(book.why_not_in(WINDOWS), None);
+    let kept = fs::read_to_string(folder.0.join("ended")).unwrap();
+    assert_eq!(kept, "[]");
+}
+
+#[test]
+fn a_disk_in_doubt_says_so_and_not_that_nobody_is_there() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    book.shelf.cannot_sync.set(true);
+    let failed = book.leave(MAC, 0);
+    assert_eq!(failed, Err(Refused::Disk));
+    assert_eq!(book.why_not_in(WINDOWS), Some(Refused::Disk));
 }

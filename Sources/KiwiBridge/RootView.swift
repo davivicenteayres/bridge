@@ -48,6 +48,7 @@ struct RootView: View {
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
     @State private var isIntroduced = false
+    @AppStorage(FirstAccount.owed) private var owesFilm = false
     @State private var firstOpen = KiwiBridgeApp.firstOpen
 
     var body: some View {
@@ -61,12 +62,15 @@ struct RootView: View {
                     self.firstOpen = nil
                 }
             } else if let account = host?.account,
-                FirstAccount.isWanted(isDemo: model.isDemo, hasAnswered: acceptsAlone != nil, isIntroduced: isIntroduced)
+                FirstAccount.isWanted(
+                    isDemo: model.isDemo, hasAnswered: acceptsAlone != nil, isIntroduced: isIntroduced, isOwed: owesFilm, isIn: account.isIn == true)
             {
                 FirstOpenView(
                     asked: FirstOpenAsked(part: .login), linked: model.status?.windows == .reachable, door: nil,
-                    account: FirstAccount(model: account) { (isIntroduced, tab) = (true, .profile) }
-                ) { isIntroduced = true }
+                    account: FirstAccount(
+                        model: account, onProfile: { (isIntroduced, owesFilm, tab) = (true, true, .profile) },
+                        onLater: { (isIntroduced, owesFilm) = (true, true) })
+                ) { (isIntroduced, owesFilm) = (true, false) }
                 .task { account.look() }
             } else {
                 tabs

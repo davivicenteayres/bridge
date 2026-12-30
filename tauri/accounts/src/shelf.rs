@@ -15,6 +15,7 @@ type Id = [u8; 32];
 const MARK: &str = "key-mark";
 const CLOCK: &str = "clock";
 const GUESTS: &str = "guests";
+const ENDED: &str = "ended";
 const VERSION: u32 = 1;
 
 #[derive(Serialize)]
@@ -103,7 +104,19 @@ impl Shelf {
     }
 
     pub fn guests<T: DeserializeOwned>(&self) -> Found<T> {
-        match fs::read(self.folder.join(GUESTS)) {
+        self.found(GUESTS)
+    }
+
+    pub fn ended<T: DeserializeOwned>(&self) -> Found<T> {
+        self.found(ENDED)
+    }
+
+    pub fn keep_ended(&self, ended: &impl Serialize) -> io::Result<()> {
+        self.replace(&self.folder.join(ENDED), &serde_json::to_vec(ended)?)
+    }
+
+    fn found<T: DeserializeOwned>(&self, name: &str) -> Found<T> {
+        match fs::read(self.folder.join(name)) {
             Err(why) if why.kind() == io::ErrorKind::NotFound => Found::Nothing,
             Err(_) => Found::Unreadable,
             Ok(bytes) => serde_json::from_slice(&bytes).map_or(Found::Unreadable, Found::This),

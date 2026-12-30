@@ -885,7 +885,7 @@ if ($Demo) {
       try {
         Start-Sleep -Seconds 6
         if ($tab.HasExited) { Stop-Exited $tab "na demonstração, o app fechou sozinho na aba '$section' ($theme)" }
-        $title = "Seus agentes est$([char]0xE3)o no Mac"
+        $title = "Seus agentes est$([char]0xE3)o nos dois computadores"
         $page = Wait-Page $tab { param($seen) $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "bridge" -or $seen -contains $title) } "na demonstração, na aba '$section' ($theme)"
         $box = if ($page.Ready) { Set-ShotFrame $tab "na aba '$section' ($theme)" } else { $null }
         Save-Screen (Join-Path $shots "bridge-windows-$section-$theme-$sha.png") $box
@@ -1046,6 +1046,7 @@ if ($Demo) {
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
       @{ Word = "hubOne"; Says = "na sua conta" },
       @{ Word = "hubAway"; Says = "docs-b2" },
+      @{ Word = "hubCut"; Says = "sem conta" },
       @{ Word = "hubForgot"; Says = "foi esquecido" },
       @{ Word = "hubStuck"; Says = "3 agentes pararam" },
       @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
@@ -1491,8 +1492,8 @@ if ($Demo) {
   }
   $closing = Open-Bridge @("--demo", "--section", "bridge")
   try {
-    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o no Mac" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
-    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão no Mac' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
+    $page = Wait-Page $closing { param($seen) $seen -contains "Seus agentes est$([char]0xE3)o nos dois computadores" -and $seen -contains "Desligar tudo" } "antes do Desligar tudo"
+    if (-not $page.Ready) { Fail-Page $page "a Ponte devia ter o título 'Seus agentes estão nos dois computadores' e o cartão 'Fim do dia' com o botão 'Desligar tudo'. O que ela diz: $($page.Texts -join ' | ')" }
     Invoke-Named $page "Desligar tudo"
     $page = Wait-Page $closing { param($seen) $seen -contains "Desligar todos os agentes?" } "depois do Desligar tudo" -Visible
     if (-not $page.Ready) { Fail-Page $page "o 'Desligar tudo' devia abrir a confirmação 'Desligar todos os agentes?'. O que ela diz: $($page.Texts -join ' | ')" }

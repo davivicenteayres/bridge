@@ -32,6 +32,7 @@ pub enum Told {
     ForgotYou(Vec<Value>),
     Path(Value),
     Reach(Value),
+    Standing(Value),
     You(Value),
     AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
@@ -95,6 +96,7 @@ enum Line {
     ForgotYou(Vec<Value>),
     Path(Value),
     Reach(Value),
+    Standing(Value),
     You(Value),
     AccountPhoto(Value),
 }
@@ -669,6 +671,7 @@ impl Shared {
             Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
             Line::Path(path) => Some(Told::Path(path)),
             Line::Reach(reach) => Some(Told::Reach(reach)),
+            Line::Standing(standing) => Some(Told::Standing(standing)),
             Line::You(you) => Some(Told::You(you)),
             Line::AccountPhoto(photo) => Some(Told::AccountPhoto(photo)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),

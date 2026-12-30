@@ -13,6 +13,7 @@ use crate::computers::{Forgotten, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
 use crate::hands::{Because, Moved};
+use crate::inside::Standing;
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
@@ -65,6 +66,7 @@ pub enum ToBridge {
     You(You),
     AccountPhoto(ToOpen),
     Reach(Reach),
+    Standing(Standing),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

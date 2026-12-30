@@ -20,6 +20,7 @@ import {
   readMachines,
   readPath,
   readReach,
+  readStanding,
   readUnopened,
   readYou,
   type Path,
@@ -29,6 +30,7 @@ import {
   type AccountRequest,
   type Forgotten,
   type Unopened,
+  type Standing,
   type You,
 } from "./people.ts";
 
@@ -42,6 +44,7 @@ export type HostEvent =
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
   | { kind: "forgotYou"; by: string[] }
+  | { kind: "standing"; standing: Standing }
   | { kind: "you"; you: You }
   | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
@@ -69,6 +72,13 @@ export function readEvent(value: unknown): HostEvent | null {
   if (value === "ready") return { kind: "ready" };
   if (typeof value !== "object" || value === null) return null;
   const [name, inside] = Object.entries(value)[0] ?? [];
+  if (name === "standing") {
+    try {
+      return { kind: "standing", standing: readStanding(inside) };
+    } catch {
+      return null;
+    }
+  }
   if (typeof inside !== "object" || inside === null) return null;
   const { errand, crossing, what, how, isOpen, left } = inside as Record<string, unknown>;
   try {

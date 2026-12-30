@@ -130,6 +130,9 @@ export function isOnThePonte(line: AgentLine): boolean {
   );
 }
 
+export const inTerminalHere = (sessions: AgentsState): number =>
+  sessions.state === "seen" ? sessions.view.inTerminal.length : 0;
+
 function sessionAgent(line: AgentLine): Agent {
   const seat = line.seat;
   if (seat === null) {
@@ -186,6 +189,7 @@ export function dayEndFacts(
   mac: Place | undefined,
   mode: WindowsModeControl | null,
   macParks: boolean,
+  isMacAway = false,
 ): DayEndFacts {
   const macAgents = mac?.agents ?? [];
   return {
@@ -194,7 +198,8 @@ export function dayEndFacts(
     windows: here.agents.map((agent) => agent.name),
     windowsFree: mode !== null && isFree(mode.view),
     windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
-    withMac: mac !== undefined && macParks,
+    withMac: mac !== undefined && macParks && !isMacAway,
+    isMacAway,
   };
 }
 
@@ -256,6 +261,7 @@ export function BridgeTab({
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
           here: mine.place.agents.length,
+          hereInTerminal: inTerminalHere(sessions),
           there: therePlace?.agents.length ?? 0,
         })
       : {
@@ -313,7 +319,13 @@ export function BridgeTab({
       )}
       {computer === "windows" && dayEnd && (another === null || keepsMine) ? (
         <DayEndCard
-          facts={dayEndFacts(mine.place, fromMac ? therePlace : undefined, mode, moves.can("park"))}
+          facts={dayEndFacts(
+            mine.place,
+            fromMac ? therePlace : undefined,
+            mode,
+            moves.can("park"),
+            isAway,
+          )}
           dayEnd={dayEnd}
           busy={moves.running || (mode?.running ?? false)}
         />

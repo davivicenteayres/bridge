@@ -10,6 +10,7 @@ export type PonteState = {
   bringing: number | null;
   coming: number;
   here: number;
+  hereInTerminal?: number;
   there: number;
 };
 
@@ -23,6 +24,7 @@ export function ponteHeading({
   bringing,
   coming,
   here,
+  hereInTerminal = 0,
   there,
 }: PonteState): PonteHeading {
   if (bringing !== null) {
@@ -53,6 +55,15 @@ export function ponteHeading({
     return {
       title: "O Mac não responde",
       line: "Os agentes de lá continuam de onde pararam quando o elo voltar.",
+    };
+  }
+  if (here + hereInTerminal > 0 && coming + there > 0) {
+    return {
+      title: "Seus agentes estão nos dois computadores",
+      line:
+        coming > 0
+          ? "Traga pra cá os do Mac, ou deixe cada um onde está."
+          : "Nenhum dos que estão no Mac pode vir agora: estão num terminal ou parados.",
     };
   }
   if (coming > 0) {

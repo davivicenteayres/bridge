@@ -5,10 +5,12 @@ import {
   advanceDayEnd,
   canTurnOff,
   confirmMessage,
+  confirmTitle,
   dayEndDetail,
   dayEndHeadline,
   offButton,
   parseDayEnd,
+  questionOf,
   startDayEnd,
   type DayEnd,
   type DayEndFacts,
@@ -155,4 +157,34 @@ test("the last line is green only when the Windows side ended well", () => {
   expect(renderToStaticMarkup(<DayEndCard facts={both} dayEnd={done} busy={false} />)).toContain(
     'class="done-line small"',
   );
+});
+
+test("a Mac linked only through the account is not said to be silent", () => {
+  const away: DayEndFacts = { ...macDown, isMacAway: true };
+  expect(dayEndHeadline({ ...away, windows: [] })).toBe("Nenhum agente rodando neste Windows");
+  expect(dayEndHeadline({ ...away, windows: ["b1"] })).toBe("1 agente rodando neste Windows");
+  for (const words of [dayEndDetail(away), confirmMessage(away)]) {
+    expect(words).toContain("ligado pela internet");
+    expect(words).not.toMatch(/não responde|sem resposta/);
+  }
+});
+
+test("only the Windows going does not speak of the Mac", () => {
+  const running: DayEnd = { ...idle, running: "park", progress: startDayEnd(false) };
+  const card = <DayEndCard facts={macDown} dayEnd={running} busy={false} />;
+  expect(plain(renderToStaticMarkup(card))).toContain("Liberando só o Windows…");
+});
+
+test("what was asked is what is done, even when the Mac comes back or leaves meanwhile", () => {
+  const away: DayEndFacts = { ...macDown, isMacAway: true };
+  for (const only of [away, macDown]) {
+    const question = questionOf(only, both);
+    expect(question && confirmTitle(question.facts)).toBe("Liberar só o Windows?");
+    expect(question?.request("park")).toEqual(["park", false]);
+    expect(question?.request("parkNow")).toEqual(["parkNow", false]);
+  }
+  const all = questionOf(both, away);
+  expect(all && confirmTitle(all.facts)).toBe("Desligar todos os agentes?");
+  expect(all?.request("park")).toEqual(["park", true]);
+  expect(questionOf(null, both)).toBeNull();
 });

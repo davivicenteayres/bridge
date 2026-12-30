@@ -102,11 +102,17 @@ public enum ComputerHub {
 
     public static func spokes(
         home: Home?, computers: [HostComputer], lists: [HostMachine: HostAgentList], problems: Set<HostMachine>,
-        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], now: Date = .now, calendar: Calendar = .current
+        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], standing: HostStanding = .fine, now: Date = .now,
+        calendar: Calendar = .current
     ) -> [Spoke] {
         func joined(_ one: HostComputer) -> Spoke {
             let since = account.first { $0.machine == one.machine }?.since
             let entered = called(one.name) == nil ? since.map { entered($0, now: now, calendar: calendar) } : nil
+            if let cut = cutWord(standing) {
+                return Spoke(
+                    id: one.machine.text, name: name(of: one), line: cut, under: nil, entered: entered, isWell: false, isLinked: false, opens: .panel,
+                    drawn: drawn(one.system))
+            }
             let path = paths[one.machine]
             let isLost = path?.how == .noAnswer
             let reach: Reach =
@@ -159,6 +165,34 @@ public enum ComputerHub {
         case ..<1440: some(minutes / 60, "hora", "horas")
         default: some(minutes / 1440, "dia", "dias")
         }
+    }
+
+    public static func standingLine(_ standing: HostStanding) -> String? {
+        switch standing {
+        case .fine: return nil
+        case .cut: return "Este computador está sem conta. Entre de novo para ligar os seus computadores."
+        case .anotherAccount:
+            return "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta."
+        case .loosens(let at):
+            let style = Date.FormatStyle(locale: Locale(identifier: "pt_BR")).day().month(.wide)
+            let until = Date(timeIntervalSince1970: Double(at)).formatted(style)
+            return "Entre de novo na sua conta até o dia \(until). Até lá, os seus computadores continuam ligados."
+        }
+    }
+
+    public static func cutWord(_ standing: HostStanding) -> String? {
+        switch standing {
+        case .cut: "Entre na conta"
+        case .anotherAccount: "De outra conta"
+        case .fine, .loosens: nil
+        }
+    }
+
+    public static func pontesLines(
+        _ standing: HostStanding, _ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:]
+    ) -> [String] {
+        guard !computers.isEmpty, let line = standingLine(standing) else { return reachLines(reach, among: computers, since: since) }
+        return [line] + (cutWord(standing) == nil ? reachLines(reach, among: computers, since: since) : [])
     }
 
     public static func reachLines(_ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:], now: Date = .now) -> [String] {
@@ -268,12 +302,16 @@ public struct DemoHub: Sendable {
     public let showsAllStuck: Bool
     public let twin: HostMachine?
     public let isAway: Bool
+    public let standing: HostStanding
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
         guard
-            ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "startAgain", "startAgainAll"]
-                .contains(word)
+            [
+                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "startAgain",
+                "startAgainAll",
+            ]
+            .contains(word)
         else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
@@ -282,7 +320,8 @@ public struct DemoHub: Sendable {
         }
         shows = word.hasPrefix("hubStuck") ? .stuck : word == "hubBig" ? .big : nil
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubCut"].contains(word)
+        standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget"
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")

@@ -12,6 +12,7 @@ import type {
   AccountWhy,
   Forgotten,
   Provider,
+  Standing,
   You,
 } from "./people.ts";
 
@@ -46,6 +47,7 @@ export type AccountView = {
   refused: Refused | null;
   forgotten: readonly Forgotten[];
   forgotYou: readonly string[];
+  standing: Standing;
   names: Readonly<Record<string, string>>;
   since: Readonly<Record<string, number>>;
 };
@@ -56,6 +58,7 @@ const nobody: You = {
   provider: null,
   photo: null,
   hasAccountPhoto: false,
+  usesAccountPhoto: false,
 };
 
 const nothing: AccountView = {
@@ -70,6 +73,7 @@ const nothing: AccountView = {
   refused: null,
   forgotten: [],
   forgotYou: [],
+  standing: "fine",
   names: {},
   since: {},
 };
@@ -90,6 +94,7 @@ export class AccountStore {
     private readonly here: Computer,
     private readonly now: () => number = Date.now,
     private readonly open: typeof openOfAccount = openOfAccount,
+    private readonly comeToFront: () => void = () => {},
   ) {}
 
   readonly read = () => this.view;
@@ -191,6 +196,8 @@ export class AccountStore {
         return this.put({ forgotten: event.all });
       case "forgotYou":
         return this.put({ forgotYou: event.by });
+      case "standing":
+        return this.put({ standing: event.standing });
       case "you":
         return this.know(event.you);
       case "accountPhoto": {
@@ -334,7 +341,9 @@ export class AccountStore {
   private entered(provider: Provider, ended: AccountEnded): void {
     if (typeof ended === "object" && "entered" in ended) {
       this.failures = 0;
+      const wasAsked = this.view.login !== null;
       this.put({ login: null, isIn: true });
+      if (wasAsked) this.comeToFront();
       return this.look();
     }
     if (ended === "cancelled" || ended === "givenUp") {

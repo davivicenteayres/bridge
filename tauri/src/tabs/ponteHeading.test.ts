@@ -34,9 +34,19 @@ test("each state of the Ponte has its own title and line, as the Mac's does", ()
       "A Bridge de lá pode estar desatualizada.",
     ],
     [
-      { coming: 2, here: 1 },
+      { coming: 2, there: 2 },
       "Seus agentes estão no Mac",
       "Voltou pro Windows? Traga o trabalho pra cá.",
+    ],
+    [
+      { coming: 2, there: 2, here: 1 },
+      "Seus agentes estão nos dois computadores",
+      "Traga pra cá os do Mac, ou deixe cada um onde está.",
+    ],
+    [
+      { coming: 1, there: 1, hereInTerminal: 1 },
+      "Seus agentes estão nos dois computadores",
+      "Traga pra cá os do Mac, ou deixe cada um onde está.",
     ],
     [
       { bringing: 2, coming: 2 },
@@ -50,8 +60,8 @@ test("each state of the Ponte has its own title and line, as the Mac's does", ()
     ],
     [
       { here: 2, there: 3 },
-      "Seus agentes estão aqui, no Windows",
-      "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
+      "Seus agentes estão nos dois computadores",
+      "Nenhum dos que estão no Mac pode vir agora: estão num terminal ou parados.",
     ],
     [
       { there: 2 },

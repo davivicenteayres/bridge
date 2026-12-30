@@ -2,6 +2,7 @@ use std::cell::RefCell;
 
 use serde_json::{Value, json};
 
+use super::page::LOGIN;
 use super::*;
 use crate::client::{Call, Said};
 use crate::peers::MachineId;
@@ -70,7 +71,7 @@ async fn only_the_right_return_ends_the_login() {
         async move { is_right.then_some(proof.secret).ok_or(refused) }
     };
     let opens = |page| opened.borrow_mut().push(page);
-    let login = through_the_browser(&server, Provider::Google, opens, ends);
+    let login = through_the_browser(&server, Provider::Google, LOGIN, opens, ends);
     let person = async {
         while opened.borrow().is_empty() {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -95,9 +96,11 @@ async fn only_the_right_return_ends_the_login() {
             );
         }
         let another = format!("/entered?pass={}", "ef".repeat(32));
-        says(port, &get(&another, &here)).await;
+        let answer = says(port, &get(&another, &here)).await;
+        assert!(answer.ends_with(&page(LOGIN.not_done)), "{answer}");
         let answer = says(port, &get(&place, &here)).await;
-        assert!(answer.ends_with(CAME_BACK));
+        assert!(answer.ends_with(&page(LOGIN.done)), "{answer}");
+        assert!(answer.contains("default-src 'none'") && !answer.contains(&right));
         port
     };
     let (secret, port) = timeout(Duration::from_secs(4), async {
@@ -131,14 +134,12 @@ async fn what_went_wrong_at_the_provider_ends_it() {
             .unwrap();
     };
     let ends = |_| async { Ok(()) };
-    let login = through_the_browser(&server, Provider::GitHub, opens, ends);
+    let login = through_the_browser(&server, Provider::GitHub, LOGIN, opens, ends);
     let person = async {
         let port = port.await.unwrap();
-        says(
-            port,
-            &get("/entered?failed=saidNo", &format!("127.0.0.1:{port}")),
-        )
-        .await;
+        let place = get("/entered?failed=saidNo", &format!("127.0.0.1:{port}"));
+        let answer = says(port, &place).await;
+        assert!(answer.ends_with(&page(LOGIN.not_done)), "{answer}");
     };
     let (ended, ()) = tokio::join!(login, person);
     assert_eq!(ended, Err(LoginError::Failed("saidNo".to_owned())));
@@ -157,7 +158,7 @@ async fn a_page_that_is_not_ours_never_opens() {
         let opens = |_| unreachable!("it opened");
         let server = server(&page);
         let ends = |_| async { Ok(()) };
-        let ended = through_the_browser(&server, Provider::GitHub, opens, ends).await;
+        let ended = through_the_browser(&server, Provider::GitHub, LOGIN, opens, ends).await;
         assert_eq!(ended, Err(LoginError::StrangePage), "{page}");
     }
 }
@@ -177,7 +178,7 @@ async fn one_that_comes_back_at_the_last_moment_still_ends_well() {
         Ok(())
     };
     let lasts = Duration::from_secs(1);
-    let login = within(lasts, &server, Provider::GitHub, opens, ends);
+    let login = within(lasts, &server, Provider::GitHub, LOGIN, opens, ends);
     let person = async {
         is_open.await.unwrap();
         let place = format!("/entered?pass={}", "cd".repeat(32));
@@ -186,6 +187,53 @@ async fn one_that_comes_back_at_the_last_moment_still_ends_well() {
     let (ended, ()) = tokio::join!(login, person);
     assert_eq!(ended, Ok(()));
     let nobody = |_| async { Ok(()) };
-    let ended = within(lasts, &server, Provider::GitHub, |_| (), nobody).await;
+    let ended = within(lasts, &server, Provider::GitHub, LOGIN, |_| (), nobody).await;
     assert_eq!(ended, Err(LoginError::Expired));
+}
+
+#[test]
+fn the_last_page_brings_nothing_from_outside() {
+    for words in [LOGIN, page::DELETE] {
+        for said in [words.done, words.not_done, words.unsure] {
+            let page = page(said);
+            assert!(said.iter().all(|it| page.contains(it)) && !page.contains("{title}"));
+            assert!(
+                !page.contains("http")
+                    && !page.contains("<script")
+                    && !page.contains("src=")
+                    && !page.contains("style=")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_slow_server_does_not_leave_the_browser_waiting() {
+    let server = server(&good_page());
+    let port = || {
+        let port = server.line().asked.borrow()[0]["port"].as_u64().unwrap();
+        u16::try_from(port).unwrap()
+    };
+    let (opened, is_open) = tokio::sync::oneshot::channel();
+    let opened = RefCell::new(Some(opened));
+    let opens = |_| opened.take().unwrap().send(()).unwrap();
+    let (shown, is_shown) = tokio::sync::oneshot::channel();
+    let is_shown = RefCell::new(Some(is_shown));
+    let ends = |_| {
+        let is_shown = is_shown.take().unwrap();
+        async {
+            is_shown.await.unwrap();
+            Ok(())
+        }
+    };
+    let login = through_the_browser(&server, Provider::GitHub, LOGIN, opens, ends);
+    let person = async {
+        is_open.await.unwrap();
+        let place = format!("/entered?pass={}", "cd".repeat(32));
+        let answer = says(port(), &get(&place, &format!("127.0.0.1:{}", port()))).await;
+        assert!(answer.ends_with(&page(LOGIN.unsure)), "{answer}");
+        shown.send(()).unwrap();
+    };
+    let (ended, ()) = tokio::join!(login, person);
+    assert_eq!(ended, Ok(()), "and the login still ends well");
 }

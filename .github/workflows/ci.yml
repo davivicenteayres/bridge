@@ -411,6 +411,56 @@ jobs:
       - name: two real programs enter, join, use each other and forget
         run: ../scripts/two-computers.sh
 
+  tauri-login:
+    name: tauri / login
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      KIWIBRIDGE_ACCOUNTS: https://localhost:8443
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: tauri-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: toolchain
+        run: rustup toolchain install
+      - name: packages
+        run: bun install --frozen-lockfile
+      - name: the app, the host and the accounts server, for a server of this machine
+        run: |
+          mkdir -p target/debug
+          ../scripts/get-caddy.sh target/debug
+          cargo build --locked -p bridge-host --bin bridge-host -p bridge-accounts --bin bridge-accounts
+          bun run tauri build --debug --no-bundle
+      - name: a person enters with a GitHub that is not the real one, and sees the name and the photo
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/login-windows.ps1 -Bin tauri/target/debug -Shots tauri/target/login
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: login-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/login
+          if-no-files-found: ignore
+          retention-days: 7
+
   tauri-smoke:
     name: tauri / smoke
     needs: [changes, tauri-build]
@@ -606,7 +656,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-smoke, tauri-weigh, prints, host]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

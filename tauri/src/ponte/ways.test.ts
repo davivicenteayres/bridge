@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { demoDesk, readEvent } from "../host/desk.ts";
-import type { Path } from "../host/people.ts";
+import { readStanding, type Path, type Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import type { HostListed } from "../host/words.ts";
-import { reachLines, seenAgo, spokesOf } from "./hub.ts";
+import { pontesLines, reachLines, seenAgo, spokesOf, standingLine } from "./hub.ts";
+import standings from "../../../Tests/shared/standing.json" with { type: "json" };
 
 const machine = "02".repeat(32);
 const torre: HostListed = {
@@ -117,4 +118,26 @@ test("the host knows when the bridge tab is in sight, and a closed host leaves n
   expect(store.read().paths[machine]?.how).toBe("direct");
   store.hear({ kind: "closed", left: [] });
   expect(store.read().paths).toEqual({});
+});
+
+test("a computer without the account says so, in the same words as the other app", () => {
+  const paths = { [machine]: { machine, how: "none" as const, lastSeen: 0 } };
+  const view = {
+    computers: [torre],
+    lists: { [machine]: list },
+    problems: { [machine]: "x" },
+    paths,
+  };
+  const noAnswer: Reach = { server: "noAnswer", wrongClocks: [] };
+  for (const { standing: said, line, word } of standings) {
+    const standing = readStanding(said);
+    expect(standingLine(standing)).toBe(line);
+    const [seen] = spokesOf(null, { ...view, standing }, [], now);
+    expect(seen).toMatchObject({ line: word ?? "Não responde agora", isLinked: false });
+    if (word !== null) expect(seen?.under).toBeNull();
+    const about = pontesLines(standing, noAnswer, [torre]);
+    expect(about.filter((one) => one !== line)).toHaveLength(word === null ? 1 : 0);
+    expect(about).toHaveLength((line === null ? 0 : 1) + (word === null ? 1 : 0));
+    expect(pontesLines(standing, null, [])).toEqual([]);
+  }
 });

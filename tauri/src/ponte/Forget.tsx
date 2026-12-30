@@ -85,12 +85,14 @@ export function AlsoInTheAccount({
   onForget,
   doing = null,
   onShow,
+  isCut = false,
 }: {
   name: string;
   home: string | null;
   onForget: () => void;
   doing?: Doing | null;
   onShow?: () => void;
+  isCut?: boolean;
 }) {
   const [isAsking, setAsking] = useState(false);
   return (
@@ -98,7 +100,9 @@ export function AlsoInTheAccount({
       <p>
         {doing
           ? doingLine(name, doing)
-          : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
+          : isCut
+            ? `A ponte pela internet com o ${name} está parada.`
+            : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
       </p>
       <span className="profile-buttons">
         {doing ? (

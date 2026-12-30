@@ -55,7 +55,11 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         };
         tokio::select! {
             biased;
-            () = bridges.gone(machine_of_address(&self.address), *exchange) => Err(Lost::Forgotten),
+            () = bridges.gone(machine_of_address(&self.address), *exchange) => Err(if bridges.is_closed() {
+                Lost::Line
+            } else {
+                Lost::Forgotten
+            }),
             done = work => Ok(done),
         }
     }
@@ -155,11 +159,11 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Orders for Road<S
         let mut line = self.line.lock().await;
         if action == Action::Agents {
             let agents = self.while_bridged(self.agents(&mut line)).await;
-            return unless_forgotten(&mut line, agents)?;
+            return unless_forgotten(&mut line, agents.map_err(unsent))?;
         }
         let ready = self.ready(&mut line, action, data, is_cancelled);
         let ready = self.while_bridged(ready).await;
-        let order = unless_forgotten(&mut line, ready)??;
+        let order = unless_forgotten(&mut line, ready.map_err(unsent))??;
         let caller = line.as_ref().ok_or(Lost::NeverSent)?;
         match self.while_bridged(caller.send(&order)).await {
             Ok(answer) => heard(&mut line, answer),

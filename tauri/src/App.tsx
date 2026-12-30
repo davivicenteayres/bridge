@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  useSyncExternalStore,
+} from "react";
 import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
@@ -9,7 +16,7 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
-import { FirstAccount } from "./firstOpen/FirstAccount.tsx";
+import { FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
@@ -253,6 +260,8 @@ export function Shell({
   );
 }
 
+const readsIn = () => accountStore.read().isIn === true;
+
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [startAsked, setStart] = useState<TabId>(firstTab);
@@ -266,6 +275,13 @@ export function App() {
   useTrayAsks(asks);
   const [hasAccounts, setHasAccounts] = useState<boolean | null>(null);
   const [introduced, setIntroduced] = useState<"no" | "app" | "profile">("no");
+  const [isOwed, setOwed] = useState(() => owesFilm(localStorage));
+  const isIn = useSyncExternalStore(accountStore.subscribe, readsIn, readsIn);
+  const introduce = (to: "app" | "profile", owes: boolean) => {
+    oweFilm(localStorage, owes);
+    setOwed(owes);
+    setIntroduced(to);
+  };
   const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
   const start = isProfileWord(demoComputer) || introduced === "profile" ? "profile" : startAsked;
 
@@ -379,15 +395,17 @@ export function App() {
         onDone={() => setFirst(null)}
       />
     );
-  if (hasAccounts && ask.state === "asking" && introduced === "no")
+  const isNew = ask.state === "asking" && introduced === "no" && !isOwed;
+  if (hasAccounts && (isNew || (isOwed && isIn)))
     return (
       <FirstAccount
         store={accountStore}
         here={hereComputer(here) === "mac" ? "mac" : "windows"}
         linked={link === "ligado"}
-        onProfile={() => setIntroduced("profile")}
+        onProfile={() => introduce("profile", true)}
         onOpenLog={() => void invoke("open_log").catch(() => {})}
-        onDone={() => setIntroduced("app")}
+        onLater={() => introduce("app", true)}
+        onDone={() => introduce(introduced === "no" ? "app" : introduced, false)}
       />
     );
   const over =

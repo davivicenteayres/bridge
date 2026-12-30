@@ -300,5 +300,25 @@
     ],
     "first": "again",
     "second": null
+  },
+  {
+    "here": "mac",
+    "why": "anotherAccount",
+    "title": "As pontes daqui são de outra conta",
+    "lines": [
+      "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."
+    ],
+    "first": "account",
+    "second": null
+  },
+  {
+    "here": "windows",
+    "why": "anotherAccount",
+    "title": "As pontes daqui são de outra conta",
+    "lines": [
+      "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."
+    ],
+    "first": "account",
+    "second": null
   }
 ]

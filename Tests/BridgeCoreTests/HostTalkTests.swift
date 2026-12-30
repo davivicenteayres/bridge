@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 61 && shared.others.count == 20)
+        #expect(news.count == 61 && shared.others.count == 24)
         #expect(
             Array(news[29..<32]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -204,6 +204,10 @@ extension HostTalk {
             if case .reach(let reach) = line { reach } else { nil }
         }
         #expect(reaches.map(\.server) == [.noAnswer] && reaches[0].wrongClocks == [paths[0].machine])
+        let standings = shared.others.compactMap { line in
+            if case .standing(let standing) = line { standing } else { nil }
+        }
+        #expect(standings == [.fine, .loosens(at: 1_798_000_000), .cut, .anotherAccount])
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }

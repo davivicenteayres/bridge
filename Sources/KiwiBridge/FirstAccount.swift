@@ -6,10 +6,12 @@ struct FirstAccount {
         case giveUp = "Cancelar"
         case change = "Trocar de conta…"
         case openLog = "Abrir o log"
+        case later = "Entrar depois"
     }
 
     let model: AccountModel
     let onProfile: () -> Void
+    var onLater: () -> Void = {}
     var onOpenLog: () -> Void = { LogFile().show() }
 
     var hasEntered: Bool { model.isIn == true }
@@ -26,6 +28,7 @@ struct FirstAccount {
         if isGoing { return [.giveUp] }
         guard let failure else { return [] }
         return (failure.why == .said(.inAnotherAccount) ? [.change] : []) + (failure.mayNeedTheLog ? [.openLog] : [])
+            + (failure.mayEnterLater ? [.later] : [])
     }
 
     func run(_ act: Act) {
@@ -33,8 +36,13 @@ struct FirstAccount {
         case .giveUp: model.giveUpLogin()
         case .change: onProfile()
         case .openLog: onOpenLog()
+        case .later: onLater()
         }
     }
 
-    static func isWanted(isDemo: Bool, hasAnswered: Bool, isIntroduced: Bool) -> Bool { !isDemo && !hasAnswered && !isIntroduced }
+    static let owed = "firstFilmOwed"
+
+    static func isWanted(isDemo: Bool, hasAnswered: Bool, isIntroduced: Bool, isOwed: Bool, isIn: Bool) -> Bool {
+        !isDemo && (isOwed ? isIn : !hasAnswered && !isIntroduced)
+    }
 }

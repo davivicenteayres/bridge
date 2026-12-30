@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app="build/Bridge.app"
+app="build/app.noindex/Bridge.app"
 bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
@@ -22,7 +22,10 @@ pid=
 trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
 swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
 swiftc -O scripts/open-list.swift -o "$tools/open-list"
+swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+cp Resources/AppIcon-flat.png "$tools/photo.png"
 list=
+photo=
 shoot() {
   section=$1
   theme=$2
@@ -64,6 +67,11 @@ shoot() {
     echo "prints-app: na aba $section ($theme$extra), a lista que começa com '$list' devia abrir com um clique." >&2
     exit 1
   fi
+  if [ -n "$photo" ] && ! "$tools/choose-photo" "$pid" "$photo"; then
+    screencapture -x "$shots/failed-$name" || true
+    echo "prints-app: na aba $section ($theme$extra), a foto escolhida devia aparecer no Perfil." >&2
+    exit 1
+  fi
   shot="$shots/$name"
   if ! screencapture -x "$shot" || [ ! -s "$shot" ]; then
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
@@ -102,7 +110,7 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubForget hubOne hubAway hubForgot hubStuck hubStuckAll hubBig startAgain startAgainAll; do
+for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig startAgain startAgainAll; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge dark "bridge-mac-computer-hubOne-account-$sha.png" --demo-computer hubOne --demo-narrow --demo-scroll-to account
@@ -119,6 +127,9 @@ SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --
 for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto enter enterOther enterSwitched; do
   shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
+photo="$tools/photo.png"
+shoot profile light "bridge-mac-photo-chosen-$sha.png" --demo-computer profile --demo-narrow
+photo=
 for word in profile profileMarked; do
   shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
 done

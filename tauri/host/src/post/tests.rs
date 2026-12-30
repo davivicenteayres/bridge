@@ -5,6 +5,7 @@ use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use super::*;
 use crate::client::{Call, Said};
 use crate::confirm::Role;
+use crate::inside::Word;
 use crate::joining::tests::server::{Loses, Scene, accounts_with, line_to, scene};
 use crate::roster::Keys;
 
@@ -242,6 +243,7 @@ async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
         let quiet = Round {
             may_relay: Some(true),
             has_news: then.has_news,
+            account: Some(Word::Known),
             ..Round::default()
         };
         assert_eq!(then, quiet, "{lost}");

@@ -57,6 +57,8 @@ test("the photo of the account is opened only when it is small, and what the hos
   expect(mayOpenOfAccount(png(128, 128), "jpeg")).toBe(false);
   expect(mayOpenOfAccount(png(513, 1), "png")).toBe(false);
   expect(mayOpenOfAccount(jpeg, "jpeg")).toBe(false);
+  const stuck = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xc0, 0, 17, 8, 0, 9, 0, 9]);
+  expect(mayOpenOfAccount(stuck.buffer, "jpeg")).toBe(false);
   const long = new Uint8Array(128 * 1024 + 1);
   long.set(new Uint8Array(png(128, 128)));
   expect(mayOpenOfAccount(long.buffer, "png")).toBe(false);

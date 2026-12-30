@@ -64,12 +64,12 @@ struct BridgeView: View {
                     forget: hub.forget.map { forget in { forget(other.machine) } },
                     entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
                     mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
-                    asksToForget: hub.asksToForget
+                    asksToForget: hub.asksToForget, cut: hub.cut
                 )
                 .id(other.id)
                 if isAway || staysOpen {
-                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0).frame(maxWidth: 320).frame(maxWidth: .infinity) }
-                    ShutdownCard()
+                    if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
+                    ShutdownCard(isAway: isAway)
                 }
             } else {
                 homeBridge(scene, plan)
@@ -77,7 +77,7 @@ struct BridgeView: View {
                     AlsoInTheAccount(
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
                         mayBeHome: ComputerHub.mayBeHome(same, hasHome: true), forget: { forget(same.machine) },
-                        doing: doing, show: { isHeld = true }
+                        doing: doing, show: { isHeld = true }, isCut: hub.cut != nil
                     )
                     .id("account")
                 }
@@ -153,10 +153,22 @@ struct PonteScene {
         }
     }
 
+    private var agentsHere: Int { (model.macAgents?.agents.count ?? 0) + model.macTerminalAgents.count }
+
+    static func withAgentsThere(here: Int, mayCome: Bool) -> (title: String, line: String) {
+        guard here > 0 else {
+            return ("Seus agentes estão no Windows", "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
+        }
+        return (
+            "Seus agentes estão nos dois computadores",
+            mayCome ? "Traga pra cá os do Windows, ou deixe cada um onde está." : "Nenhum dos que estão no Windows pode vir agora."
+        )
+    }
+
     var title: String {
         switch kind {
         case .looking: "Procurando o Windows…"
-        case .onWindows: "Seus agentes estão no Windows"
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).title
         case .crossing:
             run.map { run in
                 let agents = Format.plural(run.agents.count, "agente", "agentes")
@@ -173,7 +185,7 @@ struct PonteScene {
     var subtitle: String {
         switch kind {
         case .looking: "Esperando ele responder."
-        case .onWindows: "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você."
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).line
         case .crossing:
             run.map { run in
                 if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }
@@ -406,6 +418,7 @@ struct BridgeColumn: View {
     let scene: PonteScene
     let plan: CrossingPlan
     var top = 54.0
+    var isAway = false
     @State private var confirmFree: ModeTarget?
     @State private var details = false
 
@@ -432,7 +445,11 @@ struct BridgeColumn: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
                 .disabled(model.isRefreshing)
-                note("Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar.")
+                note(
+                    isAway
+                        ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."
+                        : "Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar."
+                )
             case .nobody:
                 freeButton(prominent: true)
             case .free:

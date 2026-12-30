@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::client::{Bytes, Line, Nothing, Server, ServerError};
 use crate::forgetting::{Mail, mailed};
+use crate::inside::Word;
 use crate::letter::{LIFE_MILLIS, LONGEST_ADDRESS, LetterBox, LetterError, TheirKey};
 use crate::peers::MachineId;
 
@@ -22,6 +23,7 @@ pub struct Round {
     pub mail: Vec<(MachineId, Vec<u8>)>,
     pub may_relay: Option<bool>,
     pub failed: Option<ServerError>,
+    pub account: Option<Word>,
     pub has_news: bool,
 }
 
@@ -146,11 +148,13 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         now: u64,
         round: &mut Round,
     ) -> Result<(), ServerError> {
+        let said = self.server.ask("addresses", &Nothing {}).await;
+        round.account = Word::of(&said);
         let Addresses {
             has_your_key,
             has_notices,
             with,
-        } = self.server.ask("addresses", &Nothing {}).await?;
+        } = said?;
         let with = with.into_iter().filter(|it| wanted.has(it.machine));
         let with: Vec<One> = with.collect();
         round.may_relay = Some(!with.is_empty());

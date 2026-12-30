@@ -6,6 +6,7 @@ struct EnterView: View {
 
     let login: AccountModel.Login?
     var hasLeftOld: Bool?
+    var standing: String?
     let enter: (HostProvider) -> Void
     let giveUp: () -> Void
     let change: () -> Void
@@ -40,6 +41,8 @@ struct EnterView: View {
             }
             card {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
+                if let standing { Text(standing) }
+                Text("Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.")
                 ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {
@@ -99,15 +102,17 @@ struct LiveProfile: View {
 
     @ViewBuilder private var content: some View {
         if let seen = account.account {
-            ProfileView(profile: profile(seen), acts: acts, problem: problem, busy: busy)
+            ProfileView(profile: profile(seen), acts: acts, problem: problem ?? standing, busy: busy)
         } else if account.isIn == false {
             EnterView(
-                login: account.login, hasLeftOld: account.hasLeftOld, enter: account.enter, giveUp: account.giveUpLogin,
+                login: account.login, hasLeftOld: account.hasLeftOld, standing: standing, enter: account.enter, giveUp: account.giveUpLogin,
                 change: { account.act(.switchAccount) }, openLog: { LogFile().show() })
         } else {
             PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
         }
     }
+
+    private var standing: String? { host.computers.isEmpty ? nil : ComputerHub.standingLine(account.standing) }
 
     private func profile(_ seen: HostAccount) -> AccountProfile {
         AccountProfile(account: seen, computers: host.computers, owner: account.owner)
@@ -152,9 +157,11 @@ struct LivePonte: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
-                    notices: account.forgottenLines + ComputerHub.reachLines(host.reach, among: host.computers, since: account.since),
+                    notices: account.forgottenLines
+                        + ComputerHub.pontesLines(
+                            account.standing, host.reach, among: host.computers, since: account.since),
                     forget: { account.act(.forget($0)) },
-                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers)
+                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers), standing: account.standing
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true

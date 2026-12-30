@@ -221,9 +221,9 @@ final class AppModel {
 
     func endEloMove() { eloMove = nil }
 
-    func shutdownAll(now: Bool) {
+    func shutdownAll(now: Bool, onlyMac: Bool) {
         guard busy.canPark else { return }
-        if mode == .code { switchMode(to: .game(now: now)) }
+        if mode == .code, !onlyMac { switchMode(to: .game(now: now)) }
         let mac = macAgents?.agents ?? []
         parkRun = ParkRunState(kind: .park(now: now), leftOpen: macTerminalAgents.count)
         let stream = service.parkMac(mac, now: now)

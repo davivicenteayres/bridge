@@ -25,6 +25,7 @@ public enum HostEvent: Sendable, Equatable {
     case forgotYou(by: [HostMachine])
     case path(HostPath)
     case reach(HostReach)
+    case standing(HostStanding)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
@@ -148,6 +149,7 @@ enum HostLine: Decodable {
     case forgotYou([HostMachine])
     case path(HostPath)
     case reach(HostReach)
+    case standing(HostStanding)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
 
@@ -165,6 +167,7 @@ enum HostLine: Decodable {
             case "forgotYou": .forgotYou(try one.read())
             case "path": .path(try one.read())
             case "reach": .reach(try one.read())
+            case "standing": .standing(try one.read())
             case "you": .you(try one.read())
             case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
@@ -343,6 +346,7 @@ public actor HostTalk {
         case .forgotYou(let by): told.yield(.forgotYou(by: by))
         case .path(let path): told.yield(.path(path))
         case .reach(let reach): told.yield(.reach(reach))
+        case .standing(let standing): told.yield(.standing(standing))
         case .you(let you): told.yield(.you(you))
         case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }

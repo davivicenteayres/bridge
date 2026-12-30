@@ -6,7 +6,7 @@ import { parseAsked } from "./asked.ts";
 import { colorsOf, cssColors } from "./colors.ts";
 import type { AccountView, LoginFailure } from "../host/accountStore.ts";
 import { loginDoor } from "./door.ts";
-import { liveLogin } from "./FirstAccount.tsx";
+import { liveLogin, oweFilm, owesFilm } from "./FirstAccount.tsx";
 import { DoorLogin, Film, Login, Welcome } from "./FirstOpen.tsx";
 import { filmTold, firstOpenTexts } from "./texts.ts";
 
@@ -148,6 +148,7 @@ const loginOf = (login: AccountView["login"], isIn: boolean | null = false) => {
     { login: note("login"), giveUp: note("giveUp") },
     note("profile"),
     note("log"),
+    note("later"),
   );
   for (const { act } of live.page.acts) act();
   return { did, live, page: renderToStaticMarkup(<Login {...live.page} />) };
@@ -165,8 +166,31 @@ test("the login of the first opening says where it is, and always has a way on",
     loginOf({ at: "failed", with: "google", failure: { why, times } });
   expect(failed("noServer").page).toContain("Confira a internet e tente de novo.");
   expect(failed("noServer").page).not.toContain("disabled");
-  expect(failed("noServer").did).toEqual([]);
+  for (const why of [
+    "noServer",
+    "noAnswer",
+    "notOpenYet",
+    "providerBusy",
+    "providerNoAnswer",
+  ] as const)
+    expect(failed(why).did).toEqual(["later"]);
+  for (const why of ["saidNo", "notAllowed", "expired"] as const)
+    expect(failed(why).did).toEqual([]);
   expect(failed("inAnotherAccount").did).toEqual(["profile"]);
   expect(failed("lost").did).toEqual([]);
-  expect(failed("lost", 2).did).toEqual(["log"]);
+  expect(failed("lost", 2).did).toEqual(["log", "later"]);
+});
+
+test("who enters later is owed the film, until it is seen", () => {
+  const kept = new Map<string, string>();
+  const shelf = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  };
+  expect(owesFilm(shelf)).toBe(false);
+  oweFilm(shelf, true);
+  expect(owesFilm(shelf)).toBe(true);
+  oweFilm(shelf, false);
+  expect(owesFilm(shelf)).toBe(false);
 });

@@ -164,7 +164,7 @@ struct FirstOpenLogin: View {
         .ignoresSafeArea()
     }
 
-    private func login(compact: Bool) -> some View {
+    func login(compact: Bool) -> some View {
         VStack(spacing: 0) {
             FirstOpenCanvas(layers: [.init(alpha: 1, shapes: FirstOpen.icon(t, calm: calm))], view: Self.icon, colors: colors)
                 .frame(width: compact ? 84 : 140, height: compact ? 54 : 90)
@@ -191,7 +191,8 @@ struct FirstOpenLogin: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityHidden(says == nil)
-                .padding(.vertical, compact ? 4 : 9)
+                .padding(.top, 12)
+                .padding(.bottom, compact ? 4 : 9)
             if let account, !account.acts.isEmpty {
                 HStack(spacing: 18) {
                     ForEach(account.acts, id: \.self) { act in

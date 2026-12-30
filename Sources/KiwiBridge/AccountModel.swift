@@ -34,6 +34,7 @@ import Observation
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
+    private(set) var standing = HostStanding.fine
     private(set) var here: HostMachine?
     @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
@@ -50,6 +51,7 @@ import Observation
     private var starting: [HostRequest] = []
     private var failures = 0
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
+    @ObservationIgnored var comeToFront: () -> Void = {}
 
     init(desk: any HostDesk, now: @escaping () -> Date) {
         self.desk = desk
@@ -132,6 +134,7 @@ import Observation
         switch event {
         case .forgotten(let all): forgotten = all
         case .forgotYou(let by): forgotYou = by
+        case .standing(let now): standing = now
         case .you(let you):
             know(AccountOwner(you))
             here = you.machine
@@ -245,6 +248,7 @@ import Observation
         case .entered:
             failures = 0
             hasLeftOld = nil
+            if login != nil { comeToFront() }
             login = nil
             isIn = true
             look()

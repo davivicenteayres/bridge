@@ -6,6 +6,7 @@ import type { Provider } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { Profile, SwitchAsk } from "./Profile.tsx";
+import { standingLine } from "../ponte/hub.ts";
 import { loginLines, providerName, refusalLine } from "./profile.ts";
 
 export const useAccount = (store: AccountStore): AccountView =>
@@ -38,6 +39,7 @@ function LoginSays({ login }: { login: Login }) {
 export function Enter({
   login,
   hasLeftOld = null,
+  standing = null,
   onEnter,
   onGiveUp,
   onSwitch,
@@ -45,6 +47,7 @@ export function Enter({
 }: {
   login: Login | null;
   hasLeftOld?: boolean | null;
+  standing?: string | null;
   onEnter: (provider: Provider) => void;
   onGiveUp: () => void;
   onSwitch: () => void;
@@ -67,6 +70,8 @@ export function Enter({
       )}
       <Glass className="card profile-alert" label="Entre na sua conta">
         <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
+        {standing ? <p>{standing}</p> : null}
+        <p>Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.</p>
         {login ? <LoginSays login={login} /> : null}
         <div className="profile-buttons">
           {isGoing ? (
@@ -127,11 +132,13 @@ export function LiveProfile({
         {null}
       </Page>
     );
+  const standing = computers.length > 0 ? standingLine(view.standing) : null;
   if (view.account === null)
     return (
       <Enter
         login={view.login}
         hasLeftOld={view.done?.kind === "switched" ? view.done.hasLeft : null}
+        standing={standing}
         onEnter={(provider) => store.login(provider)}
         onGiveUp={() => store.giveUp("login")}
         onSwitch={() => store.do({ kind: "switchAccount" })}
@@ -146,7 +153,7 @@ export function LiveProfile({
       account={view.account}
       computers={computers}
       here={here}
-      problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : null)}
+      problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : standing)}
       busy={view.isInBrowser ? IN_BROWSER : view.doing === null ? null : "Falando com o servidor…"}
       hasRemoved={view.done?.kind === "removed"}
       onSeen={() => store.dismiss()}

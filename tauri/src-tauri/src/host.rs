@@ -187,6 +187,11 @@ pub fn host_accounts(host: State<'_, Host>) -> bool {
 }
 
 #[tauri::command]
+pub fn come_to_front(app: tauri::AppHandle) {
+    crate::tray::show(&app);
+}
+
+#[tauri::command]
 pub fn open_provider(with: &str) -> Result<(), String> {
     let page = match with {
         "github" => "https://github.com/settings/security",

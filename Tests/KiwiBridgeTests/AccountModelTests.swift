@@ -42,7 +42,7 @@ private actor AskedDesk: HostDesk {
 
 @MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
 struct AccountModelTests {
-    private let ana = HostYou(machine: nil, name: "Ana", provider: .github, photo: nil, hasAccountPhoto: true)
+    private let ana = HostYou(machine: nil, name: "Ana", provider: .github, photo: nil, hasAccountPhoto: true, usesAccountPhoto: false)
     private let seen = HostAccount(hasNoOwner: false, deletesNow: true, mayCancel: false, deletion: nil, notDelivered: [], machines: [])
     private let met = HostMet(number: "482915", secondsLeft: 300, with: .init(number: 2, since: 5, saysItIs: .windows, enteredByCode: false))
 
@@ -63,6 +63,8 @@ struct AccountModelTests {
     func entering() async throws {
         let desk = AskedDesk()
         let model = model(desk)
+        var fronts = 0
+        model.comeToFront = { fronts += 1 }
         model.enter(.github)
         #expect(model.login == .asking(.github))
         try await asked(desk, 1)
@@ -74,6 +76,7 @@ struct AccountModelTests {
         #expect(await desk.asked == [.login(with: .github), .account])
         model.hear(.news(errand: 2, .ended(.account(seen))))
         #expect(model.isIn == true && model.account == seen)
+        #expect(fronts == 1)
     }
 
     @Test("uma página que não abre para o login, conta a falha e volta a ler a conta")
@@ -182,7 +185,7 @@ struct AccountModelTests {
         #expect(model.problem == .noAccountPhoto)
         model.rename("Bia")
         try await asked(desk, 4)
-        model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false)))
+        model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false, usesAccountPhoto: false)))
         model.hear(.news(errand: 4, .ended(.youChanged)))
         #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
         #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
@@ -225,6 +228,8 @@ struct AccountModelTests {
         let desk = AskedDesk()
         let model = model(desk)
         model.hear(.forgotYou(by: [tower]))
+        model.hear(.standing(.cut))
+        #expect(model.standing == .cut)
         model.act(.startAgain)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
@@ -290,12 +295,25 @@ struct AccountModelTests {
         #expect(went == ["perfil"])
     }
 
-    @Test("a porta é só de quem nunca usou a Bridge")
+    @Test("a porta é só de quem nunca usou a Bridge, e quem deixou para depois vê o filme ao entrar")
     func onlyTheNew() {
-        #expect(FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: false))
-        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: true, isIntroduced: false))
-        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: true))
-        #expect(!FirstAccount.isWanted(isDemo: true, hasAnswered: false, isIntroduced: false))
+        func wanted(demo: Bool = false, answered: Bool = false, introduced: Bool = false, owed: Bool = false, isIn: Bool = false) -> Bool {
+            FirstAccount.isWanted(isDemo: demo, hasAnswered: answered, isIntroduced: introduced, isOwed: owed, isIn: isIn)
+        }
+        #expect(wanted() && wanted(isIn: true))
+        #expect(!wanted(answered: true) && !wanted(answered: true, isIn: true) && !wanted(introduced: true) && !wanted(demo: true))
+        #expect(!wanted(owed: true) && !wanted(answered: true, owed: true))
+        #expect(wanted(answered: true, introduced: true, owed: true, isIn: true) && !wanted(demo: true, owed: true, isIn: true))
+    }
+
+    @Test("Entrar depois só aparece quando a falha não é da pessoa")
+    func mayEnterLater() {
+        let ours: [HostAccountWhy] = [.noServer, .noAnswer, .notOpenYet, .providerBusy, .providerNoAnswer]
+        for why in ours { #expect(LoginFailure(why: .said(why), times: 1).mayEnterLater) }
+        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .inAnotherAccount] {
+            #expect(!LoginFailure(why: .said(why), times: 3).mayEnterLater)
+        }
+        #expect(!LoginFailure(why: .lost, times: 1).mayEnterLater && LoginFailure(why: .lost, times: 2).mayEnterLater)
     }
 
     @Test("a foto da conta é aberta aqui, e a resposta volta sempre, mesmo quando não abre")

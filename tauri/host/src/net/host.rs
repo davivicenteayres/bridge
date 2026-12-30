@@ -11,8 +11,8 @@ use tokio::time::{MissedTickBehavior, interval, timeout};
 use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
-    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
-    PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
+    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT, NOT_AN_ORDER,
+    PATIENCE, PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
 use crate::about_you::AboutYou;
 use crate::account;
@@ -107,6 +107,20 @@ impl Host {
 
     pub fn guests(&self) -> Guests {
         self.guests.clone()
+    }
+
+    pub fn closes(&self, is_closed: bool) {
+        self.guests.close(is_closed);
+        if is_closed {
+            for line in held(&self.open).values() {
+                line.close(NO_ACCOUNT.into(), b"no account");
+            }
+        }
+    }
+
+    pub fn has_computers(&self) -> bool {
+        let members = self.members.get();
+        members.is_some_and(|members| !members.listed(self.now()).is_empty())
     }
 
     pub async fn serve(self: Arc<Self>, endpoint: Endpoint) {
@@ -503,6 +517,9 @@ impl Host {
 
     fn welcome(&self, machine: MachineId, said: &[u8; 32]) -> Option<[u8; 32]> {
         let _one_at_a_time = held(&self.door);
+        if self.guests.is_closed() {
+            return None;
+        }
         let members = self.members.get()?;
         let ours = members.transcript_of(machine)?;
         if self.guests.has(machine) {
@@ -835,9 +852,10 @@ impl Host {
         };
         let host = Arc::clone(self);
         let doing = tokio::spawn(async move {
-            let still = || held(&host.desk).standing(from) == standing;
+            let is_the_same = || held(&host.desk).standing(from) == standing;
+            let still = || !host.guests.is_closed() && is_the_same();
             let outcome = host.worker.act(from, action, &data, &still).await;
-            if !still() {
+            if !is_the_same() {
                 let _stopped = host.worker.change(from);
             }
             drop(place);

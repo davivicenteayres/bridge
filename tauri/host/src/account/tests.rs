@@ -61,7 +61,7 @@ fn desk(answers: Answers) -> Desk<Fake> {
     };
     let signs: Signs = Box::new(|_| vec![0; 64]);
     let ours = MachineId::new([1; 32]);
-    Desk::new(Server::new(line, NAME.to_owned(), ours, signs), None)
+    Desk::new(Server::new(line, NAME.to_owned(), ours, signs), None, None)
 }
 
 async fn comes_back(desk: &Desk<Fake>, with: &str) {
@@ -81,6 +81,8 @@ async fn comes_back(desk: &Desk<Fake>, with: &str) {
 fn pass() -> String {
     format!("pass={}", "cd".repeat(32))
 }
+
+const OUT: &str = "accountEnded";
 
 const SEEN: &str = r#"{"hasNoOwner":false,"deletesNow":true,"mayCancel":true,"deletion":{"at":9,"askedBy":1},"notDelivered":[],"machines":[]}"#;
 
@@ -226,6 +228,7 @@ fn real(scene: &Scene, at: usize, lost: Option<&'static str>) -> Desk<Loses> {
     Desk::new(
         Server::new(scene.line(lost), NAME.to_owned(), ours, signs),
         None,
+        None,
     )
 }
 
@@ -292,7 +295,8 @@ async fn the_name_goes_when_the_account_is_gone_and_stays_when_the_person_only_l
                 is_out.set(true);
                 Some(Ok(later.clone()))
             }
-            "account" if is_out.get() => Some(Err(OUT)),
+            "account" if is_out.get() && leaves => Some(Err("leftTheAccount")),
+            "account" if is_out.get() => Some(Err("accountEnded")),
             "account" => Some(Ok(serde_json::from_str(SEEN).unwrap())),
             _ => Some(Ok(json!({}))),
         }));

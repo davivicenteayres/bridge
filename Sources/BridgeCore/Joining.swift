@@ -132,6 +132,10 @@ public enum Joining: Equatable, Sendable {
             Failure("O Touch ID não respondeu", ["Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."])
         case .forgottenHere: Failure("Este computador foi esquecido", ["Outro computador seu esqueceu este. Nada foi ligado."], first: .close)
         case .needsAVouch: Failure("Falta o sim de um computador seu", ["Os dois já têm pontes diferentes. Nada foi ligado."], first: .close)
+        case .anotherAccount:
+            Failure(
+                "As pontes daqui são de outra conta",
+                ["Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado."], first: .account)
         case .notInAnAccount: Failure("Entre na conta primeiro", ["Os dois computadores precisam da mesma conta."], first: .account)
         default: Failure("Não deu para juntar", ["Nada foi ligado. \(inBoth)"])
         }
