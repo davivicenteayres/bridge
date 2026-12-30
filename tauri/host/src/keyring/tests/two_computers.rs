@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use super::bridge::Bridge;
 
 const PATIENCE: Duration = Duration::from_secs(90);
+const AFTER_REOPENING: Duration = Duration::from_secs(15);
 const PROJECT: &str = "side-project";
 
 struct Place {
@@ -406,10 +407,28 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert_eq!(server.id_of("docs-1"), first);
 
     step("fechar e reabrir os dois");
-    let (mut home, mut server) = (home.reopens(), server.reopens());
+    let (mut home, server) = (home.reopens(), server.reopens());
+    let since = Instant::now();
     home.is_held_until_the_person_says_yes(&on);
+    let took = since.elapsed();
+    step(&format!("os dois acharam-se em {took:.1?}"));
+    assert!(took < AFTER_REOPENING, "too slow for a person: {took:?}");
     home.declines(false);
     assert!(is_listed(&home.reaches(&on), &first));
+
+    step("reabrir só quem controla");
+    home = home.reopens();
+    let since = Instant::now();
+    assert!(is_listed(&home.reaches(&on), &first));
+    let alone = since.elapsed();
+    step(&format!("voltou a chegar em {alone:.1?}"));
+
+    step("reabrir só quem recebe");
+    let mut server = server.reopens();
+    let since = Instant::now();
+    assert!(is_listed(&home.reaches(&on), &first));
+    let slowest = took.max(alone).max(since.elapsed());
+    step(&format!("voltou a chegar em {:.1?}", since.elapsed()));
 
     step("parar");
     let stop = json!({"stop": {"on": on, "agent": {"agent": first}}});
@@ -421,11 +440,21 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     step("esquecer");
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
     let refused = home.does(&open("depois"));
-    assert!(refused["done"]["opened"].is_null(), "{refused}");
-    step(&format!("recusado: {refused}"));
+    assert_eq!(refused, "forgotten");
     let (mut home, server) = (home.reopens(), server.reopens());
-    let refused = home.does(&open("depois"));
-    assert!(refused["done"]["opened"].is_null(), "{refused}");
+    let until = Instant::now() + slowest + AFTER_REOPENING;
+    let mut said = Vec::new();
+    while Instant::now() < until {
+        let refused = home.does(&open("depois"));
+        assert!(refused == "noRoad" || refused == "forgotten", "{refused}");
+        if said.last() != Some(&refused) {
+            said.push(refused);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
     assert_eq!(server.agent("depois"), None);
-    step(&format!("recusado: {refused}"));
+    step(&format!(
+        "recusado sempre, por {:.0?}: {said:?}",
+        slowest + AFTER_REOPENING
+    ));
 }
