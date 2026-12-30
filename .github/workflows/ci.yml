@@ -353,6 +353,8 @@ jobs:
         run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
       - name: test
         run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
+      - name: fifty connections, weighed
+        run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
       - name: the accounts server and its front door keep nobody in the log
         run: ../scripts/test-accounts-log.sh
       - name: the accounts server and its front door as services

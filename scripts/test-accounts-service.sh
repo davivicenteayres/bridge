@@ -18,21 +18,56 @@ fail() {
   why_no_door >&2 || true
   exit 1
 }
-../scripts/get-caddy.sh "$work"
-cargo build -p bridge-accounts -p bridge-relay --bins --locked
-sudo install -m 755 "$work/caddy" target/debug/bridge-accounts target/debug/bridge-relay /usr/local/bin/
-sudo install -d -m 755 /etc/bridge-accounts
-sudo install -m 644 accounts/front/Caddyfile /etc/bridge-accounts/
-sed 's#^KB_ORIGIN=.*#KB_ORIGIN=https://localhost:444#' accounts/front/place.example | cat - <(echo KB_HTTP_PORT=81) | sudo tee /etc/bridge-accounts/place >/dev/null
-printf '2a%.0s' {1..32} | sudo install -m 600 /dev/stdin /etc/bridge-accounts/account-key
-printf '2b%.0s' {1..32} | sudo install -m 600 /dev/stdin /etc/bridge-accounts/relay-key
-for app in github google google-codes; do
-  printf 'id-%s\nSECRETAPP\n' "$app" | sudo install -m 600 /dev/stdin "/etc/bridge-accounts/$app"
+../scripts/pack-server.sh "$work"
+setup="$work/bridge-servidor/bridge-servidor"
+ln -s bridge-servidor/caddy "$work/caddy"
+said="$work/said"
+web=11112222-web.apps.googleusercontent.com
+codes=11112222-codes.apps.googleusercontent.com
+secret() {
+  printf 'SECRETAPP-%s-0123456789' "$1"
+}
+quiet() {
+  if grep -E 'SECRETAPP|Iv23liTESTTESTTEST|11112222' "$said"; then fail "o instalador mostrou o que foi colado"; fi
+}
+sudo test ! -e /etc/bridge-accounts || fail "já havia um servidor aqui"
+printf 'isto nao\n' | sudo "$setup" instalar >"$said" 2>&1 && fail "aceitou um endereço errado"
+grep -q 'não é um endereço' "$said" || fail "não disse que o endereço está errado"
+sed 's#^KB_ORIGIN=.*#KB_ORIGIN=https://localhost:444#' accounts/front/place.example | grep -v KB_MONTH_GB | cat - <(echo KB_HTTP_PORT=81) | sudo tee /etc/bridge-accounts/place >/dev/null
+printf '%s\n' "$(secret github)" Iv23liTESTTESTTEST "$(secret github)" "$web" "$(secret web)" | sudo "$setup" instalar >"$said" 2>&1 && fail "instalou sem o segundo cliente do Google"
+quiet
+printf '%s\n' "$web" "$(secret codes)" | sudo "$setup" instalar >"$said" 2>&1 && fail "aceitou o mesmo cliente do Google duas vezes"
+quiet
+printf '%s\n' "$codes" "$(secret codes)" | sudo "$setup" instalar >"$said" 2>&1 || { cat "$said"; fail "não instalou"; }
+quiet
+cat "$said"
+grep -q 'Gravado: account-key, 64 letras' "$said" || fail "não criou a chave das contas"
+sudo grep -q '^KB_MONTH_GB=20000$' /etc/bridge-accounts/place || fail "não completou o que faltava no place"
+for name in account-key relay-key github google google-codes; do
+  [ "$(sudo stat -c '%a %U' "/etc/bridge-accounts/$name")" = "600 root" ] || fail "$name não é só do root"
 done
-sudo install -m 644 accounts/front/*.service /etc/systemd/system/
-sudo systemctl daemon-reload
+sums() {
+  sudo sh -c 'cd /etc/bridge-accounts && sha256sum account-key relay-key github google google-codes place'
+}
+kept=$(sums)
 sudo systemd-analyze verify /etc/systemd/system/bridge-accounts.service /etc/systemd/system/bridge-door.service /etc/systemd/system/bridge-relay.service || fail "um serviço está mal escrito"
-sudo timeout 90 systemctl start bridge-accounts bridge-door || fail "os serviços não abriram"
+sudo cat /etc/bridge-accounts/account-key | sudo bridge-servidor conferir-chave >"$said" 2>&1 || fail "não reconheceu a cópia da chave"
+printf '%064d\n' 0 | sudo bridge-servidor conferir-chave >"$said" 2>&1 && fail "aceitou uma cópia errada da chave"
+sudo cp -r "$work/bridge-servidor" "$work/broken"
+printf '#!/bin/sh\nexit 1\n' | sudo tee "$work/broken/bridge-accounts" >/dev/null
+sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "aceitou uma versão que não abre"
+grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "não voltou à versão de antes"; }
+sudo bridge-servidor instalar </dev/null >"$said" 2>&1 && fail "instalou sem pacote"
+sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "instalar outra vez estragou"; }
+[ "$(sums)" = "$kept" ] || fail "instalar outra vez mudou os segredos"
+printf '%s\n' Iv23liTESTTESTTEST "$(secret other)" | sudo bridge-servidor trocar github >"$said" 2>&1 || { cat "$said"; fail "não trocou o segredo do GitHub"; }
+quiet
+sudo bridge-servidor trocar account-key >"$said" 2>&1 && fail "deixou trocar a chave das contas"
+sudo bridge-servidor atualizar v0 "$(printf '%064d' 0)" >"$said" 2>&1 && fail "atualizou para o que não existe"
+sudo bridge-servidor ver || fail "o servidor não ficou de pé"
+sleep 1
+since=$(date "+%F %T")
+sudo systemctl restart bridge-accounts
 answers() {
   for _ in {1..60}; do
     [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:444/go/x || true)" = 400 ] && return 0
@@ -41,14 +76,13 @@ answers() {
   return 1
 }
 counts() {
-  sudo journalctl --no-pager -o cat -u bridge-accounts | grep -c '0 contas' || true
+  sudo journalctl --no-pager -o cat --since "$since" -u bridge-accounts | grep -c '0 contas' || true
 }
 pid() {
   systemctl show -P MainPID "$1"
 }
 answers || fail "o servidor não responde pela porta de entrada"
 [ "$(counts)" = 1 ] || fail "o servidor não escreveu as contagens"
-sudo timeout 90 systemctl start bridge-relay || fail "o relé não abriu"
 relays() {
   for _ in {1..90}; do
     [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:444/ping || true)" = 200 ] && [ -n "$(sudo ss -Hlun 'sport = :7842')" ] && return 0
@@ -82,7 +116,17 @@ for service in bridge-accounts bridge-door bridge-relay; do
   relays || fail "depois de $service cair, o relé não responde"
 done
 [ "$(counts)" = 2 ] || fail "as contas não abriram outra vez depois da queda"
-if sudo journalctl --no-pager -u bridge-accounts -u bridge-door -u bridge-relay | grep -E 'SECRET|2a2a2a|2b2b2b|PRIVATE KEY'; then fail "um segredo foi para o journal"; fi
-sudo systemctl stop bridge-relay bridge-door bridge-accounts
-rm -rf "${work:?}"
-echo "test-accounts-service: os três serviços abrem sem root, voltam depois de cair e não escrevem segredos."
+if sudo journalctl --no-pager -u bridge-accounts -u bridge-door -u bridge-relay | grep -E 'SECRET|PRIVATE KEY'; then fail "um segredo foi para o journal"; fi
+for name in account-key relay-key; do
+  if sudo journalctl --no-pager -u bridge-accounts -u bridge-door -u bridge-relay | grep -qF "$(sudo cat "/etc/bridge-accounts/$name")"; then fail "$name foi para o journal"; fi
+done
+for service in bridge-accounts bridge-door bridge-relay; do
+  echo "memória de $service: $(($(systemctl show -P MemoryCurrent "$service") / 1048576)) MB, no pico $(($(systemctl show -P MemoryPeak "$service") / 1048576)) MB"
+done
+printf 'nao\n' | sudo bridge-servidor desfazer | grep -q 'Nada mudou' || fail "desfez sem o sim"
+printf 'apagar\n' | sudo bridge-servidor desfazer || fail "não desfez"
+for left in /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-door /usr/local/bin/bridge-accounts /usr/local/bin/bridge-servidor /etc/systemd/system/bridge-relay.service; do
+  sudo test ! -e "$left" || fail "desfazer deixou $left"
+done
+rm -rf "${work:?}" 2>/dev/null || sudo rm -rf "${work:?}"
+echo "test-accounts-service: os três serviços abrem sem root, voltam depois de cair e não escrevem segredos. O instalador instala, volta atrás e desfaz."
