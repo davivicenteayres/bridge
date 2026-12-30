@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LocalAuthentication
 import Synchronization
 import Testing
 
@@ -9,15 +10,17 @@ private final class JoinKeys: HostKeys {
     let orders: Data
     let made: Data
     let answersBox: Bool
+    let fails: Bool
     let owner: String
     let said = Mutex<[String]>([])
     let boxes = Mutex<[HostBox]>([])
 
-    init(orders: Data, made: Data, answersBox: Bool = true, owner: String = String(repeating: "01", count: 32)) {
+    init(orders: Data, made: Data, answersBox: Bool = true, fails: Bool = false, owner: String = String(repeating: "01", count: 32)) {
         self.owner = owner
         self.orders = orders
         self.made = made
         self.answersBox = answersBox
+        self.fails = fails
     }
 
     private func note(_ what: String) { said.withLock { $0.append(what) } }
@@ -35,12 +38,13 @@ private final class JoinKeys: HostKeys {
         return made
     }
 
-    func confirm(_ box: HostBox) async -> Data? {
+    func confirm(_ box: HostBox) async -> HostConfirmed {
         note(box.text)
         boxes.withLock { $0.append(box) }
-        guard !answersBox else { return Data([5]) }
+        if fails { return .failed }
+        guard !answersBox else { return .signed(Data([5])) }
         try? await Task.sleep(for: .seconds(60))
-        return Task.isCancelled ? nil : Data([6])
+        return Task.isCancelled ? .refused : .signed(Data([6]))
     }
 }
 
@@ -227,6 +231,23 @@ private final class JoinKeys: HostKeys {
             #expect(pipe.lines[1].contains(#""failed""#) && keys.said.withLock { $0.isEmpty })
             await talk.stop()
         }
+    }
+
+    @Test func aBoxThatDidNotOpenIsOurFailureAndNotARefusal() async throws {
+        let owner = String(repeating: "03", count: 32)
+        let keys = JoinKeys(orders: Data([4]), made: made, fails: true, owner: owner)
+        let (talk, pipe) = try await talk(keys, asks: .vouch(request: 3, typed: vouches[0].typed))
+        pipe.say(vouchLines[0])
+        await pipe.waitFor(2)
+        #expect(pipe.lines[1].contains(#""failed""#))
+        await talk.stop()
+        for code in [LAError.Code.userCancel, .systemCancel, .appCancel, .authenticationFailed] {
+            #expect(HostConfirmed(notThere: LAError(code)) == .refused)
+        }
+        for code in [LAError.Code.passcodeNotSet, .notInteractive, .invalidContext] {
+            #expect(HostConfirmed(notThere: LAError(code)) == .failed)
+        }
+        #expect(HostConfirmed(notThere: nil) == .failed)
     }
 
     @Test func givingUpWithTheBoxOpenSignsAndKeepsNothing() async throws {

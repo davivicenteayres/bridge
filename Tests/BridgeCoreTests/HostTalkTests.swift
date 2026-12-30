@@ -27,11 +27,11 @@ private final class FakeHostKeys: HostKeys {
         return hasKeys ? Data([4]) : nil
     }
 
-    func confirm(_ box: HostBox) async -> Data? {
-        guard !answersBox else { return Data([5]) }
+    func confirm(_ box: HostBox) async -> HostConfirmed {
+        guard !answersBox else { return .signed(Data([5])) }
         try? await Task.sleep(for: .seconds(60))
         signed.withLock { $0.append("box closed: \(Task.isCancelled)") }
-        return Data([6])
+        return .signed(Data([6]))
     }
 }
 

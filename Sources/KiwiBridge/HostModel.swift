@@ -65,7 +65,7 @@ struct HostWarning: Equatable, Identifiable {
     ) -> HostModel? {
         guard let program, let phrases else { return nil }
         let asker = Asker()
-        let keys = HostChipKeys { box in await asker.model?.reason(box) }
+        let keys = HostChipKeys(says: { BridgeLog.write(.error, .elo, $0) }, reason: { box in await asker.model?.reason(box) })
         let keeper = HostKeeper(
             list: { HostList.read(in: folder) },
             open: { joining in HostTalk.open(program, joining: joining, keys: keys, accounts: accounts) { BridgeLog.write(.info, .elo, $0) } })
@@ -220,7 +220,9 @@ struct HostWarning: Equatable, Identifiable {
     func dismiss(_ errand: HostErrand) { errands.dismiss(errand.number) }
 
     func reason(_ box: HostBox) -> String? {
-        guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else { return nil }
+        guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else {
+            return account?.shown(box).flatMap { phrases.reason(box, $0) }
+        }
         errands.confirming(box.errand)
         return phrases.reason(box, errand.shown)
     }
