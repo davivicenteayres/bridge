@@ -15,18 +15,18 @@ use crate::request::Site as From;
 const NOW: u64 = 1_000;
 
 #[derive(Default)]
-struct Fake {
+pub struct Fake {
     answers: Mutex<BTreeMap<&'static str, (u16, String)>>,
     seen: Mutex<Vec<String>>,
 }
 
 impl Fake {
-    fn says(&self, path: &'static str, status: u16, body: &str) {
+    pub fn says(&self, path: &'static str, status: u16, body: &str) {
         let answer = (status, body.to_owned());
         self.answers.lock().unwrap().insert(path, answer);
     }
 
-    fn seen(&self) -> Vec<String> {
+    pub fn seen(&self) -> Vec<String> {
         std::mem::take(&mut self.seen.lock().unwrap())
     }
 }
@@ -41,13 +41,23 @@ async fn heard(
     let who = headers.get("authorization").map(|it| it.to_str().unwrap());
     let line = format!("{method} {uri} {} {body}", who.unwrap_or("-"));
     fake.seen.lock().unwrap().push(line);
+    let is_code = uri.path() == "/google/device" || body.contains("device_code=");
+    let ours = if is_code {
+        "google-code-app"
+    } else {
+        "google-app"
+    };
+    if body.contains("client_id=google") && !body.contains(&format!("client_id={ours}&")) {
+        let refused = r#"{"error":"invalid_client"}"#.to_owned();
+        return (StatusCode::UNAUTHORIZED, refused);
+    }
     let answers = fake.answers.lock().unwrap();
     let (status, body) = answers.get(uri.path()).cloned().unwrap_or_default();
     let status = StatusCode::from_u16(status).unwrap_or(StatusCode::NOT_FOUND);
     (status, body)
 }
 
-async fn providers() -> (Arc<Fake>, Providers) {
+pub async fn providers() -> (Arc<Fake>, Providers) {
     let fake = Arc::new(Fake::default());
     let door = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
     let door = door.await.unwrap();
@@ -59,14 +69,18 @@ async fn providers() -> (Arc<Fake>, Providers) {
             id: format!("{name}-app"),
             secret: format!("{name}-secret"),
         },
+        code_app: (name == "google").then(|| App {
+            id: "google-code-app".to_owned(),
+            secret: "google-code-secret".to_owned(),
+        }),
         authorize: format!("https://{name}.example/authorize"),
         token: format!("{origin}/{name}/token"),
         device: format!("{origin}/{name}/device"),
         revoke: format!("{origin}/{name}/revoke"),
     };
-    let user = format!("{origin}/github/user");
+    let users = ["github", "google"].map(|name| format!("{origin}/{name}/user"));
     let (github, google) = (site("github"), site("google"));
-    let ours = Providers::at("https://ours.example", github, user, google, false);
+    let ours = Providers::at("https://ours.example", github, google, users, false);
     (fake, ours.unwrap())
 }
 
@@ -90,12 +104,12 @@ fn back(provider: Provider) -> Returned {
     returned.unwrap()
 }
 
-fn proof(claims: &str) -> String {
+pub fn proof(claims: &str) -> String {
     let middle = BASE64URL_NOPAD.encode(claims.as_bytes());
     format!(r#"{{"access_token":"t0k","id_token":"h.{middle}.s"}}"#)
 }
 
-const GOOD: &str =
+pub const GOOD: &str =
     r#"{"iss":"https://accounts.google.com","aud":"google-app","exp":1001,"sub":"42"}"#;
 
 #[tokio::test]
@@ -190,15 +204,49 @@ async fn a_code_is_shown_and_asked_about_until_there_is_an_answer() {
         ("authorization_pending", Polled::NotYet),
         ("slow_down", Polled::SlowDown),
         ("expired_token", Polled::Expired),
+        ("invalid_grant", Polled::Expired),
         ("access_denied", Polled::SaidNo),
     ] {
         let answer = format!(r#"{{"error":"{error}"}}"#);
         fake.says("/google/token", 428, &answer);
         assert_eq!(providers.poll(&opened, NOW).await, Ok(polled));
     }
+    for (error, failed) in [
+        ("admin_policy_enforced", Failed::NotAllowed),
+        ("org_internal", Failed::NotAllowed),
+        ("invalid_client", Failed::Strange),
+    ] {
+        let answer = format!(r#"{{"error":"{error}"}}"#);
+        fake.says("/google/token", 400, &answer);
+        assert_eq!(providers.poll(&opened, NOW).await, Err(failed));
+    }
     fake.says("/google/token", 200, &proof(GOOD));
-    let number = Polled::Number("42".to_owned());
-    assert_eq!(providers.poll(&opened, NOW).await, Ok(number));
+    let browser_s = providers.poll(&opened, NOW).await;
+    assert_eq!(browser_s, Err(Failed::Strange), "a proof for the other app");
+    let ours = GOOD.replace("google-app", "google-code-app");
+    fake.says("/google/token", 200, &proof(&ours));
+    let number = || Ok(Polled::Number("42".to_owned()));
+    assert_eq!(providers.poll(&opened, NOW).await, number());
+    fake.seen();
+    fake.says("/google/token", 200, r#"{"access_token":"t0k"}"#);
+    fake.says("/google/user", 200, r#"{"sub":"42"}"#);
+    assert_eq!(
+        providers.poll(&opened, NOW).await,
+        number(),
+        "with no proof"
+    );
+    let seen = fake.seen();
+    assert_eq!(seen[1], "GET /google/user Bearer t0k ");
+    assert_eq!(seen[2], "POST /google/revoke - token=t0k");
+}
+
+#[tokio::test]
+async fn too_many_codes_for_the_provider_is_said_as_such() {
+    let (fake, providers) = providers().await;
+    let full = r#"{"error_code":"rate_limit_exceeded"}"#;
+    fake.says("/google/device", 403, full);
+    let opened = providers.open_code(Provider::Google).await;
+    assert_eq!(opened.err(), Some(Failed::Busy));
 }
 
 #[tokio::test]
@@ -230,7 +278,7 @@ async fn the_real_one_speaks_only_https() {
         id: "app".to_owned(),
         secret: "secret".to_owned(),
     };
-    let real = Providers::new("https://ours.example", app(), app()).unwrap();
+    let real = Providers::new("https://ours.example", app(), app(), app()).unwrap();
     for site in [&real.github, &real.google] {
         for place in [&site.authorize, &site.token, &site.device, &site.revoke] {
             assert!(place.starts_with("https://"), "{place}");
@@ -244,7 +292,8 @@ async fn the_real_one_speaks_only_https() {
 async fn a_token_of_someone_who_gave_up_is_revoked_and_enters_nowhere() {
     let (fake, providers) = providers().await;
     fake.says("/google/revoke", 200, "");
-    fake.says("/google/token", 200, &proof(GOOD));
+    fake.says("/google/token", 200, r#"{"access_token":"t0k"}"#);
+    fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     let (mut codes, now) = (Codes::default(), Instant::now());
     let site = From::of(IpAddr::V4(Ipv4Addr::LOCALHOST));
     let place = codes.open([1; 32], site, now).unwrap();
@@ -261,5 +310,5 @@ async fn a_token_of_someone_who_gave_up_is_revoked_and_enters_nowhere() {
     let polled = providers.poll(&opened, NOW).await;
     assert_eq!(polled, Ok(Polled::Number("42".to_owned())));
     assert_eq!(codes.finish([1; 32], place, later), Err(Refused::Unknown));
-    assert_eq!(fake.seen()[1], "POST /google/revoke - token=t0k");
+    assert_eq!(fake.seen()[2], "POST /google/revoke - token=t0k");
 }

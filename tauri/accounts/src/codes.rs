@@ -82,13 +82,14 @@ impl Codes {
         place: Place,
         mut opened: Opened,
         now: Instant,
-    ) -> Result<(), Refused> {
+    ) -> Result<(Duration, Duration), Refused> {
         let waiting = self.at(from, place, now)?;
         opened.life = opened.life.min(LONGEST_LIFE);
         opened.wait = opened.wait.clamp(SHORTEST_WAIT, LONGEST_LIFE);
-        let next = now + opened.wait;
+        let (life, wait) = (opened.life, opened.wait);
+        let next = now + wait;
         waiting.given = Some(Given { opened, next });
-        Ok(())
+        Ok((life, wait))
     }
 
     pub fn ask(&mut self, from: Identity, now: Instant) -> Result<(Place, Opened), Refused> {

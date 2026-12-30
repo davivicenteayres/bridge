@@ -15,3 +15,4 @@ pub mod login;
 pub mod providers;
 pub mod request;
 mod shelf;
+pub mod web;

@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use aws_lc_rs::digest::{SHA256, digest};
 
+use serde::Deserialize;
+
 use crate::request::{Identity, Site};
 
 #[cfg(test)]
@@ -16,7 +18,8 @@ const MOST_BY_SITE: usize = 100;
 
 pub type Secret = [u8; 32];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Provider {
     GitHub,
     Google,
@@ -66,6 +69,10 @@ pub struct Returned {
 impl Returned {
     pub const fn provider(&self) -> Provider {
         self.wish.provider
+    }
+
+    pub const fn port(&self) -> u16 {
+        self.wish.port
     }
 }
 

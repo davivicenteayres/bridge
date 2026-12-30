@@ -99,6 +99,11 @@ impl Account {
         self.standing(machine) == Some(Standing::Forgotten)
     }
 
+    pub fn is_loose(&self, machine: Identity) -> bool {
+        let machine = self.machines.get(&machine);
+        machine.is_some_and(|it| it.standing == Standing::Loose)
+    }
+
     pub fn may_join(&self, machine: Identity) -> bool {
         self.has(machine) && !self.is_forgotten(machine)
     }

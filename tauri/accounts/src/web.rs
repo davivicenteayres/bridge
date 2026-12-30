@@ -1,0 +1,587 @@
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, REFERRER_POLICY, SET_COOKIE,
+    X_CONTENT_TYPE_OPTIONS,
+};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use data_encoding::HEXLOWER;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::book::{self, Book, Way};
+use crate::codes::{self, Codes, Place};
+use crate::groups::{self, Account};
+use crate::login::{self, Logins, Provider, Secret, Wish};
+use crate::providers::{Failed, Polled, Providers, why};
+use crate::request::{Counter, Identity, Refusal, Request, Site, Source};
+
+#[cfg(test)]
+mod tests;
+
+pub const FROM: &str = "x-bridge-from";
+pub const NONCE: &str = "x-bridge-nonce";
+pub const SIGNATURE: &str = "x-bridge-signature";
+pub const ADDRESS: &str = "x-forwarded-for";
+pub const LONGEST_BODY: usize = 8 * 1024;
+const COOKIE_NAME: &str = "__Host-kb-login";
+const LOST: &str = "Este pedido de login já não vale. Volte à Bridge e tente outra vez.\n\
+                    This login request is no longer valid. Go back to Bridge and try again.\n";
+
+type Clock = Box<dyn Fn() -> Instant + Send + Sync>;
+type Said = Result<String, No>;
+
+pub struct Server {
+    origin: String,
+    clock: Clock,
+    providers: Providers,
+    counter: Mutex<Counter>,
+    logins: Mutex<Logins>,
+    codes: Mutex<Codes>,
+    book: Mutex<Book>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct No(StatusCode, &'static str);
+
+#[derive(Clone, Copy)]
+struct Who {
+    from: Identity,
+    site: Site,
+}
+
+struct Hex(Secret);
+
+impl<'de> Deserialize<'de> for Hex {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let bytes = unhex(&text).ok_or_else(|| serde::de::Error::custom("not 32 bytes"))?;
+        Ok(Self(bytes))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AskBrowser {
+    provider: Provider,
+    secret_hash: Hex,
+    port: u16,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AskCode {
+    provider: Provider,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Finish {
+    pass: Hex,
+    secret: Hex,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Other {
+    machine: Hex,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+struct CameBack {
+    state: String,
+    code: Option<String>,
+    error: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Page {
+    page: String,
+}
+
+#[derive(Serialize)]
+struct Code {
+    code: String,
+    page: String,
+    life: u64,
+    wait: u64,
+}
+
+#[derive(Serialize)]
+struct Entered {
+    entered: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Seen {
+    has_no_owner: bool,
+    machines: Vec<Machine>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Machine {
+    machine: String,
+    is_loose: bool,
+    is_forgotten: bool,
+    entered_by_code: bool,
+}
+
+impl Server {
+    pub fn new(origin: &str, providers: Providers, book: Book, clock: Clock) -> Option<Arc<Self>> {
+        let counter = Counter::new(origin, clock())?;
+        Some(Arc::new(Self {
+            origin: origin.to_owned(),
+            clock,
+            providers,
+            counter: Mutex::new(counter),
+            logins: Mutex::default(),
+            codes: Mutex::default(),
+            book: Mutex::new(book),
+        }))
+    }
+
+    pub fn router(self: Arc<Self>) -> Router {
+        Router::new()
+            .route("/v1/nonce", get(nonce))
+            .route("/v1/{action}", post(asked))
+            .route("/go/{ticket}", get(go))
+            .route("/back/{provider}", get(back))
+            .layer(DefaultBodyLimit::max(LONGEST_BODY))
+            .with_state(self)
+    }
+
+    fn now(&self) -> Instant {
+        (self.clock)()
+    }
+
+    async fn on_disk<T: Send + 'static>(
+        self: &Arc<Self>,
+        act: impl FnOnce(&mut Book) -> Result<T, No> + Send + 'static,
+    ) -> Result<T, No> {
+        let server = Arc::clone(self);
+        apart(tokio::task::spawn_blocking(move || {
+            act(&mut held(&server.book))
+        }))
+        .await
+    }
+
+    async fn check(
+        self: &Arc<Self>,
+        headers: &HeaderMap,
+        action: &str,
+        body: &Bytes,
+    ) -> Result<Who, No> {
+        let address = address(headers)?;
+        let bytes = |name| {
+            let text = headers.get(name).map(|value| value.as_bytes());
+            let bytes = text.and_then(|text| HEXLOWER.decode(text).ok());
+            bytes.ok_or(No(StatusCode::UNAUTHORIZED, "notSigned"))
+        };
+        let from: Identity = bytes(FROM)?
+            .try_into()
+            .map_err(|_| No(StatusCode::UNAUTHORIZED, "notSigned"))?;
+        let is_known = self.on_disk(move |book| Ok(book.is_in(from))).await?;
+        let source = if is_known {
+            Source::Known(from)
+        } else {
+            Source::stranger(address)
+        };
+        let request = Request {
+            from,
+            action,
+            body,
+            nonce: &bytes(NONCE)?,
+            signature: &bytes(SIGNATURE)?,
+        };
+        held(&self.counter).accept(&request, source, self.now())?;
+        let site = Site::of(address);
+        Ok(Who { from, site })
+    }
+
+    async fn answer(self: &Arc<Self>, who: Who, action: &str, body: &Bytes) -> Said {
+        match action {
+            "login" => self.ask_browser(who, &read(body)?),
+            "login-finish" => self.finish(who, read(body)?).await,
+            "login-give-up" => {
+                let Nothing {} = read(body)?;
+                held(&self.logins).give_up(who.from);
+                held(&self.codes).give_up(who.from);
+                said(&Nothing {})
+            }
+            "code" => {
+                let AskCode { provider } = read(body)?;
+                let server = Arc::clone(self);
+                let opening = async move { server.open_code(who, provider).await };
+                apart(tokio::spawn(opening)).await
+            }
+            "code-ask" => {
+                let Nothing {} = read(body)?;
+                let server = Arc::clone(self);
+                apart(tokio::spawn(async move { server.ask_code(who).await })).await
+            }
+            "account" => {
+                let Nothing {} = read(body)?;
+                self.on_disk(move |book| see(book, who.from)).await
+            }
+            "leave" => {
+                let Nothing {} = read(body)?;
+                self.on_disk(move |book| Ok(book.leave(who.from)?)).await?;
+                said(&Nothing {})
+            }
+            "say-bridge" => self.change(who, body, Account::say_bridge).await,
+            "undo-bridge" => {
+                let undo = |account: &mut Account, by, with| {
+                    account.undo_bridge(by, with);
+                    Ok(())
+                };
+                self.change(who, body, undo).await
+            }
+            "forget" => self.change(who, body, Account::forget).await,
+            "was-not-me" => self.change(who, body, Account::was_not_me).await,
+            _ => Err(No(StatusCode::NOT_FOUND, "unknownAction")),
+        }
+    }
+
+    fn ask_browser(&self, who: Who, ask: &AskBrowser) -> Said {
+        let wish = Wish {
+            from: who.from,
+            provider: ask.provider,
+            secret_hash: ask.secret_hash.0,
+            port: ask.port,
+            site: who.site,
+        };
+        let ticket = held(&self.logins).ask(wish, self.now())?;
+        let ticket = HEXLOWER.encode(&ticket);
+        said(&Page {
+            page: format!("{}/go/{ticket}", self.origin),
+        })
+    }
+
+    async fn finish(self: &Arc<Self>, who: Who, asked: Finish) -> Said {
+        let (pass, secret) = (asked.pass.0, asked.secret.0);
+        let account = held(&self.logins).finish(who.from, &pass, &secret, self.now())?;
+        self.enter(who.from, account, Way::Browser).await
+    }
+
+    async fn open_code(&self, who: Who, provider: Provider) -> Said {
+        let place = held(&self.codes).open(who.from, who.site, self.now())?;
+        let (opened, shown) = self.providers.open_code(provider).await?;
+        let (life, wait) = held(&self.codes).keep(who.from, place, opened, self.now())?;
+        said(&Code {
+            code: shown.code,
+            page: shown.page,
+            life: life.as_secs(),
+            wait: wait.as_secs(),
+        })
+    }
+
+    async fn ask_code(self: &Arc<Self>, who: Who) -> Said {
+        let (place, opened) = held(&self.codes).ask(who.from, self.now())?;
+        let polled = self.providers.poll(&opened, unix_now()).await?;
+        let Some(number) = self.ended(who.from, place, polled)? else {
+            return said(&Entered { entered: false });
+        };
+        let account = login::Account {
+            provider: opened.provider,
+            number,
+        };
+        self.enter(who.from, account, Way::Code).await
+    }
+
+    fn ended(&self, from: Identity, place: Place, polled: Polled) -> Result<Option<String>, No> {
+        let mut codes = held(&self.codes);
+        let number = match polled {
+            Polled::NotYet => return Ok(None),
+            Polled::SlowDown => {
+                codes.slow_down(from, place, self.now());
+                return Ok(None);
+            }
+            Polled::Expired => Err(codes::Refused::Expired.into()),
+            Polled::SaidNo => Err(Failed::SaidNo.into()),
+            Polled::Number(number) => Ok(Some(number)),
+        };
+        codes.finish(from, place, self.now())?;
+        number
+    }
+
+    async fn enter(self: &Arc<Self>, machine: Identity, account: login::Account, way: Way) -> Said {
+        let entering = move |book: &mut Book| {
+            let account = book.id_of(&account);
+            Ok(book.enter(account, machine, way, unix_now())?)
+        };
+        self.on_disk(entering).await?;
+        said(&Entered { entered: true })
+    }
+
+    async fn change(
+        self: &Arc<Self>,
+        who: Who,
+        body: &Bytes,
+        act: impl FnOnce(&mut Account, Identity, Identity) -> Result<(), groups::Refused>
+        + Send
+        + 'static,
+    ) -> Said {
+        let Other { machine } = read(body)?;
+        let changing = move |book: &mut Book| {
+            let done = book.change(who.from, |account| act(account, who.from, machine.0))?;
+            Ok(done?)
+        };
+        self.on_disk(changing).await?;
+        said(&Nothing {})
+    }
+
+    async fn home(&self, came: &CameBack, cookie: Option<Secret>) -> Option<String> {
+        let state = unhex(&came.state)?;
+        let returned = held(&self.logins).come_back(&state, cookie.as_ref(), self.now());
+        let returned = returned.ok()?;
+        let number = match (&came.code, &came.error) {
+            (_, Some(error)) => Err(why(error)),
+            (Some(code), None) => self.providers.number(&returned, code, unix_now()).await,
+            (None, None) => Err(Failed::Strange),
+        };
+        let port = returned.port();
+        let said = match number {
+            Ok(number) => {
+                let home = held(&self.logins).send_home(&returned, number, self.now());
+                format!("pass={}", HEXLOWER.encode(&home.ok()?.pass))
+            }
+            Err(failed) => format!("failed={}", No::from(failed).1),
+        };
+        Some(format!("http://127.0.0.1:{port}/entered?{said}"))
+    }
+}
+
+async fn nonce(State(server): State<Arc<Server>>) -> Response {
+    let nonce = held(&server.counter).nonce(server.now());
+    let nonce = nonce.ok_or(No(StatusCode::SERVICE_UNAVAILABLE, "noRandom"));
+    answered(nonce.map(|nonce| HEXLOWER.encode(&nonce)))
+}
+
+async fn asked(
+    State(server): State<Arc<Server>>,
+    Path(action): Path<String>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    let who = match server.check(&headers, &action, &body).await {
+        Ok(who) => who,
+        Err(no) => return answered(Err(no)),
+    };
+    answered(server.answer(who, &action, &body).await)
+}
+
+async fn go(State(server): State<Arc<Server>>, Path(ticket): Path<String>) -> Response {
+    let Some(ticket) = unhex(&ticket) else {
+        return lost();
+    };
+    let leaving = held(&server.logins).leave(&ticket, server.now());
+    let Ok(leaving) = leaving else {
+        return lost();
+    };
+    match server.providers.page(&leaving) {
+        Ok(page) => sent_to(&page, &HEXLOWER.encode(&leaving.cookie), 300),
+        Err(_) => lost(),
+    }
+}
+
+async fn back(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    came: Result<Query<CameBack>, QueryRejection>,
+) -> Response {
+    let Ok(Query(came)) = came else {
+        return lost();
+    };
+    let cookie = cookie(&headers);
+    let going = async move { server.home(&came, cookie).await };
+    match tokio::spawn(going).await {
+        Ok(Some(home)) => sent_to(&home, "", 0),
+        _ => lost(),
+    }
+}
+
+fn see(book: &Book, from: Identity) -> Said {
+    let account = book.account_of(from).filter(|_| book.is_in(from));
+    let account = account.ok_or(book::Refused::NotThere)?;
+    let machines = account.machines().map(|machine| Machine {
+        machine: HEXLOWER.encode(&machine),
+        is_loose: account.is_loose(machine),
+        is_forgotten: account.is_forgotten(machine),
+        entered_by_code: book.entered_by_code(machine),
+    });
+    said(&Seen {
+        has_no_owner: account.has_no_owner(),
+        machines: machines.collect(),
+    })
+}
+
+fn address(headers: &HeaderMap) -> Result<IpAddr, No> {
+    let last = headers.get_all(ADDRESS).iter().next_back();
+    let last = last.and_then(|value| value.to_str().ok()?.rsplit(',').next());
+    let address = last.and_then(|text| text.trim().parse().ok());
+    address.ok_or(No(StatusCode::BAD_REQUEST, "noAddress"))
+}
+
+fn cookie(headers: &HeaderMap) -> Option<Secret> {
+    let lines = headers.get_all(COOKIE).iter();
+    let mut pairs = lines
+        .filter_map(|line| line.to_str().ok())
+        .flat_map(|line| line.split(';'));
+    pairs.find_map(|pair| unhex(pair.trim().strip_prefix(COOKIE_NAME)?.strip_prefix('=')?))
+}
+
+fn sent_to(place: &str, cookie: &str, life: u32) -> Response {
+    let cookie =
+        format!("{COOKIE_NAME}={cookie}; Path=/; Max-Age={life}; Secure; HttpOnly; SameSite=Lax");
+    let headers = [
+        (LOCATION, place),
+        (SET_COOKIE, &cookie),
+        (CACHE_CONTROL, "no-store"),
+        (REFERRER_POLICY, "no-referrer"),
+    ];
+    (StatusCode::SEE_OTHER, headers).into_response()
+}
+
+fn lost() -> Response {
+    let headers = [
+        (CONTENT_TYPE, "text/plain; charset=utf-8"),
+        (CACHE_CONTROL, "no-store"),
+        (REFERRER_POLICY, "no-referrer"),
+        (X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    (StatusCode::BAD_REQUEST, headers, LOST).into_response()
+}
+
+fn answered(said: Said) -> Response {
+    let (status, body) = match said {
+        Ok(body) => (StatusCode::OK, body),
+        Err(No(status, why)) => (status, format!(r#"{{"error":"{why}"}}"#)),
+    };
+    let headers = [
+        (CONTENT_TYPE, "application/json"),
+        (CACHE_CONTROL, "no-store"),
+    ];
+    (status, headers, body).into_response()
+}
+
+fn said(what: &impl Serialize) -> Said {
+    serde_json::to_string(what).map_err(|_| BROKEN)
+}
+
+fn read<T: DeserializeOwned>(body: &Bytes) -> Result<T, No> {
+    serde_json::from_slice(body).map_err(|_| No(StatusCode::BAD_REQUEST, "badBody"))
+}
+
+fn unhex(text: &str) -> Option<Secret> {
+    HEXLOWER.decode(text.as_bytes()).ok()?.try_into().ok()
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn unix_now() -> u64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    since.unwrap_or(Duration::ZERO).as_secs()
+}
+
+async fn apart<T>(task: tokio::task::JoinHandle<Result<T, No>>) -> Result<T, No> {
+    task.await.unwrap_or(Err(BROKEN))
+}
+
+const BROKEN: No = No(StatusCode::INTERNAL_SERVER_ERROR, "broken");
+
+impl From<Refusal> for No {
+    fn from(why: Refusal) -> Self {
+        match why {
+            Refusal::BadNonce => Self(StatusCode::UNAUTHORIZED, "badNonce"),
+            Refusal::Expired => Self(StatusCode::UNAUTHORIZED, "oldNonce"),
+            Refusal::Repeated => Self(StatusCode::UNAUTHORIZED, "usedNonce"),
+            Refusal::BadSignature => Self(StatusCode::UNAUTHORIZED, "badSignature"),
+            Refusal::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
+        }
+    }
+}
+
+impl From<login::Refused> for No {
+    fn from(why: login::Refused) -> Self {
+        use login::Refused as Why;
+        match why {
+            Why::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
+            Why::NoRandom => Self(StatusCode::SERVICE_UNAVAILABLE, "noRandom"),
+            Why::BadPort => Self(StatusCode::BAD_REQUEST, "badPort"),
+            Why::Expired => Self(StatusCode::CONFLICT, "expired"),
+            Why::Unknown | Why::AnotherBrowser | Why::NotTheOneThatAsked => {
+                Self(StatusCode::CONFLICT, "unknownLogin")
+            }
+        }
+    }
+}
+
+impl From<codes::Refused> for No {
+    fn from(why: codes::Refused) -> Self {
+        use codes::Refused as Why;
+        match why {
+            Why::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
+            Why::TooSoon => Self(StatusCode::TOO_MANY_REQUESTS, "tooSoon"),
+            Why::Expired => Self(StatusCode::CONFLICT, "expired"),
+            Why::Unknown => Self(StatusCode::CONFLICT, "unknownLogin"),
+        }
+    }
+}
+
+impl From<Failed> for No {
+    fn from(why: Failed) -> Self {
+        match why {
+            Failed::NoAnswer => Self(StatusCode::BAD_GATEWAY, "providerNoAnswer"),
+            Failed::Strange => Self(StatusCode::BAD_GATEWAY, "providerStrange"),
+            Failed::SaidNo => Self(StatusCode::CONFLICT, "saidNo"),
+            Failed::NotAllowed => Self(StatusCode::CONFLICT, "notAllowed"),
+            Failed::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "providerBusy"),
+        }
+    }
+}
+
+impl From<book::Refused> for No {
+    fn from(why: book::Refused) -> Self {
+        use book::Refused as Why;
+        match why {
+            Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
+            Why::InAnotherAccount => Self(StatusCode::CONFLICT, "inAnotherAccount"),
+            Why::TooManyMachines => Self(StatusCode::CONFLICT, "tooManyMachines"),
+            Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
+            Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),
+            Why::Disk => Self(StatusCode::SERVICE_UNAVAILABLE, "disk"),
+        }
+    }
+}
+
+impl From<groups::Refused> for No {
+    fn from(why: groups::Refused) -> Self {
+        use groups::Refused as Why;
+        let name = match why {
+            Why::NotThere => "notThere",
+            Why::Forgotten => "forgotten",
+            Why::NoPower => "noPower",
+            Why::SameGroup => "sameGroup",
+            Why::NotNewer => "notNewer",
+            Why::NeverHadABridge => "neverHadABridge",
+        };
+        Self(StatusCode::CONFLICT, name)
+    }
+}
