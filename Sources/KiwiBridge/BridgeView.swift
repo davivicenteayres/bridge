@@ -153,10 +153,22 @@ struct PonteScene {
         }
     }
 
+    private var agentsHere: Int { (model.macAgents?.agents.count ?? 0) + model.macTerminalAgents.count }
+
+    static func withAgentsThere(here: Int, mayCome: Bool) -> (title: String, line: String) {
+        guard here > 0 else {
+            return ("Seus agentes estão no Windows", "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
+        }
+        return (
+            "Seus agentes estão nos dois computadores",
+            mayCome ? "Traga pra cá os do Windows, ou deixe cada um onde está." : "Nenhum dos que estão no Windows pode vir agora."
+        )
+    }
+
     var title: String {
         switch kind {
         case .looking: "Procurando o Windows…"
-        case .onWindows: "Seus agentes estão no Windows"
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).title
         case .crossing:
             run.map { run in
                 let agents = Format.plural(run.agents.count, "agente", "agentes")
@@ -173,7 +185,7 @@ struct PonteScene {
     var subtitle: String {
         switch kind {
         case .looking: "Esperando ele responder."
-        case .onWindows: "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você."
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).line
         case .crossing:
             run.map { run in
                 if run.cancelling { return "Quem já chegou fica no \(run.destination). Quem está na ponte volta pro \(run.origin)." }

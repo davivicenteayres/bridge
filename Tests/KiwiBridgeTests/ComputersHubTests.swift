@@ -183,4 +183,13 @@ struct ComputersHubTests {
         let page = try #require(scrolled(in: view)?.documentView)
         #expect(page.frame.width <= KiwiBridgeApp.leastWidth && page.frame.height <= 600 - Self.bars, "\(page.frame)")
     }
+
+    @Test("com agentes nos dois computadores, a Ponte não diz que estão todos no Windows")
+    func agentsOnBothSides() {
+        #expect(PonteScene.withAgentsThere(here: 0, mayCome: true).title == "Seus agentes estão no Windows")
+        let both = PonteScene.withAgentsThere(here: 1, mayCome: true)
+        #expect(both.title == "Seus agentes estão nos dois computadores")
+        #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
+    }
 }

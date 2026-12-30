@@ -130,6 +130,9 @@ export function isOnThePonte(line: AgentLine): boolean {
   );
 }
 
+export const inTerminalHere = (sessions: AgentsState): number =>
+  sessions.state === "seen" ? sessions.view.inTerminal.length : 0;
+
 function sessionAgent(line: AgentLine): Agent {
   const seat = line.seat;
   if (seat === null) {
@@ -258,6 +261,7 @@ export function BridgeTab({
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
           here: mine.place.agents.length,
+          hereInTerminal: inTerminalHere(sessions),
           there: therePlace?.agents.length ?? 0,
         })
       : {
