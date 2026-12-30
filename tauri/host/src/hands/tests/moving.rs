@@ -17,6 +17,7 @@ pub(crate) struct Agent {
     pub(crate) seats: String,
     pub(crate) comes_back: bool,
     pub(crate) can_stop: bool,
+    pub(crate) can_remove: bool,
     pub(crate) comes_as_copy: bool,
     pub(crate) copy_runs: bool,
     pub(crate) copy_name: &'static str,
@@ -76,6 +77,7 @@ impl There {
             seats: NO_SEATS.to_owned(),
             comes_back: true,
             can_stop: true,
+            can_remove: true,
             comes_as_copy: false,
             copy_runs: false,
             copy_name: "docs-1",
@@ -127,6 +129,9 @@ impl There {
                 return CommandResult::success(serde_json::Value::from(all).to_string());
             }
             if has("stop") && !now.can_stop {
+                return CommandResult::failure(1, "não deu");
+            }
+            if has("rm") && !now.can_remove {
                 return CommandResult::failure(1, "não deu");
             }
             if has("stop") {

@@ -1,11 +1,15 @@
 use std::collections::BTreeSet;
 use std::io::Write;
+use std::pin::pin;
 use std::process::{Command, Stdio};
+use std::task::Poll;
 
 use super::conducting::{Fault, Wire, both_control, check, go_with, pair};
 use super::moving::{AGENT, There};
+use super::receiving::receiver;
 use super::*;
 use crate::code::repo::Sha;
+use crate::crossing::ledger::Phase;
 
 const HOOKS: &str = ".claude/settings.json";
 
@@ -142,6 +146,121 @@ async fn the_agent_opens_there_with_its_branch_and_what_was_not_committed() {
     }
 }
 
+async fn ends_whole(
+    here: &mut There,
+    there: &mut There,
+    brings: bool,
+    said: Option<Moved>,
+    case: &str,
+) -> Moved {
+    *here = std::mem::replace(here, receiver()).reopen();
+    *there = std::mem::replace(there, receiver()).reopen();
+    both_control(here, there);
+    for one in [&*here, &*there] {
+        one.process_begun.store(9, Ordering::Relaxed);
+    }
+    here.hands.turn_on_what_never_left().await;
+    there.hands.turn_on_what_never_left().await;
+    leaves_no_journal(sides(here, there, brings).1, case);
+    let whole = Wire::new(there, None);
+    let settled = here.hands.settle(&whole).await;
+    let settled = settled.first().map(|(_, end)| *end);
+    let never_began = Moved::Stayed(Because::LineLost);
+    let moved = settled.or(said).unwrap_or(never_began);
+    let (from, to) = sides(here, there, brings);
+    if moved == Moved::Arrived(Arrival::Asleep) {
+        let awake = |there: &There| there.agent().status.is_some();
+        assert!(!awake(from) && !awake(to), "{case}");
+    } else {
+        check(here, there, moved, brings, case);
+    }
+    has_all_of_it(from, case);
+    if matches!(moved, Moved::Arrived(_)) {
+        has_all_of_it(to, case);
+    } else {
+        is_as_it_was(to, case);
+    }
+    leaves_no_journal(to, case);
+    moved
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_closed_with_the_code_in_place_tidies_it_up_alone_when_it_opens() {
+    let steps = {
+        let (here, there) = with_code(false);
+        let seen = seen(&here).await;
+        let wire = Wire::new(&there, None);
+        go_with(&here, &wire, false, Some((&seen, true))).await;
+        wire.steps()
+    };
+    let (here, there) = with_code(false);
+    let seen = seen(&here).await;
+    let wire = Wire::new(&there, Some((steps - 1, Fault::AllFrom)));
+    go_with(&here, &wire, false, Some((&seen, true))).await;
+    let known = there.arrivals.ledger().all().unwrap().remove(0);
+    assert_eq!(known.phase, Phase::Receiving);
+    let core = &there.hands.0;
+    core.unpacked(MAC, &known.id).await.unwrap();
+    let ready = core.code_in(&known).await.unwrap().unwrap();
+    core.place_code(&known, &ready, None).await.unwrap();
+    has_all_of_it(&there, "in place");
+    let there = there.reopen();
+    there.hands.turn_on_what_never_left().await;
+    is_as_it_was(&there, "tidied up");
+    leaves_no_journal(&there, "tidied up");
+}
+
+async fn until_it_closes<T>(work: impl Future<Output = T>, rests: usize) -> Option<T> {
+    let (mut work, mut left) = (pin!(work), rests);
+    std::future::poll_fn(|context| {
+        if left == 0 {
+            return Poll::Ready(None);
+        }
+        left -= 1;
+        work.as_mut().poll(context).map(Some)
+    })
+    .await
+}
+
+#[tokio::test(start_paused = true)]
+async fn wherever_both_close_the_folder_is_whole_or_as_it_was() {
+    for brings in [false, true] {
+        let mut ends = [0, 0];
+        for rests in 1.. {
+            let case = format!("{brings} closes at {rests}");
+            let (mut here, mut there) = with_code(brings);
+            let seen = seen(sides(&here, &there, brings).0).await;
+            let wire = Wire::new(&there, None);
+            let moving = go_with(&here, &wire, brings, Some((&seen, true)));
+            if until_it_closes(moving, rests).await.is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let moved = ends_whole(&mut here, &mut there, brings, None, &case).await;
+            ends[usize::from(matches!(moved, Moved::Arrived(_)))] += 1;
+        }
+        assert!(ends.iter().all(|count| *count > 0), "{brings} {ends:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_cannot_open_there_leaves_the_folder_as_it_was() {
+    for brings in [false, true] {
+        let (here, there) = with_code(brings);
+        let (from, to) = sides(&here, &there, brings);
+        let seen = seen(from).await;
+        {
+            let mut there = to.agent();
+            (there.is_listed, there.can_remove) = (true, false);
+        }
+        let wire = Wire::new(&there, None);
+        let moved = go_with(&here, &wire, brings, Some((&seen, true))).await;
+        assert_eq!(moved, Moved::Stayed(Because::Refused(Why::Failed)));
+        is_as_it_was(to, "not opened");
+        leaves_no_journal(to, "not opened");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn whatever_is_lost_the_folder_is_whole_or_as_it_was() {
     for brings in [false, true] {
@@ -159,23 +278,8 @@ async fn whatever_is_lost_the_folder_is_whole_or_as_it_was() {
                 let seen = seen(sides(&here, &there, brings).0).await;
                 let wire = Wire::new(&there, Some((step, fault)));
                 let mut moved = go_with(&here, &wire, brings, Some((&seen, true))).await;
-                (here, there) = (here.reopen(), there.reopen());
-                both_control(&here, &there);
-                here.hands.turn_on_what_never_left().await;
-                there.hands.turn_on_what_never_left().await;
-                let whole = Wire::new(&there, None);
-                if let Some((_, end)) = here.hands.settle(&whole).await.first() {
-                    moved = *end;
-                }
-                check(&here, &there, moved, brings, &case);
-                let (from, to) = sides(&here, &there, brings);
-                has_all_of_it(from, &case);
-                if matches!(moved, Moved::Arrived(_)) {
-                    has_all_of_it(to, &case);
-                } else {
-                    is_as_it_was(to, &case);
-                }
-                leaves_no_journal(to, &case);
+                moved = ends_whole(&mut here, &mut there, brings, Some(moved), &case).await;
+                assert!(!matches!(moved, Moved::Unsettled(_)), "{case}");
             }
         }
     }
