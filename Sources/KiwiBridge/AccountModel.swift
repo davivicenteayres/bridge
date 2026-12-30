@@ -35,6 +35,7 @@ import Observation
     private(set) var forgotten: [HostForgotten] = []
     private(set) var forgotYou: [HostMachine] = []
     private(set) var standing = HostStanding.fine
+    private(set) var vouching: Vouching?
     private(set) var here: HostMachine?
     @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
@@ -50,6 +51,8 @@ import Observation
     private var going: [UInt64: HostRequest] = [:]
     private var starting: [HostRequest] = []
     private var failures = 0
+    private var asked: [Vouching.Asked] = []
+    private var replied: Set<UInt64> = []
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
@@ -125,6 +128,33 @@ import Observation
         ask(.nameComputer(machine, name: name))
     }
 
+    func vouch(_ typed: String?) {
+        guard let vouching, vouching.step == .asking else { return }
+        let asked = vouching.asked
+        replied.insert(asked.request)
+        self.vouching = typed.map { Vouching(asked, .confirming(typed: $0)) }
+        ask(.vouch(request: asked.request, typed: typed))
+        showAsked()
+    }
+
+    func closeVouch() {
+        guard vouching?.isOver == true else { return }
+        vouching = nil
+        showAsked()
+    }
+
+    private func showAsked() {
+        let next = Vouching.next(after: vouching, among: asked, replied: replied)
+        if next != vouching { vouching = next }
+    }
+
+    private func vouched(_ request: UInt64, _ ended: HostEnded) {
+        guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
+        let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
+        self.vouching = Vouching.said(ended, on: server).map { Vouching(vouching.asked, .over($0)) }
+        showAsked()
+    }
+
     func change(_ request: HostRequest) {
         problem = nil
         ask(request)
@@ -135,6 +165,10 @@ import Observation
         case .forgotten(let all): forgotten = all
         case .forgotYou(let by): forgotYou = by
         case .standing(let now): standing = now
+        case .vouchAsked(let all):
+            asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
+            replied.formIntersection(all.map(\.request))
+            showAsked()
         case .you(let you):
             know(AccountOwner(you))
             here = you.machine
@@ -227,6 +261,7 @@ import Observation
         case .login(let provider): entered(provider, ended)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: changed(request, ended)
         case .nameComputer: hasFailedToName = ended != .computerNamed
+        case .vouch(let number, _): vouched(number, ended)
         default: finished(request, ended)
         }
     }
@@ -299,6 +334,7 @@ import Observation
         case .login(let provider): failed(provider, why)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
         case .nameComputer: hasFailedToName = true
+        case .vouch(let number, _): vouched(number, .unsure)
         case .join:
             guard let joining else { return }
             let mayHaveJoined = joining.step == 3

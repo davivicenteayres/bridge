@@ -22,6 +22,7 @@ pub struct Listed {
     pub system: Option<System>,
     pub controls: bool,
     pub waiting: bool,
+    pub vouched: BTreeSet<MachineId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

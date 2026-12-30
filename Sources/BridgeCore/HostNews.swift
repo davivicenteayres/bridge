@@ -284,8 +284,8 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
-    case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
-    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, notOpenYet, failed
+    case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted
+    case moving, forgottenHere, needsAVouch, notVouched, answeredElsewhere, tooManyTries, noKey, notOpenYet, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
@@ -324,14 +324,31 @@ public struct HostComputer: Sendable, Equatable, Decodable {
     public let system: HostAccount.System?
     public let controls: Bool
     public let waiting: Bool
+    public let vouched: [HostMachine]
 
-    public init(machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool) {
+    public init(
+        machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool, vouched: [HostMachine] = []
+    ) {
         self.machine = machine
         self.name = name
         self.system = system
         self.controls = controls
         self.waiting = waiting
+        self.vouched = vouched
     }
+}
+
+public struct HostVouchAsked: Sendable, Equatable, Decodable {
+    public let request: UInt64
+    public let on: HostMachine
+    public let secondsLeft: UInt64
+    public let joins: HostMachine?
+    public let answered: Bool
+}
+
+public struct HostVouchWait: Sendable, Equatable, Decodable {
+    public let secondsLeft: UInt64
+    public let by: [HostMachine]
 }
 
 public struct HostForgotten: Sendable, Equatable, Decodable {
@@ -449,7 +466,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case accountDeletedLater(at: UInt64)
     case joined(HostMachine)
     case notDone(HostAccountWhy)
-    case leftAccount, accountChanged, accountDeleted, youChanged, computerNamed, givenUp, unknown
+    case leftAccount, accountChanged, accountDeleted, youChanged, computerNamed, vouched, givenUp, unknown
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -482,6 +499,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "accountDeleted": try one.alone(.accountDeleted)
             case "youChanged": try one.alone(.youChanged)
             case "computerNamed": try one.alone(.computerNamed)
+            case "vouched": try one.alone(.vouched)
             case "givenUp": try one.alone(.givenUp)
             case "unknown": try one.alone(.unknown)
             default: throw one.unknown
@@ -496,6 +514,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
+    case waitsForAVouch(HostVouchWait)
     case ended(HostEnded)
 
     private struct Page: Decodable {
@@ -525,6 +544,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)
         case "met": self = .met(try one.read())
+        case "waitsForAVouch": self = .waitsForAVouch(try one.read())
         case "waitsForTheirYes": self = try one.alone(.waitsForTheirYes)
         case "ended": self = .ended(try one.read())
         default: throw one.unknown

@@ -46,6 +46,8 @@ test("requests of the account go out as the host reads them", () => {
     { kind: "useAccountPhoto" },
     { kind: "removePhoto" },
     { kind: "nameComputer", machine: "02".repeat(32), name: "Sala" },
+    { kind: "vouch", request: 4, typed: "042917" },
+    { kind: "vouch", request: 4, typed: null },
   ];
   const known = link.wants.map(({ wants }): unknown => wants.what);
   expect(known.slice(known.length - all.length)).toEqual(all.map(wireOfAccount));

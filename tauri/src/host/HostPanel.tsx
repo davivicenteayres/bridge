@@ -515,6 +515,7 @@ type PanelProps = {
   asksToForget?: boolean;
   onAsk?: Asks;
   cut?: string | null;
+  leaves?: readonly string[];
 };
 
 export function HostPanel(props: PanelProps) {
@@ -533,6 +534,7 @@ function OnePanel({
   asksToForget = false,
   onAsk,
   cut = null,
+  leaves,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
@@ -639,6 +641,7 @@ function OnePanel({
           name={there}
           home={homeAccess}
           entered={entered}
+          {...(leaves ? { leaves } : {})}
           onDone={() => setForgetting(false)}
           onForget={onForget}
         />

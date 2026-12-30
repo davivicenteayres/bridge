@@ -115,7 +115,7 @@ for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubSt
 done
 shoot bridge dark "bridge-mac-computer-hubOne-account-$sha.png" --demo-computer hubOne --demo-narrow --demo-scroll-to account
 shoot bridge light "bridge-mac-computer-hubFull-light-$sha.png" --demo-computer hubFull --demo-narrow
-for word in joinNumbers joinConfirm joinTheirs joinDone joinWrong joinUnsure; do
+for word in joinNumbers joinConfirm joinTheirs joinDone joinWrong joinUnsure joinVouch vouch vouchWrong; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 for word in joinNumbers joinWrong; do

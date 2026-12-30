@@ -15,6 +15,7 @@ import {
   type Failure,
   type Joining,
 } from "./join.ts";
+import { whereToVouch } from "./vouch.ts";
 
 export type JoinActs = {
   onSend: (typed: string) => void;
@@ -24,6 +25,8 @@ export type JoinActs = {
   onOpenAgent: () => void;
   onRename?: (name: string) => void;
 };
+
+const askAnywhere = (by: readonly string[]) => whereToVouch(by, {}, []);
 
 const drawings = {
   touch:
@@ -40,7 +43,7 @@ function JoinIcon({ kind }: { kind: keyof typeof drawings }) {
   );
 }
 
-function Boxes({ number, isMine = false }: { number: string; isMine?: boolean }) {
+export function Boxes({ number, isMine = false }: { number: string; isMine?: boolean }) {
   return (
     <span className={isMine ? "digits mine" : "digits"} aria-hidden="true">
       {[0, 1, 2, 3, 4, 5].map((at) => (
@@ -60,7 +63,7 @@ function Mine({ number }: { number: string }) {
   );
 }
 
-function Left({ endsAt }: { endsAt: number }) {
+export function Left({ endsAt }: { endsAt: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => lookWhileShown(() => setNow(Date.now()), documentPage, 1000), []);
   return <span className="secondary join-left">{leftOf(endsAt, now)}</span>;
@@ -244,11 +247,13 @@ function Step({
   here,
   name,
   acts,
+  askWhere = askAnywhere,
 }: {
   joining: Joining;
   here: Computer;
   name: string | null;
   acts: JoinActs;
+  askWhere?: (by: readonly string[]) => string;
 }) {
   switch (joining.at) {
     case "calling":
@@ -292,6 +297,19 @@ function Step({
           <p>Este já está pronto. Digite lá o número daqui e confirme.</p>
           <Mine number={joining.met.number} />
           <p className="join-hint">Se ele não confirmar, nada passa entre os dois.</p>
+          <Cancel onClose={acts.onClose}>
+            <Left endsAt={joining.endsAt} />
+          </Cancel>
+        </>
+      );
+    case "vouch":
+      return (
+        <>
+          <JoinIcon kind="two" />
+          <h2>Falta o sim de um computador seu</h2>
+          <p>{askWhere(joining.by)}</p>
+          <Mine number={joining.met.number} />
+          <p className="join-hint">Sem esse sim, nada fica ligado.</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -347,17 +365,19 @@ export function Join({
   here,
   name,
   acts,
+  askWhere = askAnywhere,
 }: {
   joining: Joining;
   here: Computer;
   name: string | null;
   acts: JoinActs;
+  askWhere?: (by: readonly string[]) => string;
 }) {
   return (
     <Page title="Juntar computador" lines={[]} back={{ label: "Ponte", onClick: acts.onClose }}>
       <Glass className="join-card">
         <div className="join-step" aria-live="polite">
-          <Step joining={joining} here={here} name={name} acts={acts} />
+          <Step joining={joining} here={here} name={name} acts={acts} askWhere={askWhere} />
         </div>
       </Glass>
       <Steps joining={joining} />

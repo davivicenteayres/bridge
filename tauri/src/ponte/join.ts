@@ -7,6 +7,7 @@ export type Joining =
   | { at: "numbers"; met: Met; endsAt: number }
   | { at: "confirming"; met: Met; endsAt: number; typed: string }
   | { at: "theirs"; met: Met; endsAt: number }
+  | { at: "vouch"; met: Met; endsAt: number; by: string[] }
   | { at: "joined"; machine: string }
   | { at: "unsure" }
   | { at: "failed"; why: Failure; step: number };
@@ -50,6 +51,23 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
           "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
           "Se foi engano, comece de novo nos dois. Os números mudam.",
         ],
+        first: "close",
+        second: "again",
+      };
+    case "wrongNumberThere":
+      return {
+        title: "O número digitado no outro não é este. Nada foi ligado.",
+        lines: [
+          "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+          "Se foi engano, comece de novo nos dois. Os números mudam.",
+        ],
+        first: "close",
+        second: "again",
+      };
+    case "notVouched":
+      return {
+        title: "Você disse que não no outro computador",
+        lines: ["Nada foi ligado."],
         first: "close",
         second: "again",
       };
@@ -126,6 +144,7 @@ const reached: Record<Joining["at"], number> = {
   numbers: 2,
   confirming: 3,
   theirs: 3,
+  vouch: 3,
   joined: STEPS.length,
   unsure: 3,
   failed: 0,
@@ -147,6 +166,12 @@ export function hear(joining: Joining, news: AccountNews, now: number, here: Com
   if (news === "waitsForOther") return joining.at === "waiting" ? joining : waiting;
   if (news === "waitsForTheirYes") {
     return isEarly(joining) ? joining : { at: "theirs", met: joining.met, endsAt: joining.endsAt };
+  }
+  if (typeof news === "object" && "waitsForAVouch" in news) {
+    const { secondsLeft, by } = news.waitsForAVouch;
+    return isEarly(joining)
+      ? joining
+      : { at: "vouch", met: joining.met, endsAt: now + secondsLeft * 1000, by };
   }
   if ("met" in news) {
     return isEarly(joining)

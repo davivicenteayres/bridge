@@ -438,10 +438,13 @@ fn a_program_that_is_not_there_answers_without_waiting() {
 
 #[test]
 fn a_program_that_opens_again_still_knows_the_screen_is_seen() {
-    let script = format!(r#"{READY}; read line; echo "$line" >> "$KEPT/heard"; exit 1"#);
+    let script = format!(
+        r#"{READY}; for i in 1 2; do read line; echo "$line" >> "$KEPT/heard"; done; exit 1"#
+    );
     let kept = Kept::with(&script, true);
     kept.keeper.watch(true);
     kept.keeper.watch(true);
+    kept.keeper.in_sight(true);
     kept.keeper.wake();
     for _ in 0..2 {
         assert_eq!(kept.next(), Told::Ready);
@@ -449,14 +452,13 @@ fn a_program_that_opens_again_still_knows_the_screen_is_seen() {
     }
     kept.keeper.stop();
     let heard = std::fs::read_to_string(kept.folder.join("heard")).unwrap();
-    assert!(heard.lines().count() >= 2);
-    assert!(heard.lines().all(|line| line == r#"{"watch":true}"#));
+    assert!(heard.starts_with(&"{\"watch\":true}\n{\"inSight\":true}\n".repeat(2)));
 }
 
 #[test]
 fn leaving_the_screen_is_said_once_to_the_open_program() {
     let script = format!(
-        r#"{READY}; for i in 1 2; do read line; echo "$line" >> "$KEPT/heard"; done
+        r#"{READY}; for i in 1 2 3 4; do read line; echo "$line" >> "$KEPT/heard"; done
         echo '{{"path":{{"how":"none"}}}}'; echo '{{"reach":{{"server":"ok"}}}}'; cat >/dev/null"#
     );
     let kept = Kept::with(&script, true);
@@ -464,9 +466,11 @@ fn leaving_the_screen_is_said_once_to_the_open_program() {
     assert_eq!(kept.next(), Told::Ready);
     for is_watched in [true, true, false] {
         kept.keeper.watch(is_watched);
+        kept.keeper.in_sight(is_watched);
     }
     assert_eq!(kept.next(), Told::Path(json!({"how": "none"})));
     assert_eq!(kept.next(), Told::Reach(json!({"server": "ok"})));
     let heard = std::fs::read_to_string(kept.folder.join("heard")).unwrap();
-    assert_eq!(heard, "{\"watch\":true}\n{\"watch\":false}\n");
+    let said = [true, false].map(|it| format!("{{\"watch\":{it}}}\n{{\"inSight\":{it}}}\n"));
+    assert_eq!(heard, said.concat());
 }

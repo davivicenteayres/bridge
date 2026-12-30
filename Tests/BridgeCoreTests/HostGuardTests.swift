@@ -32,10 +32,13 @@ import Testing
         case text(String)
         case number(UInt64)
         case object([String: JSON])
+        case nothing
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
-            if let text = try? container.decode(String.self) {
+            if container.decodeNil() {
+                self = .nothing
+            } else if let text = try? container.decode(String.self) {
                 self = .text(text)
             } else if let number = try? container.decode(UInt64.self) {
                 self = .number(number)
@@ -108,7 +111,7 @@ import Testing
                 .crossings, .setUnreadableAside,
                 .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
                 .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
-                .removePhoto, .nameComputer(there, name: "Sala"),
+                .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
             ]
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {

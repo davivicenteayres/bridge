@@ -389,6 +389,7 @@ impl<K: Keys> Roster<K> {
             system: bridge.called.as_ref().map(|it| it.system),
             controls: Role::from(bridge.theirs.role) == Role::Controls,
             waiting: bridge.waiting_since.is_some(),
+            vouched: BTreeSet::new(),
         })
     }
 

@@ -193,6 +193,13 @@ pub fn host_watched(host: State<'_, Host>, is_watched: bool) {
 }
 
 #[tauri::command]
+pub fn host_in_sight(host: State<'_, Host>, is_in_sight: bool) {
+    if let Some(keeper) = &host.keeper {
+        keeper.in_sight(is_in_sight);
+    }
+}
+
+#[tauri::command]
 pub fn host_accounts(host: State<'_, Host>) -> bool {
     host.has_accounts && host.keeper.is_some()
 }

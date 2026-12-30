@@ -19,6 +19,7 @@ use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, OrderSigner, ToConfirm, Unsigned};
 use crate::touch::Reach;
 use crate::visits::Path;
+use crate::vouching::VouchAsked;
 
 pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
@@ -67,6 +68,7 @@ pub enum ToBridge {
     AccountPhoto(ToOpen),
     Reach(Reach),
     Standing(Standing),
+    VouchAsked(Vec<VouchAsked>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -121,6 +123,7 @@ pub enum FromBridge {
     Typed { errand: u64, number: String },
     GoesOn { errand: u64 },
     Watch(bool),
+    InSight(bool),
     OpenedPhoto(OpenedPhoto),
 }
 
@@ -196,6 +199,7 @@ pub struct Link {
     wishes: Mutex<Option<mpsc::Sender<Wish>>>,
     errands: Mutex<BTreeMap<u64, Going>>,
     watched: watch::Sender<bool>,
+    in_sight: watch::Sender<bool>,
     opened: watch::Sender<Option<OpenedPhoto>>,
     far: watch::Sender<usize>,
 }
@@ -228,6 +232,7 @@ impl Link {
             wishes: Mutex::new(Some(wish)),
             errands: Mutex::default(),
             watched: watch::Sender::default(),
+            in_sight: watch::Sender::default(),
             opened: watch::Sender::default(),
             far: watch::Sender::default(),
         });
@@ -245,6 +250,10 @@ impl Link {
 
     pub fn watched(&self) -> watch::Receiver<bool> {
         self.watched.subscribe()
+    }
+
+    pub fn in_sight(&self) -> watch::Receiver<bool> {
+        self.in_sight.subscribe()
     }
 
     pub fn opened(&self) -> watch::Receiver<Option<OpenedPhoto>> {
@@ -349,6 +358,10 @@ impl Link {
             }
             Ok(FromBridge::Watch(is_watched)) => {
                 self.watched.send_replace(is_watched);
+                true
+            }
+            Ok(FromBridge::InSight(is_in_sight)) => {
+                self.in_sight.send_replace(is_in_sight);
                 true
             }
             Ok(FromBridge::OpenedPhoto(opened)) => {

@@ -144,9 +144,10 @@ public enum ComputerHub {
     }
 
     public static func entered(_ name: String, since: UInt64?, now: Date = .now) -> String? {
-        let unnamed = [HostAccount.System.mac, .windows, .linux, nil].map { called($0) }
-        return unnamed.contains(name) ? since.map { entered($0, now: now) } : nil
+        isUnnamed(name) ? since.map { entered($0, now: now) } : nil
     }
+
+    static func isUnnamed(_ name: String) -> Bool { [HostAccount.System.mac, .windows, .linux, nil].contains { called($0) == name } }
 
     static func quoted(_ name: String, since: UInt64?, now: Date) -> String {
         "“\(name)”" + (entered(name, since: since, now: now).map { " (\($0))" } ?? "")

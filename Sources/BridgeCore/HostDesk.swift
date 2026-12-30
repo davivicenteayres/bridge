@@ -9,10 +9,12 @@ public protocol HostDesk: Sendable {
     func typed(_ number: String, for errand: UInt64) async -> Bool
     func goesOn(_ errand: UInt64) async
     func watch(_ isWatched: Bool) async
+    func inSight(_ isInSight: Bool) async
     func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async
 }
 
 extension HostDesk {
+    public func inSight(_ isInSight: Bool) async {}
     public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async {}
 }
 

@@ -296,17 +296,28 @@ export class HostStore {
   }
 
   watchAll(page: Page = documentPage, timers: Timers = windowTimers): () => void {
-    const tell = (isWatched: boolean) => void this.desk.watched(isWatched).catch(() => {});
-    const follow = () => tell(!page.hidden());
+    const stop = this.sees((isWatched) => this.desk.watched(isWatched), page);
     const ask = () => {
       if (!this.isDown && !this.isAsking && this.view.computers.length > 0) this.askCrossings();
     };
     const stopAsking = lookWhileShown(ask, page, crossingsEvery, timers);
+    return () => {
+      stopAsking();
+      stop();
+    };
+  }
+
+  seeAll(page: Page = documentPage): () => void {
+    return this.sees((isInSight) => this.desk.inSight(isInSight), page);
+  }
+
+  private sees(says: (isSeen: boolean) => Promise<void>, page: Page): () => void {
+    const tell = (isSeen: boolean) => void says(isSeen).catch(() => {});
+    const follow = () => tell(!page.hidden());
     follow();
     const stop = page.onChange(follow);
     return () => {
       stop();
-      stopAsking();
       tell(false);
     };
   }

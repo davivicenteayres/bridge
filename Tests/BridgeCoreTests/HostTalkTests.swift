@@ -173,7 +173,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 62 && shared.others.count == 24)
+        #expect(news.count == 68 && shared.others.count == 26)
         #expect(
             Array(news[30..<33]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -208,6 +208,18 @@ extension HostTalk {
             if case .standing(let standing) = line { standing } else { nil }
         }
         #expect(standings == [.fine, .loosens(at: 1_798_000_000), .cut, .anotherAccount])
+        let here = paths[1].machine
+        #expect(listed.first?.map(\.vouched) == [[here], []])
+        let vouches = shared.others.compactMap { line in
+            if case .vouchAsked(let all) = line { all } else { nil }
+        }
+        #expect(vouches.map(\.count) == [2, 0] && vouches[0].map(\.request) == [4, 5] && vouches[0].map(\.on) == [there, here])
+        #expect(vouches[0].map(\.joins) == [here, nil] && vouches[0].map(\.secondsLeft) == [240, 9])
+        #expect(vouches[0].map(\.answered) == [false, true])
+        let waits = news[60...61].map { if case .waitsForAVouch(let wait) = $0 { wait.by } else { nil } as [HostMachine]? }
+        #expect(waits == [[there], []])
+        #expect(news[62] == .ended(.vouched))
+        #expect(Array(news[63..<66]) == [.wrongNumberThere, .notVouched, .answeredElsewhere].map { .ended(.notDone($0)) })
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
@@ -222,10 +234,8 @@ extension HostTalk {
             .noKey, .forgottenHere, .notOpenYet,
         ]
         #expect([news[42], news[44], news[45]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(
-            Array(news[46...]) == whys.map { .ended(.notDone($0)) } + [
-                .ended(.youChanged), .ended(.computerNamed), .isBig(bytes: 94_371_841), .ended(.moved(.stayed(.noAnswer))),
-            ])
+        #expect(Array(news[46..<60]) == whys.map { .ended(.notDone($0)) } + [.ended(.youChanged), .ended(.computerNamed)])
+        #expect(Array(news[66...]) == [.isBig(bytes: 94_371_841), .ended(.moved(.stayed(.noAnswer)))])
         let you = shared.others.compactMap { line in
             if case .you(let you) = line { you } else { nil }
         }

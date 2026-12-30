@@ -152,7 +152,9 @@ struct LivePonte: View {
                     if !isAll { leave() }
                 }, start: { account.act(.startAgain) }, close: leave)
         } else if let joining = account.joining {
-            JoinView(joining: joining, name: name(joining), acts: acts(joining))
+            JoinView(
+                joining: joining, name: name(joining), acts: acts(joining),
+                place: { Vouching.place($0, names: account.names, among: account.account?.machines ?? []) })
         } else {
             BridgeView(
                 hub: HubAround(
@@ -161,7 +163,7 @@ struct LivePonte: View {
                         + ComputerHub.pontesLines(
                             account.standing, host.reach, among: host.computers, since: account.since),
                     forget: { account.act(.forget($0)) },
-                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers), standing: account.standing
+                    twin: ComputerHub.twin(app.homeMachine, ours: account.here, among: host.computers), standing: account.standing, names: account.names
                 ) {
                     if !account.forgotYou.isEmpty {
                         isAsking = true

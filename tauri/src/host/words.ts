@@ -55,6 +55,7 @@ export type HostListed = {
   system: HostSystem | null;
   controls: boolean;
   waiting: boolean;
+  vouched?: string[];
 };
 
 export type Ended =
@@ -341,6 +342,7 @@ export function readComputers(value: unknown): HostListed[] {
       system: orNull((system) => among(["mac", "windows", "linux"], system), read["system"]),
       controls: flag(read["controls"]),
       waiting: flag(read["waiting"]),
+      vouched: list(read["vouched"]).map(text),
     };
   });
 }

@@ -27,6 +27,7 @@ public enum Joining: Equatable, Sendable {
     case numbers(Meeting)
     case confirming(Meeting, typed: String)
     case theirs(Meeting)
+    case vouch(Meeting, by: [HostMachine])
     case joined(HostMachine)
     case unsure
     case failed(Failure, step: Int)
@@ -37,7 +38,7 @@ public enum Joining: Equatable, Sendable {
         switch self {
         case .calling, .waiting: 0
         case .numbers: 2
-        case .confirming, .theirs, .unsure: 3
+        case .confirming, .theirs, .vouch, .unsure: 3
         case .joined: Self.steps.count
         case .failed(_, let step): step
         }
@@ -56,7 +57,7 @@ public enum Joining: Equatable, Sendable {
 
     var meeting: Meeting? {
         switch self {
-        case .numbers(let meeting), .confirming(let meeting, _), .theirs(let meeting): meeting
+        case .numbers(let meeting), .confirming(let meeting, _), .theirs(let meeting), .vouch(let meeting, _): meeting
         case .calling, .waiting, .joined, .unsure, .failed: nil
         }
     }
@@ -68,6 +69,9 @@ public enum Joining: Equatable, Sendable {
         switch news {
         case .waitsForOther: return .waiting
         case .waitsForTheirYes: return meeting.map { .theirs($0) } ?? self
+        case .waitsForAVouch(let wait):
+            guard let meeting else { return self }
+            return .vouch(Meeting(met: meeting.met, endsAt: now.addingTimeInterval(Double(wait.secondsLeft))), by: wait.by)
         case .met(let met):
             guard self == .calling || self == .waiting else { return self }
             return .numbers(Meeting(met: met, endsAt: now.addingTimeInterval(Double(met.secondsLeft))))
@@ -98,15 +102,16 @@ public enum Joining: Equatable, Sendable {
         return "Acaba em \(seconds / 60):\(seconds % 60 < 10 ? "0" : "")\(seconds % 60)"
     }
 
-    public static func found(_ met: HostMet, now: Date, calendar: Calendar = .current) -> String {
-        let system =
-            switch met.with.saysItIs {
-            case .mac: "Mac"
-            case .windows: "Windows"
-            case .linux: "Linux"
-            }
-        let entered = ComputerHub.entered(met.with.since, now: now, calendar: calendar).replacing("entrou", with: "entrou na sua conta")
-        return "Achei um computador que diz ser um **\(system)** e \(entered)."
+    public static func system(of met: HostMet) -> String {
+        switch met.with.saysItIs {
+        case .mac: "Mac"
+        case .windows: "Windows"
+        case .linux: "Linux"
+        }
+    }
+
+    public static func entered(_ met: HostMet, now: Date, calendar: Calendar = .current) -> String {
+        ComputerHub.entered(met.with.since, now: now, calendar: calendar).replacing("entrou", with: "entrou na sua conta")
     }
 
     static func failure(_ why: HostAccountWhy) -> Failure {
@@ -131,6 +136,14 @@ public enum Joining: Equatable, Sendable {
         case .noKey:
             Failure("O Touch ID não respondeu", ["Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois."])
         case .forgottenHere: Failure("Este computador foi esquecido", ["Outro computador seu esqueceu este. Nada foi ligado."], first: .close)
+        case .wrongNumberThere:
+            Failure(
+                "O número digitado no outro não é este. Nada foi ligado.",
+                [
+                    "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+                    "Se foi engano, comece de novo nos dois. Os números mudam.",
+                ], first: .close, second: .again)
+        case .notVouched: Failure("Você disse que não no outro computador", ["Nada foi ligado."], first: .close, second: .again)
         case .needsAVouch: Failure("Falta o sim de um computador seu", ["Os dois já têm pontes diferentes. Nada foi ligado."], first: .close)
         case .anotherAccount:
             Failure(
@@ -143,7 +156,7 @@ public enum Joining: Equatable, Sendable {
 }
 
 public enum DemoJoin: String, Sendable, CaseIterable {
-    case join, joinNumbers, joinConfirm, joinTheirs, joinDone, joinWrong, joinUnsure
+    case join, joinNumbers, joinConfirm, joinTheirs, joinDone, joinWrong, joinUnsure, joinVouch
 
     private static func met(_ now: Date) -> HostNews {
         .met(
@@ -164,6 +177,7 @@ public enum DemoJoin: String, Sendable, CaseIterable {
         case .joinTheirs: confirming.hearing(.waitsForTheirYes)
         case .joinDone: Self.done.map { confirming.hearing($0) } ?? confirming
         case .joinWrong: confirming.hearing(.ended(.notDone(.wrongNumber)))
+        case .joinVouch: confirming.hearing(.waitsForAVouch(HostVouchWait(secondsLeft: 240, by: DemoVouch.server.map { [$0] } ?? [])), now: now)
         case .joinUnsure: confirming.hearing(.ended(.notDone(.incomplete)))
         }
     }
@@ -174,7 +188,7 @@ public enum DemoJoin: String, Sendable, CaseIterable {
         case .waiting: met(now)
         case .confirming: .waitsForTheirYes
         case .theirs: done
-        case .numbers, .joined, .unsure, .failed: nil
+        case .numbers, .vouch, .joined, .unsure, .failed: nil
         }
     }
 }

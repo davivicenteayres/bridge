@@ -167,11 +167,7 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func watchAll(_ isWatched: Bool, every pause: Duration = .seconds(60)) {
-        let before = watching
-        watching = Task {
-            await before?.value
-            await desk.watch(isWatched)
-        }
+        say { await $0.watch(isWatched) }
         askingAgain?.cancel()
         askingAgain = nil
         guard isWatched else { return }
@@ -180,6 +176,16 @@ struct HostWarning: Equatable, Identifiable {
                 guard let self else { return }
                 if !isDown, !isAsking, !computers.isEmpty { askCrossings() }
             } while (try? await Task.sleep(for: pause)) != nil
+        }
+    }
+
+    func seeAll(_ isInSight: Bool) { say { await $0.inSight(isInSight) } }
+
+    private func say(_ says: @escaping @Sendable (any HostDesk) async -> Void) {
+        let before = watching
+        watching = Task { [desk] in
+            await before?.value
+            await says(desk)
         }
     }
 

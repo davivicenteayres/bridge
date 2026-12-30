@@ -491,6 +491,28 @@
      }
     }
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "vouch": {
+      "request": 4,
+      "typed": "042917"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "vouch": {
+      "request": 4,
+      "typed": null
+     }
+    }
+   }
   }
  ],
  "news": [
@@ -1234,6 +1256,68 @@
    "news": {
     "errand": 7,
     "what": {
+     "waitsForAVouch": {
+      "secondsLeft": 240,
+      "by": [
+       "0202020202020202020202020202020202020202020202020202020202020202"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "waitsForAVouch": {
+      "secondsLeft": 240,
+      "by": []
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "vouched"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "wrongNumberThere"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notVouched"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "answeredElsewhere"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "isBig": {
       "bytes": 94371841
      }
@@ -1279,14 +1363,18 @@
      "name": "Some Computer",
      "system": "linux",
      "controls": false,
-     "waiting": false
+     "waiting": false,
+     "vouched": [
+      "0101010101010101010101010101010101010101010101010101010101010101"
+     ]
     },
     {
      "machine": "0101010101010101010101010101010101010101010101010101010101010101",
      "name": null,
      "system": null,
      "controls": true,
-     "waiting": true
+     "waiting": true,
+     "vouched": []
     }
    ]
   },
@@ -1340,6 +1428,27 @@
   },
   {
    "standing": "anotherAccount"
+  },
+  {
+   "vouchAsked": [
+    {
+     "request": 4,
+     "on": "0202020202020202020202020202020202020202020202020202020202020202",
+     "secondsLeft": 240,
+     "joins": "0101010101010101010101010101010101010101010101010101010101010101",
+     "answered": false
+    },
+    {
+     "request": 5,
+     "on": "0101010101010101010101010101010101010101010101010101010101010101",
+     "secondsLeft": 9,
+     "joins": null,
+     "answered": true
+    }
+   ]
+  },
+  {
+   "vouchAsked": []
   },
   {
    "asks": {
@@ -1485,6 +1594,12 @@
   },
   {
    "watch": false
+  },
+  {
+   "inSight": true
+  },
+  {
+   "inSight": false
   }
  ],
  "opened": [
