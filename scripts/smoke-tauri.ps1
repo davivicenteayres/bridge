@@ -1038,7 +1038,7 @@ if ($Demo) {
     if ($null -eq $button) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia estar à vista sem rolar." }
     if ($null -ne $box) {
       $low = $button.Current.BoundingRectangle.Bottom
-      if ($low -gt $box.Bottom - 50) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia acabar acima do rodapé, e acaba em $low numa janela que acaba em $($box.Bottom)." }
+      if ($low -gt $box.Bottom - 75) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia acabar acima do esmaecido do rodapé, e acaba em $low numa janela que acaba em $($box.Bottom)." }
     }
   }
   finally {
