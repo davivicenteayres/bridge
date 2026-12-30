@@ -265,7 +265,7 @@ async fn what_the_disk_did_not_keep_cuts_anyway_and_is_written_later() {
 struct NeverAnswers(Arc<Notify>);
 
 impl Confirmer for NeverAnswers {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.0.notify_one();
         std::future::pending().await
     }

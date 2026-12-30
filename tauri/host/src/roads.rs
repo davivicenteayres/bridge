@@ -294,11 +294,11 @@ mod here {
 mod here {
     use std::sync::Arc;
 
-    use bridge_win_sys::{BridgeName, confirm};
+    use bridge_win_sys::BridgeName;
 
-    use crate::chip::ChipSigner;
+    use crate::chip::{ChipSigner, yes_here};
     use crate::link::{Link, ToBridge};
-    use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+    use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned};
 
     #[derive(Clone)]
     pub struct Signer {
@@ -352,12 +352,10 @@ mod here {
     }
 
     impl Confirmer for Signer {
-        async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
-            let bridge = BridgeName::new(&self.bridge)?;
-            let text = what.text();
+        async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+            let bridge = BridgeName::new(&self.bridge).ok_or(NoYes::Failed)?;
             let _open = OpenBox::of(self);
-            let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
-            signed.await.ok()?.ok()
+            yes_here(bridge, what.text()).await
         }
     }
 }

@@ -211,7 +211,7 @@ const fn why_of(why: JoinError) -> Why {
         JoinError::Exchange(Failure::Expired) => Why::Expired,
         JoinError::Exchange(Failure::WrongNumber) => Why::WrongNumber,
         JoinError::Exchange(Failure::NobodyControls) => Why::OnlyReceives,
-        JoinError::Exchange(_) | JoinError::NotUnderstood => Why::Failed,
+        JoinError::Exchange(_) | JoinError::NotUnderstood | JoinError::BoxFailed => Why::Failed,
         JoinError::List(why) => of_list(why),
         JoinError::Cut => Why::OtherStopped,
         JoinError::NoKey | JoinError::NoOrderKey => Why::NoKey,

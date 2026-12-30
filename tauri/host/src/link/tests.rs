@@ -285,3 +285,12 @@ async fn starting_again_is_known_before_the_bridge_sees_the_end() {
     assert_eq!(end.await, Ok(End::StartsAgain));
     bridge.join().unwrap();
 }
+
+#[test]
+fn only_a_box_the_person_closed_counts_as_a_no() {
+    assert_eq!(yes_of::<()>(Ok(Answer::Bytes(vec![7]))), Ok(vec![7]));
+    assert_eq!(yes_of::<()>(Ok(Answer::Nothing)), Err(NoYes::SaidNo));
+    for broken in [Ok(Answer::Failed), Ok(Answer::Done), Err(())] {
+        assert_eq!(yes_of(broken), Err(NoYes::Failed));
+    }
+}

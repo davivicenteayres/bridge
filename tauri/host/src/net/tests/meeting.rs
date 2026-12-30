@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::pin::Pin;
 use std::sync::atomic::AtomicU64;
@@ -17,6 +18,7 @@ use crate::order::is_list_text;
 use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
+use crate::signing::NoYes;
 use crate::starting_again::Again;
 use crate::vouching::giving::ToVouch;
 
@@ -53,17 +55,23 @@ impl Keys for Locker {
     }
 }
 
+thread_local! {
+    static GIVES_NO_YES: Cell<Option<NoYes>> = const { Cell::new(None) };
+}
+
 impl JoinKeys for Locker {
     async fn make_confirm(&self, _name: &str) -> Option<Option<ConfirmKey>> {
         None
     }
 
-    async fn accept(&self, _name: &str, _joining: &Accepting) -> Option<Vec<u8>> {
-        None
+    async fn accept(&self, _name: &str, _joining: &Accepting) -> Result<Vec<u8>, NoYes> {
+        Err(NoYes::Failed)
     }
 
-    async fn vouch(&self, _name: &str, what: &ToVouch<'_>) -> Option<Vec<u8>> {
-        Some(self.0.sign(what.text))
+    async fn vouch(&self, _name: &str, what: &ToVouch<'_>) -> Result<Vec<u8>, NoYes> {
+        GIVES_NO_YES
+            .get()
+            .map_or_else(|| Ok(self.0.sign(what.text)), Err)
     }
 
     async fn keep_confirm(&self, _name: &str) -> bool {
@@ -313,7 +321,7 @@ impl Side {
 }
 
 impl Confirmer for Locker {
-    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, _what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         unreachable!("the person was asked")
     }
 }
@@ -507,13 +515,13 @@ async fn the_bridge_is_told_of_every_change_and_never_twice_the_same() {
 struct Finger(Locker);
 
 impl Confirmer for Finger {
-    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         let signed = self
             .0
             .0
             .confirms
             .sign(&SystemRandom::new(), what.text().as_bytes());
-        Some(signed.ok()?.as_ref().to_vec())
+        Ok(signed.unwrap().as_ref().to_vec())
     }
 }
 
