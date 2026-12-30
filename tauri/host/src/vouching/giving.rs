@@ -20,6 +20,7 @@ use crate::net::{CallError, Caller};
 use crate::peers::MachineId;
 use crate::roads::{Addresses, Bridges};
 use crate::roster::{Roster, TRIES_A_DAY};
+use crate::signing::NoYes;
 
 const IN_FRONT: Duration = Duration::from_secs(3);
 const IN_SIGHT: Duration = Duration::from_secs(10);
@@ -372,7 +373,10 @@ impl<K: JoinKeys + Send + 'static> Vouches<K> {
         };
         let keys = keys.asked_in(Some(errand));
         let signature = keys.vouch(&bridged.name, &what).await;
-        signature.map(Signature).ok_or(Why::NotAccepted)
+        signature.map(Signature).map_err(|why| match why {
+            NoYes::SaidNo => Why::NotAccepted,
+            NoYes::Failed => Why::Failed,
+        })
     }
 
     async fn says(&self, on: MachineId, of: Of, verdict: &Verdict) -> Option<Landed> {

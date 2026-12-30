@@ -21,6 +21,7 @@ pub(crate) struct Safe {
     accepted: Cell<usize>,
     lost_orders: Cell<bool>,
     cannot_keep: Cell<bool>,
+    gives_no_yes: Cell<Option<NoYes>>,
 }
 
 impl Safe {
@@ -31,6 +32,7 @@ impl Safe {
             accepted: Cell::new(0),
             lost_orders: Cell::new(false),
             cannot_keep: Cell::new(false),
+            gives_no_yes: Cell::new(None),
         })
     }
 }
@@ -110,14 +112,17 @@ impl JoinKeys for Rc<Safe> {
         self.confirms(name).ok()
     }
 
-    async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
+    async fn accept(&self, name: &str, joining: &Accepting) -> Result<Vec<u8>, NoYes> {
         self.accepted.set(self.accepted.get() + 1);
+        if let Some(why) = self.gives_no_yes.get() {
+            return Err(why);
+        }
         let text = joining.to_sign();
         let made = self.made.borrow();
-        Some(match made.get(name) {
+        Ok(match made.get(name) {
             Some(key) => {
                 let signed = key.sign(&SystemRandom::new(), text.as_bytes());
-                signed.ok()?.as_ref().to_vec()
+                signed.unwrap().as_ref().to_vec()
             }
             None => self
                 .computer
@@ -641,6 +646,22 @@ async fn a_key_that_was_not_kept_puts_nobody_in_the_list() {
     assert_eq!(here, Err(JoinError::NoKey));
     assert!(!lists[0].lock().unwrap().has_bridges());
     assert!(safes[0].made.borrow().is_empty(), "the key is gone too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_box_that_failed_is_not_a_person_who_said_no() {
+    for (why, end) in [
+        (NoYes::SaidNo, JoinError::NotAccepted),
+        (NoYes::Failed, JoinError::BoxFailed),
+    ] {
+        let folders = [(); 2].map(|()| Folder::new());
+        let safes = [(); 2].map(|()| Safe::new(Role::Controls));
+        let lists = [0, 1].map(|at| list_of(&folders[at], &safes[at]));
+        safes[0].gives_no_yes.set(Some(why));
+        let [here, _there] = joins((&lists[0], None), &lists[1], &|| NOW).await;
+        assert_eq!(here, Err(end));
+        assert!(!lists[0].lock().unwrap().has_bridges());
+    }
 }
 
 #[tokio::test(start_paused = true)]

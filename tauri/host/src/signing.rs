@@ -119,6 +119,12 @@ pub trait OrderSigner {
     fn sign(&self, order: &Unsigned) -> impl Future<Output = Option<[u8; 64]>> + Send;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoYes {
+    SaidNo,
+    Failed,
+}
+
 pub trait Confirmer {
-    fn confirm(&self, what: &ToConfirm) -> impl Future<Output = Option<Vec<u8>>> + Send;
+    fn confirm(&self, what: &ToConfirm) -> impl Future<Output = Result<Vec<u8>, NoYes>> + Send;
 }

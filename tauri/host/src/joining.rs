@@ -14,6 +14,7 @@ use crate::join::{
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
+use crate::signing::NoYes;
 use crate::starting_again::Again;
 use crate::vouching::NotVouched;
 use crate::vouching::giving::ToVouch;
@@ -32,9 +33,17 @@ pub enum JoinError {
     NoKey,
     NoOrderKey,
     NotAccepted,
+    BoxFailed,
     NotVouched(NotVouched),
     Moving,
     NoAccount,
+}
+
+const fn without_a_yes(why: NoYes) -> JoinError {
+    match why {
+        NoYes::SaidNo => JoinError::NotAccepted,
+        NoYes::Failed => JoinError::BoxFailed,
+    }
 }
 
 impl From<Failure> for JoinError {
@@ -71,13 +80,17 @@ pub trait Person {
 
 pub trait JoinKeys: Keys + Clone {
     fn make_confirm(&self, name: &str) -> impl Future<Output = Option<Option<ConfirmKey>>>;
-    fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
+    fn accept(
+        &self,
+        name: &str,
+        joining: &Accepting,
+    ) -> impl Future<Output = Result<Vec<u8>, NoYes>>;
     fn vouch(
         &self,
         _name: &str,
         _what: &ToVouch<'_>,
-    ) -> impl Future<Output = Option<Vec<u8>>> + Send {
-        std::future::ready(None)
+    ) -> impl Future<Output = Result<Vec<u8>, NoYes>> + Send {
+        std::future::ready(Err(NoYes::Failed))
     }
     fn keep_confirm(&self, name: &str) -> impl Future<Output = bool>;
     fn delete_confirm(&self, name: &str) -> bool;
@@ -215,7 +228,7 @@ async fn exchange<K: JoinKeys, P: Person>(
         let typed = meeting.person.type_the_other_number(&shown_here).await;
         let accepting = compared.typed(&typed.ok_or(JoinError::NotAccepted)?, now())?;
         let ours = keys.accept(name, &accepting).await;
-        Ok(accepting.signed(ours.ok_or(JoinError::NotAccepted)?, now())?)
+        Ok(accepting.signed(ours.map_err(without_a_yes)?, now())?)
     };
     let (accepted, early) = while_both_are_there(wire, accepts).await?;
     meeting.person.accepts();
