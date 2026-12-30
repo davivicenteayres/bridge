@@ -116,6 +116,37 @@ struct HostPanelTests {
         try await asked(desk, 2)
     }
 
+    @Test("uma falha não esconde a lista que já havia, nem perde o que se escrevia")
+    func aFailureKeepsTheList() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let agent = HostAgentList.Agent(
+            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            messagesWaiting: 0, isMoving: false)
+        let list = HostAgentList(agents: [agent], leftOut: 0, presets: [], projects: [], lastMessages: [])
+        func height() -> Double {
+            let panel = HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: []).frame(width: 836)
+            return NSHostingView(rootView: panel).fittingSize.height
+        }
+        model.look(at: computer)
+        try await asked(desk, 1)
+        #expect(model.looking.contains(computer.machine))
+        model.hear(.news(errand: 1, .ended(.done(.agents(list)))))
+        #expect(!model.looking.contains(computer.machine))
+        let before = height()
+        model.keepDraft("olá", to: "1", on: computer.machine)
+        model.look(at: computer)
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.noRoad)))
+        #expect(model.lists[computer.machine] == list && model.lookProblems[computer.machine] != nil)
+        #expect(height() > before + 20)
+        #expect(model.draft(to: "1", on: computer.machine) == "olá")
+        model.look(at: computer)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.done(.agents(list)))))
+        #expect(model.lookProblems[computer.machine] == nil && height() == before)
+    }
+
     @Test("um fim que deixa algo por resolver não leva visto verde")
     func onlyACleanEndIsGood() {
         func isGood(_ ended: HostEnded) -> Bool {
@@ -145,8 +176,10 @@ struct HostPanelTests {
     func theWarningNeedsNoComputer() {
         let model = HostModel(desk: QuietDesk(), phrases: phrases)
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
-        #expect(model.warnings.count == 1)
+        model.hear(.settled(crossing: "y", .unsettled(.twoAwake)))
+        #expect(model.warnings.map(\.id) == ["x", "y"])
         model.hear(.settled(crossing: "x", .arrived(.awake)))
+        model.hear(.settled(crossing: "y", .arrived(.awake)))
         #expect(model.warnings.isEmpty)
     }
 

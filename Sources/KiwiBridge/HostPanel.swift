@@ -27,15 +27,20 @@ struct HostPanel: View {
                     HStack(spacing: 12) {
                         Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
                         Spacer(minLength: 0)
-                        Button("Tentar de novo") { model.look(at: computer) }.buttonStyle(.glass)
+                        if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
+                        Button("Tentar de novo") { model.look(at: computer) }
+                            .buttonStyle(.glass)
+                            .disabled(model.looking.contains(computer.machine))
                     }
                     .padding(16)
-                } else if let list, !list.agents.isEmpty {
+                    if list != nil { ThemeLine() }
+                }
+                if let list, !list.agents.isEmpty {
                     ForEach(list.agents, id: \.id) { agent in
                         if agent.id != list.agents.first?.id { ThemeLine() }
                         HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
                     }
-                } else {
+                } else if list != nil || model.lookProblems[computer.machine] == nil {
                     Text(list == nil ? "Procurando os agentes…" : "Nenhum agente aberto.").foregroundStyle(.secondary).padding(16)
                 }
             }
@@ -114,8 +119,8 @@ struct HostNotices: View {
     let model: HostModel
 
     var body: some View {
-        ForEach(model.warnings, id: \.self) { warning in
-            Label(warning, systemImage: "exclamationmark.triangle.fill")
+        ForEach(model.warnings) { warning in
+            Label(warning.text, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -174,7 +179,6 @@ struct HostAgentRow: View {
     let bring: () -> Void
     @State private var stopping = false
     @State private var writing = false
-    @State private var text = ""
 
     private var shown: HostShown { HostShown(agent: agent.name, there: computer.name) }
 
@@ -228,18 +232,28 @@ struct HostAgentRow: View {
         .disabled(agent.isMoving)
     }
 
+    private var text: String { model.draft(to: agent.id, on: computer.machine) }
+
+    private var draft: Binding<String> {
+        Binding {
+            text
+        } set: {
+            model.keepDraft($0, to: agent.id, on: computer.machine)
+        }
+    }
+
     private var problem: String? { text.isEmpty ? nil : Elo.messageProblem(text) }
 
     private var balloon: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Mensagem pra \(shown.agent)").scaledFont(.headline)
-            TextEditor(text: $text).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel("Mensagem")
+            TextEditor(text: draft).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel("Mensagem")
             if let problem { Text(problem).scaledFont(.callout).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer(minLength: 0)
                 Button("Enviar") {
                     model.ask(.say(on: computer.machine, agent: agent.id, text: text), shown)
-                    text = ""
+                    model.keepDraft("", to: agent.id, on: computer.machine)
                     writing = false
                 }
                 .buttonStyle(.glassProminent)

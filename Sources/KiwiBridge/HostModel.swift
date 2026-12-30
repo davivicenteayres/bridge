@@ -11,6 +11,11 @@ struct HostComputer: Equatable, Identifiable {
     static let demo = HostMachine(String(repeating: "02", count: 32)).map { HostComputer(machine: $0, name: "Servidor", symbol: "server.rack") }
 }
 
+struct HostWarning: Equatable, Identifiable {
+    let id: String
+    let text: String
+}
+
 @MainActor @Observable final class HostModel {
     let phrases: HostPhrases
     private(set) var errands = HostErrands()
@@ -18,7 +23,8 @@ struct HostComputer: Equatable, Identifiable {
     private(set) var lookProblems: [HostMachine: String] = [:]
     private let desk: any HostDesk
     private var watched: HostComputer?
-    private var looking: Set<HostMachine> = []
+    private(set) var looking: Set<HostMachine> = []
+    private var drafts: [HostMachine: [String: String]] = [:]
     private var lookAgain: Set<HostMachine> = []
     private var isDown = false
 
@@ -38,8 +44,16 @@ struct HostComputer: Equatable, Identifiable {
 
     var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !isLook($0) } }
 
-    var warnings: [String] {
-        errands.warnings.map { phrases.twoAwake($0.shown ?? HostShown(agent: "", there: "outro computador")) }
+    var warnings: [HostWarning] {
+        errands.warnings.map {
+            HostWarning(id: $0.crossing, text: phrases.twoAwake($0.shown ?? HostShown(agent: "", there: "outro computador")))
+        }
+    }
+
+    func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
+
+    func keepDraft(_ text: String, to agent: String, on machine: HostMachine) {
+        drafts[machine, default: [:]][agent] = text.isEmpty ? nil : text
     }
 
     func watch(_ computer: HostComputer, every pause: Duration = .seconds(20), isInSight: () -> Bool = { true }) async {
