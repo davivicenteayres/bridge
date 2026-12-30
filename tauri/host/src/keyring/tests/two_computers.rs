@@ -441,6 +441,9 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
         step(&format!("reabrir só quem recebe, {how}"));
         server = server.reopens();
         slowest = slowest.max(home.comes_back_to(&on, &first));
+        step(&format!("reabrir os dois, {how}"));
+        (home, server) = (home.reopens(), server.reopens());
+        slowest = slowest.max(home.comes_back_to(&on, &first));
     }
     the_server_answers(true);
 
