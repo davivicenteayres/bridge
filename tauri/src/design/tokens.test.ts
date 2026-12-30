@@ -69,7 +69,7 @@ test("every text size grows with the Text size of the Appearance, and the defaul
   const sizes = [...tokens.matchAll(/\n  (--text-[a-z0-9-]+):\s*([^;]+);/g)].filter(
     (match) => match[1] !== "--text-scale",
   );
-  expect(sizes.length).toBe(16);
+  expect(sizes.length).toBe(17);
   expect(
     sizes.filter((match) => !/^calc\([0-9.]+px \* var\(--text-scale\)\)$/.test(match[2] ?? "")),
   ).toEqual([]);

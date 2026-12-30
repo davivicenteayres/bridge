@@ -32,9 +32,9 @@ extension FirstOpen {
     public struct WelcomePlace: Equatable, Sendable {
         public static let title = 46.0
         public static let line = 20.0
-        public static let gap = 6.0
-        static let middle = 407.0
-        static let room = 164.0
+        public static let gap = 12.0
+        static let middle = 411.0
+        static let room = 156.0
 
         public let words: Double
         public let wordsY: Double
@@ -44,7 +44,7 @@ extension FirstOpen {
             let unit = min(width / 1280, height / 800)
             words = max(0.1, min(textScale, (Self.room * unit - Self.gap) / ((Self.title + Self.line) * 1.22)))
             wordsY = height / 2 + (Self.middle - 400) * unit
-            buttonY = height / 2 + 267 * unit
+            buttonY = height / 2 + 241 * unit
         }
     }
 

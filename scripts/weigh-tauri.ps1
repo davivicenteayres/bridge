@@ -228,6 +228,7 @@ if ($FirstOpen.Count -gt 0) {
   $capOpen = Get-MemoryCap "0" $MaxMB
   foreach ($rate in $FirstOpen) {
     $overBefore = $over
+    $over = $false
     $name = "a tela de login a $rate quadros por segundo"
     $options = @("--demo", "--demo-glass", "nenhum", "--demo-first-open", "login", "--demo-first-open-measure")
     if ($rate -eq 60) { $options += "--demo-first-open-60" }
@@ -251,7 +252,7 @@ if ($FirstOpen.Count -gt 0) {
         if ($one.longTasks -gt $maxLongTasks) { Write-Output "  teve $($one.longTasks) tarefas longas, e o teto do trace é $maxLongTasks."; $over = $true }
       }
       if ($rate -eq 60) {
-        Write-Output "a 60, $(if ($over -and -not $overBefore) { 'passa de algum teto: fica a 30' } else { 'cabe nos tetos' }). Esta medida só informa."
+        Write-Output "a 60, $(if ($over) { 'passa de algum teto: fica a 30' } else { 'cabe nos tetos' }). Esta medida só informa."
         $over = $overBefore
         continue
       }
@@ -263,6 +264,7 @@ if ($FirstOpen.Count -gt 0) {
       $more = @(Get-Passages $log).Count - $count
       if ($more -gt 0) { Write-Output "  com a janela minimizada, a animação devia parar, e desenhou o bastante pra $more medida(s)."; $over = $true }
       else { Write-Output "minimizada, a animação parou: nenhuma medida nova em $($Samples * $Seconds) s, e à vista sai uma a cada 25 s." }
+      $over = $over -or $overBefore
     }
     finally {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }

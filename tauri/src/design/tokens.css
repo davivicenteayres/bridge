@@ -22,6 +22,7 @@
   --text-first-welcome-line: calc(20px * var(--text-scale));
   --text-first-line: calc(18.5px * var(--text-scale));
   --text-first-button: calc(16.5px * var(--text-scale));
+  --text-first-small: calc(14px * var(--text-scale));
   --text-first-note: calc(14.5px * var(--text-scale));
 
   --corner-hero: 32px;

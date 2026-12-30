@@ -164,6 +164,7 @@ struct FirstOpenLogin: View {
                 .frame(width: column)
             }
         }
+        .ignoresSafeArea()
     }
 
     private func login(compact: Bool) -> some View {
@@ -174,13 +175,14 @@ struct FirstOpenLogin: View {
                 .font(.system(size: (compact ? 26 : 40) * scale, weight: .heavy))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($reads)
-                .padding(.top, compact ? 0 : 6)
+                .padding(.top, compact ? 0 : 22)
             Text(FirstOpenTexts.line)
                 .font(.system(size: (compact ? 15 : 18.5) * scale, weight: .medium))
                 .multilineTextAlignment(.center)
+                .lineSpacing(compact ? 1 : 3)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-                .padding(.bottom, compact ? 12 : 22)
+                .padding(.top, compact ? 4 : 9)
+                .padding(.bottom, compact ? 12 : 28)
             VStack(spacing: 12) {
                 Button(FirstOpenTexts.github) { enter(.github) }
                 Button(FirstOpenTexts.google) { enter(.google) }
@@ -190,17 +192,23 @@ struct FirstOpenLogin: View {
             Text(problem ?? " ")
                 .font(.system(size: 14.5 * scale))
                 .accessibilityHidden(problem == nil)
-                .padding(.vertical, compact ? 4 : 8)
+                .padding(.vertical, compact ? 4 : 9)
             sealed
         }
+        .padding(.top, compact ? 0 : 32)
+        .offset(x: compact ? 0 : -9)
         .onAppear { reads = true }
     }
 
     private var sealed: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "lock.fill").foregroundStyle(colors[.live]).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(FirstOpenTexts.sealed).fontWeight(.semibold)
+            Image(systemName: "lock.fill")
+                .font(.system(size: 18))
+                .foregroundStyle(colors[.live])
+                .frame(width: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(FirstOpenTexts.sealed).font(.system(size: 14.5 * scale, weight: .semibold))
                 Text(FirstOpenTexts.sealedMore).foregroundStyle(colors[.soft])
                 Button(FirstOpenTexts.how) { explains.toggle() }
                     .buttonStyle(.plain)
@@ -208,10 +216,11 @@ struct FirstOpenLogin: View {
                     .padding(.top, 4)
                 if explains { Text(FirstOpenTexts.howMore).foregroundStyle(colors[.soft]) }
             }
+            .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .font(.system(size: 14.5 * scale))
+        .font(.system(size: 14 * scale))
     }
 
     private func enter(_ account: LoginAccount) {
@@ -245,26 +254,29 @@ struct FirstOpenFilm: View {
     @Environment(\.textScale) private var scale
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            FirstOpenCanvas(layers: FirstOpen.film(t, calm: calm, here: .mac), view: Self.stage, colors: colors)
-                .ignoresSafeArea()
-            if t < FirstOpen.welcomeAt {
-                Color.clear
-                    .accessibilityElement()
-                    .accessibilityLabel(FirstOpenTexts.filmLabel)
-                    .accessibilityValue(FirstOpenTexts.filmTold)
-                Button(FirstOpenTexts.skip, action: onSkip)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 14.5 * scale, weight: .semibold))
-                    .frame(minWidth: 92, minHeight: 36)
-                    .background(colors[.control], in: .rect(cornerRadius: 11))
-                    .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(colors[.ring], lineWidth: 1.5) }
-                    .padding(.trailing, 38)
-            } else {
-                FirstOpenWelcome(
-                    words: FirstOpen.welcomeWords(t - FirstOpen.welcomeAt, calm: calm), linked: linked, colors: colors, onStart: onDone
-                )
-                .ignoresSafeArea()
+        GeometryReader { proxy in
+            ZStack(alignment: .topTrailing) {
+                FirstOpenCanvas(layers: FirstOpen.film(t, calm: calm, here: .mac), view: Self.stage, colors: colors)
+                    .ignoresSafeArea()
+                if t < FirstOpen.welcomeAt {
+                    Color.clear
+                        .accessibilityElement()
+                        .accessibilityLabel(FirstOpenTexts.filmLabel)
+                        .accessibilityValue(FirstOpenTexts.filmTold)
+                    Button(FirstOpenTexts.skip, action: onSkip)
+                        .buttonStyle(.plain)
+                        .font(.system(size: 14.5 * scale, weight: .semibold))
+                        .frame(minWidth: 92, minHeight: 36)
+                        .background(colors[.control], in: .rect(cornerRadius: 11))
+                        .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(colors[.ring], lineWidth: 1.5) }
+                        .padding(.trailing, 38)
+                        .padding(.top, max(0, 34 - proxy.safeAreaInsets.top))
+                } else {
+                    FirstOpenWelcome(
+                        words: FirstOpen.welcomeWords(t - FirstOpen.welcomeAt, calm: calm), linked: linked, colors: colors, onStart: onDone
+                    )
+                    .ignoresSafeArea()
+                }
             }
         }
     }
