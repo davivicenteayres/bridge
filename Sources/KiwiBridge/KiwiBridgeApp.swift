@@ -95,6 +95,9 @@ struct KiwiBridgeApp: App {
             }
             .task {
                 host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }
+                host?.account?.tellsGone = { [model] in model.homeIsGone($0, name: $1, by: $2) }
+                host?.account?.tellsJoined = { [model] in model.homeJoined($0) }
+                host?.account?.tellGone()
                 if host?.account == nil { model.homeComputer?.weAre(nil) }
                 host?.start()
             }

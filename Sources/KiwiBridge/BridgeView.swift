@@ -4,6 +4,7 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    @Environment(GateModel.self) private var gate: GateModel?
     var hub: HubAround?
     @State private var isHeld = false
     @State private var isAsking = false
@@ -16,7 +17,13 @@ struct BridgeView: View {
         let isBusy = isAsking || doing != nil
         let staysOpen = !isAway && isHeld && isBusy
         VStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
+            if model.isHomeClosed {
+                PageHeader(title: HomeClosed.title, subtitle: HomeClosed.line)
+                HomeClosedCard(isJoined: isHomeJoined).padding(14).cardGlass(in: .rect(cornerRadius: 14))
+            } else {
+                PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
+                if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
+            }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let hub, !hub.notices.isEmpty {
                 HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
@@ -48,7 +55,8 @@ struct BridgeView: View {
 
             if let hub {
                 ComputersHub(
-                    spokes: hub.spokes(scene.asSpoke), chosen: hub.place(scene.asSpoke), book: hub.book, hasNotices: !hub.notices.isEmpty,
+                    spokes: hub.spokes(scene.asSpoke, isHomeClosed: model.isHomeClosed), chosen: hub.place(scene.asSpoke), book: hub.book,
+                    hasNotices: !hub.notices.isEmpty,
                     choose: { (isHeld, hub.chosen) = (false, $0) }, join: hub.join)
             }
 
@@ -65,7 +73,7 @@ struct BridgeView: View {
                     presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : [],
                     forget: hub.forget.map { forget in { forget(other.machine) } },
                     entered: ComputerHub.entered(ComputerHub.name(of: other), since: ComputerHub.since(hub.account)[other.machine]),
-                    mayBeHome: ComputerHub.mayBeHome(other, hasHome: model.hasHomeAccess),
+                    home: farewell(other),
                     asksToForget: hub.asksToForget, cut: hub.cut, leaves: hub.leaves(other)
                 )
                 .id(other.id)
@@ -73,13 +81,15 @@ struct BridgeView: View {
                     if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
                     ShutdownCard(isAway: isAway)
                 }
+            } else if model.isHomeClosed {
+                ShutdownCard(isAway: true)
             } else {
                 homeBridge(scene, plan)
                 if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
                     AlsoInTheAccount(
                         entered: ComputerHub.entered(ComputerHub.name(of: same), since: ComputerHub.since(hub.account)[same.machine]),
-                        mayBeHome: ComputerHub.mayBeHome(same, hasHome: true), forget: { forget(same.machine) },
-                        doing: doing, show: { isHeld = true }, isCut: hub.cut != nil, leaves: hub.leaves(same)
+                        home: farewell(same), forget: { forget(same.machine) },
+                        doing: doing, asksToForget: hub.asksToForget, show: { isHeld = true }, isCut: hub.cut != nil, leaves: hub.leaves(same)
                     )
                     .id("account")
                 }
@@ -104,6 +114,15 @@ struct BridgeView: View {
         .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
         .task { await model.refreshPonte(force: true) }
     }
+
+    private func farewell(_ one: HostComputer) -> HomeFarewell {
+        guard !model.isHomeClosed else { return .nothing }
+        guard hub?.twin == one.machine else { return .maybe(ComputerHub.mayBeHome(one, hasHome: model.hasHomeAccess)) }
+        let hasBuilds = if case .listening = gate?.state { true } else { false }
+        return .home(model.farewellFacts(hasBuilds: hasBuilds))
+    }
+
+    private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
 
     @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
         HStack(alignment: .top, spacing: 16) {

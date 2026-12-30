@@ -68,6 +68,10 @@ final class AppModel {
     private var eloTask: Task<Void, Never>?
     private(set) var homeMachine: HostMachine?
     let homeComputer: HomeComputer?
+    let road = HomeRoad()
+    private(set) var isHomeClosed = false
+    private(set) var homeKept: HomeRoad.Kept?
+    var homeNotice: String?
     private let homeChanges: AsyncStream<HostMachine?>
     let eloKeys: EloKeyStore
     let builds: BuildApprovals?
@@ -91,6 +95,16 @@ final class AppModel {
         homeChanges = heard
         homeComputer = demo ? nil : HomeComputer(windowsHost: BridgeConfig.live().windowsHost) { hears.yield($0) }
         homeMachine = homeComputer?.heard
+        if !demo { readRoad() }
+    }
+
+    func readRoad() { (isHomeClosed, homeKept) = (!road.isOpen, road.kept) }
+
+    func showHome(isClosed: Bool, kept: HomeRoad.Kept? = nil) { (isHomeClosed, homeKept) = (isClosed, kept) }
+
+    func forgetHomeAnswers() {
+        UserDefaults.standard.removeObject(forKey: Self.homeAnswered)
+        homeComputer?.forget()
     }
 
     func followHome() async {
@@ -106,7 +120,7 @@ final class AppModel {
     var isSwitching: Bool { modeRun?.isRunning == true }
 
     func setElo(_ on: Bool) {
-        guard on, !isDemo else {
+        guard on, !isDemo, !isHomeClosed else {
             eloTask?.cancel()
             eloTask = nil
             eloState = .off

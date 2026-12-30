@@ -22,6 +22,11 @@ public final class HomeComputer: Sendable {
         return all[place].flatMap { HostMachine($0) }
     }
 
+    public func forget() {
+        kept.removeObject(forKey: Self.key)
+        onHeard(nil)
+    }
+
     public func weAre(_ machine: HostMachine?) { ours.withLock { $0 = Elo.OfComputer(computer: machine?.text) } }
 
     func hear(_ said: Elo.OfComputer) -> Elo.OfComputer {

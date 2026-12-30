@@ -173,9 +173,21 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
     }
 
-    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut"])
+    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut", "hubHomeOff"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
+    }
+
+    @Test("a folha de esquecer o Windows de casa cabe, com tudo o que tem a dizer", arguments: [1, 1.5])
+    func forgettingHomeFits(scale: Double) async throws {
+        let facts = [
+            HomeFarewell.Facts(isFreed: true, answers: true, hasBuilds: true), .init(answers: true, stuck: ["docs-1"]),
+            .init(stuck: ["docs-1", "web-server-b1"]),
+        ]
+        for (at, one) in facts.enumerated() {
+            let sheet = ForgetSheet(name: "Windows", home: .home(one), forget: {}).environment(AppModel(demo: true))
+            try save(try await laidOut(sheet, scale: scale, height: 900, isDark: false), "hubHomeForget-\(at)-\(scale)")
+        }
     }
 
     @Test(
