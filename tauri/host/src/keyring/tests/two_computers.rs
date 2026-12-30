@@ -266,6 +266,15 @@ impl Computer {
         }
     }
 
+    fn comes_back_to(&mut self, other: &str, agent: &str) -> Duration {
+        let since = Instant::now();
+        assert!(is_listed(&self.reaches(other), agent));
+        let took = since.elapsed();
+        step(&format!("voltou a chegar em {took:.1?}"));
+        assert!(took < AFTER_REOPENING, "too slow for a person: {took:?}");
+        took
+    }
+
     fn reaches(&mut self, other: &str) -> Value {
         let until = Instant::now() + PATIENCE;
         loop {
@@ -322,6 +331,13 @@ fn waits_while_the_other_gives_up(one: &mut Computer, other: &mut Computer) -> u
 
 fn text(value: &Value) -> String {
     value.as_str().unwrap().to_owned()
+}
+
+fn the_server_answers(does: bool) {
+    let signal = if does { "-CONT" } else { "-STOP" };
+    let mut kill = Command::new("kill");
+    let told = kill.arg(signal).arg(given("KB_TWO_DOOR")).status();
+    assert!(told.unwrap().success());
 }
 
 fn step(what: &str) {
@@ -407,7 +423,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert_eq!(server.id_of("docs-1"), first);
 
     step("fechar e reabrir os dois");
-    let (mut home, server) = (home.reopens(), server.reopens());
+    let (mut home, mut server) = (home.reopens(), server.reopens());
     let since = Instant::now();
     home.is_held_until_the_person_says_yes(&on);
     let took = since.elapsed();
@@ -416,19 +432,17 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     home.declines(false);
     assert!(is_listed(&home.reaches(&on), &first));
 
-    step("reabrir só quem controla");
-    home = home.reopens();
-    let since = Instant::now();
-    assert!(is_listed(&home.reaches(&on), &first));
-    let alone = since.elapsed();
-    step(&format!("voltou a chegar em {alone:.1?}"));
-
-    step("reabrir só quem recebe");
-    let mut server = server.reopens();
-    let since = Instant::now();
-    assert!(is_listed(&home.reaches(&on), &first));
-    let slowest = took.max(alone).max(since.elapsed());
-    step(&format!("voltou a chegar em {:.1?}", since.elapsed()));
+    let mut slowest = took;
+    for (is_up, how) in [(true, "com o servidor"), (false, "com o servidor calado")] {
+        the_server_answers(is_up);
+        step(&format!("reabrir só quem controla, {how}"));
+        home = home.reopens();
+        slowest = slowest.max(home.comes_back_to(&on, &first));
+        step(&format!("reabrir só quem recebe, {how}"));
+        server = server.reopens();
+        slowest = slowest.max(home.comes_back_to(&on, &first));
+    }
+    the_server_answers(true);
 
     step("parar");
     let stop = json!({"stop": {"on": on, "agent": {"agent": first}}});

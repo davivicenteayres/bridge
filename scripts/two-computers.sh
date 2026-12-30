@@ -6,6 +6,7 @@ work=$(mktemp -d "$RUNNER_TEMP/two-computers.XXXXXX")
 door=""
 stop() {
   pkill -x bridge-accounts || true
+  [ -z "$door" ] || kill -CONT "$door" 2>/dev/null || true
   [ -z "$door" ] || kill "$door" 2>/dev/null || true
   wait || true
 }
@@ -75,7 +76,7 @@ done
 KB_PLACE="$work/secrets" ./target/debug/bridge-accounts allow-next || fail "o servidor não abriu a porta à conta de teste"
 if grep -q "$github" /etc/hosts; then fail "o GitHub falso saiu do processo do servidor"; fi
 
-KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" \
+KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" KB_TWO_DOOR="$door" \
   cargo test -p bridge-host --lib --locked -- --ignored --nocapture --exact keyring::tests::two_computers::two_real_computers_enter_join_and_use_each_other_until_one_forgets \
   || fail "a prova dos dois computadores falhou"
 echo "two-computers: dois programas verdadeiros entram, juntam-se, usam-se e esquecem-se."

@@ -10,7 +10,15 @@ use crate::providers::tests::{Fake, GOOD, bare, proof, providers};
 use crate::request::signed_text;
 
 const LINUX: &str = r#"{"system":"linux"}"#;
-const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null}}"#;
+const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null},"account":""#;
+
+fn word(body: &str) -> &str {
+    let word = body
+        .strip_prefix(ENTERED)
+        .and_then(|it| it.strip_suffix("\"}"));
+    word.filter(|it| it.len() == 64)
+        .unwrap_or_else(|| panic!("{body}"))
+}
 const OURS: &str = "https://ours.example";
 
 struct Folder(PathBuf);
@@ -161,7 +169,7 @@ impl Open {
         let pass = self.pass(by).await;
         let finish = finish(&pass);
         let entered = self.ask(by, "login-finish", &finish).await;
-        assert_eq!(entered.body, ENTERED);
+        word(&entered.body);
         let again = self.ask(by, "login-finish", &finish).await;
         assert_eq!(again.status, 409, "a pass is good once");
     }
@@ -267,7 +275,7 @@ async fn a_code_enters_and_only_receives() {
     open.fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     open.wait(5);
     let entered = open.ask(&linux, "code-ask", LINUX).await;
-    assert_eq!(entered.body, ENTERED);
+    word(&entered.body);
     let mac = Computer::new(1);
     open.enter(&mac).await;
     let seen = open.ask(&mac, "account", "{}").await.body;
@@ -699,9 +707,9 @@ async fn nobody_new_enters_until_one_is_let_in_and_then_it_closes() {
     let (open, one, other) = (open_to(false).await, Computer::new(1), Computer::new(2));
     assert_eq!(open.enters(&one, "42").await.body, NOT_YET);
     assert_eq!(open.allows("allow-next").await, "{}");
-    assert_eq!(open.enters(&one, "42").await.body, ENTERED);
+    word(&open.enters(&one, "42").await.body);
     assert_eq!(open.enters(&other, "43").await.body, NOT_YET);
-    assert_eq!(open.enters(&other, "42").await.body, ENTERED);
+    word(&open.enters(&other, "42").await.body);
     open.allows("allow-next").await;
     open.wait(10 * 60);
     assert_eq!(open.enters(&Computer::new(3), "44").await.body, NOT_YET);
@@ -712,14 +720,14 @@ async fn who_came_first_is_undone_and_its_account_is_deleted() {
     let (open, thief, person) = (open_to(false).await, Computer::new(1), Computer::new(2));
     assert_eq!(open.allows("allow-undo").await, NOBODY);
     open.allows("allow-next").await;
-    assert_eq!(open.enters(&thief, "66").await.body, ENTERED);
+    word(&open.enters(&thief, "66").await.body);
     assert_eq!(open.enters(&person, "42").await.body, NOT_YET);
     assert_eq!(open.undoes().await, r#"{"state":"undone"}"#);
     assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
     assert_eq!(open.enters(&thief, "66").await.body, NOT_YET);
     assert_eq!(open.allows("allow-undo").await, NOBODY);
     open.allows("allow-next").await;
-    assert_eq!(open.enters(&person, "42").await.body, ENTERED);
+    word(&open.enters(&person, "42").await.body);
 }
 
 #[tokio::test]

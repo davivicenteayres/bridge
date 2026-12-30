@@ -41,6 +41,7 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
         is_relayed: false,
+        about: None,
     }
 }
 
@@ -564,4 +565,23 @@ async fn a_letter_that_cannot_be_read_does_not_make_it_ask_faster() {
     let rounds = heard.borrow();
     let rounds = rounds.iter().filter(|it| *it == "/v1/addresses").count();
     assert!((3..=4).contains(&rounds), "{rounds}");
+}
+
+#[tokio::test]
+async fn one_the_server_no_longer_knows_loses_the_name_of_that_account() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let ids = [[8; 32], [9; 32]].map(MachineId::new);
+    let (place, _folder) = accounts_with(ids).await;
+    let about = super::visiting::knows_the_person(&a);
+    about.rename("Meu").unwrap();
+    let mut of_a = touch(&a, &place, None);
+    of_a.about = Some(Arc::clone(&about));
+    let gone = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = until(|| about.you().name.is_none()) => {}
+        }
+    });
+    assert!(gone.await.is_ok());
 }

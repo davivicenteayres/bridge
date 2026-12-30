@@ -1,25 +1,28 @@
 use std::future::Future;
-use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use std::{fmt, fs};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
+use tokio::time::sleep;
 
 use crate::called::clean;
-use crate::crossing::bundle::new_file;
-use crate::crossing::ledger::sync_folder;
+use crate::kept;
 use crate::link::ToBridge;
 use crate::login::Provider;
 use crate::peers::MachineId;
 use crate::photo::Photo;
 
 const FILE: &str = "you.json";
-const NEXT: &str = "you.next";
-const LONGEST_FILE: u64 = 256 * 1024;
 const LONGEST_NAME: usize = 40;
+const TRIES_AFTER: [Duration; 3] = [
+    Duration::ZERO,
+    Duration::from_mins(1),
+    Duration::from_mins(10),
+];
 const CLOCKS_DIFFER_BY: u64 = 5 * 60;
 
 pub type Fetches =
@@ -44,6 +47,7 @@ pub struct Dated<T> {
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Told {
+    pub account: Option<String>,
     pub name: Option<Dated<String>>,
     pub has_photo: Option<Dated<bool>>,
 }
@@ -69,6 +73,13 @@ impl fmt::Debug for You {
     }
 }
 
+pub struct Entered<'a> {
+    pub account: Option<String>,
+    pub with: Provider,
+    pub name: Option<&'a str>,
+    pub photo: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotKept {
     NoName,
@@ -80,7 +91,8 @@ pub enum NotKept {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Kept {
     owner: MachineId,
-    is_out: bool,
+    account: Option<String>,
+    is_in: bool,
     provider: Option<Provider>,
     name: Option<Dated<String>>,
     photo: Option<Dated<Option<Photo>>>,
@@ -105,18 +117,23 @@ impl Kept {
     const fn nothing(owner: MachineId) -> Self {
         Self {
             owner,
-            is_out: false,
+            account: None,
+            is_in: false,
             provider: None,
             name: None,
             photo: None,
             account_photo: None,
         }
     }
+
+    fn is_of(&self, told: &Told) -> bool {
+        self.account.is_some() && self.account == told.account
+    }
 }
 
 impl AboutYou {
     pub fn at(folder: &Path, here: MachineId, clock: Clock, fetches: Fetches) -> Arc<Self> {
-        let kept = read(folder).filter(|it| it.owner == here);
+        let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == here);
         Arc::new(Self {
             folder: folder.to_owned(),
             state: Mutex::new(State {
@@ -151,7 +168,13 @@ impl AboutYou {
         }
     }
 
-    pub fn entered(self: &Arc<Self>, with: Provider, name: Option<&str>, photo: Option<String>) {
+    pub fn entered(self: &Arc<Self>, who: Entered<'_>) {
+        let Entered {
+            account,
+            with,
+            name,
+            photo,
+        } = who;
         let name = name.and_then(short);
         let mut login = 0;
         let kept = self.change(|state, now| {
@@ -159,7 +182,11 @@ impl AboutYou {
             login = state.login;
             let kept = &mut state.kept;
             let stamp = stamp(kept.owner, false, now);
-            (kept.is_out, kept.provider, kept.account_photo) = (false, Some(with), None);
+            if kept.account.is_some() && kept.account != account {
+                *kept = Kept::nothing(kept.owner);
+            }
+            (kept.account, kept.is_in) = (account, true);
+            (kept.provider, kept.account_photo) = (Some(with), None);
             if !is_chosen(kept.name.as_ref()) {
                 kept.name = name.map(|what| Dated { stamp, what });
             }
@@ -171,8 +198,14 @@ impl AboutYou {
         if let (Ok(()), Some(place)) = (kept, photo) {
             let about = Arc::clone(self);
             tokio::spawn(async move {
-                if let Some(photo) = (about.fetches)(place).await {
-                    about.account_photo_came(login, photo);
+                for wait in TRIES_AFTER {
+                    sleep(wait).await;
+                    if about.login() != login {
+                        return;
+                    }
+                    if let Some(photo) = (about.fetches)(place.clone()).await {
+                        return about.account_photo_came(login, photo);
+                    }
                 }
             });
         }
@@ -222,13 +255,19 @@ impl AboutYou {
         })
     }
 
-    pub fn account_was_deleted(&self) {
+    pub fn leaves(&self, is_leaving: bool) {
+        let _ = self.change(|State { kept, .. }, _| {
+            kept.is_in = !is_leaving && kept.account.is_some();
+            Ok(())
+        });
+    }
+
+    pub fn account_is_gone(&self, login: u64) {
         let _ = self.change(|state, _| {
-            state.login += 1;
-            state.kept = Kept {
-                is_out: true,
-                ..Kept::nothing(state.kept.owner)
-            };
+            if state.login == login && state.kept.is_in {
+                state.login += 1;
+                state.kept = Kept::nothing(state.kept.owner);
+            }
             Ok(())
         });
     }
@@ -246,7 +285,11 @@ impl AboutYou {
 
     pub fn told(&self) -> Told {
         let kept = &self.held().kept;
+        if kept.account.is_none() {
+            return Told::default();
+        }
         Told {
+            account: kept.account.clone(),
             name: kept.name.clone(),
             has_photo: kept.photo.as_ref().map(|it| Dated {
                 stamp: it.stamp,
@@ -261,40 +304,35 @@ impl AboutYou {
         photo.what.clone()
     }
 
-    pub fn wants(&self, photo: Option<Dated<bool>>) -> Option<Dated<bool>> {
+    pub fn wants(&self, told: &Told) -> Option<Dated<bool>> {
         let now = (self.clock)();
         let State { kept, .. } = &*self.held();
-        photo.filter(|it| !kept.is_out && is_newer(it.stamp, kept.photo.as_ref(), now))
+        let photo = told.has_photo.clone().filter(|_| kept.is_of(told));
+        photo.filter(|it| is_newer(it.stamp, kept.photo.as_ref(), now))
     }
 
-    pub fn take(
-        &self,
-        login: u64,
-        name: Option<Dated<String>>,
-        photo: Option<Dated<Option<Photo>>>,
-    ) {
-        let _ = self.change(
-            |State {
-                 kept, login: ours, ..
-             },
-             now| {
-                if *ours != login || kept.is_out {
-                    return Ok(());
-                }
-                if let Some(Dated { stamp, what }) = name
-                    && let Some(what) = short(&what)
-                    && is_newer(stamp, kept.name.as_ref(), now)
-                {
-                    kept.name = Some(Dated { stamp, what });
-                }
-                if let Some(photo) = photo
-                    && is_newer(photo.stamp, kept.photo.as_ref(), now)
-                {
-                    kept.photo = Some(photo);
-                }
-                Ok(())
-            },
-        );
+    pub fn take(&self, login: u64, told: &Told, photo: Option<Dated<Option<Photo>>>) {
+        let _ = self.change(|state, now| {
+            let State {
+                kept, login: ours, ..
+            } = state;
+            if *ours != login || !kept.is_of(told) {
+                return Ok(());
+            }
+            if let Some(Dated { stamp, what }) = told.name.as_ref()
+                && let Some(what) = short(what)
+                && is_newer(*stamp, kept.name.as_ref(), now)
+            {
+                let stamp = *stamp;
+                kept.name = Some(Dated { stamp, what });
+            }
+            if let Some(photo) = photo
+                && is_newer(photo.stamp, kept.photo.as_ref(), now)
+            {
+                kept.photo = Some(photo);
+            }
+            Ok(())
+        });
     }
 
     fn change(
@@ -316,7 +354,7 @@ impl AboutYou {
         if serde_json::to_vec(&state.kept).is_ok_and(|old| old == bytes) {
             return Ok(());
         }
-        write(&self.folder, &bytes).map_err(|_| NotKept::Disk)?;
+        kept::write(&self.folder, FILE, &bytes).map_err(|_| NotKept::Disk)?;
         *state = next;
         drop(state);
         self.changed.send_replace(());
@@ -353,29 +391,6 @@ fn is_newer<T>(stamp: Stamp, ours: Option<&Dated<T>>, now: u64) -> bool {
 fn short(name: &str) -> Option<String> {
     let name: String = clean(name)?.chars().take(LONGEST_NAME).collect();
     Some(name.trim_end().to_owned())
-}
-
-fn read(folder: &Path) -> Option<Kept> {
-    let file = fs::File::open(folder.join(FILE)).ok()?;
-    let mut bytes = Vec::new();
-    file.take(LONGEST_FILE).read_to_end(&mut bytes).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-fn write(folder: &Path, bytes: &[u8]) -> io::Result<()> {
-    let next = folder.join(NEXT);
-    match fs::remove_file(&next) {
-        Err(why) if why.kind() != io::ErrorKind::NotFound => return Err(why),
-        _ => {}
-    }
-    let mut file = new_file(&next)?;
-    #[cfg(windows)]
-    bridge_win_sys::restrict_file_to_owner(&next)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&next, folder.join(FILE))?;
-    sync_folder(folder)
 }
 
 #[cfg(test)]

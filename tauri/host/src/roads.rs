@@ -78,6 +78,13 @@ impl Bridges {
 pub struct Found {
     addresses: BTreeMap<MachineId, EndpointAddr>,
     searched: BTreeSet<MachineId>,
+    fresh: BTreeSet<MachineId>,
+}
+
+impl Found {
+    pub fn addresses(&self) -> impl Iterator<Item = (MachineId, &EndpointAddr)> {
+        self.addresses.iter().map(|(machine, it)| (*machine, it))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -91,9 +98,28 @@ impl Addresses {
         self.0.send_if_modified(|all| {
             let is_new = all.addresses.get(&machine) != Some(&address);
             all.addresses.insert(machine, address);
+            all.fresh.insert(machine);
             is_new
         });
         true
+    }
+
+    pub fn put_old(&self, machine: MachineId, address: EndpointAddr) {
+        self.0.send_modify(|all| {
+            all.addresses.entry(machine).or_insert(address);
+        });
+    }
+
+    pub fn drop_all(&self, is_out: impl Fn(MachineId) -> bool) {
+        self.0.send_if_modified(|all| {
+            let before = all.addresses.len();
+            all.addresses.retain(|machine, _| !is_out(*machine));
+            all.addresses.len() != before
+        });
+    }
+
+    pub fn is_fresh(&self, machine: MachineId) -> bool {
+        self.0.borrow().fresh.contains(&machine)
     }
 
     pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
@@ -102,6 +128,7 @@ impl Addresses {
             all.addresses
                 .retain(|machine, _| machines.contains(machine));
             all.searched.retain(|machine| machines.contains(machine));
+            all.fresh.retain(|machine| machines.contains(machine));
             all.addresses.len() != before
         });
     }

@@ -212,8 +212,8 @@ async fn share(host: &Arc<Host>, line: &Caller, machine: MachineId) {
     let Ok(told) = line.about_you().await else {
         return;
     };
-    about.take(login, told.name, None);
-    let Some(Dated { stamp, what: has }) = about.wants(told.has_photo) else {
+    about.take(login, &told, None);
+    let Some(Dated { stamp, what: has }) = about.wants(&told) else {
         return;
     };
     let what = if has {
@@ -224,7 +224,7 @@ async fn share(host: &Arc<Host>, line: &Caller, machine: MachineId) {
     } else {
         None
     };
-    about.take(login, None, Some(Dated { stamp, what }));
+    about.take(login, &told, Some(Dated { stamp, what }));
 }
 
 #[cfg(test)]

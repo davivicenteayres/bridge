@@ -1,5 +1,6 @@
 use std::fmt;
 use std::io::{Cursor, Read, Write};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -76,7 +77,11 @@ impl Photo {
 
     pub async fn fetch(place: &str) -> Option<Self> {
         let bytes = fetch(theirs(place)?).await?;
-        let mut program = Command::new(std::env::current_exe().ok()?);
+        Self::read_by(&std::env::current_exe().ok()?, bytes).await
+    }
+
+    pub async fn read_by(ourselves: &Path, bytes: Vec<u8>) -> Option<Self> {
+        let mut program = Command::new(ourselves);
         program.arg(PHOTO);
         opened(program, bytes, PATIENCE).await
     }

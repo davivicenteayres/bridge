@@ -4,8 +4,9 @@ use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::*;
-use crate::about_you::AboutYou;
+use crate::about_you::{AboutYou, Entered};
 use crate::called::Called;
+use crate::login::Provider;
 use crate::photo::{BYTES, Photo};
 use crate::roads::{Addresses, Bridged};
 use crate::visits::{How, Path, Visits};
@@ -184,13 +185,19 @@ async fn one_that_did_not_answer_and_calls_is_visited_at_once() {
     seen.until(&[How::None, How::Direct]).await;
 }
 
-fn knows_the_person(side: &Side) -> Arc<AboutYou> {
+pub(super) fn knows_the_person(side: &Side) -> Arc<AboutYou> {
     let fetches = Box::new(|_| -> Pin<Box<dyn Future<Output = _> + Send>> {
         Box::pin(std::future::pending())
     });
     let here = side.keys.identity();
     let about = AboutYou::at(&side.folder.0, here, Box::new(|| NOW), fetches);
     side.host.keep_about_you(Arc::clone(&about));
+    about.entered(Entered {
+        account: Some("one".to_owned()),
+        with: Provider::GitHub,
+        name: None,
+        photo: None,
+    });
     about
 }
 

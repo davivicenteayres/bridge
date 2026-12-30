@@ -10,7 +10,7 @@ use tokio::sync::Mutex as Turn;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
-use crate::about_you::AboutYou;
+use crate::about_you::{AboutYou, Entered};
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
 use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
@@ -24,7 +24,7 @@ mod tests;
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
 const SLOWER_BY: Duration = Duration::from_secs(5);
 const LONGEST_NAME: usize = 100;
-const OUT: &str = "notInAnAccount";
+pub(crate) const OUT: &str = "notInAnAccount";
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 
@@ -143,9 +143,15 @@ pub enum Done {
 #[serde(rename_all = "camelCase", tag = "state")]
 enum Ended {
     NotYet,
-    Entered { profile: Profile },
+    Entered {
+        profile: Profile,
+        #[serde(default)]
+        account: Option<String>,
+    },
     Deleted,
-    DeletedLater { at: u64 },
+    DeletedLater {
+        at: u64,
+    },
 }
 
 #[derive(Default, Deserialize)]
@@ -222,7 +228,8 @@ impl<L: Line> Desk<L> {
             self.give_up().await;
         }
         let ended = ended.map(|it| match it {
-            Ended::Entered { .. } => Ended::Entered {
+            Ended::Entered { account, .. } => Ended::Entered {
+                account,
                 profile: Profile::default(),
             },
             other => other,
@@ -273,10 +280,15 @@ impl<L: Line> Desk<L> {
 
     async fn entered(&self, ended: Result<Ended, Fell>, with: Provider) -> Done {
         match ended {
-            Ok(Ended::Entered { profile }) => {
+            Ok(Ended::Entered { profile, account }) => {
                 let name = profile.name.as_deref().and_then(clean_name);
                 if let Some(about) = &self.about {
-                    about.entered(with, name.as_deref(), profile.photo);
+                    about.entered(Entered {
+                        account,
+                        with,
+                        name: name.as_deref(),
+                        photo: profile.photo,
+                    });
                 }
                 Done::Entered { name }
             }
@@ -298,7 +310,7 @@ impl<L: Line> Desk<L> {
         let ended = self.browser("delete", with, None, opens, is_given_up);
         let done = self.deleted(ended.await).await;
         if let (Done::AccountDeleted, Some(about)) = (&done, &self.about) {
-            about.account_was_deleted();
+            about.account_is_gone(about.login());
         }
         done
     }
@@ -322,6 +334,20 @@ impl<L: Line> Desk<L> {
     }
 
     pub async fn leave(&self) -> Done {
+        let says = |is_leaving| {
+            if let Some(about) = &self.about {
+                about.leaves(is_leaving);
+            }
+        };
+        says(true);
+        let done = self.left().await;
+        if matches!(done, Done::NotDone(why) if why != Why::NotInAnAccount) {
+            says(false);
+        }
+        done
+    }
+
+    async fn left(&self) -> Done {
         match self.server.ask_once("leave", &Nothing {}).await {
             Ok(Nothing {}) => Done::LeftAccount,
             Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
@@ -354,7 +380,15 @@ impl<L: Line> Desk<L> {
     }
 
     async fn look(&self) -> Result<Seen, ServerError> {
-        self.server.ask("account", &Nothing {}).await
+        let login = self.about.as_ref().map(|it| it.login());
+        let seen = self.server.ask("account", &Nothing {}).await;
+        if let (Err(ServerError::Refused(why)), Some(about), Some(login)) =
+            (&seen, &self.about, login)
+            && why == OUT
+        {
+            about.account_is_gone(login);
+        }
+        seen
     }
 
     async fn changes(

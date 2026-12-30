@@ -1,6 +1,8 @@
 use std::io::{self, Cursor, Write};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
+use bridge_host::photo::Photo;
 use image::{DynamicImage, ImageFormat, RgbImage};
 
 fn opened(bytes: &[u8]) -> io::Result<(bool, usize)> {
@@ -23,6 +25,16 @@ fn the_real_program_opens_a_photo_apart_and_says_nothing_of_a_bad_one() {
     image.write_to(&mut bytes, ImageFormat::Jpeg).unwrap();
     let good = bytes.into_inner();
     assert_eq!(opened(&good).unwrap(), (true, 128 * 128 * 3));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let program = Path::new(env!("CARGO_BIN_EXE_bridge-host"));
+    let apart = |bytes: &[u8]| {
+        let photo = Photo::read_by(program, bytes.to_vec());
+        runtime.as_ref().unwrap().block_on(photo)
+    };
+    assert_eq!(apart(&good), Photo::read(&good));
+    assert!(apart(&good[..200]).is_none());
     let mut long = good.clone();
     long.resize(2 * 1024 * 1024 + 1, 0);
     let mut huge = Vec::from(&b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..]);
