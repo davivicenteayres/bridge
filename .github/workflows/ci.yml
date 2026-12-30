@@ -304,9 +304,9 @@ jobs:
           rustup toolchain install
           rustc --version
       - name: clippy
-        run: cargo clippy -p bridge-host --all-targets --locked -- -D warnings
+        run: cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test -p bridge-host --locked
+        run: cargo test -p bridge-host -p bridge-accounts --locked
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root
