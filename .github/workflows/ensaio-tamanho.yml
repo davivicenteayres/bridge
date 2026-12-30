@@ -37,10 +37,12 @@ jobs:
         run: |
           sed -i 's/^tauri = .*/tauri = { version = "2", default-features = false, features = ["wry", "compression", "common-controls-v6", "tray-icon"] }/' src-tauri/Cargo.toml
           grep '^tauri = ' src-tauri/Cargo.toml
+          cargo metadata --format-version 1 >/dev/null
+          git diff --stat
       - run: ../scripts/stage-host.sh
       - name: build
         run: |
-          bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config ensaio/${{ matrix.json }}.json -- --config ensaio/${{ matrix.toml }}.toml
+          bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config ensaio/${{ matrix.json }}.json -- --config ../ensaio/${{ matrix.toml }}.toml
           stat -c "TAMANHO ${{ matrix.name }} %s %n" target/release/bridge.exe target/release/bridge-host.exe target/release/bundle/nsis/*-setup.exe
       - name: bloat
         if: matrix.bloat != ''
