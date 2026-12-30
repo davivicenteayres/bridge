@@ -13,11 +13,14 @@ use crate::signing::Unsigned;
 const HERE: MachineId = MachineId::new([1; 32]);
 const THERE: MachineId = MachineId::new([2; 32]);
 
-struct Direct(CoreHands);
+struct Direct(CoreHands, Option<Lost>);
 
 impl Direct {
     async fn act(&self, action: Action, data: String) -> Result<Outcome, Lost> {
-        Ok(self.0.act(HERE, action, &data, &|| true).await)
+        match self.1 {
+            Some(lost) => Err(lost),
+            None => Ok(self.0.act(HERE, action, &data, &|| true).await),
+        }
     }
 }
 
@@ -65,13 +68,13 @@ impl Far for Direct {
     }
 }
 
-struct OneRoad(CoreHands);
+struct OneRoad(CoreHands, Option<Lost>);
 
 impl Roads for OneRoad {
     type Road = Direct;
 
     fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
-        (machine == THERE).then(|| Direct(self.0.clone()))
+        (machine == THERE).then(|| Direct(self.0.clone(), self.1))
     }
 
     async fn forget(&self, machine: MachineId) -> bool {
@@ -90,10 +93,14 @@ struct Bridge {
 
 impl Bridge {
     fn of(here: &There, there: &There) -> Self {
+        Self::over(here, OneRoad(there.hands.clone(), None))
+    }
+
+    fn over(here: &There, road: OneRoad) -> Self {
         let (read, says) = pipe().unwrap();
         let (reads, write) = pipe().unwrap();
         let (link, _end, wishes) = Link::over(read, write);
-        let roads = Arc::new(OneRoad(there.hands.clone()));
+        let roads = Arc::new(road);
         tokio::spawn(serve(link, here.hands.clone(), roads, None, wishes));
         let mut bridge = Self {
             reads: BufReader::new(reads),
@@ -175,6 +182,19 @@ async fn before_turning_it_on_here_the_other_computer_is_asked() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn one_that_will_never_answer_leaves_the_choice_to_the_person() {
+    let turn_on = json!({"turnOnHere": {"agent": AGENT}});
+    for lost in [Lost::Forgotten, Lost::JoinAgain, Lost::Line] {
+        let (here, there) = pair(false);
+        left_unsure(&here, &there, 3).await;
+        let bridge = Bridge::over(&here, OneRoad(there.hands.clone(), Some(lost)));
+        let (_bridge, _, ended) = bridge.asks(7, turn_on.clone()).await;
+        assert_eq!(ended["here"], "back", "{lost:?}: {ended}");
+        assert!(here.agent().status.is_some());
+    }
+}
+
 #[tokio::test]
 async fn a_computer_with_no_road_never_stops_the_agent() {
     let (here, there) = pair(false);
@@ -203,7 +223,7 @@ async fn two_awake_are_told_even_when_nobody_asked() {
     let (read, _says) = pipe().unwrap();
     let (reads, write) = pipe().unwrap();
     let (link, _end, _wishes) = Link::over(read, write);
-    settle(&link, &here.hands, &Direct(there.hands.clone())).await;
+    settle(&link, &here.hands, &Direct(there.hands.clone(), None)).await;
     let mut lines = BufReader::new(reads).lines();
     lines.next().unwrap().unwrap();
     let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();

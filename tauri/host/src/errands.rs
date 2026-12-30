@@ -409,6 +409,7 @@ async fn told_first(
         }
     }
     match said? {
+        Moved::Unsettled(Because::Refused(Why::Forgotten)) => None,
         Moved::Unsettled(Because::Refused(_) | Because::TwoAwake)
         | Moved::Arrived(_)
         | Moved::Stayed(Because::Refused(Why::StoppedNotBack) | Because::TwoAwake) => {
