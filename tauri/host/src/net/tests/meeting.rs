@@ -302,3 +302,37 @@ async fn one_forgotten_while_it_meets_does_not_come_back_in() {
     assert!(!house.host.guests().has(machine));
     assert!(Caller::meet(&door, address, &[], [7; 32]).await.is_err());
 }
+
+#[test]
+fn a_bridge_cut_and_not_saved_never_comes_back_with_another() {
+    let [here, b, c] = [(); 3].map(|()| computer());
+    let (with_b, with_c) = (joined(&here.0, &b.0).0, joined(&here.0, &c.0).0);
+    let (folder, keys) = (Folder::new(), Locker(here.0));
+    let mut list = Roster::open(&folder.0, Role::Controls, keys).unwrap();
+    for (name, proof) in [("one", &with_b), ("two", &with_c)] {
+        list.add(name, proof, None, NOW).unwrap();
+    }
+    let told = Arc::new(Mutex::new(BTreeSet::new()));
+    let heard = Arc::clone(&told);
+    let tell = Box::new(move |controllers| *heard.lock().unwrap() = controllers);
+    let book = Book::new(Arc::new(Mutex::new(list)), tell);
+    let bridges = book.bridges();
+    let (b, c) = (with_b.machine(), with_c.machine());
+    let meets = |machine| {
+        let said = book.transcript_of(machine).unwrap();
+        book.met(machine, &said, NOW).unwrap();
+    };
+    meets(b);
+    assert!(bridges.of(b).is_some() && told.lock().unwrap().contains(&b));
+    let in_the_way = folder.0.join("computers.json.next");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert!(book.leave(b, Leaving::Forgotten).is_err());
+    assert_eq!(bridges.of(b), None);
+    std::fs::remove_dir(&in_the_way).unwrap();
+    meets(c);
+    assert!(bridges.of(c).is_some());
+    assert_eq!(bridges.of(b), None);
+    assert_eq!(*told.lock().unwrap(), BTreeSet::from([c]));
+    assert_eq!(book.leave(b, Leaving::Forgotten), Ok(vec![b]));
+    assert_eq!((bridges.of(b), book.transcript_of(b)), (None, None));
+}

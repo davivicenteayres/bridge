@@ -26,6 +26,7 @@ pub struct Book<K> {
     list: Arc<Mutex<Roster<K>>>,
     tell: TellControllers,
     bridges: Bridges,
+    cut: Mutex<BTreeSet<MachineId>>,
 }
 
 impl<K: JoinKeys + Send> Book<K> {
@@ -34,6 +35,7 @@ impl<K: JoinKeys + Send> Book<K> {
             list,
             tell,
             bridges: Bridges::default(),
+            cut: Mutex::default(),
         };
         book.publish(&book.list());
         book
@@ -44,8 +46,17 @@ impl<K: JoinKeys + Send> Book<K> {
     }
 
     fn publish(&self, list: &Roster<K>) {
-        self.bridges.put(list.bridged());
-        (self.tell)(list.controllers());
+        let still_listed = list.machines();
+        let mut cut = self.cut();
+        cut.retain(|machine| still_listed.contains(machine));
+        let mut bridged = list.bridged();
+        bridged.retain(|machine, _| !cut.contains(machine));
+        self.bridges.put(bridged);
+        (self.tell)(list.controllers().difference(&cut).copied().collect());
+    }
+
+    fn cut(&self) -> MutexGuard<'_, BTreeSet<MachineId>> {
+        self.cut.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn list(&self) -> MutexGuard<'_, Roster<K>> {
@@ -71,6 +82,7 @@ impl<K: JoinKeys + Send> Members for Book<K> {
     }
 
     fn leave(&self, machine: MachineId, how: Leaving) -> Result<Vec<MachineId>, RosterError> {
+        self.cut().insert(machine);
         self.bridges.cut(machine);
         let mut list = self.list();
         let before = list.machines();
