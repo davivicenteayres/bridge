@@ -65,14 +65,10 @@ impl Shelf {
         self.folder.join(name + ".json")
     }
 
-    #[cfg(unix)]
     fn sync(&self) -> io::Result<()> {
-        fs::File::open(&self.folder)?.sync_all()
-    }
-
-    #[cfg(not(unix))]
-    #[expect(clippy::unused_self, clippy::unnecessary_wraps)]
-    const fn sync(&self) -> io::Result<()> {
+        if cfg!(unix) {
+            fs::File::open(&self.folder)?.sync_all()?;
+        }
         Ok(())
     }
 }
