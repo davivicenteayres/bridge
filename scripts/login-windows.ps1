@@ -4,7 +4,7 @@ if ($env:GITHUB_ACTIONS -ne "true") { throw "cria um usuário, muda o hosts e co
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -Namespace Login -Name Front -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr window, bool altTab);
+[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int how);
 '@
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 $root = Split-Path $PSScriptRoot -Parent
@@ -82,8 +82,6 @@ function Push-Button([string]$name) {
 
 function Test-LastPage {
   foreach ($browser in @(Get-Process -Name msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })) {
-    [Login.Front]::SwitchToThisWindow($browser.MainWindowHandle, $true)
-    Start-Sleep -Milliseconds 700
     (Save-Window "login-2-browser").Dispose()
     $named = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, "Pronto, você entrou.")
     $page = [System.Windows.Automation.AutomationElement]::FromHandle($browser.MainWindowHandle)
@@ -218,7 +216,11 @@ avatars.githubusercontent.com {
   Wait-Until "entrar, pelo navegador" { $words = @(Get-Words); $words -ccontains "Pular" -or $words -ccontains "Começar" }
   Wait-Until "a Bridge vir para a frente do navegador" { [Login.Front]::GetForegroundWindow() -eq $app.MainWindowHandle }
   (Save-Window "login-2-front").Dispose()
+  $ours = $app.MainWindowHandle
+  [Login.Front]::ShowWindowAsync($ours, 6) | Out-Null
+  Start-Sleep -Milliseconds 1500
   Wait-Until "a página do fim do login" { Test-LastPage }
+  [Login.Front]::ShowWindowAsync($ours, 9) | Out-Null
   Get-Process -Name msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   if (@(Get-Words) -ccontains "Pular") { Push-Button "Pular" }
   Push-Button "Começar"
