@@ -118,7 +118,7 @@ private final class FakeHostKeys: HostKeys {
 
     @Test func aRequestGoesOutTheOrderIsSignedOnceAndTheEndIsTold() async throws {
         let bridge = await Bridge()
-        let errand = try #require(await bridge.talk.ask(stop))
+        let errand = try await bridge.talk.ask(stop)
         await bridge.pipe.waitFor(1)
         #expect(bridge.pipe.lines[0].contains(#""wants""#))
         bridge.pipe.say(order(errand, "confirm", number: 1))
@@ -133,14 +133,14 @@ private final class FakeHostKeys: HostKeys {
         bridge.pipe.say(#"{"news":{"errand":\#(errand),"what":{"ended":"unsure"}}}"#)
         #expect(await bridge.next() == .closed(.notUnderstood))
         #expect(bridge.pipe.closed)
-        #expect(await bridge.talk.ask(stop) == nil)
+        await #expect(throws: HostUnasked.notOpen) { try await bridge.talk.ask(stop) }
     }
 
     @Test func cancellingClosesTheBoxAndNothingIsSigned() async throws {
         for byTheHost in [false, true] {
             let keys = FakeHostKeys(answersBox: false)
             let bridge = await Bridge(keys)
-            let errand = try #require(await bridge.talk.ask(stop))
+            let errand = try await bridge.talk.ask(stop)
             bridge.pipe.say(order(errand, "confirm", number: 1))
             bridge.pipe.say(#"{"asks":{"number":9,"what":"orderKey"}}"#)
             await bridge.pipe.waitFor(2)
@@ -176,6 +176,32 @@ private final class FakeHostKeys: HostKeys {
             #expect(bridge.pipe.lines[3].contains("failed") && bridge.pipe.lines[4].contains("failed"))
             #expect(bridge.pipe.lines[5].contains("done"))
             await bridge.talk.stop()
+        }
+    }
+
+    @Test func aMessageTooLongIsNeverSentAndTheTalkGoesOn() async throws {
+        let bridge = await Bridge()
+        let there = there
+        let say = { (text: String) in HostRequest.say(on: there, agent: Self.agent, text: text) }
+        for text in [String(repeating: "a", count: 300_000), String(repeating: "\u{1}", count: 6000), String(repeating: "é", count: 17_000)] {
+            await #expect(throws: HostUnasked.tooLong) { try await bridge.talk.ask(say(text)) }
+        }
+        #expect(bridge.pipe.lines.isEmpty)
+        #expect(try await bridge.talk.ask(say(String(repeating: "😀", count: 4000))) == 1)
+        #expect(bridge.pipe.lines.count == 1)
+        await bridge.talk.stop()
+    }
+
+    @Test func nothingIsAnsweredBeforeTheVersionIsKnown() async {
+        for line in [
+            #"{"asks":{"number":1,"what":{"signList":{"text":"kiwibridge-host-list-v1\n1"}}}}"#, #"{"asks":{"number":1,"what":"orderKey"}}"#,
+            #"{"neverMind":{"number":1}}"#,
+        ] {
+            let keys = FakeHostKeys()
+            let bridge = await Bridge(keys, isReady: false)
+            bridge.pipe.say(line)
+            #expect(await bridge.next() == .closed(.notUnderstood))
+            #expect(bridge.pipe.lines.isEmpty && keys.signed.withLock { $0.isEmpty })
         }
     }
 

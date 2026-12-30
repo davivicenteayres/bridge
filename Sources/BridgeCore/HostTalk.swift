@@ -16,6 +16,11 @@ public enum HostEvent: Sendable, Equatable {
     case closed(HostClosing)
 }
 
+public enum HostUnasked: Error, Equatable {
+    case notOpen
+    case tooLong
+}
+
 public enum HostClosing: Sendable, Equatable {
     case hostGone
     case notUnderstood
@@ -164,6 +169,7 @@ private enum HostAnswer: Encodable {
 public actor HostTalk {
     public static let version = 1
     public static let maxLineBytes = 256 * 1024
+    public static let maxRequestBytes = 32 * 1024
 
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
@@ -192,13 +198,17 @@ public actor HostTalk {
         close(.hostGone)
     }
 
-    public func ask(_ request: HostRequest) -> UInt64? {
-        guard isReady, !isClosed else { return nil }
-        last += 1
-        kept.keep(request, as: last)
-        going.insert(last)
-        say(HostSays(wants: .init(errand: last, what: request)))
-        return last
+    public func ask(_ request: HostRequest) throws(HostUnasked) -> UInt64 {
+        guard isReady, !isClosed else { throw .notOpen }
+        let errand = last + 1
+        guard let line = line(HostSays(wants: .init(errand: errand, what: request))), line.utf8.count <= Self.maxRequestBytes,
+            EloRelay.asciiOnly(line).utf8.count < Self.maxLineBytes
+        else { throw .tooLong }
+        last = errand
+        kept.keep(request, as: errand)
+        going.insert(errand)
+        pipe.send(line)
+        return errand
     }
 
     public func cancel(_ errand: UInt64) {
@@ -219,19 +229,19 @@ public actor HostTalk {
             told.yield(.ready)
             return true
         }
+        guard isReady else { return false }
         switch line {
         case .ready: return false
         case .asks(let ask): answer(ask)
         case .neverMind(let given): boxes.removeValue(forKey: given.number)?.task.cancel()
         case .news(let news):
-            guard isReady, going.contains(news.errand) else { return false }
+            guard going.contains(news.errand) else { return false }
             if case .ended = news.what {
                 going.remove(news.errand)
                 forget(news.errand)
             }
             told.yield(.news(errand: news.errand, news.what))
         case .settled(let settled):
-            guard isReady else { return false }
             told.yield(.settled(crossing: settled.crossing, settled.how))
         }
         return true
@@ -293,8 +303,12 @@ public actor HostTalk {
     }
 
     private func say(_ what: HostSays) {
-        guard !isClosed, let line = try? JSONEncoder().encode(what) else { return }
-        pipe.send(String(decoding: line, as: UTF8.self))
+        guard !isClosed, let line = line(what) else { return }
+        pipe.send(line)
+    }
+
+    private func line(_ what: HostSays) -> String? {
+        (try? JSONEncoder().encode(what)).map { String(decoding: $0, as: UTF8.self) }
     }
 
     private func close(_ how: HostClosing) {
