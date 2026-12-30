@@ -16,6 +16,7 @@ pub mod door;
 pub mod errands;
 pub mod forgetting;
 pub mod hands;
+pub mod inside;
 pub mod join;
 pub mod joining;
 pub mod joins;

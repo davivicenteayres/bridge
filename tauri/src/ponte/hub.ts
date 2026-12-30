@@ -1,6 +1,6 @@
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
-import type { AccountMachine, Path, Reach, System } from "../host/people.ts";
+import type { AccountMachine, Path, Reach, System, Standing } from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -111,11 +111,36 @@ export function reachLines(
   ];
 }
 
+export function standingLine(standing: Standing): string | null {
+  if (standing === "fine") return null;
+  if (standing === "cut")
+    return "Este computador está sem conta. Entre de novo para ligar os seus computadores.";
+  if (standing === "anotherAccount")
+    return "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta.";
+  const until = day.format(new Date(standing.loosensAt * 1000));
+  return `Entre de novo na sua conta até o dia ${until}. Até lá, os seus computadores continuam ligados.`;
+}
+
+export const cutWord = (standing: Standing): string | null =>
+  standing === "cut" ? "Entre na conta" : standing === "anotherAccount" ? "De outra conta" : null;
+
+export const pontesLines = (
+  standing: Standing,
+  reach: Reach | null,
+  computers: readonly Pick<HostListed, "machine" | "name" | "system">[],
+  since: Readonly<Record<string, number>> = {},
+): string[] => {
+  const line = computers.length > 0 ? standingLine(standing) : null;
+  const isCut = line !== null && cutWord(standing) !== null;
+  return [...(line === null ? [] : [line]), ...(isCut ? [] : reachLines(reach, computers, since))];
+};
+
 function joined(
   one: HostListed,
   view: Pick<HostView, "lists" | "problems"> & { paths?: Readonly<Record<string, Path>> },
   since: number | null,
   now: Date,
+  cut: string | null,
 ): Spoke {
   const entered = isNameless(one) && since !== null ? enteredAt(since, now) : null;
   const spoke = {
@@ -124,6 +149,8 @@ function joined(
     drawn: drawnAs(one.system),
     opens: "panel" as const,
   };
+  if (cut !== null)
+    return { ...spoke, line: cut, under: null, entered, isWell: false, isLinked: false };
   if (one.waiting) {
     return {
       ...spoke,
@@ -200,7 +227,10 @@ export function asOne(all: readonly Spoke[], twin: string | null, isAway: boolea
 
 export function spokesOf(
   home: Home | null,
-  view: Pick<HostView, "computers" | "lists" | "problems"> & Partial<Pick<HostView, "paths">>,
+  view: Pick<HostView, "computers" | "lists" | "problems"> &
+    Partial<Pick<HostView, "paths">> & {
+      standing?: Standing;
+    },
   inTheAccount: readonly AccountMachine[] = [],
   now = new Date(),
 ): Spoke[] {
@@ -222,7 +252,7 @@ export function spokesOf(
     ...mine,
     ...view.computers.map((one) => {
       const known = inTheAccount.find(({ machine }) => machine === one.machine);
-      return joined(one, view, known?.since ?? null, now);
+      return joined(one, view, known?.since ?? null, now, cutWord(view.standing ?? "fine"));
     }),
     ...inTheAccount
       .filter((one) => !one.isYou && !one.isForgotten)

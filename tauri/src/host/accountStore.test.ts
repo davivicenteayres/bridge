@@ -24,6 +24,7 @@ const ana: You = {
   provider: "github",
   photo: null,
   hasAccountPhoto: true,
+  usesAccountPhoto: false,
 };
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
@@ -248,6 +249,21 @@ test("the news of the account come through the same line as the others", () => {
     kind: "opens",
     errand: 3,
   });
+});
+
+test("how this computer stands with its account is heard, and what is not known changes nothing", () => {
+  const { store } = fake();
+  const heard = link.others.flatMap((one) => ("standing" in one ? [readEvent(one)] : []));
+  expect(heard.map((event) => event?.kind === "standing" && event.standing)).toEqual([
+    "fine",
+    { loosensAt: 1_798_000_000 },
+    "cut",
+    "anotherAccount",
+  ]);
+  for (const event of heard) if (event) store.hear(event);
+  expect(store.read().standing).toBe("anotherAccount");
+  for (const wrong of ["other", null, { loosensAt: "soon" }, {}])
+    expect(readEvent({ standing: wrong })).toBeNull();
 });
 
 test("a new name shows at once, and the old one is back if it was not kept", async () => {

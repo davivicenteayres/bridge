@@ -13,6 +13,7 @@ use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
+use bridge_host::inside::Inside;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
@@ -188,6 +189,10 @@ async fn serve(
     if let Some(folder) = &folder {
         host.keep_names(Names::at(folder)).await;
     }
+    let inside = folder.as_deref().zip(bridges.clone());
+    let inside = inside.map(|(folder, bridges)| {
+        Inside::at(folder, here, Box::new(now), Arc::clone(&host), bridges)
+    });
     let signs = identity.clone();
     let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));
     let build = || {
@@ -231,12 +236,14 @@ async fn serve(
                     host.start_again(Again::SwitchesAccount, is_free).await
                 })
             }),
-            account: People::new(ours, about.clone()),
+            account: People::new(ours, about.clone(), inside.clone()),
             about: about.clone(),
+            inside: inside.clone(),
             joins: Joins {
                 server: joining,
                 list,
                 expects: Box::new(move |machine| expecting.joined(machine)),
+                inside: inside.clone(),
                 is_moving: Box::new(move |machine| moving.is_open_with(machine)),
                 now,
                 one: tokio::sync::Mutex::new(()),
@@ -269,6 +276,10 @@ async fn serve(
         reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
+        if let Some(inside) = inside.clone() {
+            let tells = Arc::clone(&link);
+            tokio::spawn(inside.keep_telling(move |what| tells.unasked(&what)));
+        }
         if let Some(about) = about.clone() {
             let tells = Arc::clone(&link);
             tokio::spawn(Arc::clone(&about).keep_telling(move |what| tells.unasked(&what)));
@@ -294,6 +305,7 @@ async fn serve(
             watched,
             is_relayed: false,
             about: about.clone(),
+            inside: inside.clone(),
         })
     });
     let says = |state: &State| {

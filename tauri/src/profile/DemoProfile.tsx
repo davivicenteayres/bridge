@@ -45,6 +45,7 @@ export const demoYou = (word: string): You => ({
   provider: "github",
   photo: word === "profilePhoto" ? demoPhoto() : null,
   hasAccountPhoto: word === "profilePhoto",
+  usesAccountPhoto: false,
 });
 
 const DAY = 86_400;

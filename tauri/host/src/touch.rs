@@ -9,8 +9,8 @@ use tokio::task::{Id, JoinError, JoinSet};
 use tokio::time::{Instant, sleep_until};
 
 use crate::about_you::AboutYou;
-use crate::account::OUT;
 use crate::client::{Line, ServerError};
+use crate::inside::{Inside, Word};
 use crate::net::{Host, relay_config};
 use crate::peers::MachineId;
 use crate::post::{Post, Round, With};
@@ -76,6 +76,7 @@ pub struct Touch<L, S, H> {
     pub watched: watch::Receiver<bool>,
     pub is_relayed: bool,
     pub about: Option<Arc<AboutYou>>,
+    pub inside: Option<Arc<Inside>>,
 }
 
 #[derive(Default)]
@@ -179,7 +180,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         aside: &mut Aside,
         now: u64,
     ) -> (Option<State>, bool) {
-        let mut bridges = self.bridges.machines();
+        let mut bridges = self.bridges.all_machines();
         bridges.extend(waiting);
         aside.out = self.host.forgotten_by().await.into_iter().collect();
         let all = &bridges | &aside.out;
@@ -188,13 +189,28 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             .settling
             .retain(|machine, it| it.is_running || all.contains(machine));
         let login = self.about.as_ref().map(|it| it.login());
-        let round = self.trade(&bridges, &aside.out, now).await;
-        if let (Some(round), Some(about), Some(login)) = (&round, &self.about, login)
-            && matches!(&round.failed, Some(ServerError::Refused(why)) if why == OUT)
-        {
+        let inside = self.inside.clone();
+        let turn = inside.as_ref().map(|it| it.login());
+        let round = if inside.as_ref().is_none_or(|it| it.asks_the_server()) {
+            self.trade(&bridges, &aside.out, now).await
+        } else {
+            None
+        };
+        let word = round.as_ref().and_then(|it| it.account);
+        if let (Some(Word::Ended), Some(about), Some(login)) = (word, &self.about, login) {
             about.account_is_gone(login);
         }
-        let may_relay = round.as_ref().map_or(Some(false), |it| it.may_relay);
+        if let Some((inside, turn)) = inside.zip(turn) {
+            if let Some(word) = word {
+                inside.heard(turn, word);
+            }
+            inside.keeps();
+        }
+        let may_relay = if self.bridges.is_closed() {
+            Some(false)
+        } else {
+            round.as_ref().map_or(Some(false), |it| it.may_relay)
+        };
         if let Some(may_relay) = may_relay {
             self.relayed(may_relay).await;
         }
@@ -259,6 +275,9 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
     }
 
     fn meet(&self, waiting: &BTreeSet<MachineId>, aside: &mut Aside) {
+        if self.bridges.is_closed() {
+            return;
+        }
         for &machine in waiting {
             let Some(address) = self.addresses.of(machine) else {
                 continue;
@@ -267,14 +286,18 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                 continue;
             }
             let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
-            let relays = self.relays.clone();
+            let (relays, bridges) = (self.relays.clone(), self.bridges.clone());
             aside.run(Task::Meeting(machine), async move {
-                let _ = host.go_meet(&endpoint, address, &relays).await;
+                let meets = host.go_meet(&endpoint, address, &relays);
+                let _ = bridges.while_open(meets).await;
             });
         }
     }
 
     fn tell(&self, aside: &mut Aside) {
+        if self.bridges.is_closed() {
+            return;
+        }
         let machines = &self.bridges.machines() | &aside.out;
         let telling = &mut aside.telling;
         telling.retain(|machine, it| it.is_running || machines.contains(machine));
@@ -299,9 +322,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             };
             aside.telling.insert(machine, running);
             let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
-            let relays = self.relays.clone();
+            let (relays, bridges) = (self.relays.clone(), self.bridges.clone());
             aside.run(Task::Telling(machine), async move {
-                let _ = host.go_tell(&endpoint, address, &relays).await;
+                let tells = host.go_tell(&endpoint, address, &relays);
+                let _ = bridges.while_open(tells).await;
             });
         }
     }

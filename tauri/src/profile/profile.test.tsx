@@ -57,6 +57,7 @@ const shown = (rest: Partial<Account>, start: ProfileAsk | null = null, owner: P
         provider: "google",
         photo: null,
         hasAccountPhoto: false,
+        usesAccountPhoto: false,
         ...owner,
       }}
       account={account(rest)}
@@ -148,6 +149,9 @@ test("the photo buttons are only the ones that can do something", () => {
   expect(shown({})).not.toContain("Usar a da conta");
   expect(shown({})).not.toContain("Tirar a foto");
   expect(shown({}, null, { hasAccountPhoto: true })).toContain("Usar a da conta");
+  expect(shown({}, null, { hasAccountPhoto: true, usesAccountPhoto: true })).not.toContain(
+    "Usar a da conta",
+  );
   expect(shown({}, null, { photo: "A".repeat(65_536) })).toContain("Tirar a foto");
 });
 

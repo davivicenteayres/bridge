@@ -14,18 +14,22 @@ public struct AccountOwner: Sendable, Equatable {
     public let provider: HostProvider?
     public var photo: HostPhoto?
     public let hasAccountPhoto: Bool
+    public let usesAccountPhoto: Bool
 
     public static let nobody = AccountOwner(name: "", provider: nil)
 
-    public init(name: String, provider: HostProvider?, photo: HostPhoto? = nil, hasAccountPhoto: Bool = false) {
+    public init(name: String, provider: HostProvider?, photo: HostPhoto? = nil, hasAccountPhoto: Bool = false, usesAccountPhoto: Bool = false) {
         self.name = name
         self.provider = provider
         self.photo = photo
         self.hasAccountPhoto = hasAccountPhoto
+        self.usesAccountPhoto = usesAccountPhoto
     }
 
     public init(_ you: HostYou) {
-        self.init(name: you.name ?? "", provider: you.provider, photo: you.photo, hasAccountPhoto: you.hasAccountPhoto)
+        self.init(
+            name: you.name ?? "", provider: you.provider, photo: you.photo, hasAccountPhoto: you.hasAccountPhoto,
+            usesAccountPhoto: you.usesAccountPhoto)
     }
 
     public var providers: [HostProvider] { provider.map { [$0] } ?? [.github, .google] }

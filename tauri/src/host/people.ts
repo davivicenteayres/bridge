@@ -30,7 +30,10 @@ export type You = {
   provider: Provider | null;
   photo: string | null;
   hasAccountPhoto: boolean;
+  usesAccountPhoto: boolean;
 };
+
+export type Standing = "fine" | "cut" | "anotherAccount" | { loosensAt: number };
 
 export type Unopened = { number: number; kind: PhotoKind; bytes: Uint8Array<ArrayBuffer> };
 
@@ -262,6 +265,7 @@ export function readYou(value: unknown): You {
     provider: orNothing(read["provider"], (site) => among(["github", "google"], site)),
     photo: orNothing(read["photo"], photo),
     hasAccountPhoto: flag(read["hasAccountPhoto"]),
+    usesAccountPhoto: flag(read["usesAccountPhoto"]),
   };
 }
 
@@ -298,6 +302,11 @@ export function readPath(value: unknown): Path {
     lastSeen: orNothing(read["lastSeen"], count),
   };
 }
+
+export const readStanding = (value: unknown): Standing =>
+  typeof value === "string"
+    ? among(["fine", "cut", "anotherAccount"], value)
+    : { loosensAt: count(fields(value)["loosensAt"]) };
 
 export function readReach(value: unknown): Reach {
   const read = fields(value);

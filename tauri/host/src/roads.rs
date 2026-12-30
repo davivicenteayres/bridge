@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
@@ -24,50 +24,87 @@ pub struct Bridged {
 }
 
 #[derive(Clone, Default)]
-pub struct Bridges(
-    Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
-    Arc<Mutex<BTreeSet<MachineId>>>,
-);
+pub struct Bridges {
+    open: Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
+    all: Arc<Mutex<BTreeMap<MachineId, Bridged>>>,
+    closed: Arc<watch::Sender<bool>>,
+    shut: Arc<Mutex<BTreeSet<MachineId>>>,
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 impl Bridges {
     pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
-        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        shut.retain(|machine| all.contains_key(machine));
-        drop(shut);
-        self.0.send_replace(all);
+        held(&self.shut).retain(|machine| all.contains_key(machine));
+        let mut kept = held(&self.all);
+        *kept = all;
+        self.show(&kept);
     }
 
     pub fn cut(&self, machine: MachineId) {
-        self.0.send_modify(|all| drop(all.remove(&machine)));
+        let mut kept = held(&self.all);
+        kept.remove(&machine);
+        self.show(&kept);
+    }
+
+    pub fn close(&self, is_closed: bool) {
+        let kept = held(&self.all);
+        self.closed.send_replace(is_closed);
+        self.show(&kept);
+    }
+
+    fn show(&self, kept: &BTreeMap<MachineId, Bridged>) {
+        let shown = if self.is_closed() {
+            BTreeMap::new()
+        } else {
+            kept.clone()
+        };
+        self.open.send_replace(shown);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        *self.closed.borrow()
+    }
+
+    pub async fn while_open<T>(&self, work: impl Future<Output = T>) -> Option<T> {
+        let mut closed = self.closed.subscribe();
+        tokio::select! {
+            biased;
+            _ = closed.wait_for(|it| *it) => None,
+            done = work => Some(done),
+        }
+    }
+
+    pub fn all_machines(&self) -> BTreeSet<MachineId> {
+        held(&self.all).keys().copied().collect()
     }
 
     pub fn shut_us_out(&self, machine: MachineId) {
-        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        if shut.insert(machine) {
-            drop(shut);
-            self.0.send_modify(|_| ());
+        if held(&self.shut).insert(machine) {
+            self.open.send_modify(|_| ());
         }
     }
 
     pub fn has_shut_us_out(&self, machine: MachineId) -> bool {
-        let shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        shut.contains(&machine)
+        held(&self.shut).contains(&machine)
     }
 
     pub fn of(&self, machine: MachineId) -> Option<Bridged> {
-        self.0.borrow().get(&machine).cloned()
+        self.open.borrow().get(&machine).cloned()
     }
 
     pub fn machines(&self) -> BTreeSet<MachineId> {
-        self.0.borrow().keys().copied().collect()
+        self.open.borrow().keys().copied().collect()
     }
 
     pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, Bridged>> {
-        self.0.subscribe()
+        self.open.subscribe()
     }
 
     pub async fn gone(&self, machine: MachineId, exchange: Transcript) {
-        let mut seen = self.0.subscribe();
+        let mut seen = self.open.subscribe();
         let is_gone = |all: &BTreeMap<MachineId, Bridged>| {
             all.get(&machine).map(|bridged| bridged.exchange) != Some(exchange)
         };
@@ -182,7 +219,10 @@ impl Ways {
             return false;
         };
         let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
-        met.await.is_ok()
+        self.bridges
+            .while_open(met)
+            .await
+            .is_some_and(|it| it.is_ok())
     }
 }
 

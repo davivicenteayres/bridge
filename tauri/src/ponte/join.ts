@@ -105,6 +105,11 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
         first: "close",
         second: null,
       };
+    case "anotherAccount":
+      return account(
+        "As pontes daqui são de outra conta",
+        "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado.",
+      );
     case "notInAnAccount":
       return account("Entre na conta primeiro", "Os dois computadores precisam da mesma conta.");
     default:

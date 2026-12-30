@@ -14,14 +14,14 @@ use crate::visits::{How, Path, Visits};
 
 const SOON: Duration = Duration::from_secs(20);
 
-struct Seen {
+pub(super) struct Seen {
     watched: watch::Sender<bool>,
     asks: watch::Sender<usize>,
-    addresses: Addresses,
+    pub(super) addresses: Addresses,
     paths: Arc<Mutex<Vec<Path>>>,
 }
 
-fn visits(side: &Side) -> Seen {
+pub(super) fn visits(side: &Side) -> Seen {
     let (watched, asks) = (watch::Sender::new(true), watch::Sender::new(0));
     let (addresses, paths) = (Addresses::default(), Arc::default());
     let visits = Visits {
@@ -52,7 +52,7 @@ impl Seen {
         self.paths.lock().unwrap().iter().map(|it| it.how).collect()
     }
 
-    async fn until(&self, hows: &[How]) {
+    pub(super) async fn until(&self, hows: &[How]) {
         let same = timeout(SOON, async {
             while self.hows() != hows {
                 tokio::time::sleep(Duration::from_millis(20)).await;

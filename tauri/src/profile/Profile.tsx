@@ -71,7 +71,7 @@ function PhotoButtons({ owner, photo }: { owner: You; photo: PhotoActs }) {
       <button type="button" className="capsule" onClick={() => field.current?.click()}>
         Trocar foto…
       </button>
-      {owner.hasAccountPhoto ? (
+      {owner.hasAccountPhoto && !owner.usesAccountPhoto ? (
         <button type="button" className="capsule" onClick={photo.onUseAccount}>
           Usar a da conta
         </button>

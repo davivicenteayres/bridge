@@ -149,4 +149,30 @@ struct ComputerHubTests {
         #expect(clocks.count == 2 && clocks[1].hasPrefix("A hora deste computador e a de “Torre” não batem."))
         #expect(ComputerHub.reachLines(HostReach(server: .ok), among: [torre]).isEmpty)
     }
+
+    private struct Stand: Decodable {
+        let standing: HostStanding
+        let line: String?
+        let word: String?
+    }
+
+    @Test("sem conta, a roda e o aviso dizem-no, com as mesmas palavras nos dois apps")
+    func whoIsWithoutTheAccountSaysSo() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/standing.json")
+        let all = try JSONDecoder().decode([Stand].self, from: Data(contentsOf: file))
+        let torre = try one(1)
+        #expect(all.count == 4)
+        for said in all {
+            #expect(ComputerHub.standingLine(said.standing) == said.line)
+            let seen = ComputerHub.spokes(
+                home: nil, computers: [torre], lists: [torre.machine: list], problems: [torre.machine],
+                paths: [torre.machine: HostPath(machine: torre.machine, how: .noAnswer, lastSeen: 0)], standing: said.standing
+            ).first
+            #expect(seen?.line == said.word ?? "Não responde agora" && seen?.isLinked == false)
+            #expect(said.word == nil || seen?.under == nil)
+            let about = ComputerHub.pontesLines(said.standing, HostReach(server: .noAnswer), among: [torre])
+            #expect(about.count == (said.line == nil ? 0 : 1) + (said.word == nil ? 1 : 0) && (said.line.map(about.contains) ?? true))
+            #expect(ComputerHub.pontesLines(said.standing, nil, among: []).isEmpty)
+        }
+    }
 }

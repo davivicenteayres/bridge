@@ -121,7 +121,7 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
     }
 
-    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway"])
+    @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
     }

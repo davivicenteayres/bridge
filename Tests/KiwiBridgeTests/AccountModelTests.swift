@@ -41,7 +41,7 @@ private actor AskedDesk: HostDesk {
 
 @MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
 struct AccountModelTests {
-    private let ana = HostYou(machine: nil, name: "Ana", provider: .github, photo: nil, hasAccountPhoto: true)
+    private let ana = HostYou(machine: nil, name: "Ana", provider: .github, photo: nil, hasAccountPhoto: true, usesAccountPhoto: false)
     private let seen = HostAccount(hasNoOwner: false, deletesNow: true, mayCancel: false, deletion: nil, notDelivered: [], machines: [])
     private let met = HostMet(number: "482915", secondsLeft: 300, with: .init(number: 2, since: 5, saysItIs: .windows, enteredByCode: false))
 
@@ -184,7 +184,7 @@ struct AccountModelTests {
         #expect(model.problem == .noAccountPhoto)
         model.rename("Bia")
         try await asked(desk, 4)
-        model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false)))
+        model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false, usesAccountPhoto: false)))
         model.hear(.news(errand: 4, .ended(.youChanged)))
         #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
         #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
@@ -227,6 +227,8 @@ struct AccountModelTests {
         let desk = AskedDesk()
         let model = model(desk)
         model.hear(.forgotYou(by: [tower]))
+        model.hear(.standing(.cut))
+        #expect(model.standing == .cut)
         model.act(.startAgain)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))

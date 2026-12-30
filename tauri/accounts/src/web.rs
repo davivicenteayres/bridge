@@ -71,6 +71,8 @@ pub struct Server {
 #[derive(Debug, PartialEq, Eq)]
 struct No(StatusCode, &'static str);
 
+const NOT_IN: &str = "notInAnAccount";
+
 #[derive(Clone, Copy)]
 struct Who {
     from: Identity,
@@ -479,6 +481,11 @@ impl Server {
         Ok(Who { from, site })
     }
 
+    async fn why_not_in(self: &Arc<Self>, from: Identity) -> Option<No> {
+        let why = self.on_disk(move |book| Ok(book.why_not_in(from))).await;
+        why.map_or_else(Some, |why| why.map(No::from))
+    }
+
     async fn answer(self: &Arc<Self>, who: Who, action: &str, body: &Bytes) -> Said {
         match action {
             "login" => self.ask_browser(who, &read(body)?),
@@ -878,7 +885,11 @@ async fn asked(
         Ok(who) => who,
         Err(no) => return answered(Err(no)),
     };
-    answered(server.answer(who, &action, &body).await)
+    let said = server.answer(who, &action, &body).await;
+    answered(match said {
+        Err(no) if no.1 == NOT_IN => Err(server.why_not_in(who.from).await.unwrap_or(no)),
+        said => said,
+    })
 }
 
 async fn go(State(server): State<Arc<Server>>, Path(ticket): Path<String>) -> Response {
@@ -1125,7 +1136,9 @@ impl From<book::Refused> for No {
             Why::TooManyMachines => Self(StatusCode::CONFLICT, "tooManyMachines"),
             Why::TooManyNow => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
             Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
-            Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::NotThere => Self(StatusCode::CONFLICT, NOT_IN),
+            Why::Ended => Self(StatusCode::CONFLICT, "accountEnded"),
+            Why::Left => Self(StatusCode::CONFLICT, "leftTheAccount"),
             Why::AnotherAccount => Self(StatusCode::CONFLICT, "anotherAccount"),
             Why::TooManyNotices => Self(StatusCode::CONFLICT, "tooManyNotices"),
             Why::MayNotCancel => Self(StatusCode::CONFLICT, "mayNotCancel"),
@@ -1156,7 +1169,7 @@ impl From<meet::Refused> for No {
     fn from(why: meet::Refused) -> Self {
         use meet::Refused as Why;
         match why {
-            Why::MayNot => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::MayNot => Self(StatusCode::CONFLICT, NOT_IN),
             Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
             Why::TwoOthersAreJoining(_) => Self(StatusCode::CONFLICT, "twoOthers"),
             Why::NoRandom => Self(StatusCode::SERVICE_UNAVAILABLE, "noRandom"),
@@ -1172,7 +1185,7 @@ impl From<letters::Refused> for No {
         use letters::Refused as Why;
         match why {
             Why::TooLong => BAD_BODY,
-            Why::NotInAnAccount => Self(StatusCode::CONFLICT, "notInAnAccount"),
+            Why::NotInAnAccount => Self(StatusCode::CONFLICT, NOT_IN),
             Why::NoBridge => Self(StatusCode::CONFLICT, "noBridge"),
         }
     }

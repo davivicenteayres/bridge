@@ -32,7 +32,7 @@ private struct PhotoButtons: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             GrowingButton("Trocar foto…") { isChoosing = true }
-            if owner.hasAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
+            if owner.hasAccountPhoto, !owner.usesAccountPhoto { GrowingButton("Usar a da conta", action: acts.useAccount) }
             if owner.photo != nil { GrowingButton("Tirar a foto", action: acts.remove) }
             if let problem { Text(problem.line).foregroundStyle(.decideText) }
         }

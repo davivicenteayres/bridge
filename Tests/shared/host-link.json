@@ -1270,6 +1270,20 @@
    }
   },
   {
+   "standing": "fine"
+  },
+  {
+   "standing": {
+    "loosensAt": 1798000000
+   }
+  },
+  {
+   "standing": "cut"
+  },
+  {
+   "standing": "anotherAccount"
+  },
+  {
    "asks": {
     "number": 2,
     "what": {
@@ -1356,7 +1370,8 @@
     "name": "Meu",
     "provider": "github",
     "photo": "PHOTO",
-    "hasAccountPhoto": true
+    "hasAccountPhoto": true,
+    "usesAccountPhoto": false
    }
   },
   {
@@ -1365,7 +1380,8 @@
     "name": null,
     "provider": null,
     "photo": null,
-    "hasAccountPhoto": false
+    "hasAccountPhoto": false,
+    "usesAccountPhoto": false
    }
   },
   {

@@ -25,6 +25,7 @@ struct HubAround {
     var asksToForget = false
     var twin: HostMachine?
     var isDemoAway = false
+    var standing = HostStanding.fine
     let join: () -> Void
 
     @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
@@ -51,8 +52,10 @@ struct HubAround {
     @MainActor private func all(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
-            account: account)
+            account: account, standing: standing)
     }
+
+    var cut: String? { ComputerHub.cutWord(standing) }
 }
 
 extension PonteScene {
@@ -280,9 +283,11 @@ struct ComputersHubDemo: View {
             BridgeView(
                 hub: HubAround(
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
-                    notices: (forgets ? notices : []) + ComputerHub.reachLines(host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
+                    notices: (forgets ? notices : [])
+                        + ComputerHub.pontesLines(
+                            demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },
-                    asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway
+                    asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway, standing: demo.standing
                 ) { joins = .join }
             )
             .task { await host.follow() }

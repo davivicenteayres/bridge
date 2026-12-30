@@ -17,6 +17,7 @@ import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
 import {
   asOne,
+  cutWord,
   drawnAs,
   enteredOf,
   HOME,
@@ -24,7 +25,7 @@ import {
   nameOf,
   opensInstead,
   placeOf,
-  reachLines,
+  pontesLines,
   spokesOf,
   twinOf,
   type Home,
@@ -90,7 +91,8 @@ export function LivePonte({
   }, [hosts, names]);
   const heard = useHomeComputer(mac);
   const twin = twinOf(heard, people.you.machine, view.computers, otherOf(mine));
-  const spokes = (home: Home | null) => spokesOf(home, view, account?.machines ?? []);
+  const spokes = (home: Home | null) =>
+    spokesOf(home, { ...view, standing: people.standing }, account?.machines ?? []);
   const isAway = opensInstead(
     macState(mac, 0),
     spokes(null).find(({ key }) => key === twin),
@@ -103,6 +105,7 @@ export function LivePonte({
   const isSame = showsAway || isHeld;
   const picked = known.find(({ machine }) => machine === (isHeld ? twin : at));
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
+  const cut = cutWord(people.standing);
   const close = () => accounts.closeJoining();
   const [by] = people.forgotYou;
   const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
@@ -159,7 +162,7 @@ export function LivePonte({
   }
   const notices = [
     ...forgetNotices(people),
-    ...reachLines(view.reach, view.computers, people.since),
+    ...pontesLines(people.standing, view.reach, view.computers, people.since),
   ];
   return (
     <>
@@ -202,6 +205,7 @@ export function LivePonte({
               homeAccess={homeLine(picked, mine, hasHome)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
+              cut={cut}
             />
           ) : null
         }
@@ -212,6 +216,7 @@ export function LivePonte({
           home={homeLine(same, mine, hasHome)}
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
           doing={doing}
+          isCut={cut !== null}
           onShow={showAgain}
         />
       ) : null}

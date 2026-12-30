@@ -16,6 +16,7 @@ use crate::hands::{
     Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
     Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
 };
+use crate::inside::Standing;
 use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
@@ -498,6 +499,10 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             server: Answers::NoAnswer,
             wrong_clocks: BTreeSet::from([TO]),
         }),
+        ToBridge::Standing(Standing::Fine),
+        ToBridge::Standing(Standing::LoosensAt(1_798_000_000)),
+        ToBridge::Standing(Standing::Cut),
+        ToBridge::Standing(Standing::AnotherAccount),
     ];
     let you = [
         You {
@@ -506,6 +511,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             provider: Some(Provider::GitHub),
             photo: Some(photo()),
             has_account_photo: true,
+            uses_account_photo: false,
         },
         You {
             machine: TO,
@@ -513,6 +519,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             provider: None,
             photo: None,
             has_account_photo: false,
+            uses_account_photo: false,
         },
     ];
     others.extend(asks.map(|what| ToBridge::Asks {

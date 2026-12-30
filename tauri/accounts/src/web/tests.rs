@@ -207,7 +207,13 @@ async fn the_button_enters_the_account_and_leaving_leaves() {
     let seen = open.ask(&mac, "account", "{}").await.body;
     assert!(seen.contains(&mac.id()) && seen.contains(r#""enteredByCode":false"#));
     assert_eq!(open.ask(&mac, "leave", "{}").await.status, 200);
-    assert_eq!(open.ask(&mac, "account", "{}").await.status, 409);
+    for action in ["account", "addresses"] {
+        let after = open.ask(&mac, action, "{}").await;
+        assert_eq!(
+            (after.status, after.body.as_str()),
+            (409, r#"{"error":"leftTheAccount"}"#)
+        );
+    }
 }
 
 #[tokio::test]
@@ -521,7 +527,15 @@ async fn deleting_asks_for_a_new_login_and_waits_unless_it_is_the_owner() {
     assert!(seen.contains(r#""deletion":null"#));
     let now = open.delete(&mac).await;
     assert_eq!(now.body, r#"{"state":"deleted"}"#);
-    assert_eq!(open.ask(&windows, "account", "{}").await.status, 409);
+    for computer in [&mac, &windows] {
+        for action in ["account", "addresses"] {
+            let after = open.ask(computer, action, "{}").await;
+            assert_eq!(
+                (after.status, after.body.as_str()),
+                (409, r#"{"error":"accountEnded"}"#)
+            );
+        }
+    }
 }
 
 #[tokio::test]

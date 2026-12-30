@@ -1,6 +1,6 @@
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::{Mutex as Turn, oneshot};
@@ -9,6 +9,7 @@ use tokio::time::Instant;
 use crate::account::{Done, Signs, Why, not_done, unless};
 use crate::client::{Line, Meet, Server, Short};
 use crate::errands::News;
+use crate::inside::Inside;
 use crate::join::{Failure, LASTS_SECONDS, Proof};
 use crate::joining::{JoinError, JoinKeys, Meeting, Person, join};
 use crate::peers::MachineId;
@@ -25,6 +26,7 @@ pub struct Joins<L, B> {
     pub server: Server<L, Signs>,
     pub list: B,
     pub expects: Expects,
+    pub inside: Option<Arc<Inside>>,
     pub is_moving: IsMoving,
     pub now: Now,
     pub one: Turn<()>,
@@ -92,6 +94,13 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
         let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
             return Done::GivenUp;
         };
+        if self
+            .inside
+            .as_ref()
+            .is_some_and(|it| it.is_of_another_account())
+        {
+            return Done::NotDone(Why::AnotherAccount);
+        }
         let role = {
             let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
             if let Err(why) = list.can_join() {

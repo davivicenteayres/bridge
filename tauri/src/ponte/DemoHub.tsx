@@ -13,7 +13,7 @@ import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
-import { asOne, HOME, nameOf, placeOf, reachLines, spokesOf } from "./hub.ts";
+import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
 
@@ -24,6 +24,7 @@ const hubWords = [
   "hubForget",
   "hubOne",
   "hubAway",
+  "hubCut",
   "hubForgot",
   "startAgain",
   "startAgainAll",
@@ -96,7 +97,7 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk()));
   const [chosen, setChosen] = useState(
-    word === "hubOther" || word === "hubForget" ? server.machine : HOME,
+    word === "hubOther" || word === "hubForget" || word === "hubCut" ? server.machine : HOME,
   );
   const view = useHost(store);
   useEffect(() => {
@@ -113,6 +114,7 @@ export function DemoHub({
   const mine = hereComputer(here) ?? "windows";
   const theirs = mine === "windows" ? "mac" : "windows";
   const isAway = word === "hubAway";
+  const standing = word === "hubCut" ? "cut" : "fine";
   const same = listed(7, { name: computerName(theirs), system: theirs });
   const twin = isAway || word === "hubOne" ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
@@ -150,7 +152,7 @@ export function DemoHub({
   );
   const notices = [
     ...(forgets ? forgetNotices(forgot) : []),
-    ...reachLines(reach, computers, since),
+    ...pontesLines(standing, reach, computers, since),
   ];
   return (
     <>
@@ -172,7 +174,7 @@ export function DemoHub({
             spokes={asOne(
               spokesOf(
                 isAway ? { ...home, ...away } : home,
-                { ...view, computers, paths },
+                { ...view, computers, paths, standing },
                 inTheAccount,
               ),
               twin,
@@ -190,6 +192,7 @@ export function DemoHub({
               store={store}
               here={demoHere}
               asksToForget={word === "hubForget"}
+              cut={cutWord(standing)}
               onForget={() => setForgets(true)}
             />
           ) : null

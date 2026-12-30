@@ -18,10 +18,13 @@ struct HostPanel: View {
     var entered: String?
     var mayBeHome = false
     var asksToForget = false
+    var cut: String?
     @State private var form: HostForm?
     @State private var isForgetting = false
 
-    private var list: HostAgentList? { model.lists[computer.machine] }
+    private var list: HostAgentList? { cut == nil ? model.lists[computer.machine] : nil }
+
+    private var problem: String? { cut ?? model.lookProblems[computer.machine] }
 
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
@@ -33,14 +36,16 @@ struct HostPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ThemeLine()
-                if let problem = model.lookProblems[computer.machine] {
+                if let problem {
                     HStack(spacing: 12) {
                         Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
                         Spacer(minLength: 0)
-                        if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
-                        Button("Tentar de novo") { model.look(at: computer) }
-                            .buttonStyle(.glass)
-                            .disabled(model.looking.contains(computer.machine))
+                        if cut == nil {
+                            if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
+                            Button("Tentar de novo") { model.look(at: computer) }
+                                .buttonStyle(.glass)
+                                .disabled(model.looking.contains(computer.machine))
+                        }
                     }
                     .padding(16)
                     if list != nil { ThemeLine() }
@@ -50,7 +55,7 @@ struct HostPanel: View {
                         if agent.id != list.agents.first?.id { ThemeLine() }
                         HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
                     }
-                } else if list != nil || model.lookProblems[computer.machine] == nil {
+                } else if list != nil || problem == nil {
                     Text(list == nil ? "Procurando os agentes…" : "Nenhum agente aberto.").foregroundStyle(.secondary).padding(16)
                 }
             }
@@ -136,12 +141,15 @@ struct AlsoInTheAccount: View {
     let forget: () -> Void
     var doing: HostModel.Doing?
     var show: () -> Void = {}
+    var isCut = false
     @State private var isAsking = false
 
     var body: some View {
         HStack(spacing: 16) {
             Text(
-                doing?.line ?? "O Windows também está na sua conta: a Bridge chega a ele fora de casa."
+                doing?.line
+                    ?? (isCut
+                        ? "A ponte pela internet com o Windows está parada." : "O Windows também está na sua conta: a Bridge chega a ele fora de casa.")
             )
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

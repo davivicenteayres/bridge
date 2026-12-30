@@ -218,6 +218,8 @@ mod tests {
             cut(png(9, 9), 6),
             cut(jpeg(9, 9), 5),
             b"\xff\xd8\xff\xe0\0\0\xff\xc0".to_vec(),
+            [b"\xff\xd8\xff\xe0\0\0".to_vec(), jpeg(9, 9)[2..].to_vec()].concat(),
+            b"\xff\xd8\xff\xe0\0\0\xff\xc0\0\x11\x08\0\x09\0\x09".to_vec(),
             b"\xff\xd8\xff\xda\0\x04\0\0\xff\xc0\0\x11\x08\0\x09\0\x09".to_vec(),
             b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(),
             b"GIF89a\x01\0\x01\0\0\0\0;".to_vec(),

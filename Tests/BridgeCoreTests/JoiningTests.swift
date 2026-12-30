@@ -60,7 +60,7 @@ struct JoiningTests {
     func sameWordsInBothApps() throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/join-ends.json")
         let ends = try JSONDecoder().decode([End].self, from: Data(contentsOf: file)).filter { $0.here == "mac" }
-        #expect(ends.count == 15)
+        #expect(ends.count == 16)
         for end in ends { #expect(Joining.failure(end.why) == .init(end.title, end.lines, first: end.first, second: end.second)) }
     }
 
