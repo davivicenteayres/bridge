@@ -12,6 +12,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::about_you::{AboutYou, Entered};
 use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
+use crate::inside::{Inside, Word};
 use crate::joins::{Joins, of_list};
 use crate::keyring::Keyring;
 use crate::login::{Code, LoginError, Proof, Provider, through_the_browser};
@@ -24,7 +25,6 @@ mod tests;
 const LOOKS_EVERY: Duration = Duration::from_millis(100);
 const SLOWER_BY: Duration = Duration::from_secs(5);
 const LONGEST_NAME: usize = 100;
-pub(crate) const OUT: &str = "notInAnAccount";
 
 pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
 
@@ -37,6 +37,7 @@ pub struct Here {
     pub entered: Arc<Notify>,
     pub starts_over: StartsOver,
     pub about: Option<Arc<AboutYou>>,
+    pub inside: Option<Arc<Inside>>,
 }
 
 impl Here {
@@ -46,6 +47,9 @@ impl Here {
             about.is_over();
         }
         let left = self.account.leave().await;
+        if let Some(inside) = &self.inside {
+            inside.is_over();
+        }
         Ok(matches!(
             left,
             Done::LeftAccount | Done::NotDone(Why::NotInAnAccount)
@@ -193,11 +197,17 @@ pub struct Desk<L> {
     server: Server<L, Signs>,
     one: Turn<()>,
     about: Option<Arc<AboutYou>>,
+    inside: Option<Arc<Inside>>,
 }
 
 impl<L: Line> Desk<L> {
-    pub const fn new(server: Server<L, Signs>, about: Option<Arc<AboutYou>>) -> Self {
+    pub const fn new(
+        server: Server<L, Signs>,
+        about: Option<Arc<AboutYou>>,
+        inside: Option<Arc<Inside>>,
+    ) -> Self {
         Self {
+            inside,
             server,
             one: Turn::const_new(()),
             about,
@@ -283,6 +293,9 @@ impl<L: Line> Desk<L> {
         match ended {
             Ok(Ended::Entered { profile, account }) => {
                 let name = profile.name.as_deref().and_then(clean_name);
+                if let Some(inside) = &self.inside {
+                    inside.entered(account.clone());
+                }
                 if let Some(about) = &self.about {
                     about.entered(Entered {
                         account,
@@ -296,7 +309,7 @@ impl<L: Line> Desk<L> {
             Ok(_) => Done::Unknown,
             Err(Fell::Ended(done)) => done,
             Err(Fell::Lost) => match self.look().await {
-                Err(ServerError::Refused(why)) if why == OUT => Done::NotDone(Why::NoAnswer),
+                Err(why) if Word::is_out(&why) => Done::NotDone(Why::NoAnswer),
                 _ => Done::Unknown,
             },
         }
@@ -310,8 +323,13 @@ impl<L: Line> Desk<L> {
     ) -> Done {
         let ended = self.browser("delete", with, None, opens, is_given_up);
         let done = self.deleted(ended.await).await;
-        if let (Done::AccountDeleted, Some(about)) = (&done, &self.about) {
-            about.account_is_gone(about.login());
+        if done == Done::AccountDeleted {
+            if let Some(about) = &self.about {
+                about.account_is_gone(about.login());
+            }
+            if let Some(inside) = &self.inside {
+                inside.ended();
+            }
         }
         done
     }
@@ -328,7 +346,7 @@ impl<L: Line> Desk<L> {
                     ..
                 }) => Done::AccountDeletedLater { at },
                 Ok(_) => Done::NotDone(Why::NoAnswer),
-                Err(ServerError::Refused(why)) if why == OUT => Done::AccountDeleted,
+                Err(why) if Word::is_out(&why) => Done::AccountDeleted,
                 Err(_) => Done::Unknown,
             },
         }
@@ -345,6 +363,11 @@ impl<L: Line> Desk<L> {
         if matches!(done, Done::NotDone(why) if why != Why::NotInAnAccount) {
             says(false);
         }
+        if let (Done::LeftAccount | Done::NotDone(Why::NotInAnAccount), Some(inside)) =
+            (&done, &self.inside)
+        {
+            inside.left();
+        }
         done
     }
 
@@ -354,7 +377,7 @@ impl<L: Line> Desk<L> {
             Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
                 match self.look().await {
                     Ok(_) => Done::NotDone(Why::NoAnswer),
-                    Err(ServerError::Refused(why)) if why == OUT => Done::LeftAccount,
+                    Err(why) if Word::is_out(&why) => Done::LeftAccount,
                     Err(_) => Done::Unknown,
                 }
             }
@@ -382,12 +405,14 @@ impl<L: Line> Desk<L> {
 
     async fn look(&self) -> Result<Seen, ServerError> {
         let login = self.about.as_ref().map(|it| it.login());
+        let turn = self.inside.as_ref().map(|it| it.login());
         let seen = self.server.ask("account", &Nothing {}).await;
-        if let (Err(ServerError::Refused(why)), Some(about), Some(login)) =
-            (&seen, &self.about, login)
-            && why == OUT
-        {
+        let word = Word::of(&seen);
+        if let (Some(Word::Ended), Some(about), Some(login)) = (word, &self.about, login) {
             about.account_is_gone(login);
+        }
+        if let (Some(word), Some(inside), Some(turn)) = (word, &self.inside, turn) {
+            inside.heard(turn, word);
         }
         seen
     }
@@ -493,6 +518,9 @@ pub(crate) fn not_done(why: ServerError) -> Done {
 }
 
 fn why_of(word: String) -> Why {
+    if matches!(word.as_str(), "accountEnded" | "leftTheAccount") {
+        return Why::NotInAnAccount;
+    }
     serde_json::from_value(Value::String(word)).unwrap_or(Why::Failed)
 }
 

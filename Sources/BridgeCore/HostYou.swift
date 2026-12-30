@@ -41,4 +41,5 @@ public struct HostYou: Sendable, Equatable, Decodable {
     public let provider: HostProvider?
     public let photo: HostPhoto?
     public let hasAccountPhoto: Bool
+    public let usesAccountPhoto: Bool
 }

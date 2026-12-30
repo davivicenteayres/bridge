@@ -105,6 +105,7 @@ struct Work {
     forgotten: Mutex<Vec<MachineId>>,
     is_closed: AtomicBool,
     kept: Mutex<Vec<u8>>,
+    still: Mutex<Vec<bool>>,
 }
 
 #[derive(Default)]
@@ -162,7 +163,7 @@ impl Hands for Worker {
         _from: MachineId,
         action: Action,
         _data: &'a str,
-        _still: Still<'a>,
+        still: Still<'a>,
     ) -> Doing<'a> {
         Box::pin(async move {
             if action != Action::Stop {
@@ -170,6 +171,7 @@ impl Hands for Worker {
             }
             self.0.began.notify_one();
             self.0.go.notified().await;
+            self.0.still.lock().unwrap().push(still());
             self.0.done.notify_one();
             STOPPED
         })
@@ -729,6 +731,30 @@ async fn what_ends_after_a_computer_is_forgotten_leaves_nothing_of_it_behind() {
         *house.work.forgotten.lock().unwrap(),
         [id_of(&house.mac), id_of(&house.mac)]
     );
+}
+
+#[tokio::test]
+async fn an_order_under_way_when_the_account_ends_is_not_carried_out_and_nothing_is_thrown_away() {
+    for ends in [false, true] {
+        let house = House::new().await;
+        let endpoint = house.door(house.mac.clone()).await;
+        let caller = house.call(&endpoint).await.unwrap();
+        let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+        assert_eq!(passed, Ok(Answer::PassTaken));
+        let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+            house.work.began.notified().await;
+            house.host.closes(ends);
+            house.work.go.notify_one();
+        });
+        assert_eq!(told.is_err(), ends);
+        let ended = tokio::time::timeout(Duration::from_secs(5), house.work.done.notified());
+        assert!(ended.await.is_ok());
+        assert_eq!(*house.work.still.lock().unwrap(), [!ends]);
+        assert!(house.work.forgotten.lock().unwrap().is_empty());
+        assert_eq!(house.call(&endpoint).await.is_err(), ends);
+        house.host.closes(false);
+        assert!(house.call(&endpoint).await.is_ok());
+    }
 }
 
 #[tokio::test]

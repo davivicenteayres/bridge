@@ -82,6 +82,7 @@ impl OrderSigner for Locker {
     }
 }
 
+mod leaving;
 mod touching;
 mod visiting;
 

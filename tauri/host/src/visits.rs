@@ -89,6 +89,14 @@ impl Visits {
             let is_watched = *self.watched.borrow_and_update();
             let is_free = *self.person_asks.borrow_and_update() == 0;
             let machines = self.bridges.machines();
+            if self.bridges.is_closed() {
+                going = JoinSet::new();
+                for (machine, plan) in &mut plans {
+                    if plan.told.is_some() && self.bridges.all_machines().contains(machine) {
+                        self.tell(*machine, How::None, plan, &tells);
+                    }
+                }
+            }
             plans.retain(|machine, _| machines.contains(machine));
             if is_watched && !was_watched {
                 plans.values_mut().for_each(Plan::is_due_now);
@@ -158,7 +166,9 @@ impl Visits {
         let (host, bridges) = (Arc::clone(&self.host), self.bridges.clone());
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         going.spawn(async move {
-            let visited = visit(&host, &endpoint, address, &relays, &bridged).await;
+            let visited = visit(&host, &endpoint, address, &relays, &bridged);
+            let visited = bridges.while_open(visited).await;
+            let visited = visited.unwrap_or(Err(CallError::Closed(None)));
             if visited == Err(CallError::Forgotten) {
                 bridges.shut_us_out(machine);
             }

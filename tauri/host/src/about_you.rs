@@ -60,6 +60,7 @@ pub struct You {
     pub provider: Option<Provider>,
     pub photo: Option<Photo>,
     pub has_account_photo: bool,
+    pub uses_account_photo: bool,
 }
 
 impl fmt::Debug for Told {
@@ -182,10 +183,12 @@ impl AboutYou {
 
     pub fn you(&self) -> You {
         let kept = &self.held().kept;
+        let photo = kept.photo.as_ref().and_then(|it| it.what.clone());
         You {
+            uses_account_photo: photo.is_some() && photo == kept.account_photo,
             name: kept.name.as_ref().map(|it| it.what.clone()),
             provider: kept.provider,
-            photo: kept.photo.as_ref().and_then(|it| it.what.clone()),
+            photo,
             has_account_photo: kept.account_photo.is_some(),
         }
     }

@@ -11,7 +11,9 @@ use tokio::time::timeout;
 use super::*;
 use crate::client::{Server, ServerError};
 use crate::forgetting::mailed;
-use crate::joining::tests::server::{Loses, NAME, RELAY_KEY, accounts_at, accounts_with, line_to};
+use crate::joining::tests::server::{
+    Loses, NAME, RELAY_KEY, accounts_at, accounts_in, accounts_with, line_to,
+};
 use crate::net::tests::far::our_relay;
 use crate::net::with_relays_later;
 use crate::post::Post;
@@ -20,9 +22,13 @@ use crate::touch::{Answers, Settles, State, Touch};
 
 const SOON: Duration = Duration::from_secs(40);
 
-type Signs = Box<dyn Fn(&str) -> Vec<u8>>;
+pub(super) type Signs = Box<dyn Fn(&str) -> Vec<u8>>;
 
-fn touch(side: &Side, place: &str, lost: Option<&'static str>) -> Touch<Loses, Signs, Settler> {
+pub(super) fn touch(
+    side: &Side,
+    place: &str,
+    lost: Option<&'static str>,
+) -> Touch<Loses, Signs, Settler> {
     touch_by(side, line_to(place, lost))
 }
 
@@ -42,10 +48,11 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         watched: tokio::sync::watch::Sender::default().subscribe(),
         is_relayed: false,
         about: None,
+        inside: None,
     }
 }
 
-async fn until(is_so: impl Fn() -> bool) {
+pub(super) async fn until(is_so: impl Fn() -> bool) {
     while !is_so() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -568,20 +575,22 @@ async fn a_letter_that_cannot_be_read_does_not_make_it_ask_faster() {
 }
 
 #[tokio::test]
-async fn one_the_server_no_longer_knows_loses_the_name_of_that_account() {
-    let Pair { sides: [a, b], .. } = pair(true).await;
-    a.goes_to_meet(&b).await.unwrap();
-    let ids = [[8; 32], [9; 32]].map(MachineId::new);
-    let (place, _folder) = accounts_with(ids).await;
-    let about = super::visiting::knows_the_person(&a);
-    about.rename("Meu").unwrap();
-    let mut of_a = touch(&a, &place, None);
-    of_a.about = Some(Arc::clone(&about));
-    let gone = timeout(SOON, async {
-        tokio::select! {
-            () = of_a.keep(|_| ()) => {}
-            () = until(|| about.you().name.is_none()) => {}
+async fn the_name_of_an_account_goes_when_it_ended_and_not_when_the_server_forgot_it() {
+    for ended in [false, true] {
+        let Pair { sides: [a, b], .. } = pair(true).await;
+        a.goes_to_meet(&b).await.unwrap();
+        let folder = Folder::new();
+        if ended {
+            super::leaving::ends_the_account_of(&folder, [a.keys.identity(), b.keys.identity()]);
         }
-    });
-    assert!(gone.await.is_ok());
+        let others = [[8; 32], [9; 32]].map(MachineId::new);
+        let (place, _serving) = accounts_in(&folder, 0, 2, others).await;
+        let about = super::visiting::knows_the_person(&a);
+        about.rename("Meu").unwrap();
+        let mut of_a = touch(&a, &place, None);
+        of_a.about = Some(Arc::clone(&about));
+        let kept = timeout(Duration::from_secs(5), of_a.keep(|_| ()));
+        assert!(kept.await.is_err());
+        assert_eq!(about.you().name.is_none(), ended);
+    }
 }

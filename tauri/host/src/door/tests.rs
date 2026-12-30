@@ -366,17 +366,19 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
     };
     let starting = Arc::clone(&list);
     let here = Here {
-        account: Desk::new(server(), None),
+        account: Desk::new(server(), None, None),
         joins: Joins {
             server: server(),
             list: Arc::clone(&list),
             expects: Box::new(|_| ()),
+            inside: None,
             is_moving: Box::new(|_| false),
             now: || NOW,
             one: tokio::sync::Mutex::new(()),
         },
         entered: Arc::default(),
         about: None,
+        inside: None,
         starts_over: Box::new(move || {
             let list = Arc::clone(&starting);
             Box::pin(async move {
@@ -395,6 +397,7 @@ async fn joins_through_the_door(linux: &Here, place: &str, safe: &Rc<Safe>) -> [
         server: Server::new(Web::plain(place), SERVER.to_owned(), safe.identity(), signs),
         list: Rc::new(list_of(&there, safe)),
         expects: Box::new(|_| ()),
+        inside: None,
         is_moving: Box::new(|_| false),
         now: || NOW,
         one: tokio::sync::Mutex::new(()),

@@ -94,7 +94,8 @@ impl Letters {
         now: Instant,
     ) -> Result<Vec<Letter>, Refused> {
         self.sweep(book, now);
-        let account = book.account_of(to).ok_or(Refused::NotInAnAccount)?;
+        let account = book.account_of(to).filter(|_| book.is_in(to));
+        let account = account.ok_or(Refused::NotInAnAccount)?;
         let others = account.machines();
         let others = others.filter(|it| have_a_bridge(book, *it, to));
         let fresh = |kept: &Kept| kept.is_fresh(now).then(|| kept.bytes.clone());
