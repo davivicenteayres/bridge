@@ -137,6 +137,7 @@ impl Fake {
             ["daemon", ..] => refuse("fake-claude: o serviço do Claude não se desliga numa prova."),
             ["--resume", session, "--bg", ..] => self.wake(session, &arguments[3..]),
             ["--resume", session, "--", text] => self.say(session, text),
+            ["--works", id, text] => self.work_slowly(id, text),
             ["--bg", ..] => self.open(&arguments[1..]),
             ["--settings", _] => self.ask_for_trust(),
             _ => refuse("fake-claude: não conheço esse comando."),
@@ -348,6 +349,19 @@ impl Fake {
         }
         if agent.waiting_for.is_some() {
             line(&self.conversation(&agent), &agent, "queue-operation", text)?;
+        } else if marks(text).iter().any(|(mark, _)| *mark == "subagente") {
+            "busy".clone_into(&mut agent.status);
+            "working".clone_into(&mut agent.state);
+            self.keep(&agent)?;
+            let mut worker = Command::new(std::env::current_exe()?);
+            worker
+                .args(["--works", &agent.id, text])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            #[cfg(unix)]
+            std::os::unix::process::CommandExt::process_group(&mut worker, 0);
+            worker.spawn()?;
         } else {
             self.work(&mut agent, text)?;
         }
@@ -355,6 +369,24 @@ impl Fake {
             "Sent your prompt to the background session ({})\r\n",
             agent.id
         ))
+    }
+
+    fn work_slowly(&self, id: &str, text: &str) -> Answer {
+        let agent = self.by_id(id)?;
+        for _ in 0..100 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            line(
+                &self.conversation(&agent),
+                &agent,
+                "assistant",
+                "a trabalhar",
+            )?;
+        }
+        let mut agent = self.by_id(id)?;
+        if agent.pid.is_some() {
+            self.work(&mut agent, text)?;
+        }
+        Ok(String::new())
     }
 
     fn work(&self, agent: &mut Agent, text: &str) -> Result<(), Refusal> {
