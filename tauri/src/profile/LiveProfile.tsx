@@ -11,6 +11,8 @@ import { loginLines, providerName, refusalLine } from "./profile.ts";
 export const useAccount = (store: AccountStore): AccountView =>
   useSyncExternalStore(store.subscribe, store.read, store.read);
 
+const IN_BROWSER = "Termine de entrar no navegador. Esta tela espera por você.";
+
 const nobody: Owner = { name: "", provider: "github" };
 
 const run = (command: string, what?: Record<string, unknown>) => {
@@ -19,8 +21,7 @@ const run = (command: string, what?: Record<string, unknown>) => {
 
 function LoginSays({ login }: { login: Login }) {
   if (login.at === "asking") return <p role="status">Abrindo o {providerName[login.with]}…</p>;
-  if (login.at === "browser")
-    return <p role="status">Termine de entrar no navegador. Esta tela espera por você.</p>;
+  if (login.at === "browser") return <p role="status">{IN_BROWSER}</p>;
   const { failure } = login;
   return (
     <div role="status">
@@ -64,8 +65,7 @@ export function Enter({
         </Glass>
       )}
       <Glass className="card profile-alert" label="Entre na sua conta">
-        <h2>Entre na sua conta</h2>
-        <p>Com a mesma conta nos seus computadores, eles se encontram.</p>
+        <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
         {login ? <LoginSays login={login} /> : null}
         <div className="profile-buttons">
           {isGoing ? (
@@ -147,7 +147,7 @@ export function LiveProfile({
       computers={computers}
       here={here}
       problem={refused ?? (failed ? loginLines(failed.failure, failed.with).join(" ") : null)}
-      isBusy={view.doing !== null}
+      busy={view.isInBrowser ? IN_BROWSER : view.doing === null ? null : "Falando com o servidor…"}
       hasRemoved={view.done?.kind === "removed"}
       onSeen={() => store.dismiss()}
       acts={{

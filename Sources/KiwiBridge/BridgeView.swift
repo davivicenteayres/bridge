@@ -51,7 +51,7 @@ struct BridgeView: View {
                 }
                 HostPanel(
                     computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
-                    presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted()
+                    presetsHere: model.loadPresets().presets, projectsHere: model.isDemo ? DemoService.story.projectFolders.keys.sorted() : []
                 )
                 .id(other.id)
             } else {

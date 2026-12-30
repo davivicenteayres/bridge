@@ -39,6 +39,7 @@ export type AccountView = {
   login: Login | null;
   joining: Joining | null;
   doing: AccountRequest["kind"] | null;
+  isInBrowser: boolean;
   done: Done | null;
   refused: Refused | null;
   forgotten: readonly Forgotten[];
@@ -54,6 +55,7 @@ const nothing: AccountView = {
   login: null,
   joining: null,
   doing: null,
+  isInBrowser: false,
   done: null,
   refused: null,
   forgotten: [],
@@ -67,6 +69,7 @@ export class AccountStore {
   private view: AccountView;
   private readonly listeners = new Set<() => void>();
   private readonly going = new Map<number, AccountRequest>();
+  private readonly starting = new Set<AccountRequest>();
   private failures = 0;
 
   constructor(
@@ -107,7 +110,7 @@ export class AccountStore {
     request: Exclude<AccountRequest, { kind: "account" } | { kind: "login" } | { kind: "join" }>,
   ): void {
     if (this.view.doing !== null) return;
-    this.put({ doing: request.kind, done: null, refused: null });
+    this.put({ doing: request.kind, isInBrowser: false, done: null, refused: null });
     void this.ask(request);
   }
 
@@ -124,6 +127,7 @@ export class AccountStore {
   }
 
   giveUp(kind: "login" | "join" | "deleteAccount"): void {
+    for (const request of this.starting) if (request.kind === kind) this.starting.delete(request);
     for (const [errand, request] of this.going) {
       if (request.kind !== kind) continue;
       this.going.delete(errand);
@@ -184,7 +188,7 @@ export class AccountStore {
   }
 
   private isGoing(kind: AccountRequest["kind"]): boolean {
-    return [...this.going.values()].some((one) => one.kind === kind);
+    return [...this.starting, ...this.going.values()].some((one) => one.kind === kind);
   }
 
   private put(some: Partial<AccountView>): void {
@@ -198,11 +202,17 @@ export class AccountStore {
   }
 
   private async ask(request: AccountRequest): Promise<void> {
+    this.starting.add(request);
     const errand = await this.desk.number().catch(() => null);
+    if (!this.starting.delete(request)) return;
     if (errand === null) return this.lost(-1, request, "lost");
     this.going.set(errand, request);
     const unasked = await this.desk.askAccount(request, errand);
-    if (unasked === null || !this.going.has(errand)) return;
+    if (!this.going.has(errand)) {
+      if (unasked === null) this.desk.cancel(errand).catch(() => {});
+      return;
+    }
+    if (unasked === null) return;
     if (request.kind === "account") {
       this.going.delete(errand);
       return this.out();
@@ -224,6 +234,7 @@ export class AccountStore {
     const { login } = this.view;
     if (this.going.get(errand)?.kind === "login" && login)
       this.put({ login: { at: "browser", with: login.with } });
+    if (this.going.get(errand)?.kind === "deleteAccount") this.put({ isInBrowser: true });
   }
 
   private news(errand: number, news: AccountNews): void {
@@ -284,10 +295,10 @@ export class AccountStore {
       const refused: Refused | null = isGivenUp
         ? null
         : { kind: request.kind, why: whyOf(ended) ?? "unsure" };
-      this.put({ doing: null, refused });
+      this.put({ doing: null, isInBrowser: false, refused });
       return this.look();
     }
-    this.put({ doing: null, done });
+    this.put({ doing: null, isInBrowser: false, done });
     if (["left", "deleted", "startedAgain", "switched"].includes(done.kind)) {
       this.keepOwner(null);
       return this.out();
@@ -311,7 +322,11 @@ export class AccountStore {
         return this.look();
       }
       default:
-        this.put({ doing: null, refused: { kind: request.kind, why: "unsure" } });
+        this.put({
+          doing: null,
+          isInBrowser: false,
+          refused: { kind: request.kind, why: "unsure" },
+        });
         this.look();
     }
   }

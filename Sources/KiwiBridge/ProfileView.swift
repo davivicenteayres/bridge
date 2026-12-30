@@ -4,7 +4,7 @@ import SwiftUI
 struct ProfileActs {
     var rename: (String) -> Void
     var leave: () -> Void
-    var change: () -> Void
+    var change: (() -> Void)?
     var remove: (UInt64) -> Void
     var delete: () -> Void
     var keep: () -> Void
@@ -37,12 +37,14 @@ struct ProfileView: View {
     let profile: AccountProfile
     let acts: ProfileActs
     var problem: String?
+    var busy: String?
     @State private var ask: ProfileAsk?
 
-    init(profile: AccountProfile, acts: ProfileActs, problem: String? = nil, ask: ProfileAsk? = nil) {
+    init(profile: AccountProfile, acts: ProfileActs, problem: String? = nil, busy: String? = nil, ask: ProfileAsk? = nil) {
         self.profile = profile
         self.acts = acts
         self.problem = problem
+        self.busy = busy
         _ask = State(initialValue: ask)
     }
 
@@ -53,6 +55,7 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
                 if let problem { Text(problem).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
+                if problem == nil, let busy { Text(busy).foregroundStyle(.quietText) }
             }
             if let marked = profile.marked {
                 alert(marked.title, [marked.who, marked.cancel].compactMap(\.self)) {
@@ -64,7 +67,7 @@ struct ProfileView: View {
             if profile.account.hasNoOwner { blocked }
             NicknameCard(owner: profile.owner, rename: acts.rename)
             line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
-                GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered)
+                if acts.change != nil { GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered) }
                 GrowingButton("Sair…") { ask = .leave }.buttonStyle(.bordered)
             }
             SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
@@ -207,7 +210,7 @@ struct ProfileSheet: View {
                     note("Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.")
                     GrowingButton("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
                 }
-                buttons("Cancelar") { act("Trocar de conta", role: .destructive, acts.change) }
+                buttons("Cancelar") { act("Trocar de conta", role: .destructive) { acts.change?() } }
             case .delete:
                 title("Apagar a conta?")
                 text(

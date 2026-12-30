@@ -1,0 +1,149 @@
+import BridgeCore
+import SwiftUI
+
+struct EnterView: View {
+    static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
+
+    let login: AccountModel.Login?
+    let enter: (HostProvider) -> Void
+    let giveUp: () -> Void
+    let openLog: () -> Void
+
+    private var failure: (HostProvider, LoginFailure)? {
+        if case .failed(let provider, let failure) = login { (provider, failure) } else { nil }
+    }
+
+    private var says: [String] {
+        switch login {
+        case nil: []
+        case .asking(let provider): ["Abrindo o \(AccountOwner(name: "", provider: provider).site)…"]
+        case .browser: [Self.inBrowser]
+        case .failed(let provider, let failure): failure.lines(provider)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
+                ForEach(says, id: \.self) { Text($0) }
+                HStack(spacing: 8) {
+                    if login == nil || failure != nil {
+                        GrowingButton("Entrar com GitHub") { enter(.github) }
+                        GrowingButton("Entrar com Google") { enter(.google) }
+                    } else {
+                        GrowingButton("Cancelar", action: giveUp)
+                    }
+                    if failure?.1.mayNeedTheLog == true { GrowingButton("Abrir o log", action: openLog) }
+                }
+                .buttonStyle(.bordered)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardGlass(in: .rect(cornerRadius: 20))
+        }
+        .preference(key: QuietFooter.self, value: true)
+    }
+}
+
+struct LiveProfile: View {
+    let host: HostModel
+    let account: AccountModel
+
+    private var owner: AccountOwner { account.owner ?? AccountOwner(name: "", provider: .github) }
+
+    private var problem: String? {
+        if let problem = account.problem { return problem.line }
+        guard case .failed(let provider, let failure) = account.login else { return nil }
+        return failure.lines(provider).joined(separator: " ")
+    }
+
+    private var busy: String? {
+        account.isInBrowser ? EnterView.inBrowser : account.doing == nil ? nil : "Falando com o servidor…"
+    }
+
+    var body: some View {
+        content
+            .task { account.look() }
+            .sheet(isPresented: Binding(get: { account.hasRemoved && account.account != nil }, set: { if !$0 { account.dismiss() } })) {
+                if let seen = account.account {
+                    ProfileSheet(ask: .removed, profile: profile(seen), acts: acts) {}
+                }
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let seen = account.account {
+            ProfileView(profile: profile(seen), acts: acts, problem: problem, busy: busy)
+        } else if account.isIn == false {
+            EnterView(login: account.login, enter: account.enter, giveUp: account.giveUpLogin) { LogFile().show() }
+        } else {
+            PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
+        }
+    }
+
+    private func profile(_ seen: HostAccount) -> AccountProfile {
+        AccountProfile(account: seen, computers: host.computers, owner: owner)
+    }
+
+    private var acts: ProfileActs {
+        ProfileActs(
+            rename: account.rename, leave: { account.act(.logout) }, change: nil, remove: { account.act(.wasNotMe(number: $0)) },
+            delete: { account.act(.deleteAccount(with: owner.provider)) }, keep: { account.act(.cancelDeletion) },
+            openSite: {
+                let page = owner.provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"
+                if let page = URL(string: page) { NSWorkspace.shared.open(page) }
+            })
+    }
+}
+
+struct LivePonte: View {
+    let host: HostModel
+    let account: AccountModel
+    let profile: () -> Void
+    @State private var chosen = ComputerHub.home
+
+    private var known: [HostComputer] { host.computers.filter { !$0.waiting } }
+
+    var body: some View {
+        if let joining = account.joining {
+            JoinView(joining: joining, name: name(joining), acts: acts(joining))
+        } else {
+            BridgeView(
+                hub: HubAround(host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen) {
+                    if account.isIn == true { account.join() } else { profile() }
+                }
+            )
+            .task { account.look() }
+            .task(id: known.map(\.id)) { for computer in known { host.look(at: computer) } }
+        }
+    }
+
+    private func machine(_ joining: Joining) -> HostMachine? {
+        if case .joined(let machine) = joining { machine } else { nil }
+    }
+
+    private func name(_ joining: Joining) -> String? {
+        machine(joining).flatMap { machine in host.computers.first { $0.machine == machine } }.map(ComputerHub.name)
+    }
+
+    private func acts(_ joining: Joining) -> JoinActs {
+        JoinActs(
+            send: account.type,
+            again: {
+                account.closeJoining()
+                account.join()
+            }, close: account.closeJoining,
+            account: {
+                account.closeJoining()
+                profile()
+            },
+            openAgent: {
+                if let machine = machine(joining) { chosen = machine.text }
+                account.closeJoining()
+            }, rename: { _ in })
+    }
+}

@@ -22,7 +22,7 @@ struct HubAround {
     @Binding var chosen: String
     let join: () -> Void
 
-    @MainActor var other: HostComputer? { computers.first { $0.machine.text == chosen } }
+    @MainActor var other: HostComputer? { computers.first { !$0.waiting && $0.machine.text == chosen } }
 
     @MainActor func spokes(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), account: account)

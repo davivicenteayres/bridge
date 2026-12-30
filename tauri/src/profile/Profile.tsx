@@ -283,7 +283,7 @@ export function Profile({
   problem = null,
   start = null,
   hasRemoved = false,
-  isBusy = false,
+  busy = null,
   onSeen,
 }: {
   owner: Owner;
@@ -294,7 +294,7 @@ export function Profile({
   problem?: string | null;
   start?: ProfileAsk | null;
   hasRemoved?: boolean;
-  isBusy?: boolean;
+  busy?: string | null;
   onSeen?: () => void;
 }) {
   const [asked, setAsk] = useState(start);
@@ -305,13 +305,7 @@ export function Profile({
   return (
     <Page
       title="Perfil"
-      lines={
-        problem
-          ? [{ text: problem, problem: true }]
-          : isBusy
-            ? [{ text: "Falando com o servidor…" }]
-            : []
-      }
+      lines={problem ? [{ text: problem, problem: true }] : busy ? [{ text: busy }] : []}
     >
       {marked ? (
         <Glass className="card profile-alert" tint="orange" label={marked.title}>

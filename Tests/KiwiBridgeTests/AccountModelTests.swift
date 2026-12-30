@@ -1,0 +1,185 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+@testable import KiwiBridge
+
+private actor AskedDesk: HostDesk {
+    nonisolated let events: AsyncStream<HostEvent>
+    private(set) var asked: [HostRequest] = []
+    private(set) var typed: [String] = []
+    private(set) var cancelled: [UInt64] = []
+    private let isOpen: Bool
+    private let types: Bool
+    private var last: UInt64 = 0
+
+    init(isOpen: Bool = true, types: Bool = true) {
+        self.isOpen = isOpen
+        self.types = types
+        (events, _) = AsyncStream.makeStream()
+    }
+
+    func start() {}
+    func number() -> UInt64 {
+        last += 1
+        return last
+    }
+    func ask(_ request: HostRequest, as errand: UInt64) throws(HostUnasked) {
+        asked.append(request)
+        if !isOpen { throw .notOpen }
+    }
+    func cancel(_ errand: UInt64) { cancelled.append(errand) }
+    func typed(_ number: String, for errand: UInt64) -> Bool {
+        typed.append(number)
+        return types
+    }
+}
+
+@MainActor private final class Kept {
+    var owner: AccountOwner?
+}
+
+@MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
+struct AccountModelTests {
+    private let kept = Kept()
+    private let seen = HostAccount(hasNoOwner: false, deletesNow: true, mayCancel: false, deletion: nil, notDelivered: [], machines: [])
+    private let met = HostMet(number: "482915", secondsLeft: 300, with: .init(number: 2, since: 5, saysItIs: .windows, enteredByCode: false))
+
+    private func model(_ desk: AskedDesk, opens: Bool = true) -> AccountModel {
+        let model = AccountModel(desk: desk, memory: OwnerMemory(read: { kept.owner }, keep: { kept.owner = $0 }), now: { .distantPast })
+        model.openPage = { _ in opens }
+        return model
+    }
+
+    private func asked(_ desk: AskedDesk, _ count: Int) async throws {
+        for _ in 0..<400 where await desk.asked.count < count { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await desk.asked.count == count)
+        try await Task.sleep(for: .milliseconds(5))
+    }
+
+    @Test("entrar passa pelo navegador, guarda o nome e lê a conta")
+    func entering() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.enter(.github)
+        #expect(model.login == .asking(.github))
+        try await asked(desk, 1)
+        model.hear(.opens(errand: 1, URL(filePath: "/")))
+        #expect(model.login == .browser(.github))
+        model.hear(.news(errand: 1, .ended(.entered(name: "Ana"))))
+        #expect(kept.owner == AccountOwner(name: "Ana", provider: .github) && model.login == nil)
+        try await asked(desk, 2)
+        #expect(await desk.asked == [.login(with: .github), .account])
+        model.hear(.news(errand: 2, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen)
+    }
+
+    @Test("uma página que não abre para o login, conta a falha e volta a ler a conta")
+    func aPageThatDoesNotOpen() async throws {
+        let desk = AskedDesk()
+        let model = model(desk, opens: false)
+        model.enter(.google)
+        try await asked(desk, 1)
+        model.hear(.opens(errand: 1, URL(filePath: "/")))
+        #expect(model.login == .failed(.google, LoginFailure(why: .noPage, times: 1)))
+        try await asked(desk, 2)
+        #expect(await desk.cancelled == [1])
+        #expect(await desk.asked.last == .account)
+    }
+
+    @Test("sem lista de computadores ninguém entrou, e um servidor calado não muda nada")
+    func whoIsIn() async throws {
+        let closed = AskedDesk(isOpen: false)
+        let out = model(closed)
+        out.look()
+        try await asked(closed, 1)
+        #expect(out.isIn == false)
+
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.look()
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.account(seen))))
+        model.look()
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.notDone(.noAnswer))))
+        #expect(model.isIn == true && model.account == seen)
+    }
+
+    @Test("desistir logo depois de pedir não pede nada")
+    func givingUpAtOnce() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.enter(.github)
+        model.giveUpLogin()
+        try await asked(desk, 1)
+        #expect(await desk.asked == [.account] && model.login == nil)
+    }
+
+    @Test("o número digitado vai uma vez, e se não chegar volta à caixa", arguments: [true, false])
+    func typing(arrives: Bool) async throws {
+        let desk = AskedDesk(types: arrives)
+        let model = model(desk)
+        model.join()
+        #expect(model.joining == .calling)
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .waitsForOther))
+        #expect(model.joining == .waiting)
+        model.hear(.news(errand: 1, .met(met)))
+        model.type("730264")
+        model.type("730264")
+        #expect(model.joining?.step == 3)
+        for _ in 0..<400 where await desk.typed.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(await desk.typed == ["730264"])
+        #expect(model.joining?.step == (arrives ? 3 : 2))
+    }
+
+    @Test("se o programa fecha a meio, só há dúvida depois de o número seguir", arguments: [true, false])
+    func closingInTheMiddle(isSent: Bool) async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.join()
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .met(met)))
+        if isSent { model.type("730264") }
+        model.hear(.closed(.hostGone, left: [1]))
+        #expect((model.joining == .unsure) == isSent && model.joining?.isBad == true)
+    }
+
+    @Test("sair esquece o dono; uma recusa guarda tudo e diz porquê")
+    func leaving() async throws {
+        kept.owner = AccountOwner(name: "Ana", provider: .github)
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.act(.logout)
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.notDone(.moving))))
+        #expect(model.problem == .refused(.moving) && model.doing == nil && kept.owner != nil)
+        try await asked(desk, 2)
+        model.act(.logout)
+        try await asked(desk, 3)
+        #expect(model.problem == nil)
+        model.hear(.news(errand: 3, .ended(.leftAccount)))
+        #expect(model.isIn == false && kept.owner == nil)
+    }
+
+    @Test("um computador só saiu quando o servidor o diz")
+    func removing() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.act(.wasNotMe(number: 4))
+        #expect(!model.hasRemoved && model.doing != nil)
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.accountChanged)))
+        #expect(model.hasRemoved && model.doing == nil)
+    }
+
+    @Test("o log só se oferece à segunda falha a abrir")
+    func theLog() {
+        #expect(!LoginFailure(why: .lost, times: 1).mayNeedTheLog && LoginFailure(why: .lost, times: 2).mayNeedTheLog)
+        #expect(!LoginFailure(why: .said(.expired), times: 2).mayNeedTheLog)
+        #expect(LoginFailure(why: .lost, times: 1).lines(.github) == ["A Bridge não conseguiu abrir o login. Tente de novo."])
+        #expect(LoginFailure(why: .said(.saidNo), times: 1).lines(.google) == ["O Google não autorizou a entrada."])
+    }
+}

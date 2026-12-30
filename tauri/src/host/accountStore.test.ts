@@ -88,6 +88,16 @@ test("a login that fails says why, counts, and asks the account before anything 
   }
 });
 
+test("giving up right after asking asks nothing", async () => {
+  const { store, asked } = fake();
+  store.login("github");
+  store.login("github");
+  store.giveUp("login");
+  await settle();
+  expect(asked.map(({ kind }) => kind)).toEqual(["account"]);
+  expect(store.read().login).toBeNull();
+});
+
 test("a page that is not ours stops the login", async () => {
   const { store, cancelled } = fake();
   store.login("github");

@@ -37,6 +37,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(GateModel.self) private var gate
+    @Environment(HostModel.self) private var host: HostModel?
     @State private var tab = AppTab.fromArguments
     @State private var leavingTo: AppTab?
     @State private var quietFooter = false
@@ -75,6 +76,8 @@ struct RootView: View {
                             ComputersHubDemo(hub)
                         } else if model.isDemo, HostPanelDemo.isWanted {
                             HostPanelDemo()
+                        } else if let host, let account = host.account {
+                            LivePonte(host: host, account: account) { choose(.profile) }
                         } else {
                             BridgeView()
                         }
@@ -82,7 +85,12 @@ struct RootView: View {
                     case .requests: RequestsView()
                     case .history: HistoryView()
                     case .settings: SettingsView()
-                    case .profile: if let demo = ProfileDemo.asked { ProfileDemo(demo: demo) }
+                    case .profile:
+                        if let demo = ProfileDemo.asked {
+                            ProfileDemo(demo: demo)
+                        } else if let host, let account = host.account {
+                            LiveProfile(host: host, account: account)
+                        }
                     }
                 }
                 .padding(.horizontal, 32)
@@ -152,7 +160,7 @@ struct RootView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, letter: ProfileDemo.asked == nil ? nil : DemoProfile.owner.letter)
+                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, letter: letter)
             }
             ToolbarItem {
                 Button {
@@ -167,6 +175,11 @@ struct RootView: View {
                 .help("Olhar os computadores agora")
             }
         }
+    }
+
+    private var letter: String? {
+        if ProfileDemo.asked != nil { return DemoProfile.owner.letter }
+        return host?.account.map { $0.owner?.letter ?? "?" }
     }
 
     private func choose(_ next: AppTab) {

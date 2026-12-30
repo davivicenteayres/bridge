@@ -140,6 +140,8 @@ public struct AccountProfile: Sendable {
             yes: "Entrar de novo e marcar")
     }
 
+    public static let unsure = "Não sei se deu certo. Confira aqui como ficou."
+
     public static func refusal(_ why: HostAccountWhy) -> String {
         switch why {
         case .sameGroup: "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte."
@@ -153,6 +155,41 @@ public struct AccountProfile: Sendable {
         case .moving: "Há um agente mudando de computador. Espere ele chegar e tente de novo."
         case .busy: "Outro pedido está em andamento. Espere ele acabar."
         default: "Não deu certo, e nada mudou. Tente de novo."
+        }
+    }
+}
+
+public struct LoginFailure: Sendable, Equatable {
+    public enum Why: Sendable, Equatable {
+        case noPage, lost
+        case said(HostAccountWhy)
+    }
+
+    public let why: Why
+    public let times: Int
+
+    public init(why: Why, times: Int) {
+        self.why = why
+        self.times = times
+    }
+
+    public var mayNeedTheLog: Bool { times > 1 && (why == .noPage || why == .lost || why == .said(.noPort)) }
+
+    public func lines(_ provider: HostProvider) -> [String] {
+        let site = AccountOwner(name: "", provider: provider).site
+        switch why {
+        case .said(.saidNo), .said(.notAllowed): return ["O \(site) não autorizou a entrada."]
+        case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
+        case .said(.expired): return ["O login passou do tempo. Tente de novo."]
+        case .said(.inAnotherAccount): return ["Este computador já está em outra conta."]
+        case .said(.noServer): return ["Sem ligação com o servidor. Confira a internet e tente de novo."]
+        case .said(.noAnswer): return ["O servidor não respondeu. Tente de novo."]
+        case .said(.tooManyMachines): return ["Esta conta já tem computadores demais."]
+        case .said(.tooManyToday): return ["Foram muitas tentativas. Tente amanhã."]
+        case .said(.busy): return ["Outro pedido está em andamento. Espere ele acabar."]
+        case .noPage, .lost, .said:
+            let again = ["A Bridge não conseguiu abrir o login. Tente de novo."]
+            return times > 1 ? again + ["Se continuar, feche a Bridge e abra de novo."] : again
         }
     }
 }
