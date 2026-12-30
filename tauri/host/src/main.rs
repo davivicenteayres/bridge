@@ -48,11 +48,15 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
         Mode::Serve => Vec::new(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
     };
+    let Some(data) = data_folder() else {
+        eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+        return ExitCode::FAILURE;
+    };
     let identity = SecretKey::generate();
     let here = MachineId::new(*identity.public().as_bytes());
     let host = Host::new(
         Desk::new(here, Role::default(), peers),
-        Box::new(CoreHands::here(data_folder())),
+        Box::new(CoreHands::here(data)),
         Box::new(say),
     );
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
@@ -72,7 +76,18 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
 }
 
 fn data_folder() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(PathBuf::from)
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let home = |inside: &str| set("HOME").map(|home| PathBuf::from(home).join(inside));
+    if cfg!(windows) {
+        set("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        home("Library/Application Support")
+    } else {
+        set("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|folder| folder.is_absolute())
+            .or_else(|| home(".local/share"))
+    }
 }
 
 fn say(line: &str) {

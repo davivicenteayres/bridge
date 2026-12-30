@@ -78,7 +78,7 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
     let identity = SecretKey::generate();
     let host = Host::new(
         Desk::new(id_of(&identity), Role::Receives, peers),
-        Box::new(CoreHands::here(None)),
+        Box::new(CoreHands::here(std::env::temp_dir().join("two-hosts"))),
         Box::new(|line| println!("{line}")),
     );
     let endpoint = open(secured(identity, &relays(), host.guests())).await?;

@@ -1,5 +1,7 @@
+use std::fs;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use bridge_core::{
     Call, ClaudeHost, CommandResult, Computer, FakeRunner, ParkedError, ParkedSession,
@@ -17,9 +19,66 @@ const LIST: &str = r#"[
  {"pid":4243,"cwd":"/Users/dev/code/side-project","kind":"interactive","startedAt":1,"sessionId":"4c86d518-b982-4015-a022-6f47f914e503","name":"side-project-b3"}
 ]"#;
 
+struct Place(PathBuf);
+
+impl Place {
+    fn new() -> Self {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let number = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("bridge-host-hands-{}-{number}", std::process::id());
+        let place = Self(std::env::temp_dir().join(name));
+        fs::create_dir_all(place.0.join("KiwiBridge")).unwrap();
+        fs::create_dir_all(place.project()).unwrap();
+        place
+    }
+
+    fn project(&self) -> PathBuf {
+        self.0.join("home").join("side-project")
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        fs::write(self.0.join("KiwiBridge").join(file), text).unwrap();
+    }
+
+    fn with_choices(&self) {
+        let presets: Vec<String> = [("docs", true), ("fechado", false)]
+            .iter()
+            .map(|(id, open)| {
+                format!(
+                    r#"{{"builtIn":false,"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"{id}","model":"claude-opus-5-6","name":"Docs","openFromOutside":{open},"program":"claude","shortcut":"doc","skipPermissions":false,"tools":"full"}}"#
+                )
+            })
+            .collect();
+        self.write(
+            "presets.json",
+            &format!(r#"{{"presets":[{}],"version":1}}"#, presets.join(",")),
+        );
+        let project = self.project();
+        let gone = self.0.join("gone");
+        let projects = serde_json::json!({
+            "side-project": project, "sumiu": gone, "tudo": self.0.join("home"),
+        });
+        self.write("project-folders.json", &projects.to_string());
+        let used = serde_json::json!({ "mac": [self.0], "windows": [self.0] });
+        self.write("opened-folders.json", &used.to_string());
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.0));
+    }
+}
+
+fn shelf(place: &Place) -> Shelf {
+    let home = place.0.join("home").to_string_lossy().into_owned();
+    Shelf::new(&place.0, Computer::current(), Some(home))
+}
+
 struct Desk {
     runner: Arc<FakeRunner>,
     hands: CoreHands,
+    place: Place,
 }
 
 impl Desk {
@@ -35,6 +94,8 @@ impl Desk {
                 })
             } else if has("stop") && !stops {
                 CommandResult::failure(1, "/Users/dev/segredo não deu")
+            } else if has("--bg") {
+                CommandResult::success("backgrounded · aa11bb99 · doc-1\n")
             } else {
                 asleep.fetch_or(has("stop"), Ordering::Relaxed);
                 CommandResult::success("")
@@ -42,9 +103,14 @@ impl Desk {
         }));
         let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
         let sessions = Sessions::new(host, runner.clone());
+        let place = Place::new();
         let kiwi = Kiwi::new(None, runner.clone());
-        let hands = CoreHands::new(sessions, kiwi, parked);
-        Self { runner, hands }
+        let hands = CoreHands::new(sessions, kiwi, parked, shelf(&place));
+        Self {
+            runner,
+            hands,
+            place,
+        }
     }
 
     fn usual() -> Self {
@@ -175,9 +241,96 @@ fn a_long_list_is_cut_and_says_how_many_stayed_out() {
         can_stop: true,
         running_since_ms: Some(1.0),
     };
-    let list = fitting(vec![agent; 1000]);
+    let list = fitting(AgentList {
+        agents: vec![agent; 1000],
+        left_out: 0,
+        presets: Vec::new(),
+        projects: Vec::new(),
+    });
     assert_eq!(list.agents.len() + list.left_out, 1000);
     assert!(!list.agents.is_empty() && list.left_out > 0);
     assert!(serde_json::to_vec(&Outcome::Agents(list)).unwrap().len() < MAX_ANSWER_BYTES);
     assert_eq!(short("a\u{1b}[31m\nb"), "a[31mb");
+}
+
+async fn open(desk: &Desk, data: serde_json::Value) -> Outcome {
+    desk.hands.act(Action::Open, &data.to_string()).await
+}
+
+fn started(desk: &Desk) -> Vec<Call> {
+    let mut calls = desk.runner.calls();
+    calls.retain(|call| call.arguments.iter().any(|word| word == "--bg"));
+    calls
+}
+
+#[tokio::test]
+async fn the_list_also_says_what_may_be_opened_from_outside() {
+    let desk = Desk::usual();
+    desk.place.with_choices();
+    let Outcome::Agents(list) = desk.hands.act(Action::Agents, "").await else {
+        panic!("no list");
+    };
+    let ids: Vec<_> = list.presets.iter().map(|preset| &preset.id).collect();
+    assert_eq!(ids, ["docs"]);
+    assert_eq!(list.projects, ["side-project", "sumiu", "tudo"]);
+}
+
+#[tokio::test]
+async fn an_agent_opens_with_a_preset_and_a_project_of_this_computer() {
+    let desk = Desk::usual();
+    desk.place.with_choices();
+    let asked = serde_json::json!({"preset": "docs", "project": "side-project", "message": "oi"});
+    let opened = open(&desk, asked).await;
+    assert!(matches!(opened, Outcome::Opened(_)), "{opened:?}");
+    let calls = started(&desk);
+    assert_eq!(calls.len(), 1);
+    let folder = desk.place.project().to_string_lossy().into_owned();
+    let words = &calls[0].arguments;
+    assert!(words.contains(&folder) || calls[0].folder.as_ref() == Some(&folder));
+    let remembered = fs::read_to_string(desk.place.0.join("KiwiBridge/opened-presets.json"));
+    assert!(remembered.unwrap().contains("docs"));
+}
+
+#[tokio::test]
+async fn nothing_outside_the_lists_of_this_computer_is_opened() {
+    let desk = Desk::usual();
+    desk.place.with_choices();
+    let path = desk.place.project();
+    for (asked, why) in [
+        (serde_json::json!({"preset": "fechado"}), Why::PresetClosed),
+        (serde_json::json!({"preset": "lead"}), Why::PresetClosed),
+        (serde_json::json!({"preset": "nenhum"}), Why::PresetClosed),
+        (
+            serde_json::json!({"preset": "docs", "project": path}),
+            Why::ProjectOutside,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "project": "../x"}),
+            Why::ProjectOutside,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "project": "sumiu"}),
+            Why::ProjectOutside,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "project": "tudo"}),
+            Why::ProjectOutside,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "folder": "/"}),
+            Why::NotUnderstood,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "options": ["--settings"]}),
+            Why::NotUnderstood,
+        ),
+        (
+            serde_json::json!({"preset": "docs", "project": "side-project", "name": "Side-Project-B1"}),
+            Why::NameTaken,
+        ),
+    ] {
+        let said = asked.to_string();
+        assert_eq!(open(&desk, asked).await, Outcome::NotDone(why), "{said}");
+    }
+    assert!(started(&desk).is_empty());
 }
