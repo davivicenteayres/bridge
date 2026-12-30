@@ -25,6 +25,10 @@ impl TalkId {
             });
         is_one.then(|| Self(text.to_owned()))
     }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Debug)]
