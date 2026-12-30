@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "./App.tsx";
 import type { Here } from "./here.ts";
 import { RefreshContext, refresher } from "./shell/refresh.ts";
-import { tabs } from "./shell/tabs.ts";
+import { tabsShown } from "./shell/tabs.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -87,7 +87,7 @@ test("Pedidos has no count and no made-up request before the Mac answers, demo o
 
 test("no tab uses a machine word or calls the Windows a PC", () => {
   for (const here of [windows, mac]) {
-    for (const tab of tabs) {
+    for (const tab of tabsShown(false)) {
       const page = text(renderToStaticMarkup(<Shell here={here} start={tab.id} />));
       expect(page).toContain(tab.title);
       for (const word of [/\bPC\b/, /\bWSL\b/, /\bssh\b/i, /modo (jogo|código)/]) {

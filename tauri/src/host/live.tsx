@@ -23,6 +23,12 @@ const words = [
   "joinDone",
   "joinWrong",
   "joinUnsure",
+  "profile",
+  "profileMarked",
+  "profileElsewhere",
+  "profileBlocked",
+  "profileDelete",
+  "profileRemoved",
 ] as const;
 export type DemoComputer = (typeof words)[number];
 

@@ -114,6 +114,14 @@ for word in joinNumbers joinWrong; do
 done
 SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
 SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
+SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring --demo-text-size maximo
+for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved; do
+  shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+for word in profile profileMarked; do
+  shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
+done
+shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp

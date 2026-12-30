@@ -13,6 +13,7 @@ import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
 import { isJoinWord } from "./ponte/DemoJoin.tsx";
+import { DEMO_OWNER, DemoProfile, isProfileWord } from "./profile/DemoProfile.tsx";
 import { HostNotices } from "./host/HostPanel.tsx";
 import { DemoPonte, hostStore, parseDemoComputer, type DemoComputer } from "./host/live.tsx";
 import { asksBefore, drafts } from "./presets/drafts.ts";
@@ -63,7 +64,8 @@ function Content({
     case "bridge":
       if (isHubWord(demoComputer) || isJoinWord(demoComputer))
         return <DemoHub here={here} asks={asks} word={demoComputer} />;
-      if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
+      if (demoComputer !== null && !isProfileWord(demoComputer))
+        return <DemoPonte word={demoComputer} />;
       return (
         <>
           <HostNotices store={hostStore} className="host-notices" />
@@ -78,6 +80,8 @@ function Content({
       return <HistoryTab here={here} />;
     case "settings":
       return <SettingsTab here={here} link={link} />;
+    case "profile":
+      return isProfileWord(demoComputer) ? <DemoProfile here={here} word={demoComputer} /> : null;
   }
 }
 
@@ -120,6 +124,7 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
+  const hasProfile = isProfileWord(demoComputer);
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
   const waiting = waitingBuilds(useSharedMacView());
@@ -134,14 +139,14 @@ export function Shell({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (covered || leaving !== null) return;
-      const next = tabForKeys(event, mac);
+      const next = tabForKeys(event, mac, hasProfile);
       if (!next) return;
       event.preventDefault();
       choose(next);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mac, covered, leaving, choose]);
+  }, [mac, covered, leaving, choose, hasProfile]);
 
   const title = tabs.find((item) => item.id === tab)?.title;
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
@@ -149,7 +154,12 @@ export function Shell({
     <div className="shell">
       <div className="frame" inert={covered}>
         <WindowRow own={ownFrame}>
-          <Tabs selected={tab} onSelect={choose} badges={{ requests: waiting }} />
+          <Tabs
+            selected={tab}
+            onSelect={choose}
+            badges={{ requests: waiting }}
+            profile={hasProfile ? DEMO_OWNER.name : null}
+          />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
         </WindowRow>
@@ -189,7 +199,7 @@ export function Shell({
 
 export function App() {
   const [here, setHere] = useState<Here>({ state: "asking" });
-  const [start, setStart] = useState<TabId>(firstTab);
+  const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
   const link = useLink();
   const status = useShellStatus();
@@ -199,6 +209,7 @@ export function App() {
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
   const [demoComputer, setDemoComputer] = useState<DemoComputer | null>(null);
+  const start = isProfileWord(demoComputer) ? "profile" : startAsked;
 
   useEffect(() => {
     hostStore.follow();

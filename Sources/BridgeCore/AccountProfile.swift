@@ -1,0 +1,188 @@
+import Foundation
+
+public struct AccountOwner: Sendable, Equatable {
+    public var name: String
+    public let provider: HostProvider
+
+    public init(name: String, provider: HostProvider) {
+        self.name = name
+        self.provider = provider
+    }
+
+    public var site: String {
+        switch provider {
+        case .github: "GitHub"
+        case .google: "Google"
+        }
+    }
+
+    public var letter: String { name.trimmingCharacters(in: .whitespaces).first.map { $0.uppercased() } ?? "?" }
+}
+
+public struct AccountProfile: Sendable {
+    public struct Row: Sendable, Equatable, Identifiable {
+        public let id: UInt64
+        public let name: String
+        public let line: String
+        public let tag: String
+        public let isGood: Bool
+        public let system: HostAccount.System
+        public let mayRemove: Bool
+    }
+
+    public struct Marked: Sendable, Equatable {
+        public let title: String
+        public let who: String
+        public let cancel: String?
+    }
+
+    public struct Deleting: Sendable, Equatable {
+        public let first: String
+        public let rest: String
+        public let yes: String
+    }
+
+    public let account: HostAccount
+    public let computers: [HostComputer]
+    public let owner: AccountOwner
+    public let now: Date
+    public let calendar: Calendar
+
+    public init(account: HostAccount, computers: [HostComputer], owner: AccountOwner, now: Date = .now, calendar: Calendar = .current) {
+        self.account = account
+        self.computers = computers
+        self.owner = owner
+        self.now = now
+        self.calendar = calendar
+    }
+
+    private func known(_ one: HostAccount.Computer) -> HostComputer? { computers.first { $0.machine == one.machine } }
+
+    private func name(_ one: HostAccount.Computer) -> String? { one.isYou ? "Este Mac" : known(one).map(ComputerHub.name) }
+
+    private func entered(_ one: HostAccount.Computer) -> String { ComputerHub.entered(one.since, now: now, calendar: calendar) }
+
+    private static func capital(_ words: String) -> String { words.prefix(1).uppercased() + words.dropFirst() }
+
+    private static func says(_ system: HostAccount.System) -> String {
+        switch system {
+        case .mac: "Diz ser um Mac. "
+        case .windows: "Diz ser um Windows. "
+        case .linux: "Diz ser um Linux. "
+        }
+    }
+
+    public var rows: [Row] {
+        let me = account.machines.first(where: \.isYou)
+        let hasASay = !account.hasNoOwner && me.map { !$0.isLoose && !$0.isForgotten } == true
+        return account.machines.map { one in
+            let name = name(one)
+            let how = one.enteredByCode ? entered(one).replacing("entrou", with: "entrou por código, no terminal,", maxReplacements: 1) : entered(one)
+            let hasBridge = known(one) != nil
+            let tag =
+                one.isYou
+                ? "você está aqui"
+                : one.isForgotten ? "esquecido" : hasBridge ? "com ponte" : one.isLinkedToYou ? "ligado a outro seu" : "sem ponte"
+            return Row(
+                id: one.number, name: name ?? "Outro computador",
+                line: one.isForgotten && !one.isYou ? "Esquecido por outro computador" : (name == nil ? Self.says(one.saysItIs) : "") + Self.capital(how),
+                tag: tag, isGood: one.isYou || !one.isForgotten && hasBridge, system: one.saysItIs,
+                mayRemove: hasASay && !one.isYou && !one.isLinkedToYou && !one.isForgotten)
+        }
+    }
+
+    public var marked: Marked? {
+        guard let deletion = account.deletion else { return nil }
+        let at = Date(timeIntervalSince1970: Double(deletion.at))
+        let style = Date.FormatStyle(locale: Locale(identifier: "pt_BR"), calendar: calendar, timeZone: calendar.timeZone)
+        let day = at.formatted(style.day().month(.wide))
+        let hour = at.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let asker = account.machines.first { $0.number == deletion.askedBy }
+        let notYou = account.hasNoOwner ? "" : " Se não foi você, cancele e troque a senha do \(owner.site)."
+        let who =
+            if asker?.isYou == true {
+                "Você pediu neste computador."
+            } else if let asker, let name = name(asker) {
+                "Quem pediu foi “\(name)”.\(notYou)"
+            } else if let asker {
+                "Quem pediu foi o computador que \(entered(asker)).\(notYou)"
+            } else {
+                "Quem pediu foi outro computador.\(notYou)"
+            }
+        let oldest = account.machines.filter { !$0.isYou && !$0.isForgotten && !$0.isLoose }.min { $0.since < $1.since }
+        let elsewhere = account.mayCancel || account.hasNoOwner ? nil : oldest
+        return Marked(
+            title: "A conta será apagada em \(day), \(hour)", who: who,
+            cancel: elsewhere.map { one in
+                "Para cancelar, abra a Bridge \(name(one).map { "em “\($0)”" } ?? "no computador que \(entered(one))")."
+            })
+    }
+
+    public var notTold: String? {
+        let names = account.machines.filter { !$0.isYou && account.notDelivered.contains($0.number) }
+            .map { one in name(one).map { "“\($0)”" } ?? "outro computador" }
+        guard let last = names.last else { return nil }
+        let isOne = names.count == 1
+        let all = isOne ? last : names.dropLast().joined(separator: ", ") + " e " + last
+        return Self.capital(all) + (isOne ? " ainda não soube que foi esquecido." : " ainda não souberam que foram esquecidos.")
+            + " Se apagar agora, só \(isOne ? "vai" : "vão") saber ao entrar de novo na mesma conta."
+    }
+
+    public var deleting: Deleting {
+        if account.deletesNow { return Deleting(first: "Daqui, apaga na hora.", rest: "Não dá para desfazer.", yes: "Entrar de novo e apagar") }
+        return Deleting(
+            first: "Daqui, leva 7 dias.",
+            rest: account.hasNoOwner
+                ? "Depois disso, ela recomeça limpa."
+                : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar. Só a partir de um deles se apaga na hora.",
+            yes: "Entrar de novo e marcar")
+    }
+
+    public static func refusal(_ why: HostAccountWhy) -> String {
+        switch why {
+        case .sameGroup: "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte."
+        case .notNewer: "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo."
+        case .noPower: "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta."
+        case .notThere: "Ele já não está na conta."
+        case .forgotten: "Ele já foi esquecido."
+        case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
+        case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
+        case .noAnswer: "O servidor não respondeu. Tente de novo."
+        case .busy: "Outro pedido está em andamento. Espere ele acabar."
+        default: "Não deu certo, e nada mudou. Tente de novo."
+        }
+    }
+}
+
+public enum DemoProfile: String, Sendable, CaseIterable {
+    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved
+
+    public static let owner = AccountOwner(name: "Ana", provider: .github)
+
+    public func opening(owner: AccountOwner = Self.owner, now: Date = .now) -> AccountProfile {
+        let day: UInt64 = 86_400
+        let today = UInt64(now.timeIntervalSince1970)
+        func id(_ at: UInt64) -> HostMachine? { HostMachine(String(repeating: "0\(at)", count: 32)) }
+        func one(_ number: UInt64, _ system: HostAccount.System, _ since: UInt64, isYou: Bool = false, isForgotten: Bool = false, byCode: Bool = false)
+            -> HostAccount.Computer
+        {
+            HostAccount.Computer(
+                number: number, since: since, saysItIs: system, machine: number == 4 ? nil : id(number), isYou: isYou, isLinkedToYou: number != 4,
+                isLoose: false, isForgotten: isForgotten, enteredByCode: byCode)
+        }
+        let isMarked = self == .profileMarked || self == .profileElsewhere
+        return AccountProfile(
+            account: HostAccount(
+                hasNoOwner: self == .profileBlocked, deletesNow: false, mayCancel: self == .profileMarked,
+                deletion: isMarked ? .init(at: today + 7 * day, askedBy: 4) : nil, notDelivered: self == .profileDelete ? [2] : [],
+                machines: [
+                    one(1, .mac, today - 17 * day, isYou: true),
+                    one(2, .windows, today - 18 * day, isForgotten: self == .profileBlocked || self == .profileDelete),
+                    one(3, .linux, today - 10 * day, byCode: true),
+                    one(4, .mac, today - 600),
+                ]),
+            computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
+                id(at).map { HostComputer(machine: $0, name: name, system: system, controls: false, waiting: false) }
+            }, owner: owner, now: now)
+    }
+}

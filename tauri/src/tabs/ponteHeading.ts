@@ -13,7 +13,7 @@ export type PonteState = {
 };
 
 export const timeLine = (agents: number): string =>
-  `${agents === 1 ? "Leva de 1 a 2 minutos." : "Um de cada vez, de 1 a 2 minutos cada um."} Ninguém perde o que estava fazendo.`;
+  `${agents === 1 ? "Costuma levar menos de 1 minuto." : "Um de cada vez, cerca de 1 minuto cada um."} Ninguém perde o que estava fazendo.`;
 
 export function ponteHeading({
   mac,

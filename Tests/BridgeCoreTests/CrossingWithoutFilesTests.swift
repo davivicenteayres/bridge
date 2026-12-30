@@ -75,9 +75,9 @@ import Testing
         #expect(loose.world.windows.state.withLock { $0.session.pid } == 5151)
     }
 
-    @Test func theTimeItPromisesIsTheTimeARealCrossingTook() {
-        #expect(CrossingPlan.timeLine(1) == "Leva de 1 a 2 minutos.")
-        #expect(CrossingPlan.timeLine(2) == "Um de cada vez, de 1 a 2 minutos cada um.")
+    @Test func theTimeItPromisesIsAboutWhatARealCrossingTook() {
+        #expect(CrossingPlan.timeLine(1) == "Costuma levar menos de 1 minuto.")
+        #expect(CrossingPlan.timeLine(2) == "Um de cada vez, cerca de 1 minuto cada um.")
     }
 
     @Test func aMacFolderWithoutTrustOrThatChangedIsRefusedBeforeAnythingStops() async throws {

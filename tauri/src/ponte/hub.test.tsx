@@ -89,13 +89,18 @@ test("a computer without a name says what it is", () => {
 });
 
 test("only the account's computers that still have no bridge offer to join", () => {
-  const spokes = spokesOf(null, { ...quiet, computers: [] }, [
+  const spokes = spokesOf(null, { ...quiet, computers: [one(1)] }, [
     inAccount(1, { isYou: true }),
-    inAccount(2, { isLinkedToYou: true }),
+    inAccount(2, { isLinkedToYou: true, machine: one(1).machine }),
     inAccount(3, { isForgotten: true }),
     inAccount(4),
+    inAccount(5, { isLinkedToYou: true, machine: null }),
   ]);
-  expect(spokes.map(({ key, opens }) => [key, opens])).toEqual([["account:4", "join"]]);
+  expect(spokes.map(({ key, opens }) => [key, opens])).toEqual([
+    [one(1).machine, "panel"],
+    ["account:4", "join"],
+    ["account:5", "join"],
+  ]);
 });
 
 test("four computers go around and the others under them, always with room to join", () => {

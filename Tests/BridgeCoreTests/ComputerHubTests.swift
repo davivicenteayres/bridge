@@ -79,10 +79,16 @@ struct ComputerHubTests {
     }
 
     @Test("só oferece juntar quem está na conta e ainda não tem ponte")
-    func onlyTheLooseOnesOfferToJoin() {
-        let all = spokes([], account: [entered(1, isYou: true), entered(2, isLinked: true), entered(3, isForgotten: true), entered(4)])
-        #expect(all.map(\.id) == ["account:4"])
-        #expect(all.map(\.opens) == [.join])
+    func onlyTheLooseOnesOfferToJoin() throws {
+        let near = try one(1)
+        let all = spokes(
+            [near],
+            account: [
+                entered(1, isYou: true), entered(2, machine: near.machine, isLinked: true), entered(3, isForgotten: true), entered(4),
+                entered(5, isLinked: true),
+            ])
+        #expect(all.map(\.id) == [near.machine.text, "account:4", "account:5"])
+        #expect(all.map(\.opens) == [.panel, .join, .join])
     }
 
     @Test("quatro à volta, os outros por baixo, e há sempre onde juntar")

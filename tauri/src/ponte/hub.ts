@@ -45,10 +45,15 @@ export function enteredAt(since: number, now: Date): string {
 export const HOME = "home";
 export const SEEN_AROUND = 4;
 
-const aSystem: Record<System, string> = { mac: "Um Mac", windows: "Um Windows", linux: "Um Linux" };
+export const aSystem: Record<System, string> = {
+  mac: "Um Mac",
+  windows: "Um Windows",
+  linux: "Um Linux",
+};
 const machineOf: Record<System, Machine> = { mac: "note", windows: "desk", linux: "server" };
 
-const drawnAs = (system: System | null): Machine => (system === null ? "note" : machineOf[system]);
+export const drawnAs = (system: System | null): Machine =>
+  system === null ? "note" : machineOf[system];
 
 const isNameless = ({ name }: Pick<HostListed, "name">) =>
   name === null || clean(name) === NAMELESS;
@@ -137,7 +142,8 @@ export function spokesOf(
       return joined(one, view, known?.since ?? null, now);
     }),
     ...inTheAccount
-      .filter((one) => !one.isYou && !one.isLinkedToYou && !one.isForgotten)
+      .filter((one) => !one.isYou && !one.isForgotten)
+      .filter((one) => !view.computers.some(({ machine }) => machine === one.machine))
       .map((one) => alone(one, now)),
   ];
 }

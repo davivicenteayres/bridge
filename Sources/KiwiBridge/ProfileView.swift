@@ -1,0 +1,266 @@
+import BridgeCore
+import SwiftUI
+
+struct ProfileActs {
+    var rename: (String) -> Void
+    var leave: () -> Void
+    var remove: (UInt64) -> Void
+    var delete: () -> Void
+    var keep: () -> Void
+    var openSite: () -> Void
+}
+
+enum ProfileAsk: Identifiable {
+    case leave, delete, removed
+    var id: Self { self }
+}
+
+struct Face: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.textScale) private var scale
+    @Environment(\.colorScheme) private var scheme
+    let letter: String
+    var size = 18.0
+
+    var body: some View {
+        Text(letter)
+            .font(.system(size: size * 0.55 * scale, weight: .bold))
+            .foregroundStyle(palette.tones.map { Color($0.onAccent) } ?? (scheme == .dark ? .black : .white))
+            .frame(width: size * scale, height: size * scale)
+            .background(palette.accent ?? .accentColor, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
+struct ProfileView: View {
+    let profile: AccountProfile
+    let acts: ProfileActs
+    var problem: String?
+    @State private var ask: ProfileAsk?
+
+    init(profile: AccountProfile, acts: ProfileActs, problem: String? = nil, ask: ProfileAsk? = nil) {
+        self.profile = profile
+        self.acts = acts
+        self.problem = problem
+        _ask = State(initialValue: ask)
+    }
+
+    private var site: String { profile.owner.site }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Perfil").scaledFont(.largeTitle) { $0.bold() }
+                if let problem { Text(problem).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
+            }
+            if let marked = profile.marked {
+                alert(marked.title, [marked.who, marked.cancel].compactMap(\.self)) {
+                    if profile.account.mayCancel {
+                        Button("Não apagar", action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
+                    }
+                }
+            }
+            if profile.account.hasNoOwner { blocked }
+            NicknameCard(owner: profile.owner, rename: acts.rename)
+            line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
+                Button("Sair…") { ask = .leave }.buttonStyle(.bordered)
+            }
+            SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
+            if profile.marked == nil, !profile.account.hasNoOwner {
+                line("Apagar a conta", "Tira do nosso servidor tudo o que ele guarda da sua conta.") { delete("Apagar…") }
+            }
+        }
+        .preference(key: QuietFooter.self, value: true)
+        .sheet(item: $ask) { ProfileSheet(ask: $0, profile: profile, acts: acts) }
+    }
+
+    private var blocked: some View {
+        let then = profile.marked == nil ? " e peça para apagar a conta: em 7 dias ela recomeça limpa." : "."
+        return alert(
+            "Esta conta está bloqueada",
+            ["Dois computadores se esqueceram um ao outro. Troque a senha do \(site)\(then) Os seus computadores continuam ligados."]
+        ) {
+            Button("Abrir o \(site)", action: acts.openSite).buttonStyle(.bordered)
+            if profile.marked == nil { delete("Apagar a conta…") }
+        }
+    }
+
+    private func delete(_ title: String) -> some View {
+        Button(title) { ask = .delete }.buttonStyle(.bordered).foregroundStyle(.alertText)
+    }
+
+    private func alert(_ title: String, _ lines: [String], @ViewBuilder buttons: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).scaledFont(.headline)
+            ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+            HStack(spacing: 8) { buttons() }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .toneGlass(.decide, 0.14, in: .rect(cornerRadius: 20))
+    }
+
+    private func line(_ title: String, _ says: String, @ViewBuilder button: () -> some View) -> some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).scaledFont(.headline)
+                Text(says).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            button()
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .cardGlass(in: .rect(cornerRadius: 20))
+    }
+
+    private func row(_ row: AccountProfile.Row) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: Self.symbol(row.system)).font(.system(size: 20)).frame(width: 30).foregroundStyle(.quietText).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name).bold()
+                Text(row.line).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Text(row.tag)
+                .scaledFont(.caption) { $0.bold() }
+                .foregroundStyle(row.isGood ? AnyShapeStyle(.liveText) : AnyShapeStyle(.quietText))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(row.isGood ? AnyShapeStyle(Tone.live.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
+                .fixedSize()
+            if row.mayRemove { Button("Não fui eu") { acts.remove(row.id) }.buttonStyle(.bordered).fixedSize() }
+        }
+    }
+
+    private static func symbol(_ system: HostAccount.System) -> String {
+        switch system {
+        case .mac: "laptopcomputer"
+        case .windows: "pc"
+        case .linux: "server.rack"
+        }
+    }
+}
+
+private struct NicknameCard: View {
+    let owner: AccountOwner
+    let rename: (String) -> Void
+    @State private var edited: String?
+    @FocusState private var isEditing: Bool
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Face(letter: AccountOwner(name: edited ?? owner.name, provider: owner.provider).letter, size: 54)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Apelido").scaledFont(.callout)
+                TextField("Apelido", text: Binding(get: { edited ?? owner.name }, set: { edited = String($0.prefix(40)) }))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 300)
+                    .focused($isEditing)
+                    .onSubmit(keep)
+                    .onChange(of: isEditing) { if !isEditing { keep() } }
+                Text("É assim que a Bridge chama você neste computador.").scaledFont(.callout).foregroundStyle(.quietText)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .cardGlass(in: .rect(cornerRadius: 20))
+    }
+
+    private func keep() {
+        let name = (edited ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty, name != owner.name { rename(name) }
+        edited = nil
+    }
+}
+
+struct ProfileSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let ask: ProfileAsk
+    let profile: AccountProfile
+    let acts: ProfileActs
+
+    private var site: String { profile.owner.site }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch ask {
+            case .leave:
+                title("Sair da conta?")
+                text(
+                    "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam.")
+                buttons("Cancelar") { act("Sair", role: .destructive, acts.leave) }
+            case .delete:
+                title("Apagar a conta?")
+                text(
+                    "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela."
+                )
+                if let notTold = profile.notTold {
+                    text(notTold)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+                }
+                text("**\(profile.deleting.first)** \(profile.deleting.rest)")
+                buttons("Cancelar") { act(profile.deleting.yes, role: .destructive, acts.delete) }
+            case .removed:
+                title("O computador saiu da sua conta")
+                text("Ele não tem ponte com este computador nem com os que estão ligados a este.")
+                text("**Alguém entrou na sua conta do \(site).** Se você não trocar a senha, essa pessoa entra de novo.")
+                text("1. Troque a senha do \(site).\n2. Lá, desconecte os aparelhos que não conhece.")
+                buttons("Agora não") { act("Abrir o \(site)", role: nil, acts.openSite) }
+            }
+        }
+        .padding(24)
+        .frame(width: 480)
+    }
+
+    private func title(_ words: String) -> some View { Text(words).scaledFont(.title2) { $0.bold() } }
+
+    private func text(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+
+    private func act(_ words: String, role: ButtonRole?, _ act: @escaping () -> Void) -> some View {
+        Button(words, role: role) {
+            dismiss()
+            act()
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(role == .destructive ? Tone.alert : Tone.live)
+    }
+
+    private func buttons(_ stay: String, @ViewBuilder act: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            Button(stay, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            act()
+        }
+    }
+}
+
+struct ProfileDemo: View {
+    let demo: DemoProfile
+    @State private var owner = DemoProfile.owner
+
+    static var asked: DemoProfile? {
+        let args = CommandLine.arguments
+        guard args.contains("--demo") else { return nil }
+        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap(DemoProfile.init)
+    }
+
+    private var ask: ProfileAsk? {
+        switch demo {
+        case .profileDelete: .delete
+        case .profileRemoved: .removed
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked: nil
+        }
+    }
+
+    var body: some View {
+        ProfileView(
+            profile: demo.opening(owner: owner),
+            acts: ProfileActs(rename: { owner.name = $0 }, leave: {}, remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
+    }
+}

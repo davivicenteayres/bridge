@@ -255,7 +255,7 @@ test("the Ponte's middle column has the bring button, the time line and the free
   );
   expect(column).toContain("Trazer 2 pra cá");
   expect(plain(column)).toContain(
-    "Um de cada vez, de 1 a 2 minutos cada um. Ninguém perde o que estava fazendo.",
+    "Um de cada vez, cerca de 1 minuto cada um. Ninguém perde o que estava fazendo.",
   );
   expect(column).toContain('data-mode-buttons="counting-false"');
   expect(windowsCard).not.toContain("data-mode-buttons");
@@ -272,7 +272,7 @@ test("while the agents come over, the title says how many and the time line step
   );
   expect(text).toContain("Trazendo 2 agentes pro Windows…");
   expect(text).toContain("1 de 2 · conferindo");
-  expect(text).not.toContain("1 a 2 minutos");
+  expect(text).not.toContain("1 minuto");
 });
 
 test("a free Windows says so in the title, whatever the Mac has", () => {

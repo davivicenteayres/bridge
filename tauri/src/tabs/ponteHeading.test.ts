@@ -85,7 +85,7 @@ test("a Mac that is linked but silent is never told to wait for the link, and a 
   );
 });
 
-test("the time it promises is the time a real crossing took, one agent after the other", () => {
-  expect(timeLine(1)).toBe("Leva de 1 a 2 minutos. Ninguém perde o que estava fazendo.");
-  expect(timeLine(2)).toContain("Um de cada vez, de 1 a 2 minutos cada um.");
+test("the time it promises is about what a real crossing took, one agent after the other", () => {
+  expect(timeLine(1)).toBe("Costuma levar menos de 1 minuto. Ninguém perde o que estava fazendo.");
+  expect(timeLine(2)).toContain("Um de cada vez, cerca de 1 minuto cada um.");
 });

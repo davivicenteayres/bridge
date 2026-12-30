@@ -2,7 +2,7 @@ import BridgeCore
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case agents, bridge, presets, requests, history, settings
+    case agents, bridge, presets, requests, history, settings, profile
     var id: Self { self }
 
     var title: String {
@@ -13,8 +13,11 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .requests: "Pedidos"
         case .history: "Histórico"
         case .settings: "Ajustes"
+        case .profile: "Perfil"
         }
     }
+
+    static func shown(hasProfile: Bool) -> [AppTab] { allCases.filter { hasProfile || $0 != .profile } }
 
     init?(argument: String) {
         switch argument {
@@ -25,8 +28,9 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     static var fromArguments: AppTab {
         let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count else { return .agents }
-        return AppTab(argument: args[i + 1]) ?? .agents
+        if ProfileDemo.asked != nil { return .profile }
+        guard let i = args.firstIndex(of: "--section"), i + 1 < args.count, let tab = AppTab(argument: args[i + 1]) else { return .agents }
+        return tab == .profile ? .agents : tab
     }
 }
 
@@ -78,6 +82,7 @@ struct RootView: View {
                     case .requests: RequestsView()
                     case .history: HistoryView()
                     case .settings: SettingsView()
+                    case .profile: if let demo = ProfileDemo.asked { ProfileDemo(demo: demo) }
                     }
                 }
                 .padding(.horizontal, 32)
@@ -147,7 +152,7 @@ struct RootView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge)
+                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, letter: ProfileDemo.asked == nil ? nil : DemoProfile.owner.letter)
             }
             ToolbarItem {
                 Button {
@@ -198,14 +203,16 @@ struct RootView: View {
 struct TabStrip: View {
     @Binding var selection: AppTab
     let badge: (AppTab) -> Int
+    var letter: String?
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Array(AppTab.allCases.enumerated()), id: \.element) { index, tab in
+            ForEach(Array(AppTab.shown(hasProfile: letter != nil).enumerated()), id: \.element) { index, tab in
                 Button {
                     withAnimation(.smooth(duration: 0.2)) { selection = tab }
                 } label: {
                     HStack(spacing: 6) {
+                        if tab == .profile, let letter { Face(letter: letter) }
                         Text(tab.title)
                             .fontWeight(.semibold)
                             .hidden()

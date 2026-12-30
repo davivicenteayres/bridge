@@ -1003,7 +1003,10 @@ if ($Demo) {
       @{ Word = "hubFull"; Says = "Loja" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
-      @{ Word = "joinWrong"; Says = "pode estar no meio" }
+      @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "profile"; Says = "Computadores nesta conta" },
+      @{ Word = "profileMarked"; Says = "Quem pediu foi" },
+      @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {

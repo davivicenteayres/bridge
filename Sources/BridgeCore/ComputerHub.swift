@@ -126,7 +126,7 @@ public enum ComputerHub {
                 opens: .home, drawn: home.drawn)
         }
         return (mine.map { [$0] } ?? []) + computers.map(joined)
-            + account.filter { !$0.isYou && !$0.isLinkedToYou && !$0.isForgotten }.map(alone)
+            + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
     }
 
     public static let view = CGRect(x: 0, y: 0, width: 1180, height: 340)
