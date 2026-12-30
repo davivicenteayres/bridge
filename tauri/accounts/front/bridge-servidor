@@ -195,6 +195,10 @@ runs_what_is_here() {
   done
 }
 
+never_opened() {
+  ! cmp -s /usr/local/bin/bridge-accounts "$before/bridge-accounts" && { ! runs_what_is_here || ! look >/dev/null; }
+}
+
 copy_accounts() {
   systemctl stop bridge-accounts
   rm -rf /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-accounts.antes
@@ -241,7 +245,7 @@ install_all() {
   elif [ -e /usr/local/bin/caddy ] && [ ! -e /etc/systemd/system/bridge-door.service ]; then
     fail "já há um caddy nesta máquina. Este servidor tem de ser só para a Bridge"
   fi
-  if [ -d /var/lib/private/bridge-accounts.antes ] && { [ -d /var/lib/private/bridge-accounts.falhou ] || ! runs_what_is_here || ! look >/dev/null; }; then
+  if [ -d /var/lib/private/bridge-accounts.antes ] && { [ -d /var/lib/private/bridge-accounts.falhou ] || never_opened; }; then
     echo "Uma atualização parou a meio. Reponho as contas."
     put_accounts_back
   fi

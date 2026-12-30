@@ -69,9 +69,13 @@ grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "uma atualização co
 sudo systemctl stop bridge-accounts
 held=$(sudo stat -c %i /var/lib/private/bridge-accounts)
 sudo mv /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes
-sudo mkdir -m 700 /var/lib/private/bridge-accounts
+sudo mkdir -m 700 /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.falhou
 sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "não repôs as contas de uma atualização cortada"; }
 [ "$(sudo stat -c %i /var/lib/private/bridge-accounts)" = "$held" ] || fail "perdeu as contas de uma atualização cortada"
+sudo systemctl stop bridge-accounts bridge-door
+sudo mkdir -m 700 /var/lib/private/bridge-accounts.antes
+sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "não instalou por cima de uma cópia velha"; }
+[ "$(sudo stat -c %i /var/lib/private/bridge-accounts)" = "$held" ] || fail "uma cópia velha passou por cima das contas"
 sudo bridge-servidor instalar </dev/null >"$said" 2>&1 && fail "instalou sem pacote"
 sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "instalar outra vez estragou"; }
 [ "$(sums)" = "$kept" ] || fail "instalar outra vez mudou os segredos"
