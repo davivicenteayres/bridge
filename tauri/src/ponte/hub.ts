@@ -1,3 +1,4 @@
+import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
 import type { AccountMachine, System } from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
@@ -15,7 +16,31 @@ export type Spoke = {
   opens: "home" | "panel" | "join";
 };
 
-export type Home = { name: string; drawn: Machine; line: string; isLinked: boolean };
+export type Home = {
+  name: string;
+  drawn: Machine;
+  line: string;
+  isWell: boolean;
+  isLinked: boolean;
+};
+
+const looking = { line: "Procurando…", isWell: true, isLinked: false };
+const silent = { line: "Não responde agora", isWell: false, isLinked: false };
+
+export function macState(mac: Pick<MacView, "link" | "noAnswer"> | null, agents: number) {
+  if (mac === null) return looking;
+  if (mac.noAnswer || mac.link !== "live") return silent;
+  return { line: agentCount(agents), isWell: true, isLinked: true };
+}
+
+const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
+const hour = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+export function enteredAt(since: number, now: Date): string {
+  const at = new Date(since * 1000);
+  const isToday = at.toDateString() === now.toDateString();
+  return isToday ? `entrou hoje, ${hour.format(at)}` : `entrou em ${day.format(at)}`;
+}
 
 export const HOME = "home";
 export const SEEN_AROUND = 4;
@@ -25,13 +50,22 @@ const machineOf: Record<System, Machine> = { mac: "note", windows: "desk", linux
 
 const drawnAs = (system: System | null): Machine => (system === null ? "note" : machineOf[system]);
 
+const isNameless = ({ name }: Pick<HostListed, "name">) =>
+  name === null || clean(name) === NAMELESS;
+
 export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): string {
   const said = name === null ? NAMELESS : clean(name);
   if (said !== NAMELESS) return said;
   return system === null ? "Outro computador" : aSystem[system];
 }
 
-function joined(one: HostListed, view: Pick<HostView, "lists" | "problems">): Spoke {
+function joined(
+  one: HostListed,
+  view: Pick<HostView, "lists" | "problems">,
+  since: number | null,
+  now: Date,
+): Spoke {
+  const entered = isNameless(one) && since !== null ? enteredAt(since, now) : null;
   const spoke = {
     key: one.machine,
     name: nameOf(one),
@@ -50,27 +84,26 @@ function joined(one: HostListed, view: Pick<HostView, "lists" | "problems">): Sp
   if (view.problems[one.machine] !== undefined) {
     return {
       ...spoke,
-      line: "Não responde agora",
-      under: null,
-      isWell: false,
-      isLinked: false,
+      ...silent,
+      under: entered,
     };
   }
   const list = view.lists[one.machine];
+  if (list === undefined) return { ...spoke, ...looking, under: entered };
   return {
     ...spoke,
-    line: list === undefined ? "Com ponte" : agentCount(list.agents.length),
-    under: null,
+    line: agentCount(list.agents.length),
+    under: entered,
     isWell: true,
     isLinked: true,
   };
 }
 
-const alone = (machine: AccountMachine): Spoke => ({
+const alone = (machine: AccountMachine, now: Date): Spoke => ({
   key: `account:${machine.number}`,
   name: aSystem[machine.saysItIs],
   line: "Sem ponte",
-  under: "Está na sua conta",
+  under: enteredAt(machine.since, now),
   isWell: true,
   drawn: drawnAs(machine.saysItIs),
   isLinked: false,
@@ -81,6 +114,7 @@ export function spokesOf(
   home: Home | null,
   view: Pick<HostView, "computers" | "lists" | "problems">,
   inTheAccount: readonly AccountMachine[] = [],
+  now = new Date(),
 ): Spoke[] {
   const mine: Spoke[] = home
     ? [
@@ -89,7 +123,7 @@ export function spokesOf(
           name: home.name,
           line: home.line,
           under: "Na rede de casa",
-          isWell: home.isLinked,
+          isWell: home.isWell,
           drawn: home.drawn,
           isLinked: home.isLinked,
           opens: "home",
@@ -98,10 +132,13 @@ export function spokesOf(
     : [];
   return [
     ...mine,
-    ...view.computers.map((one) => joined(one, view)),
+    ...view.computers.map((one) => {
+      const known = inTheAccount.find(({ machine }) => machine === one.machine);
+      return joined(one, view, known?.since ?? null, now);
+    }),
     ...inTheAccount
       .filter((one) => !one.isYou && !one.isLinkedToYou && !one.isForgotten)
-      .map(alone),
+      .map((one) => alone(one, now)),
   ];
 }
 

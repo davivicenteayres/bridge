@@ -8,7 +8,6 @@ import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
 import type { HostListed } from "../host/words.ts";
-import { agentCount, other } from "../shell/places.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { HOME, nameOf, spokesOf } from "./hub.ts";
@@ -38,7 +37,7 @@ const more = [
 
 const loose: AccountMachine = {
   number: 3,
-  since: 0,
+  since: Math.floor(Date.now() / 1000) - 600,
   saysItIs: "mac",
   machine: null,
   isYou: false,
@@ -54,41 +53,43 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
   const view = useHost(store);
   useEffect(() => {
     store.follow();
-    store.look({ machine: server.machine, name: nameOf(server) });
+    for (const one of [server, ...more.filter(({ waiting }) => !waiting)])
+      store.look({ machine: one.machine, name: nameOf(one) });
   }, [store]);
   const computers = word === "hubFull" ? [server, ...more] : [server];
   const mine = hereComputer(here) ?? "windows";
-  const theirs = other(mine);
-  const home = demo.places.find(({ computer }) => computer === theirs);
-  const spokes = spokesOf(
-    {
-      name: computerName(theirs),
-      drawn: theirs === "mac" ? "note" : "desk",
-      line: agentCount(home?.agents.length ?? 0),
-      isLinked: true,
-    },
-    { ...view, computers },
-    word === "hubFull" ? [loose] : [],
-  );
+  const inTheAccount =
+    word === "hubFull"
+      ? [
+          loose,
+          {
+            ...loose,
+            number: 4,
+            machine: more[1]?.machine ?? null,
+            isLinkedToYou: true,
+            since: loose.since - 1_500_000,
+          },
+        ]
+      : [];
   const picked = computers.find(({ machine }) => machine === chosen);
   return (
     <LiveBridgeTab
       here={here}
       demo={demo}
       asks={asks}
-      hub={
+      renderHub={(home) => (
         <Hub
           here={{
             name: computerName(mine),
             line: "você está aqui",
             drawn: mine === "mac" ? "note" : "desk",
           }}
-          spokes={spokes}
+          spokes={spokesOf(home, { ...view, computers }, inTheAccount)}
           chosen={chosen}
           onChoose={setChosen}
           onJoin={() => undefined}
         />
-      }
+      )}
       other={
         picked ? (
           <HostPanel

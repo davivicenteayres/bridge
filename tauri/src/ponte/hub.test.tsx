@@ -3,11 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { AccountMachine } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { demoList } from "../host/desk.ts";
+import { unlinked as unlinkedMac } from "../mac/macView.ts";
+import { ponteHeading } from "../tabs/ponteHeading.ts";
 import { hubLayers } from "./drawing.ts";
-import { around, HOME, nameOf, spokesOf, type Home } from "./hub.ts";
+import { around, enteredAt, HOME, macState, nameOf, spokesOf, type Home } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 
-const home: Home = { name: "Mac", drawn: "note", line: "1 agente", isLinked: true };
+const home: Home = { name: "Mac", drawn: "note", line: "1 agente", isWell: true, isLinked: true };
 const one = (at: number, rest: Partial<HostListed> = {}): HostListed => ({
   machine: `0${at}`.repeat(32),
   name: `Um ${at}`,
@@ -28,11 +30,20 @@ const inAccount = (number: number, rest: Partial<AccountMachine> = {}): AccountM
   enteredByCode: false,
   ...rest,
 });
+const secondsAt = (...when: [number, number, number, number, number]) =>
+  new Date(...when).getTime() / 1000;
 const quiet = { lists: {}, problems: {} };
 const spokesFor = (many: number) =>
   spokesOf(null, { ...quiet, computers: Array.from({ length: many }, (_, at) => one(at)) });
 const decks = (computers: HostListed[]) =>
-  hubLayers("desk", spokesOf(home, { ...quiet, computers }), 4, HOME, 0, true)
+  hubLayers(
+    "desk",
+    spokesOf(home, { ...quiet, lists: { [one(1).machine]: demoList }, computers }),
+    4,
+    HOME,
+    0,
+    true,
+  )
     .flatMap(({ shapes }) => shapes)
     .filter((shape) => shape.kind === "poly" && shape.closed).length;
 
@@ -48,7 +59,7 @@ test("a bridge is drawn only where there is one to use", () => {
   const { machine } = one(1);
   const seen = (rest: Partial<HostListed>, view = {}) =>
     spokesOf(null, { ...quiet, ...view, computers: [one(1, rest)] })[0];
-  expect(seen({})).toMatchObject({ line: "Com ponte", isLinked: true });
+  expect(seen({})).toMatchObject({ line: "Procurando…", isLinked: false });
   expect(seen({}, { lists: { [machine]: demoList } })).toMatchObject({
     line: "4 agentes",
     isLinked: true,
@@ -102,4 +113,51 @@ test("the drawing builds as many bridges as there are", () => {
   const [none, linked, waiting] = [[], [one(1)], [one(1, { waiting: true })]].map(decks);
   expect(linked).toBeGreaterThan(none ?? 0);
   expect(waiting).toBe(none);
+});
+
+test("the bridge to the Mac is lit only while the title has the Mac answering", () => {
+  const live = { ...unlinkedMac, link: "live" } as const;
+  for (const [mac, line, isLinked] of [
+    [null, "Procurando…", false],
+    [unlinkedMac, "Não responde agora", false],
+    [{ ...live, link: "stale" }, "Não responde agora", false],
+    [{ ...live, noAnswer: true }, "Não responde agora", false],
+    [live, "2 agentes", true],
+  ] as const) {
+    expect(macState(mac, 2)).toMatchObject({ line, isLinked });
+    const { title } = ponteHeading({
+      mac,
+      free: false,
+      bringing: null,
+      coming: 0,
+      here: 0,
+      there: 0,
+    });
+    expect(/Procurando|não respond/.test(title)).toBe(!isLinked);
+  }
+});
+
+test("two computers without a name are told apart by when they entered", () => {
+  const now = new Date(2026, 11, 30, 15, 0);
+  const today = secondsAt(2026, 11, 30, 14, 20);
+  const spokes = spokesOf(
+    null,
+    { ...quiet, computers: [one(1, { name: null, system: "mac" }), one(2)] },
+    [
+      inAccount(1, {
+        machine: one(1).machine,
+        isLinkedToYou: true,
+        since: secondsAt(2026, 11, 12, 9, 0),
+      }),
+      inAccount(2, { machine: one(2).machine, isLinkedToYou: true, since: today }),
+      inAccount(3, { saysItIs: "mac", since: today }),
+    ],
+    now,
+  );
+  expect(spokes.map(({ name, under }) => [name, under])).toEqual([
+    ["Um Mac", "entrou em 12 de dezembro"],
+    ["Um 2", null],
+    ["Um Mac", "entrou hoje, 14:20"],
+  ]);
+  expect(enteredAt(today, now)).toBe("entrou hoje, 14:20");
 });

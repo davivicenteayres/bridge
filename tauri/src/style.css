@@ -2450,9 +2450,7 @@ dialog > .window-buttons {
   font-size: var(--text-body);
 }
 
-.spoke > b,
-.spoke-line {
-  max-width: 100%;
+.spoke > b {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2466,7 +2464,7 @@ dialog > .window-buttons {
 }
 
 @container (height < 15em) {
-  .spoke-under {
+  .spoke-help {
     display: none;
   }
 }
@@ -2527,6 +2525,6 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
-.hub-rest .spoke-under {
+.hub-rest .spoke-help {
   display: none;
 }

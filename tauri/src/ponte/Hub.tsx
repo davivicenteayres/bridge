@@ -12,13 +12,16 @@ function Words({ spoke }: { spoke: Spoke }) {
   return (
     <>
       <MiddleName name={spoke.name} />
-      <span
-        className={spoke.isWell ? "spoke-line secondary" : "spoke-line spoke-trouble"}
-        title={spoke.line}
-      >
+      <span className={spoke.isWell ? "spoke-line secondary" : "spoke-line spoke-trouble"}>
         {spoke.line}
       </span>
-      {spoke.under ? <span className="spoke-under secondary">{spoke.under}</span> : null}
+      {spoke.under ? (
+        <span
+          className={spoke.isWell ? "spoke-under secondary" : "spoke-under spoke-help secondary"}
+        >
+          {spoke.under}
+        </span>
+      ) : null}
     </>
   );
 }

@@ -30,6 +30,7 @@ import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
+import { macState, type Home } from "../ponte/hub.ts";
 import { ponteHeading, quickLine } from "./ponteHeading.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
 import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
@@ -207,7 +208,7 @@ export function BridgeTab({
   mode = null,
   asks = noTrayAsks,
   dayEnd = null,
-  hub = null,
+  renderHub = null,
   other: another = null,
 }: {
   here: Here;
@@ -219,7 +220,7 @@ export function BridgeTab({
   mode?: WindowsModeControl | null;
   asks?: TrayAsks;
   dayEnd?: DayEnd | null;
-  hub?: ReactNode;
+  renderHub?: ((home: Home) => ReactNode) | null;
   other?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
@@ -259,7 +260,14 @@ export function BridgeTab({
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>
       {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
-      {hub}
+      {renderHub?.({
+        name: computerName(there),
+        drawn: there === "mac" ? "note" : "desk",
+        ...macState(
+          computer === "windows" ? mac : { link: "live", noAnswer: false },
+          therePlace?.agents.length ?? 0,
+        ),
+      })}
       {another === null ? (
         <div className="stage">
           <PlaceCard place={mine.place} here note={mine.note} />
@@ -308,13 +316,13 @@ export function LiveBridgeTab({
   here,
   demo,
   asks = noTrayAsks,
-  hub = null,
+  renderHub = null,
   other: another = null,
 }: {
   here: Here;
   demo: Demo;
   asks?: TrayAsks;
-  hub?: ReactNode;
+  renderHub?: ((home: Home) => ReactNode) | null;
   other?: ReactNode;
 }) {
   const mac = useSharedMacView();
@@ -331,7 +339,7 @@ export function LiveBridgeTab({
       moves={moves}
       mode={mode}
       dayEnd={dayEnd}
-      hub={hub}
+      renderHub={renderHub}
       other={another}
     />
   );
