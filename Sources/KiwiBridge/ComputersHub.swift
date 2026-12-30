@@ -258,7 +258,7 @@ struct ComputersHubDemo: View {
     ) {
         self.demo = demo
         self.book = book
-        _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(), phrases: $0) })
+        _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(shows: demo.shows), phrases: $0) })
         _joins = State(initialValue: JoinDemo.asked)
         _forgets = State(initialValue: demo.forgets)
         _starts = State(initialValue: demo.startsAgain)
@@ -286,7 +286,13 @@ struct ComputersHubDemo: View {
                 ) { joins = .join }
             )
             .task { await host.follow() }
-            .task { for event in demo.news { host.hear(event) } }
+            .task {
+                for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
+                guard demo.shows == .big, let server = demo.computers.first else { return }
+                host.ask(
+                    .bringHere(from: server.machine, agent: "3", HostLanding(name: "docs-b2", preset: "builder")),
+                    HostShown(agent: "docs-b2", there: "Servidor"))
+            }
             .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }
     }

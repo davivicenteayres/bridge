@@ -11,6 +11,7 @@ import {
   type Moved,
   type News,
   type Request,
+  type Stuck,
   type Unasked,
 } from "./words.ts";
 import {
@@ -198,7 +199,27 @@ const sleep = (ms: number) =>
 
 const unheard: (event: HostEvent) => void = () => {};
 
-export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk {
+const demoBig = 180 * 1024 * 1024;
+const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
+  (may, at) => ({
+    crossing: `${at + 1}`.repeat(32),
+    machine: "02".repeat(32),
+    agent: `${at + 1}`,
+    name: ["docs-1", "web-server-b1", "side-project-b1"][at] ?? null,
+    may,
+  }),
+);
+
+export function demoDesk(
+  pause: (ms: number) => Promise<void> = sleep,
+  shows: "stuck" | "big" | null = null,
+): HostDesk {
+  let stuck = shows === "stuck" ? demoStuck : [];
+  let unreadable = shows === "stuck" ? 2 : 0;
+  const waits = new Map<number, () => void>();
+  const unstuck = (crossing: string) => {
+    stuck = stuck.filter((one) => one.crossing !== crossing);
+  };
   let tell = unheard;
   let last = 0;
   let known = demoList;
@@ -223,20 +244,28 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
       case "say":
         return { said: "delivered" };
       case "crossings":
-        return { crossings: [], stuck: [], unreadable: 0 };
+        return { crossings: [], stuck: [...stuck], unreadable };
       case "turnOnHere":
+        unstuck(request.crossing);
         return { here: "back" };
       case "cancelComing":
+        unstuck(request.crossing);
         return { here: "neverArrives" };
       case "setUnreadableAside":
-        return { setAside: 1 };
+        unreadable = 0;
+        return { setAside: 2 };
     }
   };
   const end = (errand: number, ended: () => Ended) => {
     if (going.delete(errand)) tell({ kind: "news", errand, what: { ended: ended() } });
   };
   const play = async (request: Request, errand: number) => {
-    if (request.kind !== "agents") await pause(1000);
+    if (request.kind !== "agents" && request.kind !== "crossings") await pause(1000);
+    if (shows === "big" && isMove(request) && going.has(errand)) {
+      const said = new Promise<void>((go) => waits.set(errand, go));
+      tell({ kind: "news", errand, what: { isBig: demoBig } });
+      await said;
+    }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {
       tell({ kind: "news", errand, what: { goes: { at, of: 10 } } });
       await pause(600);
@@ -256,7 +285,10 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
     },
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
-    goesOn: () => Promise.resolve(),
+    goesOn: (errand) => {
+      waits.get(errand)?.();
+      return Promise.resolve();
+    },
     watched: () => Promise.resolve(),
     openedPhoto: () => Promise.resolve(),
     cancel: (errand) => {

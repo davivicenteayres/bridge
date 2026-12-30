@@ -23,6 +23,8 @@ const words = [
   "hubOne",
   "hubAway",
   "hubForgot",
+  "hubStuck",
+  "hubBig",
   "startAgain",
   "startAgainAll",
   "join",

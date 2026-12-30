@@ -4,11 +4,11 @@ import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import { demoDesk } from "../host/desk.ts";
 import { useAway } from "../host/homeComputer.ts";
-import { HostPanel, useHost } from "../host/HostPanel.tsx";
+import { HostNotices, HostPanel, useHost } from "../host/HostPanel.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
-import type { HostListed } from "../host/words.ts";
+import { shownAs, type HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
@@ -25,6 +25,8 @@ const hubWords = [
   "hubOne",
   "hubAway",
   "hubForgot",
+  "hubStuck",
+  "hubBig",
   "startAgain",
   "startAgainAll",
 ] as const;
@@ -71,9 +73,16 @@ const paths: Readonly<Record<string, Path>> = {
   [homeToo]: { machine: homeToo, how: "internet", lastSeen: null },
   [lost]: { machine: lost, how: "none", lastSeen: threeHoursAgo },
 };
+const slowPaths = {
+  ...paths,
+  [server.machine]: { machine: server.machine, how: "internet", lastSeen: null },
+} satisfies typeof paths;
 const reach: Reach = { server: "ok", wrongClocks: [lost] };
 
 const laptop = "06".repeat(32);
+const shows = (word: DemoComputer) =>
+  word === "hubStuck" ? "stuck" : word === "hubBig" ? "big" : null;
+
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
   names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
@@ -94,20 +103,29 @@ export function DemoHub({
   onAway: (isAway: boolean) => void;
 }) {
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
-  const [store] = useState(() => new HostStore(demoDesk()));
+  const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    word === "hubOther" || word === "hubForget" ? server.machine : HOME,
+    ["hubOther", "hubForget", "hubBig"].includes(word) ? server.machine : HOME,
   );
   const view = useHost(store);
   useEffect(() => {
     store.follow();
+    store.hear({ kind: "computers", all: [server] });
+    store.hear({ kind: "ready" });
+    if (word === "hubBig") {
+      const landing = { name: "docs-b2", preset: "builder", project: null };
+      void store.ask(
+        { kind: "bringHere", on: server.machine, agent: "3", landing },
+        shownAs("docs-b2", "Servidor"),
+      );
+    }
     for (const one of [
       server,
       listed(7, { name: "Mac" }),
       ...more.filter(({ waiting }) => !waiting),
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
-  }, [store]);
+  }, [store, word]);
   const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
   const [forgets, setForgets] = useState(word === "hubForgot");
   const mine = hereComputer(here) ?? "windows";
@@ -155,6 +173,7 @@ export function DemoHub({
   return (
     <>
       <Notices lines={notices} />
+      <HostNotices store={store} className="host-notices" />
       <LiveBridgeTab
         here={here}
         demo={demo}
@@ -172,7 +191,7 @@ export function DemoHub({
             spokes={asOne(
               spokesOf(
                 isAway ? { ...home, ...away } : home,
-                { ...view, computers, paths },
+                { ...view, computers, paths: word === "hubBig" ? slowPaths : paths },
                 inTheAccount,
               ),
               twin,

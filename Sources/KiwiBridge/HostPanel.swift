@@ -224,7 +224,7 @@ struct HostStuckRow: View {
             Label(text, systemImage: "pause.circle.fill")
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(button, action: act).buttonStyle(.glass).controlSize(.small)
+            GrowingButton(button, action: act).buttonStyle(.glass).controlSize(.small)
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
@@ -255,6 +255,8 @@ struct HostErrandRow: View {
             if errand.isOver {
                 Image(systemName: errand.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(errand.isGood ? palette[.live] : palette[.decide])
+            } else if case .big = errand.step {
+                Image(systemName: "questionmark.circle.fill").foregroundStyle(palette[.decide])
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -270,12 +272,12 @@ struct HostErrandRow: View {
             }
             Spacer(minLength: 0)
             if errand.isOver {
-                Button("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
                 if case .big = errand.step {
-                    Button("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
-                Button("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
             }
         }
         .padding(14)

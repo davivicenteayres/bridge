@@ -1047,6 +1047,8 @@ if ($Demo) {
       @{ Word = "hubOne"; Says = "na sua conta" },
       @{ Word = "hubAway"; Says = "docs-b2" },
       @{ Word = "hubForgot"; Says = "foi esquecido" },
+      @{ Word = "hubStuck"; Says = "Ligar aqui mesmo assim" },
+      @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },

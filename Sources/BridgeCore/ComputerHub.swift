@@ -264,18 +264,21 @@ public struct DemoHub: Sendable {
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
     public let news: [HostEvent]
+    public let shows: DemoHostDesk.Shows?
     public let twin: HostMachine?
     public let isAway: Bool
     public static let laptop = HostMachine(String(repeating: "06", count: 32))
 
     public init?(word: String, now: Date = .now) {
-        guard ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "startAgain", "startAgainAll"].contains(word) else { return nil }
+        guard ["hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubForgot", "hubStuck", "hubBig", "startAgain", "startAgainAll"].contains(word)
+        else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
-        choosesAnother = word == "hubOther" || word == "hubForget"
+        shows = word == "hubStuck" ? .stuck : word == "hubBig" ? .big : nil
+        choosesAnother = ["hubOther", "hubForget", "hubBig"].contains(word)
         asksToForget = word == "hubForget"
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
@@ -284,7 +287,7 @@ public struct DemoHub: Sendable {
         let same = isAway || word == "hubOne" ? one(7, "Windows", .windows) : nil
         twin = same?.machine
         let server = one(2, "Servidor", .linux)
-        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: .direct))] } ?? []
+        let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
         guard word == "hubFull" else {
             news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
             computers = [same, server].compactMap(\.self)

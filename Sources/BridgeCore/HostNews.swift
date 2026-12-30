@@ -236,6 +236,14 @@ public struct HostStuck: Sendable, Equatable, Decodable {
     public let name: String?
     public let may: May
 
+    public init(crossing: String, with: HostMachine, agent: String, name: String?, may: May) {
+        self.crossing = crossing
+        self.with = with
+        self.agent = agent
+        self.name = name
+        self.may = may
+    }
+
     public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(crossing: crossing, may: may) }
 }
 
@@ -401,6 +409,12 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         public let known: [HostCrossing]
         public let unreadable: Int
         public let stuck: [HostStuck]
+
+        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck]) {
+            self.known = known
+            self.unreadable = unreadable
+            self.stuck = stuck
+        }
     }
 
     case moved(HostMoved)
