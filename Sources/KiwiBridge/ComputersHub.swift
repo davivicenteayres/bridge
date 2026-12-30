@@ -54,7 +54,7 @@ struct HubAround {
 
     @MainActor private func all(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
-            home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
+            home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
             account: account, standing: standing)
     }
 

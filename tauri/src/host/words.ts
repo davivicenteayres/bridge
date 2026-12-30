@@ -426,7 +426,9 @@ export function leftLines(
 export const another = "outro computador";
 
 function becauseWords(value: Because, shown: HostShown): string {
-  return typeof value === "string" ? fill(reasons[value], shown) : bundled.why[value.refused];
+  return typeof value === "string"
+    ? fill(reasons[value], shown)
+    : fill(bundled.why[value.refused], shown);
 }
 
 function movedLine(moved: Moved, request: Request, shown: HostShown): string {
@@ -463,6 +465,11 @@ function hereLine(here: HereNow, shown: HostShown): string {
   }
 }
 
+const withoutClaude = new Set<Why>(["noClaude", "noClaudeOnServer", "noClaudeHere"]);
+
+export const isWithoutClaude = (end: Ended | null) =>
+  typeof end === "object" && end !== null && "refused" in end && withoutClaude.has(end.refused);
+
 export function endLine(end: Ended, request: Request, shown: HostShown): string {
   if (typeof end === "string") {
     if (end === "unsure" && isLook(request)) return fill(ends.notAnswered, shown);
@@ -472,7 +479,10 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
   if ("here" in end) return hereLine(end.here, shown);
   if ("refused" in end) {
     if (end.refused === "unsure") return fill(ends.unsure, shown);
-    return fill(ends.refused, shown, { why: bundled.why[end.refused] });
+    const words = fill(bundled.why[end.refused], shown);
+    if (withoutClaude.has(end.refused))
+      return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}.`;
+    return fill(ends.refused, shown, { why: words });
   }
   if ("stopped" in end) {
     if (end.stopped.seatStuck) return fill(ends.stoppedSeat, shown);

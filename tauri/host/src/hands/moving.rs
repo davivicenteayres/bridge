@@ -541,11 +541,7 @@ impl Core {
     }
 
     pub(super) async fn listed(&self, agent: &str) -> Result<Option<Session>, Why> {
-        let list = self.sessions.list().await;
-        if list.problem.is_some() {
-            return Err(Why::ListUnread);
-        }
-        let mut sessions = list.sessions.into_iter();
+        let mut sessions = self.sessions().await?.into_iter();
         Ok(sessions.find(|session| session.session_id.as_deref() == Some(agent)))
     }
 }
@@ -612,7 +608,7 @@ pub fn projects_of(home: Option<&str>) -> Option<PathBuf> {
 }
 
 const fn waits(why: &Why) -> bool {
-    matches!(why, Why::DidNotLeave | Why::ListUnread)
+    matches!(why, Why::DidNotLeave | Why::ListUnread | Why::NoClaudeHere)
 }
 
 fn again(
