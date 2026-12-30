@@ -24,7 +24,10 @@ pid() {
   systemctl --user show -P MainPID "$unit"
 }
 is_open() {
-  [ -S "$door" ] && [ "$(pid)" != 0 ]
+  [ "$(pid)" != 0 ] && ss -Hxl | grep -F "$door" >/dev/null
+}
+finds_agent() {
+  agent=$(pgrep -f "sleep 987")
 }
 is_new() {
   [ "$(pid)" != 0 ] && [ "$(pid)" != "$1" ]
@@ -108,7 +111,7 @@ grep -q "servidor da Bridge não respondeu" "$work/said" || fail "depois de cair
 pkill -f "sleep 987" || true
 systemctl --user restart "$unit"
 soon is_open || fail "o serviço não reabriu"
-agent=$(pgrep -f "sleep 987") || fail "o agente de teste não abriu"
+soon finds_agent || fail "o agente de teste não abriu"
 XDG_DATA_HOME="$work/data" asks "$host" uninstall
 [ "$code" = 0 ] || fail "uninstall deu $code"
 kill -0 "$agent" || fail "tirar o serviço matou o agente"
