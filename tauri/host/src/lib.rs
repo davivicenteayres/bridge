@@ -11,3 +11,4 @@ pub mod net;
 pub mod order;
 pub mod peers;
 pub mod process;
+pub mod roster;

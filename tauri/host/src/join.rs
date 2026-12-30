@@ -5,7 +5,7 @@ use crate::confirm::{ConfirmKey, Role};
 use crate::peers::{MachineId, OrderKey, Peer};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub const JOIN_HEADER: &str = "kiwibridge-host-join-v1";
 pub const LASTS_SECONDS: u64 = 5 * 60;

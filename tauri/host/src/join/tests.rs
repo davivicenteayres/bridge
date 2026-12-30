@@ -5,24 +5,24 @@ use aws_lc_rs::signature::{
 
 use super::*;
 
-const SESSION: Session = Session([7; 32]);
-const NOW: u64 = 1_000_000;
+pub(crate) const SESSION: Session = Session([7; 32]);
+pub(crate) const NOW: u64 = 1_000_000;
 
 type Forge = fn(&Computer, &Computer, &str, &str) -> Vec<u8>;
 
-struct Computer {
-    identity: Ed25519KeyPair,
-    orders: EcdsaKeyPair,
-    confirms: EcdsaKeyPair,
-    role: Role,
+pub(crate) struct Computer {
+    pub(crate) identity: Ed25519KeyPair,
+    pub(crate) orders: EcdsaKeyPair,
+    pub(crate) confirms: EcdsaKeyPair,
+    pub(crate) role: Role,
 }
 
-fn point(key: &EcdsaKeyPair) -> OrderKey {
+pub(crate) fn point(key: &EcdsaKeyPair) -> OrderKey {
     OrderKey::new(key.public_key().as_ref().try_into().unwrap()).unwrap()
 }
 
 impl Computer {
-    fn new(role: Role) -> Self {
+    pub(crate) fn new(role: Role) -> Self {
         let key = || EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
         Self {
             identity: Ed25519KeyPair::generate().unwrap(),
@@ -32,7 +32,7 @@ impl Computer {
         }
     }
 
-    fn card(&self) -> Card {
+    pub(crate) fn card(&self) -> Card {
         let controls = self.role == Role::Controls;
         Card {
             identity: MachineId::new(self.identity.public_key().as_ref().try_into().unwrap()),
@@ -42,7 +42,7 @@ impl Computer {
         }
     }
 
-    fn sign(&self, text: &str) -> Vec<u8> {
+    pub(crate) fn sign(&self, text: &str) -> Vec<u8> {
         match self.role {
             Role::Controls => {
                 let signed = self.confirms.sign(&SystemRandom::new(), text.as_bytes());
@@ -68,7 +68,7 @@ fn compared(a: &Computer, b: &Computer) -> (Compared, Compared) {
     )
 }
 
-fn accepting(a: &Computer, b: &Computer) -> (Accepting, Accepting) {
+pub(crate) fn accepting(a: &Computer, b: &Computer) -> (Accepting, Accepting) {
     let (at_a, at_b) = compared(a, b);
     let (shown_a, shown_b) = (at_a.shown_here(), at_b.shown_here());
     (
@@ -336,5 +336,35 @@ fn a_kept_proof_stops_checking_when_anything_in_it_changes() {
         let mut touched = proof.clone();
         change(&mut touched);
         assert_eq!(touched.check(), Err(Failure::BadSignature));
+    }
+}
+
+pub(crate) fn joined(a: &Computer, b: &Computer) -> (Proof, Proof) {
+    let (at_a, at_b) = accepting(a, b);
+    let (from_a, from_b) = (a.sign(&at_a.to_sign()), b.sign(&at_b.to_sign()));
+    let (at_a, at_b) = (
+        at_a.signed(from_a.clone(), NOW).unwrap(),
+        at_b.signed(from_b.clone(), NOW).unwrap(),
+    );
+    (
+        at_a.receive(&from_b, NOW).unwrap(),
+        at_b.receive(&from_a, NOW).unwrap(),
+    )
+}
+
+pub(crate) fn with_another(real: &Proof, thief: &Computer) -> Proof {
+    let theirs = Opening {
+        card: thief.card(),
+        salt: [9; 32],
+    };
+    let exchange =
+        Exchange::new(real.session, real.side, real.ours.clone(), theirs.clone()).unwrap();
+    let text = exchange.text(real.side.other());
+    let signed_there = thief.sign(&text);
+    assert!(theirs.card.signed(&text, &signed_there));
+    Proof {
+        theirs,
+        signed_there,
+        ..real.clone()
     }
 }
