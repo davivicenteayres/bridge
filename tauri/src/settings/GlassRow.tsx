@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Segmented } from "../shell/Segmented.tsx";
 import {
   chosenOf,
   coreGlass,
@@ -33,20 +34,17 @@ export function GlassRowView({
           </small>
         ))}
       </div>
-      <div className="segmented" role="group" aria-label={glassTexts.name}>
-        {choices.map((choice) => (
-          <button
-            key={choice.glass}
-            type="button"
-            aria-pressed={choice.glass === chosen}
-            disabled={busy || choice.whyNot !== null}
-            title={choice.whyNot ?? undefined}
-            onClick={() => onChoose(choice.glass)}
-          >
-            {choice.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        name={glassTexts.name}
+        options={choices.map((choice) => ({
+          id: choice.glass,
+          label: choice.label,
+          disabled: busy || choice.whyNot !== null,
+          title: choice.whyNot ?? undefined,
+        }))}
+        chosen={chosen}
+        pick={onChoose}
+      />
     </li>
   );
 }

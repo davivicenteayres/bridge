@@ -1,0 +1,55 @@
+body.sample {
+  overflow: auto;
+  background: light-dark(#eef0f4, #17181d);
+}
+
+.sample main {
+  display: grid;
+  gap: 28px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.sample h1,
+.sample h2,
+.sample p {
+  margin: 0 0 6px;
+}
+
+.sample h2 {
+  font-size: var(--text-title3);
+}
+
+.sample-knobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+}
+
+.sample-knobs > div {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.sample-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sample-cards {
+  display: grid;
+  gap: 10px;
+  max-width: 380px;
+}
+
+.sample-strip {
+  width: fit-content;
+}
+
+.sample .light {
+  opacity: var(--sample-light, 1);
+}
