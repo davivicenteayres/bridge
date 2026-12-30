@@ -43,7 +43,9 @@ public struct HomeFarewell: Equatable, Sendable {
         }
     }
 
+    public var first: String?
     public let lines: [String]
+    public var details: [String] = []
     public let waits: String?
     public let offersWake: Bool
 
@@ -54,10 +56,7 @@ public struct HomeFarewell: Equatable, Sendable {
     public static func maybe(_ hasHome: Bool) -> HomeFarewell { hasHome ? HomeFarewell(lines: [maybe], waits: nil, offersWake: false) : nothing }
 
     public static func home(_ facts: Facts) -> HomeFarewell {
-        var lines = [
-            "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem liberar o Windows por aqui.",
-            "O acesso por ssh que você configurou continua no Windows. A Bridge não o apaga.",
-        ]
+        var lines: [String] = []
         if facts.hasBuilds { lines.append("Os builds pedidos por agentes do Windows deixam de funcionar.") }
         if facts.isFreed { lines.append("Os agentes do Windows estão estacionados. Religue-os antes, ou no próprio Windows.") }
         let names = facts.stuck.map { "“\(HostShown.clean($0))”" }.joined(separator: ", ")
@@ -69,7 +68,14 @@ public struct HomeFarewell: Equatable, Sendable {
             ? "Espere acabar o que está em andamento com o Windows."
             : !names.isEmpty && facts.answers
                 ? "Acabe primeiro a mudança de \(names), na aba Ponte: sem a rede de casa, a Bridge não a consegue desfazer." : nil
-        return HomeFarewell(lines: lines, waits: waits, offersWake: facts.isFreed && facts.answers && !facts.isBusy)
+        return HomeFarewell(
+            first: "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem liberar o Windows por aqui.",
+            lines: lines,
+            details: [
+                "Se você cadastrou o Windows Hello deste Windows, este Mac deixa de o aceitar.",
+                "O acesso por ssh que você configurou continua no Windows. A Bridge não o apaga.",
+            ],
+            waits: waits, offersWake: facts.isFreed && facts.answers && !facts.isBusy)
     }
 }
 

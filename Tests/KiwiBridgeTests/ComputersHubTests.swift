@@ -185,7 +185,7 @@ struct ComputersHubTests {
             .init(stuck: ["docs-1", "web-server-b1"]),
         ]
         for (at, one) in facts.enumerated() {
-            let sheet = ForgetSheet(name: "Windows", home: .home(one), forget: {}).environment(AppModel(demo: true))
+            let sheet = ForgetSheet(name: "Windows", home: .home(one), forget: {}, showsDetails: at == 2).environment(AppModel(demo: true))
             try save(try await laidOut(sheet, scale: scale, height: 900, isDark: false), "hubHomeForget-\(at)-\(scale)")
         }
     }

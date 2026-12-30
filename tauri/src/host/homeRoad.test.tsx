@@ -101,14 +101,22 @@ test("what could not be ended is said", async () => {
 
 test("the sheet waits only for a change the Mac can still finish", async () => {
   const card = { session: "s", title: "t", reached: "r", since: "x", note: "n" };
-  expect(farewell({ link: "live", stuck: [] }).waits).toBeNull();
-  expect(farewell({ link: "stale", stuck: [card] }).waits).toBeNull();
-  expect(farewell({ link: "stale", stuck: [card] }).lines.at(-1)).toContain("parou no meio");
-  const held = farewell({ link: "live", stuck: [card] });
+  expect(farewell({ link: "live", stuck: [], builds: null }).waits).toBeNull();
+  expect(farewell({ link: "stale", stuck: [card], builds: null }).waits).toBeNull();
+  expect(farewell({ link: "stale", stuck: [card], builds: null }).lines.at(-1)).toContain(
+    "parou no meio",
+  );
+  const held = farewell({ link: "live", stuck: [card], builds: null });
   expect(held.waits).toBe(homeTexts.stuck);
+  expect(farewell({ link: "live", stuck: [], builds: null }).lines).toEqual([]);
+  expect(farewell({ link: "live", stuck: [], builds: [] }).lines).toEqual([
+    "Os builds pedidos por agentes do Windows deixam de funcionar.",
+  ]);
   const html = renderToStaticMarkup(
     <ForgetAsk name="Mac" home={held} onDone={() => {}} onForget={() => {}} />,
   );
   expect(html).toContain("disabled");
+  expect(html.indexOf("rede de casa com ele")).toBeLessThan(html.indexOf("continuam lá"));
+  expect(html.indexOf("Windows Hello")).toBeGreaterThan(html.indexOf("<details"));
   expect(await new RoadStore(core().source).mayEnd()).toBe(homeTexts.busy);
 });

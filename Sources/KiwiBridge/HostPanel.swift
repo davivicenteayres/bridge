@@ -193,6 +193,7 @@ struct ForgetSheet: View {
     var home = HomeFarewell.nothing
     var leaves: [String] = []
     let forget: () -> Void
+    @State var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -200,10 +201,18 @@ struct ForgetSheet: View {
             if let entered { Text("É o que \(entered).") }
             Text("A ligação cai agora, e ele só volta se você juntar os dois de novo.")
             VStack(alignment: .leading, spacing: 6) {
+                if let first = home.first { Text("• \(first)") }
                 Text("• Os agentes já abertos nele continuam lá.")
                 Text("• Os seus outros computadores também o esquecem, assim que souberem.")
                 ForEach(leaves, id: \.self) { Text("• \($0)") }
                 ForEach(home.lines, id: \.self) { Text("• \($0)") }
+            }
+            if !home.details.isEmpty {
+                DisclosureGroup("Mais detalhes", isExpanded: $showsDetails) {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(home.details, id: \.self) { Text("• \($0)") } }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                }
             }
             Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
                 .padding(12)

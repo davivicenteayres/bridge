@@ -1109,7 +1109,7 @@ if ($Demo) {
       @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
       @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
-      @{ Word = "hubHomeForget"; Says = "Windows Hello" },
+      @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },

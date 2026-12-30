@@ -2976,6 +2976,14 @@ body:has(.join-card) .footer > .secondary {
   padding-left: 1.4em;
 }
 
+.ask-details > summary {
+  cursor: pointer;
+}
+
+.ask-details > ul {
+  margin: 6px 0 0;
+}
+
 .ask-note {
   padding: 10px 12px;
   border-radius: var(--corner-field);

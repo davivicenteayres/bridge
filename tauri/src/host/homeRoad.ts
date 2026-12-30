@@ -51,17 +51,27 @@ export const toldLine = ({ isClosed, tells, name }: HomeRoad): string | null =>
     ? `${name === null ? "O Mac" : `“${clean(name)}”`} esqueceu este Windows. A Bridge deixou de usar a rede de casa com ele.`
     : null;
 
-export type Farewell = { lines: readonly string[]; waits: string | null };
+export type Farewell = {
+  first?: string;
+  lines: readonly string[];
+  details?: readonly string[];
+  waits: string | null;
+};
 
-export function farewell(mac: Pick<MacView, "link" | "stuck"> | null): Farewell {
+export function farewell(mac: Pick<MacView, "link" | "stuck" | "builds"> | null): Farewell {
   const isStuck = (mac?.stuck.length ?? 0) > 0;
   const answers = mac?.link === "live";
   return {
-    lines: [
+    first:
       "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem desligar os agentes do Mac por aqui.",
+    details: [
       "A chave do Windows Hello que aprova os pedidos ao Mac é apagada.",
       "O acesso por ssh que você configurou neste Windows continua. A Bridge não o apaga.",
-      "Se os agentes daqui pedem builds ao Mac, esses pedidos deixam de funcionar.",
+    ],
+    lines: [
+      ...((mac?.builds ?? null) === null
+        ? []
+        : ["Os builds pedidos por agentes do Windows deixam de funcionar."]),
       ...(isStuck && !answers
         ? [
             "Uma mudança parou no meio, e não se sabe em que computador o agente ficou. O que estava guardado continua guardado.",

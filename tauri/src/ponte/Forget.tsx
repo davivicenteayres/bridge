@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { computerName, type Computer } from "../computer.ts";
 import type { Doing } from "../host/store.ts";
 import type { AccountView } from "../host/accountStore.ts";
@@ -171,6 +171,8 @@ export function ForgetAsk({
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const waits = home?.waits ?? busy;
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => cancel.current?.focus(), []);
   async function forget() {
     const why = (await home?.check?.()) ?? null;
     setBusy(why);
@@ -187,6 +189,7 @@ export function ForgetAsk({
           A ligação cai agora, e ele só volta se você juntar os dois de novo.
         </p>
         <ul className="ask-message ask-steps">
+          {home?.first ? <li>{home.first}</li> : null}
           <li>Os agentes já abertos nele continuam lá.</li>
           <li>Os seus outros computadores também o esquecem, assim que souberem.</li>
           {leaves.map((line) => (
@@ -196,6 +199,16 @@ export function ForgetAsk({
             <li key={line}>{line}</li>
           ))}
         </ul>
+        {home?.details ? (
+          <details className="ask-message ask-details">
+            <summary>Mais detalhes</summary>
+            <ul className="ask-steps">
+              {home.details.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         <p className="ask-message ask-note">
           Vai vender ou dar “{name}”? Antes, apague tudo o que está nele.
         </p>
@@ -205,7 +218,7 @@ export function ForgetAsk({
           </p>
         ) : null}
         <div className="ask-buttons">
-          <button type="button" className="capsule" autoFocus onClick={onDone}>
+          <button type="button" className="capsule" ref={cancel} onClick={onDone}>
             Cancelar
           </button>
           <button
