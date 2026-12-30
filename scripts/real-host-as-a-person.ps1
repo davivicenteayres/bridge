@@ -1,6 +1,11 @@
 param([Parameter(Mandatory)][string]$Folder)
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "cria um usuário no Windows: só corre no CI." }
+try {
+  $chip = Get-Tpm
+  Write-Output "TPM deste runner: presente $($chip.TpmPresent), pronto $($chip.TpmReady)."
+}
+catch { Write-Output "TPM deste runner: o Get-Tpm não respondeu: $($_.Exception.Message)" }
 $name = "kb-person"
 $bytes = [byte[]]::new(24)
 [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
