@@ -385,7 +385,7 @@ impl<'a> Route<'a> {
         } else {
             self.asks(&agent, word).await?;
             match self.ours.say(&agent.session_id, "oi").await? {
-                MessageOutcome::Queued => {}
+                MessageOutcome::QueuedBehindPermission => {}
                 other => {
                     return Err(format!(
                         "à espera de licença, a mensagem devia ficar na fila: {}",

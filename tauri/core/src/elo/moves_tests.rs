@@ -1181,7 +1181,16 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
     };
     for (answer, tone, expected) in [
         (Ok(r#"{"delivery":"delivered"}"#), Tone::Good, "Entregue."),
-        (Ok(r#"{"delivery":"queued"}"#), Tone::Waiting, "Na fila"),
+        (
+            Ok(r#"{"delivery":"queued"}"#),
+            Tone::Waiting,
+            "Na fila: ele lê",
+        ),
+        (
+            Ok(r#"{"delivery":"queued","asksPermission":true}"#),
+            Tone::Waiting,
+            "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder.",
+        ),
         (
             Ok(r#"{"delivery":"needsAnswer"}"#),
             Tone::Bad,
@@ -1214,6 +1223,15 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
         assert!(shown.says.starts_with(expected), "{}", shown.says);
         assert_eq!(mac.sent().len(), 2);
     }
+    let waits = outcome_of(MoveOutcome::Done(
+        r#"{"delivery":"queued","asksPermission":true}"#.to_owned(),
+    ))
+    .answer();
+    assert_eq!(
+        waits.says,
+        "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder."
+    );
+    assert!(!waits.needs_answer && !waits.keeps_text);
     let mut mac = FakeMac::serving(&["session.message"]);
     mac.echo = Some(Message::new("outra coisa"));
     let outcome = run_move(&mac, &approver, "x".to_owned(), &said, |_| {}).await;

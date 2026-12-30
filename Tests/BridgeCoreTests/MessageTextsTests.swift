@@ -10,6 +10,10 @@ import Testing
     @Test func eachOutcomeSaysADifferentThing() {
         #expect(MessageOutcome.delivered.says == "Entregue.")
         #expect(MessageOutcome.queued.says == "Na fila: ele lê quando terminar.")
+        #expect(
+            MessageOutcome.queuedBehindPermission.says
+                == "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente para responder.")
+        #expect(MessageOutcome.queuedBehindPermission.needsAnswer && !MessageOutcome.queuedBehindPermission.keepsText)
         #expect(MessageOutcome.needsAnswer.says == "Não entregue. Ele está esperando uma resposta tua.")
         #expect(MessageOutcome.notDelivered("caiu.").says == "Não entregue: caiu.")
         #expect(MessageOutcome.unsure("caiu.").says.hasPrefix("Não sei se chegou: caiu."))
