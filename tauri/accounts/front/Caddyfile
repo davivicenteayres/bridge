@@ -12,6 +12,11 @@
 		level INFO
 		include tls.obtain tls.renew tls.issuance
 	}
+	log trouble {
+		output stderr
+		level ERROR
+		exclude http tls
+	}
 }
 
 {$KB_ORIGIN} {

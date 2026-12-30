@@ -5,10 +5,10 @@ cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d)
 why_no_door() {
   echo "test-accounts-service: quem tem as portas, e o que a porta de entrada diz sem a regra do log:"
-  sudo ss -lntup '( sport = :80 or sport = :443 )'
+  sudo ss -lntup '( sport = :81 or sport = :444 )'
   sudo systemctl stop bridge-door
-  sed '/^\t\tinclude /d' accounts/front/Caddyfile >"$work/loud"
-  sudo env KB_ORIGIN=https://localhost KB_PORT=8700 XDG_DATA_HOME="$work/door" XDG_CONFIG_HOME="$work/door" \
+  sed '/^\t\t\(include\|exclude\) /d' accounts/front/Caddyfile >"$work/loud"
+  sudo env KB_ORIGIN=https://localhost:444 KB_HTTP_PORT=81 KB_PORT=8700 XDG_DATA_HOME="$work/door" XDG_CONFIG_HOME="$work/door" \
     timeout 10 "$work/caddy" run --adapter caddyfile --config "$work/loud" 2>&1 | tail -20
 }
 fail() {
@@ -23,7 +23,7 @@ cargo build -p bridge-accounts --bin bridge-accounts --locked
 sudo install -m 755 "$work/caddy" target/debug/bridge-accounts /usr/local/bin/
 sudo install -d -m 755 /etc/bridge-accounts
 sudo install -m 644 accounts/front/Caddyfile /etc/bridge-accounts/
-sed 's#^KB_ORIGIN=.*#KB_ORIGIN=https://localhost#' accounts/front/place.example | sudo tee /etc/bridge-accounts/place >/dev/null
+sed 's#^KB_ORIGIN=.*#KB_ORIGIN=https://localhost:444#' accounts/front/place.example | cat - <(echo KB_HTTP_PORT=81) | sudo tee /etc/bridge-accounts/place >/dev/null
 printf '2a%.0s' {1..32} | sudo install -m 600 /dev/stdin /etc/bridge-accounts/account-key
 for app in github google google-codes; do
   printf 'id-%s\nSECRETAPP\n' "$app" | sudo install -m 600 /dev/stdin "/etc/bridge-accounts/$app"
@@ -34,7 +34,7 @@ sudo systemd-analyze verify /etc/systemd/system/bridge-accounts.service /etc/sys
 sudo timeout 90 systemctl start bridge-accounts bridge-door || fail "os serviços não abriram"
 answers() {
   for _ in {1..60}; do
-    [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost/go/x || true)" = 400 ] && return 0
+    [ "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:444/go/x || true)" = 400 ] && return 0
     sleep 0.5
   done
   return 1

@@ -48,13 +48,17 @@ leaks() {
 server=$!
 open_door accounts/front/Caddyfile "$work/door.log"
 visit 400 401
+if timeout 10 "$work/bin/caddy" run --adapter caddyfile --config accounts/front/Caddyfile >"$work/second.log" 2>&1; then
+  fail "duas portas de entrada na mesma porta"
+fi
+grep -q "address already in use" "$work/second.log" || fail "uma porta de entrada que não abre não diz porquê"
 stop "$server"
 server=""
 visit 502 502
 stop "$door"
 door=""
 grep -q "0 contas" "$work/server.log" || fail "o servidor não disse as contagens"
-for log in "$work/server.log" "$work/door.log"; do
+for log in "$work/server.log" "$work/door.log" "$work/second.log"; do
   if leaks "$log"; then fail "$(basename "$log") guarda o que não devia"; fi
 done
 
@@ -70,7 +74,7 @@ class Echo(http.server.BaseHTTPRequestHandler):
 http.server.HTTPServer(("127.0.0.1", 8700), Echo).serve_forever()
 P
 server=$!
-sed '/^\t\tinclude /d' accounts/front/Caddyfile >"$work/loud"
+sed '/^\t\t\(include\|exclude\) /d' accounts/front/Caddyfile >"$work/loud"
 open_door "$work/loud" "$work/loud.log"
 for _ in {1..50}; do
   [ "$(ask -H 'x-forwarded-for: 203.0.113.9' "$KB_ORIGIN/")" = 200 ] && break
