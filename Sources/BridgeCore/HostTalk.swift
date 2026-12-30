@@ -15,6 +15,7 @@ public enum HostEvent: Sendable, Equatable {
     case crosses(errand: UInt64, crossing: String)
     case answered(errand: UInt64)
     case settled(crossing: String, HostMoved)
+    case computers([HostComputer])
     case closed(HostClosing, left: Set<UInt64> = [])
 }
 
@@ -111,6 +112,7 @@ enum HostLine: Decodable {
     case neverMind(Number)
     case news(News)
     case settled(Settled)
+    case computers([HostComputer])
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -121,6 +123,7 @@ enum HostLine: Decodable {
             case "neverMind": .neverMind(try one.read())
             case "news": .news(try one.read())
             case "settled": .settled(try one.read())
+            case "computers": .computers(try one.read())
             default: throw one.unknown
             }
     }
@@ -246,6 +249,7 @@ public actor HostTalk {
             told.yield(.news(errand: news.errand, news.what))
         case .settled(let settled):
             told.yield(.settled(crossing: settled.crossing, settled.how))
+        case .computers(let all): told.yield(.computers(all))
         }
         return true
     }

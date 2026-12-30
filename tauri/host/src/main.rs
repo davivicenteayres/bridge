@@ -4,10 +4,14 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use bridge_host::account::{Desk as People, Here, Signs};
+use bridge_host::client::{Server, ServerError, Web};
+use bridge_host::computers::keep_telling;
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
-use bridge_host::keyring::{Keyring, list_at, role_here};
+use bridge_host::joins::Joins;
+use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
 use bridge_host::launch::{
     Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
 };
@@ -15,10 +19,14 @@ use bridge_host::link::{End, Link, Wish};
 use bridge_host::members::Book;
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
-use bridge_host::roads::{Addresses, Ways};
+use bridge_host::post::Post;
+use bridge_host::roads::{Addresses, Settler, Ways};
 use bridge_host::roster::{Roster, has_a_list};
+use bridge_host::touch::{State, Touch};
 use iroh::SecretKey;
 use tokio::sync::{mpsc, oneshot};
+
+const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -31,9 +39,9 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let is_privileged = is_privileged();
-    let may_read = mode == Mode::Serve && matches!(is_privileged, Ok(false));
+    let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
-    let read = may_read.then(|| read_list(until)).transpose();
+    let read = may_read.then(|| read_list(mode, until)).transpose();
     let (list, heard) = match read.map(Option::unwrap_or_default) {
         Ok(read) => read,
         Err(why) => {
@@ -74,14 +82,18 @@ type Ending = oneshot::Receiver<End>;
 type Heard = (Talk, Ending);
 type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
-fn read_list(until: Until) -> Result<ListRead, String> {
+fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let data = data_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let folder = data.join("KiwiBridge").join("computers");
-    let talks = until == Until::Bridge && has_a_list(&folder);
+    let talks = until == Until::Bridge && (mode == Mode::Join || has_a_list(&folder));
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
     let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
     let link = heard.as_ref().map(|(talk, _)| Arc::clone(&talk.link));
-    let list = list_at(&folder, link, now()).map_err(|why| why.to_string())?;
+    let list = match mode {
+        Mode::Join => list_or_new(&folder, link, now()).map(Some),
+        Mode::Serve | Mode::Weigh => list_at(&folder, link, now()),
+    };
+    let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
 }
 
@@ -116,7 +128,7 @@ async fn serve(
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
     let relays = match mode {
-        Mode::Serve => Vec::new(),
+        Mode::Serve | Mode::Join => Vec::new(),
         Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
     };
     let Some(data) = data_folder() else {
@@ -128,11 +140,12 @@ async fn serve(
         .map_or_else(SecretKey::generate, |list| list.keys().secret().clone());
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
-    let hands = CoreHands::here(data, mode == Mode::Serve);
-    let book = list.map(|list| {
+    let hands = CoreHands::here(data, mode != Mode::Weigh);
+    let list = list.map(|list| Arc::new(Mutex::new(list)));
+    let book = list.clone().map(|list| {
         let hands = hands.clone();
         let tell = Box::new(move |controllers| hands.these_control(controllers));
-        Book::new(Arc::new(Mutex::new(list)), tell)
+        Book::new(list, tell)
     });
     let bridges = book.as_ref().map(Book::bridges);
     hands.turn_on_what_never_left().await;
@@ -144,6 +157,7 @@ async fn serve(
     if let Some(book) = book {
         host.keep_members(Box::new(book));
     }
+    let signs = identity.clone();
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
@@ -151,19 +165,71 @@ async fn serve(
             return ExitCode::FAILURE;
         }
     };
-    if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges) {
-        let ways = Ways {
+    let addresses = Addresses::default();
+    let to_server = || {
+        let place = ACCOUNTS?;
+        let secret = signs.clone();
+        let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
+        Some(Server::new(Web::new(place)?, place.to_owned(), here, sign))
+    };
+    let mut settles = None;
+    if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
+        let ways = Arc::new(Ways {
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            link: Arc::clone(&link),
+            addresses: addresses.clone(),
+            bridges: bridges.clone(),
+        });
+        let telling = Arc::clone(&link);
+        let tells = move |all| telling.computers(all);
+        tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
+        let (expecting, moving) = (Arc::clone(&host), hands.clone());
+        let people = to_server().zip(to_server()).zip(list);
+        let people = people.map(|((ours, joining), list)| Here {
+            account: People::new(ours),
+            joins: Joins {
+                server: joining,
+                list,
+                expects: Box::new(move |machine| expecting.joined(machine)),
+                is_moving: Box::new(move |machine| moving.is_open_with(machine)),
+                now,
+                one: tokio::sync::Mutex::new(()),
+            },
+        });
+        settles = Some(Settler {
+            hands: hands.clone(),
+            ways: Arc::clone(&ways),
+        });
+        tokio::spawn(errands::serve(
+            link,
+            hands,
+            ways,
+            people.map(Arc::new),
+            wishes,
+        ));
+    }
+    let touch = bridges.and_then(|bridges| {
+        Some(Touch {
+            host: Arc::clone(&host),
             endpoint: endpoint.clone(),
             relays,
-            link: Arc::clone(&link),
-            addresses: Addresses::default(),
+            addresses,
             bridges,
-        };
-        tokio::spawn(errands::serve(link, hands, Arc::new(ways), wishes));
-    }
+            post: Post::new(to_server()?).ok()?,
+            settles,
+        })
+    });
+    let keeps_in_touch = async {
+        match touch {
+            Some(touch) => touch.keep(say_state).await,
+            None => std::future::pending().await,
+        }
+    };
     say("aberto.");
     let code = tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
+        () = keeps_in_touch => ExitCode::FAILURE,
         code = closed => code,
     };
     endpoint.close().await;
@@ -182,6 +248,17 @@ fn data_folder() -> Option<PathBuf> {
             .map(PathBuf::from)
             .filter(|folder| folder.is_absolute())
             .or_else(|| home(".local/share"))
+    }
+}
+
+fn say_state(state: &State) {
+    match state.failed {
+        Some(ServerError::NoAnswer) => say("o servidor não respondeu."),
+        Some(_) => say("o servidor não aceitou o pedido."),
+        None => say("o servidor respondeu."),
+    }
+    if !state.wrong_clocks.is_empty() {
+        say("o relógio de um dos computadores está errado.");
     }
 }
 

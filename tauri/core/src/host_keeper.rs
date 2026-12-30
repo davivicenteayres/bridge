@@ -23,6 +23,7 @@ pub enum Told {
     Crosses { errand: u64, crossing: String },
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
+    Computers(Vec<Value>),
     Closed { how: Closing, left: BTreeSet<u64> },
 }
 
@@ -79,6 +80,7 @@ enum Line {
         errand: u64,
         is_open: bool,
     },
+    Computers(Vec<Value>),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -468,6 +470,7 @@ impl Shared {
                 .going
                 .contains(&errand)
                 .then_some(Told::Confirming { errand, is_open }),
+            Line::Computers(all) => Some(Told::Computers(all)),
             Line::Settled { crossing, how } => Some(Told::Settled { crossing, how }),
         })
     }

@@ -1338,5 +1338,41 @@
   "says": [
    "Servidor não está mais ligado a este computador."
   ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "ended": "joinAgain"
+  },
+  "says": [
+   "A ligação com Servidor ficou pela metade. Junte os dois de novo."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": "joinAgain"
+  },
+  "says": [
+   "A ligação com Servidor ficou pela metade. Junte os dois de novo."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": "joinAgain"
+  },
+  "says": [
+   "A ligação com Servidor ficou pela metade. Junte os dois de novo."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": "joinAgain"
+  },
+  "says": [
+   "A ligação com Servidor ficou pela metade. Junte os dois de novo."
+  ]
  }
 ]

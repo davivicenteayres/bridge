@@ -3,11 +3,15 @@ use std::sync::atomic::AtomicU64;
 use std::time::UNIX_EPOCH;
 
 use super::*;
+use crate::computers::{Listed, keep_telling};
+use crate::hands::{Lost, Orders};
 use crate::join::tests::{Computer, NOW, joined};
 use crate::join::{Accepting, Asks, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
 use crate::members::{Book, Leaving, Members, Transcript};
+use crate::net::Road;
 use crate::order::LIST_HEADER;
+use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
 
@@ -64,6 +68,8 @@ impl OrderSigner for Locker {
     }
 }
 
+mod touching;
+
 type Told = Arc<Mutex<Vec<(BTreeSet<MachineId>, bool)>>>;
 
 struct Side {
@@ -73,6 +79,8 @@ struct Side {
     endpoint: Endpoint,
     address: EndpointAddr,
     told: Told,
+    bridges: Bridges,
+    list: Arc<Mutex<Roster<Locker>>>,
 }
 
 struct Pair {
@@ -110,10 +118,10 @@ impl Side {
             let may_order = guests.has(other);
             heard.lock().unwrap().push((controllers, may_order));
         };
-        host.keep_members(Box::new(Book::new(
-            Arc::new(Mutex::new(list)),
-            Box::new(tell),
-        )));
+        let list = Arc::new(Mutex::new(list));
+        let book = Book::new(Arc::clone(&list), Box::new(tell));
+        let bridges = book.bridges();
+        host.keep_members(Box::new(book));
         let endpoint = at_home(secured(computer.1, &[], host.guests())).await;
         let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
         let address = EndpointAddr::from_parts(endpoint.id(), sockets);
@@ -125,6 +133,8 @@ impl Side {
             endpoint,
             address,
             told,
+            bridges,
+            list,
         }
     }
 
@@ -232,6 +242,54 @@ async fn one_that_leaves_is_cut_and_out_of_the_list_on_the_disk() {
         let is_forgotten = !kept.contains("\\\"forgotten\\\":[]");
         assert_eq!(is_forgotten, how == Leaving::Forgotten);
     }
+}
+
+fn joins_again(here: &Side, proof: &Proof, name: &str) {
+    here.list
+        .lock()
+        .unwrap()
+        .add(name, proof, None, NOW)
+        .unwrap();
+    here.host.joined(proof.machine());
+}
+
+impl Side {
+    async fn stops_one_at(&self, other: &Self) -> Result<Outcome, Lost> {
+        let bridged = self.bridges.of(other.keys.identity()).unwrap();
+        let road = Road::new(
+            self.endpoint.clone(),
+            other.address.clone(),
+            Vec::new(),
+            bridged.there,
+            self.keys.clone(),
+            self.keys.clone(),
+        );
+        let road = road.of_bridge(self.bridges.clone(), bridged.exchange);
+        road.order(Action::Stop, "", &|| false).await
+    }
+}
+
+impl Confirmer for Locker {
+    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+        unreachable!("the person was asked")
+    }
+}
+
+#[tokio::test]
+async fn with_one_bridge_here_and_another_there_no_order_passes_until_they_join_again() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (of_a, _) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "two");
+    assert!(!a.has(&b) && a.bridges.of(b.keys.identity()).is_none());
+    assert_eq!(b.stops_one_at(&a).await, Err(Lost::JoinAgain));
+    assert_eq!(a.goes_to_meet(&b).await, Err(CallError::NotTheSame));
+    let (of_a, of_b) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "three");
+    joins_again(&b, &of_b, "two");
+    assert_eq!(a.goes_to_meet(&b).await, Ok(()));
+    assert!(matches!(b.sees(&a).await, Ok(Answer::Seen(_))));
+    assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
 }
 
 #[tokio::test]
@@ -358,4 +416,81 @@ fn one_taken_out_twice_can_still_join_again() {
     assert_eq!(again, Err(RosterError::NotThere));
     joins("two", &joined(&here.0, &other.0).0);
     assert_eq!(bridges.of(machine).unwrap().name, "two");
+}
+
+#[tokio::test]
+async fn the_bridge_is_told_of_every_change_and_never_twice_the_same() {
+    let Pair {
+        sides: [a, b],
+        clock,
+    } = pair(true).await;
+    let (there, told) = (b.keys.identity(), Arc::new(Mutex::new(Vec::new())));
+    let heard = Arc::clone(&told);
+    let tells = move |all: Vec<Listed>| {
+        let short = all.iter().map(|it| (it.machine, it.waiting)).collect();
+        heard.lock().unwrap().push(short);
+    };
+    let telling = keep_telling(Arc::clone(&a.host), a.bridges.seen(), tells);
+    let telling = tokio::spawn(telling);
+    let hears = async |count: usize| {
+        let all = async {
+            while told.lock().unwrap().len() < count {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let is_soon = tokio::time::timeout(Duration::from_secs(20), all).await;
+        assert!(is_soon.is_ok(), "{count}");
+    };
+    hears(1).await;
+    a.goes_to_meet(&b).await.unwrap();
+    hears(2).await;
+    a.bridges.put(a.list.lock().unwrap().bridged());
+    let (of_a, _) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "two");
+    hears(3).await;
+    a.bridges.put(a.list.lock().unwrap().bridged());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    clock.store(NOW + LASTS_SECONDS, Ordering::Relaxed);
+    hears(4).await;
+    telling.abort();
+    let all: Vec<Vec<(MachineId, bool)>> = told.lock().unwrap().clone();
+    let (waits, met) = (vec![(there, true)], vec![(there, false)]);
+    assert_eq!(all, [waits.clone(), met, waits, Vec::new()]);
+}
+
+struct Finger(Locker);
+
+impl Confirmer for Finger {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        let signed = self
+            .0
+            .0
+            .confirms
+            .sign(&SystemRandom::new(), what.text().as_bytes());
+        Some(signed.ok()?.as_ref().to_vec())
+    }
+}
+
+#[tokio::test]
+async fn joining_again_drops_the_pass_of_the_day() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let agents = async || {
+        let said = a.host.transcript_for_tests(b.keys.identity());
+        let line = Caller::meet(&a.endpoint, b.address.clone(), &[], said).await;
+        let line = line.unwrap();
+        let seen = line.act(&a.keys, Action::Agents, "").await.unwrap();
+        (line, seen)
+    };
+    let (line, before) = agents().await;
+    assert_eq!(before, Answer::NeedsPass);
+    let finger = Finger(a.keys.clone());
+    let passed = line.day_pass(&finger, Role::Controls.pass()).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    assert_ne!(agents().await.1, Answer::NeedsPass);
+    let (of_a, of_b) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "two");
+    joins_again(&b, &of_b, "two");
+    a.goes_to_meet(&b).await.unwrap();
+    assert_eq!(agents().await.1, Answer::NeedsPass);
 }

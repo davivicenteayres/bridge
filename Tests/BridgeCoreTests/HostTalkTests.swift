@@ -94,7 +94,40 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 23 && shared.others.count == 10)
+        #expect(news.count == 51 && shared.others.count == 11)
+        #expect(
+            Array(news[24..<27]) == [
+                .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
+            ])
+        #expect(
+            Array(news[29..<36]) == [
+                .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
+                .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
+            ])
+        let listed = shared.others.compactMap { line in
+            if case .computers(let all) = line { all } else { nil }
+        }
+        #expect(listed.first?.map(\.name) == ["Some Computer", nil] && listed.first?.map(\.system) == [.linux, nil])
+        #expect(listed.first?.map(\.controls) == [false, true] && listed.first?.map(\.waiting) == [false, true])
+        guard case .met(let met) = news[37] else {
+            Issue.record("nobody met")
+            return
+        }
+        #expect(met.number == "042917" && met.secondsLeft == 300 && met.with.saysItIs == .linux && met.with.enteredByCode)
+        let whys: [HostAccountWhy] = [
+            .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
+            .noKey, .forgottenHere,
+        ]
+        #expect([news[36], news[38], news[39]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[40...]) == whys.map { .ended(.notDone($0)) })
+        guard case .ended(.account(let account)) = news[28] else {
+            Issue.record("no account")
+            return
+        }
+        #expect(account.deletesNow && !account.mayCancel && account.machines.map(\.isLinkedToYou) == [true, false])
+        #expect(account.deletion?.askedBy == 2 && account.notDelivered == [2] && !account.hasNoOwner)
+        #expect(account.machines.map(\.saysItIs) == [.mac, .linux] && account.machines.map(\.isYou) == [true, false])
+        #expect(account.machines[0].machine != nil && account.machines[1].machine == nil && account.machines[1].enteredByCode)
         #expect(
             Array(news.prefix(9)) == [
                 .goes(at: 4, of: 10), .opensWithout(HostLeftOut(why: .through(there), skipsPermissions: true, readsOutside: false)),
@@ -115,11 +148,11 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            news[13...] == [
+            Array(news[13..<24]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
-                .ended(.unsure), .ended(.forgotten),
+                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain),
             ])
     }
 

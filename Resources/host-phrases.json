@@ -39,6 +39,7 @@
     "cancelled": "Você cancelou.",
     "unsure": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
     "forgotten": "{there} não está mais ligado a este computador.",
+    "joinAgain": "A ligação com {there} ficou pela metade. Junte os dois de novo.",
     "notAnswered": "{there} não respondeu.",
     "tooLong": "A mensagem é comprida demais. Nada foi mandado.",
     "notOpen": "A Bridge não conseguiu ligar aos outros computadores. Nada mudou."
@@ -48,7 +49,8 @@
     "lineLost": "a ligação com {there} caiu",
     "cancelled": "você cancelou",
     "twoAwake": "ele está ligado nos dois computadores",
-    "forgotten": "{there} não está mais ligado a este computador"
+    "forgotten": "{there} não está mais ligado a este computador",
+    "joinAgain": "a ligação com {there} ficou pela metade; junte os dois de novo"
   },
   "leftOut": {
     "skipsPermissions": "Abriu sem o ⚡.",

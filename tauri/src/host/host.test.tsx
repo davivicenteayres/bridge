@@ -6,7 +6,7 @@ import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
 import { firstPreset, HostFormCard, HostNotices, HostPanel, type HostForm } from "./HostPanel.tsx";
 import { hostStore } from "./live.tsx";
-import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand } from "./store.ts";
+import { draftOf, HostStore, isGood, lineOf, warningsOf, type Errand, nameOf } from "./store.ts";
 import {
   clean,
   endLine,
@@ -82,8 +82,23 @@ const timers = {
 
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
-test("both Bridges say the same words for everything the host says", () => {
-  const written = link.news.flatMap(({ news }) =>
+// As contas e o juntar têm telas próprias; estas frases são as dos agentes.
+const ofAccounts = new Set(
+  [
+    "openPage waitsForOther waitsForTheirYes met entered account accountDeletedLater joined",
+    "notDone leftAccount accountChanged accountDeleted givenUp unknown",
+  ].flatMap((names) => names.split(" ")),
+);
+const nameIn = (word: unknown): string =>
+  typeof word === "string" ? word : (Object.keys(word as object)[0] ?? "");
+const isOfAgents = (what: unknown) => {
+  const ended = typeof what === "object" && what !== null && "ended" in what;
+  return !ofAccounts.has(nameIn(ended ? (what as { ended: unknown }).ended : what));
+};
+
+test("both Bridges say the same words for everything the host says of an agent", () => {
+  const ofAgents = link.news.filter(({ news }) => isOfAgents(news.what));
+  const written = ofAgents.flatMap(({ news }) =>
     Object.keys(requests).map((request) => ({
       request,
       news: news.what,
@@ -107,10 +122,10 @@ test("requests go out as the host reads them", () => {
     { kind: "bringHere", on, agent, landing },
     { kind: "crossings" },
   ];
+  const kinds = new Set<string>(all.map(({ kind }) => kind));
   const known: unknown[] = link.wants
     .map(({ wants }) => wants.what)
-    .filter((what) => typeof what === "string" || !("turnOnHere" in what || "cancelComing" in what))
-    .filter((what) => what !== "setUnreadableAside");
+    .filter((what) => kinds.has(nameIn(what)));
   expect(all.map(wireOf)).toEqual(known);
 });
 
@@ -219,7 +234,7 @@ test("two awake warns without any computer chosen and learns the name", async ()
   store.hear({ kind: "settled", crossing: "x", how: { unsettled: "twoAwake" } });
   await settled();
   expect(asked).toEqual([{ kind: "crossings" }]);
-  end(1, { crossings: [{ id: "x", name: "docs-1" }] });
+  end(1, { crossings: [{ id: "x", machine: on, name: "docs-1" }] });
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
   ]);
@@ -247,6 +262,29 @@ test("the whole Ponte tab has nothing of the host until there is something to sa
   hostStore.hear({ kind: "crosses", errand: 1, crossing: "x" });
   hostStore.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
   expect(ponte()).toBe(before);
+});
+
+test("the list of computers gives its names to the warnings", async () => {
+  const event = readEvent(link.others.find((line) => "computers" in line));
+  if (event?.kind !== "computers") throw new Error("the list was not read");
+  expect(event.all.map(({ name, system }) => [name, system])).toEqual([
+    ["Some Computer", "linux"],
+    [null, null],
+  ]);
+  const { store, end } = fakeDesk();
+  store.hear(event);
+  expect(nameOf(store.read(), on)).toBe("Some Computer");
+  expect(nameOf(store.read(), "01".repeat(32))).toBe("outro computador");
+  store.hear({ kind: "settled", crossing: "x", how: { unsettled: "twoAwake" } });
+  await settled();
+  end(1, { crossings: [{ id: "x", machine: on, name: "docs-1" }] });
+  expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
+    "“docs-1” está ligado aqui e em Some Computer. Pare um dos dois.",
+  ]);
+  const left = { why: { through: on }, skipsPermissions: true, readsOutside: false };
+  expect(leftLines(left, shown, (machine) => nameOf(store.read(), machine))[1]).toBe(
+    "A conversa passou por Some Computer, que só recebe.",
+  );
 });
 
 test("only a clean end is good", () => {

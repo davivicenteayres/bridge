@@ -2,6 +2,9 @@ use bridge_core::agents::Shown;
 use serde_json::Value;
 
 use super::*;
+use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
+use crate::client::{Short, System};
+use crate::computers::Listed;
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -9,6 +12,7 @@ use crate::hands::{
     Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
     Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
 };
+use crate::login::Provider;
 use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
@@ -150,6 +154,20 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         },
         Wanted::Crossings,
         Wanted::SetUnreadableAside,
+        Wanted::Login {
+            with: Provider::GitHub,
+        },
+        Wanted::Login {
+            with: Provider::Google,
+        },
+        Wanted::Logout,
+        Wanted::Account,
+        Wanted::WasNotMe { number: 3 },
+        Wanted::DeleteAccount {
+            with: Provider::Google,
+        },
+        Wanted::CancelDeletion,
+        Wanted::Join,
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -243,6 +261,7 @@ fn news() -> Vec<News> {
         Ended::Cancelled,
         Ended::Unsure,
         Ended::Forgotten,
+        Ended::JoinAgain,
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -251,7 +270,106 @@ fn news() -> Vec<News> {
         News::OpensWithout(LeftOut::default()),
     ];
     news.extend(ended.map(News::Ended));
+    news.push(News::OpenPage {
+        url: "https://ours.example/go/ab".to_owned(),
+    });
+    news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
+    news.extend(of_joining());
     news
+}
+
+fn of_joining() -> Vec<News> {
+    let with = Short {
+        number: 2,
+        since: 5,
+        says_it_is: System::Linux,
+        entered_by_code: true,
+    };
+    let mut news = vec![
+        News::WaitsForOther,
+        News::Met {
+            number: "042917".to_owned(),
+            seconds_left: 300,
+            with,
+        },
+        News::WaitsForTheirYes,
+    ];
+    let mut ends = vec![Done::Joined { machine: TO }];
+    ends.extend(
+        [
+            account::Why::TwoOthers,
+            account::Why::OnlyReceives,
+            account::Why::WrongNumber,
+            account::Why::OtherStopped,
+            account::Why::Incomplete,
+            account::Why::NotAccepted,
+            account::Why::Moving,
+            account::Why::NeedsAVouch,
+            account::Why::TooManyTries,
+            account::Why::NoKey,
+            account::Why::ForgottenHere,
+        ]
+        .map(Done::NotDone),
+    );
+    news.extend(
+        ends.into_iter()
+            .map(|done| News::Ended(Ended::OfAccount(done))),
+    );
+    news
+}
+
+#[test]
+fn the_number_the_person_types_is_read_as_text() {
+    let [line] = shared("typed").try_into().unwrap();
+    let number = "042917".to_owned();
+    let typed: FromBridge = serde_json::from_value(line).unwrap();
+    assert_eq!(typed, FromBridge::Typed { errand: 7, number });
+}
+
+fn of_account() -> [Done; 11] {
+    let mac = Computer {
+        number: 1,
+        since: 5,
+        says_it_is: System::Mac,
+        machine: Some(TO),
+        is_you: true,
+        is_linked_to_you: true,
+        is_loose: false,
+        is_forgotten: false,
+        entered_by_code: false,
+    };
+    let linux = Computer {
+        number: 2,
+        says_it_is: System::Linux,
+        machine: None,
+        is_you: false,
+        is_linked_to_you: false,
+        is_loose: true,
+        entered_by_code: true,
+        ..mac
+    };
+    [
+        Done::Entered {
+            name: Some("Some One".to_owned()),
+        },
+        Done::Entered { name: None },
+        Done::LeftAccount,
+        Done::Account(Seen {
+            has_no_owner: false,
+            deletes_now: true,
+            may_cancel: false,
+            deletion: Some(Deletion { at: 9, asked_by: 2 }),
+            not_delivered: vec![2],
+            machines: vec![mac, linux],
+        }),
+        Done::AccountChanged,
+        Done::AccountDeleted,
+        Done::AccountDeletedLater { at: 9 },
+        Done::GivenUp,
+        Done::Unknown,
+        Done::NotDone(account::Why::NoServer),
+        Done::NotDone(account::Why::Failed),
+    ]
 }
 
 #[test]
@@ -281,6 +399,22 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             how: Moved::Unsettled(Because::TwoAwake),
         },
         ToBridge::NeverMind { number: 3 },
+        ToBridge::Computers(vec![
+            Listed {
+                machine: TO,
+                name: Some("Some Computer".to_owned()),
+                system: Some(System::Linux),
+                controls: false,
+                waiting: false,
+            },
+            Listed {
+                machine: FROM,
+                name: None,
+                system: None,
+                controls: true,
+                waiting: true,
+            },
+        ]),
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,

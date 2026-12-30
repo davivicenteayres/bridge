@@ -30,12 +30,15 @@ import Testing
 
     private indirect enum JSON: Decodable, Equatable {
         case text(String)
+        case number(UInt64)
         case object([String: JSON])
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.singleValueContainer()
             if let text = try? container.decode(String.self) {
                 self = .text(text)
+            } else if let number = try? container.decode(UInt64.self) {
+                self = .number(number)
             } else {
                 self = .object(try container.decode([String: JSON].self))
             }
@@ -98,6 +101,8 @@ import Testing
         let all =
             requests + [
                 .turnOnHere(agent: Self.agent), .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings, .setUnreadableAside,
+                .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
+                .cancelDeletion, .join,
             ]
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {

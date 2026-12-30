@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -27,6 +28,7 @@ pub enum JoinError {
     NoKey,
     NoOrderKey,
     NotAccepted,
+    Moving,
 }
 
 impl From<Failure> for JoinError {
@@ -49,6 +51,13 @@ pub trait Wire {
 pub trait Person {
     fn type_the_other_number(&self, shown_here: &str) -> impl Future<Output = Option<String>>;
     fn vouch_for(&self, proof: &Proof) -> impl Future<Output = Option<Vouch>>;
+    fn may_join(&self, _machine: MachineId) -> Result<(), JoinError> {
+        Ok(())
+    }
+    fn accepts(&self) {}
+    fn errand(&self) -> Option<u64> {
+        None
+    }
 }
 
 pub trait JoinKeys: Keys + Clone {
@@ -56,6 +65,10 @@ pub trait JoinKeys: Keys + Clone {
     fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
     fn keep_confirm(&self, name: &str) -> impl Future<Output = bool>;
     fn delete_confirm(&self, name: &str) -> bool;
+    #[must_use]
+    fn asked_in(self, _errand: Option<u64>) -> Self {
+        self
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,7 +87,7 @@ pub struct Meeting<'a, P> {
     pub session: Session,
     pub side: Side,
     pub person: &'a P,
-    pub now: &'a dyn Fn() -> u64,
+    pub now: &'a (dyn Fn() -> u64 + Sync),
 }
 
 struct Trying<'a, K: JoinKeys> {
@@ -102,7 +115,7 @@ pub async fn join<K: JoinKeys, P: Person>(
     let since = (meeting.now)();
     let trying = {
         let mut list = held(roster);
-        list.can_join(since)?;
+        list.can_join()?;
         list.count_a_try(since)?;
         let name = list.draw_a_name()?;
         Trying { roster, name }
@@ -133,6 +146,7 @@ async fn exchange<K: JoinKeys, P: Person>(
         let list = held(trying.roster);
         (list.keys().clone(), list.role(), list.has_bridges())
     };
+    let keys = keys.asked_in(meeting.person.errand());
     let orders = keys.orders().map_err(|_| JoinError::NoKey)?;
     if role == Role::Controls && has_bridges && orders.is_none() {
         return Err(JoinError::NoOrderKey);
@@ -158,27 +172,31 @@ async fn exchange<K: JoinKeys, P: Person>(
     };
     let theirs: Opening = theirs.read().ok_or(JoinError::NotUnderstood)?;
     let compared = opened.receive(theirs, now())?;
-    let typed = meeting
-        .person
-        .type_the_other_number(&compared.shown_here())
-        .await
-        .ok_or(JoinError::NotAccepted)?;
-    let accepting = compared.typed(&typed, now())?;
-    let ours = keys
-        .accept(name, &accepting)
-        .await
-        .ok_or(JoinError::NotAccepted)?;
-    let accepted = accepting.signed(ours, now())?;
+    held(trying.roster).may_add(compared.machine(), compared.role(), now())?;
+    meeting.person.may_join(compared.machine())?;
+    let accepts = async {
+        let shown_here = compared.shown_here();
+        let typed = meeting.person.type_the_other_number(&shown_here).await;
+        let accepting = compared.typed(&typed.ok_or(JoinError::NotAccepted)?, now())?;
+        let ours = keys.accept(name, &accepting).await;
+        Ok(accepting.signed(ours.ok_or(JoinError::NotAccepted)?, now())?)
+    };
+    let (accepted, early) = while_both_are_there(wire, accepts).await?;
+    meeting.person.accepts();
     send(
         wire,
         &Message::Accepted(Bytes(accepted.signature().to_vec())),
     )
     .await?;
-    let Message::Accepted(Bytes(theirs)) = receive(wire).await? else {
+    let theirs = match early {
+        Some(early) => early,
+        None => receive(wire).await?,
+    };
+    let Message::Accepted(Bytes(theirs)) = theirs else {
         return Err(JoinError::NotUnderstood);
     };
     let proof = accepted.receive(&theirs, now())?;
-    let needs_a_vouch = held(trying.roster).needs_a_vouch(now());
+    let needs_a_vouch = held(trying.roster).needs_a_vouch(proof.machine(), now());
     let vouch = if needs_a_vouch {
         meeting.person.vouch_for(&proof).await
     } else {
@@ -191,8 +209,27 @@ async fn exchange<K: JoinKeys, P: Person>(
     if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
         return Err(Failure::Expired.into());
     }
+    meeting.person.may_join(proof.machine())?;
     held(trying.roster).add(name, &proof, vouch, now())?;
     Ok(proof.machine())
+}
+
+async fn while_both_are_there<T>(
+    wire: &mut impl Wire,
+    work: impl Future<Output = Result<T, JoinError>>,
+) -> Result<(T, Option<Message>), JoinError> {
+    let mut work = pin!(work);
+    let mut early = None;
+    loop {
+        tokio::select! {
+            biased;
+            done = &mut work => return Ok((done?, early)),
+            said = receive(wire) => {
+                let said = said?;
+                early.get_or_insert(said);
+            }
+        }
+    }
 }
 
 async fn send(wire: &mut impl Wire, message: &Message) -> Result<(), JoinError> {

@@ -18,6 +18,7 @@ import {
   twoAwakeLine,
   type Ended,
   type HostList,
+  type HostListed,
   type HostShown,
   type LeftOut,
   type Moved,
@@ -40,6 +41,7 @@ export type Errand = {
 };
 
 export type HostView = {
+  computers: readonly HostListed[];
   errands: readonly Errand[];
   lists: Readonly<Record<string, HostList>>;
   problems: Readonly<Record<string, string>>;
@@ -97,6 +99,9 @@ export function warningsOf(view: HostView): { crossing: string; line: string }[]
     }));
 }
 
+export const nameOf = (view: HostView, machine: string) =>
+  view.computers.find((one) => one.machine === machine)?.name ?? another;
+
 const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 
 export const draftOf = (view: HostView, machine: string, agent: string) =>
@@ -105,6 +110,7 @@ export const draftOf = (view: HostView, machine: string, agent: string) =>
 const listEvery = 20_000;
 
 const nothing: HostView = {
+  computers: [],
   errands: [],
   lists: {},
   problems: {},
@@ -212,6 +218,8 @@ export class HostStore {
         this.isDown = false;
         if (this.watched) this.look(this.watched);
         return;
+      case "computers":
+        return this.put({ computers: event.all });
       case "crosses":
         return this.crosses(event.errand, event.crossing);
       case "confirming":
@@ -312,9 +320,9 @@ export class HostStore {
       const { ended } = errand;
       const read = typeof ended === "object" ? ended : null;
       if (read && "crossings" in read) {
-        const names = read.crossings.map(({ id, name }) => [
+        const names = read.crossings.map(({ id, machine, name }) => [
           id,
-          this.view.names[id] ?? shownAs(name ?? "um agente", another),
+          this.view.names[id] ?? shownAs(name ?? "um agente", nameOf(this.view, machine)),
         ]);
         this.put({ names: { ...this.view.names, ...Object.fromEntries(names) } });
       }

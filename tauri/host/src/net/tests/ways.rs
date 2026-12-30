@@ -1,18 +1,25 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write, pipe};
+use std::sync::atomic::AtomicUsize;
 
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::road::Same;
 use super::*;
+use crate::client::Server;
 use crate::errands;
-use crate::hands::tests::conducting::pair;
+use crate::hands::tests::conducting::{cut_short, pair};
 use crate::hands::tests::moving::AGENT;
+use crate::joining::tests::server::{NAME, line_to};
 use crate::link::Link;
-use crate::members::Transcript;
+use crate::members::{Leaving, Members, Transcript};
 use crate::order::encoded;
-use crate::roads::{Addresses, Bridged, Bridges, Ways};
+use crate::post::Post;
+use crate::roads::{Addresses, Bridged, Bridges, Settler, Ways};
+use crate::roster::RosterError;
 use crate::signing::UnsignedPass;
+use crate::touch::Touch;
 
 const EXCHANGE: Transcript = [7; 32];
 
@@ -43,7 +50,7 @@ fn text_of(what: &Value) -> (String, &'static str) {
 
 #[tokio::test]
 async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
-    for (exchange, end) in [(EXCHANGE, "done"), ([8; 32], "notSent")] {
+    for (exchange, end) in [(EXCHANGE, "done"), ([8; 32], "joinAgain")] {
         let (here, there) = pair(true);
         let rules = Rules {
             clock: Box::new(Moment::now),
@@ -75,6 +82,7 @@ async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
             link,
             here.hands.clone(),
             Arc::new(ways),
+            None,
             wishes,
         ));
         let (key, finger, address) = (house.key.again(), house.finger.again(), house.address);
@@ -118,4 +126,104 @@ async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
         }
         assert_eq!(there.did("stop"), usize::from(end == "done"));
     }
+}
+
+struct Late(AtomicUsize);
+
+impl Members for Late {
+    fn waiting(&self, _now: u64) -> Vec<MachineId> {
+        Vec::new()
+    }
+
+    fn transcript_of(&self, _machine: MachineId) -> Option<Transcript> {
+        let is_early = self.0.fetch_add(1, Ordering::Relaxed) == 0;
+        Some(if is_early { [8; 32] } else { EXCHANGE })
+    }
+
+    fn met(&self, _: MachineId, _: &Transcript, _: u64) -> Result<Peer, RosterError> {
+        Err(RosterError::NotThere)
+    }
+
+    fn leave(&self, _: MachineId, _: Leaving) -> Result<Vec<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
+    }
+}
+
+#[tokio::test]
+async fn a_move_cut_short_ends_when_the_other_answers_later_at_the_same_address() {
+    let (here, there) = pair(false);
+    let rules = Rules {
+        clock: Box::new(Moment::now),
+        unproven_addresses: 8,
+    };
+    let house = House::hosting(rules, Box::new(there.hands.clone()), Arc::default()).await;
+    house.host.keep_members(Box::new(Late(AtomicUsize::new(0))));
+    let known = house.there;
+    cut_short(&here, &there, [id_of(&house.mac), known]).await;
+    let (read, mut says) = pipe().unwrap();
+    let (reads, write) = pipe().unwrap();
+    let (link, _end, _wishes) = Link::over(read, write);
+    let addresses = Addresses::default();
+    assert!(addresses.put(known, house.address.clone()));
+    let bridges = Bridges::default();
+    let bridged = Bridged {
+        there: Role::Controls,
+        exchange: EXCHANGE,
+        name: "uma".to_owned(),
+    };
+    bridges.put(BTreeMap::from([(known, bridged)]));
+    let endpoint = house.door(house.mac.clone()).await;
+    let secret = house.mac.clone();
+    let sign = move |text: &str| secret.sign(text.as_bytes()).to_bytes().to_vec();
+    let nowhere = line_to("http://127.0.0.1:9", None);
+    let server = Server::new(nowhere, NAME.to_owned(), id_of(&house.mac), sign);
+    let ways = Arc::new(Ways {
+        endpoint: endpoint.clone(),
+        relays: Vec::new(),
+        link,
+        addresses: addresses.clone(),
+        bridges: bridges.clone(),
+    });
+    let touch = Touch {
+        host: Arc::clone(&house.host),
+        endpoint,
+        relays: Vec::new(),
+        addresses,
+        bridges,
+        post: Post::new(server).unwrap(),
+        settles: Some(Settler {
+            hands: here.hands.clone(),
+            ways,
+        }),
+    };
+    let key = house.key.again();
+    let bridge = tokio::task::spawn_blocking(move || {
+        for line in BufReader::new(reads).lines() {
+            let line: Value = serde_json::from_str(&line.unwrap()).unwrap();
+            if line["settled"].is_object() {
+                return line["settled"]["how"].clone();
+            }
+            if line["asks"].is_object() {
+                let (text, which) = text_of(&line["asks"]["what"]);
+                assert_eq!(which, "order", "nobody is asked to confirm");
+                let bytes = encoded::text(&key.signs(&text).unwrap());
+                let number = &line["asks"]["number"];
+                let answers = json!({"number": number, "answer": {"bytes": bytes}});
+                writeln!(says, "{}", json!({"answers": answers})).unwrap();
+            }
+        }
+        Value::Null
+    });
+    let ended = timeout(Duration::from_secs(40), async {
+        tokio::select! {
+            () = touch.keep(|_| ()) => Value::Null,
+            how = bridge => how.unwrap(),
+        }
+    });
+    let how = ended.await.unwrap();
+    assert!(
+        how["arrived"].is_string() || how["stayed"].is_string(),
+        "{how}"
+    );
+    assert!(!here.hands.is_open_with(known));
 }

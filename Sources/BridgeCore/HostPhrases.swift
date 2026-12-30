@@ -38,9 +38,9 @@ public struct HostPhrases: Sendable, Decodable {
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
-        case notSent, notConfirmed, cancelled, unsure, forgotten, notAnswered, tooLong, notOpen
+        case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
-    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten }
+    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     private let box: [String: String]
@@ -122,6 +122,9 @@ public struct HostPhrases: Sendable, Decodable {
         case .notConfirmed: say(.notConfirmed, shown)
         case .cancelled: say(.cancelled, shown)
         case .forgotten: say(.forgotten, shown)
+        case .joinAgain: say(.joinAgain, shown)
+        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown:
+            nil
         }
     }
 
@@ -171,6 +174,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .cancelled: which = .cancelled
         case .twoAwake: which = .twoAwake
         case .forgotten: which = .forgotten
+        case .joinAgain: which = .joinAgain
         }
         return fill(self.because[which.rawValue], shown)
     }

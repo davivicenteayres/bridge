@@ -18,6 +18,7 @@ enum Fault {
 
 struct Wire<'a> {
     there: &'a There,
+    ids: [MachineId; 2],
     fault: Option<(usize, Fault)>,
     refuses_the_box: bool,
     is_off_for_orders: bool,
@@ -32,6 +33,7 @@ impl<'a> Wire<'a> {
     fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
         Self {
             there,
+            ids: [MAC, THERE],
             fault,
             refuses_the_box: false,
             is_off_for_orders: false,
@@ -69,7 +71,7 @@ impl<'a> Wire<'a> {
 
 impl Far for Wire<'_> {
     fn machine(&self) -> MachineId {
-        THERE
+        self.ids[1]
     }
 
     async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
@@ -81,7 +83,7 @@ impl Far for Wire<'_> {
         }
         let data = serde_json::to_string(moving).unwrap();
         let hands = &self.there.hands;
-        self.carry(hands.act(MAC, Action::Move, &data, &|| true))
+        self.carry(hands.act(self.ids[0], Action::Move, &data, &|| true))
             .await
     }
 
@@ -90,11 +92,12 @@ impl Far for Wire<'_> {
             let pressed = here.hands.turn_on_here_anyway(AGENT).await;
             self.pressed.lock().unwrap().push(pressed);
         }
-        self.carry(self.there.follow(MAC, following)).await
+        self.carry(self.there.follow(self.ids[0], following)).await
     }
 
     async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
-        self.carry(self.there.hands.piece(MAC, crossing, at)).await
+        self.carry(self.there.hands.piece(self.ids[0], crossing, at))
+            .await
     }
 
     async fn give_piece(
@@ -103,7 +106,10 @@ impl Far for Wire<'_> {
         at: u64,
         piece: &[u8],
     ) -> Result<Result<u64, Why>, Lost> {
-        let kept = self.there.hands.keep(MAC, crossing, at, piece.to_vec());
+        let kept = self
+            .there
+            .hands
+            .keep(self.ids[0], crossing, at, piece.to_vec());
         self.carry(kept).await
     }
 }
@@ -375,6 +381,15 @@ async fn whoever_receives_can_cancel_what_stopped_halfway() {
     assert_eq!(cancelled, Ok(Followed::NeverArrives));
     let free = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
     assert_eq!(free, Outcome::Followed(Followed::Have(0)));
+}
+
+#[cfg(unix)]
+pub(crate) async fn cut_short(here: &There, there: &There, ids: [MachineId; 2]) {
+    let mut wire = Wire::new(there, Some((1, Fault::AnswerAndAllAfter)));
+    wire.ids = ids;
+    let moved = go(here, &wire, false).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
+    assert!(here.hands.is_open_with(ids[1]));
 }
 
 pub(crate) async fn two_awake(brings: bool) -> (There, There) {

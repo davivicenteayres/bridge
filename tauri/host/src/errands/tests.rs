@@ -82,7 +82,7 @@ impl Bridge {
         let (reads, write) = pipe().unwrap();
         let (link, _end, wishes) = Link::over(read, write);
         let roads = Arc::new(OneRoad(there.hands.clone()));
-        tokio::spawn(serve(link, here.hands.clone(), roads, wishes));
+        tokio::spawn(serve(link, here.hands.clone(), roads, None, wishes));
         let mut bridge = Self {
             reads: BufReader::new(reads),
             says,

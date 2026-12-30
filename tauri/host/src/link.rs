@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::computers::Listed;
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
 use crate::hands::Moved;
@@ -50,6 +51,7 @@ pub enum ToBridge {
         errand: u64,
         is_open: bool,
     },
+    Computers(Vec<Listed>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -93,6 +95,7 @@ pub enum FromBridge {
     Answers { number: u64, answer: Answer },
     Wants { errand: u64, what: Wanted },
     GivesUp { errand: u64 },
+    Typed { errand: u64, number: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -117,9 +120,19 @@ pub struct Wish {
     pub errand: u64,
     pub what: Wanted,
     given_up: Arc<AtomicBool>,
+    typed: Mutex<Option<oneshot::Receiver<String>>>,
+}
+
+struct Going {
+    given_up: Arc<AtomicBool>,
+    types: Option<oneshot::Sender<String>>,
 }
 
 impl Wish {
+    pub fn typed(&self) -> Option<oneshot::Receiver<String>> {
+        held(&self.typed).take()
+    }
+
     pub fn is_given_up(&self) -> bool {
         self.given_up.load(Ordering::Acquire)
     }
@@ -138,7 +151,7 @@ pub struct Link {
     next: AtomicU64,
     ended: Mutex<Option<oneshot::Sender<End>>>,
     wishes: Mutex<Option<mpsc::Sender<Wish>>>,
-    errands: Mutex<BTreeMap<u64, Arc<AtomicBool>>>,
+    errands: Mutex<BTreeMap<u64, Going>>,
 }
 
 impl Link {
@@ -189,6 +202,10 @@ impl Link {
         self.say_or_end(&ToBridge::Settled { crossing, how });
     }
 
+    pub fn computers(&self, all: Vec<Listed>) {
+        self.say_or_end(&ToBridge::Computers(all));
+    }
+
     fn say_or_end(&self, what: &ToBridge) {
         if !self.say(what) {
             self.end(End::BridgeGone);
@@ -236,8 +253,16 @@ impl Link {
             Ok(FromBridge::Answers { number, answer }) => self.answered(number, answer),
             Ok(FromBridge::Wants { errand, what }) => self.wanted(errand, what),
             Ok(FromBridge::GivesUp { errand }) => {
-                if let Some(given_up) = held(&self.errands).get(&errand) {
-                    given_up.store(true, Ordering::Release);
+                if let Some(going) = held(&self.errands).get(&errand) {
+                    going.given_up.store(true, Ordering::Release);
+                }
+                true
+            }
+            Ok(FromBridge::Typed { errand, number }) => {
+                let mut errands = held(&self.errands);
+                let types = errands.get_mut(&errand).and_then(|it| it.types.take());
+                if let Some(types) = types {
+                    drop(types.send(number));
                 }
                 true
             }
@@ -251,12 +276,18 @@ impl Link {
         if errands.contains_key(&errand) {
             return false;
         }
-        errands.insert(errand, Arc::clone(&given_up));
+        let (types, typed) = oneshot::channel();
+        let going = Going {
+            given_up: Arc::clone(&given_up),
+            types: Some(types),
+        };
+        errands.insert(errand, going);
         drop(errands);
         let wish = Wish {
             errand,
             what,
             given_up,
+            typed: Mutex::new(Some(typed)),
         };
         held(&self.wishes)
             .as_ref()
@@ -278,8 +309,8 @@ impl Link {
     fn end(&self, end: End) {
         drop(held(&self.waiting).take());
         drop(held(&self.wishes).take());
-        for given_up in held(&self.errands).values() {
-            given_up.store(true, Ordering::Release);
+        for going in held(&self.errands).values() {
+            going.given_up.store(true, Ordering::Release);
         }
         if let Some(ended) = held(&self.ended).take() {
             let _is_heard = ended.send(end).is_ok();

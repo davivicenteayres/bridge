@@ -54,7 +54,7 @@ public struct HostErrands: Sendable, Equatable {
 
     public mutating func hear(_ event: HostEvent) {
         switch event {
-        case .ready: break
+        case .ready, .computers, .news(_, .openPage), .news(_, .waitsForOther), .news(_, .waitsForTheirYes), .news(_, .met): break
         case .crosses(let number, let crossing):
             change(number) { $0.crossing = crossing }
             if let shown = inSight.first(where: { $0.crossing == crossing })?.shown { names[crossing] = shown }

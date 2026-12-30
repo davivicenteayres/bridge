@@ -1,11 +1,13 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   isMove,
+  readComputers,
   readMoved,
   readNews,
   wireOf,
   type Ended,
   type HostList,
+  type HostListed,
   type Moved,
   type News,
   type Request,
@@ -18,6 +20,7 @@ export type HostEvent =
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
   | { kind: "settled"; crossing: string; how: Moved }
+  | { kind: "computers"; all: HostListed[] }
   | { kind: "closed"; left: number[] };
 
 export type HostDesk = {
@@ -52,6 +55,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return typeof crossing === "string"
           ? { kind: "settled", crossing, how: readMoved(how) }
           : null;
+      case "computers":
+        return { kind: "computers", all: readComputers(inside) };
       case "closed":
         return Array.isArray(left) ? { kind: "closed", left: left.filter(isNumber) } : null;
       default:

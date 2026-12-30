@@ -343,13 +343,12 @@ fn a_computer_or_a_key_name_is_never_there_twice() {
     let (same, _) = joined(&here, &there);
     let (other, _) = joined(&here, &Computer::new(Role::Controls));
     assert_eq!(
-        roster.add("two", &same, None, NOW),
-        Err(RosterError::AlreadyThere)
-    );
-    assert_eq!(
         roster.add("one", &other, None, NOW),
         Err(RosterError::AlreadyThere)
     );
+    let gone = roster.add("two", &same, None, NOW);
+    assert_eq!(gone, Ok(vec!["one".to_owned()]));
+    assert_eq!(roster.machines().len(), 1);
 }
 
 #[test]
@@ -397,10 +396,53 @@ fn a_late_one_does_not_hold_the_place_of_the_next_try() {
     let mut roster = open(&folder, &chip).unwrap();
     let (proof, _) = joined(&here, &there);
     roster.add("one", &proof, None, NOW).unwrap();
-    let soon = roster.add("two", &proof, None, NOW + 1);
-    assert_eq!(soon, Err(RosterError::AlreadyThere));
-    let later = roster.add("two", &proof, None, NOW + LASTS_SECONDS);
+    let (other, _) = joined(&here, &Computer::new(Role::Controls));
+    let soon = roster.add("two", &other, None, NOW + 1);
+    assert_eq!(soon, Err(RosterError::NeedsAVouch));
+    let later = roster.add("two", &other, None, NOW + LASTS_SECONDS);
     assert_eq!(later, Ok(vec!["one".to_owned()]));
+}
+
+#[test]
+fn joining_the_same_one_again_takes_the_place_of_the_old_bridge() {
+    for role in [Role::Controls, Role::Receives] {
+        let (here, there) = (computer(role), Computer::new(Role::Controls));
+        let (folder, chip) = (Folder::new(), Chip::of(&here));
+        let mut roster = open(&folder, &chip).unwrap();
+        let (half, _) = joined(&here, &there);
+        roster.add("one", &half, None, NOW).unwrap();
+        let (whole, _) = joined(&here, &there);
+        let gone = roster.add("two", &whole, None, NOW + 1);
+        assert_eq!(gone, Ok(vec!["one".to_owned()]));
+        let old = half.transcript().unwrap();
+        let refused = roster.met(there.card().identity, &old, NOW + 1);
+        assert_eq!(refused, Err(RosterError::NotTheSame));
+        let said = whole.transcript().unwrap();
+        roster.met(there.card().identity, &said, NOW + 1).unwrap();
+        let (again, _) = joined(&here, &there);
+        let gone = roster.add("three", &again, None, NOW + 1);
+        assert_eq!(gone, Ok(vec!["two".to_owned()]));
+        assert_eq!(roster.peers().machines().count(), 0, "until they meet");
+        drop(roster);
+        assert_eq!(why(&folder, &chip), None);
+    }
+}
+
+#[test]
+fn one_that_only_received_does_not_come_back_controlling() {
+    let here = computer(Role::Controls);
+    let secret = [7; 32];
+    let receives = Computer::of(Role::Receives, &secret);
+    let controls = Computer::of(Role::Controls, &secret);
+    let (folder, chip) = (Folder::new(), Chip::of(&here));
+    let mut roster = open(&folder, &chip).unwrap();
+    let (old, _) = joined(&here, &receives);
+    roster.add("one", &old, None, NOW).unwrap();
+    let (more, _) = joined(&here, &controls);
+    let refused = roster.add("two", &more, None, NOW);
+    assert_eq!(refused, Err(RosterError::NotTheSame));
+    let (same, _) = joined(&here, &receives);
+    assert!(roster.add("two", &same, None, NOW).is_ok());
 }
 
 #[test]
@@ -564,7 +606,8 @@ fn after_a_write_that_failed_no_key_leaves_until_the_list_is_read_again() {
     roster.is_unsure = true;
     roster.gave_up(&name);
     assert_eq!(roster.keys_to_delete(), Err(RosterError::Disk));
-    let refused = roster.add("other", &proof, None, NOW);
+    let (other, _) = joined(&here, &Computer::new(Role::Controls));
+    let refused = roster.add(&name, &other, None, NOW);
     assert_eq!(
         refused,
         Err(RosterError::AlreadyThere),
@@ -592,20 +635,33 @@ fn a_disk_that_refuses_the_list_leaves_it_unsure() {
 }
 
 #[test]
-fn with_a_first_bridge_still_waiting_a_second_join_does_not_even_start() {
+fn with_a_first_bridge_still_waiting_another_computer_does_not_enter() {
     let (here, first) = (computer(Role::Receives), Computer::new(Role::Controls));
     let (folder, chip) = (Folder::new(), Chip::of(&here));
     let mut roster = open(&folder, &chip).unwrap();
-    assert_eq!(roster.can_join(NOW), Ok(()));
+    assert_eq!(roster.can_join(), Ok(()));
     let (proof, _) = joined(&here, &first);
     roster.add("one", &proof, None, NOW).unwrap();
-    assert_eq!(roster.can_join(NOW), Err(RosterError::NeedsAVouch));
-    assert_eq!(roster.can_join(NOW + LASTS_SECONDS), Ok(()));
+    let other = MachineId::new([9; 32]);
+    assert_eq!(
+        roster.may_add(other, Role::Controls, NOW),
+        Err(RosterError::NeedsAVouch)
+    );
+    assert_eq!(roster.may_add(proof.machine(), Role::Controls, NOW), Ok(()));
+    assert_eq!(
+        roster.may_add(other, Role::Controls, NOW + LASTS_SECONDS),
+        Ok(())
+    );
     let said = proof.transcript().unwrap();
     roster.met(proof.machine(), &said, NOW).unwrap();
-    assert_eq!(roster.can_join(NOW), Ok(()));
+    assert_eq!(
+        roster.may_add(other, Role::Controls, NOW),
+        Ok(()),
+        "the first can say yes"
+    );
+    assert_eq!(roster.can_join(), Ok(()));
     roster.draw_a_name().unwrap();
-    assert_eq!(roster.can_join(NOW), Err(RosterError::AlreadyJoining));
+    assert_eq!(roster.can_join(), Err(RosterError::AlreadyJoining));
 }
 
 #[test]

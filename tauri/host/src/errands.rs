@@ -3,12 +3,16 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::account::{self, Here};
+use crate::client::Short;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
 use crate::hands::{
     CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
 };
+use crate::joins::Asked;
 use crate::link::{Link, ToBridge, Wish};
+use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
 
@@ -52,13 +56,39 @@ pub enum Wanted {
         on: MachineId,
         saying: Saying,
     },
+    Login {
+        with: Provider,
+    },
+    Logout,
+    Account,
+    WasNotMe {
+        number: u64,
+    },
+    DeleteAccount {
+        with: Provider,
+    },
+    CancelDeletion,
+    Join,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum News {
-    Goes { at: u64, total: Total },
+    Goes {
+        at: u64,
+        total: Total,
+    },
     OpensWithout(LeftOut),
+    OpenPage {
+        url: String,
+    },
+    WaitsForOther,
+    Met {
+        number: String,
+        seconds_left: u64,
+        with: Short,
+    },
+    WaitsForTheirYes,
     Ended(Ended),
 }
 
@@ -80,6 +110,9 @@ pub enum Ended {
     Cancelled,
     Unsure,
     Forgotten,
+    JoinAgain,
+    #[serde(untagged)]
+    OfAccount(account::Done),
 }
 
 pub trait Roads: Send + Sync + 'static {
@@ -91,12 +124,14 @@ pub async fn serve(
     link: Arc<Link>,
     hands: CoreHands,
     roads: Arc<impl Roads>,
+    people: Option<Arc<Here>>,
     mut wishes: mpsc::Receiver<Wish>,
 ) {
     while let Some(wish) = wishes.recv().await {
         let (link, hands, roads) = (Arc::clone(&link), hands.clone(), Arc::clone(&roads));
+        let people = people.clone();
         tokio::spawn(async move {
-            let ended = done(&link, &hands, &*roads, &wish).await;
+            let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
             link.ended(wish.errand, ended);
         });
     }
@@ -108,7 +143,13 @@ pub async fn settle(link: &Link, hands: &CoreHands, road: &impl Far) {
     }
 }
 
-async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -> Ended {
+async fn done(
+    link: &Link,
+    hands: &CoreHands,
+    roads: &impl Roads,
+    people: Option<&Here>,
+    wish: &Wish,
+) -> Ended {
     let news = |what| {
         link.say(&ToBridge::News {
             errand: wish.errand,
@@ -147,6 +188,46 @@ async fn done(link: &Link, hands: &CoreHands, roads: &impl Roads, wish: &Wish) -
             Ok(aside) => Ended::SetAside(aside),
             Err(why) => Ended::Refused(why),
         },
+        what @ (Wanted::Login { .. }
+        | Wanted::Logout
+        | Wanted::Account
+        | Wanted::WasNotMe { .. }
+        | Wanted::DeleteAccount { .. }
+        | Wanted::CancelDeletion
+        | Wanted::Join) => Ended::OfAccount(of_account(people, what, wish, news).await),
+    }
+}
+
+async fn of_account(
+    people: Option<&Here>,
+    what: Wanted,
+    wish: &Wish,
+    news: impl Fn(News),
+) -> account::Done {
+    let Some(people) = people else {
+        return account::Done::NotDone(account::Why::NoServer);
+    };
+    let Here {
+        account: people,
+        joins,
+    } = people;
+    let is_given_up = || wish.is_given_up();
+    let opens = |url| news(News::OpenPage { url });
+    match what {
+        Wanted::Join => {
+            let asked = Asked {
+                errand: wish.errand,
+                typed: wish.typed(),
+                news,
+            };
+            joins.join(asked, is_given_up).await
+        }
+        Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
+        Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
+        Wanted::Logout => people.leave().await,
+        Wanted::WasNotMe { number } => people.was_not_me(number).await,
+        Wanted::CancelDeletion => people.cancel_the_deletion().await,
+        _ => people.see().await,
     }
 }
 
@@ -180,6 +261,7 @@ async fn order(
         Ok(outcome) => Ended::Done(outcome),
         Err(Lost::Line) => Ended::Unsure,
         Err(Lost::Forgotten) => Ended::Forgotten,
+        Err(Lost::JoinAgain) => Ended::JoinAgain,
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,

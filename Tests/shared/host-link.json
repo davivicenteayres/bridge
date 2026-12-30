@@ -361,6 +361,70 @@
     "errand": 7,
     "what": "setUnreadableAside"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "github"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "logout"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "account"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "wasNotMe": {
+      "number": 3
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "deleteAccount": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "cancelDeletion"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "join"
+   }
   }
  ],
  "news": [
@@ -680,6 +744,316 @@
      "ended": "forgotten"
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "joinAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "openPage": {
+      "url": "https://ours.example/go/ab"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": "Some One"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "leftAccount"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "account": {
+       "hasNoOwner": false,
+       "deletion": {
+        "at": 9,
+        "askedBy": 2
+       },
+       "notDelivered": [
+        2
+       ],
+       "machines": [
+        {
+         "number": 1,
+         "since": 5,
+         "saysItIs": "mac",
+         "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+         "isYou": true,
+         "isLoose": false,
+         "isForgotten": false,
+         "enteredByCode": false,
+         "isLinkedToYou": true
+        },
+        {
+         "number": 2,
+         "since": 5,
+         "saysItIs": "linux",
+         "machine": null,
+         "isYou": false,
+         "isLoose": true,
+         "isForgotten": false,
+         "enteredByCode": true,
+         "isLinkedToYou": false
+        }
+       ],
+       "deletesNow": true,
+       "mayCancel": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountChanged"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountDeleted"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "accountDeletedLater": {
+       "at": 9
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "givenUp"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "unknown"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noServer"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "failed"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForOther"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "met": {
+      "number": "042917",
+      "secondsLeft": 300,
+      "with": {
+       "number": 2,
+       "since": 5,
+       "saysItIs": "linux",
+       "enteredByCode": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForTheirYes"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "joined": {
+       "machine": "0202020202020202020202020202020202020202020202020202020202020202"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "twoOthers"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "onlyReceives"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "wrongNumber"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "otherStopped"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "incomplete"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notAccepted"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "moving"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "needsAVouch"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "tooManyTries"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noKey"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "forgottenHere"
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -700,6 +1074,24 @@
    "neverMind": {
     "number": 3
    }
+  },
+  {
+   "computers": [
+    {
+     "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+     "name": "Some Computer",
+     "system": "linux",
+     "controls": false,
+     "waiting": false
+    },
+    {
+     "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+     "name": null,
+     "system": null,
+     "controls": true,
+     "waiting": true
+    }
+   ]
   },
   {
    "asks": {
@@ -775,6 +1167,14 @@
    "confirming": {
     "errand": 7,
     "isOpen": true
+   }
+  }
+ ],
+ "typed": [
+  {
+   "typed": {
+    "errand": 7,
+    "number": "042917"
    }
   }
  ]
