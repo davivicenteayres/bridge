@@ -393,6 +393,7 @@ impl CoreHands {
             return Ok(None);
         };
         let here = self.0.code_there(agent).await.map_err(Because::Refused)?;
+        let roots = here.offer.roots.clone();
         let asked = Looking::Room {
             agent: agent.to_owned(),
             landing: landing.clone(),
@@ -402,9 +403,9 @@ impl CoreHands {
         if room.guards != Some(here.guards) {
             let orders = self.0.everything_that_orders_claude(agent, &here.seen);
             let orders = orders.await.map_err(Because::Refused)?;
-            if orders.sha256 != here.guards
-                || (!orders.changes.is_empty() && !(code.accepts)(orders).await)
-            {
+            let is_what_goes = orders.sha256 == here.guards;
+            let says = self.0.person_accepts(orders, &roots, code.accepts);
+            if !(is_what_goes && says.await.map_err(Because::Refused)?) {
                 return Err(Because::Refused(Why::CodeNotAccepted));
             }
         }
@@ -453,11 +454,12 @@ impl CoreHands {
             return Ok(None);
         };
         let came = self.0.what_came(far.machine(), id).await;
-        let Some(came) = came.map_err(Because::Refused)? else {
+        let Some((came, roots)) = came.map_err(Because::Refused)? else {
             return Ok(None);
         };
         let digest = came.sha256;
-        if came.changes.is_empty() || (code.accepts)(came).await {
+        let says = self.0.person_accepts(came, &roots, code.accepts).await;
+        if says.map_err(Because::Refused)? {
             Ok(Some(digest))
         } else {
             Err(Because::Refused(Why::CodeNotAccepted))

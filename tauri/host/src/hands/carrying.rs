@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::moving::{Mover, theirs};
 use super::{Core, CoreHands, Outcome, Still, Why, go};
+use crate::code::accepted;
 use crate::code::guarded::{Guarded, guarded};
 use crate::code::packing::{fetch, haves, pack};
 use crate::code::placing::{
@@ -244,6 +245,25 @@ impl Core {
         })
     }
 
+    pub(super) async fn person_accepts(
+        &self,
+        orders: Guarded,
+        roots: &[Sha],
+        accepts: Accepts<'_>,
+    ) -> Result<bool, Why> {
+        let mover = self.mover()?;
+        let folder = mover.arrivals.ledger().folder();
+        let digest = orders.sha256;
+        if orders.changes.is_empty() || accepted::is_known(folder, roots, digest) {
+            return Ok(true);
+        }
+        let says = accepts(orders).await;
+        if says {
+            accepted::remember(folder, roots, digest);
+        }
+        Ok(says)
+    }
+
     pub(super) async fn everything_that_orders_claude(
         &self,
         agent: &str,
@@ -285,7 +305,7 @@ impl Core {
         &self,
         from: MachineId,
         id: &CrossingId,
-    ) -> Result<Option<Guarded>, Why> {
+    ) -> Result<Option<(Guarded, Vec<Sha>)>, Why> {
         let _turn = self.changing.lock().await;
         let mover = self.mover()?;
         let known = theirs(mover.arrivals.ledger().get(id), from)?;
@@ -295,7 +315,7 @@ impl Core {
         };
         let now = take(&ready.repo, &mover.looking()).await?;
         let shown = guarded(&ready.repo, Some(&now.tree), &ready.snapshot.tree).await?;
-        Ok(Some(shown))
+        Ok(Some((shown, ready.repo.roots().await?)))
     }
 
     pub(super) async fn code_in(&self, known: &Crossing) -> Result<Option<Ready>, Why> {

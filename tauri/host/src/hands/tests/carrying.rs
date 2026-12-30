@@ -8,9 +8,11 @@ use super::conducting::{Fault, Wire, both_control, check, go_with, pair};
 use super::moving::{AGENT, There};
 use super::receiving::receiver;
 use super::*;
+use crate::code::accepted;
+use crate::code::guarded::Guarded;
 use crate::code::repo::Sha;
-use crate::crossing::ledger::KeptAside;
-use crate::crossing::ledger::Phase;
+use crate::crossing::ledger::{KeptAside, Phase};
+use crate::order::Base64Bytes;
 
 const HOOKS: &str = ".claude/settings.json";
 
@@ -94,6 +96,10 @@ fn with_code(brings: bool) -> (There, There) {
 
 const fn sides<'a>(here: &'a There, there: &'a There, brings: bool) -> (&'a There, &'a There) {
     if brings { (there, here) } else { (here, there) }
+}
+
+fn says_no<'a>(_: Guarded) -> Answers<'a> {
+    Box::pin(std::future::ready(false))
 }
 
 async fn seen(from: &There) -> Sha {
@@ -332,6 +338,34 @@ async fn what_gives_orders_to_claude_only_goes_in_with_a_yes() {
 type Before = fn(&There, &There);
 
 #[tokio::test(start_paused = true)]
+async fn what_was_accepted_once_in_a_project_is_not_asked_again() {
+    for brings in [false, true] {
+        let (here, there) = with_code(brings);
+        let (from, _) = sides(&here, &there, brings);
+        write(from, HOOKS, "{}\n");
+        let sha = seen(from).await;
+        let root = git(from, &["rev-list", "--max-parents=0", "HEAD"]);
+        let roots = [Sha::new(&root).unwrap()];
+        let wire = Wire::new(&there, None);
+        go_with(&here, &wire, brings, Some((&sha, true))).await;
+        let orders = wire.asked_code.lock().unwrap().remove(0);
+        let ledger = here.arrivals.ledger().folder();
+        assert!(accepted::is_known(ledger, &roots, orders.sha256));
+        assert!(!accepted::is_known(ledger, &[sha], orders.sha256));
+        let core = &here.hands.0;
+        let again = core.person_accepts(orders.clone(), &roots, &says_no).await;
+        assert_eq!(again, Ok(true));
+        let other = Guarded {
+            sha256: Base64Bytes([9; 32]),
+            ..orders
+        };
+        let refused = core.person_accepts(other, &roots, &says_no).await;
+        assert_eq!(refused, Ok(false));
+        assert!(!accepted::is_known(ledger, &roots, Base64Bytes([9; 32])));
+    }
+}
+
+#[tokio::test]
 async fn what_does_not_fit_is_told_before_the_agent_stops() {
     let cases: [(&str, Before, Why); 4] = [
         (
