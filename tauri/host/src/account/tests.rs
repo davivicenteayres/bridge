@@ -9,6 +9,7 @@ use super::*;
 use crate::client::{Call, Said};
 use crate::confirm::Role;
 use crate::joining::tests::server::{Loses, NAME, Scene, scene};
+use crate::roster::tests::Folder;
 
 type Answers = Box<dyn Fn(&str, &Value) -> Option<Result<Value, &'static str>>>;
 
@@ -255,6 +256,61 @@ async fn the_real_server_is_understood() {
     assert_eq!(linux.see().await, out);
     assert_eq!(mac.leave().await, Done::LeftAccount);
     assert_eq!(mac.see().await, out);
+}
+
+fn about(folder: &Folder, account: &str) -> Arc<AboutYou> {
+    std::fs::create_dir_all(&folder.0).unwrap();
+    let fetches = Box::new(|_| -> Pin<Box<dyn Future<Output = _> + Send>> {
+        Box::pin(std::future::pending())
+    });
+    let here = MachineId::new([1; 32]);
+    let about = AboutYou::at(&folder.0, here, Box::new(|| 1000), fetches);
+    about.entered(Entered {
+        account: Some(account.to_owned()),
+        with: Provider::GitHub,
+        name: None,
+        photo: None,
+    });
+    about.rename("Meu").unwrap();
+    about
+}
+
+#[tokio::test]
+async fn the_name_goes_when_the_account_is_gone_and_stays_when_the_person_only_leaves() {
+    let is_gone = json!({"state": "deletedLater", "at": 9});
+    for leaves in [false, true] {
+        let folder = Folder::new();
+        let about = about(&folder, "one");
+        let later = is_gone.clone();
+        let is_out = Cell::new(false);
+        let mut desk = desk(Box::new(move |action, _| match action {
+            "leave" => {
+                is_out.set(true);
+                Some(Ok(json!({})))
+            }
+            "delete" => {
+                is_out.set(true);
+                Some(Ok(later.clone()))
+            }
+            "account" if is_out.get() => Some(Err(OUT)),
+            "account" => Some(Ok(serde_json::from_str(SEEN).unwrap())),
+            _ => Some(Ok(json!({}))),
+        }));
+        desk.about = Some(Arc::clone(&about));
+        assert!(matches!(desk.see().await, Done::Account(_)));
+        assert_eq!(about.you().name.as_deref(), Some("Meu"));
+        if leaves {
+            assert_eq!(desk.leave().await, Done::LeftAccount);
+        } else {
+            let with = pass();
+            let deletes = desk.delete(Provider::GitHub, |_| (), || false);
+            let (done, ()) = tokio::join!(deletes, comes_back(&desk, &with));
+            assert_eq!(done, Done::AccountDeletedLater { at: 9 });
+            assert_eq!(about.you().name.as_deref(), Some("Meu"));
+        }
+        assert_eq!(desk.see().await, Done::NotDone(Why::NotInAnAccount));
+        assert_eq!(about.you().name.is_some(), leaves);
+    }
 }
 
 #[tokio::test]

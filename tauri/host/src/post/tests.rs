@@ -154,7 +154,7 @@ async fn a_machine_the_server_adds_gets_nothing_and_what_it_lost_is_sent_again()
     };
     let (our_key, our_letters) = ours;
     let our_key = TheirKey::read(&our_key, two.ids[0], NOW).unwrap();
-    let theirs = packed(&address_of(id, 6000));
+    let theirs = serde_json::to_vec(&packed(&address_of(id, 6000))).unwrap();
     let letter = intruder.seal(&theirs, &our_key, NOW, sign).unwrap();
     let text = |bytes: &[u8]| serde_json::to_string(&Bytes(bytes.to_vec())).unwrap();
     let adds = format!(
@@ -208,7 +208,8 @@ fn too_many_addresses_keep_the_relay_and_what_fits() {
         many = many.with_ip_addr(direct);
     }
     let kept = packed(&many);
-    assert!(kept.len() <= LONGEST_ADDRESS && kept.len() > LONGEST_ADDRESS - 60);
+    let length = serde_json::to_vec(&kept).unwrap().len();
+    assert!(length <= LONGEST_ADDRESS && length > LONGEST_ADDRESS - 60);
     let read = unpacked(id, &kept).unwrap();
     assert_eq!(read.relay_urls().count(), 1);
     assert!(read.ip_addrs().count() > 10);
@@ -217,8 +218,8 @@ fn too_many_addresses_keep_the_relay_and_what_fits() {
 #[test]
 fn what_is_not_an_address_is_nothing() {
     let id = MachineId::new(*iroh::SecretKey::from_bytes(&[3; 32]).public().as_bytes());
-    for bytes in [b"".as_slice(), b"[]", b"[\"what\"]", b"{}"] {
-        assert_eq!(unpacked(id, bytes), None);
+    for all in [&[][..], &["what".to_owned()], &[String::new()]] {
+        assert_eq!(unpacked(id, all), None);
     }
 }
 
@@ -240,9 +241,11 @@ async fn an_address_that_arrived_is_not_lost_when_the_rest_fails() {
         let then = two.round(0, &mut mac, NOW).await;
         let quiet = Round {
             may_relay: Some(true),
+            has_news: then.has_news,
             ..Round::default()
         };
         assert_eq!(then, quiet, "{lost}");
+        assert!(!two.round(0, &mut mac, NOW).await.has_news, "{lost}");
     }
 }
 

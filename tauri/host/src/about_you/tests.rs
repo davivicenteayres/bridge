@@ -26,7 +26,9 @@ impl Computer {
     fn new(number: u8) -> Self {
         let folder = std::env::temp_dir().join(format!("kb-you-{:032x}", rand()));
         fs::create_dir(&folder).unwrap();
-        Self::on(folder, MachineId::new([number; 32]), never())
+        let new = Self::on(folder, MachineId::new([number; 32]), never());
+        new.enters("one", None);
+        new
     }
 
     fn on(folder: PathBuf, here: MachineId, fetches: Fetches) -> Self {
@@ -42,8 +44,23 @@ impl Computer {
         }
     }
 
-    fn opens_again(&self, here: MachineId) -> Self {
-        Self::on(self.folder.clone(), here, never())
+    fn opens_again(self) -> Self {
+        let folder = self.folder.with_extension("again");
+        fs::rename(&self.folder, &folder).unwrap();
+        Self::on(folder, self.here, never())
+    }
+
+    fn enters(&self, account: &str, name: Option<&str>) {
+        self.enters_with(account, name, None);
+    }
+
+    fn enters_with(&self, account: &str, name: Option<&str>, photo: Option<String>) {
+        self.about.entered(Entered {
+            account: Some(account.to_owned()),
+            with: Provider::GitHub,
+            name,
+            photo,
+        });
     }
 
     fn is_at(&self, now: u64) {
@@ -52,11 +69,11 @@ impl Computer {
 
     fn hears(&self, other: &Self) {
         let (ours, told) = (&self.about, other.about.told());
-        let photo = ours.wants(told.has_photo).map(|it| Dated {
+        let photo = ours.wants(&told).map(|it| Dated {
             stamp: it.stamp,
             what: it.what.then(|| other.about.photo_of(it.stamp).unwrap()),
         });
-        ours.take(ours.login(), told.name, photo);
+        ours.take(ours.login(), &told, photo);
     }
 
     fn name(&self) -> Option<String> {
@@ -149,8 +166,7 @@ async fn a_login_does_not_wait_for_the_photo_nor_undo_what_the_person_chose() {
     let new = Computer::new(1);
     let a = Computer::on(new.folder.clone(), new.here, fetches);
     let mut changed = a.about.changed.subscribe();
-    a.about
-        .entered(Provider::GitHub, Some("Conta"), Some("there".into()));
+    a.enters_with("one", Some("Conta"), Some("there".into()));
     let you = a.about.you();
     assert_eq!((you.name.as_deref(), you.photo), (Some("Conta"), None));
     assert_eq!(you.provider, Some(Provider::GitHub));
@@ -167,7 +183,7 @@ async fn a_login_does_not_wait_for_the_photo_nor_undo_what_the_person_chose() {
     assert_eq!(a.photo(), Some(photo(3)));
     a.about.choose_photo(Some(photo(4))).unwrap();
     a.is_at(5000);
-    a.about.entered(Provider::Google, Some("Outra"), None);
+    a.enters("one", Some("Outra"));
     assert_eq!(
         (a.name().as_deref(), a.photo()),
         (Some("Meu"), Some(photo(4)))
@@ -175,7 +191,7 @@ async fn a_login_does_not_wait_for_the_photo_nor_undo_what_the_person_chose() {
     assert_eq!(a.about.use_account_photo(), Err(NotKept::NoAccountPhoto));
     let b = Computer::new(2);
     b.is_at(5000);
-    b.about.entered(Provider::GitHub, Some("Conta"), None);
+    b.enters("one", Some("Conta"));
     b.hears(&a);
     a.hears(&b);
     assert_eq!(
@@ -184,40 +200,88 @@ async fn a_login_does_not_wait_for_the_photo_nor_undo_what_the_person_chose() {
     );
 }
 
-#[tokio::test]
-async fn what_was_on_its_way_before_another_login_a_deletion_or_a_switch_is_dropped() {
+#[test]
+fn what_was_on_its_way_before_another_login_a_deletion_or_a_switch_is_dropped() {
     let other = Computer::new(2);
     other.about.rename("Antigo").unwrap();
-    let told = other.about.told().name;
+    let told = other.about.told();
     for ends in [
-        (|it| it.about.entered(Provider::Google, None, None)) as fn(&Computer),
-        |it| it.about.account_was_deleted(),
+        (|it| it.enters("one", None)) as fn(&Computer),
+        |it| it.about.account_is_gone(it.about.login()),
         |it| it.about.is_over(),
     ] {
         let a = Computer::new(1);
-        a.about.entered(Provider::GitHub, Some("Conta"), None);
+        a.enters("one", Some("Conta"));
         let login = a.about.login();
         ends(&a);
         a.about.account_photo_came(login, photo(1));
-        a.about.take(login, told.clone(), None);
+        a.about.take(login, &told, None);
         assert_eq!((a.name(), a.photo()), (None, None));
         assert!(!a.about.you().has_account_photo);
     }
 }
 
 #[test]
-fn after_a_deletion_nothing_comes_back_until_the_next_login() {
+fn what_was_of_one_account_never_shows_in_another() {
     let (a, b) = (Computer::new(1), Computer::new(2));
-    b.about.rename("Antigo").unwrap();
-    b.about.choose_photo(Some(photo(1))).unwrap();
-    a.hears(&b);
-    a.about.account_was_deleted();
-    let a = a.opens_again(a.here);
-    a.hears(&b);
+    a.about.rename("Antigo").unwrap();
+    a.about.choose_photo(Some(photo(1))).unwrap();
+    b.hears(&a);
+    a.about.account_is_gone(a.about.login());
     assert_eq!((a.name(), a.photo()), (None, None));
-    a.about.entered(Provider::Google, None, None);
+    assert_eq!(a.about.told(), Told::default());
     a.hears(&b);
-    assert_eq!(a.name().as_deref(), Some("Antigo"));
+    a.enters("two", Some("Nova"));
+    let a = a.opens_again();
+    a.hears(&b);
+    assert_eq!((a.name().as_deref(), a.photo()), (Some("Nova"), None));
+    b.enters("two", None);
+    assert_eq!((b.name(), b.photo()), (None, None));
+    b.about.account_is_gone(b.about.login());
+    b.about.rename("Solto").unwrap();
+    assert_eq!(b.about.told(), Told::default());
+    b.enters("three", Some("Conta"));
+    assert_eq!(b.name().as_deref(), Some("Solto"));
+}
+
+#[test]
+fn leaving_keeps_it_for_the_same_account_and_an_old_answer_ends_nothing() {
+    let a = Computer::new(1);
+    a.about.rename("Meu").unwrap();
+    a.about.leaves(true);
+    a.about.account_is_gone(a.about.login());
+    assert_eq!(a.name().as_deref(), Some("Meu"));
+    let before = a.about.login();
+    a.enters("one", Some("Conta"));
+    a.about.account_is_gone(before);
+    assert_eq!(a.name().as_deref(), Some("Meu"));
+    a.about.leaves(true);
+    a.about.leaves(false);
+    a.about.account_is_gone(a.about.login());
+    assert_eq!(a.name(), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_photo_that_does_not_come_is_asked_for_three_times() {
+    let tries = Arc::new(AtomicU64::new(0));
+    let counted = Arc::clone(&tries);
+    let fetches: Fetches = Box::new(move |_| {
+        let before = counted.fetch_add(1, Ordering::Relaxed);
+        Box::pin(std::future::ready((before == 4).then(|| photo(1))))
+    });
+    let new = Computer::new(1);
+    let a = Computer::on(new.folder.clone(), new.here, fetches);
+    a.enters_with("one", None, Some("there".into()));
+    sleep(Duration::from_secs(1)).await;
+    a.enters_with("one", None, Some("there".into()));
+    sleep(Duration::from_hours(5)).await;
+    assert_eq!((tries.load(Ordering::Relaxed), a.photo()), (4, None));
+    a.enters_with("one", None, Some("there".into()));
+    sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        (tries.load(Ordering::Relaxed), a.photo()),
+        (5, Some(photo(1)))
+    );
 }
 
 #[test]
@@ -251,13 +315,15 @@ fn a_name_is_cleaned_wherever_it_comes_from() {
     assert_eq!(a.name().unwrap().len(), 40);
     let stamp = stamp(a.here, true, 1000);
     let what = format!("x\u{202e}\n{long}");
-    b.about.take(0, Some(Dated { stamp, what }), None);
+    let tells = |stamp, what| Told {
+        name: Some(Dated { stamp, what }),
+        ..a.about.told()
+    };
+    b.about.take(b.about.login(), &tells(stamp, what), None);
     assert_eq!(b.name().unwrap(), format!("x {}", "a".repeat(38)));
-    let bad = Some(Dated {
-        stamp: Stamp { at: 1001, ..stamp },
-        what: "\u{200b}".into(),
-    });
-    b.about.take(0, bad, None);
+    let later = Stamp { at: 1001, ..stamp };
+    let bad = tells(later, "\u{200b}".into());
+    b.about.take(b.about.login(), &bad, None);
     assert!(b.name().unwrap().starts_with('x'));
 }
 

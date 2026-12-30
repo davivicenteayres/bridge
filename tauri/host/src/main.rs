@@ -15,6 +15,7 @@ use bridge_host::errands;
 use bridge_host::hands::CoreHands;
 use bridge_host::joins::Joins;
 use bridge_host::keyring::{Keyring, list_at, list_or_new, role_here};
+use bridge_host::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
 use bridge_host::launch::{
     Mode, PHOTO, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of,
     open_until, peers_for, verdict,
@@ -163,6 +164,7 @@ async fn serve(
             let here = MachineId::new(*identity.public().as_bytes());
             AboutYou::at(list.folder(), here, Box::new(now), Box::new(fetches))
         });
+    let folder = list.as_ref().map(|list| list.folder().to_owned());
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode != Mode::Weigh);
@@ -186,18 +188,26 @@ async fn serve(
         host.keep_about_you(Arc::clone(about));
     }
     let signs = identity.clone();
-    let mut builder = secured(identity, &relays, host.guests());
-    if mode != Mode::Weigh && !relays.is_empty() {
-        builder = with_relays_later(builder);
-    }
-    let endpoint = match builder.bind().await {
-        Ok(endpoint) => endpoint,
-        Err(_) => {
-            eprintln!("bridge-host: não abriu a rede.");
-            return ExitCode::FAILURE;
+    let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));
+    let build = || {
+        let builder = secured(identity.clone(), &relays, host.guests());
+        if mode == Mode::Weigh || relays.is_empty() {
+            builder
+        } else {
+            with_relays_later(builder)
         }
     };
+    let ports = last_seen.as_ref().map(LastSeenAt::ports);
+    let Some(endpoint) = bind(build, EVERYWHERE, ports.unwrap_or_default()).await else {
+        eprintln!("bridge-host: não abriu a rede.");
+        return ExitCode::FAILURE;
+    };
     let addresses = Addresses::default();
+    if let Some(mut last_seen) = last_seen {
+        last_seen.tell(&addresses, &relays, now());
+        let sightings = host.sightings();
+        tokio::spawn(last_seen.keep(addresses.clone(), endpoint.clone(), sightings, now));
+    }
     let to_server = || {
         let place = ACCOUNTS?;
         let secret = signs.clone();
@@ -280,6 +290,7 @@ async fn serve(
             entered,
             watched,
             is_relayed: false,
+            about: about.clone(),
         })
     });
     let says = |state: &State| {
