@@ -159,6 +159,15 @@ impl Host {
         waiting.await.unwrap_or_default().into_iter().collect()
     }
 
+    pub fn joined(&self, machine: MachineId) {
+        let _one_at_a_time = held(&self.door);
+        self.hang_up(machine);
+        if let Some(members) = self.members.get() {
+            members.look_again();
+        }
+        self.guests.expect(machine);
+    }
+
     pub fn expect(&self, machine: MachineId) {
         self.guests.expect(machine);
     }

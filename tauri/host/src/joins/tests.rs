@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use serde_json::json;
@@ -8,7 +9,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::confirm::Role;
-use crate::join::tests::NOW;
+use crate::join::tests::{Computer, NOW, joined};
 use crate::joining::tests::server::{Loses, NAME, Scene, scene};
 use crate::joining::tests::{Safe, list_of};
 use crate::roster::Keys;
@@ -21,6 +22,7 @@ const SOON: Duration = Duration::from_secs(5);
 struct Seat {
     table: Table,
     expected: Arc<Mutex<Vec<MachineId>>>,
+    moving: Arc<AtomicBool>,
     news: Rc<RefCell<Vec<News>>>,
     types: RefCell<Option<oneshot::Sender<String>>>,
     closes: Cell<bool>,
@@ -32,6 +34,7 @@ fn seat(scene: &Scene, at: usize, folder: &Folder) -> Seat {
     let ours = scene.safes[at].identity();
     let expected = Arc::new(Mutex::new(Vec::new()));
     let expecting = Arc::clone(&expected);
+    let moving = Arc::new(AtomicBool::new(false));
     let list = Rc::new(list_of(folder, &scene.safes[at]));
     let server = Server::new(scene.line(None), NAME.to_owned(), ours, signs).hurried();
     Seat {
@@ -39,10 +42,15 @@ fn seat(scene: &Scene, at: usize, folder: &Folder) -> Seat {
             server,
             list,
             expects: Box::new(move |machine| expecting.lock().unwrap().push(machine)),
+            is_moving: Box::new({
+                let moving = Arc::clone(&moving);
+                move |_| moving.load(Ordering::Relaxed)
+            }),
             now: || NOW,
             one: Turn::new(()),
         },
         expected,
+        moving,
         news: Rc::default(),
         types: RefCell::default(),
         closes: Cell::new(false),
@@ -87,7 +95,20 @@ impl Seat {
 struct Two {
     scene: Scene,
     seats: [Seat; 2],
+    spare: [Folder; 2],
     _folders: [Folder; 2],
+}
+
+impl Two {
+    fn transcript(&self, at: usize) -> Option<[u8; 32]> {
+        let other = self.scene.safes[1 - at].identity();
+        self.seats[at]
+            .table
+            .list
+            .lock()
+            .unwrap()
+            .transcript_of(other)
+    }
 }
 
 async fn two(roles: [Role; 2]) -> Two {
@@ -97,6 +118,7 @@ async fn two(roles: [Role; 2]) -> Two {
     Two {
         scene,
         seats,
+        spare: [Folder::new(), Folder::new()],
         _folders: folders,
     }
 }
@@ -194,36 +216,85 @@ async fn one_that_accepted_and_never_heard_back_says_it_may_be_half_done() {
     );
 }
 
-#[tokio::test]
-async fn a_computer_already_in_the_list_shows_no_number() {
-    let two = two(BOTH).await;
+async fn both_join(two: &Two) {
     let [a, b] = &two.seats;
     let people = async {
         let (at_a, at_b) = tokio::join!(a.number(), b.number());
         a.types(at_b);
         b.types(at_a);
     };
-    tokio::join!(a.joins(), b.joins(), people);
-    a.news.borrow_mut().clear();
-    let fresh = Folder::new();
-    let again = seat(&two.scene, 1, &fresh);
-    let (at_a, at_b) = tokio::join!(a.joins(), again.joins());
-    assert_eq!(at_a, Done::NotDone(Why::AlreadyThere));
-    assert_eq!(at_b, Done::NotDone(Why::OtherStopped));
-    assert_eq!(*a.news.borrow(), [News::WaitsForOther]);
+    let (at_a, at_b, ()) = tokio::join!(a.joins(), b.joins(), people);
+    for end in [&at_a, &at_b] {
+        assert!(matches!(end, Done::Joined { .. }), "{end:?}");
+    }
+    for (at, seat) in [(0, a), (1, b)] {
+        let other = two.scene.safes[1 - at].identity();
+        let mut list = seat.table.list.lock().unwrap();
+        let said = list.transcript_of(other).unwrap();
+        list.met(other, &said, NOW).unwrap();
+        seat.news.borrow_mut().clear();
+    }
 }
 
 #[tokio::test]
-async fn one_with_a_bridge_that_needs_a_yes_from_it_does_not_even_begin() {
+async fn joining_again_changes_the_bridge_of_both_even_when_one_had_none() {
+    let mut two = two(BOTH).await;
+    both_join(&two).await;
+    let old = [0, 1].map(|at| two.transcript(at).unwrap());
+    both_join(&two).await;
+    let new = [0, 1].map(|at| two.transcript(at).unwrap());
+    assert!(old[0] == old[1] && new[0] == new[1] && old[0] != new[0]);
+    for lost in [0, 1] {
+        two.seats[lost] = seat(&two.scene, lost, &two.spare[lost]);
+        assert_eq!(two.transcript(lost), None);
+        both_join(&two).await;
+        assert_eq!(two.transcript(0), two.transcript(1));
+    }
+}
+
+#[tokio::test]
+async fn a_move_halfway_keeps_the_old_bridge() {
     let two = two(BOTH).await;
+    both_join(&two).await;
+    let old = two.transcript(0);
     let [a, b] = &two.seats;
-    let people = async {
-        let (at_a, at_b) = tokio::join!(a.number(), b.number());
-        a.types(at_b);
-        b.types(at_a);
-    };
-    tokio::join!(a.joins(), b.joins(), people);
-    b.news.borrow_mut().clear();
-    assert_eq!(b.joins().await, Done::NotDone(Why::NeedsAVouch));
-    assert!(b.news.borrow().is_empty());
+    a.moving.store(true, Ordering::Relaxed);
+    let (at_a, at_b) = tokio::join!(a.joins(), b.joins());
+    assert_eq!(at_a, Done::NotDone(Why::Moving));
+    assert_eq!(at_b, Done::NotDone(Why::OtherStopped));
+    assert_eq!(*a.news.borrow(), [News::WaitsForOther]);
+    assert!(two.transcript(0) == old && two.transcript(1) == old);
+}
+
+#[tokio::test]
+async fn one_that_was_forgotten_is_refused_by_name_and_shows_no_number() {
+    let two = two(BOTH).await;
+    both_join(&two).await;
+    let a = &two.seats[0];
+    let gone = two.scene.safes[1].identity();
+    a.table.list.lock().unwrap().forget(gone).unwrap();
+    let fresh = Folder::new();
+    let again = seat(&two.scene, 1, &fresh);
+    let (at_a, at_b) = tokio::join!(a.joins(), again.joins());
+    assert_eq!(at_a, Done::NotDone(Why::ForgottenHere));
+    assert_eq!(at_b, Done::NotDone(Why::OtherStopped));
+}
+
+#[tokio::test]
+async fn another_controller_is_refused_before_any_number() {
+    let two = two(BOTH).await;
+    let b = &two.seats[1];
+    let first = Computer::new(Role::Controls);
+    let here = &two.scene.safes[1].computer;
+    let (proof, _) = joined(here, &first);
+    {
+        let mut list = b.table.list.lock().unwrap();
+        list.add(&"ab".repeat(16), &proof, None, NOW).unwrap();
+        let said = proof.transcript().unwrap();
+        list.met(proof.machine(), &said, NOW).unwrap();
+    }
+    let (at_a, at_b) = tokio::join!(two.seats[0].joins(), b.joins());
+    assert_eq!(at_b, Done::NotDone(Why::NeedsAVouch));
+    assert_eq!(at_a, Done::NotDone(Why::OtherStopped));
+    assert_eq!(*b.news.borrow(), [News::WaitsForOther]);
 }

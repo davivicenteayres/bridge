@@ -18,12 +18,14 @@ use crate::roster::{Roster, RosterError, Vouch};
 mod tests;
 
 pub type Expects = Box<dyn Fn(MachineId) + Send + Sync>;
+pub type IsMoving = Box<dyn Fn(MachineId) -> bool + Send + Sync>;
 pub type Now = fn() -> u64;
 
 pub struct Joins<L, B> {
     pub server: Server<L, Signs>,
     pub list: B,
     pub expects: Expects,
+    pub is_moving: IsMoving,
     pub now: Now,
     pub one: Turn<()>,
 }
@@ -34,7 +36,8 @@ pub struct Asked<N> {
     pub typed: Option<oneshot::Receiver<String>>,
 }
 
-struct Typist<'a, N> {
+struct Typist<'a, N, F> {
+    may_join: F,
     asked: &'a Asked<N>,
     typed: Mutex<Option<oneshot::Receiver<String>>>,
     with: Short,
@@ -42,7 +45,11 @@ struct Typist<'a, N> {
     has_accepted: &'a AtomicBool,
 }
 
-impl<N: Fn(News)> Person for Typist<'_, N> {
+impl<N, F> Person for Typist<'_, N, F>
+where
+    N: Fn(News),
+    F: Fn(MachineId) -> Result<(), JoinError>,
+{
     fn errand(&self) -> Option<u64> {
         Some(self.asked.errand)
     }
@@ -66,6 +73,10 @@ impl<N: Fn(News)> Person for Typist<'_, N> {
         None
     }
 
+    fn may_join(&self, machine: MachineId) -> Result<(), JoinError> {
+        (self.may_join)(machine)
+    }
+
     fn accepts(&self) {
         self.has_accepted.store(true, Ordering::Relaxed);
         (self.asked.news)(News::WaitsForTheirYes);
@@ -83,11 +94,7 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
         };
         let role = {
             let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
-            let now = (self.now)();
-            if list.needs_a_vouch(now) {
-                return Done::NotDone(Why::NeedsAVouch);
-            }
-            if let Err(why) = list.can_join(now) {
+            if let Err(why) = list.can_join() {
                 return Done::NotDone(of_list(why));
             }
             list.role()
@@ -105,7 +112,18 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
                 Ok(Meet::TwoOthers(_)) => return Err(Done::NotDone(Why::TwoOthers)),
                 Err(why) => return Err(not_done(why)),
             };
+            let may_join = |machine| {
+                if (self.is_moving)(machine) {
+                    return Err(JoinError::Moving);
+                }
+                let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+                if list.needs_a_vouch(machine, (self.now)()) {
+                    return Err(RosterError::NeedsAVouch.into());
+                }
+                Ok(())
+            };
             let person = Typist {
+                may_join,
                 asked: &asked,
                 typed: Mutex::new(typed),
                 with,
@@ -147,14 +165,14 @@ const fn why_of(why: JoinError) -> Why {
         JoinError::Cut => Why::OtherStopped,
         JoinError::NoKey | JoinError::NoOrderKey => Why::NoKey,
         JoinError::NotAccepted => Why::NotAccepted,
+        JoinError::Moving => Why::Moving,
     }
 }
 
 const fn of_list(why: RosterError) -> Why {
     match why {
         RosterError::AlreadyJoining => Why::Busy,
-        RosterError::AlreadyThere => Why::AlreadyThere,
-        RosterError::Forgotten => Why::Forgotten,
+        RosterError::Forgotten => Why::ForgottenHere,
         RosterError::NeedsAVouch => Why::NeedsAVouch,
         RosterError::TooManyTries => Why::TooManyTries,
         _ => Why::Failed,

@@ -57,7 +57,7 @@ public enum HostArrival: String, Sendable, Decodable {
 
 public enum HostBecause: Sendable, Equatable, Decodable {
     case refused(HostWhy)
-    case notConfirmed, lineLost, cancelled, twoAwake, forgotten
+    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -69,6 +69,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
             case "cancelled": try one.alone(.cancelled)
             case "twoAwake": try one.alone(.twoAwake)
             case "forgotten": try one.alone(.forgotten)
+            case "joinAgain": try one.alone(.joinAgain)
             default: throw one.unknown
             }
     }
@@ -257,7 +258,7 @@ public enum HostAccountWhy: String, Sendable, Decodable {
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
-    case alreadyThere, needsAVouch, tooManyTries, noKey, failed
+    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, failed
 }
 
 public struct HostAccount: Sendable, Equatable, Decodable {
@@ -324,7 +325,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case setAside(Int)
     case refused(HostWhy)
     case done(HostOutcome)
-    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten
+    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain
     case entered(name: String?)
     case account(HostAccount)
     case accountDeletedLater(at: UInt64)
@@ -348,6 +349,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "cancelled": try one.alone(.cancelled)
             case "unsure": try one.alone(.unsure)
             case "forgotten": try one.alone(.forgotten)
+            case "joinAgain": try one.alone(.joinAgain)
             case "entered": .entered(name: try one.read(Entered.self).name)
             case "account": .account(try one.read())
             case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)

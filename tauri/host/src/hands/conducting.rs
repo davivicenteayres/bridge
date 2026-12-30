@@ -24,6 +24,7 @@ pub enum Lost {
     Line,
     NotConfirmed,
     Forgotten,
+    JoinAgain,
 }
 
 pub trait Orders: Sync {
@@ -65,6 +66,7 @@ pub enum Because {
     Cancelled,
     TwoAwake,
     Forgotten,
+    JoinAgain,
 }
 
 pub type Told<'a> = &'a (dyn Fn(u64, Total) + Send + Sync + 'a);
@@ -120,6 +122,7 @@ impl From<Lost> for Because {
             Lost::Line | Lost::NeverSent => Self::LineLost,
             Lost::NotConfirmed => Self::NotConfirmed,
             Lost::Forgotten => Self::Forgotten,
+            Lost::JoinAgain => Self::JoinAgain,
         }
     }
 }
@@ -184,7 +187,9 @@ impl CoreHands {
             .await;
         let at = match begun {
             Ok(answer) => have(answer),
-            Err(why @ (Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten)) => {
+            Err(
+                why @ (Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten | Lost::JoinAgain),
+            ) => {
                 let back = core.never_sent(&crossing).await;
                 let why = if (errand.is_cancelled)() {
                     Because::Cancelled
@@ -298,7 +303,8 @@ impl CoreHands {
         } else {
             far.begin(&giving, errand.is_cancelled).await
         };
-        if let Err(Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten) = begun {
+        if let Err(Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten | Lost::JoinAgain) = begun
+        {
             self.0.never_asked(id).await;
             if (errand.is_cancelled)() {
                 return Err(Because::Cancelled);

@@ -398,12 +398,9 @@ impl<K: Keys> Roster<K> {
     ) -> Result<Vec<String>, RosterError> {
         self.settle()?;
         let machine = proof.machine();
-        let (late, kept) = self.split(|bridge| bridge.is_over(now));
-        if self.has_forgotten(machine) {
-            return Err(RosterError::Forgotten);
-        }
-        let is_known = |known: &Bridge| known.machine() == machine || known.name == name;
-        if kept.iter().any(is_known) {
+        self.may_add(machine, proof.role(), now)?;
+        let (late, kept) = self.split(|bridge| bridge.is_over(now) || bridge.machine() == machine);
+        if self.bridge_names().any(|known| known == name) {
             return Err(RosterError::AlreadyThere);
         }
         let bridge = Bridge::keep(name, proof, vouch, now);
@@ -476,31 +473,34 @@ impl<K: Keys> Roster<K> {
         Ok(names(gone))
     }
 
-    pub fn can_join(&self, now: u64) -> Result<(), RosterError> {
-        if !self.joining.is_empty() {
-            return Err(RosterError::AlreadyJoining);
+    pub fn can_join(&self) -> Result<(), RosterError> {
+        let is_free = self.joining.is_empty();
+        is_free.then_some(()).ok_or(RosterError::AlreadyJoining)
+    }
+
+    pub fn may_add(&self, machine: MachineId, role: Role, now: u64) -> Result<(), RosterError> {
+        if self.has_forgotten(machine) {
+            return Err(RosterError::Forgotten);
         }
-        let has_met = self.peers().machines().next().is_some();
-        if self.needs_a_vouch(now) && !has_met {
+        let has_met = |bridge: &Bridge| bridge.waiting_since.is_none();
+        let old = self.body.bridges.iter();
+        let mut old = old.filter(|bridge| bridge.machine() == machine && !bridge.is_over(now));
+        if old.any(|bridge| Role::from(bridge.theirs.role) != role) {
+            return Err(RosterError::NotTheSame);
+        }
+        if self.vouched_by(machine).next().is_some() {
+            return Err(RosterError::NeedsAVouch);
+        }
+        if self.needs_a_vouch(machine, now) && !self.body.bridges.iter().any(has_met) {
             return Err(RosterError::NeedsAVouch);
         }
         Ok(())
     }
 
-    pub fn may_add(&self, machine: MachineId, now: u64) -> Result<(), RosterError> {
-        if self.has_forgotten(machine) {
-            return Err(RosterError::Forgotten);
-        }
-        let mut bridges = self.body.bridges.iter();
-        if bridges.any(|bridge| bridge.machine() == machine && !bridge.is_over(now)) {
-            return Err(RosterError::AlreadyThere);
-        }
-        Ok(())
-    }
-
-    pub fn needs_a_vouch(&self, now: u64) -> bool {
-        let mut bridges = self.body.bridges.iter();
-        self.role() == Role::Receives && bridges.any(|bridge| !bridge.is_over(now))
+    pub fn needs_a_vouch(&self, machine: MachineId, now: u64) -> bool {
+        let mut others = self.body.bridges.iter();
+        self.role() == Role::Receives
+            && others.any(|bridge| bridge.machine() != machine && !bridge.is_over(now))
     }
 
     pub fn vouch_text(

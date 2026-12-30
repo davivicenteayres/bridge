@@ -110,6 +110,7 @@ pub enum Ended {
     Cancelled,
     Unsure,
     Forgotten,
+    JoinAgain,
     #[serde(untagged)]
     OfAccount(account::Done),
 }
@@ -260,6 +261,7 @@ async fn order(
         Ok(outcome) => Ended::Done(outcome),
         Err(Lost::Line) => Ended::Unsure,
         Err(Lost::Forgotten) => Ended::Forgotten,
+        Err(Lost::JoinAgain) => Ended::JoinAgain,
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,

@@ -16,7 +16,7 @@ use crate::roster::tests::Folder;
 pub(crate) mod server;
 
 pub(crate) struct Safe {
-    computer: Computer,
+    pub(crate) computer: Computer,
     made: RefCell<BTreeMap<String, EcdsaKeyPair>>,
     accepted: Cell<usize>,
     lost_orders: Cell<bool>,
@@ -562,7 +562,7 @@ async fn a_join_left_halfway_frees_the_place_and_never_held_the_list() {
         assert_eq!(safe.made.borrow().len(), 1);
         let stranger = Computer::new(Role::Controls).card().identity;
         let mut list = list.try_lock().unwrap();
-        assert_eq!(list.can_join(NOW), Err(RosterError::AlreadyJoining));
+        assert_eq!(list.can_join(), Err(RosterError::AlreadyJoining));
         assert_eq!(list.forget(stranger), Err(RosterError::NotThere));
     };
     tokio::select! {
@@ -570,7 +570,7 @@ async fn a_join_left_halfway_frees_the_place_and_never_held_the_list() {
         end = join(&list, &mut line, &meeting) => panic!("{end:?}"),
         () = watch => {}
     }
-    assert_eq!(held(&list).can_join(NOW), Ok(()));
+    assert_eq!(held(&list).can_join(), Ok(()));
     assert_eq!(held(&list).keys_to_delete(), Ok(Vec::new()));
     assert!(safe.made.borrow().is_empty());
 }
@@ -611,4 +611,34 @@ async fn a_key_that_was_not_kept_puts_nobody_in_the_list() {
     assert_eq!(here, Err(JoinError::NoKey));
     assert!(!lists[0].lock().unwrap().has_bridges());
     assert!(safes[0].made.borrow().is_empty(), "the key is gone too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn cut_anywhere_near_the_end_nobody_is_half_joined_and_joining_again_works() {
+    for roles in [
+        [Role::Controls, Role::Controls],
+        [Role::Controls, Role::Receives],
+    ] {
+        for (side, at) in [(0, 1), (1, 1), (0, 2), (1, 2)] {
+            let ends = run(roles, (Meddling::Cuts, side, at), [false, false]).await;
+            let joined = ends.results.iter().filter(|end| end.is_ok()).count();
+            assert!(joined < 2, "{side} {at}");
+            let lists = [0, 1].map(|at| list_of(&ends.folders[at], &ends.safes[at]));
+            for list in &lists {
+                assert_eq!(held(list).peers().machines().count(), 0, "no orders");
+            }
+            let again = joins((&lists[0], None), &lists[1], &|| NOW).await;
+            for here in [0, 1] {
+                let other = ends.safes[1 - here].identity();
+                assert_eq!(again[here], Ok(other), "{side} {at}");
+                let waiting: Vec<_> = held(&lists[here]).waiting(NOW).collect();
+                assert_eq!(waiting, [other]);
+                let names = held(&lists[here]).bridge_names().count();
+                assert_eq!(names, 1);
+                let keys = ends.safes[here].made.borrow().len();
+                let is_asked = usize::from(roles[here] == Role::Controls);
+                assert_eq!(keys, is_asked, "the key of the half one is gone");
+            }
+        }
+    }
 }

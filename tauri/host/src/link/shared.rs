@@ -259,6 +259,7 @@ fn news() -> Vec<News> {
         Ended::Cancelled,
         Ended::Unsure,
         Ended::Forgotten,
+        Ended::JoinAgain,
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -300,10 +301,11 @@ fn of_joining() -> Vec<News> {
             account::Why::OtherStopped,
             account::Why::Incomplete,
             account::Why::NotAccepted,
-            account::Why::AlreadyThere,
+            account::Why::Moving,
             account::Why::NeedsAVouch,
             account::Why::TooManyTries,
             account::Why::NoKey,
+            account::Why::ForgottenHere,
         ]
         .map(Done::NotDone),
     );

@@ -67,14 +67,17 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
                 Some((_, ours)) => Caller::meet(endpoint, address, &self.relays, *ours).await,
                 None => Caller::dial(endpoint, address, &self.relays).await,
             };
-            *line = Some(caller.map_err(|_| Lost::Line)?);
+            *line = Some(caller.map_err(|why| match why {
+                CallError::NotTheSame => Lost::JoinAgain,
+                _ => Lost::Line,
+            })?);
         }
         line.as_ref().ok_or(Lost::Line)
     }
 
     async fn look(&self, line: &mut Option<Caller>) -> Result<Answer, Lost> {
         let caller = self.dialled(line).await;
-        let caller = caller.map_err(|_| Lost::NeverSent)?;
+        let caller = caller.map_err(unsent)?;
         let answer = caller.act(&self.signer, Action::Agents, "").await;
         answer.map_err(|why| never_sent(line, why))
     }
@@ -84,7 +87,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         if answer != Answer::NeedsPass {
             return Ok(Some(answer));
         }
-        let caller = self.dialled(line).await.map_err(|_| Lost::NeverSent)?;
+        let caller = self.dialled(line).await.map_err(unsent)?;
         let passed = caller.day_pass(&self.confirmer, self.there.pass()).await;
         match passed {
             Ok(Answer::PassTaken) => Ok(None),
@@ -117,7 +120,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         if is_cancelled() {
             return Err(Lost::NeverSent);
         }
-        let caller = self.dialled(line).await.map_err(|_| Lost::NeverSent)?;
+        let caller = self.dialled(line).await.map_err(unsent)?;
         let order = if need == Need::EachTime {
             let (signer, confirmer) = (&self.signer, &self.confirmer);
             caller.confirmed(signer, confirmer, action, data).await
@@ -132,7 +135,7 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     }
 
     async fn follows(&self, line: &mut Option<Caller>, data: &str) -> Result<Outcome, Lost> {
-        let caller = self.dialled(line).await?;
+        let caller = self.dialled(line).await.map_err(|_| Lost::Line)?;
         let answer = caller.act(&self.signer, Action::Follow, data).await;
         heard(line, answer)
     }
@@ -246,6 +249,13 @@ fn never_sent(line: &mut Option<Caller>, why: CallError) -> Lost {
     }
     hang_up(line);
     Lost::NeverSent
+}
+
+const fn unsent(why: Lost) -> Lost {
+    match why {
+        Lost::JoinAgain => Lost::JoinAgain,
+        _ => Lost::NeverSent,
+    }
 }
 
 fn hang_up(line: &mut Option<Caller>) {

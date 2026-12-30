@@ -174,19 +174,17 @@ async fn serve(
             relays: relays.clone(),
             link: Arc::clone(&link),
             addresses: addresses.clone(),
-            bridges: bridges.clone(),
+            bridges,
         });
-        let expecting = Arc::clone(&host);
+        let (expecting, moving) = (Arc::clone(&host), hands.clone());
         let people = to_server().zip(to_server()).zip(list);
         let people = people.map(|((ours, joining), list)| Here {
             account: People::new(ours),
             joins: Joins {
                 server: joining,
                 list,
-                expects: Box::new(move |machine| {
-                    expecting.expect(machine);
-                    bridges.look_again();
-                }),
+                expects: Box::new(move |machine| expecting.joined(machine)),
+                is_moving: Box::new(move |machine| moving.is_open_with(machine)),
                 now,
                 one: tokio::sync::Mutex::new(()),
             },

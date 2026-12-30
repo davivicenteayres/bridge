@@ -3,10 +3,12 @@ use std::sync::atomic::AtomicU64;
 use std::time::UNIX_EPOCH;
 
 use super::*;
+use crate::hands::{Lost, Orders};
 use crate::join::tests::{Computer, NOW, joined};
 use crate::join::{Accepting, Asks, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
 use crate::members::{Book, Leaving, Members, Transcript};
+use crate::net::Road;
 use crate::order::LIST_HEADER;
 use crate::roads::Bridges;
 use crate::roster::tests::Folder;
@@ -77,6 +79,7 @@ struct Side {
     address: EndpointAddr,
     told: Told,
     bridges: Bridges,
+    list: Arc<Mutex<Roster<Locker>>>,
 }
 
 struct Pair {
@@ -114,7 +117,8 @@ impl Side {
             let may_order = guests.has(other);
             heard.lock().unwrap().push((controllers, may_order));
         };
-        let book = Book::new(Arc::new(Mutex::new(list)), Box::new(tell));
+        let list = Arc::new(Mutex::new(list));
+        let book = Book::new(Arc::clone(&list), Box::new(tell));
         let bridges = book.bridges();
         host.keep_members(Box::new(book));
         let endpoint = at_home(secured(computer.1, &[], host.guests())).await;
@@ -129,6 +133,7 @@ impl Side {
             address,
             told,
             bridges,
+            list,
         }
     }
 
@@ -236,6 +241,54 @@ async fn one_that_leaves_is_cut_and_out_of_the_list_on_the_disk() {
         let is_forgotten = !kept.contains("\\\"forgotten\\\":[]");
         assert_eq!(is_forgotten, how == Leaving::Forgotten);
     }
+}
+
+fn joins_again(here: &Side, proof: &Proof, name: &str) {
+    here.list
+        .lock()
+        .unwrap()
+        .add(name, proof, None, NOW)
+        .unwrap();
+    here.host.joined(proof.machine());
+}
+
+impl Side {
+    async fn stops_one_at(&self, other: &Self) -> Result<Outcome, Lost> {
+        let bridged = self.bridges.of(other.keys.identity()).unwrap();
+        let road = Road::new(
+            self.endpoint.clone(),
+            other.address.clone(),
+            Vec::new(),
+            bridged.there,
+            self.keys.clone(),
+            self.keys.clone(),
+        );
+        let road = road.of_bridge(self.bridges.clone(), bridged.exchange);
+        road.order(Action::Stop, "", &|| false).await
+    }
+}
+
+impl Confirmer for Locker {
+    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+        unreachable!("the person was asked")
+    }
+}
+
+#[tokio::test]
+async fn with_one_bridge_here_and_another_there_no_order_passes_until_they_join_again() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (of_a, _) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "two");
+    assert!(!a.has(&b) && a.bridges.of(b.keys.identity()).is_none());
+    assert_eq!(b.stops_one_at(&a).await, Err(Lost::JoinAgain));
+    assert_eq!(a.goes_to_meet(&b).await, Err(CallError::NotTheSame));
+    let (of_a, of_b) = joined(&a.keys.0, &b.keys.0);
+    joins_again(&a, &of_a, "three");
+    joins_again(&b, &of_b, "two");
+    assert_eq!(a.goes_to_meet(&b).await, Ok(()));
+    assert!(matches!(b.sees(&a).await, Ok(Answer::Seen(_))));
+    assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
 }
 
 #[tokio::test]

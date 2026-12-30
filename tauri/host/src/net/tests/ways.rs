@@ -50,7 +50,7 @@ fn text_of(what: &Value) -> (String, &'static str) {
 
 #[tokio::test]
 async fn an_order_goes_from_the_bridge_to_the_other_computer_and_back() {
-    for (exchange, end) in [(EXCHANGE, "done"), ([8; 32], "notSent")] {
+    for (exchange, end) in [(EXCHANGE, "done"), ([8; 32], "joinAgain")] {
         let (here, there) = pair(true);
         let rules = Rules {
             clock: Box::new(Moment::now),

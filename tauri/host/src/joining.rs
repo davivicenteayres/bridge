@@ -28,6 +28,7 @@ pub enum JoinError {
     NoKey,
     NoOrderKey,
     NotAccepted,
+    Moving,
 }
 
 impl From<Failure> for JoinError {
@@ -50,6 +51,9 @@ pub trait Wire {
 pub trait Person {
     fn type_the_other_number(&self, shown_here: &str) -> impl Future<Output = Option<String>>;
     fn vouch_for(&self, proof: &Proof) -> impl Future<Output = Option<Vouch>>;
+    fn may_join(&self, _machine: MachineId) -> Result<(), JoinError> {
+        Ok(())
+    }
     fn accepts(&self) {}
     fn errand(&self) -> Option<u64> {
         None
@@ -111,7 +115,7 @@ pub async fn join<K: JoinKeys, P: Person>(
     let since = (meeting.now)();
     let trying = {
         let mut list = held(roster);
-        list.can_join(since)?;
+        list.can_join()?;
         list.count_a_try(since)?;
         let name = list.draw_a_name()?;
         Trying { roster, name }
@@ -168,7 +172,8 @@ async fn exchange<K: JoinKeys, P: Person>(
     };
     let theirs: Opening = theirs.read().ok_or(JoinError::NotUnderstood)?;
     let compared = opened.receive(theirs, now())?;
-    held(trying.roster).may_add(compared.machine(), now())?;
+    held(trying.roster).may_add(compared.machine(), compared.role(), now())?;
+    meeting.person.may_join(compared.machine())?;
     let accepts = async {
         let shown_here = compared.shown_here();
         let typed = meeting.person.type_the_other_number(&shown_here).await;
@@ -191,7 +196,7 @@ async fn exchange<K: JoinKeys, P: Person>(
         return Err(JoinError::NotUnderstood);
     };
     let proof = accepted.receive(&theirs, now())?;
-    let needs_a_vouch = held(trying.roster).needs_a_vouch(now());
+    let needs_a_vouch = held(trying.roster).needs_a_vouch(proof.machine(), now());
     let vouch = if needs_a_vouch {
         meeting.person.vouch_for(&proof).await
     } else {
@@ -204,6 +209,7 @@ async fn exchange<K: JoinKeys, P: Person>(
     if passed.is_none_or(|passed| passed >= LASTS_SECONDS) {
         return Err(Failure::Expired.into());
     }
+    meeting.person.may_join(proof.machine())?;
     held(trying.roster).add(name, &proof, vouch, now())?;
     Ok(proof.machine())
 }

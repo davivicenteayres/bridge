@@ -749,6 +749,14 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": "joinAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "openPage": {
       "url": "https://ours.example/go/ab"
      }
@@ -998,7 +1006,7 @@
     "errand": 7,
     "what": {
      "ended": {
-      "notDone": "alreadyThere"
+      "notDone": "moving"
      }
     }
    }
@@ -1029,6 +1037,16 @@
     "what": {
      "ended": {
       "notDone": "noKey"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "forgottenHere"
      }
     }
    }

@@ -94,28 +94,28 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 49 && shared.others.count == 10)
+        #expect(news.count == 51 && shared.others.count == 10)
         #expect(
-            Array(news[23..<26]) == [
+            Array(news[24..<27]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
             ])
         #expect(
-            Array(news[28..<35]) == [
+            Array(news[29..<36]) == [
                 .ended(.accountChanged), .ended(.accountDeleted), .ended(.accountDeletedLater(at: 9)), .ended(.givenUp), .ended(.unknown),
                 .ended(.notDone(.noServer)), .ended(.notDone(.failed)),
             ])
-        guard case .met(let met) = news[36] else {
+        guard case .met(let met) = news[37] else {
             Issue.record("nobody met")
             return
         }
         #expect(met.number == "042917" && met.secondsLeft == 300 && met.with.saysItIs == .linux && met.with.enteredByCode)
         let whys: [HostAccountWhy] = [
-            .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .alreadyThere, .needsAVouch, .tooManyTries,
-            .noKey,
+            .twoOthers, .onlyReceives, .wrongNumber, .otherStopped, .incomplete, .notAccepted, .moving, .needsAVouch, .tooManyTries,
+            .noKey, .forgottenHere,
         ]
-        #expect([news[35], news[37], news[38]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
-        #expect(Array(news[39...]) == whys.map { .ended(.notDone($0)) })
-        guard case .ended(.account(let account)) = news[27] else {
+        #expect([news[36], news[38], news[39]] == [.waitsForOther, .waitsForTheirYes, .ended(.joined(there))])
+        #expect(Array(news[40...]) == whys.map { .ended(.notDone($0)) })
+        guard case .ended(.account(let account)) = news[28] else {
             Issue.record("no account")
             return
         }
@@ -142,11 +142,11 @@ extension HostTalk {
         }
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
-            Array(news[13..<23]) == [
+            Array(news[13..<24]) == [
                 .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
-                .ended(.unsure), .ended(.forgotten),
+                .ended(.unsure), .ended(.forgotten), .ended(.joinAgain),
             ])
     }
 

@@ -14,6 +14,7 @@ pub trait Members: Send + Sync {
     fn transcript_of(&self, machine: MachineId) -> Option<Transcript>;
     fn met(&self, machine: MachineId, said: &Transcript, now: u64) -> Result<Peer, RosterError>;
     fn leave(&self, machine: MachineId, how: Leaving) -> Result<Vec<MachineId>, RosterError>;
+    fn look_again(&self) {}
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,5 +96,9 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         let after = list.machines();
         let _ = delete_left_keys(&mut list);
         Ok(before.difference(&after).copied().collect())
+    }
+
+    fn look_again(&self) {
+        self.publish(&self.list());
     }
 }

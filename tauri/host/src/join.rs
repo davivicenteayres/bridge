@@ -324,6 +324,10 @@ impl Compared {
         self.exchange.theirs.card.identity
     }
 
+    pub const fn role(&self) -> Role {
+        self.exchange.theirs.card.role
+    }
+
     pub fn shown_here(&self) -> String {
         self.exchange.number(self.exchange.side)
     }
