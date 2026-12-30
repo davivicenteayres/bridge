@@ -16,7 +16,7 @@ public struct AccountOwner: Sendable, Equatable {
         }
     }
 
-    public var letter: String { name.trimmingCharacters(in: .whitespaces).first.map { $0.uppercased() } ?? "?" }
+    public var letter: String { name.trimmingCharacters(in: .whitespaces).first.map { $0.uppercased() } ?? "" }
 }
 
 public struct AccountProfile: Sendable {
@@ -182,7 +182,7 @@ public struct LoginFailure: Sendable, Equatable {
         case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
         case .said(.notOpenYet): return ["A Bridge ainda não está aberta a novas contas."]
         case .said(.expired): return ["O login passou do tempo. Tente de novo."]
-        case .said(.inAnotherAccount): return ["Este computador já está em outra conta."]
+        case .said(.inAnotherAccount): return ["Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta."]
         case .said(.noServer): return ["Sem ligação com o servidor. Confira a internet e tente de novo."]
         case .said(.noAnswer): return ["O servidor não respondeu. Tente de novo."]
         case .said(.tooManyMachines): return ["Esta conta já tem computadores demais."]

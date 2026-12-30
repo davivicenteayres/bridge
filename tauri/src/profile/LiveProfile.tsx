@@ -59,8 +59,8 @@ export function Enter({
           <h2>Este computador saiu da conta antiga</h2>
           <p>
             {hasLeftOld
-              ? "Nos seus outros computadores, escolha Esquecer no antigo."
-              : "O servidor não respondeu, e ele ainda aparece na conta antiga. Nos seus outros computadores, escolha Esquecer no antigo."}
+              ? "Nos seus outros computadores ele ainda aparece, sem ligação. Antes de juntar de novo, escolha Esquecer nele lá."
+              : "O servidor não respondeu, e ele ainda aparece na conta antiga. Nos seus outros computadores ele ainda aparece, sem ligação. Antes de juntar de novo, escolha Esquecer nele lá."}
           </p>
         </Glass>
       )}

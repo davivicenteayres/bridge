@@ -14,7 +14,7 @@ struct EnterView: View {
 
     static func leftOld(_ hasLeft: Bool) -> String {
         (hasLeft ? "" : "O servidor não respondeu, e ele ainda aparece na conta antiga. ")
-            + "Nos seus outros computadores, escolha Esquecer no antigo."
+            + "Nos seus outros computadores ele ainda aparece, sem ligação. Antes de juntar de novo, escolha Esquecer nele lá."
     }
 
     private var failure: (HostProvider, LoginFailure)? {

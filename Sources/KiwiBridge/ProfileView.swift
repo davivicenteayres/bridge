@@ -24,11 +24,11 @@ struct Face: View {
     var size = 18.0
 
     var body: some View {
-        Text(letter)
+        Group { if letter.isEmpty { Image(systemName: "person.fill") } else { Text(letter) } }
             .font(.system(size: size * 0.55 * scale, weight: .bold))
             .foregroundStyle(palette.tones.map { Color($0.onAccent) } ?? (scheme == .dark ? .black : .white))
             .frame(width: size * scale, height: size * scale)
-            .background(palette.accent ?? .accentColor, in: .circle)
+            .background(letter.isEmpty ? .secondary : palette.accent ?? .accentColor, in: .circle)
             .accessibilityHidden(true)
     }
 }

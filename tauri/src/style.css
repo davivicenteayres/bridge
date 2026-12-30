@@ -2756,6 +2756,16 @@ body:has(.join-card) .footer > .secondary {
   font-weight: 700;
 }
 
+.face.nobody {
+  background: var(--secondary);
+  color: var(--canvas);
+}
+
+.face > svg {
+  width: 70%;
+  height: 70%;
+}
+
 .profile-you {
   flex-direction: row;
   align-items: center;
@@ -2845,7 +2855,7 @@ body:has(.join-card) .footer > .secondary {
   color: var(--red-text);
 }
 
-.shell:has(.profile-you, .join-card) .footer > .secondary {
+.shell:has(.join-card) .footer > .secondary {
   visibility: hidden;
 }
 

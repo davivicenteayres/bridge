@@ -14,7 +14,7 @@ import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
 import { isJoinWord } from "./ponte/DemoJoin.tsx";
 import { LivePonte } from "./ponte/LivePonte.tsx";
-import { DEMO_OWNER, DemoProfile, isProfileWord } from "./profile/DemoProfile.tsx";
+import { demoName, DemoProfile, isProfileWord } from "./profile/DemoProfile.tsx";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
 import {
@@ -156,7 +156,7 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
-  const { owner } = useAccount(accountStore);
+  const { owner, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;
   const card = useRef<HTMLDivElement>(null);
@@ -192,7 +192,15 @@ export function Shell({
             selected={tab}
             onSelect={choose}
             badges={{ requests: waiting }}
-            profile={isDemoProfile ? DEMO_OWNER.name : hasAccounts ? (owner?.name ?? "") : null}
+            profile={
+              isDemoProfile
+                ? demoName(demoComputer)
+                : hasAccounts
+                  ? isIn === false
+                    ? ""
+                    : (owner?.name ?? "")
+                  : null
+            }
           />
           <RefreshButton />
           {ownFrame ? <WindowCorner /> : null}
@@ -210,7 +218,13 @@ export function Shell({
             onProfile={() => choose("profile")}
           />
         </main>
-        <Footer here={here} link={link} demo={status.demo} channels={status.channels} />
+        <Footer
+          isAboutHome={tab !== "profile"}
+          here={here}
+          link={link}
+          demo={status.demo}
+          channels={status.channels}
+        />
       </div>
       {leaving !== null && !covered ? (
         <LeaveDrafts

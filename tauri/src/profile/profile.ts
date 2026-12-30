@@ -182,7 +182,8 @@ export const refusalLine = (why: Refused["why"]): string =>
 const loginWhys: Partial<Record<LoginFailure["why"], string>> = {
   notOpenYet: "A Bridge ainda não está aberta a novas contas.",
   expired: "O login passou do tempo. Tente de novo.",
-  inAnotherAccount: "Este computador já está em outra conta.",
+  inAnotherAccount:
+    "Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta.",
   noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
   noAnswer: "O servidor não respondeu. Tente de novo.",
   tooManyMachines: "Esta conta já tem computadores demais.",

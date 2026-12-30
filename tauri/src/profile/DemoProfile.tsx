@@ -24,7 +24,9 @@ type ProfileWord = (typeof profileWords)[number];
 export const isProfileWord = (word: DemoComputer | null): word is ProfileWord =>
   profileWords.some((one) => one === word);
 
-export const DEMO_OWNER: Owner = { name: "Ana", provider: "github" };
+const DEMO_OWNER: Owner = { name: "Ana", provider: "github" };
+
+export const demoName = (word: string) => (word.startsWith("enter") ? "" : DEMO_OWNER.name);
 
 const DAY = 86_400;
 const id = (at: number) => `${at}`.padStart(2, "0").repeat(32);

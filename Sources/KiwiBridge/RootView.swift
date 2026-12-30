@@ -178,8 +178,8 @@ struct RootView: View {
     }
 
     private var letter: String? {
-        if ProfileDemo.asked != nil { return DemoProfile.owner.letter }
-        return host?.account.map { $0.owner?.letter ?? "?" }
+        if let demo = ProfileDemo.asked { return demo.rawValue.hasPrefix("enter") ? "" : DemoProfile.owner.letter }
+        return host?.account.map { $0.isIn == false ? "" : $0.owner?.letter ?? "" }
     }
 
     private func choose(_ next: AppTab) {
