@@ -1,0 +1,221 @@
+import BridgeCore
+import SwiftUI
+
+struct ChosenColors: DynamicProperty {
+    @AppStorage(ThemeChoice.modeKey) private var mode: String?
+    @AppStorage(ThemeChoice.darkKey) private var dark: String?
+    @AppStorage(ThemeChoice.lightKey) private var light: String?
+    @Environment(\.colorScheme) private var scheme
+
+    func colors(_ choice: ThemeChoice?, book: FirstOpenBook = FirstOpenColors.book) -> FirstOpenColors {
+        let chosen = choice ?? ThemeChoice(mode: mode, dark: dark, light: light)
+        let side: ThemeSide = scheme == .dark ? .dark : .light
+        return FirstOpenColors(side: side, theme: chosen.theme(in: Palette.book, side: side), book: book)
+    }
+}
+
+struct HubAround {
+    let host: HostModel
+    let computers: [HostComputer]
+    var account: [HostAccount.Computer] = []
+    var book = FirstOpenColors.book
+    @Binding var chosen: String
+    let join: () -> Void
+
+    @MainActor var other: HostComputer? { computers.first { $0.machine.text == chosen } }
+
+    @MainActor func spokes(_ home: ComputerHub.Home) -> [ComputerHub.Spoke] {
+        ComputerHub.spokes(home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), account: account)
+    }
+}
+
+extension PonteScene {
+    var reach: ComputerHub.Reach {
+        switch kind {
+        case .looking: .looking
+        case .offline: .silent
+        default: .answers(agents: model.windowsPonteAgents.count)
+        }
+    }
+
+    var asSpoke: ComputerHub.Home { .init(name: "Windows", drawn: .desk, reach: reach) }
+}
+
+struct ComputersHub: View {
+    static let least = 170.0
+    static let most = 260.0
+    static let leastToDraw = 440.0
+
+    let around: ComputerHub.Around
+    let chosen: String
+    var book = FirstOpenColors.book
+    let choose: (String) -> Void
+    let join: () -> Void
+    @Environment(\.textScale) private var scale
+    @State private var room: CGFloat?
+    private var chosenColors = ChosenColors()
+
+    private var isRowOnly: Bool { room.map { $0 < Self.leastToDraw } ?? false }
+
+    init(spokes: [ComputerHub.Spoke], chosen: String, book: FirstOpenBook, choose: @escaping (String) -> Void, join: @escaping () -> Void) {
+        around = ComputerHub.Around(spokes)
+        self.chosen = chosen
+        self.book = book
+        self.choose = choose
+        self.join = join
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !isRowOnly {
+                GeometryReader { room in scene(room.size) }
+                    .containerRelativeFrame(.vertical) { height, _ in min(Self.most, max(Self.least, height * 0.37)) }
+            }
+            if isRowOnly || around.isFull {
+                HubRow(spacing: 6) {
+                    ForEach(isRowOnly ? around.seen + around.rest : around.rest) { button($0, inRow: true) }
+                    empty
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat?.self) {
+            $0.bounds(of: .scrollView)?.height
+        } action: {
+            room = $0
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Seus computadores")
+    }
+
+    private func scene(_ size: CGSize) -> some View {
+        let beside = min(size.width * 0.296, size.height * 1.026)
+        let isShort = size.height < 180 * scale
+        return ZStack {
+            FirstOpenCanvas(
+                layers: ComputerHub.layers(here: .note, around, chosen: chosen), view: ComputerHub.view,
+                colors: chosenColors.colors(KiwiBridgeApp.demoColors, book: book))
+            VStack(spacing: 1) {
+                Text("Mac").bold()
+                Text("você está aqui").scaledFont(.callout).foregroundStyle(.secondary)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .accessibilityElement(children: .combine)
+            ForEach(0..<around.places, id: \.self) { at in
+                let isLeft = at % 2 == 0
+                Group {
+                    if at < around.seen.count { button(around.seen[at], isLeft: isLeft, isShort: isShort) } else { empty }
+                }
+                .frame(width: max(0, size.width / 2 - beside), alignment: isLeft ? .trailing : .leading)
+                .position(
+                    x: isLeft ? (size.width / 2 - beside) / 2 : size.width - (size.width / 2 - beside) / 2,
+                    y: size.height * (at < 2 ? 0.29 : 0.71))
+            }
+        }
+    }
+
+    private var empty: some View {
+        Button(action: join) { Text("+ Juntar computador").scaledFont(.callout).foregroundStyle(.secondary) }
+            .buttonStyle(HubButton(isChosen: false))
+    }
+
+    private func button(_ spoke: ComputerHub.Spoke, isLeft: Bool = false, isShort: Bool = false, inRow: Bool = false) -> some View {
+        let isChosen = spoke.id == chosen
+        let layout =
+            inRow
+            ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8)) : AnyLayout(VStackLayout(alignment: isLeft ? .trailing : .leading, spacing: 1))
+        return Button {
+            if spoke.opens == .join { join() } else { choose(spoke.id) }
+        } label: {
+            layout {
+                Text(spoke.name).bold().lineLimit(1)
+                Text(spoke.line)
+                    .scaledFont(.callout)
+                    .foregroundStyle(spoke.isWell ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decideText))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let under = spoke.under, spoke.isWell || !(isShort || inRow) {
+                    Text(under).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if spoke.opens == .join {
+                    Text("Juntar").scaledFont(.callout) { $0.bold() }.foregroundStyle(.tint)
+                }
+            }
+            .multilineTextAlignment(isLeft ? .trailing : .leading)
+        }
+        .buttonStyle(HubButton(isChosen: isChosen))
+        .help(spoke.name)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+}
+
+private struct HubButton: ButtonStyle {
+    let isChosen: Bool
+    @State private var isOver = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(isChosen || isOver || configuration.isPressed ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 10))
+            .contentShape(.rect(cornerRadius: 10))
+            .onHover { isOver = $0 }
+    }
+}
+
+private struct HubRow: Layout {
+    let spacing: Double
+
+    private func places(_ subviews: Subviews, width: Double) -> (all: [CGRect], size: CGSize) {
+        var all: [CGRect] = []
+        var x = 0.0, y = 0.0, line = 0.0, widest = 0.0
+        for subview in subviews {
+            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0, x + size.width > width { (x, y, line) = (0, y + line + 2, 0) }
+            all.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            line = max(line, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (all, CGSize(width: widest, height: y + line))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        places(subviews, width: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, place) in zip(subviews, places(subviews, width: bounds.width).all) {
+            subview.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY), proposal: ProposedViewSize(place.size))
+        }
+    }
+}
+
+struct ComputersHubDemo: View {
+    let demo: DemoHub
+    var book = FirstOpenColors.book
+    @State private var host: HostModel?
+    @State private var chosen: String
+
+    static var asked: DemoHub? {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap { DemoHub(word: $0) }
+    }
+
+    init(
+        _ demo: DemoHub, book: FirstOpenBook = FirstOpenColors.book,
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+    ) {
+        self.demo = demo
+        self.book = book
+        _host = State(initialValue: phrases.map { HostModel(desk: DemoHostDesk(), phrases: $0) })
+        _chosen = State(initialValue: demo.choosesAnother ? demo.computers.first?.machine.text ?? ComputerHub.home : ComputerHub.home)
+    }
+
+    var body: some View {
+        if let host {
+            BridgeView(hub: HubAround(host: host, computers: demo.computers, account: demo.account, book: book, chosen: $chosen) {})
+                .task { await host.follow() }
+                .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
+        }
+    }
+}

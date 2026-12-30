@@ -41,7 +41,7 @@ shoot() {
     cat "$log" >&2
     exit 1
   fi
-  sleep 5
+  sleep "${SHOT_WAIT:-5}"
   if ! kill -0 "$pid" 2>/dev/null; then
     echo "prints-app: o app fechou sozinho na aba $section ($theme$extra). O que ele escreveu:" >&2
     cat "$log" >&2
@@ -102,6 +102,11 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
+for word in hub hubOther hubFull; do
+  shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
+done
+shoot bridge light "bridge-mac-computer-hubFull-light-$sha.png" --demo-computer hubFull --demo-narrow
+SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp

@@ -150,11 +150,3 @@ export function around(spokes: readonly Spoke[]): { seen: Spoke[]; rest: Spoke[]
     places: Math.min(SEEN_AROUND, seen.length + 1),
   };
 }
-
-export const toldOf = (here: string, spokes: readonly Spoke[]): string =>
-  [
-    `${here}, este computador, no centro.`,
-    ...spokes.map(
-      ({ name, line, isLinked }) => `${name}: ${line}${isLinked ? ", com ponte" : ""}.`,
-    ),
-  ].join(" ");

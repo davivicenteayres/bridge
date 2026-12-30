@@ -65,7 +65,14 @@ struct RootView: View {
                 Group {
                     switch tab {
                     case .agents: AgentsView()
-                    case .bridge: if model.isDemo, HostPanelDemo.isWanted { HostPanelDemo() } else { BridgeView() }
+                    case .bridge:
+                        if model.isDemo, let hub = ComputersHubDemo.asked {
+                            ComputersHubDemo(hub)
+                        } else if model.isDemo, HostPanelDemo.isWanted {
+                            HostPanelDemo()
+                        } else {
+                            BridgeView()
+                        }
                     case .presets: PresetsView(model: model)
                     case .requests: RequestsView()
                     case .history: HistoryView()

@@ -4,13 +4,14 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    var hub: HubAround?
 
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: scene.title, subtitle: scene.subtitle)
-            if let host { HostNotices(model: host) }
+            if let host = hub?.host ?? host { HostNotices(model: host) }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)
@@ -36,14 +37,26 @@ struct BridgeView: View {
                 .cardGlass(in: .rect(cornerRadius: 14))
             }
 
-            HStack(alignment: .top, spacing: 16) {
-                PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
-                BridgeColumn(scene: scene, plan: plan)
-                    .frame(width: 250)
-                PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+            if let hub {
+                ComputersHub(spokes: hub.spokes(scene.asSpoke), chosen: hub.chosen, book: hub.book, choose: { hub.chosen = $0 }, join: hub.join)
             }
 
-            ShutdownCard()
+            if let hub, let other = hub.other {
+                if scene.kind == .crossing {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(scene.title)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                HostPanel(
+                    computer: other, model: hub.host, mine: model.sessions(on: .mac)?.sessions ?? [],
+                    presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted()
+                )
+                .id(other.id)
+            } else {
+                homeBridge(scene, plan)
+            }
 
             if let run = model.modeRun {
                 ModeRunPanel(run: run)
@@ -52,12 +65,25 @@ struct BridgeView: View {
                 ProblemsBox(problems: problems)
             }
 
-            Text("Automático: desligado. Fica pra uma fase seguinte.")
-                .scaledFont(.caption)
-                .foregroundStyle(.tertiary)
+            if hub == nil {
+                Text("Automático: desligado. Fica pra uma fase seguinte.")
+                    .scaledFont(.caption)
+                    .foregroundStyle(.tertiary)
+            }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
         .task { await model.refreshPonte(force: true) }
+    }
+
+    @ViewBuilder private func homeBridge(_ scene: PonteScene, _ plan: CrossingPlan) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            PlaceCard(computer: .mac, isHere: true, status: scene.macStatus, tokens: scene.macTokens, empty: "nenhum agente aqui")
+            BridgeColumn(scene: scene, plan: plan)
+                .frame(width: 250)
+            PlaceCard(computer: .windows, isHere: false, status: scene.windowsStatus, tokens: scene.windowsTokens, empty: scene.windowsEmpty)
+        }
+
+        ShutdownCard()
     }
 }
 

@@ -997,7 +997,10 @@ if ($Demo) {
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
-      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" }
+      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
+      @{ Word = "hub"; Says = "Juntar computador" },
+      @{ Word = "hubOther"; Says = "docs-b2" },
+      @{ Word = "hubFull"; Says = "Loja" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {

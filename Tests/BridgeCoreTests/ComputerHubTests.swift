@@ -1,0 +1,96 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite("A roda dos computadores")
+struct ComputerHubTests {
+    private let list = HostAgentList(agents: [], leftOut: 0, presets: [], projects: [], lastMessages: [])
+
+    private func one(_ at: Int, _ name: String? = "Torre", _ system: HostAccount.System? = .linux, waiting: Bool = false) throws -> HostComputer {
+        let machine = try #require(HostMachine(String(repeating: "0\(at)", count: 32)))
+        return HostComputer(machine: machine, name: name, system: system, controls: false, waiting: waiting)
+    }
+
+    private func entered(
+        _ number: UInt64, _ since: UInt64 = 0, machine: HostMachine? = nil, isYou: Bool = false, isLinked: Bool = false, isForgotten: Bool = false
+    ) -> HostAccount.Computer {
+        HostAccount.Computer(
+            number: number, since: since, saysItIs: .mac, machine: machine, isYou: isYou, isLinkedToYou: isLinked, isLoose: false,
+            isForgotten: isForgotten, enteredByCode: false)
+    }
+
+    private func spokes(
+        _ computers: [HostComputer], answers: Bool = false, silent: Bool = false, account: [HostAccount.Computer] = []
+    ) -> [ComputerHub.Spoke] {
+        ComputerHub.spokes(
+            home: nil, computers: computers, lists: answers ? Dictionary(uniqueKeysWithValues: computers.map { ($0.machine, list) }) : [:],
+            problems: silent ? Set(computers.map(\.machine)) : [], account: account)
+    }
+
+    private func bridges(_ spokes: [ComputerHub.Spoke]) -> Set<String> {
+        var drawn: Set<String> = []
+        for layer in ComputerHub.layers(here: .note, .init(spokes), chosen: "") {
+            for shape in layer.shapes {
+                if case .line(_, _, let start, _, _) = shape.stroke { drawn.insert("\(layer.alpha) \(start)") }
+            }
+        }
+        return drawn
+    }
+
+    @Test("a ponte só acende com o outro a responder; juntado e calado, fica cinzenta; sem ponte, não se desenha")
+    func onlyAnswersLightTheBridge() throws {
+        let torre = try one(1)
+        #expect(bridges(spokes([torre], answers: true)) == ["1.0 live"])
+        #expect(bridges(spokes([torre])) == ["0.5 ring"])
+        #expect(bridges(spokes([torre], answers: true, silent: true)) == ["0.5 ring"])
+        #expect(bridges(spokes([try one(1, waiting: true)], answers: true)) == ["0.5 ring"])
+        #expect(bridges(spokes([], account: [entered(4)])).isEmpty)
+        #expect(bridges([]).isEmpty)
+        #expect(spokes([torre]).map(\.line) == ["Procurando…"])
+        #expect(spokes([torre], answers: true, silent: true).map(\.line) == ["Não responde agora"])
+        #expect(spokes([torre], answers: true).map(\.line) == ["nenhum agente"])
+    }
+
+    @Test("a de casa vem primeiro e abre a ponte de hoje")
+    func homeComesFirst() throws {
+        let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .answers(agents: 1))
+        let all = ComputerHub.spokes(home: home, computers: [try one(1)], lists: [:], problems: [])
+        #expect(all.map(\.opens) == [.home, .panel])
+        #expect(all.first?.line == "1 agente")
+    }
+
+    @Test("dois sem nome distinguem-se por quando entraram")
+    func namelessAreToldApart() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Sao_Paulo"))
+        func at(_ day: Int, _ hour: Int, _ minute: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute)))
+        }
+        let unnamed = try one(1, "\u{202e}", .mac)
+        let today = UInt64(try at(30, 14, 20).timeIntervalSince1970)
+        let before = UInt64(try at(12, 9, 0).timeIntervalSince1970)
+        let all = ComputerHub.spokes(
+            home: nil, computers: [unnamed, try one(2)], lists: [:], problems: [],
+            account: [entered(1, before, machine: unnamed.machine, isLinked: true), entered(3, today)], now: try at(30, 15, 0), calendar: calendar)
+        #expect(all.map(\.name) == ["Um Mac", "Torre", "Um Mac"])
+        #expect(all.map(\.under) == ["entrou em 12 de dezembro", nil, "entrou hoje, 14:20"])
+        #expect(ComputerHub.name(of: try one(1, nil, nil)) == "Outro computador")
+    }
+
+    @Test("só oferece juntar quem está na conta e ainda não tem ponte")
+    func onlyTheLooseOnesOfferToJoin() {
+        let all = spokes([], account: [entered(1, isYou: true), entered(2, isLinked: true), entered(3, isForgotten: true), entered(4)])
+        #expect(all.map(\.id) == ["account:4"])
+        #expect(all.map(\.opens) == [.join])
+    }
+
+    @Test("quatro à volta, os outros por baixo, e há sempre onde juntar")
+    func fourGoAround() throws {
+        for (many, places, isFull) in [(0, 1, false), (1, 2, false), (3, 4, false), (4, 4, true), (6, 4, true)] {
+            let around = ComputerHub.Around(spokes(try (0..<many).map { try one($0) }))
+            #expect(around.places == places && around.isFull == isFull)
+            #expect(around.seen.count + around.rest.count == many)
+        }
+    }
+}

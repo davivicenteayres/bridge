@@ -10,6 +10,7 @@ public struct HostShown: Sendable, Equatable {
     }
 
     static let longestName = 60
+    static let nameless = "sem nome"
 
     public static func clean(_ name: String) -> String {
         var kept = String.UnicodeScalarView()
@@ -24,7 +25,7 @@ public struct HostShown: Sendable, Equatable {
         }
         let isLong = kept.count > longestName
         let words = String(String.UnicodeScalarView(kept.prefix(longestName))).trimmingCharacters(in: .whitespaces)
-        return words.isEmpty ? "sem nome" : isLong ? words + "…" : words
+        return words.isEmpty ? nameless : isLong ? words + "…" : words
     }
 
     private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
