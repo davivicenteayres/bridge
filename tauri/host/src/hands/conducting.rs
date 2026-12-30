@@ -423,7 +423,7 @@ impl CoreHands {
                     continue;
                 }
             };
-            if piece.len() as u64 != (total.bytes - at).min(PIECE as u64) {
+            if piece.is_empty() || piece.len() as u64 > (total.bytes - at).min(PIECE as u64) {
                 return Err(Because::Refused(Why::NotUnderstood));
             }
             tries = 0;

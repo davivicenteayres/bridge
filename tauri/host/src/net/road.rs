@@ -212,6 +212,8 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         let mut line = self.line.lock().await;
         let kept = async {
             let caller = self.dialled(&mut line).await.map_err(halfway)?;
+            let most = super::most_in_a_piece(caller.connection());
+            let piece = piece.get(..most).unwrap_or(piece);
             Ok(caller.give_piece(crossing, at, piece).await)
         };
         let kept = self.while_bridged(kept).await;
