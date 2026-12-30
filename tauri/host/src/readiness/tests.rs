@@ -74,6 +74,15 @@ async fn what_it_cannot_read_is_never_said_to_be_done() {
 }
 
 async fn shown(machine: Machine, is_open: bool, is_joined: bool) -> (bool, String) {
+    shown_with(machine, is_open, is_joined, None).await
+}
+
+async fn shown_with(
+    machine: Machine,
+    is_open: bool,
+    is_joined: bool,
+    refused: Option<&str>,
+) -> (bool, String) {
     let folder = Folder::new();
     fs::create_dir_all(&folder.0).unwrap();
     fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o700)).unwrap();
@@ -86,6 +95,7 @@ async fn shown(machine: Machine, is_open: bool, is_joined: bool) -> (bool, Strin
         services: Some(&services),
         user: 1000,
         is_joined,
+        never_opens: &|| refused.map(str::to_owned),
     };
     let door = is_open.then(|| Door::open(&place).unwrap());
     let people = People::default();
@@ -129,4 +139,20 @@ async fn a_bridge_that_is_closed_leaves_its_lines_not_seen() {
     assert_eq!(said.matches("? Não consegui ver").count(), 6, "{said}");
     let (_, said) = shown(Machine(Some("yes"), None), false, false).await;
     assert_eq!(said, NOT_JOINED);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_list_that_is_refused_gives_its_reason_and_never_sends_to_install() {
+    let machine = || Machine(Some("yes"), Some("enabled"));
+    let (is_ready, said) = shown_with(machine(), false, true, Some("a razão")).await;
+    assert_eq!((is_ready, said.as_str()), (false, "a razão"));
+    let (_, said) = shown_with(machine(), false, false, Some("a razão")).await;
+    assert_eq!(said, NOT_JOINED);
+}
+
+#[tokio::test]
+async fn a_bridge_that_answers_is_never_asked_why_it_does_not_open() {
+    let machine = Machine(Some("yes"), Some("enabled"));
+    let (_, said) = shown_with(machine, true, true, Some("a razão")).await;
+    assert!(said.contains("✓ A Bridge está aberta") && !said.contains("a razão"));
 }
