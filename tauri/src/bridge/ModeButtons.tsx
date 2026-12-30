@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../shell/Modal.tsx";
-import { Glass } from "../shell/Glass.tsx";
+import { AskGlass } from "../shell/Glass.tsx";
 import { MenuArrow, PauseCircle } from "../shell/Icons.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
@@ -140,7 +140,7 @@ export function ConfirmFree({
 }) {
   return (
     <Modal onCancel={() => onCancel()}>
-      <Glass className="ask" tint="red" label="Liberar o Windows?">
+      <AskGlass tint="red" label="Liberar o Windows?">
         <h2 className="ask-title">Liberar o Windows?</h2>
         <p className="ask-message">{freeMessage(target, agents, minutes)}</p>
         <div className="ask-buttons">
@@ -151,7 +151,7 @@ export function ConfirmFree({
             {target === "freeNow" ? "Liberar agora" : "Liberar o Windows"}
           </button>
         </div>
-      </Glass>
+      </AskGlass>
     </Modal>
   );
 }

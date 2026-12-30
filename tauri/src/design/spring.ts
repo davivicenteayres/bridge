@@ -3,7 +3,7 @@ export type Spring = { speed: number; damping: number; ms: number };
 export type Moment = { position: number; velocity: number };
 
 export const springs = {
-  panel: { speed: 15, damping: 0.78, ms: 450 },
+  panel: { speed: 15, damping: 0.78, ms: 400 },
   mark: { speed: 22, damping: 0.82, ms: 300 },
   press: { speed: 25, damping: 0.6, ms: 350 },
   out: { speed: 19, damping: 1, ms: 350 },

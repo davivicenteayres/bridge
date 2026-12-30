@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Character } from "../characters/Character.tsx";
-import { Glass, Page } from "../shell/Glass.tsx";
+import { AskGlass, Page } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
 import { drafts, type DraftKeeper } from "./drafts.ts";
 import { PresetEditor, outsideTexts } from "./PresetEditor.tsx";
@@ -48,7 +48,7 @@ export function asks(name: string) {
 
 function AskCard({ ask, cancel }: { ask: Ask; cancel: () => void }) {
   return (
-    <Glass className="ask" tint="orange" label={ask.title}>
+    <AskGlass tint="orange" label={ask.title}>
       <b>{ask.title}</b>
       <p className="callout">{ask.says}</p>
       <div className="buttons">
@@ -59,7 +59,7 @@ function AskCard({ ask, cancel }: { ask: Ask; cancel: () => void }) {
           {ask.yes}
         </button>
       </div>
-    </Glass>
+    </AskGlass>
   );
 }
 

@@ -210,7 +210,7 @@ test("with less motion asked for, the card goes at once", () => {
 
 test("the leaving card goes when its fade ends, on the CSS's own clock", () => {
   const tokens = readFileSync(new URL("../design/tokens.css", import.meta.url), "utf8");
-  expect(tokens).toContain(`--smooth-state: ${LEAVE_MS / 1000}s;`);
+  expect(tokens).toContain(`--spring-out-time: ${LEAVE_MS / 1000}s;`);
   const timers: { ms: number; fire: () => void }[] = [];
   let cancelled = 0;
   const later: Later = (then, ms) => {

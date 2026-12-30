@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Modal } from "../shell/Modal.tsx";
-import { Glass } from "../shell/Glass.tsx";
+import { AskGlass } from "../shell/Glass.tsx";
 import type { MacView } from "./macView.ts";
 import { firstForm, formProblem, offered, startTexts, type StartForm } from "./start.ts";
 
@@ -33,7 +33,7 @@ export function StartCard({
   const problem = state.problem ?? formProblem(form);
   const ready = !state.opening && formProblem(form) === null && offered(mac, form);
   return (
-    <Glass className="ask start" label={startTexts.title}>
+    <AskGlass className="start" label={startTexts.title}>
       <h2 className="ask-title">{startTexts.title}</h2>
       <p className="ask-message secondary">{startTexts.lead}</p>
       <Field label={startTexts.preset}>
@@ -91,7 +91,7 @@ export function StartCard({
           {startTexts.open}
         </button>
       </div>
-    </Glass>
+    </AskGlass>
   );
 }
 

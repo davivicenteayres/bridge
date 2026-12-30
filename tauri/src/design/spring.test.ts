@@ -67,3 +67,12 @@ test("the tokens are the springs: the same curve and the same time", () => {
     expect(Number(time) * 1000).toBeCloseTo(spring.ms, 6);
   }
 });
+
+test("what leaves the page runs on the out spring, the one that never passes its end", () => {
+  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
+  const leaving = [...style.matchAll(/\n\s+animation: ([a-z]+-out) ([^;]*);/g)].map(
+    (match) => match[2],
+  );
+  expect(leaving).toEqual(["var(--spring-out-time) var(--spring-out) forwards"]);
+  expect(Math.max(...curveOf(springs.out))).toBe(1);
+});

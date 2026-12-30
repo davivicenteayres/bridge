@@ -151,6 +151,7 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
     const inside =
       selector.endsWith("> *") ||
       selector === ".card.request-build > .request-body" ||
+      selector === "dialog.ask-dialog .ask-body" ||
       selector === ".card.request-build.leaving" ||
       selector === ".light > span" ||
       PRESSABLE.some((each) => selector === each || selector === `${each}:active:not(:disabled)`) ||
@@ -162,7 +163,7 @@ test("the glass never fades or moves: only what is inside it does, so the blur i
 test("the build card that leaves fades whole, by opacity only, like the Mac: no card in the page has a blur to redo", () => {
   const leaving = rules().filter((rule) => rule.selectors.includes(".card.request-build.leaving"));
   expect(leaving.map((rule) => rule.body.trim())).toEqual([
-    "animation: card-out var(--smooth-state) var(--smooth) forwards;",
+    "animation: card-out var(--spring-out-time) var(--spring-out) forwards;",
   ]);
   const out = /@keyframes card-out \{([\s\S]*?)\n\}/.exec(style)?.[1] ?? "";
   expect(out.replaceAll(/\s+/g, " ").trim()).toBe("to { opacity: 0; }");
@@ -173,10 +174,13 @@ test("the build card that leaves fades whole, by opacity only, like the Mac: no 
   expect(style).toContain(".request-list > .leaving {\n  position: absolute;");
 });
 
-test("sheets, confirmations and the card on top open at once: animating them dropped 9 or 10 frames each on a weak machine", () => {
+test("in a sheet, a confirmation or the card on top only the content enters: the glass and the blur behind stand still", () => {
   const moving = rules()
     .filter((rule) => /\n\s+(transition|animation):(?! none)/.test(rule.body))
     .flatMap((rule) => rule.selectors);
-  expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([]);
+  expect(moving.filter((selector) => /dialog|\.over|::backdrop/.test(selector))).toEqual([
+    "dialog.ask-dialog .ask-body",
+    ".over-card > *",
+  ]);
   expect(style).not.toContain("@starting-style");
 });

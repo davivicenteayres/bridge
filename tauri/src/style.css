@@ -1245,7 +1245,7 @@ dialog > .window-buttons {
   padding-top: 18px;
 }
 
-.ask {
+.ask-body {
   display: grid;
   gap: 6px;
 }
@@ -1856,7 +1856,12 @@ dialog > .window-buttons {
 }
 
 .card.request-build > .request-body {
-  animation: card-in var(--smooth-state) var(--smooth);
+  animation: card-in var(--spring-panel-time) var(--spring-panel);
+}
+
+dialog.ask-dialog .ask-body,
+.over-card > * {
+  animation: card-in var(--spring-panel-time) var(--spring-panel);
 }
 
 @keyframes card-in {
@@ -1867,7 +1872,7 @@ dialog > .window-buttons {
 }
 
 .card.request-build.leaving {
-  animation: card-out var(--smooth-state) var(--smooth) forwards;
+  animation: card-out var(--spring-out-time) var(--spring-out) forwards;
 }
 
 @keyframes card-out {

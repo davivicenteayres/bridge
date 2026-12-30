@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ProgressList } from "../bridge/ModeButtons.tsx";
-import { Glass } from "../shell/Glass.tsx";
+import { AskGlass, Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import {
   canTurnOff,
@@ -29,7 +29,7 @@ export function ConfirmDayEnd({
   const title = confirmTitle(facts);
   return (
     <Modal onCancel={() => onCancel()}>
-      <Glass className="ask" tint="red" label={title}>
+      <AskGlass tint="red" label={title}>
         <h2 className="ask-title">{title}</h2>
         {confirmMessage(facts)
           .split("\n\n")
@@ -49,7 +49,7 @@ export function ConfirmDayEnd({
             {offNowButton(facts)}
           </button>
         </div>
-      </Glass>
+      </AskGlass>
     </Modal>
   );
 }
