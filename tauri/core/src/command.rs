@@ -11,7 +11,7 @@ use tokio::process::{ChildStdin, Command};
 use crate::log::{Area, LogHint};
 
 #[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandResult {

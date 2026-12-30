@@ -1,0 +1,78 @@
+use std::io::Read;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use bridge_host::desk::Desk;
+use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, verdict};
+use bridge_host::net::{Host, secured};
+use bridge_host::peers::{MachineId, Peers};
+use iroh::SecretKey;
+use tokio::sync::oneshot;
+
+fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
+        eprintln!("bridge-host: argumento desconhecido.");
+        return ExitCode::from(2);
+    };
+    let peers = Peers::default();
+    let verdict = verdict(mode, &is_privileged(), peers.machines().count());
+    match verdict {
+        Verdict::Privileged => {
+            eprintln!("bridge-host: não abro como administrador nem como root.");
+        }
+        Verdict::NoBridge => println!("bridge-host: sem ponte, nada a abrir."),
+        Verdict::Open => return open(mode, peers),
+    }
+    ExitCode::from(verdict.exit_code())
+}
+
+fn open(mode: Mode, peers: Peers) -> ExitCode {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    match runtime {
+        Ok(runtime) => runtime.block_on(serve(mode, peers)),
+        Err(why) => {
+            eprintln!("bridge-host: não começou: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn serve(mode: Mode, peers: Peers) -> ExitCode {
+    let relays = match mode {
+        Mode::Serve => Vec::new(),
+        Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
+    };
+    let identity = SecretKey::generate();
+    let here = MachineId::new(*identity.public().as_bytes());
+    let host = Host::new(
+        Desk::new(here, peers),
+        Box::new(|line| println!("bridge-host: {line}")),
+    );
+    let endpoint = match secured(identity, &relays, host.guests()).bind().await {
+        Ok(endpoint) => endpoint,
+        Err(_) => {
+            eprintln!("bridge-host: não abriu a rede.");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("bridge-host: aberto.");
+    tokio::select! {
+        () = Arc::clone(&host).serve(endpoint.clone()) => {}
+        () = parent_gone() => {}
+    }
+    endpoint.close().await;
+    ExitCode::SUCCESS
+}
+
+async fn parent_gone() {
+    let (gone, heard) = oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let mut byte = [0];
+        while matches!(std::io::stdin().read(&mut byte), Ok(1..)) {}
+        drop(gone);
+    });
+    drop(heard.await);
+}

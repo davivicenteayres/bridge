@@ -7,7 +7,7 @@ $sha = if ($env:SMOKE_SHA) { $env:SMOKE_SHA } else { (& git -C $root rev-parse H
 if ($sha -cnotmatch '^[0-9a-f]{7,40}$') { throw "SMOKE_SHA devia ser um sha do git, e é '$sha'." }
 $sha = $sha.Substring(0, 7)
 if (-not (Test-Path -LiteralPath $exe)) {
-  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
 if (Test-Path -LiteralPath $shots) { Remove-Item -LiteralPath $shots -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $shots | Out-Null

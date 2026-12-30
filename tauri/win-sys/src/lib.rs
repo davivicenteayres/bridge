@@ -3,7 +3,11 @@ mod accent;
 #[cfg(windows)]
 mod children;
 #[cfg(windows)]
+mod chip;
+#[cfg(windows)]
 mod desktop;
+#[cfg(windows)]
+mod elevated;
 #[cfg(windows)]
 mod file;
 #[cfg(windows)]
@@ -30,9 +34,13 @@ pub use accent::{AccentRead, accent_tones};
 #[cfg(windows)]
 pub use children::wait_for_children;
 #[cfg(windows)]
+pub use chip::{ChipError, ChipKey, ORDER_KEY};
+#[cfg(windows)]
 pub use desktop::{
     DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
 };
+#[cfg(windows)]
+pub use elevated::is_elevated;
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]

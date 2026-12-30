@@ -6,7 +6,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
 use super::{Desk, Line, Moment, NONCE_LIFE, NONCES_PER_PEER, Refusal};
-use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
+use crate::order::{
+    Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, is_order_text, signed_text,
+};
 use crate::peers::{MachineId, OrderKey, Peers};
 
 const HOST: MachineId = MachineId::new([1; 32]);
@@ -247,6 +249,39 @@ fn a_signature_made_by_the_mac_cryptokit_is_understood() {
     assert!(!order.is_signed_by(STRANGER, &key));
     order.nonce = Base64Bytes([8; 32]);
     assert!(!order.is_signed_by(MAC, &key));
+}
+
+#[test]
+fn a_signature_made_by_the_secure_enclave_is_understood() {
+    let mut lines = include_str!("enclave-see.txt").lines();
+    let mut next = || STANDARD.decode(lines.next().unwrap()).unwrap();
+    let key = OrderKey::new(next().try_into().unwrap()).unwrap();
+    let order = Order {
+        to: HOST,
+        action: Action::See,
+        nonce: Base64Bytes([7; 32]),
+        signature: Base64Bytes(next().try_into().unwrap()),
+    };
+    assert!(order.is_signed_by(MAC, &key));
+    assert!(!order.is_signed_by(STRANGER, &key));
+}
+
+#[test]
+fn only_an_order_text_is_ever_signed_by_a_chip() {
+    let text = signed_text(MAC, HOST, Action::See, &Base64Bytes([7; 32]));
+    assert!(is_order_text(&text));
+    for other in [
+        "",
+        "see",
+        "kiwibridge-host-order-v2\n",
+        "kiwibridge-host-order-v1",
+    ] {
+        assert!(!is_order_text(other), "{other}");
+    }
+    assert!(!is_order_text(&format!(
+        "{text}{}",
+        "a".repeat(MAX_ORDER_BYTES)
+    )));
 }
 
 #[test]

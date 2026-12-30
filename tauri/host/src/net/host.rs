@@ -7,6 +7,7 @@ use iroh::endpoint::{ConnectingError, Connection, Incoming, ReadToEndError};
 use tokio::sync::Semaphore;
 use tokio::time::{MissedTickBehavior, interval, timeout};
 
+use super::origin::{Crowd, Origin};
 use super::{
     ASK_NUMBER, Answer, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, Seen, TELL_EVERY,
     held, peer_of,
@@ -32,6 +33,7 @@ pub struct Host {
     open: Mutex<BTreeMap<u64, Connection>>,
     count: AtomicU64,
     pub(super) hands: Arc<Semaphore>,
+    pub(super) crowd: Crowd,
     rules: Rules,
     journal: Journal,
 }
@@ -52,6 +54,7 @@ impl Host {
             open: Mutex::default(),
             count: AtomicU64::new(0),
             hands: Arc::new(Semaphore::new(HANDSHAKES)),
+            crowd: Crowd::default(),
             rules,
             journal,
         })
@@ -73,12 +76,21 @@ impl Host {
                 }
             };
             let Some(incoming) = incoming else { break };
+            let origin = Origin::of(&incoming.remote_addr());
+            if matches!(origin, Origin::Relayed(machine) if !self.guests.has(machine)) {
+                self.guests.miss(|tally| &mut tally.strangers);
+                incoming.refuse();
+                continue;
+            }
             let busy = HANDSHAKES.saturating_sub(self.hands.available_permits());
             if busy >= self.rules.unproven_addresses && !incoming.remote_addr_validated() {
                 drop(incoming.retry());
                 continue;
             }
-            let Ok(hand) = Arc::clone(&self.hands).try_acquire_owned() else {
+            let hand = Arc::clone(&self.hands).try_acquire_owned().ok();
+            let is_proven = incoming.remote_addr_validated();
+            let place = is_proven.then(|| self.crowd.enter(origin));
+            let (Some(hand), None | Some(Some(_))) = (hand, &place) else {
                 self.guests.miss(|tally| &mut tally.full);
                 incoming.refuse();
                 continue;
@@ -86,7 +98,7 @@ impl Host {
             let host = Arc::clone(&self);
             tokio::spawn(async move {
                 let shaken = host.shake(incoming).await;
-                drop(hand);
+                drop((hand, place));
                 if let Some(connection) = shaken {
                     host.attend(connection).await;
                 }
