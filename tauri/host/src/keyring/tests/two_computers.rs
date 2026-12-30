@@ -382,7 +382,7 @@ impl Computer {
         let mut browser = Command::new("curl");
         browser
             .args(["-sSfL", "--max-time", "30"])
-            .args(["--resolve", "github.com:443:127.0.0.2"])
+            .args(["--resolve", "github.com:443:127.0.4.43"])
             .arg("--cacert")
             .arg(given("KB_TWO_ROOT"))
             .args(["-b", "", "-c"])
