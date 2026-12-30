@@ -19,14 +19,16 @@ pub(crate) const IDENTITY: &str = "identity";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListError {
-    Identity,
+    Identity(io::ErrorKind),
     List(RosterError),
 }
 
 impl fmt::Display for ListError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Identity => "não li a identidade deste computador",
+            Self::Identity(why) => {
+                return write!(f, "não li a identidade deste computador ({why:?})");
+            }
             Self::List(RosterError::Tampered) => {
                 "a lista de computadores não confere: ninguém entra até ela ser refeita"
             }
@@ -56,7 +58,7 @@ pub fn list_or_new(
     now: u64,
 ) -> Result<Roster<Keyring>, ListError> {
     finish(folder, link.as_ref()).map_err(ListError::List)?;
-    let mut keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
+    let mut keys = Keyring::at(folder).map_err(|why| ListError::Identity(why.kind()))?;
     keys.link = link;
     let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
     list.drop_the_late(now).map_err(ListError::List)?;

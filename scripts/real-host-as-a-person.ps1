@@ -17,8 +17,13 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "o icacls saiu com $LASTEXITCODE." }
   $run = Join-Path $Folder "run.cmd"
   $said = Join-Path $Folder "said.txt"
+  $where = Join-Path $Folder "where.txt"
   Set-Content -LiteralPath $run -Encoding ascii -Value @(
     "@echo off",
+    "echo herdado: %USERNAME% em %APPDATA% > `"$where`"",
+    "set USERPROFILE=$env:SystemDrive\Users\$name",
+    "set APPDATA=$env:SystemDrive\Users\$name\AppData\Roaming",
+    "set LOCALAPPDATA=$env:SystemDrive\Users\$name\AppData\Local",
     "set KB_REAL_HOST=$Folder",
     "set KB_REAL_DATA=%APPDATA%",
     "`"$Folder\real_host.exe`" --ignored --nocapture > `"$said`" 2>&1",
@@ -28,6 +33,7 @@ try {
   $ran = Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c", "`"$run`"" -WorkingDirectory $Folder -Credential $who -LoadUserProfile -PassThru
   $null = $ran.Handle
   if (-not $ran.WaitForExit(120000)) { & taskkill /PID $ran.Id /T /F | Out-Null; throw "não acabou em 2 min." }
+  if (Test-Path -LiteralPath $where) { Get-Content -LiteralPath $where }
   if (Test-Path -LiteralPath $said) { Get-Content -LiteralPath $said }
   if ($ran.ExitCode -ne 0) { throw "saiu com $($ran.ExitCode)." }
   if (-not (Select-String -LiteralPath $said -SimpleMatch "1 passed" -Quiet)) { throw "o teste não correu." }
