@@ -1,10 +1,11 @@
-use std::net::IpAddr;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, REFERRER_POLICY, SET_COOKIE,
@@ -16,8 +17,9 @@ use axum::routing::{get, post};
 use data_encoding::HEXLOWER;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
+use tokio::net::TcpListener;
 
-use crate::book::{self, Book, Way};
+use crate::book::{self, Book, System, Way};
 use crate::codes::{self, Codes, Place};
 use crate::groups::{self, Account};
 use crate::login::{self, Logins, Provider, Secret, Wish};
@@ -87,6 +89,19 @@ struct AskCode {
 struct Finish {
     pass: Hex,
     secret: Hex,
+    system: System,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Me {
+    system: System,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Numbered {
+    number: u64,
 }
 
 #[derive(Deserialize)]
@@ -134,7 +149,12 @@ struct Seen {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Machine {
-    machine: String,
+    number: u64,
+    since: u64,
+    says_it_is: System,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine: Option<String>,
+    is_you: bool,
     is_loose: bool,
     is_forgotten: bool,
     entered_by_code: bool,
@@ -154,7 +174,7 @@ impl Server {
         }))
     }
 
-    pub fn router(self: Arc<Self>) -> Router {
+    fn router(self: Arc<Self>) -> Router {
         Router::new()
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
@@ -162,6 +182,14 @@ impl Server {
             .route("/back/{provider}", get(back))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
             .with_state(self)
+    }
+
+    pub async fn door(port: u16) -> io::Result<TcpListener> {
+        TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await
+    }
+
+    pub async fn serve(self: Arc<Self>, door: TcpListener) -> io::Result<()> {
+        axum::serve(door, self.router()).await
     }
 
     fn now(&self) -> Instant {
@@ -229,9 +257,12 @@ impl Server {
                 apart(tokio::spawn(opening)).await
             }
             "code-ask" => {
-                let Nothing {} = read(body)?;
+                let Me { system } = read(body)?;
                 let server = Arc::clone(self);
-                apart(tokio::spawn(async move { server.ask_code(who).await })).await
+                apart(tokio::spawn(
+                    async move { server.ask_code(who, system).await },
+                ))
+                .await
             }
             "account" => {
                 let Nothing {} = read(body)?;
@@ -239,7 +270,8 @@ impl Server {
             }
             "leave" => {
                 let Nothing {} = read(body)?;
-                self.on_disk(move |book| Ok(book.leave(who.from)?)).await?;
+                self.on_disk(move |book| Ok(book.leave(who.from, unix_now())?))
+                    .await?;
                 said(&Nothing {})
             }
             "say-bridge" => self.change(who, body, Account::say_bridge).await,
@@ -251,7 +283,17 @@ impl Server {
                 self.change(who, body, undo).await
             }
             "forget" => self.change(who, body, Account::forget).await,
-            "was-not-me" => self.change(who, body, Account::was_not_me).await,
+            "was-not-me" => {
+                let Numbered { number } = read(body)?;
+                let act = move |account: &mut Account, by| {
+                    let gone = account.with_number(number)?;
+                    if !account.sees(by, gone) {
+                        return Err(groups::Refused::NotThere);
+                    }
+                    account.was_not_me(by, gone)
+                };
+                self.changed(who, act).await
+            }
             _ => Err(No(StatusCode::NOT_FOUND, "unknownAction")),
         }
     }
@@ -274,7 +316,8 @@ impl Server {
     async fn finish(self: &Arc<Self>, who: Who, asked: Finish) -> Said {
         let (pass, secret) = (asked.pass.0, asked.secret.0);
         let account = held(&self.logins).finish(who.from, &pass, &secret, self.now())?;
-        self.enter(who.from, account, Way::Browser).await
+        self.enter(who.from, account, (Way::Browser, asked.system))
+            .await
     }
 
     async fn open_code(&self, who: Who, provider: Provider) -> Said {
@@ -289,7 +332,7 @@ impl Server {
         })
     }
 
-    async fn ask_code(self: &Arc<Self>, who: Who) -> Said {
+    async fn ask_code(self: &Arc<Self>, who: Who, system: System) -> Said {
         let (place, opened) = held(&self.codes).ask(who.from, self.now())?;
         let polled = self.providers.poll(&opened, unix_now()).await?;
         let Some(number) = self.ended(who.from, place, polled)? else {
@@ -299,7 +342,7 @@ impl Server {
             provider: opened.provider,
             number,
         };
-        self.enter(who.from, account, Way::Code).await
+        self.enter(who.from, account, (Way::Code, system)).await
     }
 
     fn ended(&self, from: Identity, place: Place, polled: Polled) -> Result<Option<String>, No> {
@@ -318,10 +361,15 @@ impl Server {
         number
     }
 
-    async fn enter(self: &Arc<Self>, machine: Identity, account: login::Account, way: Way) -> Said {
+    async fn enter(
+        self: &Arc<Self>,
+        machine: Identity,
+        account: login::Account,
+        (way, system): (Way, System),
+    ) -> Said {
         let entering = move |book: &mut Book| {
             let account = book.id_of(&account);
-            Ok(book.enter(account, machine, way, unix_now())?)
+            Ok(book.enter(account, machine, way, system, unix_now())?)
         };
         self.on_disk(entering).await?;
         said(&Entered { entered: true })
@@ -336,18 +384,32 @@ impl Server {
         + 'static,
     ) -> Said {
         let Other { machine } = read(body)?;
+        let act = move |account: &mut Account, by| act(account, by, machine.0);
+        self.changed(who, act).await
+    }
+
+    async fn changed(
+        self: &Arc<Self>,
+        who: Who,
+        act: impl FnOnce(&mut Account, Identity) -> Result<(), groups::Refused> + Send + 'static,
+    ) -> Said {
         let changing = move |book: &mut Book| {
-            let done = book.change(who.from, |account| act(account, who.from, machine.0))?;
+            let done = book.change(who.from, unix_now(), |account| act(account, who.from))?;
             Ok(done?)
         };
         self.on_disk(changing).await?;
         said(&Nothing {})
     }
 
-    async fn home(&self, came: &CameBack, cookie: Option<Secret>) -> Option<String> {
+    async fn home(
+        &self,
+        provider: Provider,
+        came: &CameBack,
+        cookie: Option<Secret>,
+    ) -> Option<String> {
         let state = unhex(&came.state)?;
         let returned = held(&self.logins).come_back(&state, cookie.as_ref(), self.now());
-        let returned = returned.ok()?;
+        let returned = returned.ok().filter(|it| it.provider() == provider)?;
         let number = match (&came.code, &came.error) {
             (_, Some(error)) => Err(why(error)),
             (Some(code), None) => self.providers.number(&returned, code, unix_now()).await,
@@ -400,14 +462,15 @@ async fn go(State(server): State<Arc<Server>>, Path(ticket): Path<String>) -> Re
 
 async fn back(
     State(server): State<Arc<Server>>,
+    provider: Result<Path<Provider>, PathRejection>,
     headers: HeaderMap,
     came: Result<Query<CameBack>, QueryRejection>,
 ) -> Response {
-    let Ok(Query(came)) = came else {
+    let (Ok(Path(provider)), Ok(Query(came))) = (provider, came) else {
         return lost();
     };
     let cookie = cookie(&headers);
-    let going = async move { server.home(&came, cookie).await };
+    let going = async move { server.home(provider, &came, cookie).await };
     match tokio::spawn(going).await {
         Ok(Some(home)) => sent_to(&home, "", 0),
         _ => lost(),
@@ -417,15 +480,27 @@ async fn back(
 fn see(book: &Book, from: Identity) -> Said {
     let account = book.account_of(from).filter(|_| book.is_in(from));
     let account = account.ok_or(book::Refused::NotThere)?;
-    let machines = account.machines().map(|machine| Machine {
-        machine: HEXLOWER.encode(&machine),
-        is_loose: account.is_loose(machine),
-        is_forgotten: account.is_forgotten(machine),
-        entered_by_code: book.entered_by_code(machine),
+    let seen = account.machines().filter(|it| account.sees(from, *it));
+    let shown = seen.filter_map(|machine| {
+        let about = book.about(machine)?;
+        let is_you = machine == from;
+        let is_met = is_you || account.met(from, machine);
+        Some(Machine {
+            number: account.number_of(machine)?,
+            since: about.since,
+            says_it_is: about.system,
+            machine: is_met.then(|| HEXLOWER.encode(&machine)),
+            is_you,
+            is_loose: account.is_loose(machine),
+            is_forgotten: account.is_forgotten(machine),
+            entered_by_code: book.entered_by_code(machine),
+        })
     });
+    let mut machines: Vec<Machine> = shown.collect();
+    machines.sort_by_key(|it| it.number);
     said(&Seen {
         has_no_owner: account.has_no_owner(),
-        machines: machines.collect(),
+        machines,
     })
 }
 
@@ -549,6 +624,7 @@ impl From<Failed> for No {
         match why {
             Failed::NoAnswer => Self(StatusCode::BAD_GATEWAY, "providerNoAnswer"),
             Failed::Strange => Self(StatusCode::BAD_GATEWAY, "providerStrange"),
+            Failed::Expired => Self(StatusCode::CONFLICT, "expired"),
             Failed::SaidNo => Self(StatusCode::CONFLICT, "saidNo"),
             Failed::NotAllowed => Self(StatusCode::CONFLICT, "notAllowed"),
             Failed::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "providerBusy"),
@@ -563,6 +639,7 @@ impl From<book::Refused> for No {
             Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
             Why::InAnotherAccount => Self(StatusCode::CONFLICT, "inAnotherAccount"),
             Why::TooManyMachines => Self(StatusCode::CONFLICT, "tooManyMachines"),
+            Why::TooManyNow => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
             Why::TooManyToday => Self(StatusCode::CONFLICT, "tooManyToday"),
             Why::NotThere => Self(StatusCode::CONFLICT, "notInAnAccount"),
             Why::Unreadable => Self(StatusCode::SERVICE_UNAVAILABLE, "unreadable"),

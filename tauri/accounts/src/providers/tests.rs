@@ -18,6 +18,7 @@ const NOW: u64 = 1_000;
 pub struct Fake {
     answers: Mutex<BTreeMap<&'static str, (u16, String)>>,
     seen: Mutex<Vec<String>>,
+    pub slow: AtomicU64,
 }
 
 impl Fake {
@@ -41,6 +42,8 @@ async fn heard(
     let who = headers.get("authorization").map(|it| it.to_str().unwrap());
     let line = format!("{method} {uri} {} {body}", who.unwrap_or("-"));
     fake.seen.lock().unwrap().push(line);
+    let slow = Duration::from_millis(fake.slow.load(Ordering::Relaxed));
+    tokio::time::sleep(slow).await;
     let is_code = uri.path() == "/google/device" || body.contains("device_code=");
     let ours = if is_code {
         "google-code-app"
@@ -186,7 +189,7 @@ async fn a_code_refused_by_the_provider_gives_no_number() {
     let refused = r#"{"error":"bad_verification_code"}"#;
     fake.says("/github/token", 200, refused);
     let number = providers.number(&back(Provider::GitHub), "c0de", NOW).await;
-    assert_eq!(number, Err(Failed::SaidNo));
+    assert_eq!(number, Err(Failed::Expired));
     assert_eq!(fake.seen().len(), 1);
 }
 

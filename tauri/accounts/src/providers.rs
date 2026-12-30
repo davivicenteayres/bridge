@@ -24,6 +24,7 @@ pub enum Failed {
     NoAnswer,
     Strange,
     SaidNo,
+    Expired,
     NotAllowed,
     Busy,
 }
@@ -361,7 +362,8 @@ impl Site {
 
 pub fn why(error: &str) -> Failed {
     match error {
-        "access_denied" | "bad_verification_code" | "invalid_grant" => Failed::SaidNo,
+        "access_denied" => Failed::SaidNo,
+        "bad_verification_code" | "invalid_grant" => Failed::Expired,
         "admin_policy_enforced" | "org_internal" => Failed::NotAllowed,
         "rate_limit_exceeded" => Failed::Busy,
         _ => Failed::Strange,

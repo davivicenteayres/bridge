@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::groups::Account;
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
-use crate::shelf::{Found, Shelf};
+use crate::shelf::{Found, Shelf, pairs};
 
 #[cfg(test)]
 mod tests;
@@ -16,6 +16,7 @@ mod tests;
 pub const MOST_MACHINES: usize = 50;
 pub const MOST_FORGOTTEN: usize = 500;
 pub const ENTRIES_A_DAY: usize = 10;
+pub const CHANGES_A_MINUTE: usize = 30;
 const MARK_TEXT: &[u8] = b"kiwibridge-accounts-v1 key mark";
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 
@@ -54,6 +55,21 @@ pub enum Way {
     Code,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum System {
+    Mac,
+    Windows,
+    Linux,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct About {
+    pub since: u64,
+    pub system: System,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Controls,
@@ -66,17 +82,20 @@ pub enum Refused {
     InAnotherAccount,
     TooManyMachines,
     TooManyToday,
+    TooManyNow,
     NotThere,
     Unreadable,
     Disk,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Kept {
     account: Account,
     out: BTreeSet<Identity>,
     by_code: BTreeSet<Identity>,
+    #[serde(with = "pairs")]
+    about: BTreeMap<Identity, About>,
     entries: Vec<u64>,
 }
 
@@ -84,6 +103,8 @@ pub struct Book {
     shelf: Shelf,
     key: AccountKey,
     unsure: BTreeSet<AccountId>,
+    minute: u64,
+    changes: BTreeMap<Identity, usize>,
     unreadable: BTreeSet<AccountId>,
     accounts: BTreeMap<AccountId, Kept>,
     home: BTreeMap<Identity, AccountId>,
@@ -102,6 +123,8 @@ impl Book {
             shelf,
             key,
             unsure: BTreeSet::new(),
+            minute: 0,
+            changes: BTreeMap::new(),
             unreadable: BTreeSet::new(),
             accounts: BTreeMap::new(),
             home: BTreeMap::new(),
@@ -141,6 +164,7 @@ impl Book {
         into: AccountId,
         machine: Identity,
         way: Way,
+        system: System,
         now: u64,
     ) -> Result<(), Refused> {
         self.settle()?;
@@ -170,6 +194,7 @@ impl Book {
         }
         kept.entries.push(now);
         kept.account.enter(machine);
+        kept.about.insert(machine, About { since: now, system });
         if way == Way::Code {
             kept.by_code.insert(machine);
         }
@@ -183,17 +208,21 @@ impl Book {
         })
     }
 
-    pub fn leave(&mut self, machine: Identity) -> Result<(), Refused> {
+    pub fn leave(&mut self, machine: Identity, now: u64) -> Result<(), Refused> {
         self.settle()?;
         let (home, kept) = self.kept_of(machine).ok_or(Refused::NotThere)?;
         let mut kept = kept.clone();
         kept.out.insert(machine);
-        self.write(home, kept)
+        self.write_if_new(machine, home, kept, now)
     }
 
     pub fn entered_by_code(&self, machine: Identity) -> bool {
         let kept = self.kept_of(machine);
         kept.is_some_and(|(_, kept)| kept.by_code.contains(&machine))
+    }
+
+    pub fn about(&self, machine: Identity) -> Option<About> {
+        self.kept_of(machine)?.1.about.get(&machine).copied()
     }
 
     pub fn may_join_as(&self, machine: Identity, role: Role) -> Result<(), Refused> {
@@ -214,6 +243,7 @@ impl Book {
     pub fn change<T, E>(
         &mut self,
         by: Identity,
+        now: u64,
         act: impl FnOnce(&mut Account) -> Result<T, E>,
     ) -> Result<Result<T, E>, Refused> {
         self.settle()?;
@@ -226,7 +256,8 @@ impl Book {
         if done.is_ok() {
             kept.out.retain(|machine| kept.account.has(*machine));
             kept.by_code.retain(|machine| kept.account.has(*machine));
-            self.write(home, kept)?;
+            kept.about.retain(|machine, _| kept.account.has(*machine));
+            self.write_if_new(by, home, kept, now)?;
         }
         Ok(done)
     }
@@ -242,6 +273,28 @@ impl Book {
         }
         self.take_away(account);
         Ok(())
+    }
+
+    fn write_if_new(
+        &mut self,
+        by: Identity,
+        id: AccountId,
+        kept: Kept,
+        now: u64,
+    ) -> Result<(), Refused> {
+        if self.accounts.get(&id) == Some(&kept) {
+            return Ok(());
+        }
+        if self.minute != now / 60 {
+            self.minute = now / 60;
+            self.changes.clear();
+        }
+        let changes = self.changes.entry(by).or_default();
+        if *changes >= CHANGES_A_MINUTE {
+            return Err(Refused::TooManyNow);
+        }
+        *changes += 1;
+        self.write(id, kept)
     }
 
     fn write(&mut self, id: AccountId, kept: Kept) -> Result<(), Refused> {

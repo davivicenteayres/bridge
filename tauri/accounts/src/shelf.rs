@@ -29,6 +29,8 @@ pub struct Shelf {
     _lock: fs::File,
     #[cfg(test)]
     pub cannot_sync: std::cell::Cell<bool>,
+    #[cfg(test)]
+    pub writes: std::cell::Cell<u32>,
 }
 
 pub enum Found<T> {
@@ -47,6 +49,8 @@ impl Shelf {
             _lock: lock,
             #[cfg(test)]
             cannot_sync: std::cell::Cell::default(),
+            #[cfg(test)]
+            writes: std::cell::Cell::default(),
         })
     }
 
@@ -94,6 +98,8 @@ impl Shelf {
     }
 
     fn replace(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        #[cfg(test)]
+        self.writes.set(self.writes.get() + 1);
         let next = self.folder.join("next");
         let mut file = private_file(&next, true)?;
         file.write_all(bytes)?;

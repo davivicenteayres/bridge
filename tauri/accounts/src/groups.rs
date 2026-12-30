@@ -99,6 +99,25 @@ impl Account {
         self.standing(machine) == Some(Standing::Forgotten)
     }
 
+    pub fn number_of(&self, machine: Identity) -> Option<u64> {
+        self.machines.get(&machine).map(|it| it.entered)
+    }
+
+    pub fn with_number(&self, number: u64) -> Result<Identity, Refused> {
+        let mut machines = self.machines.iter();
+        let found = machines.find(|(_, it)| it.entered == number);
+        found.map(|(id, _)| *id).ok_or(Refused::NotThere)
+    }
+
+    pub fn met(&self, one: Identity, other: Identity) -> bool {
+        let bridge = self.bridges.get(&pair(one, other));
+        bridge.is_some_and(|it| it.was_whole || it.said_by.len() == 2)
+    }
+
+    pub fn sees(&self, one: Identity, other: Identity) -> bool {
+        one == other || !self.is_forgotten(one) || self.forgotten_by.contains(&(other, one))
+    }
+
     pub fn is_loose(&self, machine: Identity) -> bool {
         let machine = self.machines.get(&machine);
         machine.is_some_and(|it| it.standing == Standing::Loose)

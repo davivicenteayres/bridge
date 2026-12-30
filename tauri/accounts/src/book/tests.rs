@@ -42,10 +42,12 @@ impl Drop for Folder {
 
 fn joined(folder: &Folder) -> Book {
     let mut book = folder.book();
-    book.enter(ACCOUNT, MAC, Way::Browser, 0).unwrap();
-    book.enter(ACCOUNT, WINDOWS, Way::Browser, 0).unwrap();
+    book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0)
+        .unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Browser, System::Mac, 0)
+        .unwrap();
     for (by, with) in [(MAC, WINDOWS), (WINDOWS, MAC)] {
-        let said = book.change(by, |account| account.say_bridge(by, with));
+        let said = book.change(by, 0, |account| account.say_bridge(by, with));
         assert_eq!(said, Ok(Ok(())));
     }
     book
@@ -56,10 +58,10 @@ fn everything_is_the_same_after_it_opens_again() {
     let folder = Folder::new();
     let mut book = joined(&folder);
     for (by, gone) in [(MAC, WINDOWS), (WINDOWS, MAC)] {
-        let forgets = book.change(by, |account| account.forget(by, gone));
+        let forgets = book.change(by, 0, |account| account.forget(by, gone));
         assert_eq!(forgets, Ok(Ok(())));
     }
-    book.leave(WINDOWS).unwrap();
+    book.leave(WINDOWS, 0).unwrap();
     let before = book.account_of(MAC).unwrap().clone();
     drop(book);
     let book = folder.book();
@@ -73,11 +75,11 @@ fn what_was_not_written_did_not_happen() {
     let folder = Folder::new();
     let mut book = joined(&folder);
     fs::create_dir(folder.0.join("next")).unwrap();
-    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Err(Refused::Disk));
     assert!(!book.account_of(MAC).unwrap().is_forgotten(WINDOWS));
     assert_eq!(
-        book.enter(OTHER, [3; 32], Way::Browser, 0),
+        book.enter(OTHER, [3; 32], Way::Browser, System::Mac, 0),
         Err(Refused::Disk)
     );
     assert!(!book.is_in([3; 32]));
@@ -87,13 +89,14 @@ fn what_was_not_written_did_not_happen() {
 fn an_unreadable_account_stays_shut_and_the_others_open() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    book.enter(OTHER, [3; 32], Way::Browser, 0).unwrap();
+    book.enter(OTHER, [3; 32], Way::Browser, System::Mac, 0)
+        .unwrap();
     drop(book);
     fs::write(folder.file(), "{").unwrap();
     let mut book = folder.book();
     assert_eq!(book.unreadable(), 1);
     assert_eq!(
-        book.enter(ACCOUNT, MAC, Way::Browser, 0),
+        book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0),
         Err(Refused::Unreadable)
     );
     assert!(book.is_in([3; 32]));
@@ -126,12 +129,13 @@ fn nobody_else_reads_the_accounts() {
 fn leaving_and_coming_back_cleans_nothing() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Ok(Ok(())));
-    book.leave(WINDOWS).unwrap();
-    let acts = book.change(WINDOWS, |account| account.forget(WINDOWS, MAC));
+    book.leave(WINDOWS, 0).unwrap();
+    let acts = book.change(WINDOWS, 0, |account| account.forget(WINDOWS, MAC));
     assert_eq!(acts, Err(Refused::NotThere));
-    book.enter(ACCOUNT, WINDOWS, Way::Browser, DAY).unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Browser, System::Mac, DAY)
+        .unwrap();
     assert!(book.is_in(WINDOWS));
     assert!(book.account_of(WINDOWS).unwrap().is_forgotten(WINDOWS));
 }
@@ -140,23 +144,28 @@ fn leaving_and_coming_back_cleans_nothing() {
 fn an_identity_is_of_one_account_even_after_leaving_it() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    book.leave(WINDOWS).unwrap();
-    let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, DAY);
+    book.leave(WINDOWS, 0).unwrap();
+    let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, DAY);
     assert_eq!(elsewhere, Err(Refused::InAnotherAccount));
     book.delete(ACCOUNT).unwrap();
     assert!(!folder.file().exists());
-    assert_eq!(book.enter(OTHER, WINDOWS, Way::Browser, DAY), Ok(()));
+    assert_eq!(
+        book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, DAY),
+        Ok(())
+    );
 }
 
 #[test]
 fn one_taken_out_is_in_no_account() {
     let folder = Folder::new();
     let mut book = folder.book();
-    book.enter(ACCOUNT, MAC, Way::Browser, 0).unwrap();
-    book.enter(ACCOUNT, WINDOWS, Way::Browser, 0).unwrap();
-    let refused = book.change(WINDOWS, |account| account.was_not_me(WINDOWS, MAC));
+    book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0)
+        .unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Browser, System::Mac, 0)
+        .unwrap();
+    let refused = book.change(WINDOWS, 0, |account| account.was_not_me(WINDOWS, MAC));
     assert_eq!(refused, Ok(Err(NotDone::NotNewer)));
-    let taken = book.change(MAC, |account| account.was_not_me(MAC, WINDOWS));
+    let taken = book.change(MAC, 0, |account| account.was_not_me(MAC, WINDOWS));
     assert_eq!(taken, Ok(Ok(())));
     assert!(!book.is_in(WINDOWS) && book.is_in(MAC));
 }
@@ -170,23 +179,26 @@ fn an_account_has_a_ceiling_by_day_and_in_all() {
         for _ in 0..ENTRIES_A_DAY {
             entered += 1;
             assert_eq!(
-                book.enter(ACCOUNT, [entered; 32], Way::Browser, day * DAY),
+                book.enter(ACCOUNT, [entered; 32], Way::Browser, System::Mac, day * DAY),
                 Ok(())
             );
         }
         assert!(
-            book.enter(ACCOUNT, [250; 32], Way::Browser, day * DAY)
+            book.enter(ACCOUNT, [250; 32], Way::Browser, System::Mac, day * DAY)
                 .is_err()
         );
     }
-    let full = book.enter(ACCOUNT, [250; 32], Way::Browser, 9 * DAY);
+    let full = book.enter(ACCOUNT, [250; 32], Way::Browser, System::Mac, 9 * DAY);
     assert_eq!(full, Err(Refused::TooManyMachines));
     assert_eq!(
-        book.enter(ACCOUNT, [1; 32], Way::Browser, 9 * DAY),
+        book.enter(ACCOUNT, [1; 32], Way::Browser, System::Mac, 9 * DAY),
         Ok(()),
         "already in"
     );
-    assert_eq!(book.enter(OTHER, [250; 32], Way::Browser, 9 * DAY), Ok(()));
+    assert_eq!(
+        book.enter(OTHER, [250; 32], Way::Browser, System::Mac, 9 * DAY),
+        Ok(())
+    );
 }
 
 #[test]
@@ -194,16 +206,16 @@ fn after_a_failure_the_disk_says_what_happened() {
     let folder = Folder::new();
     let mut book = joined(&folder);
     book.shelf.cannot_sync.set(true);
-    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Err(Refused::Disk));
     assert!(
         !book.is_in(MAC),
         "nobody acts on an account nobody is sure of"
     );
-    let again = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    let again = book.change(MAC, 0, |account| account.say_bridge(MAC, WINDOWS));
     assert_eq!(again, Err(Refused::Disk));
     book.shelf.cannot_sync.set(false);
-    let refused = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    let refused = book.change(MAC, 0, |account| account.say_bridge(MAC, WINDOWS));
     assert_eq!(refused, Ok(Err(NotDone::Forgotten)), "it had been written");
 }
 
@@ -214,7 +226,7 @@ fn a_deleted_account_is_not_born_again_after_a_failure() {
     book.shelf.cannot_sync.set(true);
     assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
     book.shelf.cannot_sync.set(false);
-    let acts = book.change(MAC, |account| account.say_bridge(MAC, WINDOWS));
+    let acts = book.change(MAC, 0, |account| account.say_bridge(MAC, WINDOWS));
     assert_eq!(acts, Err(Refused::NotThere));
     assert!(!folder.file().exists());
 }
@@ -237,8 +249,10 @@ fn with_another_key_it_does_not_open() {
 fn an_identity_in_two_accounts_shuts_both() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    book.enter(OTHER, [3; 32], Way::Browser, 0).unwrap();
-    book.enter([102; 32], [4; 32], Way::Browser, 0).unwrap();
+    book.enter(OTHER, [3; 32], Way::Browser, System::Mac, 0)
+        .unwrap();
+    book.enter([102; 32], [4; 32], Way::Browser, System::Mac, 0)
+        .unwrap();
     drop(book);
     let other = folder.0.join(format!("{}.json", "65".repeat(32)));
     fs::copy(folder.file(), other).unwrap();
@@ -246,7 +260,7 @@ fn an_identity_in_two_accounts_shuts_both() {
     assert_eq!(book.unreadable(), 2);
     for account in [ACCOUNT, OTHER] {
         assert_eq!(
-            book.enter(account, MAC, Way::Browser, 0),
+            book.enter(account, MAC, Way::Browser, System::Mac, 0),
             Err(Refused::Unreadable)
         );
     }
@@ -277,7 +291,7 @@ fn an_account_the_disk_did_not_delete_is_not_said_to_be_gone() {
     fs::create_dir(folder.file()).unwrap();
     assert_eq!(book.delete(ACCOUNT), Err(Refused::Disk));
     assert_eq!(
-        book.enter(ACCOUNT, MAC, Way::Browser, 0),
+        book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0),
         Err(Refused::Unreadable)
     );
 }
@@ -286,23 +300,28 @@ fn an_account_the_disk_did_not_delete_is_not_said_to_be_gone() {
 fn one_that_entered_by_code_only_receives_until_it_enters_by_the_browser() {
     let folder = Folder::new();
     let mut book = folder.book();
-    book.enter(ACCOUNT, MAC, Way::Browser, 0).unwrap();
-    book.enter(ACCOUNT, WINDOWS, Way::Code, 0).unwrap();
+    book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0)
+        .unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Code, System::Mac, 0)
+        .unwrap();
     assert_eq!(book.may_join_as(MAC, Role::Controls), Ok(()));
-    book.leave(WINDOWS).unwrap();
+    book.leave(WINDOWS, 0).unwrap();
     assert_eq!(
         book.may_join_as(WINDOWS, Role::Receives),
         Err(Refused::NotThere)
     );
-    book.enter(ACCOUNT, WINDOWS, Way::Code, 1).unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Code, System::Mac, 1)
+        .unwrap();
     drop(book);
     let mut book = folder.book();
     assert_eq!(book.may_join_as(WINDOWS, Role::Receives), Ok(()));
     let controls = book.may_join_as(WINDOWS, Role::Controls);
     assert_eq!(controls, Err(Refused::OnlyReceives));
-    book.enter(ACCOUNT, WINDOWS, Way::Browser, 2).unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Browser, System::Mac, 2)
+        .unwrap();
     assert_eq!(book.may_join_as(WINDOWS, Role::Controls), Ok(()));
-    book.enter(ACCOUNT, WINDOWS, Way::Code, 3).unwrap();
+    book.enter(ACCOUNT, WINDOWS, Way::Code, System::Mac, 3)
+        .unwrap();
     assert_eq!(book.may_join_as(WINDOWS, Role::Controls), Ok(()));
 }
 
@@ -310,7 +329,7 @@ fn one_that_entered_by_code_only_receives_until_it_enters_by_the_browser() {
 fn a_forgotten_one_joins_nobody() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Ok(Ok(())));
     assert_eq!(
         book.may_join_as(WINDOWS, Role::Receives),
@@ -323,18 +342,21 @@ fn one_left_unsure_in_an_account_does_not_enter_another() {
     let folder = Folder::new();
     let mut book = folder.book();
     book.shelf.cannot_sync.set(true);
-    let failed = book.enter(ACCOUNT, MAC, Way::Browser, 0);
+    let failed = book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0);
     assert_eq!(failed, Err(Refused::Disk));
-    let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, 0);
+    let elsewhere = book.enter(OTHER, WINDOWS, Way::Browser, System::Mac, 0);
     assert_eq!(
         elsewhere,
         Err(Refused::Disk),
         "nothing changes until it is sure"
     );
     book.shelf.cannot_sync.set(false);
-    let elsewhere = book.enter(OTHER, MAC, Way::Browser, 0);
+    let elsewhere = book.enter(OTHER, MAC, Way::Browser, System::Mac, 0);
     assert_eq!(elsewhere, Err(Refused::InAnotherAccount));
-    assert_eq!(book.enter(ACCOUNT, WINDOWS, Way::Browser, 0), Ok(()));
+    assert_eq!(
+        book.enter(ACCOUNT, WINDOWS, Way::Browser, System::Mac, 0),
+        Ok(())
+    );
     drop(book);
     assert_eq!(folder.book().unreadable(), 0);
 }
@@ -343,10 +365,11 @@ fn one_left_unsure_in_an_account_does_not_enter_another() {
 fn accounts_written_by_the_first_version_still_open() {
     let folder = Folder::new();
     let mut book = joined(&folder);
-    book.enter(ACCOUNT, [3; 32], Way::Code, 0).unwrap();
-    let forgets = book.change(MAC, |account| account.forget(MAC, WINDOWS));
+    book.enter(ACCOUNT, [3; 32], Way::Code, System::Mac, 0)
+        .unwrap();
+    let forgets = book.change(MAC, 0, |account| account.forget(MAC, WINDOWS));
     assert_eq!(forgets, Ok(Ok(())));
-    book.leave([3; 32]).unwrap();
+    book.leave([3; 32], 0).unwrap();
     let today = fs::read_to_string(folder.file()).unwrap();
     let first = include_str!("first-version.json").trim_end();
     assert_eq!(today, first, "a new shape needs a new version");
@@ -368,7 +391,49 @@ fn an_account_of_a_newer_version_stays_shut_and_untouched() {
     assert_ne!(newer, written);
     fs::write(folder.file(), &newer).unwrap();
     let mut book = folder.book();
-    let enters = book.enter(ACCOUNT, MAC, Way::Browser, 0);
+    let enters = book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, 0);
     assert_eq!(enters, Err(Refused::Unreadable));
     assert_eq!(fs::read_to_string(folder.file()).unwrap(), newer);
+}
+
+#[test]
+fn what_changes_nothing_writes_nothing() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let undo = |account: &mut Account| {
+        account.undo_bridge(MAC, WINDOWS);
+        Ok::<(), NotDone>(())
+    };
+    book.change(MAC, 0, undo).unwrap().unwrap();
+    book.leave(WINDOWS, 0).unwrap();
+    let before = book.shelf.writes.get();
+    for _ in 0..100 {
+        book.change(MAC, 0, undo).unwrap().unwrap();
+        book.leave(WINDOWS, 0).unwrap();
+    }
+    assert_eq!(book.shelf.writes.get(), before);
+}
+
+#[test]
+fn one_that_changes_too_much_waits_and_stops_nobody_else() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let turn = |book: &mut Book, now| {
+        book.change(WINDOWS, now, |account| {
+            if account.has_bridge(MAC, WINDOWS) {
+                account.undo_bridge(WINDOWS, MAC);
+            } else {
+                account.say_bridge(WINDOWS, MAC)?;
+                account.say_bridge(MAC, WINDOWS)?;
+            }
+            Ok::<(), NotDone>(())
+        })
+    };
+    for _ in 0..CHANGES_A_MINUTE {
+        assert_eq!(turn(&mut book, 60), Ok(Ok(())));
+    }
+    assert_eq!(turn(&mut book, 60), Err(Refused::TooManyNow));
+    let forgets = book.change(MAC, 60, |account| account.forget(MAC, WINDOWS));
+    assert_eq!(forgets, Ok(Ok(())), "the owner can still forget it");
+    assert_eq!(turn(&mut book, 120), Ok(Err(NotDone::Forgotten)));
 }

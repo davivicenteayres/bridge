@@ -9,6 +9,7 @@ use crate::book::AccountKey;
 use crate::providers::tests::{Fake, GOOD, proof, providers};
 use crate::request::signed_text;
 
+const LINUX: &str = r#"{"system":"linux"}"#;
 const OURS: &str = "https://ours.example";
 
 struct Folder(PathBuf);
@@ -57,9 +58,10 @@ async fn open() -> Open {
     let hand = Arc::clone(&ahead);
     let clock = move || start + Duration::from_secs(hand.load(Ordering::Relaxed));
     let server = Server::new(OURS, providers, book, Box::new(clock)).unwrap();
-    let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let door = Server::door(0).await.unwrap();
+    assert!(door.local_addr().unwrap().ip().is_loopback());
     let address = format!("http://{}", door.local_addr().unwrap());
-    tokio::spawn(async move { axum::serve(door, server.router()).await });
+    tokio::spawn(server.serve(door));
     let client = reqwest::Client::builder().redirect(Policy::none());
     Open {
         fake,
@@ -165,7 +167,7 @@ fn good() -> String {
 
 fn finish(pass: &str) -> String {
     let secret = HEXLOWER.encode(&[7; 32]);
-    format!(r#"{{"pass":"{pass}","secret":"{secret}"}}"#)
+    format!(r#"{{"pass":"{pass}","secret":"{secret}","system":"mac"}}"#)
 }
 
 #[tokio::test]
@@ -198,6 +200,7 @@ async fn a_no_at_the_provider_goes_home_with_the_reason() {
     let (open, mac) = (open().await, Computer::new(1));
     for (error, reason) in [
         ("access_denied", "saidNo"),
+        ("invalid_grant", "expired"),
         ("org_internal", "notAllowed"),
         ("%0d%0aset-cookie", "providerStrange"),
     ] {
@@ -235,20 +238,21 @@ async fn a_code_enters_and_only_receives() {
     let shown = open.ask(&linux, "code", r#"{"provider":"google"}"#).await;
     let wanted = r#"{"code":"AB-CD","page":"https://g.example","life":900,"wait":5}"#;
     assert_eq!(shown.body, wanted);
-    assert_eq!(open.ask(&linux, "code-ask", "{}").await.status, 429);
+    assert_eq!(open.ask(&linux, "code-ask", LINUX).await.status, 429);
     open.wait(5);
-    let waiting = open.ask(&linux, "code-ask", "{}").await;
+    let waiting = open.ask(&linux, "code-ask", LINUX).await;
     assert_eq!(waiting.body, r#"{"entered":false}"#);
     open.fake
         .says("/google/token", 200, r#"{"access_token":"t0k"}"#);
     open.fake.says("/google/user", 200, r#"{"sub":"42"}"#);
     open.wait(5);
-    let entered = open.ask(&linux, "code-ask", "{}").await;
+    let entered = open.ask(&linux, "code-ask", LINUX).await;
     assert_eq!(entered.body, r#"{"entered":true}"#);
     let mac = Computer::new(1);
     open.enter(&mac).await;
     let seen = open.ask(&mac, "account", "{}").await.body;
-    assert!(seen.contains(&linux.id()) && seen.contains(r#""enteredByCode":true"#));
+    assert!(seen.contains(r#""saysItIs":"linux","isYou":false"#));
+    assert!(seen.contains(r#""enteredByCode":true"#));
 }
 
 #[tokio::test]
@@ -310,4 +314,108 @@ fn the_address_is_the_one_our_own_door_wrote() {
     assert_eq!(address(&headers).unwrap().to_string(), "192.0.2.7");
     headers.append(ADDRESS, "unknown".parse().unwrap());
     assert!(address(&headers).is_err());
+}
+
+fn other(computer: &Computer) -> String {
+    format!(r#"{{"machine":"{}"}}"#, computer.id())
+}
+
+#[tokio::test]
+async fn the_account_shows_an_identity_only_to_those_that_met() {
+    let (open, mac, thief) = (open().await, Computer::new(1), Computer::new(2));
+    open.enter(&mac).await;
+    open.enter(&thief).await;
+    let said = open.ask(&thief, "say-bridge", &other(&mac)).await;
+    assert_eq!(said.status, 200);
+    let seen = open.ask(&thief, "account", "{}").await.body;
+    assert!(!seen.contains(&mac.id()) && seen.contains(&thief.id()));
+    let taken = open.ask(&mac, "was-not-me", r#"{"number":9}"#).await;
+    assert_eq!(taken.body, r#"{"error":"notThere"}"#);
+    let taken = open.ask(&mac, "was-not-me", r#"{"number":2}"#).await;
+    assert_eq!(taken.status, 200);
+    assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
+}
+
+#[tokio::test]
+async fn a_forgotten_one_sees_itself_and_who_forgot_it() {
+    let (open, mac, stolen, third) = (
+        open().await,
+        Computer::new(1),
+        Computer::new(2),
+        Computer::new(3),
+    );
+    for computer in [&mac, &stolen, &third] {
+        open.enter(computer).await;
+    }
+    for (by, with) in [
+        (&mac, &stolen),
+        (&stolen, &mac),
+        (&mac, &third),
+        (&third, &mac),
+    ] {
+        open.ask(by, "say-bridge", &other(with)).await;
+    }
+    open.ask(&mac, "undo-bridge", &other(&third)).await;
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(seen.contains(&third.id()), "they had a bridge before");
+    assert_eq!(open.ask(&mac, "forget", &other(&stolen)).await.status, 200);
+    let seen = open.ask(&stolen, "account", "{}").await.body;
+    assert_eq!(seen.matches(r#""number""#).count(), 2);
+    assert!(seen.contains(&mac.id()) && !seen.contains(r#""number":3"#));
+}
+
+#[tokio::test]
+async fn a_browser_that_goes_away_midway_still_revokes_the_token() {
+    let (open, mac) = (open().await, Computer::new(1));
+    let (state, cookie) = open.go(&mac, "google").await;
+    open.fake.seen();
+    open.fake.says("/google/token", 200, &proof(&good()));
+    open.fake.slow.store(300, Ordering::Relaxed);
+    let back = format!("{}/back/google?state={state}&code=c0de", open.door);
+    let request = open.client.get(back).header("cookie", cookie);
+    let gone = request.timeout(Duration::from_millis(100)).send().await;
+    assert!(gone.unwrap_err().is_timeout());
+    revoked(&open).await;
+}
+
+#[tokio::test]
+async fn a_computer_that_goes_away_midway_still_revokes_the_token() {
+    let (open, linux) = (open().await, Computer::new(3));
+    let device = r#"{"device_code":"d","user_code":"AB-CD","verification_url":"https://g.example","expires_in":900,"interval":5}"#;
+    open.fake.says("/google/device", 200, device);
+    open.ask(&linux, "code", r#"{"provider":"google"}"#).await;
+    open.wait(5);
+    open.fake.seen();
+    let token = r#"{"access_token":"t0k"}"#;
+    open.fake.says("/google/token", 200, token);
+    open.fake.slow.store(300, Ordering::Relaxed);
+    let asking = open.ask(&linux, "code-ask", LINUX);
+    let gone = tokio::time::timeout(Duration::from_millis(150), asking).await;
+    assert!(gone.is_err());
+    revoked(&open).await;
+}
+
+async fn revoked(open: &Open) {
+    let mut seen = Vec::new();
+    for _ in 0..100 {
+        seen.extend(open.fake.seen());
+        if seen.iter().any(|line| line.contains("/google/revoke")) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(seen, ["a token that was never revoked"]);
+}
+
+#[tokio::test]
+async fn a_return_from_another_provider_asks_nobody() {
+    let (open, mac) = (open().await, Computer::new(1));
+    for wrong in ["github", "other"] {
+        let (state, cookie) = open.go(&mac, "google").await;
+        open.fake.seen();
+        let back = format!("/back/{wrong}?state={state}&code=c0de");
+        let came = open.get(&back, &cookie).await;
+        assert_eq!((came.status, came.location.as_str()), (400, ""));
+        assert!(open.fake.seen().is_empty());
+    }
 }
