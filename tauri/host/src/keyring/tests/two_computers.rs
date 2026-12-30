@@ -244,8 +244,8 @@ impl Computer {
 fn join(one: &mut Computer, other: &mut Computer, is_right: bool) -> [Value; 2] {
     let (here, there) = (one.wants(&json!("join")), other.wants(&json!("join")));
     let number = |met: &Value| met["number"].as_str().unwrap().to_owned();
-    let shown_here = number(&one.news(here, "met"));
     let shown_there = number(&other.news(there, "met"));
+    let shown_here = number(&one.news(here, "met"));
     assert_ne!(shown_here, shown_there);
     let types_here = if is_right {
         shown_there

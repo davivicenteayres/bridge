@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use bridge_host::account::{Desk as People, Here, Signs};
 use bridge_host::client::{Server, ServerError, Web};
 use bridge_host::computers::keep_telling;
+use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
 use bridge_host::errands;
 use bridge_host::hands::CoreHands;
@@ -92,6 +93,7 @@ fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
     let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
     let link = heard.as_ref().map(|(talk, _)| Arc::clone(&talk.link));
+    let link = link.filter(|_| role_here() == Role::Controls);
     let list = match mode {
         Mode::Join => list_or_new(&folder, link, now()).map(Some),
         Mode::Serve | Mode::Weigh => list_at(&folder, link, now()),
