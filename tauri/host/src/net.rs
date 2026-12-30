@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
 use crate::hands::Outcome;
-use crate::order::{MAX_ORDER_BYTES, Nonce, Order};
+use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 
 mod caller;
@@ -54,6 +54,7 @@ pub enum Answer {
     Number(Nonce),
     Seen(Seen),
     PassTaken,
+    SameBridge(Base64Bytes<32>),
     NeedsPass,
     NeedsConfirmation,
     Outcome(Outcome),
@@ -68,6 +69,7 @@ pub enum Asked {
     Order(Order),
     Pass(Pass),
     Piece { crossing: CrossingId, at: u64 },
+    SameBridge(Base64Bytes<32>),
 }
 
 impl Asked {
@@ -85,6 +87,7 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 #[derive(Clone, Debug, Default)]
 pub struct Guests {
     machines: Arc<Mutex<BTreeSet<MachineId>>>,
+    waiting: Arc<Mutex<BTreeSet<MachineId>>>,
     missed: Arc<Mutex<Tally>>,
 }
 
@@ -92,12 +95,21 @@ impl Guests {
     pub fn new(machines: impl IntoIterator<Item = MachineId>) -> Self {
         Self {
             machines: Arc::new(Mutex::new(machines.into_iter().collect())),
+            waiting: Arc::default(),
             missed: Arc::default(),
         }
     }
 
     pub fn has(&self, machine: MachineId) -> bool {
         held(&self.machines).contains(&machine)
+    }
+
+    pub fn expect(&self, machine: MachineId) {
+        held(&self.waiting).insert(machine);
+    }
+
+    pub fn may_knock(&self, machine: MachineId) -> bool {
+        self.has(machine) || held(&self.waiting).contains(&machine)
     }
 
     fn miss(&self, count: impl FnOnce(&mut Tally) -> &mut u32) {
@@ -112,10 +124,12 @@ impl Guests {
 
     pub fn add(&self, machine: MachineId) {
         held(&self.machines).insert(machine);
+        held(&self.waiting).remove(&machine);
     }
 
     pub fn remove(&self, machine: MachineId) {
         held(&self.machines).remove(&machine);
+        held(&self.waiting).remove(&machine);
     }
 }
 
@@ -131,7 +145,7 @@ impl EndpointHooks for Gate {
                 reason: b"weak group".to_vec(),
             };
         }
-        if !self.0.has(peer_of(line)) {
+        if !self.0.may_knock(peer_of(line)) {
             self.0.miss(|tally| &mut tally.strangers);
             return AfterHandshakeOutcome::Reject {
                 error_code: UNKNOWN_MACHINE.into(),

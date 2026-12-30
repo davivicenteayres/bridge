@@ -13,6 +13,7 @@ use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
+use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
@@ -30,6 +31,7 @@ pub enum CallError {
     NotConfirmed,
     TooBig,
     NotUnderstood,
+    NotTheSame,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +81,20 @@ impl Caller {
             connection,
             there,
         })
+    }
+
+    pub async fn meet(
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+        ours: Transcript,
+    ) -> Result<Self, CallError> {
+        let caller = Self::dial(endpoint, address, relays).await?;
+        let same = Base64Bytes(ours);
+        match caller.ask(&Asked::SameBridge(same)).await? {
+            Answer::SameBridge(theirs) if theirs == same => Ok(caller),
+            _ => Err(CallError::NotTheSame),
+        }
     }
 
     pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
@@ -203,7 +219,7 @@ impl Caller {
             return Err(closed(&self.connection));
         }
         let patience = match asked {
-            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } => PATIENCE,
+            Asked::Number | Asked::Pass(_) | Asked::Piece { .. } | Asked::SameBridge(_) => PATIENCE,
             Asked::Order(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await
