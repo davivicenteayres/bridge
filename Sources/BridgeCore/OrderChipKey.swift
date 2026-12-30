@@ -17,11 +17,11 @@ public struct OrderChipKey: Sendable {
 
     private let key: SecureEnclave.P256.Signing.PrivateKey
 
-    public static var defaultURL: URL {
-        URL.applicationSupportDirectory.appending(path: "KiwiBridge/order-key")
+    public static var defaultFolder: URL {
+        URL.applicationSupportDirectory.appending(path: "KiwiBridge/order-keys")
     }
 
-    public static func create(at url: URL = defaultURL) throws -> OrderChipKey {
+    public static func create(at url: URL) throws -> OrderChipKey {
         guard SecureEnclave.isAvailable else { throw OrderChipError.noChip }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw OrderChipError.exists }
         let key = try SecureEnclave.P256.Signing.PrivateKey()
@@ -29,7 +29,7 @@ public struct OrderChipKey: Sendable {
         return OrderChipKey(key: key)
     }
 
-    public static func open(at url: URL = defaultURL) throws -> OrderChipKey {
+    public static func open(at url: URL) throws -> OrderChipKey {
         guard SecureEnclave.isAvailable else { throw OrderChipError.noChip }
         let data = try ChipFile.read(at: url)
         guard let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data) else {
@@ -38,7 +38,7 @@ public struct OrderChipKey: Sendable {
         return OrderChipKey(key: key)
     }
 
-    public static func delete(at url: URL = defaultURL) throws {
+    public static func delete(at url: URL) throws {
         try ChipFile.delete(at: url)
     }
 

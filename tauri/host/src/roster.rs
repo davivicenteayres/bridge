@@ -25,7 +25,7 @@ pub(crate) mod tests;
 pub const TRIES_A_DAY: usize = 10;
 const MOST_STRANGERS: usize = 200;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
-const LIST: &str = "computers.json";
+pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
 const NAMES: &str = "key-names.json";
 
@@ -40,6 +40,7 @@ pub enum RosterError {
     NoRandom,
     AlreadyThere,
     AlreadyJoining,
+    Moving,
     Forgotten,
     NeedsAVouch,
     NotThere,
@@ -244,6 +245,19 @@ impl Bridge {
     }
 }
 
+pub(crate) fn lock_of(folder: &Path) -> Result<File, RosterError> {
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(folder.join("lock"))?;
+    match lock_soon(&lock) {
+        Ok(()) => Ok(lock),
+        Err(TryLockError::WouldBlock) => Err(RosterError::AlreadyOpen),
+        Err(TryLockError::Error(why)) => Err(why.into()),
+    }
+}
+
 pub fn has_a_list(folder: &Path) -> bool {
     !matches!(fs::symlink_metadata(folder.join(LIST)), Err(why) if why.kind() == io::ErrorKind::NotFound)
 }
@@ -256,6 +270,7 @@ pub struct Roster<K> {
     body: Body,
     joining: BTreeSet<String>,
     is_unsure: bool,
+    is_replaced: bool,
 }
 
 impl<K: Keys> Roster<K> {
@@ -266,16 +281,7 @@ impl<K: Keys> Roster<K> {
             }
             new_folder(folder)?;
         }
-        let lock = OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .write(true)
-            .open(folder.join("lock"))?;
-        match lock_soon(&lock) {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Err(RosterError::AlreadyOpen),
-            Err(TryLockError::Error(why)) => return Err(why.into()),
-        }
+        let lock = lock_of(folder)?;
         let empty = Body {
             role: role.into(),
             bridges: Vec::new(),
@@ -290,6 +296,7 @@ impl<K: Keys> Roster<K> {
             body: empty,
             joining: BTreeSet::new(),
             is_unsure: false,
+            is_replaced: false,
         };
         roster.reread()?;
         Ok(roster)
@@ -632,22 +639,26 @@ impl<K: Keys> Roster<K> {
         let mut mail = BTreeMap::new();
         for gone in self.shown_out() {
             let mut notices: Vec<_> = self.notice_of(gone).into_iter().collect();
-            notices.extend(self.answers_to(gone));
+            let mut answers: Vec<_> = self.answers_to(gone).collect();
+            answers.sort_by_key(|it| self.is_stranger(it.gone));
+            notices.extend(answers);
             let forgets = true;
             mail.insert(gone, Mail { notices, forgets });
         }
         for by in self.forgotten_by() {
             let mut notices = self.to_tell(by);
-            notices.sort_by_key(|it| {
-                let gone = self.body.forgotten.get(&it.gone);
-                gone.is_none_or(|gone| gone.card.is_none())
-            });
+            notices.sort_by_key(|it| self.is_stranger(it.gone));
             let forgets = false;
             if !notices.is_empty() {
                 mail.insert(by, Mail { notices, forgets });
             }
         }
         mail
+    }
+
+    fn is_stranger(&self, gone: MachineId) -> bool {
+        let gone = self.body.forgotten.get(&gone);
+        gone.is_none_or(|gone| gone.card.is_none())
     }
 
     fn answers_to(&self, machine: MachineId) -> impl Iterator<Item = Notice> {
@@ -657,6 +668,30 @@ impl<K: Keys> Roster<K> {
             gone,
             signature: kept.signed,
         })
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    pub const fn was_replaced(&mut self) {
+        self.is_replaced = true;
+    }
+
+    pub fn carry_to(&self, next: &mut Self) -> Result<(), RosterError> {
+        let mut body = next.body.clone();
+        let ours = next.keys.identity();
+        for (&gone, kept) in &self.body.forgotten {
+            let signed = next.keys.sign_list(&notice_text(ours, gone));
+            let signed = signed.and_then(|it| it.try_into().ok());
+            let again = Gone {
+                signed: Base64Bytes(signed.ok_or(RosterError::CouldNotSign)?),
+                told: BTreeMap::new(),
+                ..kept.clone()
+            };
+            body.forgotten.insert(gone, again);
+        }
+        next.write(body)
     }
 
     fn strangers_by(&self, from: MachineId) -> usize {
@@ -712,7 +747,7 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn can_join(&self) -> Result<(), RosterError> {
-        let is_free = self.joining.is_empty();
+        let is_free = self.joining.is_empty() && !self.is_replaced;
         is_free.then_some(()).ok_or(RosterError::AlreadyJoining)
     }
 
@@ -908,7 +943,7 @@ impl<K: Keys> Roster<K> {
     }
 
     fn write(&mut self, next: Body) -> Result<(), RosterError> {
-        if self.is_unsure {
+        if self.is_unsure || self.is_replaced {
             return Err(RosterError::Disk);
         }
         let counter = self.counter.checked_add(1).ok_or(RosterError::Tampered)?;

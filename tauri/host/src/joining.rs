@@ -65,6 +65,12 @@ pub trait JoinKeys: Keys + Clone {
     fn accept(&self, name: &str, joining: &Accepting) -> impl Future<Output = Option<Vec<u8>>>;
     fn keep_confirm(&self, name: &str) -> impl Future<Output = bool>;
     fn delete_confirm(&self, name: &str) -> bool;
+    fn start_again(
+        _list: &mut Roster<Self>,
+        _is_free: &dyn Fn() -> bool,
+    ) -> Result<(), RosterError> {
+        Err(RosterError::NotThere)
+    }
     #[must_use]
     fn asked_in(self, _errand: Option<u64>) -> Self {
         self

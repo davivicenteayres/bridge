@@ -5,12 +5,13 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::sync::watch;
 
 use crate::confirm::Role;
-use crate::errands::{self, Roads};
+use crate::errands::{self, IsFree, Roads};
 use crate::hands::CoreHands;
 use crate::link::Link;
 use crate::members::{Leaving, Transcript};
 use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
+use crate::roster::RosterError;
 use crate::touch::Settles;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,6 +154,10 @@ impl Roads for Ways {
     async fn forget(&self, machine: MachineId) -> bool {
         self.host.leave(machine, Leaving::Forgotten).await
     }
+
+    async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
+        self.host.start_again(is_free).await
+    }
 }
 
 #[cfg(unix)]
@@ -192,8 +197,9 @@ mod here {
     impl OrderSigner for Signer {
         async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
             let order = order.clone();
-            let signed =
-                tokio::task::spawn_blocking(move || ChipSigner::open().ok()?.sign_order(&order));
+            let signed = tokio::task::spawn_blocking(move || {
+                ChipSigner::open(order.from).ok()?.sign_order(&order)
+            });
             signed.await.ok()?
         }
     }

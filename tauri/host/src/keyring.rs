@@ -13,8 +13,9 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
+use crate::starting_again::{finish, start_again};
 
-const IDENTITY: &str = "identity";
+pub(crate) const IDENTITY: &str = "identity";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListError {
@@ -54,6 +55,7 @@ pub fn list_or_new(
     link: Option<Arc<Link>>,
     now: u64,
 ) -> Result<Roster<Keyring>, ListError> {
+    finish(folder, link.as_ref()).map_err(ListError::List)?;
     let mut keys = Keyring::at(folder).map_err(|_| ListError::Identity)?;
     keys.link = link;
     let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
@@ -92,6 +94,14 @@ impl Keyring {
         })
     }
 
+    pub(crate) fn beside(&self, folder: &Path) -> io::Result<Self> {
+        let link = self.link.clone();
+        Ok(Self {
+            link,
+            ..Self::at(folder)?
+        })
+    }
+
     pub const fn link(&self) -> Option<&Arc<Link>> {
         self.link.as_ref()
     }
@@ -102,6 +112,21 @@ impl Keyring {
 
     fn sign_as_identity(&self, text: &str) -> Vec<u8> {
         self.secret.sign(text.as_bytes()).to_bytes().to_vec()
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn delete_orders(_link: Option<&Arc<Link>>, of: MachineId) -> bool {
+    crate::chip::ChipSigner::delete(of)
+}
+
+#[cfg(unix)]
+pub(crate) fn delete_orders(link: Option<&Arc<Link>>, of: MachineId) -> bool {
+    use crate::link::{Answer, QUICK, Question};
+    let asked = Question::DeleteOrderKey { of };
+    match link {
+        Some(link) => link.ask_now(asked, QUICK) == Ok(Answer::Done),
+        None => !cfg!(target_os = "macos"),
     }
 }
 
@@ -135,7 +160,7 @@ fn identity_at(folder: &Path) -> io::Result<SecretKey> {
     Ok(secret)
 }
 
-fn read_identity(file: fs::File) -> io::Result<SecretKey> {
+pub(crate) fn read_identity(file: fs::File) -> io::Result<SecretKey> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -164,11 +189,18 @@ mod here {
 
     use super::{
         Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
+        Roster, RosterError, start_again,
     };
     use crate::chip::ChipSigner;
 
     fn held(making: &Mutex<BTreeSet<String>>) -> MutexGuard<'_, BTreeSet<String>> {
         making.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    impl Keyring {
+        pub(crate) fn make_orders(&self) -> Option<OrderKey> {
+            ChipSigner::create(self.identity()).ok()?.public()
+        }
     }
 
     impl Keys for Keyring {
@@ -181,7 +213,7 @@ mod here {
         }
 
         fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
-            match ChipSigner::open() {
+            match ChipSigner::open(self.identity()) {
                 Ok(key) => key.public().map(Some).ok_or(CouldNotAsk),
                 Err(ChipError::NoKey) => Ok(None),
                 Err(_) => Err(CouldNotAsk),
@@ -197,7 +229,7 @@ mod here {
         }
 
         fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
-            match ChipSigner::open() {
+            match ChipSigner::open(self.identity()) {
                 Ok(key) => key.sign_list(text).map(|signature| signature.to_vec()),
                 Err(ChipError::NoKey) => Some(self.sign_as_identity(text)),
                 Err(_) => None,
@@ -207,8 +239,9 @@ mod here {
 
     impl JoinKeys for Keyring {
         async fn make_confirm(&self, name: &str) -> Option<Option<ConfirmKey>> {
-            if matches!(ChipSigner::open(), Err(ChipError::NoKey)) {
-                ChipSigner::create().ok()?;
+            let of = self.identity();
+            if matches!(ChipSigner::open(of), Err(ChipError::NoKey)) {
+                ChipSigner::create(of).ok()?;
             }
             let bridge = BridgeName::new(name)?;
             let name = name.to_owned();
@@ -220,6 +253,13 @@ mod here {
                 made
             });
             ConfirmKey::hello(made.await.ok()?.ok()?).map(Some)
+        }
+
+        fn start_again(
+            list: &mut Roster<Self>,
+            is_free: &dyn Fn() -> bool,
+        ) -> Result<(), RosterError> {
+            start_again(list, is_free)
         }
 
         async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
@@ -249,11 +289,17 @@ mod here {
 mod here {
     use super::{
         Accepting, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, OrderKey,
+        Roster, RosterError, start_again,
     };
     use crate::link::{Answer, QUICK, Question};
     use crate::signing::Joining;
 
     impl Keyring {
+        pub(crate) fn make_orders(&self) -> Option<OrderKey> {
+            let of = self.identity();
+            self.key(Question::MakeOrderKey { of }).ok()?
+        }
+
         fn asks_the_bridge(&self) -> bool {
             cfg!(target_os = "macos") || self.link.is_some()
         }
@@ -296,7 +342,8 @@ mod here {
             if !self.asks_the_bridge() {
                 return Ok(None);
             }
-            self.key(Question::OrderKey)
+            let of = self.identity();
+            self.key(Question::OrderKey { of })
         }
 
         fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
@@ -313,6 +360,7 @@ mod here {
                 return Some(self.sign_as_identity(text));
             }
             let asked = Question::SignList {
+                of: self.identity(),
                 text: text.to_owned(),
             };
             match self.ask_now(asked).ok()? {
@@ -328,12 +376,20 @@ mod here {
             if !self.asks_the_bridge() {
                 return Some(None);
             }
+            let of = self.identity();
             if self.orders().ok()?.is_none() {
-                key_of(self.bytes(Question::MakeOrderKey).await?)?;
+                key_of(self.bytes(Question::MakeOrderKey { of }).await?)?;
             }
             let bridge = name.to_owned();
             let made = self.bytes(Question::MakeConfirmKey { bridge }).await?;
             Some(Some(ConfirmKey::Enclave(key_of(made)?)))
+        }
+
+        fn start_again(
+            list: &mut Roster<Self>,
+            is_free: &dyn Fn() -> bool,
+        ) -> Result<(), RosterError> {
+            start_again(list, is_free)
         }
 
         async fn accept(&self, name: &str, joining: &Accepting) -> Option<Vec<u8>> {
@@ -380,6 +436,8 @@ mod tests {
     use super::*;
     use crate::roster::tests::Folder;
 
+    #[cfg(unix)]
+    mod again;
     #[cfg(unix)]
     mod bridge;
 

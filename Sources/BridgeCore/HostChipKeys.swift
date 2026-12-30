@@ -2,29 +2,33 @@ import Foundation
 import LocalAuthentication
 
 public struct HostChipKeys: HostKeys {
-    private let orderKey: URL
+    private let orderKeys: URL
     private let confirmKeys: URL
     private let reason: @Sendable (HostBox) -> String
 
     public init(
-        orderKey: URL = OrderChipKey.defaultURL, confirmKeys: URL = ConfirmChipKey.defaultFolder,
+        orderKeys: URL = OrderChipKey.defaultFolder, confirmKeys: URL = ConfirmChipKey.defaultFolder,
         reason: @escaping @Sendable (HostBox) -> String
     ) {
-        self.orderKey = orderKey
+        self.orderKeys = orderKeys
         self.confirmKeys = confirmKeys
         self.reason = reason
     }
 
-    public func orderPoint() throws -> Data? {
-        try unlessMissing { try OrderChipKey.open(at: orderKey).publicPoint }
+    public func orderPoint(of machine: HostMachine) throws -> Data? {
+        try unlessMissing { try OrderChipKey.open(at: place(of: machine)).publicPoint }
     }
 
-    public func makeOrderKey() throws -> Data {
-        try OrderChipKey.create(at: orderKey).publicPoint
+    public func makeOrderKey(of machine: HostMachine) throws -> Data {
+        try OrderChipKey.create(at: place(of: machine)).publicPoint
     }
 
-    public func signOrder(_ text: String) throws -> Data? {
-        try unlessMissing { try OrderChipKey.open(at: orderKey).sign(text) }
+    public func deleteOrderKey(of machine: HostMachine) throws {
+        try OrderChipKey.delete(at: place(of: machine))
+    }
+
+    public func signOrder(_ text: String, by machine: HostMachine) throws -> Data? {
+        try unlessMissing { try OrderChipKey.open(at: place(of: machine)).sign(text) }
     }
 
     public func confirmPoint(of bridge: BridgeName) throws -> Data? {
@@ -42,6 +46,10 @@ public struct HostChipKeys: HostKeys {
         } onCancel: {
             Task { await touch.cancel() }
         }
+    }
+
+    private func place(of machine: HostMachine) -> URL {
+        orderKeys.appending(path: machine.text)
     }
 
     private func unlessMissing(_ read: () throws -> Data) throws -> Data? {

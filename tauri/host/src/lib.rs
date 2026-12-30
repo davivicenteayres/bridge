@@ -27,4 +27,5 @@ pub mod process;
 pub mod roads;
 pub mod roster;
 pub mod signing;
+pub mod starting_again;
 pub mod touch;

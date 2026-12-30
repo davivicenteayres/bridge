@@ -232,6 +232,13 @@ impl CoreHands {
         self.end_of(far, &crossing, asked).await
     }
 
+    pub fn has_one_open(&self) -> bool {
+        let Ok((known, unreadable)) = self.crossings() else {
+            return true;
+        };
+        unreadable > 0 || known.iter().any(Crossing::is_open)
+    }
+
     pub fn is_open_with(&self, there: MachineId) -> bool {
         !self.0.open_with(there).is_empty()
     }

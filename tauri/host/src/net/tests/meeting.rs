@@ -60,6 +60,12 @@ impl JoinKeys for Locker {
     fn delete_confirm(&self, _name: &str) -> bool {
         true
     }
+
+    fn start_again(list: &mut Roster<Self>, is_free: &dyn Fn() -> bool) -> Result<(), RosterError> {
+        is_free().then_some(()).ok_or(RosterError::Moving)?;
+        list.was_replaced();
+        Ok(())
+    }
 }
 
 impl OrderSigner for Locker {
@@ -596,4 +602,18 @@ async fn one_shown_out_gives_no_order_and_is_told_why() {
     assert_eq!(of_a, Ok(()));
     assert_eq!(a.host.forgotten_by().await, [there]);
     assert!(a.bridges.of(there).is_none() && !a.has(&b));
+}
+
+#[tokio::test]
+async fn one_that_starts_again_has_no_bridge_left_open() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    let refused = a.host.start_again(Box::new(|| false)).await;
+    assert_eq!(refused, Err(RosterError::Moving));
+    assert!(a.bridges.of(there).is_some() && a.has(&b));
+    assert_eq!(a.host.start_again(Box::new(|| true)).await, Ok(()));
+    assert!(a.bridges.machines().is_empty() && !a.has(&b));
+    assert!(b.sees(&a).await.is_err());
+    assert!(!a.host.leave(there, Leaving::Forgotten).await);
 }

@@ -49,6 +49,7 @@ public enum HostRequest: Sendable, Equatable {
     case cancelDeletion
     case join
     case forget(HostMachine)
+    case startAgain
 
     public var machine: HostMachine? {
         switch self {
@@ -56,7 +57,7 @@ public enum HostRequest: Sendable, Equatable {
             .sendAway(let machine, _, _), .bringHere(let machine, _, _):
             machine
         case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
-            .cancelDeletion, .join, .forget:
+            .cancelDeletion, .join, .forget, .startAgain:
             nil
         }
     }
@@ -163,6 +164,7 @@ extension HostRequest: Encodable {
             try inside("deleteAccount") { try $0.encode(provider, forKey: HostName("with")) }
         case .cancelDeletion: try alone("cancelDeletion")
         case .join: try alone("join")
+        case .startAgain: try alone("startAgain")
         case .forget(let machine):
             try inside("forget") { try $0.encode(machine, forKey: HostName("machine")) }
         }

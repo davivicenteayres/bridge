@@ -53,6 +53,9 @@ pub trait Members: Send + Sync {
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         BTreeMap::new()
     }
+    fn start_again(&self, _is_free: &dyn Fn() -> bool) -> Result<BTreeSet<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
+    }
     fn listed(&self, _now: u64) -> Vec<Listed> {
         Vec::new()
     }
@@ -205,6 +208,15 @@ impl<K: JoinKeys + Send> Members for Book<K> {
 
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         self.list().mail()
+    }
+
+    fn start_again(&self, is_free: &dyn Fn() -> bool) -> Result<BTreeSet<MachineId>, RosterError> {
+        let mut list = self.list();
+        K::start_again(&mut list, is_free)?;
+        let left = list.machines();
+        self.cut().extend(&left);
+        self.publish(&list);
+        Ok(left)
     }
 
     fn listed(&self, now: u64) -> Vec<Listed> {

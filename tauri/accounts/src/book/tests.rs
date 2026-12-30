@@ -687,3 +687,36 @@ fn a_deletion_asked_with_the_clock_behind_still_leaves_seven_days_to_stop_it() {
     assert_eq!(book.delete_the_due(407 * DAY), Ok(0));
     assert!(book.is_in(MAC));
 }
+
+#[test]
+fn a_new_notice_takes_the_place_of_one_already_read() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let mut others = Vec::new();
+    for number in 10..=u8::try_from(10 + MOST_NOTICES).unwrap() {
+        let one = [number; 32];
+        book.enter(ACCOUNT, one, Way::Browser, System::Mac, 0)
+            .unwrap();
+        for (by, with) in [(one, WINDOWS), (WINDOWS, one)] {
+            let says = book.change(by, 0, |account| account.say_bridge(by, with));
+            assert_eq!(says, Ok(Ok(())));
+        }
+        let forgets = book.change(WINDOWS, 0, |account| account.forget(WINDOWS, one));
+        assert_eq!(forgets, Ok(Ok(())));
+        others.push(one);
+    }
+    let last = others.pop().unwrap();
+    for one in &others {
+        book.leave_a_notice(*one, WINDOWS, vec![1], 0).unwrap();
+    }
+    let full = book.leave_a_notice(last, WINDOWS, vec![1], 0);
+    assert_eq!(full, Err(Refused::TooManyNotices));
+    book.a_notice_was_read(WINDOWS, others[2], &[1], 0).unwrap();
+    assert_eq!(book.leave_a_notice(last, WINDOWS, vec![1], 0), Ok(()));
+    let left: Vec<_> = book
+        .notices_for(WINDOWS)
+        .into_iter()
+        .map(|it| it.0)
+        .collect();
+    assert!(left.len() == MOST_NOTICES && !left.contains(&others[2]));
+}

@@ -57,9 +57,17 @@ pub enum Question {
         bridge: String,
         what: ToConfirm,
     },
-    OrderKey,
-    MakeOrderKey,
+    OrderKey {
+        of: MachineId,
+    },
+    MakeOrderKey {
+        of: MachineId,
+    },
+    DeleteOrderKey {
+        of: MachineId,
+    },
     SignList {
+        of: MachineId,
         text: String,
     },
     AcceptJoin {
@@ -191,6 +199,10 @@ impl Link {
         held(&self.errands).remove(&errand);
         let what = News::Ended(how);
         self.say_or_end(&ToBridge::News { errand, what });
+    }
+
+    pub fn closes(&self) {
+        drop(self.lines.try_send(Vec::new()));
     }
 
     pub fn settled(&self, crossing: CrossingId, how: Moved) {
@@ -371,6 +383,9 @@ impl Confirmer for LinkSigner {
 
 fn write_lines(mut write: impl Write, mut said: mpsc::Receiver<Vec<u8>>) {
     while let Some(line) = said.blocking_recv() {
+        if line.is_empty() {
+            return;
+        }
         if write.write_all(&line).and_then(|()| write.flush()).is_err() {
             return;
         }
