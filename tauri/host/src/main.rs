@@ -6,8 +6,10 @@ use std::sync::Arc;
 use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
 use bridge_host::hands::CoreHands;
-use bridge_host::launch::{Mode, Verdict, is_privileged, keep_stdio, mode_of, peers_for, verdict};
-use bridge_host::link::{self, End, Link};
+use bridge_host::launch::{
+    Mode, Until, Verdict, is_privileged, keep_stdio, mode_of, open_until, peers_for, verdict,
+};
+use bridge_host::link::{End, Link};
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
 use iroh::SecretKey;
@@ -76,7 +78,7 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     say("aberto.");
     tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => {}
-        () = bridge_gone(mode) => {}
+        () = told_to_close(open_until(mode, cfg!(target_os = "linux"))) => {}
     }
     endpoint.close().await;
     ExitCode::SUCCESS
@@ -101,13 +103,16 @@ fn say(line: &str) {
     drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
 }
 
-async fn bridge_gone(mode: Mode) {
-    if mode == Mode::Weigh {
-        return parent_gone().await;
-    }
-    let (say, heard) = link::over(std::io::stdin(), std::io::stdout());
-    if Link::new(say).listen(heard).await == End::NotUnderstood {
-        eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+async fn told_to_close(until: Until) {
+    match until {
+        Until::Parent => parent_gone().await,
+        Until::System => std::future::pending().await,
+        Until::Bridge => {
+            let (_link, end) = Link::over(std::io::stdin(), std::io::stdout());
+            if end.await == Ok(End::NotUnderstood) {
+                eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+            }
+        }
     }
 }
 

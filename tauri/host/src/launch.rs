@@ -26,6 +26,21 @@ impl Verdict {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Until {
+    Bridge,
+    Parent,
+    System,
+}
+
+pub const fn open_until(mode: Mode, is_linux: bool) -> Until {
+    match mode {
+        Mode::Weigh => Until::Parent,
+        Mode::Serve if is_linux => Until::System,
+        Mode::Serve => Until::Bridge,
+    }
+}
+
 pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode> {
     let mut arguments = arguments.into_iter();
     match (arguments.next(), arguments.next()) {
@@ -105,6 +120,15 @@ mod tests {
         assert!(!read.get());
         peers_for(Mode::Serve, listed);
         assert!(read.get());
+    }
+
+    #[test]
+    fn as_a_service_only_the_system_closes_it() {
+        assert_eq!(open_until(Mode::Serve, true), Until::System);
+        assert_eq!(open_until(Mode::Serve, false), Until::Bridge);
+        for is_linux in [true, false] {
+            assert_eq!(open_until(Mode::Weigh, is_linux), Until::Parent);
+        }
     }
 
     #[test]
