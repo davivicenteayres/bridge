@@ -1,0 +1,749 @@
+use super::moving::{AGENT, There, talk_of};
+use super::receiving::{landing, receiver};
+use std::collections::BTreeSet;
+
+use super::*;
+use crate::crossing::ledger::{LeftOut, Phase, WhyLeftOut};
+
+const THERE: MachineId = OTHER;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fault {
+    Request,
+    Answer,
+    AnswerAndAllAfter,
+    AllFrom,
+    ForgottenFrom,
+}
+
+struct Wire<'a> {
+    there: &'a There,
+    ids: [MachineId; 2],
+    fault: Option<(usize, Fault)>,
+    refuses_the_box: bool,
+    is_off_for_orders: bool,
+    cancels_at: Option<usize>,
+    presses_on: Option<&'a There>,
+    pressed: StdMutex<Vec<Result<Followed, Why>>>,
+    left_out: StdMutex<Vec<LeftOut>>,
+    step: AtomicU64,
+}
+
+impl<'a> Wire<'a> {
+    fn new(there: &'a There, fault: Option<(usize, Fault)>) -> Self {
+        Self {
+            there,
+            ids: [MAC, THERE],
+            fault,
+            refuses_the_box: false,
+            is_off_for_orders: false,
+            cancels_at: None,
+            presses_on: None,
+            pressed: StdMutex::default(),
+            left_out: StdMutex::default(),
+            step: AtomicU64::new(0),
+        }
+    }
+
+    async fn carry<T>(&self, work: impl Future<Output = T>) -> Result<T, Lost> {
+        let step = usize::try_from(self.step.fetch_add(1, Ordering::Relaxed)).unwrap();
+        match self.fault {
+            Some((at, Fault::Request)) if at == step => Err(Lost::Line),
+            Some((at, Fault::AllFrom)) if at <= step => Err(Lost::Line),
+            Some((at, Fault::ForgottenFrom)) if at <= step => Err(Lost::Forgotten),
+            Some((at, Fault::AnswerAndAllAfter)) if at < step => Err(Lost::Line),
+            Some((at, Fault::Answer | Fault::AnswerAndAllAfter)) if at == step => {
+                work.await;
+                Err(Lost::Line)
+            }
+            _ => Ok(work.await),
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancels_at.is_some_and(|at| self.steps() >= at)
+    }
+
+    fn steps(&self) -> usize {
+        usize::try_from(self.step.load(Ordering::Relaxed)).unwrap()
+    }
+}
+
+impl Far for Wire<'_> {
+    fn machine(&self) -> MachineId {
+        self.ids[1]
+    }
+
+    async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        if self.refuses_the_box {
+            return Err(Lost::NotConfirmed);
+        }
+        if self.is_off_for_orders {
+            return Err(Lost::NeverSent);
+        }
+        let data = serde_json::to_string(moving).unwrap();
+        let hands = &self.there.hands;
+        self.carry(hands.act(self.ids[0], Action::Move, &data, &|| true))
+            .await
+    }
+
+    async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
+        if let (Some(here), Following::Land { .. }) = (self.presses_on, following) {
+            let pressed = here.hands.turn_on_here_anyway(AGENT).await;
+            self.pressed.lock().unwrap().push(pressed);
+        }
+        self.carry(self.there.follow(self.ids[0], following)).await
+    }
+
+    async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
+        self.carry(self.there.hands.piece(self.ids[0], crossing, at))
+            .await
+    }
+
+    async fn give_piece(
+        &self,
+        crossing: &CrossingId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<Result<u64, Why>, Lost> {
+        let kept = self
+            .there
+            .hands
+            .keep(self.ids[0], crossing, at, piece.to_vec());
+        self.carry(kept).await
+    }
+}
+
+async fn go(here: &There, wire: &Wire<'_>, brings: bool) -> Moved {
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &|| wire.is_cancelled(),
+        opens_without: &|left_out| wire.left_out.lock().unwrap().push(left_out),
+    };
+    if brings {
+        let hands = &here.hands;
+        hands.bring_here(wire, AGENT, landing(), errand).await
+    } else {
+        let hands = &here.hands;
+        hands.send_away(wire, AGENT, landing(), errand).await
+    }
+}
+
+pub(crate) fn pair(brings: bool) -> (There, There) {
+    if brings {
+        (receiver(), There::new())
+    } else {
+        (There::new(), receiver())
+    }
+}
+
+fn awake(there: &There) -> bool {
+    there.agent().status.is_some()
+}
+
+fn check(here: &There, there: &There, moved: Moved, brings: bool, case: &str) {
+    let (from, to) = if brings { (there, here) } else { (here, there) };
+    let awake = (awake(from), awake(to));
+    match moved {
+        Moved::Arrived(Arrival::Awake) => assert_eq!(awake, (false, true), "{case}"),
+        Moved::Stayed(_) => assert_eq!(awake, (true, false), "{case}"),
+        Moved::Unsettled(_) => assert_ne!(awake, (true, true), "{case}"),
+        Moved::Arrived(_) => panic!("{case}: {moved:?}"),
+    }
+    let holder = if awake.1 { to } else { from };
+    let talk = fs::read_to_string(talk_of(&holder.place));
+    assert_eq!(talk.unwrap(), "a\n", "{case}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_is_sent_and_brought_and_told_how_much_went() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let wire = Wire::new(&there, None);
+        let moved = go(&here, &wire, brings).await;
+        assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+        check(&here, &there, moved, brings, "clean");
+        assert!(here.hands.settle(&wire).await.is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn whatever_is_lost_and_whoever_closes_there_are_never_two_awake() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let wire = Wire::new(&there, None);
+        go(&here, &wire, brings).await;
+        let steps = wire.steps();
+        assert!(steps >= 3, "{steps}");
+        for step in 0..steps {
+            for fault in [Fault::Request, Fault::Answer, Fault::AnswerAndAllAfter] {
+                for closes in [None, Some(true), Some(false)] {
+                    let case = format!("{brings} {step} {fault:?} {closes:?}");
+                    let (mut here, mut there) = pair(brings);
+                    let wire = Wire::new(&there, Some((step, fault)));
+                    let mut moved = go(&here, &wire, brings).await;
+                    check(&here, &there, moved, brings, &case);
+                    if closes == Some(true) {
+                        here = here.reopen();
+                        here.hands.turn_on_what_never_left().await;
+                    } else if closes == Some(false) {
+                        there = there.reopen();
+                        there.hands.turn_on_what_never_left().await;
+                    }
+                    let whole = Wire::new(&there, None);
+                    let ends = here.hands.settle(&whole).await;
+                    if let Some((_, end)) = ends.first() {
+                        moved = *end;
+                    }
+                    assert!(!matches!(moved, Moved::Unsettled(_)), "{case}: {moved:?}");
+                    check(&here, &there, moved, brings, &case);
+                    assert!(here.hands.settle(&whole).await.is_empty(), "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_box_that_is_cancelled_leaves_the_agent_where_it_was() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let mut wire = Wire::new(&there, None);
+        wire.refuses_the_box = true;
+        let moved = go(&here, &wire, brings).await;
+        assert_eq!(moved, Moved::Stayed(Because::NotConfirmed));
+        check(&here, &there, moved, brings, "cancelled");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_moves_opens_without_power_or_reading_outside_and_that_is_told_first() {
+    for brings in [false, true] {
+        for (skips_permissions, reads_outside) in [(false, false), (true, false), (false, true)] {
+            let (here, there) = pair(brings);
+            let to = if brings { &here } else { &there };
+            powers(to, skips_permissions, reads_outside, !brings);
+            let left_out = LeftOut {
+                why: (skips_permissions || reads_outside)
+                    .then_some(WhyLeftOut::Through(if brings { THERE } else { MAC })),
+                skips_permissions,
+                reads_outside,
+            };
+            let wire = Wire::new(&there, None);
+            let moved = go(&here, &wire, brings).await;
+            assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+            assert_eq!(*wire.left_out.lock().unwrap(), [left_out]);
+            let known = to.arrivals.ledger().all().unwrap().remove(0);
+            assert_eq!(known.left_out, left_out);
+            assert_eq!(opened_with(to), (false, false));
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_order_that_comes_late_finds_its_crossing_dead() {
+    let there = There::new();
+    let crossing = super::moving::id('a');
+    let back = Following::Back {
+        crossing: crossing.clone(),
+    };
+    let closed = Outcome::NotDone(Why::CrossingClosed);
+    assert_eq!(there.follow(MAC, &back).await, closed);
+    assert_eq!(there.give(MAC, crossing).await, closed);
+    assert_eq!(
+        (there.did("stop"), there.phase('a')),
+        (0, Some(Phase::Dead))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreadable_crossing_does_not_hold_back_another() {
+    let there = There::new();
+    there.left('a').await;
+    let broken = there.arrivals.ledger().folder_of(&super::moving::id('b'));
+    fs::create_dir(&broken).unwrap();
+    fs::write(broken.join("state.json"), "{").unwrap();
+    let back = Following::Back {
+        crossing: super::moving::id('a'),
+    };
+    let done = Outcome::Followed(Followed::Back);
+    assert_eq!(there.follow(MAC, &back).await, done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_lives_there_never_wakes_here_when_bringing_it_fails() {
+    let (here, there) = pair(false);
+    here.place.with_choices();
+    let moved = go(&here, &Wire::new(&there, None), false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    here.agent().is_listed = true;
+    for step in 0..2 {
+        let wire = Wire::new(&there, Some((step, Fault::AnswerAndAllAfter)));
+        go(&here, &wire, true).await;
+        assert_eq!(here.say().await, Outcome::NotDone(Why::Moving), "{step}");
+        assert!(!awake(&here), "{step}");
+        here.hands.settle(&Wire::new(&there, None)).await;
+        assert_eq!(here.say().await, Outcome::NotDone(Why::Moving), "{step}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_computer_that_is_off_never_stops_the_agent_here() {
+    let (here, there) = pair(false);
+    let wire = Wire::new(&there, Some((0, Fault::AnswerAndAllAfter)));
+    let moved = go(&here, &wire, false).await;
+    assert_eq!(moved, Moved::Stayed(Because::LineLost));
+    assert_eq!(here.did("stop"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_order_that_never_left_turns_the_agent_on_with_nobody_to_ask() {
+    for brings in [false, true] {
+        for is_cancelled in [false, true] {
+            let (here, there) = pair(brings);
+            let mut wire = Wire::new(&there, None);
+            wire.refuses_the_box = is_cancelled;
+            wire.is_off_for_orders = true;
+            let moved = go(&here, &wire, brings).await;
+            check(&here, &there, moved, brings, "never sent");
+            assert!(matches!(moved, Moved::Stayed(_)), "{moved:?}");
+            assert!(wire.steps() <= 1);
+            assert!(here.hands.settle(&wire).await.is_empty());
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_at_any_piece_leaves_the_agent_where_it_was() {
+    for brings in [false, true] {
+        for at in 1..=3 {
+            let (here, there) = pair(brings);
+            let mut wire = Wire::new(&there, None);
+            wire.cancels_at = Some(at);
+            let moved = go(&here, &wire, brings).await;
+            check(&here, &there, moved, brings, "cancelled");
+            if at < 3 {
+                assert_eq!(moved, Moved::Stayed(Because::Cancelled));
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_turns_it_on_here_and_is_told_if_there_are_two() {
+    for step in [1, 3] {
+        let (here, there) = pair(false);
+        let wire = Wire::new(&there, Some((step, Fault::AnswerAndAllAfter)));
+        let moved = go(&here, &wire, false).await;
+        assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
+        let on = here.hands.turn_on_here_anyway(AGENT).await;
+        assert_eq!(on, Ok(Followed::Back));
+        assert!(awake(&here));
+        let ends = here.hands.settle(&Wire::new(&there, None)).await;
+        let is_there = awake(&there);
+        assert_eq!(is_there, step == 3);
+        assert_eq!(ends[0].1 == Moved::Unsettled(Because::TwoAwake), is_there);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_computer_that_opens_again_alone_frees_what_it_was_bringing() {
+    let (here, there) = pair(true);
+    let wire = Wire::new(&there, None);
+    let crossing = super::moving::id('a');
+    let ledger = here.arrivals.ledger();
+    ledger
+        .asking(&crossing, THERE, AGENT, landing(), 100)
+        .unwrap();
+    let here = here.reopen();
+    here.hands.turn_on_what_never_left().await;
+    assert_eq!(here.phase('a'), Some(Phase::Dead));
+    let moved = go(&here, &wire, true).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_receives_can_cancel_what_stopped_halfway() {
+    let (from, to) = (There::new(), receiver());
+    let total = from.left('a').await;
+    let taking = |digit| Taking {
+        crossing: super::moving::id(digit),
+        agent: AGENT.to_owned(),
+        total,
+        landing: landing(),
+    };
+    let take = |digit| serde_json::to_string(&Moving::Take(taking(digit))).unwrap();
+    let hands = &to.hands;
+    hands.act(MAC, Action::Move, &take('a'), &|| true).await;
+    let busy = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
+    assert_eq!(busy, Outcome::NotDone(Why::OneAtATime));
+    let cancelled = hands.cancel_coming(&super::moving::id('a')).await;
+    assert_eq!(cancelled, Ok(Followed::NeverArrives));
+    let free = hands.act(OTHER, Action::Move, &take('b'), &|| true).await;
+    assert_eq!(free, Outcome::Followed(Followed::Have(0)));
+}
+
+#[cfg(unix)]
+pub(crate) async fn cut_short(here: &There, there: &There, ids: [MachineId; 2]) {
+    let mut wire = Wire::new(there, Some((1, Fault::AnswerAndAllAfter)));
+    wire.ids = ids;
+    let moved = go(here, &wire, false).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
+    assert!(here.hands.is_open_with(ids[1]));
+}
+
+pub(crate) async fn two_awake(brings: bool) -> (There, There) {
+    let (here, there) = pair(brings);
+    here.place.with_choices();
+    there.place.with_choices();
+    let last = if brings { 2 } else { 3 };
+    let fault = if brings {
+        Fault::AllFrom
+    } else {
+        Fault::AnswerAndAllAfter
+    };
+    let wire = Wire::new(&there, Some((last, fault)));
+    let moved = go(&here, &wire, brings).await;
+    assert!(matches!(moved, Moved::Unsettled(_)), "{moved:?}");
+    let from = if brings { &there } else { &here };
+    let on = from.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert!(awake(&here) && awake(&there));
+    (here, there)
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_awake_are_told_until_one_stops_and_that_one_stays_locked() {
+    let two = Moved::Unsettled(Because::TwoAwake);
+    for brings in [false, true] {
+        for stops_here in [false, true] {
+            for lost in [None, Some(0), Some(1), Some(2)] {
+                let case = format!("{brings} {stops_here} {lost:?}");
+                let (here, there) = two_awake(brings).await;
+                let whole = Wire::new(&there, None);
+                for _ in 0..2 {
+                    let ends = here.hands.settle(&whole).await;
+                    assert_eq!((ends.len(), ends[0].1), (1, two), "{case}");
+                }
+                let (stopped, alive) = if stops_here {
+                    (&here, &there)
+                } else {
+                    (&there, &here)
+                };
+                stopped.agent().status = None;
+                if let Some(step) = lost {
+                    let wire = Wire::new(&there, Some((step, Fault::AnswerAndAllAfter)));
+                    here.hands.settle(&wire).await;
+                }
+                for (_, end) in here.hands.settle(&whole).await {
+                    assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");
+                }
+                assert!(here.hands.settle(&whole).await.is_empty(), "{case}");
+                alive.agent().status = None;
+                assert_eq!(stopped.say().await, Outcome::NotDone(Why::Moving), "{case}");
+                assert!(!awake(stopped), "{case}");
+                assert_ne!(alive.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_it_on_here_is_refused_while_the_crossing_is_under_way() {
+    let (here, there) = pair(false);
+    let mut wire = Wire::new(&there, None);
+    wire.presses_on = Some(&here);
+    let moved = go(&here, &wire, false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    let pressed = wire.pressed.lock().unwrap().clone();
+    assert!(!pressed.is_empty());
+    assert!(pressed.iter().all(|one| *one == Err(Why::OneAtATime)));
+    check(&here, &there, moved, false, "pressed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_locked_on_both_sides_is_turned_on_by_the_person_on_either() {
+    for brings in [false, true] {
+        for wants_here in [false, true] {
+            let case = format!("{brings} {wants_here}");
+            let (here, there) = two_awake(brings).await;
+            let (from, to) = if brings {
+                (&there, &here)
+            } else {
+                (&here, &there)
+            };
+            let known = from.arrivals.ledger().all().unwrap().remove(0);
+            let (id, total) = (known.id, known.total.unwrap());
+            let (from_with, to_with) = if brings { (MAC, THERE) } else { (THERE, MAC) };
+            for side in [&here, &there] {
+                side.agent().status = None;
+            }
+            let release = Following::Release {
+                crossing: id.clone(),
+                total,
+            };
+            from.follow(from_with, &release).await;
+            let way = Following::GiveWay { crossing: id };
+            to.follow(to_with, &way).await;
+            for side in [&here, &there] {
+                assert_eq!(side.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            }
+            let (wanted, other) = if wants_here {
+                (&here, &there)
+            } else {
+                (&there, &here)
+            };
+            let on = wanted.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(on, Ok(Followed::Back), "{case}");
+            let again = wanted.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(again, Err(Why::StillRunning), "{case}");
+            let whole = Wire::new(&there, None);
+            for (_, end) in here.hands.settle(&whole).await {
+                assert!(!matches!(end, Moved::Unsettled(_)), "{case}: {end:?}");
+            }
+            assert!(awake(wanted) && !awake(other), "{case}");
+            assert_eq!(other.say().await, Outcome::NotDone(Why::Moving), "{case}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_on_the_old_copy_is_told_while_the_other_is_awake() {
+    let (here, there) = pair(false);
+    let whole = Wire::new(&there, None);
+    let moved = go(&here, &whole, false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    let awake_one = there.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(awake_one, Err(Why::CrossingClosed));
+    let on = here.hands.turn_on_here_anyway(AGENT).await;
+    assert_eq!(on, Ok(Followed::Back));
+    let calls = here.runner.calls();
+    let resumed = calls
+        .iter()
+        .find(|call| call.arguments.iter().any(|one| one == "--resume"));
+    let resumed = resumed.unwrap();
+    let folder = here.place.project().to_str().unwrap().to_owned();
+    assert!(resumed.folder.as_ref() == Some(&folder) || resumed.arguments.contains(&folder));
+    assert!(
+        resumed
+            .arguments
+            .windows(2)
+            .any(|two| two == ["--name", "docs-1"])
+    );
+    let ends = here.hands.settle(&whole).await;
+    assert_eq!(ends[0].1, Moved::Unsettled(Because::TwoAwake));
+}
+
+fn powers(there: &There, skips: bool, reads: bool, is_marked: bool) {
+    let file = there.place.0.join("KiwiBridge").join("presets.json");
+    let mut all: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    for preset in all["presets"].as_array_mut().unwrap() {
+        preset["skipPermissions"] = skips.into();
+        preset["readOutside"] = reads.into();
+        preset["openFromOutside"] = is_marked.into();
+    }
+    fs::write(&file, all.to_string()).unwrap();
+}
+
+fn opened_with(there: &There) -> (bool, bool) {
+    let calls = there.runner.calls();
+    let mut resumed = calls.iter().rev();
+    let resumed = resumed.find(|call| call.arguments.iter().any(|one| one == "--resume"));
+    let arguments = &resumed.unwrap().arguments;
+    let has = |word: &str| arguments.iter().any(|one| one.contains(word));
+    (has("--dangerously-skip-permissions"), has("PreToolUse"))
+}
+
+fn both_control(here: &There, there: &There) {
+    here.hands.these_control(BTreeSet::from([THERE]));
+    there.hands.these_control(BTreeSet::from([MAC]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn between_two_that_control_the_power_stays_only_with_a_marked_preset() {
+    for (brings, is_marked) in [(false, true), (true, true), (true, false)] {
+        for (skips, reads) in [(true, false), (false, true)] {
+            let case = format!("{brings} {is_marked} {skips}");
+            let (here, there) = pair(brings);
+            both_control(&here, &there);
+            let to = if brings { &here } else { &there };
+            powers(to, skips, reads, is_marked);
+            let wire = Wire::new(&there, None);
+            let moved = go(&here, &wire, brings).await;
+            assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{case}");
+            let kept = (skips && is_marked, reads && is_marked);
+            assert_eq!(opened_with(to), kept, "{case}");
+            let why = (!is_marked).then_some(WhyLeftOut::NotOpenFromOutside);
+            let told = wire.left_out.lock().unwrap().clone();
+            assert_eq!((told.len(), told[0].why), (1, why), "{case}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_talk_that_was_where_only_orders_come_in_never_gets_the_power_back() {
+    let server = MachineId::new([9; 32]);
+    let (here, there) = pair(false);
+    both_control(&here, &there);
+    here.place.with_choices();
+    powers(&here, true, false, true);
+    powers(&there, true, false, true);
+    let mut from_server = landing();
+    from_server.through = Some(server);
+    let ledger = here.arrivals.ledger();
+    let old = super::moving::id('b');
+    ledger.asking(&old, server, AGENT, from_server, 1).unwrap();
+    here.arrivals.fate(&old, server, AGENT, 2).unwrap();
+    let wire = Wire::new(&there, None);
+    let through = Some(WhyLeftOut::Through(server));
+    assert_eq!(
+        go(&here, &wire, false).await,
+        Moved::Arrived(Arrival::Awake)
+    );
+    assert_eq!(opened_with(&there), (false, false));
+    assert_eq!(wire.left_out.lock().unwrap()[0].why, through);
+    let wire = Wire::new(&there, None);
+    assert_eq!(go(&here, &wire, true).await, Moved::Arrived(Arrival::Awake));
+    assert_eq!(opened_with(&here), (false, false));
+    assert_eq!(wire.left_out.lock().unwrap()[0].why, through);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turning_it_on_here_can_be_tried_again_and_says_first_what_is_missing() {
+    for wants_here in [true, false] {
+        let (here, there) = two_awake(false).await;
+        for side in [&here, &there] {
+            side.agent().status = None;
+        }
+        let known = here.arrivals.ledger().all().unwrap().remove(0);
+        let release = Following::Release {
+            crossing: known.id.clone(),
+            total: known.total.unwrap(),
+        };
+        here.follow(THERE, &release).await;
+        let way = Following::GiveWay { crossing: known.id };
+        there.follow(MAC, &way).await;
+        let wanted = if wants_here { &here } else { &there };
+        if !wants_here {
+            let file = there.place.0.join("KiwiBridge").join("presets.json");
+            let text = fs::read(&file).unwrap();
+            fs::write(&file, r#"{"presets":[],"version":1}"#).unwrap();
+            let missing = there.hands.turn_on_here_anyway(AGENT).await;
+            assert_eq!(missing, Err(Why::PresetClosed));
+            assert_eq!(there.say().await, Outcome::NotDone(Why::Moving));
+            fs::write(&file, text).unwrap();
+        }
+        wanted.agent().is_listed = false;
+        wanted.agent().comes_back = false;
+        let first = wanted.hands.turn_on_here_anyway(AGENT).await;
+        assert_eq!(first, Ok(Followed::BackAsleep), "{wants_here}");
+        wanted.agent().comes_back = true;
+        let second = wanted.hands.turn_on_here_anyway(AGENT).await;
+        assert_eq!(second, Ok(Followed::Back), "{wants_here}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_claude_code_that_will_not_read_outside_is_kept_on_record() {
+    let (here, there) = pair(false);
+    both_control(&here, &there);
+    powers(&there, false, true, true);
+    there.agent().version = "2.1.200";
+    let moved = go(&here, &Wire::new(&there, None), false).await;
+    assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+    assert_eq!(opened_with(&there), (false, false));
+    let known = there.arrivals.ledger().all().unwrap().remove(0);
+    let why = Some(WhyLeftOut::ClaudeCodeWontRead);
+    assert_eq!(
+        (known.left_out.why, known.left_out.reads_outside),
+        (why, true)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
+    for brings in [false, true] {
+        for refuses in [false, true] {
+            let (here, there) = pair(brings);
+            let mut wire = Wire::new(&there, None);
+            wire.cancels_at = Some(0);
+            wire.refuses_the_box = refuses;
+            let moved = go(&here, &wire, brings).await;
+            assert_eq!(moved, Moved::Stayed(Because::Cancelled));
+            assert_eq!((here.did("stop"), there.did("stop")), (0, 0));
+            assert_eq!(wire.steps(), usize::from(!brings));
+            check(&here, &there, moved, brings, "before");
+        }
+    }
+    let (here, there) = pair(false);
+    let wire = Wire::new(&there, None);
+    let has_stopped = || here.did("stop") > 0;
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &has_stopped,
+        opens_without: &|_| {},
+    };
+    let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
+    assert_eq!(moved, Moved::Stayed(Because::Cancelled));
+    assert_eq!((here.did("stop"), wire.steps()), (1, 1));
+    check(&here, &there, moved, false, "after it stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_cut_at_any_step_but_the_order_still_arrives() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let whole = Wire::new(&there, None);
+        assert_eq!(
+            go(&here, &whole, brings).await,
+            Moved::Arrived(Arrival::Awake)
+        );
+        for step in 0..whole.steps() {
+            for fault in [Fault::Request, Fault::Answer] {
+                let (here, there) = pair(brings);
+                let wire = Wire::new(&there, Some((step, fault)));
+                let moved = go(&here, &wire, brings).await;
+                let is_the_order = step == usize::from(!brings);
+                let end = if is_the_order {
+                    Moved::Stayed(Because::LineLost)
+                } else {
+                    Moved::Arrived(Arrival::Awake)
+                };
+                let place = format!("{brings} {step} {fault:?}");
+                assert_eq!(moved, end, "{place}");
+                check(&here, &there, moved, brings, &place);
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let whole = Wire::new(&there, None);
+        go(&here, &whole, brings).await;
+        let last = whole.steps() - 1;
+        for step in 0..=last {
+            let (here, there) = pair(brings);
+            let wire = Wire::new(&there, Some((step, Fault::ForgottenFrom)));
+            let moved = go(&here, &wire, brings).await;
+            let is_awake_here = awake(&here);
+            if step < last {
+                assert_eq!(moved, Moved::Stayed(Because::Forgotten), "{brings} {step}");
+                assert_eq!(is_awake_here, !brings, "{brings} {step}");
+                assert!(!brings || !awake(&there) || step == 0);
+            } else if brings {
+                assert_eq!(
+                    (moved, is_awake_here),
+                    (Moved::Arrived(Arrival::Awake), true)
+                );
+            } else {
+                assert_eq!(moved, Moved::Unsettled(Because::Forgotten));
+                assert!(!is_awake_here && !awake(&there));
+                let on = here.hands.turn_on_here_anyway(AGENT).await;
+                assert!(on.is_ok() && awake(&here), "{on:?}");
+            }
+        }
+    }
+}

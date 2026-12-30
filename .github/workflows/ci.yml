@@ -125,6 +125,25 @@ jobs:
       - name: test / the final proof, with a fake claude and a Windows made of folders
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: scripts/prova-mac.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: mac-host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: app / rust
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: app / the program that talks to the other computers
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: tauri
+        run: cargo build --release --locked -p bridge-host --bin bridge-host
       - name: app / build it and keep it open in the demo
         id: app
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
@@ -323,18 +342,56 @@ jobs:
           rustup toolchain install
           rustc --version
       - name: clippy
-        run: cargo clippy -p bridge-host --all-targets --locked -- -D warnings
+        run: cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test -p bridge-host --locked
+        run: cargo test -p bridge-host -p bridge-accounts --locked
+      - name: the accounts server and its front door keep nobody in the log
+        run: ../scripts/test-accounts-log.sh
+      - name: the accounts server and its front door as services
+        run: ../scripts/test-accounts-service.sh
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root
         run: |
           cargo build -p bridge-host --bin bridge-host --locked
-          ./target/debug/bridge-host | grep -q "sem ponte"
+          ./target/debug/bridge-host 2>&1 >/dev/null | grep -q "sem ponte"
+          [ -z "$(./target/debug/bridge-host 2>/dev/null)" ]
           code=0
           sudo ./target/debug/bridge-host || code=$?
           [ "$code" = 3 ]
+      - name: opened to join, with no list, it waits for the Bridge, asks the server nothing and closes with it
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/empty"
+          KIWIBRIDGE_ACCOUNTS=https://127.0.0.1:9 cargo build -p bridge-host --bin bridge-host --locked
+          cp target/debug/bridge-host "$RUNNER_TEMP/joins"
+          cargo build -p bridge-host --bin bridge-host --locked
+          mkfifo "$RUNNER_TEMP/bridge"
+          timeout 60 "$RUNNER_TEMP/joins" --join <"$RUNNER_TEMP/bridge" >said.txt 2>told.txt &
+          host=$!
+          exec 3>"$RUNNER_TEMP/bridge"
+          sleep 8
+          kill -0 "$host"
+          exec 3>&-
+          code=0
+          wait "$host" || code=$?
+          cat said.txt told.txt
+          [ "$code" = 0 ]
+          grep -q '"ready"' said.txt
+          grep -q "aberto" told.txt
+          if grep "servidor" told.txt; then exit 1; fi
+          [ ! -e "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          rm said.txt told.txt
+      - name: as a service, with a bridge and no input, it stays open
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          KB_LIST_TO="$XDG_DATA_HOME/KiwiBridge/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+          [ -f "$XDG_DATA_HOME/KiwiBridge/computers/computers.json" ]
+          code=0
+          timeout 10 ./target/debug/bridge-host </dev/null >said.txt 2>told.txt || code=$?
+          cat told.txt
+          [ "$code" = 124 ]
+          [ ! -s said.txt ]
+          grep -q "aberto" told.txt
 
   tauri-smoke:
     name: tauri / smoke

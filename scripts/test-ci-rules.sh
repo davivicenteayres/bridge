@@ -93,7 +93,7 @@ mac_reads() {
     failed=$((failed + 1))
   fi
 }
-mac_reads false "só a tela e o núcleo do Windows" $'tauri/src/App.tsx\ntauri/src/style.css\ntauri/core/src/lib.rs\ntauri/Cargo.lock\n'
+mac_reads false "só a tela, a janela do Windows e o servidor das contas" $'tauri/src/App.tsx\ntauri/src/style.css\ntauri/src-tauri/src/main.rs\ntauri/win-sys/src/lib.rs\ntauri/accounts/src/main.rs\ntauri/accounts/Cargo.toml\n'
 mac_reads false "o smoke do Windows e a documentação" $'scripts/smoke-tauri.ps1\ndocs/codigo.md\nDESIGN.md\n'
 mac_reads true "a prova final corre no Mac com o código do Windows" $'tauri/prova/src/link.rs\n'
 mac_reads true "o elo do Windows, que a prova final liga ao Mac" $'tauri/core/src/elo/client.rs\n'
@@ -103,6 +103,7 @@ mac_reads true "nenhum arquivo: na dúvida, roda" ""
 mac_reads true "última linha sem fim de linha" $'tauri/src/App.tsx\nPackage.swift'
 for file in Package.swift Package.resolved Resources/menubar.png Sources/KiwiBridge/a.rs Tests/BridgeCoreTests/notas.md .github/workflows/ci.yml .github/workflows/outro.md \
   scripts/smoke-app.sh scripts/ci-ok.sh scripts/side-by-side.py scripts/window-fits.swift scripts/commands.kb-smoke.json \
+  tauri/host/src/main.rs tauri/host/Cargo.toml tauri/core/src/lib.rs tauri/Cargo.toml tauri/Cargo.lock tauri/rust-toolchain.toml \
   tauri/package.json tauri/src-tauri/tauri.conf.json tauri/core/src/novo.tsv tauri/core/src/elo/novo.txt docs/prova.json LICENSE outra/pasta.rs; do
   mac_reads true "$file" "$file"$'\n'
 done
@@ -150,6 +151,8 @@ in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
 [ "$(grep -A7 '^  workflow_dispatch:$' "$yml" | grep -c '^        default: true$')" = 1 ] || broken "sem dizer nada, o pedido à mão roda o Mac"
 mac_body=$(job mac)
+in_job mac "run: cargo build --release --locked -p bridge-host --bin bridge-host"
+grep -q '/bridge-host" "$APP/Contents/MacOS/bridge-host"$' scripts/build-app.sh || broken "o app do Mac leva o bridge-host (T13438)"
 grep -q '^    needs: changes$' <<<"$mac_body" && grep -q "^    if: needs.changes.outputs.mac == 'true'$" <<<"$mac_body" || broken "o mac / tests and app só é pulado quando o changes diz que não precisa (T13062)"
 grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || broken "o mac / tests and app deixa a prova mac-tree-<árvore> do que passou (T13062)"
 [ "$(grep -c '^      - ' <<<"${mac_body#*the tree that passed}")" = 1 ] || broken "a prova do mac / tests and app é o último passo: nada pode falhar depois dela (T13062)"
@@ -180,7 +183,7 @@ host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
 grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$host_job" || broken "o host / linux só é pulado quando o PR não mexe no tauri"
 grep -q 'continue-on-error' <<<"$host_job" && broken "nenhum passo do host / linux esconde a falha com continue-on-error"
-for run in "cargo clippy -p bridge-host --all-targets --locked -- -D warnings" "cargo test -p bridge-host --locked" ../scripts/check-test-key.sh; do
+for run in "cargo clippy -p bridge-host -p bridge-accounts --all-targets --locked -- -D warnings" "cargo test -p bridge-host -p bridge-accounts --locked" ../scripts/check-test-key.sh ../scripts/test-accounts-log.sh ../scripts/test-accounts-service.sh; do
   in_job host "run: $run"
 done
 prints_job=$(job prints)
@@ -308,7 +311,7 @@ GH_DOWN=1 decide true "o GitHub não respondeu" push "$first"
 windows=$(commit tauri/src/a.tsx dois)
 decide false "desde a prova, só mudou o Windows" push "$windows"
 decide false "um PR só do Windows" pull_request "$first" "$windows"
-windows=$(commit tauri/core/b.rs tres)
+windows=$(commit tauri/src-tauri/b.rs tres)
 decide false "dois commits só do Windows desde a prova" push "$windows"
 in_repo mv Sources/a.swift tauri/a.rs
 in_repo commit -qm muda

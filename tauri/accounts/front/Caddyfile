@@ -1,0 +1,24 @@
+{
+	admin off
+	skip_install_trust
+	http_port {$KB_HTTP_PORT:80}
+	servers {
+		timeouts {
+			read_body 10s
+		}
+	}
+	log default {
+		output stderr
+		level INFO
+		include tls.obtain tls.renew tls.issuance
+	}
+	log trouble {
+		output stderr
+		level ERROR
+		exclude http tls
+	}
+}
+
+{$KB_ORIGIN} {
+	reverse_proxy 127.0.0.1:{$KB_PORT}
+}

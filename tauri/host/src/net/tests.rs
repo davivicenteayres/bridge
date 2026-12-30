@@ -1,5 +1,5 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
@@ -7,27 +7,71 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPai
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
+use tokio::sync::Notify;
 
-use super::host::Rules;
+use super::caller::NoPiece;
+use super::host::{ORDERS_PER_PEER, Rules};
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
-    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
-    OrderSigner, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
+    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
+    Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
 };
+use crate::confirm::{Allows, ConfirmKey, Role};
+use crate::crossing::ledger::CrossingId;
+use crate::crossing::parcel::PIECE;
 use crate::desk::{Desk, Moment, NONCE_LIFE};
-use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
-use crate::peers::{MachineId, OrderKey, Peers};
+use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
+use crate::peers::{MachineId, OrderKey, Peer, Peers};
+use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
-struct TestKey(EcdsaKeyPair);
+struct TestKey(EcdsaKeyPair, Vec<u8>);
 
 impl TestKey {
     fn new() -> Self {
-        Self(EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap())
+        let rng = SystemRandom::new();
+        let bytes = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        Self::of(bytes.as_ref())
+    }
+
+    fn of(bytes: &[u8]) -> Self {
+        let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, bytes).unwrap();
+        Self(pair, bytes.to_vec())
+    }
+
+    fn again(&self) -> Self {
+        Self::of(&self.1)
+    }
+}
+
+impl TestKey {
+    fn public(&self) -> OrderKey {
+        OrderKey::new(self.0.public_key().as_ref().try_into().unwrap()).unwrap()
+    }
+}
+
+impl Confirmer for TestKey {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        self.signs(&what.text()).map(|signature| signature.to_vec())
+    }
+}
+
+struct Nobody;
+
+impl Confirmer for Nobody {
+    async fn confirm(&self, _what: &ToConfirm) -> Option<Vec<u8>> {
+        None
     }
 }
 
 impl OrderSigner for TestKey {
-    fn sign(&self, text: &str) -> Option<[u8; 64]> {
+    async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+        self.signs(&order.text())
+    }
+}
+
+impl TestKey {
+    fn signs(&self, text: &str) -> Option<[u8; 64]> {
         let signature = self.0.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
         signature.as_ref().try_into().ok()
     }
@@ -47,12 +91,99 @@ async fn at_home(builder: iroh::endpoint::Builder) -> Endpoint {
         .unwrap()
 }
 
+const NOT_YET: Answer = Answer::Outcome(Outcome::NotDone(Why::NotYet));
+const STOPPED: Outcome = Outcome::Stopped(Stopped {
+    still_listed: false,
+    seat_stuck: false,
+});
+
+#[derive(Default)]
+struct Work {
+    began: Notify,
+    go: Notify,
+    done: Notify,
+    forgotten: Mutex<Vec<MachineId>>,
+    is_closed: AtomicBool,
+    kept: Mutex<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct Worker(Arc<Work>);
+
+impl Hands for Worker {
+    fn piece<'a>(&'a self, _from: MachineId, _crossing: &'a CrossingId, at: u64) -> Piece<'a> {
+        Box::pin(async move {
+            let kept = self.0.kept.lock().unwrap();
+            let start = usize::try_from(at).unwrap();
+            let rest = kept.get(start..).filter(|rest| !rest.is_empty());
+            let rest = rest.ok_or(Why::CrossingClosed)?;
+            Ok(rest[..rest.len().min(PIECE)].to_vec())
+        })
+    }
+
+    fn expects(&self, _from: MachineId) -> bool {
+        !self.0.is_closed.load(Ordering::Relaxed)
+    }
+
+    fn keep<'a>(
+        &'a self,
+        _from: MachineId,
+        _crossing: &'a CrossingId,
+        at: u64,
+        piece: Vec<u8>,
+    ) -> Kept<'a> {
+        Box::pin(async move {
+            let mut kept = self.0.kept.lock().unwrap();
+            if at == kept.len() as u64 {
+                kept.extend(piece);
+            }
+            Ok(kept.len() as u64)
+        })
+    }
+
+    fn sweep(&self) -> bool {
+        true
+    }
+
+    fn change(&self, from: MachineId) -> bool {
+        self.0.forgotten.lock().unwrap().push(from);
+        true
+    }
+
+    fn forget(&self, from: MachineId) -> bool {
+        self.0.forgotten.lock().unwrap().push(from);
+        true
+    }
+
+    fn forget_everyone(&self) {}
+
+    fn act<'a>(
+        &'a self,
+        _from: MachineId,
+        action: Action,
+        _data: &'a str,
+        _still: Still<'a>,
+    ) -> Doing<'a> {
+        Box::pin(async move {
+            if action != Action::Stop {
+                return Outcome::NotDone(Why::NotYet);
+            }
+            self.0.began.notify_one();
+            self.0.go.notified().await;
+            self.0.done.notify_one();
+            STOPPED
+        })
+    }
+}
+
 struct House {
     host: Arc<Host>,
     address: EndpointAddr,
     there: MachineId,
     mac: SecretKey,
     key: TestKey,
+    finger: TestKey,
+    work: Arc<Work>,
 }
 
 impl House {
@@ -65,13 +196,27 @@ impl House {
     }
 
     async fn with(rules: Rules) -> Self {
+        let worker = Worker::default();
+        let work = worker.0.clone();
+        Self::hosting(rules, Box::new(worker), work).await
+    }
+
+    async fn hosting(rules: Rules, worker: Box<dyn Hands>, work: Arc<Work>) -> Self {
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
-        peers.add(id_of(&mac), OrderKey::new(point).unwrap());
+        let finger = TestKey::new();
+        let orders = OrderKey::new(point);
+        let confirms = Some(ConfirmKey::Enclave(finger.public()));
+        peers.add(id_of(&mac), Peer { orders, confirms });
         let identity = SecretKey::generate();
         let there = id_of(&identity);
-        let host = Host::with(Desk::new(there, peers), Box::new(|_: &str| {}), rules);
+        let host = Host::with(
+            Desk::new(there, Role::Controls, peers),
+            worker,
+            Box::new(|_: &str| {}),
+            rules,
+        );
         let endpoint = at_home(secured(identity, &[], host.guests())).await;
         let address = EndpointAddr::from_parts(
             endpoint.id(),
@@ -84,6 +229,8 @@ impl House {
             there,
             mac,
             key,
+            finger,
+            work,
         }
     }
 
@@ -110,12 +257,14 @@ impl House {
     }
 
     fn order(&self, to: MachineId, nonce: Nonce) -> Order {
-        let text = signed_text(id_of(&self.mac), to, Action::See, &nonce);
+        let text = signed_text(id_of(&self.mac), to, Action::See, "", &nonce);
         Order {
             to,
             action: Action::See,
+            data: String::new(),
             nonce,
-            signature: Base64Bytes(self.key.sign(&text).unwrap()),
+            signature: Base64Bytes(self.key.signs(&text).unwrap()),
+            confirmation: None,
         }
     }
 }
@@ -236,7 +385,8 @@ async fn the_dialer_reads_the_group_too_and_says_nothing_over_a_weak_one() {
 async fn a_host_cuts_a_weak_group_with_its_own_code() {
     let (mac, there) = (SecretKey::generate(), SecretKey::generate());
     let host = Host::new(
-        Desk::new(id_of(&there), Peers::default()),
+        Desk::new(id_of(&there), Role::Controls, Peers::default()),
+        Box::new(Worker::default()),
         Box::new(|_: &str| {}),
     );
     let builder = secured(there.clone(), &[], host.guests());
@@ -373,8 +523,8 @@ async fn a_crowd_at_the_door_never_takes_the_place_of_who_is_inside() {
     let house = House::new().await;
     let endpoint = house.door(house.mac.clone()).await;
     let caller = house.call(&endpoint).await.unwrap();
-    let all = u32::try_from(house.host.hands.available_permits()).unwrap();
-    let crowd = house.host.hands.acquire_many(all).await.unwrap();
+    let all = u32::try_from(house.host.handshakes.available_permits()).unwrap();
+    let crowd = house.host.handshakes.acquire_many(all).await.unwrap();
     let newcomer = house.door(house.mac.clone()).await;
     assert!(house.call(&newcomer).await.is_err());
     assert!(house.host.guests().take_missed().full > 0);
@@ -437,3 +587,205 @@ async fn one_address_fills_only_its_own_places_at_the_door() {
     drop((ours, others));
     assert!(house.call(&endpoint).await.is_ok());
 }
+
+#[tokio::test]
+async fn on_a_computer_that_controls_each_open_needs_the_person() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let (key, finger, data) = (&house.key, &house.finger, "{\"preset\":\"b1\"}");
+    assert_eq!(
+        caller.act(key, Action::Open, data).await,
+        Ok(Answer::NeedsConfirmation)
+    );
+    let nobody = caller.act_confirmed(key, &Nobody, Action::Open, data).await;
+    assert_eq!(nobody, Err(CallError::NotConfirmed));
+    let by_the_order_key = caller.act_confirmed(key, key, Action::Open, data).await;
+    assert_eq!(by_the_order_key, Ok(Answer::Refused));
+    let by_the_person = caller.act_confirmed(key, finger, Action::Open, data).await;
+    assert_eq!(by_the_person, Ok(NOT_YET));
+    let missed = house.host.guests().take_missed().orders;
+    assert_eq!((missed.unconfirmed, missed.false_confirmation), (1, 1));
+}
+
+#[tokio::test]
+async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    assert_eq!(
+        caller.act(&house.key, Action::Agents, "").await,
+        Ok(Answer::NeedsPass)
+    );
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    assert_eq!(
+        caller.act(&house.key, Action::Agents, "").await,
+        Ok(NOT_YET)
+    );
+    assert_eq!(
+        caller.act(&house.key, Action::Message, "oi").await,
+        Ok(Answer::NeedsConfirmation)
+    );
+}
+
+struct Counting<'a>(&'a TestKey, AtomicU64);
+
+impl Confirmer for Counting<'_> {
+    async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+        self.1.fetch_add(1, Ordering::Relaxed);
+        self.0.confirm(what).await
+    }
+}
+
+#[tokio::test]
+async fn an_order_too_big_is_said_before_the_person_is_asked() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let finger = Counting(&house.finger, AtomicU64::new(0));
+    for data in [
+        "a".repeat(MAX_ORDER_BYTES),
+        "\"".repeat(MAX_ORDER_BYTES / 2),
+    ] {
+        let told = caller
+            .act_confirmed(&house.key, &finger, Action::Message, &data)
+            .await;
+        assert_eq!(told, Err(CallError::TooBig));
+    }
+    assert_eq!(finger.1.load(Ordering::Relaxed), 0);
+    let almost = "a".repeat(MAX_ORDER_BYTES - 4096);
+    let told = caller
+        .act_confirmed(&house.key, &finger, Action::Message, &almost)
+        .await;
+    assert_eq!(told, Ok(NOT_YET));
+    assert_eq!(finger.1.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn what_was_begun_ends_even_when_the_line_falls() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (stopping, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        caller.connection().close(0_u32.into(), b"gone");
+    });
+    assert!(stopping.is_err());
+    house.work.go.notify_one();
+    let ended = tokio::time::timeout(Duration::from_secs(5), house.work.done.notified()).await;
+    assert!(ended.is_ok());
+}
+
+#[tokio::test]
+async fn an_action_may_take_longer_than_a_number() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        tokio::time::sleep(PATIENCE + Duration::from_secs(1)).await;
+        house.work.go.notify_one();
+    });
+    assert_eq!(told, Ok(Answer::Outcome(STOPPED)));
+}
+
+#[tokio::test]
+async fn what_ends_after_a_computer_is_forgotten_leaves_nothing_of_it_behind() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (_, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        house.host.forget(id_of(&house.mac));
+        house.work.go.notify_one();
+    });
+    let twice = async {
+        while house.work.forgotten.lock().unwrap().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let twice = tokio::time::timeout(Duration::from_secs(5), twice).await;
+    assert!(twice.is_ok());
+    assert_eq!(
+        *house.work.forgotten.lock().unwrap(),
+        [id_of(&house.mac), id_of(&house.mac)]
+    );
+}
+
+#[tokio::test]
+async fn a_computer_cannot_pile_up_orders_by_calling_again() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    for _ in 0..ORDERS_PER_PEER {
+        let caller = house.call(&endpoint).await.unwrap();
+        tokio::select! {
+            told = caller.act(&house.key, Action::Stop, "{}") => panic!("{told:?}"),
+            () = house.work.began.notified() => {}
+        }
+        caller.connection().close(0_u32.into(), b"gone");
+    }
+    let caller = house.call(&endpoint).await.unwrap();
+    let many = Answer::Outcome(Outcome::NotDone(Why::TooManyOrders));
+    assert_eq!(
+        caller.act(&house.key, Action::Stop, "{}").await,
+        Ok(many.clone())
+    );
+    house.work.go.notify_one();
+    house.work.done.notified().await;
+    let freed =
+        async { while caller.act(&house.key, Action::Open, "{}").await == Ok(many.clone()) {} };
+    let freed = tokio::time::timeout(Duration::from_secs(5), freed).await;
+    assert!(freed.is_ok());
+}
+
+#[tokio::test]
+async fn pieces_go_over_the_line_both_ways_and_whole() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let id = CrossingId::new(&"a".repeat(32)).unwrap();
+    let whole: Vec<u8> = (0..PIECE * 2 + 7).map(|at| (at % 251) as u8).collect();
+    let mut at = 0;
+    for piece in whole.chunks(PIECE) {
+        at = caller.give_piece(&id, at, piece).await.unwrap();
+    }
+    assert_eq!(at, whole.len() as u64);
+    assert!(*house.work.kept.lock().unwrap() == whole);
+    let mut back = Vec::new();
+    while back.len() < whole.len() {
+        back.extend(caller.piece(&id, back.len() as u64).await.unwrap());
+    }
+    assert!(back == whole);
+    let past = caller.piece(&id, at).await;
+    assert_eq!(past, Err(NoPiece::Refused(Why::CrossingClosed)));
+    assert!(matches!(caller.see(&house.key).await, Ok(Answer::Seen(_))));
+}
+
+#[tokio::test]
+async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
+    let id = CrossingId::new(&"a".repeat(32)).unwrap();
+    for (is_closed, length) in [(true, 10), (false, PIECE + 1)] {
+        let house = House::new().await;
+        house.work.is_closed.store(is_closed, Ordering::Relaxed);
+        let endpoint = house.door(house.mac.clone()).await;
+        let caller = house.call(&endpoint).await.unwrap();
+        let told = caller.give_piece(&id, 0, &vec![1; length]).await;
+        assert!(matches!(told, Err(NoPiece::Line(_))), "{told:?}");
+        assert!(house.work.kept.lock().unwrap().is_empty());
+    }
+}
+
+mod meeting;
+mod road;
+#[cfg(unix)]
+mod ways;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../tauri"
-if grep -rnE 'KeyPair|SigningKey' host/src --include='*.rs' | grep -v '/tests\.rs:'; then
+if grep -rnE 'KeyPair|SigningKey' host/src --include='*.rs' | grep -vE '^[^:]*/tests(\.rs|/[a-z_]+\.rs):'; then
   echo "check-test-key: a crate do anfitrião não cria nem usa chave de assinar fora dos testes." >&2
   exit 1
 fi

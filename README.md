@@ -13,6 +13,7 @@ O app fala com o Windows só pelas conexões `ssh` que já existem; não abre po
 ## Precisa de
 
 - macOS 26 (Liquid Glass) e Xcode 26 ou mais novo (Swift 6.2+). Sem projeto do Xcode: é um pacote do SwiftPM.
+- Pra montar o app: o Rust, pelo [`rustup`](https://rustup.rs). O `scripts/build-app.sh` compila também o `bridge-host`, que vai dentro dele.
 - Pra usar de verdade: um Windows alcançável por `ssh windows` (cai no PowerShell), com o Claude Code e o `kiwi` instalados nele. No Mac, o Claude Code (as sessões em segundo plano) e, se usar o Channels, o `kiwi`; nenhum terminal específico. O Kiwi Channels é opcional: sem ele, o app funciona e só não mostra o canal de cada agente.
 
 ## Construir e testar

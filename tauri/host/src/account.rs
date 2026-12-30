@@ -1,0 +1,353 @@
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tokio::sync::Mutex as Turn;
+use tokio::time::sleep;
+
+use crate::client::{Line, Nothing, Server, ServerError, System, Unanswered, Web};
+use crate::joins::Joins;
+use crate::keyring::Keyring;
+use crate::login::{LoginError, Proof, Provider, through_the_browser};
+use crate::peers::MachineId;
+use crate::roster::Roster;
+
+#[cfg(test)]
+mod tests;
+
+const LOOKS_EVERY: Duration = Duration::from_millis(100);
+const LONGEST_NAME: usize = 100;
+const OUT: &str = "notInAnAccount";
+
+pub type Signs = Box<dyn Fn(&str) -> Vec<u8> + Send + Sync>;
+
+pub struct Here {
+    pub account: Desk<Web>,
+    pub joins: Joins<Web, Arc<Mutex<Roster<Keyring>>>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Why {
+    NoServer,
+    NoAnswer,
+    NoPort,
+    Expired,
+    SaidNo,
+    NotAllowed,
+    Busy,
+    ProviderBusy,
+    ProviderNoAnswer,
+    NotInAnAccount,
+    InAnotherAccount,
+    AnotherAccount,
+    TooManyMachines,
+    TooManyToday,
+    MayNotCancel,
+    NotThere,
+    Forgotten,
+    NoPower,
+    SameGroup,
+    NotNewer,
+    TwoOthers,
+    OnlyReceives,
+    WrongNumber,
+    OtherStopped,
+    Incomplete,
+    NotAccepted,
+    Moving,
+    ForgottenHere,
+    NeedsAVouch,
+    TooManyTries,
+    NoKey,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Seen {
+    pub has_no_owner: bool,
+    pub deletes_now: bool,
+    pub may_cancel: bool,
+    pub deletion: Option<Waiting>,
+    pub not_delivered: Vec<u64>,
+    pub machines: Vec<Computer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    pub at: u64,
+    pub asked_by: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Computer {
+    pub number: u64,
+    pub since: u64,
+    pub says_it_is: System,
+    pub machine: Option<MachineId>,
+    pub is_you: bool,
+    pub is_linked_to_you: bool,
+    pub is_loose: bool,
+    pub is_forgotten: bool,
+    pub entered_by_code: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Done {
+    Entered { name: Option<String> },
+    LeftAccount,
+    Account(Seen),
+    AccountChanged,
+    AccountDeleted,
+    AccountDeletedLater { at: u64 },
+    Joined { machine: MachineId },
+    GivenUp,
+    Unknown,
+    NotDone(Why),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+enum Ended {
+    Entered { profile: Profile },
+    Deleted,
+    DeletedLater { at: u64 },
+}
+
+#[derive(Deserialize)]
+struct Profile {
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Finish {
+    #[serde(flatten)]
+    proof: Proof,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<System>,
+}
+
+#[derive(Serialize)]
+struct Numbered {
+    number: u64,
+}
+
+enum Fell {
+    Lost,
+    Ended(Done),
+}
+
+pub struct Desk<L> {
+    server: Server<L, Signs>,
+    one: Turn<()>,
+}
+
+impl<L: Line> Desk<L> {
+    pub const fn new(server: Server<L, Signs>) -> Self {
+        Self {
+            server,
+            one: Turn::const_new(()),
+        }
+    }
+
+    pub async fn enter(
+        &self,
+        with: Provider,
+        opens: impl Fn(String),
+        is_given_up: impl Fn() -> bool,
+    ) -> Done {
+        let system = Some(System::here());
+        let ended = self.browser("login-finish", with, system, opens, is_given_up);
+        match ended.await {
+            Ok(Ended::Entered { profile }) => Done::Entered {
+                name: profile.name.as_deref().and_then(clean_name),
+            },
+            Ok(_) => Done::Unknown,
+            Err(Fell::Ended(done)) => done,
+            Err(Fell::Lost) => match self.look().await {
+                Err(ServerError::Refused(why)) if why == OUT => Done::NotDone(Why::NoAnswer),
+                _ => Done::Unknown,
+            },
+        }
+    }
+
+    pub async fn delete(
+        &self,
+        with: Provider,
+        opens: impl Fn(String),
+        is_given_up: impl Fn() -> bool,
+    ) -> Done {
+        let ended = self.browser("delete", with, None, opens, is_given_up);
+        match ended.await {
+            Ok(Ended::Deleted) => Done::AccountDeleted,
+            Ok(Ended::DeletedLater { at }) => Done::AccountDeletedLater { at },
+            Ok(Ended::Entered { .. }) => Done::Unknown,
+            Err(Fell::Ended(done)) => done,
+            Err(Fell::Lost) => match self.look().await {
+                Ok(Seen {
+                    deletion: Some(Waiting { at, .. }),
+                    ..
+                }) => Done::AccountDeletedLater { at },
+                Ok(_) => Done::NotDone(Why::NoAnswer),
+                Err(ServerError::Refused(why)) if why == OUT => Done::AccountDeleted,
+                Err(_) => Done::Unknown,
+            },
+        }
+    }
+
+    pub async fn leave(&self) -> Done {
+        match self.server.ask_once("leave", &Nothing {}).await {
+            Ok(Nothing {}) => Done::LeftAccount,
+            Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
+                match self.look().await {
+                    Ok(_) => Done::NotDone(Why::NoAnswer),
+                    Err(ServerError::Refused(why)) if why == OUT => Done::LeftAccount,
+                    Err(_) => Done::Unknown,
+                }
+            }
+            Err(Unanswered::NeverSent(why) | Unanswered::Sent(why)) => not_done(why),
+        }
+    }
+
+    pub async fn cancel_the_deletion(&self) -> Done {
+        let is_done = |seen: &Seen| seen.deletion.is_none();
+        self.changes("delete-cancel", &Nothing {}, is_done).await
+    }
+
+    pub async fn was_not_me(&self, number: u64) -> Done {
+        let is_done = |seen: &Seen| {
+            let sees_all = seen.machines.iter().any(|it| it.is_you && !it.is_forgotten);
+            sees_all && seen.machines.iter().all(|it| it.number != number)
+        };
+        self.changes("was-not-me", &Numbered { number }, is_done)
+            .await
+    }
+
+    pub async fn see(&self) -> Done {
+        self.look().await.map_or_else(not_done, Done::Account)
+    }
+
+    async fn look(&self) -> Result<Seen, ServerError> {
+        self.server.ask("account", &Nothing {}).await
+    }
+
+    async fn changes(
+        &self,
+        action: &str,
+        what: &(impl Serialize + Sync),
+        is_done: impl Fn(&Seen) -> bool,
+    ) -> Done {
+        match self.server.ask_once(action, what).await {
+            Ok(Nothing {}) => Done::AccountChanged,
+            Err(Unanswered::Sent(ServerError::NoAnswer | ServerError::Strange)) => {
+                match self.look().await {
+                    Ok(seen) if is_done(&seen) => Done::AccountChanged,
+                    Ok(_) => Done::NotDone(Why::NoAnswer),
+                    Err(why @ ServerError::Refused(_)) => not_done(why),
+                    Err(_) => Done::Unknown,
+                }
+            }
+            Err(Unanswered::NeverSent(why) | Unanswered::Sent(why)) => not_done(why),
+        }
+    }
+
+    async fn browser(
+        &self,
+        action: &str,
+        with: Provider,
+        system: Option<System>,
+        opens: impl Fn(String),
+        is_given_up: impl Fn() -> bool,
+    ) -> Result<Ended, Fell> {
+        let Some(_one) = unless(&is_given_up, self.one.lock()).await else {
+            return Err(Fell::Ended(Done::GivenUp));
+        };
+        let is_out = AtomicBool::new(false);
+        let ends = |proof| {
+            is_out.store(true, Ordering::Relaxed);
+            let is_out = &is_out;
+            async move {
+                let finish = Finish { proof, system };
+                let ended = self.server.ask_once(action, &finish).await;
+                ended.map_err(|it| match it {
+                    Unanswered::Sent(why @ (ServerError::NoAnswer | ServerError::Strange)) => why,
+                    Unanswered::Sent(why) | Unanswered::NeverSent(why) => {
+                        is_out.store(false, Ordering::Relaxed);
+                        why
+                    }
+                })
+            }
+        };
+        let closes = || !is_out.load(Ordering::Relaxed) && is_given_up();
+        let login = through_the_browser(&self.server, with, opens, ends);
+        match unless(closes, login).await {
+            None => {
+                self.give_up().await;
+                Err(Fell::Ended(Done::GivenUp))
+            }
+            Some(Ok(ended)) => Ok(ended),
+            Some(Err(_)) if is_out.load(Ordering::Relaxed) => Err(Fell::Lost),
+            Some(Err(why)) => Err(Fell::Ended(self.given_back(why).await)),
+        }
+    }
+
+    async fn given_back(&self, why: LoginError) -> Done {
+        self.give_up().await;
+        Done::NotDone(match why {
+            LoginError::NoPort => Why::NoPort,
+            LoginError::StrangePage => Why::Failed,
+            LoginError::Expired => Why::Expired,
+            LoginError::Failed(word) => why_of(word),
+            LoginError::Server(why) => return not_done(why),
+        })
+    }
+
+    async fn give_up(&self) {
+        let _: Result<Nothing, ServerError> = self.server.ask("login-give-up", &Nothing {}).await;
+    }
+}
+
+pub(crate) async fn unless<T>(
+    is_given_up: impl Fn() -> bool,
+    work: impl Future<Output = T>,
+) -> Option<T> {
+    let given_up = async {
+        while !is_given_up() {
+            sleep(LOOKS_EVERY).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = given_up => None,
+        done = work => Some(done),
+    }
+}
+
+pub(crate) fn not_done(why: ServerError) -> Done {
+    Done::NotDone(match why {
+        ServerError::NoAnswer => Why::NoAnswer,
+        ServerError::Strange => Why::Failed,
+        ServerError::Refused(word) => why_of(word),
+    })
+}
+
+fn why_of(word: String) -> Why {
+    serde_json::from_value(Value::String(word)).unwrap_or(Why::Failed)
+}
+
+fn clean_name(name: &str) -> Option<String> {
+    let is_odd = |it: char| {
+        it.is_control()
+            || matches!(it, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
+    };
+    let clean: String = name.chars().filter(|it| !is_odd(*it)).collect();
+    let clean: String = clean.trim().chars().take(LONGEST_NAME).collect();
+    (!clean.is_empty()).then_some(clean)
+}

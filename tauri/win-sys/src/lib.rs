@@ -1,11 +1,12 @@
 #[cfg(windows)]
 mod accent;
 #[cfg(windows)]
-mod children;
+pub mod children;
 #[cfg(windows)]
 mod chip;
 #[cfg(windows)]
-mod desktop;
+pub mod desktop;
+pub mod disk;
 #[cfg(windows)]
 mod elevated;
 #[cfg(windows)]
@@ -27,6 +28,8 @@ mod sddl;
 mod snap;
 mod snap_place;
 #[cfg(windows)]
+mod stdio;
+#[cfg(windows)]
 mod system_menu;
 
 #[cfg(windows)]
@@ -44,7 +47,10 @@ pub use elevated::is_elevated;
 #[cfg(windows)]
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]
-pub use hello::{HELLO_KEY, HelloError, create_key, delete_key, hello_supported, public_key, sign};
+pub use hello::{
+    BridgeName, HELLO_KEY, HelloError, confirm, confirm_public_key, create_confirm_key, create_key,
+    delete_confirm_key, delete_key, hello_supported, public_key, sign,
+};
 #[cfg(windows)]
 pub use instance::{
     Answer, BRIDGE_INSTANCE, Called, ClosingSignal, FirstInstance, Instance, SecondInstance,
@@ -65,5 +71,7 @@ pub use sddl::{is_sid, owner_only_sddl};
 #[cfg(windows)]
 pub use snap::{SnapEvent, SnapOverlay, attach_snap_overlay};
 pub use snap_place::{ButtonPlace, MAXIMIZE_BUTTON, Spot, place_button};
+#[cfg(windows)]
+pub use stdio::keep_stdio_from_children;
 #[cfg(windows)]
 pub use system_menu::open_system_menu;

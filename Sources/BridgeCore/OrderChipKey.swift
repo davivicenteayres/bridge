@@ -11,6 +11,8 @@ public enum OrderChipError: Error, Equatable {
 
 public struct OrderChipKey: Sendable {
     public static let header = "kiwibridge-host-order-v1\n"
+    public static let forgetHeader = "kiwibridge-host-forget-v1\n"
+    public static let listHeader = "kiwibridge-host-list-v1\n"
     public static let maxBytes = 4096
 
     private let key: SecureEnclave.P256.Signing.PrivateKey
@@ -23,14 +25,13 @@ public struct OrderChipKey: Sendable {
         guard SecureEnclave.isAvailable else { throw OrderChipError.noChip }
         guard !FileManager.default.fileExists(atPath: url.path) else { throw OrderChipError.exists }
         let key = try SecureEnclave.P256.Signing.PrivateKey()
-        try save(key.dataRepresentation, at: url)
+        try ChipFile.save(key.dataRepresentation, at: url)
         return OrderChipKey(key: key)
     }
 
     public static func open(at url: URL = defaultURL) throws -> OrderChipKey {
         guard SecureEnclave.isAvailable else { throw OrderChipError.noChip }
-        guard FileManager.default.fileExists(atPath: url.path) else { throw OrderChipError.noKey }
-        let data = try Data(contentsOf: url)
+        let data = try ChipFile.read(at: url)
         guard let key = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data) else {
             throw OrderChipError.otherChip
         }
@@ -38,8 +39,7 @@ public struct OrderChipKey: Sendable {
     }
 
     public static func delete(at url: URL = defaultURL) throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        try FileManager.default.removeItem(at: url)
+        try ChipFile.delete(at: url)
     }
 
     public var publicPoint: Data { key.publicKey.x963Representation }
@@ -50,22 +50,6 @@ public struct OrderChipKey: Sendable {
     }
 
     static func isOrder(_ text: String) -> Bool {
-        text.utf8.count <= maxBytes && text.utf8.starts(with: header.utf8)
-    }
-
-    private static func save(_ data: Data, at url: URL) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let temp = url.deletingLastPathComponent().appending(path: ".\(url.lastPathComponent).\(UUID().uuidString)")
-        guard fm.createFile(atPath: temp.path, contents: data, attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        do {
-            try fm.moveItem(at: temp, to: url)
-        } catch {
-            try? fm.removeItem(at: temp)
-            throw error
-        }
+        text.utf8.count <= maxBytes && [header, forgetHeader, listHeader].contains { text.utf8.starts(with: $0.utf8) }
     }
 }

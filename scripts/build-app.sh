@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=${1:-release}
+case $CONFIG in
+  release) PROFILE=release ;;
+  debug) PROFILE=dev ;;
+  *) echo "build-app: não conheço a configuração $CONFIG." >&2; exit 1 ;;
+esac
+(cd tauri && PATH="$PATH:$HOME/.cargo/bin" cargo build --profile "$PROFILE" --locked -p bridge-host --bin bridge-host)
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
 APP="build/Bridge.app"
@@ -9,6 +15,7 @@ rm -rf "$APP" "build/Kiwi Bridge.app"
 mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
+cp "tauri/target/$CONFIG/bridge-host" "$APP/Contents/MacOS/bridge-host"
 xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --app-icon AppIcon \
   --output-partial-info-plist build/actool-partial.plist >/dev/null
@@ -39,5 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+codesign --force --sign - --identifier com.kiwiinit.kiwibridge.host "$APP/Contents/MacOS/bridge-host" >/dev/null
 codesign --force --sign - "$APP" >/dev/null
+codesign --verify --deep --strict "$APP"
 echo "$APP"

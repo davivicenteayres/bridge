@@ -794,7 +794,7 @@ impl GameMode {
             let request = SessionResume {
                 session_id: session.session_id.clone(),
                 folder: Some(session.cwd.clone()),
-                message: session.resume_message(RESUME_OPENING),
+                message: Some(session.resume_message(RESUME_OPENING)),
                 options: Vec::new(),
                 name: session
                     .name
