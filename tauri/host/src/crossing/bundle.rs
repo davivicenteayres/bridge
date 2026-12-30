@@ -137,7 +137,7 @@ fn open_into(bundle: &Path, folder: &Path) -> Result<(), BundleError> {
     Ok(())
 }
 
-fn new_folder(path: &Path) -> io::Result<()> {
+pub fn new_folder(path: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
