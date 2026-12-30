@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::io::{self, BufRead, Read, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc as threads};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::errands::{Ended, News, Wanted};
 use crate::order::encoded;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
 
@@ -14,6 +15,7 @@ pub const VERSION: u32 = 1;
 pub const LONGEST_LINE: usize = 256 * 1024;
 pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
+const MOST_ERRANDS: usize = 32;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -29,6 +31,10 @@ pub enum ToBridge {
     },
     NeverMind {
         number: u64,
+    },
+    News {
+        errand: u64,
+        what: News,
     },
 }
 
@@ -52,6 +58,8 @@ pub enum Question {
 )]
 pub enum FromBridge {
     Answers { number: u64, answer: Answer },
+    Wants { errand: u64, what: Wanted },
+    GivesUp { errand: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -72,6 +80,20 @@ pub enum End {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CouldNotAsk;
 
+pub struct Wish {
+    pub errand: u64,
+    pub what: Wanted,
+    given_up: Arc<AtomicBool>,
+}
+
+impl Wish {
+    pub fn is_given_up(&self) -> bool {
+        self.given_up.load(Ordering::Acquire)
+    }
+}
+
+pub type Open = (Arc<Link>, oneshot::Receiver<End>, mpsc::Receiver<Wish>);
+
 enum Waiting {
     Task(oneshot::Sender<Answer>),
     Thread(threads::Sender<Answer>),
@@ -82,15 +104,14 @@ pub struct Link {
     waiting: Mutex<Option<BTreeMap<u64, Waiting>>>,
     next: AtomicU64,
     ended: Mutex<Option<oneshot::Sender<End>>>,
+    wishes: Mutex<Option<mpsc::Sender<Wish>>>,
+    errands: Mutex<BTreeMap<u64, Arc<AtomicBool>>>,
 }
 
 impl Link {
-    pub fn over(
-        read: impl Read + Send + 'static,
-        write: impl Write + Send + 'static,
-    ) -> (Arc<Self>, oneshot::Receiver<End>) {
+    pub fn over(read: impl Read + Send + 'static, write: impl Write + Send + 'static) -> Open {
         let (lines, said) = mpsc::channel(MOST_UNREAD);
-        let (link, end) = Self::new(lines);
+        let (link, end, wishes) = Self::new(lines);
         let (reader, writer) = (Arc::downgrade(&link), Arc::downgrade(&link));
         std::thread::spawn(move || read_lines(read, &reader));
         std::thread::spawn(move || {
@@ -99,23 +120,37 @@ impl Link {
                 link.end(End::BridgeGone);
             }
         });
-        (link, end)
+        (link, end, wishes)
     }
 
-    fn new(lines: mpsc::Sender<Vec<u8>>) -> (Arc<Self>, oneshot::Receiver<End>) {
+    fn new(lines: mpsc::Sender<Vec<u8>>) -> Open {
+        let (wish, wishes) = mpsc::channel(MOST_ERRANDS);
         let (ended, end) = oneshot::channel();
         let link = Arc::new(Self {
             lines,
             waiting: Mutex::new(Some(BTreeMap::new())),
             next: AtomicU64::new(1),
             ended: Mutex::new(Some(ended)),
+            wishes: Mutex::new(Some(wish)),
+            errands: Mutex::default(),
         });
         link.say(&ToBridge::Ready { version: VERSION });
-        (link, end)
+        (link, end, wishes)
     }
 
-    pub const fn signer(self: &Arc<Self>, errand: Option<u64>) -> LinkSigner<'_> {
-        LinkSigner { link: self, errand }
+    pub fn signer(self: &Arc<Self>, errand: Option<u64>) -> LinkSigner {
+        LinkSigner {
+            link: Arc::clone(self),
+            errand,
+        }
+    }
+
+    pub fn ended(&self, errand: u64, how: Ended) {
+        held(&self.errands).remove(&errand);
+        let what = News::Ended(how);
+        if !self.say(&ToBridge::News { errand, what }) {
+            self.end(End::BridgeGone);
+        }
     }
 
     pub async fn ask(&self, errand: Option<u64>, what: Question) -> Result<Answer, CouldNotAsk> {
@@ -155,9 +190,38 @@ impl Link {
     }
 
     fn hear(&self, line: &[u8]) -> bool {
-        let Ok(FromBridge::Answers { number, answer }) = serde_json::from_slice(line) else {
+        match serde_json::from_slice(line) {
+            Ok(FromBridge::Answers { number, answer }) => self.answered(number, answer),
+            Ok(FromBridge::Wants { errand, what }) => self.wanted(errand, what),
+            Ok(FromBridge::GivesUp { errand }) => {
+                if let Some(given_up) = held(&self.errands).get(&errand) {
+                    given_up.store(true, Ordering::Release);
+                }
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn wanted(&self, errand: u64, what: Wanted) -> bool {
+        let given_up = Arc::new(AtomicBool::new(false));
+        let mut errands = held(&self.errands);
+        if errands.contains_key(&errand) {
             return false;
+        }
+        errands.insert(errand, Arc::clone(&given_up));
+        drop(errands);
+        let wish = Wish {
+            errand,
+            what,
+            given_up,
         };
+        held(&self.wishes)
+            .as_ref()
+            .is_some_and(|wishes| wishes.try_send(wish).is_ok())
+    }
+
+    fn answered(&self, number: u64, answer: Answer) -> bool {
         let asked = held(&self.waiting)
             .as_mut()
             .and_then(|all| all.remove(&number));
@@ -171,12 +235,16 @@ impl Link {
 
     fn end(&self, end: End) {
         drop(held(&self.waiting).take());
+        drop(held(&self.wishes).take());
+        for given_up in held(&self.errands).values() {
+            given_up.store(true, Ordering::Release);
+        }
         if let Some(ended) = held(&self.ended).take() {
             let _is_heard = ended.send(end).is_ok();
         }
     }
 
-    fn say(&self, what: &ToBridge) -> bool {
+    pub fn say(&self, what: &ToBridge) -> bool {
         let Ok(mut line) = serde_json::to_vec(what) else {
             return false;
         };
@@ -203,12 +271,13 @@ impl Drop for Asked<'_> {
     }
 }
 
-pub struct LinkSigner<'a> {
-    link: &'a Arc<Link>,
+#[derive(Clone)]
+pub struct LinkSigner {
+    link: Arc<Link>,
     errand: Option<u64>,
 }
 
-impl LinkSigner<'_> {
+impl LinkSigner {
     async fn bytes(&self, what: Question) -> Option<Vec<u8>> {
         match self.link.ask(self.errand, what).await {
             Ok(Answer::Bytes(bytes)) => Some(bytes),
@@ -217,14 +286,14 @@ impl LinkSigner<'_> {
     }
 }
 
-impl OrderSigner for LinkSigner<'_> {
+impl OrderSigner for LinkSigner {
     async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
         let signature = self.bytes(Question::SignOrder(order.clone())).await?;
         signature.try_into().ok()
     }
 }
 
-impl Confirmer for LinkSigner<'_> {
+impl Confirmer for LinkSigner {
     async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
         self.bytes(Question::Confirm(what.clone())).await
     }

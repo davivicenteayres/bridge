@@ -108,7 +108,7 @@ async fn told_to_close(until: Until) {
         Until::Parent => parent_gone().await,
         Until::System => std::future::pending().await,
         Until::Bridge => {
-            let (_link, end) = Link::over(std::io::stdin(), std::io::stdout());
+            let (_link, end, _wishes) = Link::over(std::io::stdin(), std::io::stdout());
             if end.await == Ok(End::NotUnderstood) {
                 eprintln!("bridge-host: não entendi a Bridge, e fechei.");
             }

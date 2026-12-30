@@ -15,6 +15,7 @@ use crate::order::Action;
 use crate::peers::MachineId;
 
 const TRIES: usize = 4;
+const MOST_SHOWN: usize = 100;
 const BETWEEN_TRIES: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -493,13 +494,13 @@ impl CoreHands {
         Ok(core.turn_on(&known).await)
     }
 
-    pub fn unreadable(&self) -> Result<usize, Why> {
-        self.0
-            .mover()?
-            .arrivals
-            .ledger()
-            .unreadable()
-            .map_err(refused)
+    pub fn crossings(&self) -> Result<(Vec<Crossing>, usize), Why> {
+        let ledger = self.0.mover()?.arrivals.ledger();
+        let mut all = ledger.all_readable().map_err(refused)?;
+        all.retain(|known| known.phase != Phase::Dead || known.is_open());
+        all.sort_by_key(|known| std::cmp::Reverse(known.since));
+        all.truncate(MOST_SHOWN);
+        Ok((all, ledger.unreadable().map_err(refused)?))
     }
 
     pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {
