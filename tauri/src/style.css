@@ -2401,3 +2401,132 @@ dialog > .window-buttons {
     margin: 2px 0 4px;
   }
 }
+
+.hub {
+  display: grid;
+  gap: 8px;
+}
+
+.hub-scene {
+  --beside: min(29.6cqw, 102.6cqh);
+  position: relative;
+  height: clamp(170px, 34vh, 260px);
+  font-size: var(--text-callout);
+  container-type: size;
+}
+
+.hub-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.spoke {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--corner-item);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-callout);
+  text-align: left;
+}
+
+.spoke:hover,
+.spoke[aria-pressed="true"] {
+  background: var(--fill);
+}
+
+.spoke > b,
+.hub-here > b {
+  max-width: 100%;
+  font-size: var(--text-body);
+}
+
+.spoke > b,
+.spoke-line {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spoke-under {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@container (height < 15em) {
+  .spoke-under {
+    display: none;
+  }
+}
+
+.spoke-trouble {
+  color: var(--orange-text);
+}
+
+.spoke-join {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hub-scene > .spoke {
+  position: absolute;
+  max-width: calc(50cqw - var(--beside));
+  transform: translateY(-50%);
+}
+
+.hub-scene > .left {
+  right: calc(50% + var(--beside));
+  align-items: flex-end;
+  text-align: right;
+}
+
+.hub-scene > .right {
+  left: calc(50% + var(--beside));
+}
+
+.hub-scene > .top {
+  top: 29%;
+}
+
+.hub-scene > .bottom {
+  top: 71%;
+}
+
+.hub-here {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: var(--text-callout);
+}
+
+.hub-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.hub-rest > .spoke {
+  flex-direction: row;
+  gap: 8px;
+}
+
+.hub-rest .spoke-under {
+  display: none;
+}

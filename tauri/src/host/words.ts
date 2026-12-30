@@ -321,6 +321,7 @@ export function readNews(value: unknown): News {
 }
 
 const longestName = 60;
+export const NAMELESS = "sem nome";
 
 export function clean(name: string): string {
   const kept = [...name]
@@ -331,7 +332,7 @@ export function clean(name: string): string {
     .replace(/^ /, "");
   const letters = [...kept];
   const words = letters.slice(0, longestName).join("").trim();
-  if (words === "") return "sem nome";
+  if (words === "") return NAMELESS;
   return letters.length > longestName ? `${words}…` : words;
 }
 

@@ -11,6 +11,7 @@ import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
+import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
 import { HostNotices } from "./host/HostPanel.tsx";
 import { DemoPonte, hostStore, parseDemoComputer, type DemoComputer } from "./host/live.tsx";
 import { asksBefore, drafts } from "./presets/drafts.ts";
@@ -59,6 +60,7 @@ function Content({
     case "agents":
       return <LiveAgentsTab here={here} />;
     case "bridge":
+      if (isHubWord(demoComputer)) return <DemoHub here={here} asks={asks} word={demoComputer} />;
       if (demoComputer !== null) return <DemoPonte word={demoComputer} />;
       return (
         <>

@@ -7,7 +7,7 @@ import { shownAs } from "./words.ts";
 
 export const hostStore = new HostStore(coreDesk);
 
-const words = ["list", "moving", "open", "bring", "send"] as const;
+const words = ["list", "moving", "open", "bring", "send", "hub", "hubOther", "hubFull"] as const;
 export type DemoComputer = (typeof words)[number];
 
 export const parseDemoComputer = (value: unknown): DemoComputer | null =>
@@ -15,7 +15,7 @@ export const parseDemoComputer = (value: unknown): DemoComputer | null =>
 
 const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
 
-const demoHere: HostHere = {
+export const demoHere: HostHere = {
   agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],
   presets: demoList.presets,
   projects: ["docs", "side-project"],
