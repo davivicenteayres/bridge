@@ -364,4 +364,6 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 #[cfg(test)]
+mod shared;
+#[cfg(test)]
 mod tests;
