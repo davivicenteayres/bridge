@@ -78,7 +78,9 @@ public struct HostPhrases: Sendable, Decodable {
                 default: nil
                 }
             }
-        return which.map { fill(box[$0.rawValue], shown) }
+        let number = asked.typed.map { "\($0.prefix(3)) \($0.dropFirst(3))" }
+        guard which != .join || number != nil else { return nil }
+        return which.map { fill(box[$0.rawValue], shown, ["number": number ?? ""]) }
     }
 
     public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {

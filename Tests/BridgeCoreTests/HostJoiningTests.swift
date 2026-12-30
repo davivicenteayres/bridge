@@ -10,6 +10,7 @@ private final class JoinKeys: HostKeys {
     let made: Data
     let answersBox: Bool
     let said = Mutex<[String]>([])
+    let boxes = Mutex<[HostBox]>([])
 
     init(orders: Data, made: Data, answersBox: Bool = true) {
         self.orders = orders
@@ -33,6 +34,7 @@ private final class JoinKeys: HostKeys {
 
     func confirm(_ box: HostBox) async -> Data? {
         note(box.text)
+        boxes.withLock { $0.append(box) }
         guard !answersBox else { return Data([5]) }
         try? await Task.sleep(for: .seconds(60))
         return Task.isCancelled ? nil : Data([6])
@@ -48,8 +50,9 @@ private final class JoinKeys: HostKeys {
         let joins: [Case]
     }
 
-    private static let file = URL(filePath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/host-link.json")
+    private static let repo = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    private static let file = repo.appending(path: "Tests/shared/host-link.json")
     private static let bridge = String(repeating: "ab", count: 16)
     private let cases: [Shared.Case]
     private let lines: [String]
@@ -131,6 +134,12 @@ private final class JoinKeys: HostKeys {
         await pipe.waitFor(10)
         #expect(pipe.lines[9].contains(#""done""#))
         #expect(keys.said.withLock { $0 } == ["make", cases[0].text, "keep"])
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let shown = HostShown(agent: "", there: "outro computador")
+        let box = try #require(keys.boxes.withLock { $0.first })
+        #expect(phrases.reason(box, shown) == "juntar este computador ao que mostra o número 042 917")
+        let bare = HostBox(errand: 7, request: .join, shows: .request, bridge: box.bridge, text: box.text)
+        #expect(phrases.reason(bare, shown) == nil)
         await talk.stop()
     }
 

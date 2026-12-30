@@ -4,7 +4,7 @@
     "message": "mandar a sua mensagem ao agente “{agent}” no computador “{there}”",
     "sendAway": "levar o agente “{agent}” para o computador “{there}”",
     "bringHere": "trazer o agente “{agent}” do computador “{there}” para cá",
-    "join": "juntar este computador ao que mostrou o número que você escreveu",
+    "join": "juntar este computador ao que mostra o número {number}",
     "lookAndStop": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
     "everything": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas"
   },

@@ -11,6 +11,7 @@ public struct HostBox: Sendable, Equatable {
     public let shows: Shows
     let bridge: BridgeName
     let text: String
+    var typed: String?
 }
 
 public struct HostGuard: Sendable {
@@ -32,7 +33,7 @@ public struct HostGuard: Sendable {
         var confirmed: HostOrder?
         var hasAskedForPass = false
         var isSigned = false
-        var hasTyped = false
+        var typed: String?
         var join: Join?
     }
 
@@ -55,9 +56,9 @@ public struct HostGuard: Sendable {
         kept[errand] != nil
     }
 
-    mutating func types(for errand: UInt64) -> Bool {
-        guard let known = kept[errand], known.request == .join, known.join != nil, !known.hasTyped else { return false }
-        kept[errand]?.hasTyped = true
+    mutating func types(_ number: String, for errand: UInt64) -> Bool {
+        guard let known = kept[errand], known.request == .join, known.join != nil, known.typed == nil else { return false }
+        kept[errand]?.typed = number
         return true
     }
 
@@ -72,11 +73,11 @@ public struct HostGuard: Sendable {
     }
 
     mutating func judge(accepting joining: HostJoining, with bridge: BridgeName, orders: Data, for errand: UInt64?) -> Verdict {
-        guard let errand, let known = kept[errand], known.hasTyped, let join = known.join, join.bridge == bridge, !join.hasOpenedBox,
+        guard let errand, let known = kept[errand], let typed = known.typed, let join = known.join, join.bridge == bridge, !join.hasOpenedBox,
             joining.isOurs(orders: orders, confirms: join.confirms)
         else { return .refuse }
         kept[errand]?.join?.hasOpenedBox = true
-        return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: joining.text))
+        return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: joining.text, typed: typed))
     }
 
     mutating func accepted(_ errand: UInt64) {

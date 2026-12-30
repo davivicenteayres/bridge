@@ -243,7 +243,7 @@ public actor HostTalk {
 
     public func typed(_ number: String, for errand: UInt64) -> Bool {
         let isNumber = number.utf8.count == 6 && number.utf8.allSatisfy { (48...57).contains($0) }
-        guard isReady, !isClosed, isNumber, kept.types(for: errand) else { return false }
+        guard isReady, !isClosed, isNumber, kept.types(number, for: errand) else { return false }
         say(HostSays(typed: .init(errand: errand, number: number)))
         return true
     }
