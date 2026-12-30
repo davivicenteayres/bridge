@@ -80,6 +80,14 @@ public struct HostGuard: Sendable {
         return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: joining.text, typed: typed))
     }
 
+    mutating func judge(vouching joining: HostJoining, by machine: HostMachine, with bridge: BridgeName, for errand: UInt64?) -> Verdict {
+        guard let errand, let known = kept[errand], !known.isSigned, case .vouch(_, let typed?) = known.request,
+            joining.isAskedOf(machine), joining.numberThere == typed
+        else { return .refuse }
+        kept[errand]?.isSigned = true
+        return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: joining.vouchText(by: machine), typed: typed))
+    }
+
     mutating func accepted(_ errand: UInt64) {
         kept[errand]?.join?.isAccepted = true
     }

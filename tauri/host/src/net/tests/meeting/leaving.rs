@@ -321,6 +321,7 @@ async fn nobody_joins_while_the_bridges_are_of_another_account() {
         is_moving: Box::new(|_| false),
         now: || NOW,
         one: tokio::sync::Mutex::new(()),
+        bell: Default::default(),
     };
     let join = async || {
         let asked = Asked {

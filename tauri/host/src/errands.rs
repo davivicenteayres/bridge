@@ -279,7 +279,6 @@ async fn done(
             let done = |()| account::Done::ComputerNamed;
             Ended::OfAccount(named.map_or_else(account::Done::NotDone, done))
         }
-        Wanted::Vouch { .. } => Ended::OfAccount(account::Done::NotDone(account::Why::NotThere)),
         Wanted::StartAgain => {
             let hands = hands.clone();
             let is_free = Box::new(move || !hands.has_one_open());
@@ -310,6 +309,7 @@ async fn done(
         | Wanted::DeleteAccount { .. }
         | Wanted::CancelDeletion
         | Wanted::Join
+        | Wanted::Vouch { .. }
         | Wanted::RenameMe { .. }
         | Wanted::ChoosePhoto { .. }
         | Wanted::UseAccountPhoto
@@ -331,6 +331,7 @@ async fn of_account(
         joins,
         entered,
         about,
+        vouches,
         ..
     } = people;
     let is_given_up = || wish.is_given_up();
@@ -344,6 +345,10 @@ async fn of_account(
             };
             joins.join(asked, is_given_up).await
         }
+        Wanted::Vouch { request, typed } => match vouches {
+            Some(vouches) => vouches.give(request, typed.as_deref(), wish.errand).await,
+            None => account::Done::NotDone(account::Why::NotThere),
+        },
         Wanted::Login { with } => {
             let done = people.enter(with, opens, is_given_up).await;
             if matches!(done, account::Done::Entered { .. }) {

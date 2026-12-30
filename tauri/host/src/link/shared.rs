@@ -144,6 +144,26 @@ fn both_sides_sign_the_same_words_to_join() {
     assert_eq!(said.to_vec(), shared("joins"));
 }
 
+#[test]
+fn both_sides_sign_the_same_words_to_vouch() {
+    let said = crate::join::tests::known_vouching().map(|proof| {
+        let by = MachineId::new([3; 32]);
+        let typed = proof.shown_there();
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::Vouch {
+                bridge: "ab".repeat(16),
+                by,
+                joining: Box::new(Joining::of_proof(&proof)),
+            },
+        };
+        let text = proof.text_to_vouch(by);
+        serde_json::json!({"line": line, "typed": typed, "text": text})
+    });
+    assert_eq!(said.to_vec(), shared("vouches"));
+}
+
 fn confirms(what: ToConfirm) -> (Question, String) {
     let text = what.text();
     let bridge = "ab".repeat(16);

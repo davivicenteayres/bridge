@@ -21,6 +21,7 @@ use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSign
 use crate::peers::MachineId;
 use crate::photo::{BYTES, Photo};
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
+use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 const LONGEST_CONFIRMATION: usize = 1024;
 
@@ -137,6 +138,20 @@ impl Caller {
     pub async fn about_you(&self) -> Result<Told, CallError> {
         match self.ask(&Asked::AboutYou).await? {
             Answer::AboutYou(told) => Ok(told),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn petitions(&self) -> Result<Petitions, CallError> {
+        match self.ask(&Asked::Petitions).await? {
+            Answer::Petitions(all) => Ok(all),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn vouch(&self, of: Of, says: Verdict) -> Result<Landed, CallError> {
+        match self.ask(&Asked::Vouch { of, says }).await? {
+            Answer::Vouched(landed) => Ok(landed),
             _ => Err(CallError::NotUnderstood),
         }
     }
@@ -303,7 +318,9 @@ impl Caller {
             | Asked::SameBridge(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
-            | Asked::PhotoOfYou(_) => PATIENCE,
+            | Asked::PhotoOfYou(_)
+            | Asked::Petitions
+            | Asked::Vouch { .. } => PATIENCE,
             Asked::Order(_) | Asked::Forgot(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await
