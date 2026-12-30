@@ -249,7 +249,11 @@ extension HostTalk {
                                 come: 5, go: 1, isCut: true),
                             HostClaudeChange(path: ".mcp.json", kind: .added, lines: [.init(.comes, "{}")], come: 1, go: 0),
                         ], secondsLeft: 600)),
-                .ended(.code(HostCode(folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true))),
+                .ended(
+                    .code(
+                        HostCode(
+                            folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true,
+                            through: [there]))),
                 .ended(.moved(.stayed(.noAnswer))), .ended(.notDone(.providerClosed)),
             ])
         let you = shared.others.compactMap { line in
