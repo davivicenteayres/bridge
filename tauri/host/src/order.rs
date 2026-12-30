@@ -1,12 +1,15 @@
+use aws_lc_rs::digest::{SHA256, digest};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
+use crate::confirm::Confirmation;
 use crate::peers::{MachineId, OrderKey};
 
 pub const HEADER: &str = "kiwibridge-host-order-v1";
-pub const MAX_ORDER_BYTES: usize = 4096;
+pub const MAX_ORDER_BYTES: usize = 32 * 1024;
+pub const MAX_SIGNED_BYTES: usize = 4096;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Base64Bytes<const N: usize>(pub [u8; N]);
@@ -35,12 +38,22 @@ impl<'de, const N: usize> Deserialize<'de> for Base64Bytes<N> {
 #[serde(rename_all = "camelCase")]
 pub enum Action {
     See,
+    Agents,
+    Stop,
+    Open,
+    Message,
+    Move,
 }
 
 impl Action {
     const fn word(self) -> &'static str {
         match self {
             Self::See => "see",
+            Self::Agents => "agents",
+            Self::Stop => "stop",
+            Self::Open => "open",
+            Self::Message => "message",
+            Self::Move => "move",
         }
     }
 }
@@ -50,20 +63,17 @@ impl Action {
 pub struct Order {
     pub to: MachineId,
     pub action: Action,
+    #[serde(default)]
+    pub data: String,
     pub nonce: Nonce,
     pub signature: OrderSignature,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirmation: Option<Confirmation>,
 }
 
 impl Order {
-    pub fn read(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() > MAX_ORDER_BYTES {
-            return None;
-        }
-        serde_json::from_slice(bytes).ok()
-    }
-
     pub fn is_signed_by(&self, from: MachineId, key: &OrderKey) -> bool {
-        let text = signed_text(from, self.to, self.action, &self.nonce);
+        let text = signed_text(from, self.to, self.action, &self.data, &self.nonce);
         UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key.bytes())
             .verify(text.as_bytes(), &self.signature.0)
             .is_ok()
@@ -71,16 +81,53 @@ impl Order {
 }
 
 pub fn is_order_text(text: &str) -> bool {
-    text.len() <= MAX_ORDER_BYTES
+    text.len() <= MAX_SIGNED_BYTES
         && text
             .strip_prefix(HEADER)
             .is_some_and(|rest| rest.starts_with('\n'))
 }
 
-pub fn signed_text(from: MachineId, to: MachineId, action: Action, nonce: &Nonce) -> String {
+pub fn signed_text(
+    from: MachineId,
+    to: MachineId,
+    action: Action,
+    data: &str,
+    nonce: &Nonce,
+) -> String {
+    body(HEADER, from, to, action, data, nonce)
+}
+
+pub(crate) fn body(
+    header: &str,
+    from: MachineId,
+    to: MachineId,
+    action: Action,
+    data: &str,
+    nonce: &Nonce,
+) -> String {
     format!(
-        "{HEADER}\nfrom:{from}\nto:{to}\naction:{}\nnonce:{}\n",
+        "{header}\nfrom:{from}\nto:{to}\naction:{}\ndata:{}\nnonce:{}\n",
         action.word(),
-        STANDARD.encode(nonce.0)
+        encoded::text(digest(&SHA256, data.as_bytes()).as_ref()),
+        encoded::text(&nonce.0)
     )
+}
+
+pub(crate) mod encoded {
+    use super::{Deserialize, Deserializer, Engine, Error, STANDARD, Serializer};
+
+    pub(crate) fn text(bytes: &[u8]) -> String {
+        STANDARD.encode(bytes)
+    }
+
+    pub(crate) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&text(bytes))
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD.decode(text).map_err(D::Error::custom)
+    }
 }

@@ -1,10 +1,13 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::confirm::{Allows, Need, Pass, Role};
 use crate::order::{Action, Base64Bytes, Nonce, Order};
-use crate::peers::{MachineId, Peers};
+use crate::peers::{MachineId, Peer, Peers};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(60);
+pub const CONFIRMED_LIFE: Duration = Duration::from_mins(3);
+pub const PASS_LIFE: Duration = Duration::from_hours(24);
 pub const NONCES_PER_PEER: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +17,10 @@ pub enum Refusal {
     NonceNotOurs,
     Expired,
     BadSignature,
+    NeedsPass,
+    NeedsConfirmation,
+    BadConfirmation,
+    WrongPass,
     NoRandom,
 }
 
@@ -52,16 +59,20 @@ struct Given {
 
 pub struct Desk {
     here: MachineId,
+    role: Role,
     peers: Peers,
     given: VecDeque<Given>,
+    passes: BTreeMap<MachineId, (Allows, Moment)>,
 }
 
 impl Desk {
-    pub fn new(here: MachineId, peers: Peers) -> Self {
+    pub const fn new(here: MachineId, role: Role, peers: Peers) -> Self {
         Self {
             here,
+            role,
             peers,
             given: VecDeque::new(),
+            passes: BTreeMap::new(),
         }
     }
 
@@ -70,7 +81,7 @@ impl Desk {
     }
 
     pub fn nonce_for(&mut self, line: Line, now: Moment) -> Result<Nonce, Refusal> {
-        if self.peers.key_of(line.peer).is_none() {
+        if self.peers.get(line.peer).is_none() {
             return Err(Refusal::NotAPeer);
         }
         let mut bytes = [0; 32];
@@ -91,34 +102,103 @@ impl Desk {
     }
 
     pub fn accept(&mut self, line: Line, order: &Order, now: Moment) -> Result<Action, Refusal> {
-        let Some(key) = self.peers.key_of(line.peer) else {
-            return Err(Refusal::NotAPeer);
+        let given = self.spend(line, &order.nonce)?;
+        let need = self.role.needs(order.action);
+        let life = match need {
+            Need::EachTime => CONFIRMED_LIFE,
+            Need::Nothing | Need::DayPass => NONCE_LIFE,
         };
-        let given = self
-            .given
-            .iter()
-            .position(|given| given.to == line && given.nonce == order.nonce)
-            .and_then(|at| self.given.remove(at))
-            .ok_or(Refusal::NonceNotOurs)?;
-        if !now.is_within(NONCE_LIFE, &given.at) {
+        if !now.is_within(life, &given.at) {
             return Err(Refusal::Expired);
         }
         if order.to != self.here {
             return Err(Refusal::OtherComputer);
         }
-        if !order.is_signed_by(line.peer, key) {
+        let peer = self.peers.get(line.peer).ok_or(Refusal::NotAPeer)?;
+        if !order.is_signed_by(line.peer, &peer.orders) {
             return Err(Refusal::BadSignature);
+        }
+        match need {
+            Need::Nothing => {}
+            Need::DayPass => self.has_pass(line.peer, now)?,
+            Need::EachTime => confirmed(peer, line.peer, order)?,
         }
         Ok(order.action)
     }
 
+    pub fn take_pass(&mut self, line: Line, pass: &Pass, now: Moment) -> Result<(), Refusal> {
+        let given = self.spend(line, &pass.nonce)?;
+        if !now.is_within(CONFIRMED_LIFE, &given.at) {
+            return Err(Refusal::Expired);
+        }
+        if pass.to != self.here {
+            return Err(Refusal::OtherComputer);
+        }
+        let peer = self.peers.get(line.peer).ok_or(Refusal::NotAPeer)?;
+        let key = peer.confirms.as_ref().ok_or(Refusal::BadConfirmation)?;
+        if !key.grants(line.peer, pass) {
+            return Err(Refusal::BadConfirmation);
+        }
+        if pass.allows != self.role.pass() {
+            return Err(Refusal::WrongPass);
+        }
+        self.passes.insert(line.peer, (pass.allows, now));
+        Ok(())
+    }
+
+    fn spend(&mut self, line: Line, nonce: &Nonce) -> Result<Given, Refusal> {
+        if self.peers.get(line.peer).is_none() {
+            return Err(Refusal::NotAPeer);
+        }
+        self.given
+            .iter()
+            .position(|given| given.to == line && given.nonce == *nonce)
+            .and_then(|at| self.given.remove(at))
+            .ok_or(Refusal::NonceNotOurs)
+    }
+
+    fn has_pass(&self, peer: MachineId, now: Moment) -> Result<(), Refusal> {
+        self.passes
+            .get(&peer)
+            .filter(|(allows, since)| {
+                *allows == self.role.pass() && now.is_within(PASS_LIFE, since)
+            })
+            .map(|_| ())
+            .ok_or(Refusal::NeedsPass)
+    }
+
+    pub fn set_role(&mut self, role: Role) {
+        if self.role != role {
+            self.role = role;
+            self.passes.clear();
+        }
+    }
+
+    pub fn change_peer(&mut self, machine: MachineId, peer: Peer) {
+        self.forget(machine);
+        self.peers.add(machine, peer);
+    }
+
     pub fn forget(&mut self, peer: MachineId) {
         self.peers.forget(peer);
+        self.passes.remove(&peer);
         self.given.retain(|given| given.to.peer != peer);
     }
 
     pub fn hang_up(&mut self, line: Line) {
         self.given.retain(|given| given.to != line);
+    }
+}
+
+fn confirmed(peer: &Peer, from: MachineId, order: &Order) -> Result<(), Refusal> {
+    let key = peer.confirms.as_ref().ok_or(Refusal::NeedsConfirmation)?;
+    if order.confirmation.is_none() {
+        return Err(Refusal::NeedsConfirmation);
+    }
+    if key.confirms(from, order) {
+        Ok(())
+    } else {
+        Err(Refusal::BadConfirmation)
     }
 }
 

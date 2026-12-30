@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
 use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, peers_for, verdict};
 use bridge_host::net::{Host, secured};
@@ -47,7 +48,7 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     };
     let identity = SecretKey::generate();
     let here = MachineId::new(*identity.public().as_bytes());
-    let host = Host::new(Desk::new(here, peers), Box::new(say));
+    let host = Host::new(Desk::new(here, Role::default(), peers), Box::new(say));
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {

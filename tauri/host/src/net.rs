@@ -9,7 +9,8 @@ use rustls::NamedGroup;
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use serde::{Deserialize, Serialize};
 
-use crate::order::Nonce;
+use crate::confirm::Pass;
+use crate::order::{MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 
 mod caller;
@@ -19,7 +20,7 @@ mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use caller::{CallError, Caller, OrderSigner};
+pub use caller::{CallError, Caller, Confirmer, OrderSigner};
 pub use host::{Host, Journal};
 pub use tally::{Refused, TELL_EVERY, Tally};
 
@@ -30,7 +31,6 @@ pub const NOT_AN_ORDER: u32 = 43;
 pub const FORGOTTEN: u32 = 44;
 pub const NEWER_LINE: u32 = 45;
 pub const PATIENCE: Duration = Duration::from_secs(10);
-const ASK_NUMBER: &[u8] = b"number";
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,8 +46,28 @@ pub enum Answer {
     Ready,
     Number(Nonce),
     Seen(Seen),
+    PassTaken,
+    NeedsPass,
+    NeedsConfirmation,
+    NotYet,
     Expired,
     Refused,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Asked {
+    Number,
+    Order(Order),
+    Pass(Pass),
+}
+
+impl Asked {
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        (bytes.len() <= MAX_ORDER_BYTES)
+            .then(|| serde_json::from_slice(bytes).ok())
+            .flatten()
+    }
 }
 
 fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {

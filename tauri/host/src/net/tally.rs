@@ -20,6 +20,8 @@ pub struct Refused {
     pub expired: u32,
     pub reused: u32,
     pub misaddressed: u32,
+    pub unconfirmed: u32,
+    pub false_confirmation: u32,
     pub garbled: u32,
     pub other: u32,
 }
@@ -31,6 +33,8 @@ impl Refused {
             Refusal::Expired => &mut self.expired,
             Refusal::NonceNotOurs => &mut self.reused,
             Refusal::OtherComputer => &mut self.misaddressed,
+            Refusal::NeedsPass | Refusal::NeedsConfirmation => &mut self.unconfirmed,
+            Refusal::BadConfirmation | Refusal::WrongPass => &mut self.false_confirmation,
             Refusal::NotAPeer | Refusal::NoRandom => &mut self.other,
         }
     }
@@ -41,9 +45,9 @@ impl Tally {
         let orders = &self.orders;
         (*self != Self::default()).then(|| {
             format!(
-                "Ligações que não se fizeram: {} sem autenticar, {} de computador fora da lista, {} com cifra fraca, {} por demora, {} por lotação. Ordens recusadas: {} com assinatura errada, {} vencidas, {} com número repetido ou de outra ligação, {} para outro computador, {} ilegíveis, {} por outro motivo.",
+                "Ligações que não se fizeram: {} sem autenticar, {} de computador fora da lista, {} com cifra fraca, {} por demora, {} por lotação. Ordens recusadas: {} com assinatura errada, {} vencidas, {} com número repetido ou de outra ligação, {} para outro computador, {} sem a confirmação que a ação pede, {} com confirmação falsa, {} ilegíveis, {} por outro motivo.",
                 self.unproven, self.strangers, self.weak, self.late, self.full,
-                orders.forged, orders.expired, orders.reused, orders.misaddressed, orders.garbled, orders.other
+                orders.forged, orders.expired, orders.reused, orders.misaddressed, orders.unconfirmed, orders.false_confirmation, orders.garbled, orders.other
             )
         })
     }

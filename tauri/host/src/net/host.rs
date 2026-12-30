@@ -9,11 +9,11 @@ use tokio::time::{MissedTickBehavior, interval, timeout};
 
 use super::origin::{Crowd, Origin};
 use super::{
-    ASK_NUMBER, Answer, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, Seen, TELL_EVERY,
-    held, peer_of,
+    Answer, Asked, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE, Seen, TELL_EVERY, held,
+    peer_of,
 };
 use crate::desk::{Desk, Line, Moment, Refusal};
-use crate::order::{Action, MAX_ORDER_BYTES, Order};
+use crate::order::{Action, MAX_ORDER_BYTES};
 use crate::peers::MachineId;
 
 const HANDSHAKES: usize = 32;
@@ -192,28 +192,36 @@ impl Host {
     }
 
     fn answer(&self, bytes: &[u8], line: Line) -> Option<Answer> {
+        let asked = Asked::read(bytes)?;
         let now = (self.rules.clock)();
-        let answer = if bytes == ASK_NUMBER {
-            held(&self.desk).nonce_for(line, now).map(Answer::Number)
-        } else {
-            let order = Order::read(bytes)?;
-            held(&self.desk)
-                .accept(line, &order, now)
-                .map(|Action::See| {
-                    Answer::Seen(Seen {
-                        version: env!("CARGO_PKG_VERSION").to_owned(),
-                        system: std::env::consts::OS.to_owned(),
-                    })
-                })
+        let mut desk = held(&self.desk);
+        let answer = match asked {
+            Asked::Number => desk.nonce_for(line, now).map(Answer::Number),
+            Asked::Pass(pass) => desk.take_pass(line, &pass, now).map(|()| Answer::PassTaken),
+            Asked::Order(order) => desk.accept(line, &order, now).map(done),
         };
+        drop(desk);
         Some(answer.unwrap_or_else(|why| {
             self.guests.miss(|tally| tally.orders.count_of(why));
-            if why == Refusal::Expired {
-                Answer::Expired
-            } else {
-                Answer::Refused
+            match why {
+                Refusal::Expired => Answer::Expired,
+                Refusal::NeedsPass => Answer::NeedsPass,
+                Refusal::NeedsConfirmation => Answer::NeedsConfirmation,
+                _ => Answer::Refused,
             }
         }))
+    }
+}
+
+fn done(action: Action) -> Answer {
+    match action {
+        Action::See => Answer::Seen(Seen {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            system: std::env::consts::OS.to_owned(),
+        }),
+        Action::Agents | Action::Stop | Action::Open | Action::Message | Action::Move => {
+            Answer::NotYet
+        }
     }
 }
 

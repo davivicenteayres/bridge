@@ -2,7 +2,8 @@ use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connec
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::timeout;
 
-use super::{ALPN, ASK_NUMBER, Answer, PATIENCE, machine_of, stays_in};
+use super::{ALPN, Answer, Asked, PATIENCE, machine_of, stays_in};
+use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
 use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
 use crate::peers::MachineId;
 
@@ -10,6 +11,10 @@ const MAX_ANSWER_BYTES: usize = 64 * 1024;
 
 pub trait OrderSigner {
     fn sign(&self, text: &str) -> Option<[u8; 64]>;
+}
+
+pub trait Confirmer {
+    fn confirm(&self, text: String) -> impl Future<Output = Option<Vec<u8>>> + Send;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,6 +25,7 @@ pub enum CallError {
     Distrusted,
     Closed(Option<u32>),
     NotSigned,
+    NotConfirmed,
     NotUnderstood,
 }
 
@@ -61,35 +67,93 @@ impl Caller {
     }
 
     pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
+        self.act(signer, Action::See, "").await
+    }
+
+    pub async fn act(
+        &self,
+        signer: &impl OrderSigner,
+        action: Action,
+        data: &str,
+    ) -> Result<Answer, CallError> {
         let nonce = self.number().await?;
-        let text = signed_text(self.here, self.there, Action::See, &nonce);
-        let signature = signer.sign(&text).ok_or(CallError::NotSigned)?;
-        self.send(&Order {
+        let order = self.signed(signer, action, data, nonce)?;
+        self.send(&order).await
+    }
+
+    pub async fn act_confirmed(
+        &self,
+        signer: &impl OrderSigner,
+        confirmer: &impl Confirmer,
+        action: Action,
+        data: &str,
+    ) -> Result<Answer, CallError> {
+        let nonce = self.number().await?;
+        let text = confirm_text(self.here, self.there, action, data, &nonce);
+        let confirmation = confirmer
+            .confirm(text)
+            .await
+            .ok_or(CallError::NotConfirmed)?;
+        let mut order = self.signed(signer, action, data, nonce)?;
+        order.confirmation = Some(Confirmation(confirmation));
+        self.send(&order).await
+    }
+
+    pub async fn day_pass(
+        &self,
+        confirmer: &impl Confirmer,
+        allows: Allows,
+    ) -> Result<Answer, CallError> {
+        let nonce = self.number().await?;
+        let signature = confirmer
+            .confirm(pass_text(self.here, self.there, allows, &nonce))
+            .await
+            .ok_or(CallError::NotConfirmed)?;
+        self.ask(&Asked::Pass(Pass {
             to: self.there,
-            action: Action::See,
+            allows,
             nonce,
-            signature: Base64Bytes(signature),
-        })
+            signature: Confirmation(signature),
+        }))
         .await
     }
 
+    fn signed(
+        &self,
+        signer: &impl OrderSigner,
+        action: Action,
+        data: &str,
+        nonce: Nonce,
+    ) -> Result<Order, CallError> {
+        let text = signed_text(self.here, self.there, action, data, &nonce);
+        let signature = signer.sign(&text).ok_or(CallError::NotSigned)?;
+        Ok(Order {
+            to: self.there,
+            action,
+            data: data.to_owned(),
+            nonce,
+            signature: Base64Bytes(signature),
+            confirmation: None,
+        })
+    }
+
     pub async fn number(&self) -> Result<Nonce, CallError> {
-        match self.ask(ASK_NUMBER).await? {
+        match self.ask(&Asked::Number).await? {
             Answer::Number(nonce) => Ok(nonce),
             _ => Err(CallError::NotUnderstood),
         }
     }
 
     pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
-        let bytes = serde_json::to_vec(order).map_err(|_| CallError::NotUnderstood)?;
-        self.ask(&bytes).await
+        self.ask(&Asked::Order(order.clone())).await
     }
 
-    async fn ask(&self, bytes: &[u8]) -> Result<Answer, CallError> {
+    async fn ask(&self, asked: &Asked) -> Result<Answer, CallError> {
+        let bytes = serde_json::to_vec(asked).map_err(|_| CallError::NotUnderstood)?;
         let Ok((mut send, mut recv)) = self.connection.open_bi().await else {
             return Err(closed(&self.connection));
         };
-        if send.write_all(bytes).await.is_err() || send.finish().is_err() {
+        if send.write_all(&bytes).await.is_err() || send.finish().is_err() {
             return Err(closed(&self.connection));
         }
         read(&self.connection, &mut recv).await

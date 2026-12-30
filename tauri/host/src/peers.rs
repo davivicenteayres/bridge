@@ -4,6 +4,8 @@ use std::fmt;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ParsedPublicKey};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
 
+use crate::confirm::ConfirmKey;
+
 pub const ORDER_KEY_BYTES: usize = 65;
 const UNCOMPRESSED_POINT: u8 = 4;
 
@@ -75,12 +77,18 @@ impl OrderKey {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Peer {
+    pub orders: OrderKey,
+    pub confirms: Option<ConfirmKey>,
+}
+
 #[derive(Clone, Debug, Default)]
-pub struct Peers(BTreeMap<MachineId, OrderKey>);
+pub struct Peers(BTreeMap<MachineId, Peer>);
 
 impl Peers {
-    pub fn add(&mut self, machine: MachineId, key: OrderKey) {
-        self.0.insert(machine, key);
+    pub fn add(&mut self, machine: MachineId, peer: Peer) {
+        self.0.insert(machine, peer);
     }
 
     pub fn forget(&mut self, machine: MachineId) {
@@ -91,7 +99,7 @@ impl Peers {
         self.0.keys().copied()
     }
 
-    pub fn key_of(&self, machine: MachineId) -> Option<&OrderKey> {
+    pub fn get(&self, machine: MachineId) -> Option<&Peer> {
         self.0.get(&machine)
     }
 }

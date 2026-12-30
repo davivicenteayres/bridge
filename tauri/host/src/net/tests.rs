@@ -11,18 +11,39 @@ use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
 use super::host::Rules;
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
-    ALPN, Answer, CallError, Caller, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
+    ALPN, Answer, CallError, Caller, Confirmer, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
     OrderSigner, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
 };
+use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::desk::{Desk, Moment, NONCE_LIFE};
 use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
-use crate::peers::{MachineId, OrderKey, Peers};
+use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
 struct TestKey(EcdsaKeyPair);
 
 impl TestKey {
     fn new() -> Self {
         Self(EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap())
+    }
+}
+
+impl TestKey {
+    fn public(&self) -> OrderKey {
+        OrderKey::new(self.0.public_key().as_ref().try_into().unwrap()).unwrap()
+    }
+}
+
+impl Confirmer for TestKey {
+    async fn confirm(&self, text: String) -> Option<Vec<u8>> {
+        self.sign(&text).map(|signature| signature.to_vec())
+    }
+}
+
+struct Nobody;
+
+impl Confirmer for Nobody {
+    async fn confirm(&self, _text: String) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -53,6 +74,7 @@ struct House {
     there: MachineId,
     mac: SecretKey,
     key: TestKey,
+    finger: TestKey,
 }
 
 impl House {
@@ -68,10 +90,17 @@ impl House {
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
-        peers.add(id_of(&mac), OrderKey::new(point).unwrap());
+        let finger = TestKey::new();
+        let orders = OrderKey::new(point).unwrap();
+        let confirms = Some(ConfirmKey::Enclave(finger.public()));
+        peers.add(id_of(&mac), Peer { orders, confirms });
         let identity = SecretKey::generate();
         let there = id_of(&identity);
-        let host = Host::with(Desk::new(there, peers), Box::new(|_: &str| {}), rules);
+        let host = Host::with(
+            Desk::new(there, Role::Controls, peers),
+            Box::new(|_: &str| {}),
+            rules,
+        );
         let endpoint = at_home(secured(identity, &[], host.guests())).await;
         let address = EndpointAddr::from_parts(
             endpoint.id(),
@@ -84,6 +113,7 @@ impl House {
             there,
             mac,
             key,
+            finger,
         }
     }
 
@@ -110,12 +140,14 @@ impl House {
     }
 
     fn order(&self, to: MachineId, nonce: Nonce) -> Order {
-        let text = signed_text(id_of(&self.mac), to, Action::See, &nonce);
+        let text = signed_text(id_of(&self.mac), to, Action::See, "", &nonce);
         Order {
             to,
             action: Action::See,
+            data: String::new(),
             nonce,
             signature: Base64Bytes(self.key.sign(&text).unwrap()),
+            confirmation: None,
         }
     }
 }
@@ -236,7 +268,7 @@ async fn the_dialer_reads_the_group_too_and_says_nothing_over_a_weak_one() {
 async fn a_host_cuts_a_weak_group_with_its_own_code() {
     let (mac, there) = (SecretKey::generate(), SecretKey::generate());
     let host = Host::new(
-        Desk::new(id_of(&there), Peers::default()),
+        Desk::new(id_of(&there), Role::Controls, Peers::default()),
         Box::new(|_: &str| {}),
     );
     let builder = secured(there.clone(), &[], host.guests());
@@ -436,4 +468,45 @@ async fn one_address_fills_only_its_own_places_at_the_door() {
     assert!(house.host.guests().take_missed().full > 0);
     drop((ours, others));
     assert!(house.call(&endpoint).await.is_ok());
+}
+
+#[tokio::test]
+async fn on_a_computer_that_controls_each_open_needs_the_person() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let (key, finger, data) = (&house.key, &house.finger, "{\"preset\":\"b1\"}");
+    assert_eq!(
+        caller.act(key, Action::Open, data).await,
+        Ok(Answer::NeedsConfirmation)
+    );
+    let nobody = caller.act_confirmed(key, &Nobody, Action::Open, data).await;
+    assert_eq!(nobody, Err(CallError::NotConfirmed));
+    let by_the_order_key = caller.act_confirmed(key, key, Action::Open, data).await;
+    assert_eq!(by_the_order_key, Ok(Answer::Refused));
+    let by_the_person = caller.act_confirmed(key, finger, Action::Open, data).await;
+    assert_eq!(by_the_person, Ok(Answer::NotYet));
+    let missed = house.host.guests().take_missed().orders;
+    assert_eq!((missed.unconfirmed, missed.false_confirmation), (1, 1));
+}
+
+#[tokio::test]
+async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    assert_eq!(
+        caller.act(&house.key, Action::Agents, "").await,
+        Ok(Answer::NeedsPass)
+    );
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    assert_eq!(
+        caller.act(&house.key, Action::Agents, "").await,
+        Ok(Answer::NotYet)
+    );
+    assert_eq!(
+        caller.act(&house.key, Action::Message, "oi").await,
+        Ok(Answer::NeedsConfirmation)
+    );
 }
