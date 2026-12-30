@@ -2,7 +2,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-checks tauri-smoke tauri-weigh"
+parts="tauri-build tauri-checks tauri-login tauri-smoke tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end))},
