@@ -18,7 +18,7 @@ private struct NoKeys: HostKeys {
 }
 
 extension HostKeeper {
-    fileprivate func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
+    func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
         let errand = number()
         try await ask(request, as: errand)
         return errand

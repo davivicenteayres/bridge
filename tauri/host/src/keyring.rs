@@ -531,4 +531,31 @@ mod tests {
         let folder = std::env::var_os("KB_LIST_TO").unwrap();
         joined_with_a_controller(Path::new(&folder)).await;
     }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test(start_paused = true)]
+    #[ignore = "the CI runs it to leave a list, signed by keys made in memory, for the Mac to open"]
+    async fn leaves_a_list_for_the_mac() {
+        use std::rc::Rc;
+        use std::sync::Mutex;
+
+        use crate::join::tests::NOW;
+        use crate::joining::tests::{Safe, joins, list_of};
+
+        let folder = std::env::var_os("KB_LIST_TO").unwrap();
+        let keys_to = std::env::var_os("KB_KEYS_TO").unwrap();
+        let folder = Path::new(&folder);
+        let (there, safe) = (Folder::new(), Safe::new(Role::Controls));
+        let other = Safe::new(Role::Receives);
+        let ours = Mutex::new(Roster::open(folder, Role::Controls, Rc::clone(&safe)).unwrap());
+        let [joined, seen] = joins((&ours, None), &list_of(&there, &other), &|| NOW).await;
+        assert_eq!((joined, seen), (Ok(other.identity()), Ok(safe.identity())));
+        let mut list = ours.into_inner().unwrap();
+        let said = list.transcript_of(other.identity()).unwrap();
+        list.met(other.identity(), &said, NOW).unwrap();
+        let mut identity = new_file(&folder.join(IDENTITY)).unwrap();
+        let secret = safe.secret_for_tests().to_bytes();
+        identity.write_all(&secret).unwrap();
+        fs::write(keys_to, safe.keys_for_the_mac().to_string()).unwrap();
+    }
 }
