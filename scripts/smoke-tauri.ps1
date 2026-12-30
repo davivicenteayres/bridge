@@ -992,6 +992,24 @@ if ($Demo) {
   finally {
     if (-not $drafting.HasExited) { & taskkill /PID $drafting.Id /T /F | Out-Null }
   }
+  foreach ($shot in @(
+      @{ Word = "list"; Says = "docs-b2" },
+      @{ Word = "moving"; Says = "Trazendo" },
+      @{ Word = "open"; Says = "Novo agente em Servidor" },
+      @{ Word = "bring"; Says = "vai parar em Servidor" },
+      @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" }
+    )) {
+    $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    try {
+      $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
+      Start-Sleep -Milliseconds 800
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)-$sha.png")
+      if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
+    }
+    finally {
+      if (-not $ponte.HasExited) { & taskkill /PID $ponte.Id /T /F | Out-Null }
+    }
+  }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
     $item = "Copiar a pasta"

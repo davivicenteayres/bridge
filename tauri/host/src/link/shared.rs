@@ -1,0 +1,480 @@
+use std::collections::BTreeSet;
+
+use bridge_core::agents::Shown;
+use serde_json::Value;
+
+use super::*;
+use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
+use crate::client::{Short, System};
+use crate::computers::{Forgotten, Listed};
+use crate::confirm::Allows;
+use crate::crossing::bundle::Total;
+use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
+use crate::hands::{
+    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, Moving, OpenPreset,
+    Opened, Opening, Outcome, Said, Saying, Stopped, Taking, Which, Why,
+};
+use crate::login::Provider;
+use crate::order::{Action, Base64Bytes};
+use crate::peers::MachineId;
+use crate::signing::UnsignedPass;
+
+const FROM: MachineId = MachineId::new([1; 32]);
+const TO: MachineId = MachineId::new([2; 32]);
+const AGENT: &str = "4c86d518-b982-4015-a022-6f47f914e501";
+
+fn shared(part: &str) -> Vec<Value> {
+    let cases = include_str!("../../../../Tests/shared/host-link.json");
+    let cases: Value = serde_json::from_str(cases).unwrap();
+    cases[part].as_array().unwrap().clone()
+}
+
+fn landing(through: Option<MachineId>) -> Landing {
+    Landing {
+        name: "docs-1".to_owned(),
+        preset: "docs".to_owned(),
+        project: Some("side-project".to_owned()),
+        through,
+    }
+}
+
+fn opening() -> Opening {
+    Opening {
+        preset: "docs".to_owned(),
+        project: None,
+        name: "b1".to_owned(),
+        message: "olá, \"mundo\"\n/ fim".to_owned(),
+    }
+}
+
+fn saying() -> Saying {
+    Saying {
+        agent: AGENT.to_owned(),
+        text: "duas linhas\ne um é".to_owned(),
+    }
+}
+
+fn which() -> Which {
+    Which {
+        agent: AGENT.to_owned(),
+    }
+}
+
+#[test]
+fn both_sides_read_and_sign_the_same_words() {
+    let crossing = CrossingId::new(&"a".repeat(32)).unwrap();
+    let agent = AGENT.to_owned();
+    let taking = Moving::Take(Taking {
+        crossing: crossing.clone(),
+        agent: agent.clone(),
+        total: Total {
+            bytes: 10,
+            sha256: Base64Bytes([3; 32]),
+        },
+        landing: landing(Some(MachineId::new([5; 32]))),
+    });
+    let giving = Moving::Give(Giving { crossing, agent });
+    let mut asked = Vec::new();
+    for (action, data) in [
+        (Action::Agents, String::new()),
+        (Action::Stop, serde_json::to_string(&which()).unwrap()),
+        (Action::Open, serde_json::to_string(&opening()).unwrap()),
+        (Action::Message, serde_json::to_string(&saying()).unwrap()),
+        (Action::Move, serde_json::to_string(&taking).unwrap()),
+        (Action::Move, serde_json::to_string(&giving).unwrap()),
+    ] {
+        let order = Unsigned {
+            from: FROM,
+            to: TO,
+            action,
+            data,
+            nonce: Base64Bytes([3; 32]),
+        };
+        assert_eq!(order.crossing().is_some(), action == Action::Move);
+        asked.push((Question::SignOrder(order.clone()), order.text()));
+        if !matches!(action, Action::Agents | Action::Stop) {
+            asked.push(confirms(ToConfirm::Order(order)));
+        }
+    }
+    for allows in [Allows::LookAndStop, Allows::Everything] {
+        asked.push(confirms(ToConfirm::Pass(UnsignedPass {
+            from: FROM,
+            to: TO,
+            allows,
+            nonce: Base64Bytes([3; 32]),
+        })));
+    }
+    let shared = shared("asks");
+    assert_eq!(shared.len(), asked.len());
+    for (shared, (what, text)) in shared.iter().zip(asked) {
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what,
+        };
+        assert_eq!(shared["line"], serde_json::to_value(line).unwrap());
+        assert_eq!(shared["text"], text);
+    }
+}
+
+#[test]
+fn both_sides_sign_the_same_words_to_join() {
+    let said = crate::join::tests::known_accepting().map(|accepting| {
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::AcceptJoin {
+                bridge: "ab".repeat(16),
+                joining: Box::new(Joining::of(&accepting)),
+            },
+        };
+        serde_json::json!({"line": line, "text": accepting.to_sign()})
+    });
+    assert_eq!(said.to_vec(), shared("joins"));
+}
+
+fn confirms(what: ToConfirm) -> (Question, String) {
+    let text = what.text();
+    let bridge = "ab".repeat(16);
+    (Question::Confirm { bridge, what }, text)
+}
+
+#[test]
+fn what_the_bridge_wants_is_read_as_it_was_meant() {
+    let agent = AGENT.to_owned();
+    let wanted = [
+        Wanted::Agents { on: TO },
+        Wanted::Stop {
+            on: TO,
+            agent: which(),
+        },
+        Wanted::Open {
+            on: TO,
+            opening: opening(),
+        },
+        Wanted::Say {
+            on: TO,
+            saying: saying(),
+        },
+        Wanted::SendAway {
+            to: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+        },
+        Wanted::BringHere {
+            from: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+        },
+        Wanted::TurnOnHere { agent },
+        Wanted::CancelComing {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+        },
+        Wanted::Crossings,
+        Wanted::SetUnreadableAside,
+        Wanted::Login {
+            with: Provider::GitHub,
+        },
+        Wanted::Login {
+            with: Provider::Google,
+        },
+        Wanted::Logout,
+        Wanted::Account,
+        Wanted::WasNotMe { number: 3 },
+        Wanted::DeleteAccount {
+            with: Provider::Google,
+        },
+        Wanted::CancelDeletion,
+        Wanted::Join,
+        Wanted::Forget { machine: TO },
+        Wanted::StartAgain,
+    ];
+    let shared = shared("wants");
+    assert_eq!(shared.len(), wanted.len());
+    for (shared, what) in shared.into_iter().zip(wanted) {
+        let read: FromBridge = serde_json::from_value(shared).unwrap();
+        assert_eq!(read, FromBridge::Wants { errand: 7, what });
+    }
+}
+
+fn left_out(why: Option<WhyLeftOut>, skips_permissions: bool, reads_outside: bool) -> LeftOut {
+    LeftOut {
+        why,
+        skips_permissions,
+        reads_outside,
+    }
+}
+
+fn news() -> Vec<News> {
+    let total = Total {
+        bytes: 10,
+        sha256: Base64Bytes([3; 32]),
+    };
+    let known = Crossing {
+        id: CrossingId::new(&"a".repeat(32)).unwrap(),
+        with: TO,
+        agent: AGENT.to_owned(),
+        total: Some(total),
+        phase: Phase::Arrived,
+        since: 5,
+        is_asleep: true,
+        back_by: None,
+        process: None,
+        code: None,
+        landing: Some(landing(None)),
+        is_brought: true,
+        is_told: false,
+        stood: None,
+        left_out: left_out(Some(WhyLeftOut::ClaudeCodeWontRead), false, true),
+    };
+    let agents = AgentList {
+        agents: vec![Agent {
+            id: AGENT.to_owned(),
+            name: "docs-1".to_owned(),
+            project: "docs".to_owned(),
+            shown: Shown::NeedsYou,
+            in_terminal: false,
+            can_stop: true,
+            running_since_ms: Some(3.5),
+            messages_waiting: 1,
+            is_moving: false,
+        }],
+        left_out: 0,
+        presets: vec![OpenPreset {
+            id: "docs".to_owned(),
+            name: "Docs".to_owned(),
+            skips_permissions: false,
+        }],
+        projects: vec!["docs".to_owned()],
+        last_messages: vec![LastMessage {
+            agent: AGENT.to_owned(),
+            ending: Ending::Lost(Why::Stopped),
+            how_many: 2,
+        }],
+    };
+    let ended = [
+        Ended::Moved(Moved::Arrived(Arrival::Awake)),
+        Ended::Moved(Moved::Stayed(Because::Refused(Why::Busy))),
+        Ended::Moved(Moved::Unsettled(Because::TwoAwake)),
+        Ended::Here(Followed::BackAsleep),
+        Ended::Here(Followed::Arrived(Arrival::Asleep)),
+        Ended::Crossings {
+            known: vec![known],
+            unreadable: 1,
+        },
+        Ended::SetAside(2),
+        Ended::Refused(Why::CrossingClosed),
+        Ended::Done(Outcome::Agents(agents)),
+        Ended::Done(Outcome::Stopped(Stopped {
+            still_listed: false,
+            seat_stuck: true,
+        })),
+        Ended::Done(Outcome::Opened(Opened {
+            name: "b1".to_owned(),
+            without_reading: true,
+        })),
+        Ended::Done(Outcome::Said(Said::Queued)),
+        Ended::Done(Outcome::NotDone(Why::PresetClosed)),
+        Ended::NoRoad,
+        Ended::NotSent,
+        Ended::NotConfirmed,
+        Ended::Cancelled,
+        Ended::Unsure,
+        Ended::Forgotten,
+        Ended::JoinAgain,
+        Ended::Forgot,
+        Ended::NotForgot,
+        Ended::StartAgain,
+    ];
+    let mut news = vec![
+        News::Goes { at: 4, total },
+        News::OpensWithout(left_out(Some(WhyLeftOut::Through(TO)), true, false)),
+        News::OpensWithout(left_out(Some(WhyLeftOut::NotOpenFromOutside), true, true)),
+        News::OpensWithout(LeftOut::default()),
+    ];
+    news.extend(ended.map(News::Ended));
+    news.push(News::OpenPage {
+        url: "https://ours.example/go/ab".to_owned(),
+    });
+    news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
+    news.extend(of_joining());
+    news
+}
+
+fn of_joining() -> Vec<News> {
+    let with = Short {
+        number: 2,
+        since: 5,
+        says_it_is: System::Linux,
+        entered_by_code: true,
+    };
+    let mut news = vec![
+        News::WaitsForOther,
+        News::Met {
+            number: "042917".to_owned(),
+            seconds_left: 300,
+            with,
+        },
+        News::WaitsForTheirYes,
+    ];
+    let mut ends = vec![Done::Joined { machine: TO }];
+    ends.extend(
+        [
+            account::Why::TwoOthers,
+            account::Why::OnlyReceives,
+            account::Why::WrongNumber,
+            account::Why::OtherStopped,
+            account::Why::Incomplete,
+            account::Why::NotAccepted,
+            account::Why::Moving,
+            account::Why::NeedsAVouch,
+            account::Why::TooManyTries,
+            account::Why::NoKey,
+            account::Why::ForgottenHere,
+        ]
+        .map(Done::NotDone),
+    );
+    news.extend(
+        ends.into_iter()
+            .map(|done| News::Ended(Ended::OfAccount(done))),
+    );
+    news
+}
+
+#[test]
+fn the_number_the_person_types_is_read_as_text() {
+    let [line] = shared("typed").try_into().unwrap();
+    let number = "042917".to_owned();
+    let typed: FromBridge = serde_json::from_value(line).unwrap();
+    assert_eq!(typed, FromBridge::Typed { errand: 7, number });
+}
+
+fn of_account() -> [Done; 11] {
+    let mac = Computer {
+        number: 1,
+        since: 5,
+        says_it_is: System::Mac,
+        machine: Some(TO),
+        is_you: true,
+        is_linked_to_you: true,
+        is_loose: false,
+        is_forgotten: false,
+        entered_by_code: false,
+    };
+    let linux = Computer {
+        number: 2,
+        says_it_is: System::Linux,
+        machine: None,
+        is_you: false,
+        is_linked_to_you: false,
+        is_loose: true,
+        entered_by_code: true,
+        ..mac
+    };
+    [
+        Done::Entered {
+            name: Some("Some One".to_owned()),
+        },
+        Done::Entered { name: None },
+        Done::LeftAccount,
+        Done::Account(Seen {
+            has_no_owner: false,
+            deletes_now: true,
+            may_cancel: false,
+            deletion: Some(Deletion { at: 9, asked_by: 2 }),
+            not_delivered: vec![2],
+            machines: vec![mac, linux],
+        }),
+        Done::AccountChanged,
+        Done::AccountDeleted,
+        Done::AccountDeletedLater { at: 9 },
+        Done::GivenUp,
+        Done::Unknown,
+        Done::NotDone(account::Why::NoServer),
+        Done::NotDone(account::Why::Failed),
+    ]
+}
+
+#[test]
+fn the_bridge_reads_every_line_as_the_host_says_it() {
+    let bridge = "ab".repeat(16);
+    let asks = [
+        Question::OrderKey { of: FROM },
+        Question::MakeOrderKey { of: FROM },
+        Question::DeleteOrderKey { of: FROM },
+        Question::SignList {
+            of: FROM,
+            text: "kiwibridge-host-list-v1\n1".to_owned(),
+        },
+        Question::MakeConfirmKey {
+            bridge: bridge.clone(),
+        },
+        Question::KeepConfirmKey {
+            bridge: bridge.clone(),
+        },
+        Question::ConfirmKey {
+            bridge: bridge.clone(),
+        },
+        Question::DeleteConfirmKey { bridge },
+    ];
+    let mut others = vec![
+        ToBridge::Ready { version: VERSION },
+        ToBridge::Settled {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            how: Moved::Unsettled(Because::TwoAwake),
+        },
+        ToBridge::NeverMind { number: 3 },
+        ToBridge::Computers(vec![
+            Listed {
+                machine: TO,
+                name: Some("Some Computer".to_owned()),
+                system: Some(System::Linux),
+                controls: false,
+                waiting: false,
+            },
+            Listed {
+                machine: FROM,
+                name: None,
+                system: None,
+                controls: true,
+                waiting: true,
+            },
+        ]),
+        ToBridge::Forgotten(vec![Forgotten {
+            machine: FROM,
+            not_told: BTreeSet::from([TO]),
+        }]),
+        ToBridge::ForgotYou(vec![TO]),
+    ];
+    others.extend(asks.map(|what| ToBridge::Asks {
+        number: 2,
+        errand: None,
+        what,
+    }));
+    let news = news()
+        .into_iter()
+        .map(|what| ToBridge::News { errand: 7, what });
+    let windows = vec![
+        ToBridge::Crosses {
+            errand: 7,
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+        },
+        ToBridge::Confirming {
+            errand: 7,
+            is_open: true,
+        },
+    ];
+    let parts = [
+        ("news", news.collect()),
+        ("others", others),
+        ("windows", windows),
+    ];
+    for (part, lines) in parts {
+        let lines: Vec<ToBridge> = lines;
+        let said: Vec<Value> = lines
+            .iter()
+            .map(|line| serde_json::to_value(line).unwrap())
+            .collect();
+        assert_eq!(said, shared(part), "{part}");
+    }
+}

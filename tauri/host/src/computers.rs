@@ -1,0 +1,67 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::Serialize;
+use tokio::sync::watch;
+use tokio::time::sleep;
+
+use crate::client::System;
+use crate::link::ToBridge;
+use crate::net::Host;
+use crate::peers::MachineId;
+use crate::roads::Bridged;
+
+const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    pub machine: MachineId,
+    pub name: Option<String>,
+    pub system: Option<System>,
+    pub controls: bool,
+    pub waiting: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Forgotten {
+    pub machine: MachineId,
+    pub not_told: BTreeSet<MachineId>,
+}
+
+pub async fn keep_telling(
+    host: Arc<Host>,
+    mut seen: watch::Receiver<BTreeMap<MachineId, Bridged>>,
+    tells: impl Fn(ToBridge),
+) {
+    let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
+    loop {
+        seen.mark_unchanged();
+        let now = host.listed().await;
+        let one_waits = now.iter().any(|it| it.waiting);
+        if last.as_ref() != Some(&now) {
+            tells(ToBridge::Computers(now.clone()));
+            last = Some(now);
+        }
+        let gone = host.not_told().await;
+        if last_gone != gone {
+            tells(ToBridge::Forgotten(gone.clone()));
+            last_gone = gone;
+        }
+        let by = host.forgotten_by().await;
+        if last_by != by {
+            tells(ToBridge::ForgotYou(by.clone()));
+            last_by = by;
+        }
+        tokio::select! {
+            changed = seen.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+            () = sleep(WHILE_ONE_WAITS), if one_waits => {}
+        }
+    }
+}

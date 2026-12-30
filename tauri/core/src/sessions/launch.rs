@@ -240,7 +240,18 @@ pub enum OpenOutcome {
     },
     Refused {
         why: String,
+        #[serde(skip)]
+        may_have_opened: bool,
     },
+}
+
+impl OpenOutcome {
+    pub const fn refused(why: String) -> Self {
+        Self::Refused {
+            why,
+            may_have_opened: false,
+        }
+    }
 }
 
 pub async fn suggested_name(sessions: &Sessions, shortcut: &str) -> String {
@@ -249,7 +260,7 @@ pub async fn suggested_name(sessions: &Sessions, shortcut: &str) -> String {
 
 pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     if let Some(why) = ask.models.problem(&ask.preset.model) {
-        return OpenOutcome::Refused { why };
+        return OpenOutcome::refused(why);
     }
     let listed = sessions.list().await;
     let folder = ask.folder.trim_matches([' ', '\t']);
@@ -268,9 +279,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
     let start = match request(&new, &listed) {
         Ok(start) => start,
         Err(refusal) => {
-            return OpenOutcome::Refused {
-                why: refusal.to_string(),
-            };
+            return OpenOutcome::refused(refusal.to_string());
         }
     };
     let computer = sessions.computer();
@@ -291,6 +300,7 @@ pub async fn open(sessions: &Sessions, ask: OpenAsk<'_>) -> OpenOutcome {
             },
             None => OpenOutcome::Refused {
                 why: explain(&error, computer),
+                may_have_opened: matches!(error, SessionError::MayHaveOpened(_)),
             },
         },
     }

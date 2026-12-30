@@ -1,0 +1,272 @@
+use std::io::{BufRead, BufReader, PipeReader, PipeWriter, Write, pipe};
+
+use serde_json::{Value, json};
+
+use super::*;
+use crate::hands::tests::conducting::{pair, two_awake};
+use crate::hands::tests::moving::{AGENT, There};
+use crate::hands::{Cancelled, Following, Hands, Lost, Moving, Outcome};
+use crate::link::Question;
+use crate::order::{Action, Base64Bytes, Order};
+use crate::signing::Unsigned;
+
+const HERE: MachineId = MachineId::new([1; 32]);
+const THERE: MachineId = MachineId::new([2; 32]);
+
+struct Direct(CoreHands);
+
+impl Direct {
+    async fn act(&self, action: Action, data: String) -> Result<Outcome, Lost> {
+        Ok(self.0.act(HERE, action, &data, &|| true).await)
+    }
+}
+
+impl Orders for Direct {
+    async fn order(
+        &self,
+        action: Action,
+        data: &str,
+        _is_cancelled: Cancelled<'_>,
+    ) -> Result<Outcome, Lost> {
+        self.act(action, data.to_owned()).await
+    }
+}
+
+impl Far for Direct {
+    fn machine(&self) -> MachineId {
+        THERE
+    }
+
+    async fn begin(&self, moving: &Moving, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        self.act(Action::Move, serde_json::to_string(moving).unwrap())
+            .await
+    }
+
+    async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
+        self.act(Action::Follow, serde_json::to_string(following).unwrap())
+            .await
+    }
+
+    async fn piece(&self, crossing: &CrossingId, at: u64) -> Result<Result<Vec<u8>, Why>, Lost> {
+        Ok(self.0.piece(HERE, crossing, at).await)
+    }
+
+    async fn give_piece(
+        &self,
+        crossing: &CrossingId,
+        at: u64,
+        piece: &[u8],
+    ) -> Result<Result<u64, Why>, Lost> {
+        Ok(self.0.keep(HERE, crossing, at, piece.to_vec()).await)
+    }
+}
+
+struct OneRoad(CoreHands);
+
+impl Roads for OneRoad {
+    type Road = Direct;
+
+    fn to(&self, machine: MachineId, _errand: Option<u64>) -> Option<Direct> {
+        (machine == THERE).then(|| Direct(self.0.clone()))
+    }
+
+    async fn forget(&self, machine: MachineId) -> bool {
+        machine == THERE
+    }
+
+    async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
+        is_free().then_some(()).ok_or(RosterError::Moving)
+    }
+}
+
+struct Bridge {
+    reads: BufReader<PipeReader>,
+    says: PipeWriter,
+}
+
+impl Bridge {
+    fn of(here: &There, there: &There) -> Self {
+        let (read, says) = pipe().unwrap();
+        let (reads, write) = pipe().unwrap();
+        let (link, _end, wishes) = Link::over(read, write);
+        let roads = Arc::new(OneRoad(there.hands.clone()));
+        tokio::spawn(serve(link, here.hands.clone(), roads, None, wishes));
+        let mut bridge = Self {
+            reads: BufReader::new(reads),
+            says,
+        };
+        assert!(bridge.line()["ready"].is_object());
+        bridge
+    }
+
+    fn line(&mut self) -> Value {
+        let mut line = String::new();
+        self.reads.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    async fn asks(mut self, errand: u64, what: Value) -> (Self, Vec<Value>, Value) {
+        let asking = tokio::task::spawn_blocking(move || {
+            let line = json!({"wants": {"errand": errand, "what": what}});
+            self.says.write_all(format!("{line}\n").as_bytes()).unwrap();
+            let mut news = Vec::new();
+            loop {
+                let line = self.line()["news"].clone();
+                assert_eq!(line["errand"], errand);
+                if !line["what"]["ended"].is_null() {
+                    return (self, news, line["what"]["ended"].clone());
+                }
+                news.push(line["what"].clone());
+            }
+        });
+        asking.await.unwrap()
+    }
+}
+
+fn landing() -> Value {
+    json!({"name": "docs-1", "preset": "docs", "project": "side-project"})
+}
+
+#[tokio::test]
+async fn the_person_sends_and_brings_through_the_bridge_and_sees_it_go() {
+    for (brings, what) in [
+        (
+            false,
+            json!({"sendAway": {"to": THERE, "agent": AGENT, "landing": landing()}}),
+        ),
+        (
+            true,
+            json!({"bringHere": {"from": THERE, "agent": AGENT, "landing": landing()}}),
+        ),
+    ] {
+        let (here, there) = pair(brings);
+        let (bridge, news, ended) = Bridge::of(&here, &there).asks(7, what).await;
+        assert_eq!(ended["moved"]["arrived"], "awake", "{ended}");
+        assert!(news[0]["opensWithout"].is_object());
+        assert!(news.iter().any(|one| one["goes"]["at"] == 0));
+        let (_bridge, _, ended) = bridge.asks(8, json!("crossings")).await;
+        assert_eq!(ended["crossings"]["known"].as_array().unwrap().len(), 1);
+        assert_eq!(ended["crossings"]["unreadable"], 0);
+    }
+}
+
+#[tokio::test]
+async fn a_computer_with_no_road_never_stops_the_agent() {
+    let (here, there) = pair(false);
+    let to = MachineId::new([5; 32]);
+    let what = json!({"sendAway": {"to": to, "agent": AGENT, "landing": landing()}});
+    let (_bridge, news, ended) = Bridge::of(&here, &there).asks(1, what).await;
+    assert_eq!((news.len(), ended), (0, json!("noRoad")));
+    assert_eq!(here.did("stop"), 0);
+}
+
+#[tokio::test]
+async fn what_cannot_be_done_is_said_and_the_link_goes_on() {
+    let (here, there) = pair(false);
+    let bridge = Bridge::of(&here, &there);
+    let what = json!({"turnOnHere": {"agent": AGENT}});
+    let (bridge, _, ended) = bridge.asks(1, what).await;
+    assert_eq!(ended["refused"], "crossingClosed");
+    let (_bridge, _, ended) = bridge.asks(2, json!("setUnreadableAside")).await;
+    assert_eq!(ended["setAside"], 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_awake_are_told_even_when_nobody_asked() {
+    let (here, there) = two_awake(false).await;
+    let known = here.arrivals.ledger().all().unwrap().remove(0);
+    let (read, _says) = pipe().unwrap();
+    let (reads, write) = pipe().unwrap();
+    let (link, _end, _wishes) = Link::over(read, write);
+    settle(&link, &here.hands, &Direct(there.hands.clone())).await;
+    let mut lines = BufReader::new(reads).lines();
+    lines.next().unwrap().unwrap();
+    let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(told["settled"]["crossing"], json!(known.id));
+    assert_eq!(told["settled"]["how"], json!({"unsettled": "twoAwake"}));
+}
+
+#[tokio::test]
+async fn stopping_opening_and_talking_go_through_the_bridge_too() {
+    let (here, there) = pair(true);
+    there.place.with_choices();
+    let bridge = Bridge::of(&here, &there);
+    let (bridge, _, ended) = bridge.asks(1, json!({"agents": {"on": THERE}})).await;
+    assert_eq!(
+        ended["done"]["agents"]["agents"].as_array().unwrap().len(),
+        1
+    );
+    let nobody = "4c86d518-b982-4015-a022-6f47f914e5ff";
+    let mut bridge = bridge;
+    for (agent, text, why) in [(AGENT, " ", "badMessage"), (nobody, "oi", "notFound")] {
+        let saying = json!({"agent": agent, "text": text});
+        let what = json!({"say": {"on": THERE, "saying": saying}});
+        let (same, _, ended) = bridge.asks(2, what).await;
+        assert_eq!(ended["done"]["notDone"], why, "{ended}");
+        bridge = same;
+    }
+    let what = json!({"stop": {"on": THERE, "agent": {"agent": AGENT}}});
+    let (bridge, _, ended) = bridge.asks(3, what).await;
+    assert!(ended["done"]["stopped"].is_object(), "{ended}");
+    let opening = json!({"preset": "fechado", "name": "b1"});
+    let what = json!({"open": {"on": THERE, "opening": opening}});
+    let (bridge, _, ended) = bridge.asks(4, what).await;
+    assert_eq!(ended["done"]["notDone"], "presetClosed");
+    let what = json!({"agents": {"on": MachineId::new([5; 32])}});
+    let (_bridge, _, ended) = bridge.asks(5, what).await;
+    assert_eq!(ended, json!("noRoad"));
+}
+
+#[test]
+fn what_the_person_wrote_is_in_no_printed_form() {
+    let secret = "o texto da pessoa";
+    let to = THERE;
+    let opening = json!({"on": to, "opening": {"preset": "docs", "message": secret}});
+    let saying = json!({"on": to, "saying": {"agent": AGENT, "text": secret}});
+    for what in [json!({"open": opening}), json!({"say": saying})] {
+        let wanted: Wanted = serde_json::from_value(what).unwrap();
+        assert!(!format!("{wanted:?}").contains(secret));
+    }
+    let order = Unsigned {
+        from: HERE,
+        to,
+        action: Action::Message,
+        data: secret.to_owned(),
+        nonce: Base64Bytes([1; 32]),
+    };
+    let asked = Question::SignOrder(order);
+    assert!(!format!("{asked:?}").contains(secret));
+    let order = Order {
+        to,
+        action: Action::Message,
+        data: secret.to_owned(),
+        nonce: Base64Bytes([1; 32]),
+        signature: Base64Bytes([0; 64]),
+        confirmation: None,
+    };
+    assert!(!format!("{order:?}").contains(secret));
+}
+
+#[tokio::test]
+async fn starting_again_is_said_and_only_then_the_link_closes() {
+    for is_moving in [false, true] {
+        let (here, there) = if is_moving {
+            two_awake(false).await
+        } else {
+            pair(false)
+        };
+        let bridge = Bridge::of(&here, &there);
+        let (mut bridge, _, ended) = bridge.asks(3, json!("startAgain")).await;
+        if is_moving {
+            assert_eq!(ended, json!({"notDone": "moving"}));
+            let (_bridge, _, ended) = bridge.asks(4, json!("crossings")).await;
+            assert!(ended["crossings"].is_object());
+            continue;
+        }
+        assert_eq!(ended, "startAgain");
+        let mut left = String::new();
+        let closed = tokio::task::spawn_blocking(move || bridge.reads.read_line(&mut left));
+        let closed = tokio::time::timeout(std::time::Duration::from_secs(5), closed).await;
+        assert_eq!(closed.unwrap().unwrap().unwrap(), 0);
+    }
+}

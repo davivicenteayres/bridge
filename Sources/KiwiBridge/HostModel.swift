@@ -1,0 +1,224 @@
+import BridgeCore
+import Foundation
+import Observation
+
+extension HostComputer: Identifiable {
+    static let another = "outro computador"
+    static let demo = HostMachine(String(repeating: "02", count: 32)).map {
+        HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
+    }
+
+    public var id: String { machine.text }
+    var called: String { name.map(HostShown.clean) ?? Self.another }
+    var symbol: String {
+        switch system {
+        case .mac: "laptopcomputer"
+        case .windows: "pc"
+        case .linux: "server.rack"
+        case nil: "desktopcomputer"
+        }
+    }
+}
+
+struct HostWarning: Equatable, Identifiable {
+    let id: String
+    let text: String
+}
+
+@MainActor @Observable final class HostModel {
+    let phrases: HostPhrases
+    private(set) var errands = HostErrands()
+    private(set) var computers: [HostComputer] = []
+    private(set) var lists: [HostMachine: HostAgentList] = [:]
+    private(set) var lookProblems: [HostMachine: String] = [:]
+    private let desk: any HostDesk
+    private var watched: HostComputer?
+    private(set) var looking: Set<HostMachine> = []
+    private var drafts: [HostMachine: [String: String]] = [:]
+    private var lookAgain: Set<HostMachine> = []
+    private var isDown = false
+    private var following: Task<Void, Never>?
+
+    init(desk: any HostDesk, phrases: HostPhrases) {
+        self.desk = desk
+        self.phrases = phrases
+    }
+
+    static func here(
+        in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
+        program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+    ) -> HostModel? {
+        guard let program, let phrases else { return nil }
+        let asker = Asker()
+        let keys = HostChipKeys { box in await asker.model?.reason(box) }
+        let keeper = HostKeeper(
+            list: { HostList.read(in: folder) },
+            open: { joining in HostTalk.open(program, joining: joining, keys: keys) { BridgeLog.write(.info, .elo, $0) } })
+        let model = HostModel(desk: keeper, phrases: phrases)
+        asker.model = model
+        return model
+    }
+
+    func start() {
+        guard following == nil else { return }
+        following = Task { await follow() }
+    }
+
+    func wake() {
+        Task { await desk.start() }
+    }
+
+    func follow() async {
+        await desk.start()
+        for await event in desk.events { hear(event) }
+    }
+
+    func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
+
+    private func shown(_ who: HostWho?) -> HostShown {
+        guard let who else { return HostShown(agent: "um agente", there: HostComputer.another) }
+        let computer = computers.first { $0.machine == who.machine }
+        return HostShown(agent: who.shown.agent, there: computer?.name ?? who.shown.there)
+    }
+
+    func errands(with machine: HostMachine) -> [HostErrand] {
+        errands.inSight.filter { $0.request.machine == machine && !$0.request.isLook }
+    }
+
+    var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !$0.request.isLook } }
+
+    var warnings: [HostWarning] {
+        errands.warnings.map {
+            HostWarning(id: $0.crossing, text: phrases.twoAwake(shown($0.who)))
+        }
+    }
+
+    func draft(to agent: String, on machine: HostMachine) -> String { drafts[machine]?[agent] ?? "" }
+
+    func keepDraft(_ text: String, to agent: String, on machine: HostMachine) {
+        drafts[machine, default: [:]][agent] = text.isEmpty ? nil : text
+    }
+
+    func watch(_ computer: HostComputer, every pause: Duration = .seconds(20), isInSight: () -> Bool = { true }) async {
+        watched = computer
+        look(at: computer)
+        while (try? await Task.sleep(for: pause)) != nil {
+            if !isDown, isInSight() { look(at: computer) }
+        }
+        if watched == computer { watched = nil }
+    }
+
+    func look(at computer: HostComputer) {
+        guard looking.insert(computer.machine).inserted else { return }
+        ask(.agents(on: computer.machine), HostShown(agent: "", there: computer.called))
+    }
+
+    func ask(_ request: HostRequest, _ shown: HostShown) {
+        Task {
+            let number = await desk.number()
+            errands.add(number, request, shown)
+            do throws(HostUnasked) {
+                try await desk.ask(request, as: number)
+            } catch {
+                errands.notAsked(number, error)
+                giveBack(number)
+                closeLooks()
+            }
+        }
+    }
+
+    func cancel(_ errand: HostErrand) {
+        Task { await desk.cancel(errand.number) }
+    }
+
+    func dismiss(_ errand: HostErrand) { errands.dismiss(errand.number) }
+
+    func reason(_ box: HostBox) -> String? {
+        guard let errand = errands.inSight.first(where: { $0.number == box.errand && !$0.isOver }) else { return nil }
+        errands.confirming(box.errand)
+        return phrases.reason(box, errand.shown)
+    }
+
+    func line(_ errand: HostErrand) -> String {
+        if let why = errand.notAsked { return phrases.notAsked(why, errand.shown) }
+        guard let ended = errand.ended else { return phrases.step(errand.step, of: errand.request, errand.shown) }
+        return phrases.end(ended, of: errand.request, errand.shown) ?? ""
+    }
+
+    func hear(_ event: HostEvent) {
+        errands.hear(event)
+        if case .news(let number, .ended) = event { giveBack(number) }
+        closeLooks()
+        switch event {
+        case .closed: isDown = true
+        case .computers(let all): computers = all
+        case .ready:
+            isDown = false
+            if let watched { look(at: watched) }
+        case .settled:
+            if let watched { lookAnew(at: watched) }
+            if errands.warnings.contains(where: { $0.who == nil }) { askNames() }
+        default: break
+        }
+        guard case .news(let number, .ended) = event, let errand = errands.inSight.first(where: { $0.number == number }),
+            let machine = errand.request.machine
+        else { return }
+        if let watched, watched.machine == machine { lookAnew(at: watched) }
+    }
+
+    private func lookAnew(at computer: HostComputer) {
+        if looking.contains(computer.machine) { lookAgain.insert(computer.machine) } else { look(at: computer) }
+    }
+
+    private func giveBack(_ number: UInt64) {
+        guard let errand = errands.inSight.first(where: { $0.number == number }), errand.surelyNotSent,
+            case .say(let machine, let agent, let text) = errand.request, draft(to: agent, on: machine).isEmpty
+        else { return }
+        keepDraft(text, to: agent, on: machine)
+    }
+
+    private func askNames() {
+        guard !errands.inSight.contains(where: { $0.request == .crossings }) else { return }
+        ask(.crossings, HostShown(agent: "", there: HostComputer.another))
+    }
+
+    private func closeLooks() {
+        for errand in errands.inSight where errand.request.isLook && errand.isOver {
+            if let machine = errand.request.machine {
+                if case .done(.agents(let list)) = errand.ended {
+                    lists[machine] = list
+                    lookProblems[machine] = nil
+                } else {
+                    lookProblems[machine] = line(errand)
+                }
+            }
+            if case .crossings(let known) = errand.ended {
+                for crossing in known.known {
+                    let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
+                    errands.name(crossing.id, HostWho(shown, on: crossing.with))
+                }
+            }
+            errands.dismiss(errand.number)
+            if let machine = errand.request.machine {
+                looking.remove(machine)
+                if lookAgain.remove(machine) != nil, !isDown, let watched, watched.machine == machine { look(at: watched) }
+            }
+        }
+    }
+}
+
+@MainActor private final class Asker {
+    weak var model: HostModel?
+}
+
+extension HostErrand {
+    var surelyNotSent: Bool {
+        if notAsked != nil { return true }
+        return switch ended {
+        case .noRoad, .notSent, .cancelled: true
+        case .refused(let why), .done(.notDone(let why)): why != .unsure
+        default: false
+        }
+    }
+}

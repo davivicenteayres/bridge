@@ -1,0 +1,307 @@
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::mpsc;
+
+use crate::account::{self, Here};
+use crate::client::Short;
+use crate::crossing::bundle::Total;
+use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut};
+use crate::hands::{
+    CoreHands, Errand, Far, Followed, Lost, Moved, Opening, Orders, Outcome, Saying, Which, Why,
+};
+use crate::joins::{Asked, of_list};
+use crate::link::{Link, ToBridge, Wish};
+use crate::login::Provider;
+use crate::order::Action;
+use crate::peers::MachineId;
+use crate::roster::RosterError;
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Wanted {
+    SendAway {
+        to: MachineId,
+        agent: String,
+        landing: Landing,
+    },
+    BringHere {
+        from: MachineId,
+        agent: String,
+        landing: Landing,
+    },
+    TurnOnHere {
+        agent: String,
+    },
+    CancelComing {
+        crossing: CrossingId,
+    },
+    Crossings,
+    SetUnreadableAside,
+    Agents {
+        on: MachineId,
+    },
+    Stop {
+        on: MachineId,
+        agent: Which,
+    },
+    Open {
+        on: MachineId,
+        opening: Opening,
+    },
+    Say {
+        on: MachineId,
+        saying: Saying,
+    },
+    Login {
+        with: Provider,
+    },
+    Logout,
+    Account,
+    WasNotMe {
+        number: u64,
+    },
+    DeleteAccount {
+        with: Provider,
+    },
+    CancelDeletion,
+    Join,
+    Forget {
+        machine: MachineId,
+    },
+    StartAgain,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum News {
+    Goes {
+        at: u64,
+        total: Total,
+    },
+    OpensWithout(LeftOut),
+    OpenPage {
+        url: String,
+    },
+    WaitsForOther,
+    Met {
+        number: String,
+        seconds_left: u64,
+        with: Short,
+    },
+    WaitsForTheirYes,
+    Ended(Ended),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Ended {
+    Moved(Moved),
+    Here(Followed),
+    Crossings {
+        known: Vec<Crossing>,
+        unreadable: usize,
+    },
+    SetAside(usize),
+    NoRoad,
+    Refused(Why),
+    Done(Outcome),
+    NotSent,
+    NotConfirmed,
+    Cancelled,
+    Unsure,
+    Forgotten,
+    JoinAgain,
+    Forgot,
+    NotForgot,
+    StartAgain,
+    #[serde(untagged)]
+    OfAccount(account::Done),
+}
+
+pub type IsFree = Box<dyn Fn() -> bool + Send>;
+
+pub trait Roads: Send + Sync + 'static {
+    type Road: Far + Orders + Send;
+    fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
+    fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
+    fn start_again(&self, is_free: IsFree) -> impl Future<Output = Result<(), RosterError>> + Send;
+}
+
+pub async fn serve(
+    link: Arc<Link>,
+    hands: CoreHands,
+    roads: Arc<impl Roads>,
+    people: Option<Arc<Here>>,
+    mut wishes: mpsc::Receiver<Wish>,
+) {
+    while let Some(wish) = wishes.recv().await {
+        let (link, hands, roads) = (Arc::clone(&link), hands.clone(), Arc::clone(&roads));
+        let people = people.clone();
+        tokio::spawn(async move {
+            let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
+            let is_over = ended == Ended::StartAgain;
+            link.ended(wish.errand, ended);
+            if is_over {
+                link.closes();
+            }
+        });
+    }
+}
+
+pub async fn settle(link: &Link, hands: &CoreHands, road: &impl Far) {
+    for (crossing, how) in hands.settle(road).await {
+        link.settled(crossing, how);
+    }
+}
+
+async fn done(
+    link: &Link,
+    hands: &CoreHands,
+    roads: &impl Roads,
+    people: Option<&Here>,
+    wish: &Wish,
+) -> Ended {
+    let news = |what| {
+        link.say(&ToBridge::News {
+            errand: wish.errand,
+            what,
+        });
+    };
+    let errand = Errand {
+        told: &|at, total| news(News::Goes { at, total }),
+        is_cancelled: &|| wish.is_given_up(),
+        opens_without: &|left_out| news(News::OpensWithout(left_out)),
+    };
+    match wish.what.clone() {
+        Wanted::SendAway { to, agent, landing } => match roads.to(to, Some(wish.errand)) {
+            Some(road) => Ended::Moved(hands.send_away(&road, &agent, landing, errand).await),
+            None => Ended::NoRoad,
+        },
+        Wanted::BringHere {
+            from,
+            agent,
+            landing,
+        } => match roads.to(from, Some(wish.errand)) {
+            Some(road) => Ended::Moved(hands.bring_here(&road, &agent, landing, errand).await),
+            None => Ended::NoRoad,
+        },
+        Wanted::TurnOnHere { agent } => here(hands.turn_on_here_anyway(&agent).await),
+        Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
+        Wanted::Crossings => match hands.crossings() {
+            Ok((known, unreadable)) => Ended::Crossings { known, unreadable },
+            Err(why) => Ended::Refused(why),
+        },
+        Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
+        Wanted::Stop { on, agent } => told(roads, wish, on, Action::Stop, &agent).await,
+        Wanted::Open { on, opening } => told(roads, wish, on, Action::Open, &opening).await,
+        Wanted::Say { on, saying } => told(roads, wish, on, Action::Message, &saying).await,
+        Wanted::SetUnreadableAside => match hands.set_unreadable_aside().await {
+            Ok(aside) => Ended::SetAside(aside),
+            Err(why) => Ended::Refused(why),
+        },
+        Wanted::Forget { machine } => {
+            if roads.forget(machine).await {
+                Ended::Forgot
+            } else {
+                Ended::NotForgot
+            }
+        }
+        Wanted::StartAgain => {
+            let hands = hands.clone();
+            let is_free = Box::new(move || !hands.has_one_open());
+            match roads.start_again(is_free).await {
+                Ok(()) => Ended::StartAgain,
+                Err(why) => Ended::OfAccount(account::Done::NotDone(of_list(why))),
+            }
+        }
+        what @ (Wanted::Login { .. }
+        | Wanted::Logout
+        | Wanted::Account
+        | Wanted::WasNotMe { .. }
+        | Wanted::DeleteAccount { .. }
+        | Wanted::CancelDeletion
+        | Wanted::Join) => Ended::OfAccount(of_account(people, what, wish, news).await),
+    }
+}
+
+async fn of_account(
+    people: Option<&Here>,
+    what: Wanted,
+    wish: &Wish,
+    news: impl Fn(News),
+) -> account::Done {
+    let Some(people) = people else {
+        return account::Done::NotDone(account::Why::NoServer);
+    };
+    let Here {
+        account: people,
+        joins,
+    } = people;
+    let is_given_up = || wish.is_given_up();
+    let opens = |url| news(News::OpenPage { url });
+    match what {
+        Wanted::Join => {
+            let asked = Asked {
+                errand: wish.errand,
+                typed: wish.typed(),
+                news,
+            };
+            joins.join(asked, is_given_up).await
+        }
+        Wanted::Login { with } => people.enter(with, opens, is_given_up).await,
+        Wanted::DeleteAccount { with } => people.delete(with, opens, is_given_up).await,
+        Wanted::Logout => people.leave().await,
+        Wanted::WasNotMe { number } => people.was_not_me(number).await,
+        Wanted::CancelDeletion => people.cancel_the_deletion().await,
+        _ => people.see().await,
+    }
+}
+
+async fn told(
+    roads: &impl Roads,
+    wish: &Wish,
+    on: MachineId,
+    action: Action,
+    data: &(impl Serialize + Sync),
+) -> Ended {
+    match serde_json::to_string(data) {
+        Ok(data) => order(roads, wish, on, action, &data).await,
+        Err(_) => Ended::NotSent,
+    }
+}
+
+async fn order(
+    roads: &impl Roads,
+    wish: &Wish,
+    on: MachineId,
+    action: Action,
+    data: &str,
+) -> Ended {
+    let Some(road) = roads.to(on, Some(wish.errand)) else {
+        return Ended::NoRoad;
+    };
+    if wish.is_given_up() {
+        return Ended::Cancelled;
+    }
+    match road.order(action, data, &|| wish.is_given_up()).await {
+        Ok(outcome) => Ended::Done(outcome),
+        Err(Lost::Line) => Ended::Unsure,
+        Err(Lost::Forgotten) => Ended::Forgotten,
+        Err(Lost::JoinAgain) => Ended::JoinAgain,
+        Err(_) if wish.is_given_up() => Ended::Cancelled,
+        Err(Lost::NeverSent) => Ended::NotSent,
+        Err(Lost::NotConfirmed) => Ended::NotConfirmed,
+    }
+}
+
+fn here(done: Result<Followed, Why>) -> Ended {
+    done.map_or_else(Ended::Refused, Ended::Here)
+}
+
+#[cfg(test)]
+mod tests;

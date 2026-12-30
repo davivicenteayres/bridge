@@ -3,12 +3,14 @@ import SwiftUI
 
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(HostModel.self) private var host: HostModel?
 
     var body: some View {
         let plan = model.plan
         let scene = PonteScene(model: model, plan: plan)
         VStack(alignment: .leading, spacing: 20) {
             PageHeader(title: scene.title, subtitle: scene.subtitle)
+            if let host { HostNotices(model: host) }
 
             if !model.recoveryProblems.isEmpty {
                 ProblemsBox(problems: model.recoveryProblems)

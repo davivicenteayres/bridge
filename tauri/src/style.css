@@ -448,6 +448,9 @@ dialog > .window-buttons {
 
 .capsule.primary:disabled {
   background: var(--glass);
+  box-shadow:
+    inset 0 0 0 1px var(--card-border),
+    inset 0 1px 0 var(--glass-edge);
   color: var(--secondary);
   opacity: 1;
 }
@@ -2058,6 +2061,92 @@ dialog > .window-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.host-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.host-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.host-head > .host-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.host-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto auto;
+  column-gap: 12px;
+}
+
+.host-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.host-row > .mono,
+.host-row > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.host-row > .pill,
+.host-row > .session-buttons {
+  justify-self: end;
+}
+
+.host-row > .message-balloon {
+  grid-column: 1 / -1;
+}
+
+.host-errand {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.host-errand progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.host-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.host-warning {
+  color: var(--orange-text);
+  line-height: 1.4;
+}
+
+.host-notices {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px 32px 0;
+  display: grid;
+  gap: 14px;
 }
 
 .first-open {

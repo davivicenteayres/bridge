@@ -4,6 +4,10 @@ cd "$(dirname "$0")/.."
 seconds=${1:-10}
 scripts/build-app.sh release
 bin="build/Bridge.app/Contents/MacOS/KiwiBridge"
+home=$(mktemp -d -t kiwibridge-home)
+told=$(HOME="$home" build/Bridge.app/Contents/MacOS/bridge-host </dev/null 2>&1) || { echo "o bridge-host do app não correu: $told" >&2; exit 1; }
+rmdir "$home"
+[[ $told == *"sem ponte"* ]] || { echo "sem lista, o bridge-host do app devia dizer que não há ponte, e disse: $told" >&2; exit 1; }
 log=$(mktemp -t kiwibridge-smoke)
 "$bin" --demo >"$log" 2>&1 &
 pid=$!

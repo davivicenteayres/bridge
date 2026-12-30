@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
 
-export type ActionName = "toMac" | "stop" | "remove" | "resume" | "terminal" | "message";
+export type ActionName = "toMac" | "toHere" | "stop" | "remove" | "resume" | "terminal" | "message";
 
 const shapes: Record<ActionName, ReactNode> = {
   toMac: (
     <>
       <circle cx="8" cy="8" r="6.4" />
       <path d="M5 8h5.6M8.4 5.6 10.8 8l-2.4 2.4" />
+    </>
+  ),
+  toHere: (
+    <>
+      <circle cx="8" cy="8" r="6.4" />
+      <path d="M11 8H5.4M7.6 5.6 5.2 8l2.4 2.4" />
     </>
   ),
   stop: (

@@ -1,0 +1,1327 @@
+{
+ "asks": [
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "agents",
+       "data": "",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:agents\ndata:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "stop",
+       "data": "{\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:stop\ndata:SSQUp/r/6wFJm55HT9Up0QGQo/H7ECz8G+fRDo+8QJ0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "open",
+       "data": "{\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:Xwx6mZTox89NtS5nDCBApqVjkp+FdWdrWcCW9X4MGRE=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "order": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "action": "open",
+         "data": "{\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:Xwx6mZTox89NtS5nDCBApqVjkp+FdWdrWcCW9X4MGRE=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "message",
+       "data": "{\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"text\":\"duas linhas\\ne um é\"}",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:message\ndata:Nn/UC9QtHM0HhXCbPo6Cy4yJODIs0e/i1QV8e+ptcj8=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "order": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "action": "message",
+         "data": "{\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"text\":\"duas linhas\\ne um é\"}",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:message\ndata:Nn/UC9QtHM0HhXCbPo6Cy4yJODIs0e/i1QV8e+ptcj8=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "move",
+       "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:sYd4gOWVxXiib7Ets42zEScmhFPrQ6V+taXJZ528Zg0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "order": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "action": "move",
+         "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:sYd4gOWVxXiib7Ets42zEScmhFPrQ6V+taXJZ528Zg0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "signOrder": {
+       "from": "0101010101010101010101010101010101010101010101010101010101010101",
+       "to": "0202020202020202020202020202020202020202020202020202020202020202",
+       "action": "move",
+       "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
+       "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:ocfS+8XNnyU4V3fHgpKdqGPHJRowmuSQgFMb65Gk8tk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "order": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "action": "move",
+         "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:ocfS+8XNnyU4V3fHgpKdqGPHJRowmuSQgFMb65Gk8tk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "pass": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "allows": "lookAndStop",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-pass-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\nallows:look-and-stop\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "pass": {
+         "from": "0101010101010101010101010101010101010101010101010101010101010101",
+         "to": "0202020202020202020202020202020202020202020202020202020202020202",
+         "allows": "everything",
+         "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-pass-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\nallows:everything\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  }
+ ],
+ "wants": [
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "agents": {
+      "on": "0202020202020202020202020202020202020202020202020202020202020202"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "stop": {
+      "on": "0202020202020202020202020202020202020202020202020202020202020202",
+      "agent": {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501"
+      }
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "open": {
+      "on": "0202020202020202020202020202020202020202020202020202020202020202",
+      "opening": {
+       "preset": "docs",
+       "name": "b1",
+       "message": "olá, \"mundo\"\n/ fim"
+      }
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "say": {
+      "on": "0202020202020202020202020202020202020202020202020202020202020202",
+      "saying": {
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "text": "duas linhas\ne um é"
+      }
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "sendAway": {
+      "to": "0202020202020202020202020202020202020202020202020202020202020202",
+      "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+      "landing": {
+       "name": "docs-1",
+       "preset": "docs",
+       "project": "side-project"
+      }
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "bringHere": {
+      "from": "0202020202020202020202020202020202020202020202020202020202020202",
+      "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+      "landing": {
+       "name": "docs-1",
+       "preset": "docs",
+       "project": "side-project"
+      }
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "turnOnHere": {
+      "agent": "4c86d518-b982-4015-a022-6f47f914e501"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "cancelComing": {
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "crossings"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "setUnreadableAside"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "github"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "login": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "logout"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "account"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "wasNotMe": {
+      "number": 3
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "deleteAccount": {
+      "with": "google"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "cancelDeletion"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "join"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "forget": {
+      "machine": "0202020202020202020202020202020202020202020202020202020202020202"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "startAgain"
+   }
+  }
+ ],
+ "news": [
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "goes": {
+      "at": 4,
+      "total": {
+       "bytes": 10,
+       "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": {
+       "through": "0202020202020202020202020202020202020202020202020202020202020202"
+      },
+      "skipsPermissions": true,
+      "readsOutside": false
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": "notOpenFromOutside",
+      "skipsPermissions": true,
+      "readsOutside": true
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": null,
+      "skipsPermissions": false,
+      "readsOutside": false
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "arrived": "awake"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "busy"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "unsettled": "twoAwake"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "here": "backAsleep"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "here": {
+       "arrived": "asleep"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "crossings": {
+       "known": [
+        {
+         "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "total": {
+          "bytes": 10,
+          "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+         },
+         "phase": "arrived",
+         "since": 5,
+         "isAsleep": true,
+         "landing": {
+          "name": "docs-1",
+          "preset": "docs",
+          "project": "side-project"
+         },
+         "isBrought": true,
+         "leftOut": {
+          "why": "claudeCodeWontRead",
+          "skipsPermissions": false,
+          "readsOutside": true
+         }
+        }
+       ],
+       "unreadable": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "setAside": 2
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "refused": "crossingClosed"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "agents": {
+        "agents": [
+         {
+          "id": "4c86d518-b982-4015-a022-6f47f914e501",
+          "name": "docs-1",
+          "project": "docs",
+          "shown": "needsYou",
+          "inTerminal": false,
+          "canStop": true,
+          "runningSinceMs": 3.5,
+          "messagesWaiting": 1,
+          "isMoving": false
+         }
+        ],
+        "leftOut": 0,
+        "presets": [
+         {
+          "id": "docs",
+          "name": "Docs",
+          "skipsPermissions": false
+         }
+        ],
+        "projects": [
+         "docs"
+        ],
+        "lastMessages": [
+         {
+          "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+          "ending": {
+           "lost": "stopped"
+          },
+          "howMany": 2
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "stopped": {
+        "stillListed": false,
+        "seatStuck": true
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "opened": {
+        "name": "b1",
+        "withoutReading": true
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "said": "queued"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "notDone": "presetClosed"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "noRoad"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "notSent"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "notConfirmed"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "cancelled"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "unsure"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "forgotten"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "joinAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "forgot"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "notForgot"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "startAgain"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "openPage": {
+      "url": "https://ours.example/go/ab"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": "Some One"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "entered": {
+       "name": null
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "leftAccount"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "account": {
+       "hasNoOwner": false,
+       "deletion": {
+        "at": 9,
+        "askedBy": 2
+       },
+       "notDelivered": [
+        2
+       ],
+       "machines": [
+        {
+         "number": 1,
+         "since": 5,
+         "saysItIs": "mac",
+         "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+         "isYou": true,
+         "isLoose": false,
+         "isForgotten": false,
+         "enteredByCode": false,
+         "isLinkedToYou": true
+        },
+        {
+         "number": 2,
+         "since": 5,
+         "saysItIs": "linux",
+         "machine": null,
+         "isYou": false,
+         "isLoose": true,
+         "isForgotten": false,
+         "enteredByCode": true,
+         "isLinkedToYou": false
+        }
+       ],
+       "deletesNow": true,
+       "mayCancel": false
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountChanged"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "accountDeleted"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "accountDeletedLater": {
+       "at": 9
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "givenUp"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "unknown"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noServer"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "failed"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForOther"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "met": {
+      "number": "042917",
+      "secondsLeft": 300,
+      "with": {
+       "number": 2,
+       "since": 5,
+       "saysItIs": "linux",
+       "enteredByCode": true
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": "waitsForTheirYes"
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "joined": {
+       "machine": "0202020202020202020202020202020202020202020202020202020202020202"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "twoOthers"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "onlyReceives"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "wrongNumber"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "otherStopped"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "incomplete"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "notAccepted"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "moving"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "needsAVouch"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "tooManyTries"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "noKey"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "forgottenHere"
+     }
+    }
+   }
+  }
+ ],
+ "others": [
+  {
+   "ready": {
+    "version": 1
+   }
+  },
+  {
+   "settled": {
+    "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "how": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  {
+   "neverMind": {
+    "number": 3
+   }
+  },
+  {
+   "computers": [
+    {
+     "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+     "name": "Some Computer",
+     "system": "linux",
+     "controls": false,
+     "waiting": false
+    },
+    {
+     "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+     "name": null,
+     "system": null,
+     "controls": true,
+     "waiting": true
+    }
+   ]
+  },
+  {
+   "forgotten": [
+    {
+     "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+     "notTold": [
+      "0202020202020202020202020202020202020202020202020202020202020202"
+     ]
+    }
+   ]
+  },
+  {
+   "forgotYou": [
+    "0202020202020202020202020202020202020202020202020202020202020202"
+   ]
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "orderKey": {
+      "of": "0101010101010101010101010101010101010101010101010101010101010101"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "makeOrderKey": {
+      "of": "0101010101010101010101010101010101010101010101010101010101010101"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "deleteOrderKey": {
+      "of": "0101010101010101010101010101010101010101010101010101010101010101"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "signList": {
+      "of": "0101010101010101010101010101010101010101010101010101010101010101",
+      "text": "kiwibridge-host-list-v1\n1"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "makeConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "keepConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "confirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "deleteConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  }
+ ],
+ "windows": [
+  {
+   "crosses": {
+    "errand": 7,
+    "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "confirming": {
+    "errand": 7,
+    "isOpen": true
+   }
+  }
+ ],
+ "typed": [
+  {
+   "typed": {
+    "errand": 7,
+    "number": "042917"
+   }
+  }
+ ],
+ "joins": [
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "acceptJoin": {
+       "bridge": "abababababababababababababababab",
+       "joining": {
+        "isSideA": true,
+        "ours": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": {
+          "hello": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ=="
+         },
+         "identity": "0202020202020202020202020202020202020202020202020202020202020202",
+         "orders": "BF7L5NGmMwpEyPfvlR1L8WXmxrch762phftBZhvG5/1shzRkDEmY/343SwbOGmSi7NgqsDY4T7g9mnmxJ6J9UDI=",
+         "role": "controls",
+         "salt": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nside:a\ntranscript:0e3d837b1437f24a1aeadbdc57674d2ba58149fe85e388bda5951b3201c4e1f4\na:0101010101010101010101010101010101010101010101010101010101010101\nb:0202020202020202020202020202020202020202020202020202020202020202\naccepted\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "acceptJoin": {
+       "bridge": "abababababababababababababababab",
+       "joining": {
+        "isSideA": false,
+        "ours": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": null,
+         "identity": "abababababababababababababababababababababababababababababababab",
+         "orders": null,
+         "role": "receives",
+         "salt": "r6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr68="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nside:b\ntranscript:6970fea5ffdc0208c25ea003ef8f018ab34685b35e0946d6b802d1a905c48e1a\na:abababababababababababababababababababababababababababababababab\nb:0101010101010101010101010101010101010101010101010101010101010101\naccepted\n"
+  }
+ ]
+}

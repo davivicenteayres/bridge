@@ -9,6 +9,12 @@ use windows::Storage::Streams::IBuffer;
 use windows::core::{Array, HSTRING};
 
 pub const HELLO_KEY: &str = "kiwibridge-elo";
+const CONFIRM_KEY: &str = "kiwibridge-confirmacao-";
+const CONFIRM_HEADERS: [&str; 3] = [
+    "kiwibridge-host-confirm-v1\n",
+    "kiwibridge-host-pass-v1\n",
+    "kiwibridge-host-join-v1\n",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HelloError {
@@ -109,6 +115,46 @@ pub fn delete_key() -> Result<(), HelloError> {
     delete_named(HELLO_KEY)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeName(String);
+
+impl BridgeName {
+    pub fn new(text: &str) -> Option<Self> {
+        let is_one = text.len() == 32
+            && text
+                .bytes()
+                .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'));
+        is_one.then(|| Self(format!("{CONFIRM_KEY}{text}")))
+    }
+}
+
+pub fn create_confirm_key(bridge: &BridgeName) -> Result<Vec<u8>, HelloError> {
+    create_named(&bridge.0)
+}
+
+pub fn confirm_public_key(bridge: &BridgeName) -> Result<Option<Vec<u8>>, HelloError> {
+    public_key_named(&bridge.0)
+}
+
+pub fn confirm(bridge: &BridgeName, text: &str) -> Result<Vec<u8>, HelloError> {
+    if !is_confirmation(text) {
+        return Err(HelloError::Failed(
+            "o texto não é uma confirmação".to_owned(),
+        ));
+    }
+    sign_named(&bridge.0, text.as_bytes())
+}
+
+pub fn delete_confirm_key(bridge: &BridgeName) -> Result<(), HelloError> {
+    delete_named(&bridge.0)
+}
+
+fn is_confirmation(text: &str) -> bool {
+    CONFIRM_HEADERS
+        .iter()
+        .any(|header| text.starts_with(header))
+}
+
 fn create_named(name: &str) -> Result<Vec<u8>, HelloError> {
     if !hello_supported()? {
         return Err(HelloError::Unsupported);
@@ -198,6 +244,32 @@ mod tests {
             refusal(KeyCredentialStatus::UnknownError),
             HelloError::Failed("status 1".into())
         );
+    }
+
+    #[test]
+    fn the_key_of_confirmation_is_another_and_signs_nothing_else() {
+        let bridge = BridgeName::new(&"a1".repeat(16)).unwrap();
+        let other = BridgeName::new(&"b2".repeat(16)).unwrap();
+        assert_ne!(bridge, other);
+        assert!(!bridge.0.starts_with(HELLO_KEY));
+        assert_eq!(confirm_public_key(&bridge), Ok(None));
+        for text in ["", "../x", &"A1".repeat(16), &"a".repeat(33)] {
+            assert_eq!(BridgeName::new(text), None);
+        }
+        for header in CONFIRM_HEADERS {
+            assert!(is_confirmation(&format!("{header}from:a\n")));
+        }
+        for text in [
+            "",
+            "kiwibridge-elo-action-v1\n",
+            "kiwibridge-host-order-v1\nfrom:a\n",
+            "kiwibridge-host-list-v1\nfrom:a\n",
+        ] {
+            assert!(
+                matches!(confirm(&bridge, text), Err(HelloError::Failed(_))),
+                "{text}"
+            );
+        }
     }
 
     #[test]

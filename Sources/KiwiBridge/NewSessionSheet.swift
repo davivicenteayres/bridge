@@ -69,7 +69,7 @@ struct NewSessionSheet: View {
                         LabeledContent("") {
                             Label("Age sem pedir confirmação", systemImage: "bolt.fill")
                                 .scaledFont(.callout)
-                                .foregroundStyle(.decide)
+                                .foregroundStyle(.decideText)
                         }
                     }
                 }
@@ -100,7 +100,7 @@ struct NewSessionSheet: View {
                         if let unread = choices?.problem {
                             Label(unread, systemImage: "exclamationmark.triangle.fill")
                                 .scaledFont(.callout)
-                                .foregroundStyle(.decide)
+                                .foregroundStyle(.decideText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -128,7 +128,7 @@ struct NewSessionSheet: View {
             if let step, !triedHere {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(step.acceptWhy(on: device), systemImage: "hand.raised.fill")
-                        .foregroundStyle(.decide)
+                        .foregroundStyle(.decideText)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.acceptButton) {
                         switch step {
@@ -143,7 +143,7 @@ struct NewSessionSheet: View {
             } else if let step {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("\(step.acceptFailed(on: device)) \(step.why(on: device))", systemImage: "hand.raised.fill")
-                        .foregroundStyle(.decide)
+                        .foregroundStyle(.decideText)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(step.button(on: device)) {
                         stepNote = model.open(step, folder: askedFolder, on: computer)
@@ -155,7 +155,7 @@ struct NewSessionSheet: View {
                 }
             } else if let shown = presetProblem ?? problem {
                 Label(shown, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.decide)
+                    .foregroundStyle(.decideText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

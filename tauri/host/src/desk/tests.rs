@@ -5,11 +5,15 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPai
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-use super::{Desk, Line, Moment, NONCE_LIFE, NONCES_PER_PEER, Refusal};
+use super::{Desk, Given, Line, Moment, NONCE_LIFE, NONCES_PER_PEER, Refusal};
+use crate::confirm::Role;
+use crate::net::Asked;
 use crate::order::{
     Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, is_order_text, signed_text,
 };
-use crate::peers::{MachineId, OrderKey, Peers};
+use crate::peers::{MachineId, OrderKey, Peer, Peers};
+
+mod confirming;
 
 const HOST: MachineId = MachineId::new([1; 32]);
 const OTHER_HOST: MachineId = MachineId::new([2; 32]);
@@ -31,22 +35,38 @@ impl Signer {
         OrderKey::new(self.0.public_key().as_ref().try_into().unwrap()).unwrap()
     }
 
+    fn alone(&self) -> Peer {
+        Peer {
+            orders: Some(self.key()),
+            confirms: None,
+        }
+    }
+
     fn order(&self, from: MachineId, to: MachineId, nonce: Nonce) -> Order {
-        let text = signed_text(from, to, Action::See, &nonce);
+        let text = signed_text(from, to, Action::See, "", &nonce);
         let signature = self.0.sign(&SystemRandom::new(), text.as_bytes()).unwrap();
         Order {
             to,
             action: Action::See,
+            data: String::new(),
             nonce,
             signature: Base64Bytes(signature.as_ref().try_into().unwrap()),
+            confirmation: None,
         }
+    }
+}
+
+fn read_order(bytes: &[u8]) -> Option<Order> {
+    match Asked::read(bytes) {
+        Some(Asked::Order(order)) => Some(order),
+        _ => None,
     }
 }
 
 fn desk(here: MachineId, mac: &Signer) -> Desk {
     let mut peers = Peers::default();
-    peers.add(MAC, mac.key());
-    Desk::new(here, peers)
+    peers.add(MAC, mac.alone());
+    Desk::new(here, Role::Controls, peers)
 }
 
 #[test]
@@ -168,9 +188,9 @@ fn a_copied_identity_without_the_order_key_commands_nothing() {
 fn one_peer_cannot_use_the_nonce_or_the_signature_of_another() {
     let (mac, second, now) = (Signer::new(), Signer::new(), Moment::now());
     let mut peers = Peers::default();
-    peers.add(MAC, mac.key());
-    peers.add(STRANGER, second.key());
-    let mut desk = Desk::new(HOST, peers);
+    peers.add(MAC, mac.alone());
+    peers.add(STRANGER, second.alone());
+    let mut desk = Desk::new(HOST, Role::Controls, peers);
     let nonce = desk.nonce_for(line(MAC), now).unwrap();
     let stolen = second.order(STRANGER, HOST, nonce);
     assert_eq!(
@@ -229,7 +249,7 @@ fn a_peer_holds_few_nonces_and_the_oldest_goes_first() {
 #[test]
 fn the_signed_text_never_changes_by_accident() {
     assert_eq!(
-        signed_text(MAC, HOST, Action::See, &Base64Bytes([7; 32])),
+        signed_text(MAC, HOST, Action::See, "", &Base64Bytes([7; 32])),
         include_str!("signed-see.txt")
     );
 }
@@ -242,8 +262,10 @@ fn a_signature_made_by_the_mac_cryptokit_is_understood() {
     let mut order = Order {
         to: HOST,
         action: Action::See,
+        data: String::new(),
         nonce: Base64Bytes([7; 32]),
         signature: Base64Bytes(next().try_into().unwrap()),
+        confirmation: None,
     };
     assert!(order.is_signed_by(MAC, &key));
     assert!(!order.is_signed_by(STRANGER, &key));
@@ -259,8 +281,10 @@ fn a_signature_made_by_the_secure_enclave_is_understood() {
     let order = Order {
         to: HOST,
         action: Action::See,
+        data: String::new(),
         nonce: Base64Bytes([7; 32]),
         signature: Base64Bytes(next().try_into().unwrap()),
+        confirmation: None,
     };
     assert!(order.is_signed_by(MAC, &key));
     assert!(!order.is_signed_by(STRANGER, &key));
@@ -268,8 +292,11 @@ fn a_signature_made_by_the_secure_enclave_is_understood() {
 
 #[test]
 fn only_an_order_text_is_ever_signed_by_a_chip() {
-    let text = signed_text(MAC, HOST, Action::See, &Base64Bytes([7; 32]));
+    let text = signed_text(MAC, HOST, Action::See, "", &Base64Bytes([7; 32]));
     assert!(is_order_text(&text));
+    assert!(is_order_text("kiwibridge-host-forget-v1\nfrom:a\n"));
+    assert!(is_order_text("kiwibridge-host-list-v1\nfrom:a\n"));
+    assert!(!is_order_text("kiwibridge-host-join-v1\nfrom:a\n"));
     for other in [
         "",
         "see",
@@ -288,18 +315,18 @@ fn only_an_order_text_is_ever_signed_by_a_chip() {
 fn an_order_crosses_as_json_and_anything_odd_is_not_read() {
     let mac = Signer::new();
     let order = mac.order(MAC, HOST, Base64Bytes([7; 32]));
-    let json = serde_json::to_string(&order).unwrap();
-    assert_eq!(Order::read(json.as_bytes()), Some(order));
+    let json = serde_json::to_string(&Asked::Order(order.clone())).unwrap();
+    assert_eq!(read_order(json.as_bytes()), Some(order));
     let odd = [
         json.replace("\"see\"", "\"shell\""),
-        json.replacen('{', "{\"folder\":\"/\",", 1),
+        json.replacen("\"to\"", "\"folder\":\"/\",\"to\"", 1),
         json.replace("0101", "01"),
         json.replace("Bwc", "Bw"),
         format!("{json}{}", " ".repeat(MAX_ORDER_BYTES)),
     ];
     for text in odd {
         assert_ne!(text, json);
-        assert_eq!(Order::read(text.as_bytes()), None, "{text}");
+        assert_eq!(read_order(text.as_bytes()), None, "{text}");
     }
 }
 

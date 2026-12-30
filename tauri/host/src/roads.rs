@@ -1,0 +1,246 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use iroh::{Endpoint, EndpointAddr, RelayUrl};
+use tokio::sync::watch;
+
+use crate::confirm::Role;
+use crate::errands::{self, IsFree, Roads};
+use crate::hands::CoreHands;
+use crate::link::Link;
+use crate::members::{Leaving, Transcript};
+use crate::net::{Caller, Host, Road};
+use crate::peers::MachineId;
+use crate::roster::RosterError;
+use crate::touch::Settles;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bridged {
+    pub there: Role,
+    pub exchange: Transcript,
+    pub name: String,
+}
+
+#[derive(Clone, Default)]
+pub struct Bridges(
+    Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
+    Arc<Mutex<BTreeSet<MachineId>>>,
+);
+
+impl Bridges {
+    pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
+        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        shut.retain(|machine| all.contains_key(machine));
+        drop(shut);
+        self.0.send_replace(all);
+    }
+
+    pub fn cut(&self, machine: MachineId) {
+        self.0.send_modify(|all| drop(all.remove(&machine)));
+    }
+
+    pub fn shut_us_out(&self, machine: MachineId) {
+        let mut shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        if shut.insert(machine) {
+            drop(shut);
+            self.0.send_modify(|_| ());
+        }
+    }
+
+    pub fn has_shut_us_out(&self, machine: MachineId) -> bool {
+        let shut = self.1.lock().unwrap_or_else(PoisonError::into_inner);
+        shut.contains(&machine)
+    }
+
+    pub fn of(&self, machine: MachineId) -> Option<Bridged> {
+        self.0.borrow().get(&machine).cloned()
+    }
+
+    pub fn machines(&self) -> BTreeSet<MachineId> {
+        self.0.borrow().keys().copied().collect()
+    }
+
+    pub fn seen(&self) -> watch::Receiver<BTreeMap<MachineId, Bridged>> {
+        self.0.subscribe()
+    }
+
+    pub async fn gone(&self, machine: MachineId, exchange: Transcript) {
+        let mut seen = self.0.subscribe();
+        let is_gone = |all: &BTreeMap<MachineId, Bridged>| {
+            all.get(&machine).map(|bridged| bridged.exchange) != Some(exchange)
+        };
+        drop(seen.wait_for(is_gone).await);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Addresses(Arc<Mutex<BTreeMap<MachineId, EndpointAddr>>>);
+
+impl Addresses {
+    pub fn put(&self, machine: MachineId, address: EndpointAddr) -> bool {
+        if machine != MachineId::new(*address.id.as_bytes()) {
+            return false;
+        }
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.insert(machine, address);
+        true
+    }
+
+    pub fn keep_only(&self, machines: &BTreeSet<MachineId>) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|machine, _| machines.contains(machine));
+    }
+
+    pub fn of(&self, machine: MachineId) -> Option<EndpointAddr> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.get(&machine).cloned()
+    }
+}
+
+pub struct Ways {
+    pub endpoint: Endpoint,
+    pub relays: Vec<RelayUrl>,
+    pub link: Arc<Link>,
+    pub addresses: Addresses,
+    pub bridges: Bridges,
+    pub host: Arc<Host>,
+}
+
+impl Ways {
+    async fn answers(&self, machine: MachineId) -> bool {
+        let known = self.bridges.of(machine).zip(self.addresses.of(machine));
+        let Some((bridged, address)) = known else {
+            return false;
+        };
+        let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
+        met.await.is_ok()
+    }
+}
+
+#[derive(Clone)]
+pub struct Settler {
+    pub hands: CoreHands,
+    pub ways: Arc<Ways>,
+}
+
+impl Settles for Settler {
+    fn is_open_with(&self, machine: MachineId) -> bool {
+        self.hands.is_open_with(machine)
+    }
+
+    async fn settle(&self, machine: MachineId) {
+        if !self.ways.answers(machine).await {
+            return;
+        }
+        if let Some(road) = self.ways.to(machine, None) {
+            errands::settle(&self.ways.link, &self.hands, &road).await;
+        }
+    }
+}
+
+impl Roads for Ways {
+    type Road = Road<here::Signer, here::Signer>;
+
+    fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road> {
+        let bridged = self.bridges.of(machine)?;
+        let address = self.addresses.of(machine)?;
+        let signer = here::signer(&self.link, errand, &bridged.name);
+        let confirmer = signer.clone();
+        let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
+        let road = Road::new(endpoint, address, relays, bridged.there, signer, confirmer);
+        Some(road.of_bridge(self.bridges.clone(), bridged.exchange))
+    }
+
+    async fn forget(&self, machine: MachineId) -> bool {
+        self.host.leave(machine, Leaving::Forgotten).await
+    }
+
+    async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
+        self.host.start_again(is_free).await
+    }
+}
+
+#[cfg(unix)]
+mod here {
+    use std::sync::Arc;
+
+    use crate::link::{Link, LinkSigner};
+
+    pub type Signer = LinkSigner;
+
+    pub fn signer(link: &Arc<Link>, errand: Option<u64>, bridge: &str) -> Signer {
+        link.signer(errand, bridge)
+    }
+}
+
+#[cfg(windows)]
+mod here {
+    use std::sync::Arc;
+
+    use bridge_win_sys::{BridgeName, confirm};
+
+    use crate::chip::ChipSigner;
+    use crate::link::{Link, ToBridge};
+    use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned};
+
+    #[derive(Clone)]
+    pub struct Signer {
+        bridge: String,
+        errand: Option<u64>,
+        link: Arc<Link>,
+    }
+
+    struct OpenBox(Signer);
+
+    impl OpenBox {
+        fn of(signer: &Signer) -> Self {
+            signer.says_box(true);
+            Self(signer.clone())
+        }
+    }
+
+    impl Drop for OpenBox {
+        fn drop(&mut self) {
+            self.0.says_box(false);
+        }
+    }
+
+    impl Signer {
+        fn says_box(&self, is_open: bool) {
+            if let Some(errand) = self.errand {
+                self.link.say(&ToBridge::Confirming { errand, is_open });
+            }
+        }
+    }
+
+    pub fn signer(link: &Arc<Link>, errand: Option<u64>, bridge: &str) -> Signer {
+        Signer {
+            bridge: bridge.to_owned(),
+            errand,
+            link: Arc::clone(link),
+        }
+    }
+
+    impl OrderSigner for Signer {
+        async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+            if let (Some(errand), Some(crossing)) = (self.errand, order.crossing()) {
+                self.link.say(&ToBridge::Crosses { errand, crossing });
+            }
+            let order = order.clone();
+            let signed = tokio::task::spawn_blocking(move || {
+                ChipSigner::open(order.from).ok()?.sign_order(&order)
+            });
+            signed.await.ok()?
+        }
+    }
+
+    impl Confirmer for Signer {
+        async fn confirm(&self, what: &ToConfirm) -> Option<Vec<u8>> {
+            let bridge = BridgeName::new(&self.bridge)?;
+            let text = what.text();
+            let _open = OpenBox::of(self);
+            let signed = tokio::task::spawn_blocking(move || confirm(&bridge, &text));
+            signed.await.ok()?.ok()
+        }
+    }
+}

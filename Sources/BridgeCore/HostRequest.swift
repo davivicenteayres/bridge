@@ -1,0 +1,190 @@
+import Foundation
+
+public struct HostLanding: Sendable, Equatable, Codable {
+    public let name: String
+    public let preset: String
+    public let project: String?
+
+    public init(name: String, preset: String, project: String? = nil) {
+        self.name = name
+        self.preset = preset
+        self.project = project
+    }
+
+    public static func nameProblem(_ name: String) -> String? {
+        if name.hasPrefix("-") { return "O nome não pode começar com “-”." }
+        if name.unicodeScalars.count > 80 { return "O nome pode ter até 80 caracteres." }
+        return name.unicodeScalars.contains { $0.properties.generalCategory == .control } ? "O nome tem um caractere que não dá pra usar." : nil
+    }
+}
+
+public struct HostOpening: Sendable, Equatable, Encodable {
+    public let preset: String
+    public let project: String?
+    public let name: String
+    public let message: String
+
+    public init(preset: String, project: String? = nil, name: String = "", message: String = "") {
+        self.preset = preset
+        self.project = project
+        self.name = name
+        self.message = message
+    }
+
+    public static func nameProblem(_ name: String) -> String? { BackgroundSessions.nameProblem(name) }
+}
+
+public enum HostProvider: String, Sendable, Encodable {
+    case github, google
+}
+
+public enum HostRequest: Sendable, Equatable {
+    case agents(on: HostMachine)
+    case stop(on: HostMachine, agent: String)
+    case open(on: HostMachine, HostOpening)
+    case say(on: HostMachine, agent: String, text: String)
+    case sendAway(to: HostMachine, agent: String, HostLanding)
+    case bringHere(from: HostMachine, agent: String, HostLanding)
+    case turnOnHere(agent: String)
+    case cancelComing(crossing: String)
+    case crossings
+    case setUnreadableAside
+    case login(with: HostProvider)
+    case logout
+    case account
+    case wasNotMe(number: UInt64)
+    case deleteAccount(with: HostProvider)
+    case cancelDeletion
+    case join
+    case forget(HostMachine)
+    case startAgain
+
+    public enum Opens: Sendable, Equatable { case onlyWithABridge, withAList, always }
+
+    public var opens: Opens {
+        switch self {
+        case .login, .join: .always
+        case .account, .logout, .wasNotMe, .deleteAccount, .cancelDeletion, .startAgain: .withAList
+        default: .onlyWithABridge
+        }
+    }
+
+    public var machine: HostMachine? {
+        switch self {
+        case .agents(let machine), .stop(let machine, _), .open(let machine, _), .say(let machine, _, _),
+            .sendAway(let machine, _, _), .bringHere(let machine, _, _):
+            machine
+        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+            .cancelDeletion, .join, .forget, .startAgain:
+            nil
+        }
+    }
+
+    var orderBytes: Int {
+        let words =
+            switch self {
+            case .open(_, let opening): HostWords.opening(opening)
+            case .say(_, let agent, let text): HostWords.saying(agent, text)
+            case .sendAway(_, let agent, let landing):
+                HostWords.object([("agent", HostWords.text(agent)), ("landing", HostWords.landing(landing, through: nil))])
+            default: ""
+            }
+        return HostWords.text(words).utf8.count + Self.restOfTheOrder
+    }
+
+    static let restOfTheOrder = 2560
+
+    func isAsked(by order: HostOrder) -> Bool {
+        guard order.to == machine, let words = words(for: order) else { return false }
+        return words.utf8.elementsEqual(order.data.utf8)
+    }
+
+    private func words(for order: HostOrder) -> String? {
+        switch (self, order.action) {
+        case (.agents, .agents): ""
+        case (.stop(_, let agent), .stop): HostWords.which(agent)
+        case (.open(_, let opening), .open): HostWords.opening(opening)
+        case (.say(_, let agent, let text), .message): HostWords.saying(agent, text)
+        case (.sendAway(_, let agent, let landing), .move): invented(order).flatMap { HostWords.taking(agent, landing, $0) }
+        case (.bringHere(_, let agent, _), .move): invented(order).flatMap { HostWords.giving(agent, $0) }
+        default: nil
+        }
+    }
+
+    private func invented(_ order: HostOrder) -> HostInvented? {
+        try? JSONDecoder().decode(HostInvented.self, from: Data(order.data.utf8))
+    }
+}
+
+private struct HostWhich: Encodable {
+    let agent: String
+}
+
+private struct HostSaying: Encodable {
+    let agent: String
+    let text: String
+}
+
+extension HostRequest: Encodable {
+    public func encode(to encoder: any Encoder) throws {
+        func inside(_ name: String, _ fill: (inout KeyedEncodingContainer<HostName>) throws -> Void) throws {
+            var outer = encoder.container(keyedBy: HostName.self)
+            var fields = outer.nestedContainer(keyedBy: HostName.self, forKey: HostName(name))
+            try fill(&fields)
+        }
+        func alone(_ name: String) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(name)
+        }
+        switch self {
+        case .agents(let machine):
+            try inside("agents") { try $0.encode(machine, forKey: HostName("on")) }
+        case .stop(let machine, let agent):
+            try inside("stop") {
+                try $0.encode(machine, forKey: HostName("on"))
+                try $0.encode(HostWhich(agent: agent), forKey: HostName("agent"))
+            }
+        case .open(let machine, let opening):
+            try inside("open") {
+                try $0.encode(machine, forKey: HostName("on"))
+                try $0.encode(opening, forKey: HostName("opening"))
+            }
+        case .say(let machine, let agent, let text):
+            try inside("say") {
+                try $0.encode(machine, forKey: HostName("on"))
+                try $0.encode(HostSaying(agent: agent, text: text), forKey: HostName("saying"))
+            }
+        case .sendAway(let machine, let agent, let landing):
+            try inside("sendAway") {
+                try $0.encode(machine, forKey: HostName("to"))
+                try $0.encode(agent, forKey: HostName("agent"))
+                try $0.encode(landing, forKey: HostName("landing"))
+            }
+        case .bringHere(let machine, let agent, let landing):
+            try inside("bringHere") {
+                try $0.encode(machine, forKey: HostName("from"))
+                try $0.encode(agent, forKey: HostName("agent"))
+                try $0.encode(landing, forKey: HostName("landing"))
+            }
+        case .turnOnHere(let agent):
+            try inside("turnOnHere") { try $0.encode(agent, forKey: HostName("agent")) }
+        case .cancelComing(let crossing):
+            try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
+        case .crossings: try alone("crossings")
+        case .setUnreadableAside: try alone("setUnreadableAside")
+        case .login(let provider):
+            try inside("login") { try $0.encode(provider, forKey: HostName("with")) }
+        case .logout: try alone("logout")
+        case .account: try alone("account")
+        case .wasNotMe(let number):
+            try inside("wasNotMe") { try $0.encode(number, forKey: HostName("number")) }
+        case .deleteAccount(let provider):
+            try inside("deleteAccount") { try $0.encode(provider, forKey: HostName("with")) }
+        case .cancelDeletion: try alone("cancelDeletion")
+        case .join: try alone("join")
+        case .startAgain: try alone("startAgain")
+        case .forget(let machine):
+            try inside("forget") { try $0.encode(machine, forKey: HostName("machine")) }
+        }
+    }
+}

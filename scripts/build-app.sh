@@ -2,6 +2,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CONFIG=${1:-release}
+case $CONFIG in
+  release) PROFILE=release ;;
+  debug) PROFILE=dev ;;
+  *) echo "build-app: não conheço a configuração $CONFIG." >&2; exit 1 ;;
+esac
+(cd tauri && PATH="$PATH:$HOME/.cargo/bin" cargo build --profile "$PROFILE" --locked -p bridge-host --bin bridge-host)
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
 APP="build/Bridge.app"
@@ -9,13 +15,15 @@ rm -rf "$APP" "build/Kiwi Bridge.app"
 mkdir -p build
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/KiwiBridge"
+cp "tauri/target/$CONFIG/bridge-host" "$APP/Contents/MacOS/bridge-host"
 xcrun actool Resources/AppIcon.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 26.0 --app-icon AppIcon \
   --output-partial-info-plist build/actool-partial.plist >/dev/null
-cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json "$APP/Contents/Resources/"
+cp Resources/menubar.png Resources/menubar@2x.png Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/host-phrases.json "$APP/Contents/Resources/"
 [ -s "$APP/Contents/Resources/demo-story.json" ] || { echo "build-app: a história da demonstração não entrou no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/themes.json" ] || { echo "build-app: os temas não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/text-sizes.json" ] || { echo "build-app: os tamanhos do texto não entraram no .app" >&2; exit 1; }
+[ -s "$APP/Contents/Resources/host-phrases.json" ] || { echo "build-app: as frases dos outros computadores não entraram no .app" >&2; exit 1; }
 [ -s "$APP/Contents/Resources/first-open.json" ] || { echo "build-app: as cores da primeira abertura não entraram no .app" >&2; exit 1; }
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -39,5 +47,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+codesign --force --sign - --identifier com.kiwiinit.kiwibridge.host "$APP/Contents/MacOS/bridge-host" >/dev/null
 codesign --force --sign - "$APP" >/dev/null
+codesign --verify --deep --strict "$APP"
 echo "$APP"

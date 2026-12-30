@@ -5,11 +5,12 @@ use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
+use bridge_host::confirm::Role;
 use bridge_host::desk::{Desk, NONCE_LIFE};
-use bridge_host::net::{
-    Answer, CallError, Caller, Guests, Host, OrderSigner, UNKNOWN_MACHINE, secured,
-};
-use bridge_host::peers::{MachineId, OrderKey, Peers};
+use bridge_host::hands::CoreHands;
+use bridge_host::net::{Answer, CallError, Caller, Guests, Host, UNKNOWN_MACHINE, secured};
+use bridge_host::peers::{MachineId, OrderKey, Peer, Peers};
+use bridge_host::signing::{OrderSigner, Unsigned};
 use iroh::endpoint::Builder;
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey};
 use tokio::time::timeout;
@@ -22,7 +23,8 @@ type Fallible<T> = Result<T, Box<dyn Error>>;
 struct TestKey(EcdsaKeyPair);
 
 impl OrderSigner for TestKey {
-    fn sign(&self, text: &str) -> Option<[u8; 64]> {
+    async fn sign(&self, order: &Unsigned) -> Option<[u8; 64]> {
+        let text = order.text();
         let signature = self.0.sign(&SystemRandom::new(), text.as_bytes()).ok()?;
         signature.as_ref().try_into().ok()
     }
@@ -64,12 +66,22 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
             .as_slice()
             .try_into()?;
         let point: [u8; 65] = fs::read(format!("{folder}/order"))?.as_slice().try_into()?;
-        let key = OrderKey::new(point).ok_or("not an order key")?;
-        peers.add(MachineId::new(id), key);
+        let orders = Some(OrderKey::new(point).ok_or("not an order key")?);
+        peers.add(
+            MachineId::new(id),
+            Peer {
+                orders,
+                confirms: None,
+            },
+        );
     }
     let identity = SecretKey::generate();
     let host = Host::new(
-        Desk::new(id_of(&identity), peers),
+        Desk::new(id_of(&identity), Role::Receives, peers),
+        Box::new(CoreHands::here(
+            std::env::temp_dir().join("two-hosts"),
+            false,
+        )),
         Box::new(|line| println!("{line}")),
     );
     let endpoint = open(secured(identity, &relays(), host.guests())).await?;

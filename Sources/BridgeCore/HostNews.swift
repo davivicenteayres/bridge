@@ -1,0 +1,436 @@
+import Foundation
+
+struct HostName: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+
+    init(_ name: String) { stringValue = name }
+    init?(stringValue: String) { self.init(stringValue) }
+    init?(intValue: Int) { nil }
+}
+
+struct HostCase {
+    let name: String
+    private let inside: KeyedDecodingContainer<HostName>?
+    private let path: [any CodingKey]
+
+    init(_ decoder: any Decoder) throws {
+        path = decoder.codingPath
+        if let name = try? decoder.singleValueContainer().decode(String.self) {
+            (self.name, inside) = (name, nil)
+            return
+        }
+        let container = try decoder.container(keyedBy: HostName.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "not one case"))
+        }
+        (name, inside) = (key.stringValue, container)
+    }
+
+    func read<T: Decodable>(_ type: T.Type = T.self) throws -> T {
+        guard let inside else { throw unknown }
+        return try inside.decode(type, forKey: HostName(name))
+    }
+
+    func alone<T>(_ value: T) throws -> T {
+        guard inside == nil else { throw unknown }
+        return value
+    }
+
+    var unknown: DecodingError {
+        .dataCorrupted(.init(codingPath: path, debugDescription: "an unknown case"))
+    }
+}
+
+public enum HostWhy: String, Sendable, Decodable, CaseIterable {
+    case notUnderstood, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
+    case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
+    case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
+    case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
+    case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
+    case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+}
+
+public enum HostArrival: String, Sendable, Decodable {
+    case awake, asleep, copyAwake
+}
+
+public enum HostBecause: Sendable, Equatable, Decodable {
+    case refused(HostWhy)
+    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "refused": .refused(try one.read())
+            case "notConfirmed": try one.alone(.notConfirmed)
+            case "lineLost": try one.alone(.lineLost)
+            case "cancelled": try one.alone(.cancelled)
+            case "twoAwake": try one.alone(.twoAwake)
+            case "forgotten": try one.alone(.forgotten)
+            case "joinAgain": try one.alone(.joinAgain)
+            default: throw one.unknown
+            }
+    }
+}
+
+public enum HostMoved: Sendable, Equatable, Decodable {
+    case arrived(HostArrival)
+    case stayed(HostBecause)
+    case unsettled(HostBecause)
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "arrived": .arrived(try one.read())
+            case "stayed": .stayed(try one.read())
+            case "unsettled": .unsettled(try one.read())
+            default: throw one.unknown
+            }
+    }
+}
+
+public struct HostLeftOut: Sendable, Equatable, Decodable {
+    public enum Why: Sendable, Equatable, Decodable {
+        case notOpenFromOutside, claudeCodeWontRead
+        case through(HostMachine)
+
+        public init(from decoder: any Decoder) throws {
+            let one = try HostCase(decoder)
+            self =
+                switch one.name {
+                case "notOpenFromOutside": try one.alone(.notOpenFromOutside)
+                case "claudeCodeWontRead": try one.alone(.claudeCodeWontRead)
+                case "through": .through(try one.read())
+                default: throw one.unknown
+                }
+        }
+    }
+
+    public let why: Why?
+    public let skipsPermissions: Bool
+    public let readsOutside: Bool
+}
+
+public enum HostHere: Sendable, Equatable, Decodable {
+    case arrived(HostArrival)
+    case back, backAsleep, copyAwake, neverArrives, thePersonTurnedItOn, gaveWay
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "arrived": .arrived(try one.read())
+            case "back": try one.alone(.back)
+            case "backAsleep": try one.alone(.backAsleep)
+            case "copyAwake": try one.alone(.copyAwake)
+            case "neverArrives": try one.alone(.neverArrives)
+            case "thePersonTurnedItOn": try one.alone(.thePersonTurnedItOn)
+            case "gaveWay": try one.alone(.gaveWay)
+            default: throw one.unknown
+            }
+    }
+}
+
+public struct HostAgentList: Sendable, Equatable, Decodable {
+    public enum Shown: String, Sendable, Decodable {
+        case ready, working, waiting, needsYou, asleep, stopped, failed, unknown
+    }
+
+    public struct Agent: Sendable, Equatable, Decodable {
+        public let id: String
+        public let name: String
+        public let project: String
+        public let shown: Shown
+        public let inTerminal: Bool
+        public let canStop: Bool
+        public let runningSinceMs: Double?
+        public let messagesWaiting: Int
+        public let isMoving: Bool
+    }
+
+    public struct Preset: Sendable, Equatable, Decodable {
+        public let id: String
+        public let name: String
+        public let skipsPermissions: Bool
+
+        public init(id: String, name: String, skipsPermissions: Bool) {
+            self.id = id
+            self.name = name
+            self.skipsPermissions = skipsPermissions
+        }
+    }
+
+    public enum Ending: Sendable, Equatable, Decodable {
+        case delivered
+        case lost(HostWhy)
+
+        public init(from decoder: any Decoder) throws {
+            let one = try HostCase(decoder)
+            self =
+                switch one.name {
+                case "delivered": try one.alone(.delivered)
+                case "lost": .lost(try one.read())
+                default: throw one.unknown
+                }
+        }
+    }
+
+    public struct LastMessage: Sendable, Equatable, Decodable {
+        public let agent: String
+        public let ending: Ending
+        public let howMany: Int
+    }
+
+    public let agents: [Agent]
+    public let leftOut: Int
+    public let presets: [Preset]
+    public let projects: [String]
+    public let lastMessages: [LastMessage]
+}
+
+public enum HostOutcome: Sendable, Equatable, Decodable {
+    public struct Stopped: Sendable, Equatable, Decodable {
+        public let stillListed: Bool
+        public let seatStuck: Bool
+    }
+
+    public struct Opened: Sendable, Equatable, Decodable {
+        public let name: String
+        public let withoutReading: Bool
+    }
+
+    public enum Said: String, Sendable, Decodable {
+        case delivered, queued
+    }
+
+    case agents(HostAgentList)
+    case stopped(Stopped)
+    case opened(Opened)
+    case said(Said)
+    case notDone(HostWhy)
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "agents": .agents(try one.read())
+            case "stopped": .stopped(try one.read())
+            case "opened": .opened(try one.read())
+            case "said": .said(try one.read())
+            case "notDone": .notDone(try one.read())
+            default: throw one.unknown
+            }
+    }
+}
+
+public struct HostCrossing: Sendable, Equatable, Decodable {
+    public enum Phase: String, Sendable, Decodable {
+        case asked, receiving, waking, arrived, dead, paused, sent, released, back, gaveWay
+    }
+
+    public let id: String
+    public let with: HostMachine
+    public let agent: String
+    public let phase: Phase
+    public let since: UInt64
+    public let isAsleep: Bool
+    public let isBrought: Bool
+    public let landing: HostLanding?
+    public let leftOut: HostLeftOut
+
+    private enum CodingKeys: CodingKey {
+        case id, with, agent, phase, since, isAsleep, isBrought, landing, leftOut
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        with = try container.decode(HostMachine.self, forKey: .with)
+        agent = try container.decode(String.self, forKey: .agent)
+        phase = try container.decode(Phase.self, forKey: .phase)
+        since = try container.decode(UInt64.self, forKey: .since)
+        isAsleep = try container.decodeIfPresent(Bool.self, forKey: .isAsleep) ?? false
+        isBrought = try container.decodeIfPresent(Bool.self, forKey: .isBrought) ?? false
+        landing = try container.decodeIfPresent(HostLanding.self, forKey: .landing)
+        leftOut = try container.decode(HostLeftOut.self, forKey: .leftOut)
+    }
+}
+
+public enum HostAccountWhy: String, Sendable, Decodable {
+    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
+    case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
+    case notThere, forgotten, noPower, sameGroup, notNewer
+    case twoOthers, onlyReceives, wrongNumber, otherStopped, incomplete, notAccepted
+    case moving, forgottenHere, needsAVouch, tooManyTries, noKey, failed
+}
+
+public struct HostAccount: Sendable, Equatable, Decodable {
+    public enum System: String, Sendable, Decodable {
+        case mac, windows, linux
+    }
+
+    public struct Deletion: Sendable, Equatable, Decodable {
+        public let at: UInt64
+        public let askedBy: UInt64
+    }
+
+    public struct Computer: Sendable, Equatable, Decodable {
+        public let number: UInt64
+        public let since: UInt64
+        public let saysItIs: System
+        public let machine: HostMachine?
+        public let isYou: Bool
+        public let isLinkedToYou: Bool
+        public let isLoose: Bool
+        public let isForgotten: Bool
+        public let enteredByCode: Bool
+    }
+
+    public let hasNoOwner: Bool
+    public let deletesNow: Bool
+    public let mayCancel: Bool
+    public let deletion: Deletion?
+    public let notDelivered: [UInt64]
+    public let machines: [Computer]
+}
+
+public struct HostComputer: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let name: String?
+    public let system: HostAccount.System?
+    public let controls: Bool
+    public let waiting: Bool
+
+    public init(machine: HostMachine, name: String?, system: HostAccount.System?, controls: Bool, waiting: Bool) {
+        self.machine = machine
+        self.name = name
+        self.system = system
+        self.controls = controls
+        self.waiting = waiting
+    }
+}
+
+public struct HostForgotten: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let notTold: [HostMachine]
+}
+
+public struct HostMet: Sendable, Equatable, Decodable {
+    public struct Other: Sendable, Equatable, Decodable {
+        public let number: UInt64
+        public let since: UInt64
+        public let saysItIs: HostAccount.System
+        public let enteredByCode: Bool
+    }
+
+    public let number: String
+    public let secondsLeft: UInt64
+    public let with: Other
+}
+
+public enum HostEnded: Sendable, Equatable, Decodable {
+    private struct Joined: Decodable {
+        let machine: HostMachine
+    }
+
+    private struct Entered: Decodable {
+        let name: String?
+    }
+
+    private struct Later: Decodable {
+        let at: UInt64
+    }
+
+    public struct Crossings: Sendable, Equatable, Decodable {
+        public let known: [HostCrossing]
+        public let unreadable: Int
+    }
+
+    case moved(HostMoved)
+    case here(HostHere)
+    case crossings(Crossings)
+    case setAside(Int)
+    case refused(HostWhy)
+    case done(HostOutcome)
+    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
+    case entered(name: String?)
+    case account(HostAccount)
+    case accountDeletedLater(at: UInt64)
+    case joined(HostMachine)
+    case notDone(HostAccountWhy)
+    case leftAccount, accountChanged, accountDeleted, givenUp, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "moved": .moved(try one.read())
+            case "here": .here(try one.read())
+            case "crossings": .crossings(try one.read())
+            case "setAside": .setAside(try one.read())
+            case "refused": .refused(try one.read())
+            case "done": .done(try one.read())
+            case "noRoad": try one.alone(.noRoad)
+            case "notSent": try one.alone(.notSent)
+            case "notConfirmed": try one.alone(.notConfirmed)
+            case "cancelled": try one.alone(.cancelled)
+            case "unsure": try one.alone(.unsure)
+            case "forgotten": try one.alone(.forgotten)
+            case "joinAgain": try one.alone(.joinAgain)
+            case "forgot": try one.alone(.forgot)
+            case "notForgot": try one.alone(.notForgot)
+            case "startAgain": try one.alone(.startAgain)
+            case "entered": .entered(name: try one.read(Entered.self).name)
+            case "account": .account(try one.read())
+            case "accountDeletedLater": .accountDeletedLater(at: try one.read(Later.self).at)
+            case "joined": .joined(try one.read(Joined.self).machine)
+            case "notDone": .notDone(try one.read())
+            case "leftAccount": try one.alone(.leftAccount)
+            case "accountChanged": try one.alone(.accountChanged)
+            case "accountDeleted": try one.alone(.accountDeleted)
+            case "givenUp": try one.alone(.givenUp)
+            case "unknown": try one.alone(.unknown)
+            default: throw one.unknown
+            }
+    }
+}
+
+public enum HostNews: Sendable, Equatable, Decodable {
+    case goes(at: UInt64, of: UInt64)
+    case opensWithout(HostLeftOut)
+    case openPage(url: String)
+    case waitsForOther, waitsForTheirYes
+    case met(HostMet)
+    case ended(HostEnded)
+
+    private struct Page: Decodable {
+        let url: String
+    }
+
+    private struct Goes: Decodable {
+        struct Total: Decodable {
+            let bytes: UInt64
+        }
+        let at: UInt64
+        let total: Total
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        switch one.name {
+        case "goes":
+            let goes: Goes = try one.read()
+            self = .goes(at: goes.at, of: goes.total.bytes)
+        case "opensWithout": self = .opensWithout(try one.read())
+        case "openPage": self = .openPage(url: try one.read(Page.self).url)
+        case "waitsForOther": self = try one.alone(.waitsForOther)
+        case "met": self = .met(try one.read())
+        case "waitsForTheirYes": self = try one.alone(.waitsForTheirYes)
+        case "ended": self = .ended(try one.read())
+        default: throw one.unknown
+        }
+    }
+}

@@ -7,7 +7,7 @@ while IFS= read -r file || [ -n "$file" ]; do
   seen=$((seen + 1))
   case $file in
     Sources/* | Tests/* | Resources/* | Package.* | .github/*) touched=true ;;
-    tauri/prova/* | tauri/core/src/elo/*) touched=true ;;
+    tauri/host/* | tauri/prova/* | tauri/core/* | tauri/Cargo.toml | tauri/Cargo.lock | tauri/rust-toolchain.toml) touched=true ;;
     tauri/*.rs | tauri/*.ts | tauri/*.tsx | tauri/*.css | tauri/*.html | tauri/*.toml | tauri/*.lock) ;;
     scripts/*.ps1 | docs/*.md | docs/regua-windows.json) ;;
     AGENTS.md | CHANGELOG.md | DESIGN.md | README.md | SECURITY.md) ;;

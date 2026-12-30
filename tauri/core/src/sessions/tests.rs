@@ -271,7 +271,7 @@ async fn no_id_in_the_output_and_a_missing_folder_are_errors() {
     let (sessions, _) = mac(|_| CommandResult::success("pronto"));
     assert_eq!(
         sessions.start(&start_in("/tmp/x")).await,
-        Err(SessionError::Failed(
+        Err(SessionError::MayHaveOpened(
             "Abrir o agente: o Claude Code não disse qual agente abriu.".to_owned()
         ))
     );
@@ -448,7 +448,7 @@ async fn a_timeout_is_a_success_only_if_the_session_shows_up_alive() {
     });
     assert_eq!(
         sessions.start(&start_in("/private/tmp/work")).await,
-        Err(SessionError::Failed(
+        Err(SessionError::MayHaveOpened(
             "Abrir o agente passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 .to_owned()
         ))
@@ -459,7 +459,7 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
     SessionResume {
         session_id: id.to_owned(),
         folder: folder.map(str::to_owned),
-        message: "voltei".to_owned(),
+        message: Some("voltei".to_owned()),
         options: strings(&["--model", "opus"]),
         name: None,
     }
@@ -1068,7 +1068,7 @@ async fn a_model_out_of_the_list_is_refused_with_a_reason_and_nothing_runs() {
         },
     )
     .await;
-    assert!(matches!(outcome, OpenOutcome::Refused { why } if why.contains("Saga")));
+    assert!(matches!(outcome, OpenOutcome::Refused { why, .. } if why.contains("Saga")));
     assert!(runner.calls().is_empty());
     assert!(
         options(&preset, None, &ModelList::in_code())
@@ -1244,7 +1244,7 @@ async fn a_taken_name_starts_nothing() {
     let preset = builder();
     let (sessions, runner) = opening(CommandResult::success(STARTED));
     match open(&sessions, ask(&preset, "Side-Project-Rev", "")).await {
-        OpenOutcome::Refused { why } => assert!(
+        OpenOutcome::Refused { why, .. } => assert!(
             why.starts_with("Já existe um agente rodando com o nome Side-Project-Rev"),
             "{why}"
         ),
@@ -1287,7 +1287,9 @@ async fn a_warning_asks_the_person_with_the_powershell_line_and_says_if_the_brid
         "not trusted: the home directory can't be trusted",
     ));
     match open(&sessions, ask(&preset, "b1", "kiwi join abc")).await {
-        OpenOutcome::Refused { why } => assert!(why.contains("pasta pessoal do Windows"), "{why}"),
+        OpenOutcome::Refused { why, .. } => {
+            assert!(why.contains("pasta pessoal do Windows"), "{why}")
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -1366,7 +1368,7 @@ async fn a_message_claude_would_run_is_refused_here_too_and_nothing_starts() {
     let (sessions, runner) = opening(CommandResult::success(STARTED));
     for message in ["/rename x", "\n!ls", "- x", "a\u{202E}b"] {
         match open(&sessions, ask(&preset, "b1", message)).await {
-            OpenOutcome::Refused { why } => {
+            OpenOutcome::Refused { why, .. } => {
                 assert_eq!(crate::elo::message_problem(message.trim()), Some(why));
             }
             other => panic!("{other:?}"),

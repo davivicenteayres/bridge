@@ -176,7 +176,7 @@ pub struct SessionStart {
 pub struct SessionResume {
     pub session_id: String,
     pub folder: Option<String>,
-    pub message: String,
+    pub message: Option<String>,
     pub options: Vec<String>,
     pub name: Option<String>,
 }
@@ -190,13 +190,14 @@ pub enum SessionError {
     NotFound(String),
     NotBack(String),
     TimedOut(String),
+    MayHaveOpened(String),
     Failed(String),
 }
 
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invalid(why) | Self::Failed(why) => f.write_str(why),
+            Self::Invalid(why) | Self::MayHaveOpened(why) | Self::Failed(why) => f.write_str(why),
             Self::ClaudeMissing => f.write_str("Não achei o Claude Code nesse computador."),
             Self::NotBack(why) => write!(f, "O agente não voltou: {why}."),
             Self::FolderMissing(folder) => {
@@ -384,7 +385,9 @@ impl Sessions {
                 request.session_id
             )));
         }
-        let problem = checks::prompt_problem(&request.message)
+        let message = request.message.as_deref();
+        let problem = message
+            .and_then(checks::prompt_problem)
             .or_else(|| checks::options_problem(&request.options))
             .or_else(|| request.name.as_deref().and_then(checks::kept_name_problem));
         if let Some(problem) = problem {
@@ -423,7 +426,7 @@ impl Sessions {
             }
             arguments.extend(request.options.iter().cloned());
         }
-        arguments.push(request.message.clone());
+        arguments.extend(request.message.clone());
         let id = request.session_id.clone();
         let started = self
             .launch(&arguments, &folder, "Retomar o agente", &move |session| {
@@ -634,7 +637,7 @@ impl Sessions {
                     copy: false,
                     without_reading: None,
                 }),
-                _ => Err(SessionError::Failed(format!(
+                _ => Err(SessionError::MayHaveOpened(format!(
                     "{what} passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
                 ))),
             };
@@ -643,7 +646,7 @@ impl Sessions {
             return Err(error);
         }
         checks::parse_started(&result.stdout).ok_or_else(|| {
-            SessionError::Failed(format!(
+            SessionError::MayHaveOpened(format!(
                 "{what}: o Claude Code não disse qual agente abriu."
             ))
         })
