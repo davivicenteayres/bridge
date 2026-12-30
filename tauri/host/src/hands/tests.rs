@@ -578,7 +578,7 @@ async fn on_linux_forgetting_whoever_is_being_delivered_leaves_the_next_message_
         tokio::time::sleep(LOOK_AGAIN + LOOK_AGAIN / 2).await;
         assert_eq!(linux.done(), ["stop", "do outro"]);
         assert_eq!(held(&linux.hands.0.waiting).count(&linux.agent), 1);
-        assert_eq!(endings(&linux).await, [(Ending::Lost(Why::Forgotten), 1)]);
+        assert_eq!(endings(&linux).await, [(Ending::Lost(Why::Unsure), 1)]);
     }
 }
 
@@ -632,7 +632,7 @@ fn the_messages_that_wait_have_a_limit_and_an_end() {
     waiting.pass(LONGEST_WAIT / 2);
     assert_eq!(waiting.count("a"), 0);
     assert_eq!(
-        waiting.first("b").map(|(_, said)| said),
+        waiting.send_first("b").map(|(_, said)| said),
         Some("novo".to_owned())
     );
     let last = waiting.endings();

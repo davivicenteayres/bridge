@@ -395,7 +395,7 @@ impl Core {
             held(&self.waiting).lose_all(agent, Why::Stopped);
             return;
         }
-        let Some((number, text)) = held(&self.waiting).first(agent) else {
+        let Some((number, text)) = held(&self.waiting).send_first(agent) else {
             return;
         };
         let said = self.restart_with(&session, &text).await;

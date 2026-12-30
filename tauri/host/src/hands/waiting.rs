@@ -34,6 +34,7 @@ struct Text {
     waited: Duration,
     tries: u32,
     stopped_by_us: bool,
+    is_leaving: bool,
 }
 
 #[derive(Default)]
@@ -57,12 +58,14 @@ impl Waiting {
             waited: Duration::ZERO,
             tries: 0,
             stopped_by_us: false,
+            is_leaving: false,
         });
         true
     }
 
-    pub fn first(&self, agent: &str) -> Option<(u64, String)> {
-        let text = self.lines.get(agent)?.front()?;
+    pub fn send_first(&mut self, agent: &str) -> Option<(u64, String)> {
+        let text = self.lines.get_mut(agent)?.front_mut()?;
+        text.is_leaving = true;
         Some((text.number, text.said.clone()))
     }
 
@@ -98,6 +101,7 @@ impl Waiting {
             return;
         };
         text.tries += 1;
+        text.is_leaving = false;
         text.stopped_by_us = why == Why::StoppedNotBack;
         if text.tries >= MOST_TRIES {
             self.lose_all(agent, why);
@@ -142,13 +146,15 @@ impl Waiting {
         let mut lost = Vec::new();
         for (agent, line) in &mut self.lines {
             let before = line.len();
+            let may_have_left = line.iter().any(|text| text.is_leaving && is_lost(text));
             line.retain(|text| !is_lost(text));
             if line.len() < before {
-                lost.push((agent.clone(), before - line.len()));
+                let why = if may_have_left { Why::Unsure } else { why };
+                lost.push((agent.clone(), before - line.len(), why));
             }
         }
         self.tidy();
-        for (agent, how_many) in lost {
+        for (agent, how_many, why) in lost {
             self.tell(&agent, Ending::Lost(why), how_many);
         }
     }
