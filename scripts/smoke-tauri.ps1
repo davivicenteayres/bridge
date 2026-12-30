@@ -995,6 +995,38 @@ if ($Demo) {
     Show-Named $page $add ([System.Windows.Automation.ControlType]::Button)
     Start-Sleep -Milliseconds 800
     Save-Screen (Join-Path $shots "bridge-windows-project-folders-$sha.png")
+    $stays = "A pasta e os arquivos continuam no computador."
+    Invoke-Named $page "Esquecer"
+    $page = Wait-Page $folders { param($seen) $seen -contains $stays } "depois de apertar 'Esquecer'"
+    if (-not $page.Ready) { Fail-Page $page "depois de apertar 'Esquecer', a tela devia dizer '$stays'. O que ela diz: $($page.Texts -join ' | ')" }
+    Start-Sleep -Milliseconds 500
+    Save-Screen (Join-Path $shots "bridge-windows-project-folders-forget-$sha.png")
+    Invoke-Named $page "Cancelar"
+    $page = Wait-Page $folders { param($seen) ($seen -contains $add) -and ($seen -notcontains $stays) } "depois de cancelar o 'Esquecer'"
+    if (-not $page.Ready) { Fail-Page $page "depois de cancelar, a tela devia voltar ao '$add'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $add
+    $edit = [System.Windows.Automation.ControlType]::Edit
+    $typed = "C:\code\docs"
+    $path = "Caminho da pasta"
+    $page = Wait-Page $folders { param($seen) $null -ne (Find-Kind $folders $path $edit) } "depois de apertar '$add'"
+    if (-not $page.Ready) { Fail-Page $page "depois de apertar '$add', devia haver um campo '$path'. O que ela diz: $($page.Texts -join ' | ')" }
+    (Find-Kind $folders $path $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($typed)
+    Start-Sleep -Milliseconds 300
+    $panel = Find-Kind $folders "Ajustes" ([System.Windows.Automation.ControlType]::Pane)
+    if ($null -eq $panel) { throw "a acessibilidade devia ter o painel da aba 'Ajustes', e n$([char]0xE3)o tem." }
+    $roll = $panel.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
+    $same = [System.Windows.Automation.ScrollPattern]::NoScroll
+    foreach ($place in @(100, 0, 100, 50, 0, 50)) {
+      $roll.SetScrollPercent($same, $place)
+      Start-Sleep -Milliseconds 120
+      $first = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      Start-Sleep -Milliseconds 600
+      $later = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      Write-Host "Ajustes rolada a $place%: o campo '$path' estava em $first e ficou em $later."
+      if ([math]::Abs($first - $later) -gt 2) { throw "a Ajustes saltou sozinha depois de rolar a $place%: o campo '$path' passou de $first para $later." }
+    }
+    $kept = (Find-Kind $folders $path $edit).GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+    if ($kept -ne $typed) { throw "o texto escrito no campo '$path' devia continuar l$([char]0xE1) depois de rolar, e ficou '$kept'." }
   }
   finally {
     if (-not $folders.HasExited) { & taskkill /PID $folders.Id /T /F | Out-Null }
