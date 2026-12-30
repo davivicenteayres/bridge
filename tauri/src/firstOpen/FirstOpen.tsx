@@ -27,32 +27,24 @@ const glyphLayers = (t: number, calm: boolean): Layer[] => [
   { alpha: 1, shapes: glyph(0, 0, 118, calm ? 1 : inOut(ramp(t, 0.2, 1.3))) },
 ];
 
+export type LoginActs = { label: string; act: () => void };
+
 export function Login({
-  door,
-  onEntered,
+  isGoing,
+  says,
+  acts = [],
+  onEnter,
   children,
 }: {
-  door: LoginDoor | null;
-  onEntered: () => void;
+  isGoing: boolean;
+  says: readonly string[];
+  acts?: readonly LoginActs[];
+  onEnter: (account: Account) => void;
   children?: ReactNode;
 }) {
-  const [entering, setEntering] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const [explains, setExplains] = useState(false);
   const region = useRef<HTMLElement>(null);
   useEffect(() => region.current?.focus(), []);
-  const enter = (account: Account) => {
-    if (door === null) {
-      setProblem(texts.noLogin);
-      return;
-    }
-    setEntering(true);
-    setProblem(null);
-    door.enter(account).then(onEntered, () => {
-      setEntering(false);
-      setProblem(texts.failed);
-    });
-  };
   return (
     <section className="first-login" aria-labelledby="first-name" tabIndex={-1} ref={region}>
       {children}
@@ -62,15 +54,24 @@ export function Login({
         <br />
         {texts.line[1]}
       </p>
-      <button type="button" disabled={entering} onClick={() => enter("github")}>
+      <button type="button" disabled={isGoing} onClick={() => onEnter("github")}>
         {texts.github}
       </button>
-      <button type="button" disabled={entering} onClick={() => enter("google")}>
+      <button type="button" disabled={isGoing} onClick={() => onEnter("google")}>
         {texts.google}
       </button>
       <p className="first-problem" role="status">
-        {problem}
+        {says.join(" ")}
       </p>
+      {acts.length > 0 ? (
+        <div className="first-acts">
+          {acts.map(({ label, act }) => (
+            <button type="button" className="first-how" key={label} onClick={act}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="first-sealed">
         <svg viewBox="0 0 16 20" aria-hidden="true">
           <rect y="8" width="16" height="12" rx="3" />
@@ -91,6 +92,36 @@ export function Login({
         </div>
       </div>
     </section>
+  );
+}
+
+export function DoorLogin({
+  door,
+  onEntered,
+  children,
+}: {
+  door: LoginDoor | null;
+  onEntered: () => void;
+  children?: ReactNode;
+}) {
+  const [isGoing, setGoing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const enter = (account: Account) => {
+    if (door === null) {
+      setProblem(texts.noLogin);
+      return;
+    }
+    setGoing(true);
+    setProblem(null);
+    door.enter(account).then(onEntered, () => {
+      setGoing(false);
+      setProblem(texts.failed);
+    });
+  };
+  return (
+    <Login isGoing={isGoing} says={problem === null ? [] : [problem]} onEnter={enter}>
+      {children}
+    </Login>
   );
 }
 
@@ -196,10 +227,21 @@ export function Film({
   );
 }
 
+export type LiveLogin = {
+  hasEntered: boolean;
+  page: {
+    isGoing: boolean;
+    says: readonly string[];
+    acts: readonly LoginActs[];
+    onEnter: (account: Account) => void;
+  };
+};
+
 export function FirstOpen({
   here,
   linked,
-  door,
+  door = null,
+  live = null,
   part = "login",
   at = null,
   framesPerSecond,
@@ -208,14 +250,16 @@ export function FirstOpen({
 }: {
   here: Side;
   linked: boolean;
-  door: LoginDoor | null;
+  door?: LoginDoor | null;
+  live?: LiveLogin | null;
   part?: Part;
   at?: number | null;
   framesPerSecond?: number;
   measured?: boolean;
   onDone: () => void;
 }) {
-  const [showing, setShowing] = useState<Part>(part);
+  const [reached, setShowing] = useState<Part>(part);
+  const showing = live?.hasEntered ? "film" : reached;
   const colors = useColors();
   const [calm] = useState(() =>
     motionIsReduced(document.documentElement, (query) => window.matchMedia(query)),
@@ -223,6 +267,17 @@ export function FirstOpen({
   const hubLayers = useCallback((t: number) => loginLayers(t, calm), [calm]);
   const iconLayers = useCallback((t: number) => glyphLayers(t, calm), [calm]);
   const own = drawsOwnFrame(document.documentElement);
+  const icon = (
+    <Drawing
+      className="first-glyph"
+      view={GLYPH}
+      layers={iconLayers}
+      colors={colors}
+      still={GLYPH_DONE}
+      until={GLYPH_DONE}
+      at={at}
+    />
+  );
   return (
     <div className="first-open" style={cssColors(colors)}>
       {showing === "login" ? (
@@ -237,17 +292,13 @@ export function FirstOpen({
             framesPerSecond={framesPerSecond}
             measured={measured}
           />
-          <Login door={door} onEntered={() => setShowing("film")}>
-            <Drawing
-              className="first-glyph"
-              view={GLYPH}
-              layers={iconLayers}
-              colors={colors}
-              still={GLYPH_DONE}
-              until={GLYPH_DONE}
-              at={at}
-            />
-          </Login>
+          {live ? (
+            <Login {...live.page}>{icon}</Login>
+          ) : (
+            <DoorLogin door={door} onEntered={() => setShowing("film")}>
+              {icon}
+            </DoorLogin>
+          )}
         </div>
       ) : (
         <Film

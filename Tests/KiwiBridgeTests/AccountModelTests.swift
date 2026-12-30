@@ -262,4 +262,35 @@ struct AccountModelTests {
         #expect(LoginFailure(why: .lost, times: 1).lines(.github) == ["A Bridge não conseguiu abrir o login. Tente de novo."])
         #expect(LoginFailure(why: .said(.saidNo), times: 1).lines(.google) == ["O Google não autorizou a entrada."])
     }
+
+    @Test("na primeira abertura, o login diz onde vai e tem sempre uma saída; o filme só vem depois de entrar")
+    func firstOpening() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        var went: [String] = []
+        let first = FirstAccount(model: model, onProfile: { went.append("perfil") }, onOpenLog: { went.append("log") })
+        #expect(!first.hasEntered && !first.isGoing && first.says == nil && first.acts.isEmpty)
+
+        model.enter(.google)
+        #expect(first.isGoing && first.says == "Abrindo o Google…" && first.acts == [.giveUp])
+        try await asked(desk, 1)
+        first.run(.giveUp)
+        #expect(!first.isGoing && first.says == nil)
+        try await asked(desk, 2)
+
+        model.enter(.google)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.notDone(.inAnotherAccount))))
+        #expect(!first.isGoing && first.acts == [.change])
+        first.run(.change)
+        #expect(went == ["perfil"])
+    }
+
+    @Test("a porta é só de quem nunca usou a Bridge")
+    func onlyTheNew() {
+        #expect(FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: false))
+        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: true, isIntroduced: false))
+        #expect(!FirstAccount.isWanted(isDemo: false, hasAnswered: false, isIntroduced: true))
+        #expect(!FirstAccount.isWanted(isDemo: true, hasAnswered: false, isIntroduced: false))
+    }
 }

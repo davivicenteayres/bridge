@@ -47,6 +47,7 @@ struct RootView: View {
 
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
+    @State private var isIntroduced = false
     @State private var firstOpen = KiwiBridgeApp.firstOpen
 
     var body: some View {
@@ -59,6 +60,14 @@ struct RootView: View {
                 FirstOpenView(asked: firstOpen, linked: model.status?.windows == .reachable, door: .current, choice: KiwiBridgeApp.demoColors) {
                     self.firstOpen = nil
                 }
+            } else if let account = host?.account,
+                FirstAccount.isWanted(isDemo: model.isDemo, hasAnswered: acceptsAlone != nil, isIntroduced: isIntroduced)
+            {
+                FirstOpenView(
+                    asked: FirstOpenAsked(part: .login), linked: model.status?.windows == .reachable, door: nil,
+                    account: FirstAccount(model: account) { (isIntroduced, tab) = (true, .profile) }
+                ) { isIntroduced = true }
+                .task { account.look() }
             } else {
                 tabs
             }

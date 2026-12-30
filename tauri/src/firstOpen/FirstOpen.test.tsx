@@ -4,8 +4,10 @@ import palette from "../../../Resources/first-open.json";
 import { themeBook } from "../settings/appearance.ts";
 import { parseAsked } from "./asked.ts";
 import { colorsOf, cssColors } from "./colors.ts";
+import type { AccountView, LoginFailure } from "../host/accountStore.ts";
 import { loginDoor } from "./door.ts";
-import { Film, Login, Welcome } from "./FirstOpen.tsx";
+import { liveLogin } from "./FirstAccount.tsx";
+import { DoorLogin, Film, Login, Welcome } from "./FirstOpen.tsx";
 import { filmTold, firstOpenTexts } from "./texts.ts";
 
 const nothing = () => {};
@@ -15,7 +17,7 @@ const welcomePage = (linked: boolean) =>
   renderToStaticMarkup(<Welcome linked={linked} shown={shown} onStart={nothing} />);
 
 test("the login reads on its own: a named region that takes the focus, then the two buttons", () => {
-  const page = renderToStaticMarkup(<Login door={null} onEntered={nothing} />);
+  const page = renderToStaticMarkup(<DoorLogin door={null} onEntered={nothing} />);
   expect(page).toContain('aria-labelledby="first-name" tabindex="-1"');
   const order = [firstOpenTexts.name, firstOpenTexts.github, firstOpenTexts.google].map((words) =>
     page.indexOf(words),
@@ -136,4 +138,35 @@ test("every theme colors the screen, and every token asked for exists", () => {
     expect(colors.lead).toBe(palette.colors.lead[theme.appearance]);
   }
   expect(cssColors(colorsOf("dark", null))).toMatchObject({ "--first-on-button": "#15122a" });
+});
+
+const loginOf = (login: AccountView["login"], isIn: boolean | null = false) => {
+  const did: string[] = [];
+  const note = (what: string) => () => void did.push(what);
+  const live = liveLogin(
+    { isIn, login },
+    { login: note("login"), giveUp: note("giveUp") },
+    note("profile"),
+    note("log"),
+  );
+  for (const { act } of live.page.acts) act();
+  return { did, live, page: renderToStaticMarkup(<Login {...live.page} />) };
+};
+
+test("the login of the first opening says where it is, and always has a way on", () => {
+  expect(loginOf(null).page).not.toContain("disabled");
+  expect(loginOf(null, null).live.hasEntered).toBe(false);
+  expect(loginOf(null, true).live.hasEntered).toBe(true);
+  const browser = loginOf({ at: "browser", with: "github" });
+  expect(browser.page).toContain("Termine de entrar no navegador.");
+  expect(browser.page.match(/disabled=""/g)).toHaveLength(2);
+  expect(browser.did).toEqual(["giveUp"]);
+  const failed = (why: LoginFailure["why"], times = 1) =>
+    loginOf({ at: "failed", with: "google", failure: { why, times } });
+  expect(failed("noServer").page).toContain("Confira a internet e tente de novo.");
+  expect(failed("noServer").page).not.toContain("disabled");
+  expect(failed("noServer").did).toEqual([]);
+  expect(failed("inAnotherAccount").did).toEqual(["profile"]);
+  expect(failed("lost").did).toEqual([]);
+  expect(failed("lost", 2).did).toEqual(["log"]);
 });
