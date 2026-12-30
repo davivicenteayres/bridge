@@ -174,7 +174,8 @@ test("the login of the first opening says where it is, and always has a way on",
     "providerNoAnswer",
   ] as const)
     expect(failed(why).did).toEqual(["later"]);
-  for (const why of ["saidNo", "notAllowed", "expired"] as const)
+  expect(failed("providerClosed").page).toContain("A entrada com o Google ainda não está");
+  for (const why of ["saidNo", "notAllowed", "expired", "providerClosed"] as const)
     expect(failed(why).did).toEqual([]);
   expect(failed("inAnotherAccount").did).toEqual(["profile"]);
   expect(failed("lost").did).toEqual([]);

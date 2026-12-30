@@ -60,6 +60,13 @@ async fn heard(
     (status, body)
 }
 
+pub fn without_google(providers: Providers) -> Providers {
+    Providers {
+        has_google: false,
+        ..providers
+    }
+}
+
 pub async fn providers() -> (Arc<Fake>, Providers) {
     let fake = Arc::new(Fake::default());
     let door = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0));
@@ -297,7 +304,7 @@ async fn the_real_one_speaks_only_https() {
         id: "app".to_owned(),
         secret: "secret".to_owned(),
     };
-    let real = Providers::new("https://ours.example", app(), app(), app()).unwrap();
+    let real = Providers::new("https://ours.example", app(), Some([app(), app()])).unwrap();
     for site in [&real.github, &real.google] {
         for place in [&site.authorize, &site.token, &site.device, &site.revoke] {
             assert!(place.starts_with("https://"), "{place}");

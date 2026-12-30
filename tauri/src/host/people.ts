@@ -87,6 +87,7 @@ const accountWhys = [
   "busy",
   "providerBusy",
   "providerNoAnswer",
+  "providerClosed",
   "notInAnAccount",
   "inAnotherAccount",
   "anotherAccount",

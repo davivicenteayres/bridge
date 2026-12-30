@@ -205,6 +205,7 @@ public struct LoginFailure: Sendable, Equatable {
         switch why {
         case .said(.saidNo), .said(.notAllowed): return ["O \(site) não autorizou a entrada."]
         case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
+        case .said(.providerClosed): return ["A entrada com o \(site) ainda não está disponível. Use a outra opção."]
         case .said(.notOpenYet): return ["A Bridge ainda não está aberta a novas contas."]
         case .said(.expired): return ["O login passou do tempo. Tente de novo."]
         case .said(.inAnotherAccount): return ["Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta."]

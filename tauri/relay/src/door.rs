@@ -1,15 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use bridge_accounts::web::RELAY;
 use data_encoding::HEXLOWER;
 use iroh_base::EndpointId;
 use iroh_relay::server::{Access, AccessControl, ClientRequest, ConnectionId};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Notify;
+
+use crate::gate::{Gate, LINE};
 
 const PATIENCE: Duration = Duration::from_secs(5);
 const AT_ONCE: usize = 100;
@@ -23,6 +26,13 @@ pub trait Asks: Send + Sync + 'static {
         &self,
         machines: &[EndpointId],
     ) -> impl Future<Output = Option<BTreeSet<EndpointId>>> + Send;
+    fn passed(
+        &self,
+        _batch: &str,
+        _passed: &BTreeMap<EndpointId, u64>,
+    ) -> impl Future<Output = Option<BTreeSet<EndpointId>>> + Send {
+        std::future::ready(Some(BTreeSet::new()))
+    }
 }
 
 pub struct Accounts {
@@ -36,6 +46,17 @@ struct Relayed {
     machines: Vec<String>,
 }
 
+#[derive(Serialize)]
+struct Passed<'a> {
+    batch: &'a str,
+    passed: BTreeMap<String, u64>,
+}
+
+#[derive(Deserialize)]
+struct Slow {
+    slow: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct May {
     may: Vec<String>,
@@ -46,26 +67,48 @@ impl Accounts {
         let client = reqwest::Client::builder().timeout(PATIENCE).no_proxy();
         Some(Self {
             client: client.build().ok()?,
-            place: format!("{place}/relay-may"),
+            place: place.to_owned(),
             key: HEXLOWER.encode(key),
         })
     }
+
+    async fn asks<T: DeserializeOwned>(&self, what: &str, body: &impl Serialize) -> Option<T> {
+        let body = serde_json::to_vec(body).ok()?;
+        let place = format!("{}/{what}", self.place);
+        let request = self.client.post(place).header(RELAY, &self.key);
+        let answer = request.body(body).send().await.ok()?;
+        let answer = answer.error_for_status().ok()?.bytes().await.ok()?;
+        serde_json::from_slice(&answer).ok()
+    }
+}
+
+fn hex(machine: &EndpointId) -> String {
+    HEXLOWER.encode(machine.as_bytes())
+}
+
+fn read(machines: &[String]) -> Option<BTreeSet<EndpointId>> {
+    let read = |text: &String| {
+        let bytes = HEXLOWER.decode(text.as_bytes()).ok()?;
+        EndpointId::from_bytes(&bytes.try_into().ok()?).ok()
+    };
+    machines.iter().map(read).collect()
 }
 
 impl Asks for Accounts {
     async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
-        let hex = |it: &EndpointId| HEXLOWER.encode(it.as_bytes());
         let machines = machines.iter().map(hex).collect();
-        let body = serde_json::to_vec(&Relayed { machines }).ok()?;
-        let request = self.client.post(&self.place).header(RELAY, &self.key);
-        let answer = request.body(body).send().await.ok()?;
-        let answer = answer.error_for_status().ok()?.bytes().await.ok()?;
-        let May { may } = serde_json::from_slice(&answer).ok()?;
-        let read = |text: &String| {
-            let bytes = HEXLOWER.decode(text.as_bytes()).ok()?;
-            EndpointId::from_bytes(&bytes.try_into().ok()?).ok()
-        };
-        may.iter().map(read).collect()
+        let May { may } = self.asks("relay-may", &Relayed { machines }).await?;
+        read(&may)
+    }
+
+    async fn passed(
+        &self,
+        batch: &str,
+        passed: &BTreeMap<EndpointId, u64>,
+    ) -> Option<BTreeSet<EndpointId>> {
+        let passed = passed.iter().map(|(it, bytes)| (hex(it), *bytes)).collect();
+        let Slow { slow } = self.asks("relay-passed", &Passed { batch, passed }).await?;
+        read(&slow)
     }
 }
 
@@ -77,7 +120,8 @@ struct Known<C> {
 }
 
 pub struct Door<A, C = ConnectionId> {
-    asks: A,
+    pub(crate) asks: A,
+    gate: Arc<Gate>,
     known: Mutex<Known<C>>,
     is_over: Notify,
     refused: AtomicU64,
@@ -90,9 +134,10 @@ impl<A, C> fmt::Debug for Door<A, C> {
 }
 
 impl<A: Asks, C: Copy + PartialEq> Door<A, C> {
-    pub fn new(asks: A) -> Self {
+    pub fn new(asks: A, gate: Arc<Gate>) -> Self {
         Self {
             asks,
+            gate,
             known: Mutex::new(Known {
                 inside: BTreeMap::new(),
                 over: Vec::new(),
@@ -213,15 +258,15 @@ impl<C> Known<C> {
 
 impl<A: Asks> AccessControl for Door<A> {
     async fn on_connect(&self, request: &ClientRequest) -> Access {
-        if self
-            .lets_in(
-                request.endpoint_id(),
-                request.connection_id(),
-                Instant::now(),
-            )
-            .await
+        let (machine, connection) = (request.endpoint_id(), request.connection_id());
+        let line = request.headers().get(LINE).and_then(|it| it.to_str().ok());
+        if let Some(line) = line
+            && self.lets_in(machine, connection, Instant::now()).await
         {
-            return Access::Allow;
+            if self.gate.knows(line, machine) {
+                return Access::Allow;
+            }
+            self.left(machine, connection);
         }
         self.refused.fetch_add(1, Ordering::Relaxed);
         Access::Deny { reason: None }
@@ -249,6 +294,10 @@ mod tests {
         }
     }
 
+    fn gate() -> Arc<Gate> {
+        Gate::new(crate::gate::Speeds { total: 1, slow: 1 })
+    }
+
     fn machine(seed: u8) -> EndpointId {
         SecretKey::from_bytes(&[seed; 32]).public()
     }
@@ -256,7 +305,7 @@ mod tests {
     #[tokio::test]
     async fn only_whom_the_accounts_say_enters_and_one_forgotten_is_cut() {
         let (one, other, now) = (machine(1), machine(2), Instant::now());
-        let door = Door::new(Says::default());
+        let door = Door::new(Says::default(), gate());
         assert!(!door.lets_in(one, 1, now).await, "no answer, nobody new");
         let says = |all: &[EndpointId]| {
             *door.asks.0.lock().unwrap() = Some(all.iter().copied().collect());
@@ -278,7 +327,7 @@ mod tests {
     #[tokio::test]
     async fn with_the_accounts_away_a_yes_lasts_an_hour() {
         let (one, now) = (machine(1), Instant::now());
-        let door = Door::new(Says(Mutex::new(Some(BTreeSet::from([one])))));
+        let door = Door::new(Says(Mutex::new(Some(BTreeSet::from([one])))), gate());
         assert!(door.lets_in(one, 1, now).await);
         *door.asks.0.lock().unwrap() = None;
         let almost = now + YES_LASTS - Duration::from_secs(1);
@@ -291,7 +340,7 @@ mod tests {
     #[tokio::test]
     async fn a_third_connection_drops_the_oldest_and_a_hurried_one_waits() {
         let (one, other, now) = (machine(1), machine(2), Instant::now());
-        let door = Door::new(Says(Mutex::new(Some(BTreeSet::from([one, other])))));
+        let door = Door::new(Says(Mutex::new(Some(BTreeSet::from([one, other])))), gate());
         for connection in 1..=4 {
             assert!(door.lets_in(one, connection, now).await);
         }
@@ -314,5 +363,12 @@ mod tests {
         let machines = vec![hex; AT_ONCE];
         let body = serde_json::to_vec(&Relayed { machines }).unwrap();
         assert!(body.len() <= bridge_accounts::web::LONGEST_BODY);
+        let all = (0..crate::toll::AT_ONCE).map(|it| (format!("{it:064}"), u64::MAX));
+        let batch = &"a".repeat(32);
+        let body = serde_json::to_vec(&Passed {
+            batch,
+            passed: all.collect(),
+        });
+        assert!(body.unwrap().len() <= bridge_accounts::web::LONGEST_BODY);
     }
 }

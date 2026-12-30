@@ -6,8 +6,10 @@ use reqwest::redirect::Policy;
 
 use super::*;
 use crate::book::AccountKey;
-use crate::providers::tests::{Fake, GOOD, bare, proof, providers};
+use crate::providers::Providers;
+use crate::providers::tests::{Fake, GOOD, bare, proof, providers, without_google};
 use crate::request::signed_text;
+use crate::usage::Caps;
 
 const LINUX: &str = r#"{"system":"linux"}"#;
 const ENTERED: &str = r#"{"state":"entered","profile":{"name":null,"photo":null},"account":""#;
@@ -61,13 +63,22 @@ async fn open() -> Open {
 }
 
 async fn open_to(is_open: bool) -> Open {
+    open_with(is_open, |providers| providers).await
+}
+
+async fn open_with(is_open: bool, how: fn(Providers) -> Providers) -> Open {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("kb-accounts-web-{}-{number}", std::process::id());
     let folder = Folder(std::env::temp_dir().join(name));
     let (fake, providers) = providers().await;
+    let providers = how(providers);
     let key = AccountKey::new(&[42; 32]);
-    let mut book = Book::open(&folder.0, key).unwrap();
+    let caps = Caps {
+        account: 100,
+        month: 1000,
+    };
+    let mut book = Book::open(&folder.0, key).unwrap().with_caps(caps);
     if is_open {
         let account = book.id_of(&bare(Provider::Google, "42"));
         book.put_on_the_list(account);
@@ -260,6 +271,22 @@ async fn another_computer_cannot_use_the_pass() {
     let stolen = open.ask(&thief, "login-finish", &finish(pass)).await;
     assert_eq!(stolen.status, 409);
     assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
+}
+
+#[tokio::test]
+async fn without_google_only_github_opens_and_the_other_says_so() {
+    let (open, one) = (open_with(true, without_google).await, Computer::new(3));
+    let hash = HEXLOWER.encode(&login::hash(&[7; 32]));
+    let ask = |with| format!(r#"{{"provider":"{with}","secretHash":"{hash}","port":5000}}"#);
+    for (action, body) in [
+        ("login", ask("google")),
+        ("code", r#"{"provider":"google"}"#.to_owned()),
+    ] {
+        let said = open.ask(&one, action, &body).await;
+        assert_eq!(said.status, 409, "{action}");
+        assert!(said.body.contains("providerClosed"), "{}", said.body);
+    }
+    assert_eq!(open.ask(&one, "login", &ask("github")).await.status, 200);
 }
 
 #[tokio::test]
@@ -680,6 +707,37 @@ async fn our_relay_hears_only_who_has_a_bridge() {
     assert_eq!(got(asks([43; 32])).await.body, r#"{"may":[]}"#);
 }
 
+#[tokio::test]
+async fn what_an_account_passes_is_summed_and_over_its_month_it_is_told() {
+    let (open, mac, windows) = (open().await, Computer::new(1), Computer::new(2));
+    for computer in [&mac, &windows] {
+        open.enter(computer).await;
+    }
+    let says = |batch: &str, (one, other): (u64, u64), key: [u8; 32]| {
+        let passed = format!(r#""{}":{one},"{}":{other}"#, mac.id(), windows.id());
+        let body = format!(r#"{{"batch":"{batch}","passed":{{{passed}}}}}"#);
+        let request = open.client.post(format!("{}/relay-passed", open.door));
+        request.header(RELAY, HEXLOWER.encode(&key)).body(body)
+    };
+    let (first, second) = ("a".repeat(32), "b".repeat(32));
+    for _ in 0..3 {
+        let told = got(says(&first, (50, 49), [43; 32])).await.body;
+        assert_eq!(told, r#"{"slow":[]}"#, "said again, it counts once");
+    }
+    assert_eq!(open.allows("status").await, r#"{"percent":9,"slow":0}"#);
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(!seen.contains("slowUntil"));
+    let told = got(says(&second, (0, 1), [43; 32])).await.body;
+    assert!(told.contains(&mac.id()) && told.contains(&windows.id()));
+    assert_eq!(open.allows("status").await, r#"{"percent":10,"slow":1}"#);
+    let seen = open.ask(&mac, "account", "{}").await.body;
+    assert!(seen.contains(r#""slowUntil":"#));
+    assert_eq!(got(says(&second, (0, 1), [42; 32])).await.status, 404);
+    assert_eq!(got(says("short", (0, 1), [43; 32])).await.status, 400);
+    let outside = says(&second, (0, 1), [43; 32]).header(ADDRESS, "192.0.2.1");
+    assert_eq!(got(outside).await.status, 404);
+}
+
 const NOBODY: &str = r#"{"state":"nobody"}"#;
 const NOT_YET: &str = r#"{"error":"notOpenYet"}"#;
 
@@ -752,7 +810,7 @@ async fn who_came_first_is_undone_and_its_account_is_deleted() {
 async fn only_who_runs_the_server_changes_the_list() {
     let (open, one) = (open_to(false).await, Computer::new(1));
     let admin = AccountKey::new(&[42; 32]).admin();
-    for action in ["allow-next", "allow-undo"] {
+    for action in ["status", "allow-next", "allow-undo"] {
         for key in [[43; 32], [42; 32]] {
             assert_eq!(got(open.inside(action, key)).await.status, 404);
         }

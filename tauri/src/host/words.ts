@@ -7,6 +7,7 @@ export type Arrival = "awake" | "asleep" | "copyAwake";
 export type Because =
   | { refused: Why }
   | "notConfirmed"
+  | "boxFailed"
   | "lineLost"
   | "cancelled"
   | "twoAwake"
@@ -71,6 +72,7 @@ export type Ended =
   | "noRoad"
   | "notSent"
   | "notConfirmed"
+  | "boxFailed"
   | "cancelled"
   | "unsure"
   | "forgotten"
@@ -79,7 +81,7 @@ export type Ended =
 export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
-  | { isBig: number }
+  | { isBig: Big }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null };
@@ -96,7 +98,9 @@ export type Request =
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
-export type Step = "asking" | "confirming" | { at: number; of: number } | { big: number };
+export type Big = { bytes: number; slowUntil: number | null };
+
+export type Step = "asking" | "confirming" | { at: number; of: number } | { big: Big };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -180,7 +184,16 @@ function because(value: unknown): Because {
   const [name, inside] = one(value);
   if (name === "refused") return { refused: why(inside) };
   return among(
-    ["notConfirmed", "lineLost", "cancelled", "twoAwake", "forgotten", "joinAgain", "noAnswer"],
+    [
+      "notConfirmed",
+      "boxFailed",
+      "lineLost",
+      "cancelled",
+      "twoAwake",
+      "forgotten",
+      "joinAgain",
+      "noAnswer",
+    ],
     value,
   );
 }
@@ -312,7 +325,16 @@ function ended(value: unknown): Ended {
       return outcome(inside);
     default:
       return among(
-        ["noRoad", "notSent", "notConfirmed", "cancelled", "unsure", "forgotten", "joinAgain"],
+        [
+          "noRoad",
+          "notSent",
+          "notConfirmed",
+          "boxFailed",
+          "cancelled",
+          "unsure",
+          "forgotten",
+          "joinAgain",
+        ],
         value,
       );
   }
@@ -347,6 +369,12 @@ export function readComputers(value: unknown): HostListed[] {
   });
 }
 
+function big(value: unknown): Big {
+  const read = fields(value);
+  const until = read["slowUntil"];
+  return { bytes: count(read["bytes"]), slowUntil: until === null ? null : count(until) };
+}
+
 export function readNews(value: unknown): News {
   const [name, inside] = one(value);
   switch (name) {
@@ -355,7 +383,7 @@ export function readNews(value: unknown): News {
       return { goes: { at: count(read["at"]), of: count(fields(read["total"])["bytes"]) } };
     }
     case "isBig":
-      return { isBig: count(fields(inside)["bytes"]) };
+      return { isBig: big(inside) };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -393,15 +421,20 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 
 const { steps, ends, leftOut: left, because: reasons } = bundled;
 
+const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
+
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
   const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
   if ("big" in step) {
-    const size = Math.ceil(step.big / 1048576);
-    const minutes = Math.max(1, Math.ceil(size / 60));
+    const { bytes, slowUntil } = step.big;
+    const size = Math.ceil(bytes / 1048576);
+    const minutes = Math.max(1, Math.ceil((slowUntil === null ? size : size * 4) / 60));
     const time = minutes === 1 ? "1 minuto" : `${minutes} minutos`;
-    return fill(steps.big, shown, { size: String(size), time });
+    const asks = fill(steps.big, shown, { size: String(size), time });
+    if (slowUntil === null) return asks;
+    return `${asks} ${fill(steps.slow, shown, { day: day.format(slowUntil * 1000) })}`;
   }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {

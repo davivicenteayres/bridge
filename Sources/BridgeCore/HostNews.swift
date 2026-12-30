@@ -60,7 +60,7 @@ public enum HostArrival: String, Sendable, Decodable {
 
 public enum HostBecause: Sendable, Equatable, Decodable {
     case refused(HostWhy)
-    case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer
+    case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -68,6 +68,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
             switch one.name {
             case "refused": .refused(try one.read())
             case "notConfirmed": try one.alone(.notConfirmed)
+            case "boxFailed": try one.alone(.boxFailed)
             case "lineLost": try one.alone(.lineLost)
             case "cancelled": try one.alone(.cancelled)
             case "twoAwake": try one.alone(.twoAwake)
@@ -284,7 +285,7 @@ public struct HostCrossing: Sendable, Equatable, Decodable {
 }
 
 public enum HostAccountWhy: String, Sendable, Decodable {
-    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
+    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer, providerClosed
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted
@@ -319,6 +320,16 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
     public let machines: [Computer]
+}
+
+public struct HostBig: Sendable, Equatable, Decodable {
+    public let bytes: UInt64
+    public let slowUntil: UInt64?
+
+    public init(bytes: UInt64, slowUntil: UInt64? = nil) {
+        self.bytes = bytes
+        self.slowUntil = slowUntil
+    }
 }
 
 public struct HostComputer: Sendable, Equatable, Decodable {
@@ -472,7 +483,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case setAside(Int)
     case refused(HostWhy)
     case done(HostOutcome)
-    case noRoad, notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
+    case noRoad, notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, forgot, notForgot, startAgain
     case switchedAccount(hasLeft: Bool)
     case entered(name: String?)
     case account(HostAccount)
@@ -494,6 +505,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "noRoad": try one.alone(.noRoad)
             case "notSent": try one.alone(.notSent)
             case "notConfirmed": try one.alone(.notConfirmed)
+            case "boxFailed": try one.alone(.boxFailed)
             case "cancelled": try one.alone(.cancelled)
             case "unsure": try one.alone(.unsure)
             case "forgotten": try one.alone(.forgotten)
@@ -523,7 +535,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
 public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)
-    case isBig(bytes: UInt64)
+    case isBig(HostBig)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -532,10 +544,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
 
     private struct Page: Decodable {
         let url: String
-    }
-
-    private struct Big: Decodable {
-        let bytes: UInt64
     }
 
     private struct Goes: Decodable {
@@ -553,7 +561,7 @@ public enum HostNews: Sendable, Equatable, Decodable {
             let goes: Goes = try one.read()
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
-        case "isBig": self = .isBig(bytes: try one.read(Big.self).bytes)
+        case "isBig": self = .isBig(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)
         case "met": self = .met(try one.read())

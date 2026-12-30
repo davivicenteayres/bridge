@@ -14,6 +14,7 @@ use crate::about_you::{Stamp, Told};
 use crate::called::Called;
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
+use crate::crossing::parcel::PIECE;
 use crate::forgetting::Notice;
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
@@ -43,6 +44,7 @@ pub const NEWER_LINE: u32 = 45;
 pub const NO_ACCOUNT: u32 = 46;
 pub const PATIENCE: Duration = Duration::from_secs(10);
 pub const LONGEST_ACTION: Duration = Duration::from_mins(4);
+pub const PIECE_BY_THE_RELAY: usize = 384 * 1024;
 pub const PIECE_PATIENCE: Duration = Duration::from_mins(1);
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
@@ -247,6 +249,19 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .relay_mode(relay_mode)
         .max_tls_tickets(0)
         .hooks(Gate(guests))
+}
+
+pub fn is_direct_now(connection: &Connection) -> bool {
+    let paths = connection.paths();
+    paths.iter().any(|path| path.is_selected() && path.is_ip())
+}
+
+pub fn most_in_a_piece(connection: &Connection) -> usize {
+    if is_direct_now(connection) {
+        PIECE
+    } else {
+        PIECE_BY_THE_RELAY
+    }
 }
 
 pub fn relay_config(url: &RelayUrl) -> RelayConfig {

@@ -285,7 +285,7 @@ export function demoDesk(
     if (request.kind !== "agents" && request.kind !== "crossings") await pause(1000);
     if (shows === "big" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
-      tell({ kind: "news", errand, what: { isBig: demoBig } });
+      tell({ kind: "news", errand, what: { isBig: { bytes: demoBig, slowUntil: null } } });
       await said;
     }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {

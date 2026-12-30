@@ -362,8 +362,15 @@ fn news() -> Vec<News> {
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
-    news.push(News::IsBig { bytes: 94_371_841 });
+    news.extend([None, Some(1_801_440_000)].map(|slow_until| News::IsBig {
+        bytes: 94_371_841,
+        slow_until,
+    }));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
+    let closed = Done::NotDone(account::Why::ProviderClosed);
+    news.push(News::Ended(Ended::OfAccount(closed)));
+    news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::BoxFailed))));
+    news.push(News::Ended(Ended::BoxFailed));
     news
 }
 
@@ -489,6 +496,7 @@ fn of_account() -> [Done; 11] {
             has_no_owner: false,
             deletes_now: true,
             may_cancel: false,
+            slow_until: None,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
             machines: vec![mac, linux],

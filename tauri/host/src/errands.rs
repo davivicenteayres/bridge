@@ -122,6 +122,8 @@ pub enum News {
     OpensWithout(LeftOut),
     IsBig {
         bytes: u64,
+        #[serde(rename = "slowUntil")]
+        slow_until: Option<u64>,
     },
     OpenPage {
         url: String,
@@ -156,6 +158,7 @@ pub enum Ended {
     Done(Outcome),
     NotSent,
     NotConfirmed,
+    BoxFailed,
     Cancelled,
     Unsure,
     Forgotten,
@@ -230,8 +233,14 @@ async fn done(
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
         big: crate::hands::BIG,
         goes_big: &|bytes| {
-            news(News::IsBig { bytes });
-            Box::pin(wish.is_told_to_go_on())
+            Box::pin(async move {
+                let slow_until = match people {
+                    Some(people) => people.account.slow_until().await,
+                    None => None,
+                };
+                news(News::IsBig { bytes, slow_until });
+                wish.is_told_to_go_on().await
+            })
         },
     };
     match wish.what.clone() {
@@ -417,6 +426,7 @@ async fn order(
         Err(_) if wish.is_given_up() => Ended::Cancelled,
         Err(Lost::NeverSent) => Ended::NotSent,
         Err(Lost::NotConfirmed) => Ended::NotConfirmed,
+        Err(Lost::BoxFailed) => Ended::BoxFailed,
     }
 }
 

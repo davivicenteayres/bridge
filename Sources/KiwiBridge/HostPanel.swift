@@ -333,6 +333,9 @@ struct HostErrandRow: View {
             Spacer(minLength: 0)
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
+                if errand.mayTryAgain {
+                    GrowingButton("Tentar de novo") { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                }
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
                 if case .big = errand.step {

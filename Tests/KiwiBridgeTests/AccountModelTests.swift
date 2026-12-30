@@ -310,7 +310,7 @@ struct AccountModelTests {
     func mayEnterLater() {
         let ours: [HostAccountWhy] = [.noServer, .noAnswer, .notOpenYet, .providerBusy, .providerNoAnswer]
         for why in ours { #expect(LoginFailure(why: .said(why), times: 1).mayEnterLater) }
-        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .inAnotherAccount] {
+        for why in [HostAccountWhy.saidNo, .notAllowed, .expired, .inAnotherAccount, .providerClosed] {
             #expect(!LoginFailure(why: .said(why), times: 3).mayEnterLater)
         }
         #expect(!LoginFailure(why: .lost, times: 1).mayEnterLater && LoginFailure(why: .lost, times: 2).mayEnterLater)

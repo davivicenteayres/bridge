@@ -27,6 +27,7 @@ pub enum Lost {
     NeverSent,
     Line,
     NotConfirmed,
+    BoxFailed,
     Forgotten,
     JoinAgain,
 }
@@ -110,6 +111,7 @@ impl<F: Far> Far for Until<'_, F> {
 pub enum Because {
     Refused(Why),
     NotConfirmed,
+    BoxFailed,
     LineLost,
     Cancelled,
     TwoAwake,
@@ -184,6 +186,7 @@ impl From<Lost> for Because {
         match why {
             Lost::Line | Lost::NeverSent => Self::LineLost,
             Lost::NotConfirmed => Self::NotConfirmed,
+            Lost::BoxFailed => Self::BoxFailed,
             Lost::Forgotten => Self::Forgotten,
             Lost::JoinAgain => Self::JoinAgain,
         }
@@ -251,7 +254,11 @@ impl CoreHands {
         let at = match begun {
             Ok(answer) => have(answer),
             Err(
-                why @ (Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten | Lost::JoinAgain),
+                why @ (Lost::NeverSent
+                | Lost::NotConfirmed
+                | Lost::BoxFailed
+                | Lost::Forgotten
+                | Lost::JoinAgain),
             ) => {
                 let back = core.never_sent(&crossing).await;
                 let why = if (errand.is_cancelled)() {
@@ -392,7 +399,13 @@ impl CoreHands {
         } else {
             far.begin(&giving, errand.is_cancelled).await
         };
-        if let Err(Lost::NeverSent | Lost::NotConfirmed | Lost::Forgotten | Lost::JoinAgain) = begun
+        if let Err(
+            Lost::NeverSent
+            | Lost::NotConfirmed
+            | Lost::BoxFailed
+            | Lost::Forgotten
+            | Lost::JoinAgain,
+        ) = begun
         {
             self.0.never_asked(id).await;
             if (errand.is_cancelled)() {
@@ -423,7 +436,7 @@ impl CoreHands {
                     continue;
                 }
             };
-            if piece.len() as u64 != (total.bytes - at).min(PIECE as u64) {
+            if piece.is_empty() || piece.len() as u64 > (total.bytes - at).min(PIECE as u64) {
                 return Err(Because::Refused(Why::NotUnderstood));
             }
             tries = 0;

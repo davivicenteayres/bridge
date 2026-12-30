@@ -42,7 +42,8 @@ async fn cross(brings: bool, cuts: bool) {
     let (here, there) = pair(brings);
     let house = house_of(&there).await;
     let road = road(&house).await;
-    crossed([&here, &there], brings, cuts, &house, &road).await;
+    let step = crossed([&here, &there], brings, cuts, &house, &road).await;
+    assert_eq!(step, PIECE as u64);
 }
 
 pub(super) async fn crossed(
@@ -51,7 +52,7 @@ pub(super) async fn crossed(
     cuts: bool,
     house: &House,
     road: &Road<TestKey, TestKey>,
-) {
+) -> u64 {
     let (from, to) = if brings { (there, here) } else { (here, there) };
     let lines = house.host.lines_so_far();
     let talk = long_talk();
@@ -89,6 +90,9 @@ pub(super) async fn crossed(
     assert!(seen.lock().unwrap().len() >= 4);
     let lines = house.host.lines_so_far() - lines;
     assert_eq!(lines > 1, cuts, "{brings} {cuts}");
+    let seen = seen.into_inner().unwrap();
+    let steps = seen.windows(2).map(|it| it[1].saturating_sub(it[0]));
+    steps.max().unwrap()
 }
 
 #[tokio::test]
@@ -164,12 +168,15 @@ impl OrderSigner for Signs {
     }
 }
 
-struct Presses(Option<TestKey>, Arc<AtomicU64>);
+struct Presses(Result<TestKey, NoYes>, Arc<AtomicU64>);
 
 impl Confirmer for Presses {
     async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
         self.1.fetch_add(1, Ordering::Relaxed);
-        self.0.as_ref().ok_or(NoYes::SaidNo)?.confirm(what).await
+        match &self.0 {
+            Ok(finger) => finger.confirm(what).await,
+            Err(why) => Err(*why),
+        }
     }
 }
 
@@ -195,11 +202,16 @@ async fn the_true_order_is_signed_once_with_or_without_the_pass() {
                 .filter(|action| **action == Action::Stop)
                 .count()
         };
-        let refused = road(None).await;
-        let stopped = refused.order(Action::Stop, &which, &|| false).await;
-        assert_eq!((stopped, signs()), (Err(Lost::NotConfirmed), 0));
-        let road = road(Some(house.finger.again())).await;
-        let is_past_the_box = || pressed.load(Ordering::Relaxed) == 2;
+        for (no_yes, lost) in [
+            (NoYes::SaidNo, Lost::NotConfirmed),
+            (NoYes::Failed, Lost::BoxFailed),
+        ] {
+            let refused = road(Err(no_yes)).await;
+            let stopped = refused.order(Action::Stop, &which, &|| false).await;
+            assert_eq!((stopped, signs()), (Err(lost), 0));
+        }
+        let road = road(Ok(house.finger.again())).await;
+        let is_past_the_box = || pressed.load(Ordering::Relaxed) == 3;
         let stopped = road.order(Action::Stop, &which, &is_past_the_box).await;
         assert_eq!((stopped, signs()), (Err(Lost::NeverSent), 0));
         assert_eq!(there.did("stop"), 0);
@@ -210,7 +222,7 @@ async fn the_true_order_is_signed_once_with_or_without_the_pass() {
             assert!(matches!(stopped, Ok(Outcome::Stopped(_))), "{stopped:?}");
             assert_eq!((signs(), there.did("stop")), (times, times));
         }
-        assert_eq!(pressed.load(Ordering::Relaxed), 2);
+        assert_eq!(pressed.load(Ordering::Relaxed), 3);
     }
 }
 
@@ -227,7 +239,7 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
         house.host.set_role(role);
         let (signed, pressed) = (Arc::default(), Arc::new(AtomicU64::new(0)));
         let key = Signs(house.key.again(), Arc::clone(&signed));
-        let finger = Presses(Some(house.finger.again()), Arc::clone(&pressed));
+        let finger = Presses(Ok(house.finger.again()), Arc::clone(&pressed));
         let door = house.door(house.mac.clone()).await;
         let address = house.address.clone();
         let road = Road::new(door, address, Vec::new(), role, key, finger);

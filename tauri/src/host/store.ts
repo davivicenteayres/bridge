@@ -103,7 +103,17 @@ export function surelyNotSent({ ended, notAsked }: Errand): boolean {
   if (notAsked !== null) return true;
   if (typeof ended === "object" && ended !== null)
     return "refused" in ended && ended.refused !== "unsure";
-  return ended === "noRoad" || ended === "notSent" || ended === "cancelled";
+  return (
+    ended === "noRoad" || ended === "notSent" || ended === "boxFailed" || ended === "cancelled"
+  );
+}
+
+export function mayTryAgain({ ended, request }: Errand): boolean {
+  if (request.kind === "say") return false;
+  const moved = movedOf(ended);
+  return (
+    ended === "boxFailed" || (moved !== null && "stayed" in moved && moved.stayed === "boxFailed")
+  );
 }
 
 export const isBig = (step: Step): boolean => typeof step === "object" && "big" in step;
@@ -296,6 +306,11 @@ export class HostStore {
     this.put({
       errands: this.view.errands.filter((one) => one.number !== number || !isOver(one)),
     });
+  }
+
+  tryAgain({ number, request, shown }: Errand): Promise<void> {
+    this.dismiss(number);
+    return this.ask(request, shown);
   }
 
   watchAll(page: Page = documentPage, timers: Timers = windowTimers): () => void {

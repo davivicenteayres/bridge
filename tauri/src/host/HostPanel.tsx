@@ -14,6 +14,7 @@ import {
   isBig,
   isGood,
   isOver,
+  mayTryAgain,
   lineOf,
   shownOf,
   stuckOf,
@@ -74,6 +75,15 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
             onClick={() => store.goesOn(errand.number)}
           >
             Continuar
+          </button>
+        ) : null}
+        {mayTryAgain(errand) ? (
+          <button
+            type="button"
+            className="capsule primary"
+            onClick={() => void store.tryAgain(errand)}
+          >
+            Tentar de novo
           </button>
         ) : null}
         <button

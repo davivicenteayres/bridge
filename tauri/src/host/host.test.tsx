@@ -13,6 +13,7 @@ import {
   doingWith,
   isGood,
   lineOf,
+  mayTryAgain,
   warningsOf,
   type Errand,
   nameOf,
@@ -228,6 +229,7 @@ test("a text comes back only when it surely did not go", async () => {
   const ends: [Ended, string][] = [
     ["noRoad", "olá"],
     ["notSent", "olá"],
+    ["boxFailed", "olá"],
     ["cancelled", "olá"],
     [{ refused: "badMessage" }, "olá"],
     ["unsure", ""],
@@ -258,6 +260,34 @@ test("a lost line ends a move as unsettled, and it may still settle", async () =
   store.hear({ kind: "settled", crossing: "x", how: { arrived: "awake" } });
   const [errand] = store.read().errands;
   expect(errand && isGood(errand) && lineOf(errand)).toBe("“docs-1” chegou aqui e já está ligado.");
+});
+
+const isOurs = (one: Request): boolean => one.kind !== "crossings";
+
+test("a box that failed may be tried again with the same request, one that was refused may not", async () => {
+  const send: Request = { kind: "sendAway", on, agent, landing };
+  const stop: Request = { kind: "stop", on, agent };
+  const say: Request = { kind: "say", on, agent, text: "olá" };
+  const tries: [Request, Ended, boolean][] = [
+    [send, { moved: { stayed: "boxFailed" } }, true],
+    [stop, "boxFailed", true],
+    [say, "boxFailed", false],
+    [send, { moved: { stayed: "notConfirmed" } }, false],
+    [stop, "notConfirmed", false],
+  ];
+  for (const [request, ended, may] of tries) {
+    const { asked, store, end } = fakeDesk();
+    await store.ask(request, shown);
+    end(1, ended);
+    const over = store.read().errands[0];
+    if (!over) throw new Error("no errand");
+    expect(mayTryAgain(over)).toBe(may);
+    if (!may) continue;
+    await store.tryAgain(over);
+    expect(asked.filter(isOurs)).toEqual([request, request]);
+    const left = store.read().errands.filter((one) => isOurs(one.request));
+    expect(left.map((one) => [one.request, one.ended])).toEqual([[request, null]]);
+  }
 });
 
 test("closing the card does not close the two awake warning", async () => {
@@ -417,9 +447,15 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   await store.ask({ kind: "bringHere", on, agent, landing }, shown);
   const errand = () => store.read().errands[0];
   const number = errand()?.number ?? 0;
-  store.hear({ kind: "news", errand: number, what: { isBig: 6291456 } });
-  expect(errand()?.step).toEqual({ big: 6291456 });
-  expect(stepLine({ big: 62914560 }, { kind: "agents", on }, shown)).toContain("de 1 minuto.");
+  store.hear({
+    kind: "news",
+    errand: number,
+    what: { isBig: { bytes: 6291456, slowUntil: null } },
+  });
+  expect(errand()?.step).toEqual({ big: { bytes: 6291456, slowUntil: null } });
+  expect(
+    stepLine({ big: { bytes: 62914560, slowUntil: null } }, { kind: "agents", on }, shown),
+  ).toContain("de 1 minuto.");
   store.goesOn(number);
   expect(wentOn).toEqual([number]);
   expect(errand()?.step).toBe("asking");
@@ -522,7 +558,7 @@ test("the line says first what waits for the person, then what goes, what ended 
   expect(doing()).toBe("waits");
   store.hear({ kind: "confirming", errand: 2, isOpen: false });
   expect(doing()).toBe("going");
-  store.hear({ kind: "news", errand: 1, what: { isBig: 94371840 } });
+  store.hear({ kind: "news", errand: 1, what: { isBig: { bytes: 94371840, slowUntil: null } } });
   expect(doing()).toBe("waits");
   store.goesOn(1);
   end(1, { moved: { arrived: "awake" } });
