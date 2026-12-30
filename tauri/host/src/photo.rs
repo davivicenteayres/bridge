@@ -101,9 +101,6 @@ fn jpeg_sides(bytes: &[u8]) -> Option<[u32; 2]> {
             0x00..=0x01 | 0xd0..=0xda => return None,
             _ => {}
         }
-        if length < 2 {
-            return None;
-        }
         at += 2 + usize::from(length);
     }
 }

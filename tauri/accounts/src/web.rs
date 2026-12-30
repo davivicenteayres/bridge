@@ -192,6 +192,7 @@ struct AddressPut {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Addresses {
+    account: Option<String>,
     has_your_key: bool,
     has_notices: bool,
     with: Vec<Letter>,
@@ -305,6 +306,7 @@ struct Notices {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Seen {
+    account: Option<String>,
     has_no_owner: bool,
     deletes_now: bool,
     may_cancel: bool,
@@ -660,6 +662,7 @@ impl Server {
                         has_yours: it.has_yours,
                     });
                     said(&Addresses {
+                        account: book.home_of(who.from).map(word_of),
                         with: with.collect(),
                         has_your_key: letters.has_key_of(who.from),
                         has_notices: book.has_unread(who.from),
@@ -989,6 +992,7 @@ fn see(book: &Book, from: Identity) -> Said {
     let not_delivered = book.not_delivered(from).into_iter();
     let not_delivered = not_delivered.filter_map(|it| account.number_of(it));
     said(&Seen {
+        account: book.home_of(from).map(word_of),
         has_no_owner: account.has_no_owner(),
         deletes_now: account.deletes_now(from),
         may_cancel: account.may_cancel_a_deletion(from),
