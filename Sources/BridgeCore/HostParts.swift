@@ -64,6 +64,11 @@ public struct HostOrder: Sendable, Equatable, Decodable {
     let data: String
     let nonce: HostNonce
 
+    public static func == (one: HostOrder, other: HostOrder) -> Bool {
+        one.from == other.from && one.to == other.to && one.action == other.action && one.nonce == other.nonce
+            && one.data.utf8.elementsEqual(other.data.utf8)
+    }
+
     var orderText: String { text(OrderChipKey.header) }
     var confirmText: String { text(ConfirmChipKey.headers[0]) }
 

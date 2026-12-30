@@ -126,17 +126,30 @@ final class ProcessEloPipe: EloPipe {
         life = Mutex((process, false))
     }
 
-    static func start(_ executable: String, _ arguments: [String]) -> ProcessEloPipe? {
+    static func start(
+        _ executable: String, _ arguments: [String], limit: Int = Elo.maxLineBytes, says: (@Sendable (String) -> Void)? = nil
+    ) -> ProcessEloPipe? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
         let out = Pipe()
         let inPipe = Pipe()
         process.standardOutput = out
-        process.standardError = FileHandle.nullDevice
+        if let says {
+            let errors = Pipe()
+            let lines = Mutex(EloLineReader(limit: maxSaidBytes))
+            errors.fileHandleForReading.readabilityHandler = { handle in
+                let chunk = handle.availableData
+                guard !chunk.isEmpty else { return handle.readabilityHandler = nil }
+                for case .line(let line) in lines.withLock({ $0.feed(chunk) }) { says(line) }
+            }
+            process.standardError = errors
+        } else {
+            process.standardError = FileHandle.nullDevice
+        }
         process.standardInput = inPipe
         let (stream, continuation) = AsyncStream.makeStream(of: EloLineEvent.self)
-        let reader = Mutex(EloLineReader())
+        let reader = Mutex(EloLineReader(limit: limit))
         out.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
             guard !chunk.isEmpty else {
@@ -198,6 +211,7 @@ final class ProcessEloPipe: EloPipe {
     }
 
     static let exitGrace: TimeInterval = 3
+    static let maxSaidBytes = 1024
 
     static func writeAll(_ data: Data, to fd: Int32) {
         data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in

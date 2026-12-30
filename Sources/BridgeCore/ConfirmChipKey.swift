@@ -69,7 +69,7 @@ public struct ConfirmChipKey: Sendable {
         publicPoint = key.publicKey.x963Representation
     }
 
-    private static func askingThePerson() throws -> SecAccessControl {
+    static func askingThePerson() throws -> SecAccessControl {
         guard
             let control = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil)

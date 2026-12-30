@@ -158,6 +158,60 @@ import Testing
         #expect(kept.judge(signing: orders[3], for: 7) == .refuse)
     }
 
+    @Test func aWordTooManyOrTwiceOrOutOfPlaceIsNotTheRequest() throws {
+        let crossing = String(repeating: "a", count: 32)
+        for (request, order) in zip(requests, orders).dropFirst() {
+            #expect(request.isAsked(by: order))
+            let data = order.data
+            var changed = [
+                data.replacing("\"agent\":", with: "\"extra\":1,\"agent\":"), data.replacing("\"agent\":", with: "\"agent\":\"x\",\"agent\":"),
+                String(data.dropLast()) + ",\"extra\":1}", " " + data, data + "\n", data.replacing("\":", with: "\": "),
+            ]
+            if order.action == .move {
+                changed += [
+                    data.replacing(crossing, with: crossing.uppercased()), data.replacing(crossing, with: String(crossing.dropLast())),
+                    data.replacing("\"bytes\":10", with: "\"bytes\":1e1"), data.replacing("\"bytes\":10", with: "\"bytes\":10,\"bytes\":10"),
+                    data.replacing("\"through\":\"05", with: "\"through\":\"G5"),
+                ]
+            }
+            for other in changed where other != data {
+                #expect(!request.isAsked(by: with(order, data: other)), "\(other)")
+            }
+        }
+    }
+
+    @Test func everyLetterIsWrittenAsTheHostWritesIt() {
+        let odd = "\u{0}\u{1F}\u{8}\u{C}\t\r\n\"\\/\u{7F}é\u{2028}😀"
+        #expect(HostWords.text(odd) == #""\u0000\u001f\b\f\t\r\n\"\\/"# + "\u{7F}é\u{2028}😀\"")
+    }
+
+    @Test func theConfirmedOrderIsTheSameLetterByLetterAndANumberIsKeptOnce() throws {
+        let landing = HostLanding(name: "é", preset: "docs")
+        let request = HostRequest.sendAway(to: there, agent: Self.agent, landing)
+        let data = { (name: String) in
+            orders[4].data.replacing("docs-1", with: name).replacing("\"project\":\"side-project\",", with: "")
+        }
+        let (one, other) = (with(orders[4], data: data("é")), with(orders[4], data: data("e\u{301}")))
+        #expect(one != other)
+        var kept = keeping(request)
+        guard case .ask = kept.judge(confirming: .order(one), with: bridge, for: 7) else {
+            Issue.record("no box")
+            return
+        }
+        let isKeptAgain = kept.keep(request, as: 7)
+        #expect(!isKeptAgain)
+        #expect(kept.judge(confirming: .order(one), with: bridge, for: 7) == .refuse)
+        #expect(kept.judge(signing: other, for: 7) == .refuse)
+        #expect(kept.judge(signing: one, for: 7) == .sign(one.orderText))
+        let isKeptAfter = kept.keep(request, as: 7)
+        #expect(!isKeptAfter)
+        #expect(kept.judge(signing: one, for: 7) == .refuse)
+    }
+
+    private func with(_ order: HostOrder, data: String) -> HostOrder {
+        HostOrder(from: order.from, to: order.to, action: order.action, data: data, nonce: order.nonce)
+    }
+
     @Test func aMachineOrANonceThatIsNotOneIsNeverRead() {
         for machine in ["", String(repeating: "0", count: 63), String(repeating: "A", count: 64), String(repeating: "0", count: 63) + "\n"] {
             #expect(HostMachine(machine) == nil)

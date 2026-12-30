@@ -1,0 +1,317 @@
+import Foundation
+
+public protocol HostKeys: Sendable {
+    func orderPoint() throws -> Data?
+    func makeOrderKey() throws -> Data
+    func signOrder(_ text: String) throws -> Data?
+    func confirmPoint(of bridge: BridgeName) throws -> Data?
+    func deleteConfirmKey(of bridge: BridgeName) throws
+    func confirm(_ box: HostBox) async -> Data?
+}
+
+public enum HostEvent: Sendable, Equatable {
+    case ready
+    case news(errand: UInt64, HostNews)
+    case settled(crossing: String, HostMoved)
+    case closed(HostClosing)
+}
+
+public enum HostClosing: Sendable, Equatable {
+    case hostGone
+    case notUnderstood
+}
+
+struct HostAsk: Decodable {
+    enum What: Decodable {
+        case signOrder(HostOrder)
+        case confirm(BridgeName, HostToConfirm)
+        case orderKey, makeOrderKey, acceptJoin, makeConfirmKey, keepConfirmKey
+        case signList(String)
+        case confirmKey(BridgeName)
+        case deleteConfirmKey(BridgeName)
+
+        private struct Confirm: Decodable {
+            let bridge: BridgeName
+            let what: HostToConfirm
+        }
+
+        private struct List: Decodable {
+            let text: String
+        }
+
+        private struct Bridge: Decodable {
+            let bridge: BridgeName
+        }
+
+        init(from decoder: any Decoder) throws {
+            let one = try HostCase(decoder)
+            switch one.name {
+            case "signOrder": self = .signOrder(try one.read())
+            case "confirm":
+                let confirm: Confirm = try one.read()
+                self = .confirm(confirm.bridge, confirm.what)
+            case "orderKey": self = try one.alone(.orderKey)
+            case "makeOrderKey": self = try one.alone(.makeOrderKey)
+            case "acceptJoin": self = .acceptJoin
+            case "signList": self = .signList(try one.read(List.self).text)
+            case "makeConfirmKey": self = .makeConfirmKey
+            case "keepConfirmKey": self = .keepConfirmKey
+            case "confirmKey": self = .confirmKey(try one.read(Bridge.self).bridge)
+            case "deleteConfirmKey": self = .deleteConfirmKey(try one.read(Bridge.self).bridge)
+            default: throw one.unknown
+            }
+        }
+    }
+
+    let number: UInt64
+    let errand: UInt64?
+    let what: What
+}
+
+extension BridgeName: Decodable {
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        guard let name = BridgeName(try container.decode(String.self)) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "not a bridge")
+        }
+        self = name
+    }
+}
+
+enum HostLine: Decodable {
+    struct Ready: Decodable {
+        let version: Int
+    }
+
+    struct Number: Decodable {
+        let number: UInt64
+    }
+
+    struct News: Decodable {
+        let errand: UInt64
+        let what: HostNews
+    }
+
+    struct Settled: Decodable {
+        let crossing: String
+        let how: HostMoved
+    }
+
+    case ready(Ready)
+    case asks(HostAsk)
+    case neverMind(Number)
+    case news(News)
+    case settled(Settled)
+
+    init(from decoder: any Decoder) throws {
+        let one = try HostCase(decoder)
+        self =
+            switch one.name {
+            case "ready": .ready(try one.read())
+            case "asks": .asks(try one.read())
+            case "neverMind": .neverMind(try one.read())
+            case "news": .news(try one.read())
+            case "settled": .settled(try one.read())
+            default: throw one.unknown
+            }
+    }
+}
+
+private struct HostSays: Encodable {
+    struct Answers: Encodable {
+        let number: UInt64
+        let answer: HostAnswer
+    }
+
+    struct Wants: Encodable {
+        let errand: UInt64
+        let what: HostRequest
+    }
+
+    struct GivesUp: Encodable {
+        let errand: UInt64
+    }
+
+    var answers: Answers?
+    var wants: Wants?
+    var givesUp: GivesUp?
+}
+
+private enum HostAnswer: Encodable {
+    case bytes(Data)
+    case done, nothing, failed
+
+    func encode(to encoder: any Encoder) throws {
+        if case .bytes(let data) = self {
+            var container = encoder.container(keyedBy: HostName.self)
+            try container.encode(data.base64EncodedString(), forKey: HostName("bytes"))
+            return
+        }
+        var container = encoder.singleValueContainer()
+        try container.encode(self.word)
+    }
+
+    private var word: String {
+        switch self {
+        case .bytes: "bytes"
+        case .done: "done"
+        case .nothing: "nothing"
+        case .failed: "failed"
+        }
+    }
+}
+
+public actor HostTalk {
+    public static let version = 1
+    public static let maxLineBytes = 256 * 1024
+
+    public nonisolated let events: AsyncStream<HostEvent>
+    private let told: AsyncStream<HostEvent>.Continuation
+    private let pipe: any EloPipe
+    private let keys: any HostKeys
+    private var kept = HostGuard()
+    private var going: Set<UInt64> = []
+    private var boxes: [UInt64: (errand: UInt64, task: Task<Void, Never>)] = [:]
+    private var last: UInt64 = 0
+    private var isReady = false
+    private var isClosed = false
+
+    public init(pipe: any EloPipe, keys: any HostKeys) {
+        self.pipe = pipe
+        self.keys = keys
+        (events, told) = AsyncStream.makeStream()
+    }
+
+    public func run() async {
+        for await event in pipe.incoming {
+            guard case .line(let line) = event, hear(line) else {
+                close(.notUnderstood)
+                return
+            }
+        }
+        close(.hostGone)
+    }
+
+    public func ask(_ request: HostRequest) -> UInt64? {
+        guard isReady, !isClosed else { return nil }
+        last += 1
+        kept.keep(request, as: last)
+        going.insert(last)
+        say(HostSays(wants: .init(errand: last, what: request)))
+        return last
+    }
+
+    public func cancel(_ errand: UInt64) {
+        guard going.contains(errand), kept.isKept(errand) else { return }
+        forget(errand)
+        say(HostSays(givesUp: .init(errand: errand)))
+    }
+
+    public func stop() {
+        close(.hostGone)
+    }
+
+    private func hear(_ line: String) -> Bool {
+        guard !isClosed, let line = try? JSONDecoder().decode(HostLine.self, from: Data(line.utf8)) else { return false }
+        if case .ready(let ready) = line {
+            guard !isReady, ready.version == Self.version else { return false }
+            isReady = true
+            told.yield(.ready)
+            return true
+        }
+        switch line {
+        case .ready: return false
+        case .asks(let ask): answer(ask)
+        case .neverMind(let given): boxes.removeValue(forKey: given.number)?.task.cancel()
+        case .news(let news):
+            guard isReady, going.contains(news.errand) else { return false }
+            if case .ended = news.what {
+                going.remove(news.errand)
+                forget(news.errand)
+            }
+            told.yield(.news(errand: news.errand, news.what))
+        case .settled(let settled):
+            guard isReady else { return false }
+            told.yield(.settled(crossing: settled.crossing, settled.how))
+        }
+        return true
+    }
+
+    private func answer(_ ask: HostAsk) {
+        let answer: HostAnswer
+        do {
+            switch ask.what {
+            case .signOrder(let order):
+                guard case .sign(let text) = kept.judge(signing: order, for: ask.errand) else {
+                    return reply(.failed, to: ask.number)
+                }
+                answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
+            case .confirm(let bridge, let what):
+                guard case .ask(let box) = kept.judge(confirming: what, with: bridge, for: ask.errand) else {
+                    return reply(.failed, to: ask.number)
+                }
+                return open(box, as: ask.number)
+            case .signList(let text):
+                guard text.utf8.starts(with: OrderChipKey.listHeader.utf8) else { return reply(.failed, to: ask.number) }
+                answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
+            case .orderKey: answer = try keys.orderPoint().map(HostAnswer.bytes) ?? .nothing
+            case .makeOrderKey: answer = .bytes(try keys.makeOrderKey())
+            case .confirmKey(let bridge): answer = try keys.confirmPoint(of: bridge).map(HostAnswer.bytes) ?? .nothing
+            case .acceptJoin, .makeConfirmKey, .keepConfirmKey: answer = .failed
+            case .deleteConfirmKey(let bridge):
+                try keys.deleteConfirmKey(of: bridge)
+                answer = .done
+            }
+        } catch {
+            return reply(.failed, to: ask.number)
+        }
+        reply(answer, to: ask.number)
+    }
+
+    private func open(_ box: HostBox, as number: UInt64) {
+        let keys = keys
+        let task = Task { [weak self] in
+            let signature = await keys.confirm(box)
+            await self?.shut(number, signature)
+        }
+        boxes[number] = (box.errand, task)
+    }
+
+    private func shut(_ number: UInt64, _ signature: Data?) {
+        guard let box = boxes.removeValue(forKey: number) else { return }
+        guard let signature, kept.isKept(box.errand) else { return reply(.nothing, to: number) }
+        reply(.bytes(signature), to: number)
+    }
+
+    private func forget(_ errand: UInt64) {
+        kept.drop(errand)
+        for box in boxes.values where box.errand == errand { box.task.cancel() }
+    }
+
+    private func reply(_ answer: HostAnswer, to number: UInt64) {
+        say(HostSays(answers: .init(number: number, answer: answer)))
+    }
+
+    private func say(_ what: HostSays) {
+        guard !isClosed, let line = try? JSONEncoder().encode(what) else { return }
+        pipe.send(String(decoding: line, as: UTF8.self))
+    }
+
+    private func close(_ how: HostClosing) {
+        guard !isClosed else { return }
+        isClosed = true
+        for box in boxes.values { box.task.cancel() }
+        boxes = [:]
+        kept = HostGuard()
+        pipe.close()
+        told.yield(.closed(how))
+        told.finish()
+    }
+}
+
+extension HostTalk {
+    public static func open(_ program: URL, keys: any HostKeys, says: @escaping @Sendable (String) -> Void) -> HostTalk? {
+        let pipe = ProcessEloPipe.start(program.path, [], limit: maxLineBytes, says: says)
+        return pipe.map { HostTalk(pipe: $0, keys: keys) }
+    }
+}

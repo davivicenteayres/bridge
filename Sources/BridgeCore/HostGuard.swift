@@ -31,8 +31,11 @@ public struct HostGuard: Sendable {
 
     public init() {}
 
-    public mutating func keep(_ request: HostRequest, as errand: UInt64) {
+    @discardableResult
+    public mutating func keep(_ request: HostRequest, as errand: UInt64) -> Bool {
+        guard kept[errand] == nil else { return false }
         kept[errand] = Kept(request: request)
+        return true
     }
 
     public mutating func drop(_ errand: UInt64) {

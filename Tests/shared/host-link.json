@@ -362,5 +362,406 @@
     "what": "setUnreadableAside"
    }
   }
+ ],
+ "news": [
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "goes": {
+      "at": 4,
+      "total": {
+       "bytes": 10,
+       "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": {
+       "through": "0202020202020202020202020202020202020202020202020202020202020202"
+      },
+      "skipsPermissions": true,
+      "readsOutside": false
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": "notOpenFromOutside",
+      "skipsPermissions": true,
+      "readsOutside": true
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "opensWithout": {
+      "why": null,
+      "skipsPermissions": false,
+      "readsOutside": false
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "arrived": "awake"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "stayed": {
+        "refused": "busy"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "moved": {
+       "unsettled": "twoAwake"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "here": "backAsleep"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "here": {
+       "arrived": "asleep"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "crossings": {
+       "known": [
+        {
+         "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "total": {
+          "bytes": 10,
+          "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+         },
+         "phase": "arrived",
+         "since": 5,
+         "isAsleep": true,
+         "landing": {
+          "name": "docs-1",
+          "preset": "docs",
+          "project": "side-project"
+         },
+         "isBrought": true,
+         "leftOut": {
+          "why": "claudeCodeWontRead",
+          "skipsPermissions": false,
+          "readsOutside": true
+         }
+        }
+       ],
+       "unreadable": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "setAside": 2
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "refused": "crossingClosed"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "agents": {
+        "agents": [
+         {
+          "id": "4c86d518-b982-4015-a022-6f47f914e501",
+          "name": "docs-1",
+          "project": "docs",
+          "shown": "needsYou",
+          "inTerminal": false,
+          "canStop": true,
+          "runningSinceMs": 3.5,
+          "messagesWaiting": 1,
+          "isMoving": false
+         }
+        ],
+        "leftOut": 0,
+        "presets": [
+         {
+          "id": "docs",
+          "name": "Docs",
+          "skipsPermissions": false
+         }
+        ],
+        "projects": [
+         "docs"
+        ],
+        "lastMessages": [
+         {
+          "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+          "ending": {
+           "lost": "stopped"
+          },
+          "howMany": 2
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "stopped": {
+        "stillListed": false,
+        "seatStuck": true
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "opened": {
+        "name": "b1",
+        "withoutReading": true
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "said": "queued"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "notDone": "presetClosed"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "noRoad"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "notSent"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "notConfirmed"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "cancelled"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "unsure"
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "forgotten"
+    }
+   }
+  }
+ ],
+ "others": [
+  {
+   "ready": {
+    "version": 1
+   }
+  },
+  {
+   "settled": {
+    "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "how": {
+     "unsettled": "twoAwake"
+    }
+   }
+  },
+  {
+   "neverMind": {
+    "number": 3
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": "orderKey"
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": "makeOrderKey"
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "signList": {
+      "text": "kiwibridge-host-list-v1\n1"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "makeConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "keepConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "confirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  },
+  {
+   "asks": {
+    "number": 2,
+    "what": {
+     "deleteConfirmKey": {
+      "bridge": "abababababababababababababababab"
+     }
+    }
+   }
+  }
  ]
 }
