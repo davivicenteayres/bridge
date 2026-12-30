@@ -580,6 +580,8 @@ async fn the_other_forgets_too_and_the_first_knows_who_was_not_told() {
     assert_eq!(told, Ok(()));
     assert!(!b.host.guests().has(gone) && b.bridges.of(gone).is_none());
     assert!(b.list.lock().unwrap().has_forgotten(gone));
+    assert!(a.host.gone().await[0].is_from_here);
+    assert!(b.host.not_told().await.is_empty() && !b.host.gone().await[0].is_from_here);
     assert!(a.host.not_told().await.is_empty());
     assert!(!a.host.has_to_tell(there) && !b.host.has_to_tell(a.keys.identity()));
     assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));

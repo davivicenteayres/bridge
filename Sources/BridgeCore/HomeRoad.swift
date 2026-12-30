@@ -1,17 +1,19 @@
 import Foundation
 
 public struct HomeRoad: Sendable {
-    public struct Kept: Codable, Equatable, Sendable {
-        public let isClosed: Bool
-        public let machine: String?
-        public let name: String?
-        public var tells: Bool
+    public enum By: String, Codable, Sendable { case us, them, elsewhere }
 
-        public init(isClosed: Bool, machine: HostMachine?, name: String?, tells: Bool) {
-            self.isClosed = isClosed
-            self.machine = machine?.text
-            self.name = name
-            self.tells = tells
+    public struct Kept: Codable, Equatable, Sendable {
+        public var isClosed: Bool
+        public var machine: String?
+        public var name: String?
+        public var by: By
+        public var tells: Bool
+        public var isBack = false
+        public var isWaiting = false
+
+        public init(isClosed: Bool, machine: String? = nil, name: String? = nil, by: By, tells: Bool) {
+            (self.isClosed, self.machine, self.name, self.by, self.tells) = (isClosed, machine, name, by, tells)
         }
     }
 
@@ -34,12 +36,38 @@ public struct HomeRoad: Sendable {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
     }
 
-    public func close(_ machine: HostMachine?, name: String?, tells: Bool = false) throws {
-        try keep(Kept(isClosed: true, machine: machine, name: name, tells: tells))
+    public func ends(_ gone: HostMachine, home: HostMachine?, name: String?, by: By, waits: Bool = false) throws {
+        let same = kept.flatMap { $0.machine == gone.text ? $0 : nil }
+        guard gone == home || same != nil else { return }
+        let isNew = by == .us && same.map { $0.by != .us } == true
+        var next: Kept
+        if let same, !same.isBack, !isNew {
+            guard same.isClosed || same.isWaiting else { return }
+            next = same
+        } else {
+            next = Kept(isClosed: false, machine: gone.text, name: name ?? same?.name, by: by, tells: by != .us)
+        }
+        next.isClosed = !waits || !isOpen
+        next.isWaiting = !next.isClosed
+        try keep(next)
+    }
+
+    public func finish() throws {
+        guard var kept, kept.isWaiting else { return }
+        (kept.isClosed, kept.isWaiting) = (true, false)
+        try keep(kept)
+    }
+
+    public func joined(_ machines: [HostMachine]) throws {
+        guard var kept, !kept.isBack, machines.contains(where: { $0.text == kept.machine }) else { return }
+        (kept.isBack, kept.tells) = (true, false)
+        try keep(kept)
     }
 
     public func reopen() throws {
-        try keep(Kept(isClosed: false, machine: kept?.machine.flatMap { HostMachine($0) }, name: nil, tells: false))
+        var next = kept ?? Kept(isClosed: false, by: .them, tells: false)
+        (next.isClosed, next.isWaiting, next.tells) = (false, false, false)
+        try keep(next)
     }
 
     public func stopTelling() throws {

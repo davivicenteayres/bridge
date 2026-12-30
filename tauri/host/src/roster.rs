@@ -647,6 +647,12 @@ impl<K: Keys> Roster<K> {
         self.body.forgotten_by.keys().copied()
     }
 
+    pub fn gone(&self) -> BTreeMap<MachineId, bool> {
+        let gone = self.body.forgotten.iter();
+        gone.map(|(&machine, it)| (machine, it.by_a_person))
+            .collect()
+    }
+
     pub fn shown_out(&self) -> impl Iterator<Item = MachineId> {
         let known = self.body.forgotten.iter();
         let known = known.filter(|(_, gone)| gone.card.is_some());

@@ -164,8 +164,12 @@ pub async fn remove_key() -> Result<KeyState, String> {
         .map_err(|problem| problem.to_string())
 }
 
-pub async fn has_key() -> bool {
-    hello::key_state().await.has_key
+pub async fn drop_key() -> Result<(), String> {
+    let key = hello::key_state().await;
+    if key.has_key || key.problem.is_some() {
+        remove_key().await?;
+    }
+    Ok(())
 }
 
 fn to_front(app: &AppHandle) {
@@ -217,7 +221,14 @@ pub fn start(app: &AppHandle, elo: &Elo, data: &Path, demo: bool, demo_approval:
         show_demo_approval(elo, page);
     }
     if !demo {
-        elo.road.get_or_init(|| HomeRoad::at(data));
+        let road = elo.road.get_or_init(|| HomeRoad::at(data));
+        if let Err(why) = road.finish() {
+            log::write(
+                Level::Error,
+                Area::Elo,
+                &format!("O acesso de casa não fechou: {why}"),
+            );
+        }
         elo.follow_road();
         open_pipe(Arc::clone(&elo.link));
     }

@@ -24,7 +24,7 @@ struct HomeRoadTests {
     func onlyACleanAnswerOpensIt() throws {
         let road = road()
         #expect(road.isOpen)
-        try road.close(machine, name: "Torre", tells: true)
+        try road.ends(#require(machine), home: machine, name: "Torre", by: .them)
         #expect(!road.isOpen && road.kept?.machine == machine?.text && road.kept?.tells == true)
         #expect(!HomeRoad(url: road.url).isOpen)
         try road.stopTelling()
@@ -34,7 +34,8 @@ struct HomeRoadTests {
         for text in ["", "{", "{}", "[]", #"{"isClosed":"no"}"#, #"{"isClosed":true,"tells":false}"#] {
             #expect(try !written(text).isOpen, "\(text)")
         }
-        let locked = try written(#"{"isClosed":false,"tells":false}"#)
+        let locked = self.road()
+        try locked.reopen()
         #expect(locked.isOpen)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.url.path)
         #expect(!locked.isOpen)
@@ -50,7 +51,7 @@ struct HomeRoadTests {
         _ = await bridge.ssh("windows", "exit")
         #expect(runner.recorded.count == 1)
 
-        try road.close(machine, name: nil)
+        try road.ends(#require(machine), home: machine, name: nil, by: .us)
         let status = await bridge.status()
         #expect(status.windows == .unreachable && status.problems == [HomeRoad.closedLine])
         #expect(await bridge.ssh("windows", "exit").exitCode == WindowsBridge.sshConnectionFailed)

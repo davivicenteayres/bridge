@@ -180,6 +180,7 @@ const identity = (value: unknown) => {
   return /^[0-9a-f]{64}$/.test(read) ? read : refuse();
 };
 
+export type Gone = { machine: string; isFromHere: boolean };
 export type Forgotten = { machine: string; notTold: string[] };
 
 export const readMachines = (value: unknown): string[] => list(value).map(identity);
@@ -194,6 +195,12 @@ export const readVouchAsked = (value: unknown): VouchAsked[] =>
       joins: orNothing(read["joins"], identity),
       answered: orNothing(read["answered"], flag) ?? false,
     };
+  });
+
+export const readGone = (value: unknown): Gone[] =>
+  list(value).map((gone) => {
+    const read = fields(gone);
+    return { machine: identity(read["machine"]), isFromHere: flag(read["isFromHere"]) };
   });
 
 export const readForgotten = (value: unknown): Forgotten[] =>

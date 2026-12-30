@@ -22,6 +22,7 @@ struct BridgeView: View {
                 HomeClosedCard(isJoined: isHomeJoined).padding(14).cardGlass(in: .rect(cornerRadius: 14))
             } else {
                 PageHeader(title: isAway ? ComputerHub.awayTitle : scene.title, subtitle: isAway ? ComputerHub.awayLine : scene.subtitle)
+                if let told = HomeClosed.told(model.homeKept) { ProblemsBox(problems: [told]) }
                 if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
             }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }

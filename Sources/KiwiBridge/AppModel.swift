@@ -69,6 +69,7 @@ final class AppModel {
     private(set) var homeMachine: HostMachine?
     let homeComputer: HomeComputer?
     let road = HomeRoad()
+    private(set) var hasRecovered = false
     private(set) var isHomeClosed = false
     private(set) var homeKept: HomeRoad.Kept?
     var homeNotice: String?
@@ -164,6 +165,7 @@ final class AppModel {
                 self.recoveryProblems = recovery.problems
                 self.stuckProblems = Dictionary(recovery.stuck.map { ($0.id, $0.problems) }, uniquingKeysWith: { a, _ in a })
                 self.stuckRecords = recovery.stuck.map(\.record)
+                self.hasRecovered = true
             }
             while !Task.isCancelled {
                 await BridgeLog.$routine.withValue(true) { await self?.refresh() }
@@ -178,6 +180,7 @@ final class AppModel {
 
     func refresh() async {
         if history == nil { Task { await refreshHistory() } }
+        settleHome()
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }

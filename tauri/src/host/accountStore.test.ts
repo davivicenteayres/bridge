@@ -242,10 +242,10 @@ test("taking a computer out is done only when the server says so", async () => {
 test("the news of the account come through the same line as the others", () => {
   const read = [
     ...link.news.map(({ news }) => ({ news })),
-    ...link.others.filter((one) => "forgotten" in one || "forgotYou" in one),
+    ...link.others.filter((one) => "forgotten" in one || "forgotYou" in one || "gone" in one),
   ].map(readEvent);
   const kinds = new Set(read.map((event) => event?.kind));
-  for (const kind of ["news", "account", "forgotten", "forgotYou"] as const)
+  for (const kind of ["news", "account", "forgotten", "forgotYou", "gone"] as const)
     expect(kinds.has(kind)).toBe(true);
   expect(readEvent({ opens: { errand: 3, url: "https://ours.example/go/1" } })).toEqual({
     kind: "opens",

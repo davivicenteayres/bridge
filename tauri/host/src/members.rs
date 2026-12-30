@@ -36,6 +36,9 @@ pub trait Members: Send + Sync {
     fn not_told(&self) -> BTreeMap<MachineId, BTreeSet<MachineId>> {
         BTreeMap::new()
     }
+    fn gone(&self) -> BTreeMap<MachineId, bool> {
+        BTreeMap::new()
+    }
     fn shown_out(&self) -> Vec<MachineId> {
         Vec::new()
     }
@@ -187,6 +190,10 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         list.heard(from, said)?;
         self.publish(&list);
         Ok(())
+    }
+
+    fn gone(&self) -> BTreeMap<MachineId, bool> {
+        self.list().gone()
     }
 
     fn not_told(&self) -> BTreeMap<MachineId, BTreeSet<MachineId>> {

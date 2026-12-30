@@ -14,7 +14,7 @@ export const accountStore = new AccountStore(coreDesk, "windows", Date.now, open
   void invoke("come_to_front").catch(() => {});
 });
 hostStore.alsoTell((event) => accountStore.hear(event));
-homeRoad.follow(accountStore);
+hostStore.alsoTell((event) => homeRoad.hear(event, accountStore.read().names));
 
 const words = [
   "list",

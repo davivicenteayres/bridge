@@ -2,22 +2,25 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useSyncExternalStore } from "react";
 import type { MacView } from "../mac/macView.ts";
 import { clean } from "./words.ts";
-import type { AccountStore, AccountView } from "./accountStore.ts";
-import { forgetHome, heardAtHome } from "./homeComputer.ts";
+import type { HostEvent } from "./desk.ts";
+import { forgetHome, heardAtHome, type Kept } from "./homeComputer.ts";
 
+type By = "us" | "them" | "elsewhere";
 export type HomeRoad = {
   isClosed: boolean;
+  isWaiting: boolean;
   machine: string | null;
   name: string | null;
+  by: By | null;
   tells: boolean;
 };
-type By = "us" | "them";
 type Gone = { gone: string; home: string | null; name: string | null; by: By };
 
 export type RoadSource = {
   read: () => Promise<HomeRoad>;
   ends: (gone: Gone) => Promise<HomeRoad>;
-  joined: (machine: string) => Promise<HomeRoad>;
+  settles: () => Promise<HomeRoad>;
+  joined: (machines: string[]) => Promise<HomeRoad>;
   reopen: () => Promise<HomeRoad>;
   stopTelling: () => Promise<HomeRoad>;
   isBusy: () => Promise<boolean>;
@@ -26,7 +29,8 @@ export type RoadSource = {
 export const coreRoad: RoadSource = {
   read: () => invoke("home_road"),
   ends: (gone) => invoke("home_ends", gone),
-  joined: (machine) => invoke("home_joined", { machine }),
+  settles: () => invoke("home_settles"),
+  joined: (machines) => invoke("home_joined", { machines }),
   reopen: () => invoke("home_reopen"),
   stopTelling: () => invoke("home_stop_telling"),
   isBusy: () => invoke("home_is_busy"),
@@ -39,17 +43,25 @@ export const homeTexts = {
   again: "Voltar a usar",
   also: "Usar também a rede de casa",
   notKept: "Não consegui gravar isso. Tente de novo.",
+  notReopened: "Não consegui voltar a usar a rede de casa. Tente de novo.",
   notEnded:
-    "A Bridge não acabou de deixar a rede de casa: a chave ou o acesso pode ter ficado. Reabra a Bridge para tentar de novo.",
+    "Não consegui gravar que a Bridge deixa de usar a rede de casa: ela ainda a usa. Reabra a Bridge para tentar de novo.",
+  keyLeft:
+    "A Bridge já não usa a rede de casa, mas não consegui apagar a chave do Windows Hello. Ela sai antes de você voltar a usar.",
   busy: "Espere acabar o que está em andamento com o Mac.",
   stuck:
     "Acabe primeiro, no Mac, a mudança que parou no meio: sem a rede de casa, a Bridge não a consegue desfazer.",
 };
 
-export const toldLine = ({ isClosed, tells, name }: HomeRoad): string | null =>
-  isClosed && tells
-    ? `${name === null ? "O Mac" : `“${clean(name)}”`} esqueceu este Windows. A Bridge deixou de usar a rede de casa com ele.`
-    : null;
+export function toldLine({ isClosed, isWaiting, tells, name, by }: HomeRoad): string | null {
+  if (!isWaiting && !(isClosed && tells)) return null;
+  const who = name === null ? "O Mac" : `“${clean(name)}”`;
+  const stops = isWaiting
+    ? "A Bridge deixa de usar a rede de casa com ele assim que acabar o que está em andamento."
+    : "A Bridge deixou de usar a rede de casa com ele.";
+  if (by === "them") return `${who} esqueceu este Windows. ${stops}`;
+  return by === "elsewhere" ? `${who} foi esquecido em outro computador seu. ${stops}` : stops;
+}
 
 export type Farewell = {
   first?: string;
@@ -82,41 +94,27 @@ export function farewell(mac: Pick<MacView, "link" | "stuck" | "builds"> | null)
   };
 }
 
-type Followed = Pick<AccountView, "forgotten" | "forgotYou" | "done" | "joining" | "names">;
-export type Happened = { machine: string; by: By | "joined" };
-
-export function happened(before: Followed | null, now: Followed): Happened[] {
-  const us = now.forgotten === before?.forgotten ? [] : now.forgotten.map(({ machine }) => machine);
-  const them = now.forgotYou === before?.forgotYou ? [] : now.forgotYou;
-  const { done, joining } = now;
-  if (done !== before?.done && done?.kind === "forgot") us.push(done.machine);
-  const isJoined = joining !== before?.joining && joining?.at === "joined";
-  return [
-    ...[...new Set(us)].map((machine) => ({ machine, by: "us" as const })),
-    ...them.map((machine) => ({ machine, by: "them" as const })),
-    ...(isJoined ? [{ machine: joining.machine, by: "joined" as const }] : []),
-  ];
-}
-
 export type RoadView = HomeRoad & { problem: string | null };
 
 const open: RoadView = {
   isClosed: false,
+  isWaiting: false,
   machine: null,
   name: null,
+  by: null,
   tells: false,
   problem: null,
 };
 
 export class RoadStore {
   private view = open;
-  private last: Followed | null = null;
+  private isSettling = false;
   private turn: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly source: RoadSource,
-    private readonly kept: () => Storage | Parameters<typeof forgetHome>[0] = () => localStorage,
+    private readonly kept: () => Kept = () => localStorage,
   ) {}
 
   read = (): RoadView => this.view;
@@ -126,27 +124,45 @@ export class RoadStore {
     return () => this.listeners.delete(listener);
   };
 
-  follow(account: Pick<AccountStore, "read" | "subscribe">): void {
-    account.subscribe(() => {
-      const now = account.read();
-      const all = happened(this.last, now);
-      this.last = now;
-      for (const one of all) void this.hear(one, now.names[one.machine] ?? null);
-    });
+  hear(event: HostEvent, names: Readonly<Record<string, string>> = {}): Promise<void> {
+    switch (event.kind) {
+      case "computers": {
+        const machines = event.all.flatMap((one) => (one.waiting ? [] : [one.machine]));
+        return this.change(() => this.source.joined(machines), homeTexts.notKept);
+      }
+      case "gone":
+        for (const { machine, isFromHere } of event.all)
+          void this.ends(machine, isFromHere ? "us" : "elsewhere", names[machine] ?? null);
+        return this.turn;
+      case "forgotYou":
+        for (const machine of event.by) void this.ends(machine, "them", names[machine] ?? null);
+        return this.turn;
+      default:
+        return this.turn;
+    }
   }
 
-  hear({ machine, by }: Happened, name: string | null): Promise<void> {
-    if (by === "joined") return this.change(() => this.source.joined(machine), homeTexts.notKept);
-    return this.change(async () => {
-      const home = heardAtHome(null, this.kept());
-      const road = await this.source.ends({ gone: machine, home, name, by });
-      if (by === "us" && road.isClosed && road.machine === machine) forgetHome(this.kept());
-      return road;
-    }, homeTexts.notEnded);
+  private ends(gone: string, by: By, name: string | null): Promise<void> {
+    return this.change(
+      () => this.source.ends({ gone, home: heardAtHome(null, this.kept()), name, by }),
+      homeTexts.notEnded,
+    );
+  }
+
+  private settle(): void {
+    if (this.isSettling) return;
+    this.isSettling = true;
+    const settled = this.source.settles();
+    void settled
+      .catch(() => null)
+      .then(() => this.change(() => settled, homeTexts.notEnded))
+      .then(() => {
+        this.isSettling = false;
+      });
   }
 
   look = (): Promise<void> => this.change(this.source.read, null);
-  reopen = (): Promise<void> => this.change(this.source.reopen, homeTexts.notKept);
+  reopen = (): Promise<void> => this.change(this.source.reopen, homeTexts.notReopened);
   stopTelling = (): Promise<void> => this.change(this.source.stopTelling, homeTexts.notKept);
 
   mayEnd = async (): Promise<string | null> =>
@@ -157,14 +173,18 @@ export class RoadStore {
       const road = await act().catch(() => null);
       if (road !== null) return this.put({ ...road, problem: null });
       const now = await this.source.read().catch(() => this.view);
-      this.put({ ...now, problem: problem ?? this.view.problem });
+      const isLeft = problem === homeTexts.notEnded && now.isClosed;
+      this.put({ ...now, problem: isLeft ? homeTexts.keyLeft : (problem ?? this.view.problem) });
     });
     return this.turn;
   }
 
   private put(view: RoadView): void {
+    const isNew = !this.view.isClosed && view.isClosed;
+    if (isNew && view.by === "us") forgetHome(this.kept());
     this.view = view;
     for (const listener of this.listeners) listener();
+    if (view.isWaiting) this.settle();
   }
 }
 

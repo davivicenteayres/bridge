@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
-use crate::computers::{Forgotten, Listed};
+use crate::computers::{Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -555,6 +555,16 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             not_told: BTreeSet::from([TO]),
         }]),
         ToBridge::ForgotYou(vec![TO]),
+        ToBridge::Gone(vec![
+            Gone {
+                machine: FROM,
+                is_from_here: true,
+            },
+            Gone {
+                machine: TO,
+                is_from_here: false,
+            },
+        ]),
         ToBridge::Path(Path {
             machine: TO,
             how: How::Direct,

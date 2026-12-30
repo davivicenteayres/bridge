@@ -96,6 +96,16 @@ const shows = (word: DemoComputer) =>
         ? "noClaude"
         : null;
 
+const homeOff = {
+  isClosed: true,
+  isWaiting: false,
+  machine: null,
+  name: "Mac",
+  by: "them",
+  tells: true,
+  problem: null,
+} as const;
+
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
   names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
@@ -203,7 +213,7 @@ export function DemoHub({
           <>
             {isHomeOff ? (
               <HomeClosedCard
-                road={{ isClosed: true, machine: null, name: "Mac", tells: true, problem: null }}
+                road={homeOff}
                 onAgain={() => setHomeOff(false)}
                 onOk={() => undefined}
               />

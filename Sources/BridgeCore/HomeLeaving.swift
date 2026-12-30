@@ -1,8 +1,6 @@
 import Foundation
 
 public struct HomeLeaving: Sendable {
-    public enum By: Sendable { case us, them }
-
     public let road: HomeRoad
     let keys: EloKeyStore
 
@@ -11,22 +9,26 @@ public struct HomeLeaving: Sendable {
         self.keys = keys
     }
 
-    @discardableResult
-    public func ends(_ gone: HostMachine, home: HostMachine?, name: String?, by: By) throws -> Bool {
-        let kept = road.kept
-        let isKept = kept?.machine == gone.text
-        guard gone == home || isKept else { return false }
-        if road.isOpen {
-            guard !isKept else { return false }
-            try road.close(gone, name: name, tells: by == .them)
-        }
-        if by == .us { for key in keys.load() { try keys.remove(named: key.name) } }
-        return true
+    public var dropsTheKeys: Bool { road.kept.map { $0.isClosed && $0.by == .us } ?? false }
+
+    public func ends(_ gone: HostMachine, home: HostMachine?, name: String?, by: HomeRoad.By, waits: Bool = false) throws {
+        try road.ends(gone, home: home, name: name, by: by, waits: waits)
+        try dropKeys()
     }
 
-    public func joined(_ machine: HostMachine) throws {
-        guard road.isOpen, road.kept?.machine == machine.text else { return }
-        try FileManager.default.removeItem(at: road.url)
+    public func finish() throws {
+        try road.finish()
+        try dropKeys()
+    }
+
+    public func reopen() throws {
+        try dropKeys()
+        try road.reopen()
+    }
+
+    private func dropKeys() throws {
+        guard dropsTheKeys else { return }
+        for key in keys.load() { try keys.remove(named: key.name) }
     }
 }
 
@@ -85,12 +87,22 @@ public enum HomeClosed {
     public static let reason = "voltar a usar a rede de casa com o Windows"
     public static let notConfirmed = "Não foi confirmado. A Bridge continua sem usar a rede de casa."
     public static let notKept = "Não consegui gravar isso. Tente de novo."
+    public static let notReopened = "Não consegui voltar a usar a rede de casa. Tente de novo."
     public static let notClosed = "Não consegui gravar que a Bridge deixa de usar a rede de casa: ela ainda a usa. Reabra a Bridge para tentar de novo."
+    public static let keyLeft =
+        "A Bridge já não usa a rede de casa, mas não consegui tirar a chave do Windows Hello deste Mac. Ela sai antes de você voltar a usar."
 
     public static func told(_ kept: HomeRoad.Kept?) -> String? {
-        guard let kept, kept.isClosed, kept.tells else { return nil }
+        guard let kept, kept.isWaiting || kept.isClosed && kept.tells else { return nil }
         let who = kept.name.map { "“\(HostShown.clean($0))”" } ?? "O Windows"
-        return "\(who) esqueceu este Mac. A Bridge deixou de usar a rede de casa com ele."
+        let stops =
+            kept.isWaiting
+            ? "A Bridge deixa de usar a rede de casa com ele assim que acabar o que está em andamento." : "A Bridge deixou de usar a rede de casa com ele."
+        return switch kept.by {
+        case .us: stops
+        case .them: "\(who) esqueceu este Mac. \(stops)"
+        case .elsewhere: "\(who) foi esquecido em outro computador seu. \(stops)"
+        }
     }
 
     public static func button(isJoined: Bool) -> String { isJoined ? "Usar também a rede de casa" : "Voltar a usar" }

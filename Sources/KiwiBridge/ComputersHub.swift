@@ -310,7 +310,7 @@ struct ComputersHubDemo: View {
             .task { await host.follow() }
             .task {
                 guard demo.isHomeOff else { return }
-                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, machine: nil, name: "Torre", tells: true))
+                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: "Torre", by: .them, tells: true))
             }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }

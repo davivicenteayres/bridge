@@ -771,6 +771,7 @@ fn it_is_known_who_was_not_told_until_each_one_signs() {
     roster.add("three", &tower, None, NOW).unwrap();
     let gone = tower.machine();
     roster.forget(gone).unwrap();
+    assert_eq!(roster.gone(), BTreeMap::from([(gone, true)]));
     let missing = |roster: &Roster<Chip>| roster.not_told().remove(&gone).unwrap_or_default();
     assert_eq!(missing(&roster), BTreeSet::from([from, receives]));
     assert!(roster.to_tell(from)[0].is_by(&here.card()));
@@ -787,6 +788,7 @@ fn it_is_known_who_was_not_told_until_each_one_signs() {
         .heard(receives, &[forgets(&Chip::of(&linux), gone)])
         .unwrap();
     assert!(again.not_told().is_empty());
+    assert_eq!(again.gone(), BTreeMap::from([(gone, true)]));
 }
 
 #[test]

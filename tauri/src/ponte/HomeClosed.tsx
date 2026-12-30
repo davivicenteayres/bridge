@@ -16,19 +16,21 @@ export function HomeClosedCard({
   return (
     <Glass className="card profile-line" label={homeTexts.title}>
       <div>
-        <p>{told ?? homeTexts.closed}</p>
+        {told || road.isClosed ? <p>{told ?? homeTexts.closed}</p> : null}
         {road.problem ? <p role="alert">{road.problem}</p> : null}
       </div>
-      <span className="profile-buttons">
-        <button type="button" className="capsule" onClick={onAgain}>
-          {isJoined ? homeTexts.also : homeTexts.again}
-        </button>
-        {told ? (
-          <button type="button" className="capsule" onClick={onOk}>
-            Ok
+      {road.isClosed ? (
+        <span className="profile-buttons">
+          <button type="button" className="capsule" onClick={onAgain}>
+            {isJoined ? homeTexts.also : homeTexts.again}
           </button>
-        ) : null}
-      </span>
+          {told ? (
+            <button type="button" className="capsule" onClick={onOk}>
+              Ok
+            </button>
+          ) : null}
+        </span>
+      ) : null}
     </Glass>
   );
 }

@@ -354,6 +354,16 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
     public let by: [HostMachine]
 }
 
+public struct HostGone: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let isFromHere: Bool
+
+    public init(machine: HostMachine, isFromHere: Bool) {
+        self.machine = machine
+        self.isFromHere = isFromHere
+    }
+}
+
 public struct HostForgotten: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let notTold: [HostMachine]

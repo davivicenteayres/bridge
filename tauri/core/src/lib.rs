@@ -59,7 +59,7 @@ pub use history::{
     HistoryStore, ParkedEntry, ReturnState,
 };
 pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
-pub use home_road::{ForgottenBy, HomeKept, HomeRoad, HomeView};
+pub use home_road::{ForgottenBy, HomeKept, HomeRoad, HomeView, Leaving};
 pub use models::{ClaudeModel, ClaudeModels, ModelList};
 pub use opened_presets::OpenedPresets;
 pub use parked::{

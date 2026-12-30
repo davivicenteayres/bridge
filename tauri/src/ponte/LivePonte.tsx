@@ -194,7 +194,7 @@ export function LivePonte({
         keepsMine={isSame}
         renderHub={(home) => (
           <>
-            {road.isClosed || road.problem ? (
+            {road.isClosed || road.isWaiting || road.problem ? (
               <HomeClosedCard
                 road={road}
                 isJoined={known.some(({ machine }) => machine === road.machine)}

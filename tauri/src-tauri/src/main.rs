@@ -526,6 +526,7 @@ fn main() -> ExitCode {
             log_place::open_log,
             home_road::home_road,
             home_road::home_ends,
+            home_road::home_settles,
             home_road::home_joined,
             home_road::home_reopen,
             home_road::home_stop_telling,
