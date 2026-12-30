@@ -150,5 +150,14 @@ cmp -s "$list/identity" "$work/before" && fail "sem serviço aberto, ficou a mes
 pkill -f "sleep 987" || true
 asks "$host" uninstall
 [ "$code" = 0 ] || fail "uninstall no fim deu $code"
+printf '{' >"$list/computers.json"
+for command in status install; do
+  asks "$host" "$command"
+  [ "$code" = 1 ] || fail "$command com a lista estragada deu $code"
+  grep -q "a lista de computadores não confere" "$work/said" || fail "$command não diz porque a Bridge não abre"
+  if grep -q "bridge-host install" "$work/said"; then fail "$command manda instalar com a lista estragada"; fi
+done
+[ ! -e "$HOME/.config/systemd/user/$unit" ] || fail "instalou com a lista estragada"
+[ "$(cat "$list/computers.json")" = '{' ] || fail "ver a lista estragada mudou-a"
 rm -rf "${work:?}"
 echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, e outro recomeça do zero."
