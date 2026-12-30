@@ -12,6 +12,10 @@ const script = page
   .slice(page.indexOf("<script>") + 8, page.indexOf("</script>"))
   .replace("quadro(+new", "window.quadro(+new");
 const CLOUD = "M-32 34A21 21 0 0 1 -33 -8A32 32 0 0 1 28 -9A21.500 21.500 0 0 1 34 34Z";
+const LONG = new Map([
+  ["#fff", "#ffffff"],
+  ["#ffffff06", "rgb(255 255 255 / 0.0235)"],
+]);
 const ROLES = new Map(Object.entries(drawings).map(([role, drawing]) => [drawing.corpo, role]));
 
 function prototypeDrawing({ scene, calm, t }: Moment): string {
@@ -159,7 +163,7 @@ function rows(moment: Moment): Row[] {
     const color = (value: string | undefined): { word: string; ends: number[] } => {
       if (!value || value === "none") return { word: "-", ends: [] };
       const id = value.match(/^url\(#(.*)\)$/)?.[1];
-      if (id === undefined) return { word: value === "#fff" ? "#ffffff" : value, ends: [] };
+      if (id === undefined) return { word: LONG.get(value) ?? value, ends: [] };
       const known = gradients.get(id);
       if (!known) throw new Error(`gradiente sem dono: ${id}`);
       if (known.word === "plate") return { word: "plate", ends: [] };

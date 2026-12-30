@@ -65,6 +65,11 @@ fn start_menu() -> bool {
 }
 
 #[tauri::command]
+fn first_open() -> Option<bridge_core::demo::FirstOpen> {
+    bridge_core::demo::demo_first_open(std::env::args())
+}
+
+#[tauri::command]
 fn demo_scroll_to() -> Option<String> {
     bridge_core::demo::demo_scroll_to(std::env::args())
 }
@@ -409,6 +414,7 @@ fn main() -> ExitCode {
             demo_free,
             start_menu,
             demo_scroll_to,
+            first_open,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,

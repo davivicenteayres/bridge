@@ -17,12 +17,19 @@
   --text-caption: calc(11.5px * var(--text-scale));
   --text-caption2: calc(10.5px * var(--text-scale));
   --text-pair-code: calc(28px * var(--text-scale));
+  --text-first-welcome: calc(46px * var(--text-scale));
+  --text-first-name: calc(40px * var(--text-scale));
+  --text-first-welcome-line: calc(20px * var(--text-scale));
+  --text-first-line: calc(18.5px * var(--text-scale));
+  --text-first-button: calc(16.5px * var(--text-scale));
+  --text-first-note: calc(14.5px * var(--text-scale));
 
   --corner-hero: 32px;
   --corner-card: 20px;
   --corner-computer: 18px;
   --corner-panel: 16px;
   --corner-row: 14px;
+  --corner-first-button: 13px;
   --corner-item: 12px;
   --corner-field: 6px;
   --corner-capsule: 999px;

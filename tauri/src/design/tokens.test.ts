@@ -1,3 +1,4 @@
+import { colorsOf, cssColors } from "../firstOpen/colors.ts";
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
@@ -21,7 +22,11 @@ function token(name: string): string {
 }
 
 test("every token the screen uses exists, so a typo never falls back to nothing", () => {
-  const known = new Set([...defined(tokens), ...defined(style)]);
+  const known = new Set([
+    ...defined(tokens),
+    ...defined(style),
+    ...Object.keys(cssColors(colorsOf("dark", null))),
+  ]);
   const used = [...style.matchAll(/var\((--[a-z0-9-]+)\)/g)].map((match) => match[1] ?? "");
   expect(used.length).toBeGreaterThan(50);
   expect(used.filter((name) => !known.has(name))).toEqual([]);
@@ -64,7 +69,7 @@ test("every text size grows with the Text size of the Appearance, and the defaul
   const sizes = [...tokens.matchAll(/\n  (--text-[a-z0-9-]+):\s*([^;]+);/g)].filter(
     (match) => match[1] !== "--text-scale",
   );
-  expect(sizes.length).toBe(10);
+  expect(sizes.length).toBe(16);
   expect(
     sizes.filter((match) => !/^calc\([0-9.]+px \* var\(--text-scale\)\)$/.test(match[2] ?? "")),
   ).toEqual([]);

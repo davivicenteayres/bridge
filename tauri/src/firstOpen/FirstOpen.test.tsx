@@ -1,0 +1,115 @@
+import { expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import palette from "../../../Resources/first-open.json";
+import { themeBook } from "../settings/appearance.ts";
+import { parseAsked } from "./asked.ts";
+import { colorsOf, cssColors } from "./colors.ts";
+import { loginDoor } from "./door.ts";
+import { Login, Welcome } from "./FirstOpen.tsx";
+import { filmTold, firstOpenTexts } from "./texts.ts";
+
+const nothing = () => {};
+const shown = { title: 1, line: 1, button: 1, rise: 0 };
+
+const welcomePage = (linked: boolean) =>
+  renderToStaticMarkup(<Welcome linked={linked} shown={shown} onStart={nothing} />);
+
+test("the login reads on its own: a named region that takes the focus, then the two buttons", () => {
+  const page = renderToStaticMarkup(<Login door={null} onEntered={nothing} />);
+  expect(page).toContain('aria-labelledby="first-name" tabindex="-1"');
+  const order = [firstOpenTexts.name, firstOpenTexts.github, firstOpenTexts.google].map((words) =>
+    page.indexOf(words),
+  );
+  expect(order.every((at) => at > 0)).toBe(true);
+  expect(order).toEqual(order.toSorted((a, b) => a - b));
+  expect(page).toContain('role="status"');
+});
+
+test("the welcome only says the computers are linked when one is", () => {
+  expect(welcomePage(true)).toContain("Suas máquinas estão ligadas.");
+  expect(welcomePage(false)).not.toContain("ligadas");
+  expect(welcomePage(false)).toContain(firstOpenTexts.notLinked);
+});
+
+test("the start button cannot be pressed before it shows", () => {
+  const page = renderToStaticMarkup(
+    <Welcome linked={false} shown={{ ...shown, button: 0 }} onStart={nothing} />,
+  );
+  expect(page).toContain("disabled");
+});
+
+test("a version built to ship has no login door", async () => {
+  expect(import.meta.env.DEV ?? false).toBe(false);
+  expect(await loginDoor()).toBeNull();
+});
+
+test("the film is also told in words, from the side of this computer", () => {
+  expect(filmTold("mac").indexOf("Touch ID")).toBeLessThan(filmTold("mac").indexOf("Hello"));
+  expect(filmTold("windows").indexOf("Hello")).toBeLessThan(
+    filmTold("windows").indexOf("Touch ID"),
+  );
+});
+
+test("only what the core can say opens the first opening", () => {
+  const asked = { part: "film", at: 2.5, framesPerSecond: 60 };
+  expect(parseAsked(asked)).toEqual({ part: "film", at: 2.5, framesPerSecond: 60 });
+  expect(parseAsked({ ...asked, at: null })?.at).toBeNull();
+  for (const odd of [
+    null,
+    "login",
+    { ...asked, part: "other" },
+    { ...asked, at: -1 },
+    { ...asked, at: "2" },
+    { ...asked, framesPerSecond: 24 },
+  ])
+    expect(parseAsked(odd)).toBeNull();
+});
+
+function light(color: string): number {
+  const channel = (at: number) => {
+    const value = Number.parseInt(color.slice(at, at + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+}
+
+function contrast(a: string, b: string): number {
+  const [low = 0, high = 0] = [light(a), light(b)].toSorted((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+}
+
+test("the words can be read on the Bridge's own colors, dark and light", () => {
+  for (const side of ["dark", "light"] as const) {
+    const colors = colorsOf(side, null);
+    for (const [words, behind] of [
+      ["ink", "backdropTop"],
+      ["ink", "backdropBottom"],
+      ["soft", "backdropTop"],
+      ["soft", "backdropBottom"],
+      ["soft", "panel"],
+      ["link", "backdropTop"],
+      ["link", "backdropBottom"],
+      ["link", "field"],
+      ["onButton", "button"],
+      ["onLive", "live"],
+      ["onLink", "link"],
+    ] as const)
+      expect({ side, words, behind, ok: contrast(colors[words], colors[behind]) >= 4.5 }).toEqual({
+        side,
+        words,
+        behind,
+        ok: true,
+      });
+  }
+});
+
+test("every theme colors the screen, and every token asked for exists", () => {
+  for (const entry of Object.values(palette.colors))
+    if ("theme" in entry) expect(themeBook.tokens).toContain(entry.theme);
+  for (const theme of themeBook.themes) {
+    const colors = colorsOf(theme.appearance, theme);
+    expect(colors.ink).toBe(theme.colors["ink"] ?? "");
+    expect(colors.lead).toBe(palette.colors.lead[theme.appearance]);
+  }
+  expect(cssColors(colorsOf("dark", null))).toMatchObject({ "--first-on-button": "#15122a" });
+});

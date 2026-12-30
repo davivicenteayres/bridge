@@ -25,7 +25,7 @@
     "field": { "dark": "#15122a", "light": "#f3effd", "theme": "bg" },
     "ring": { "dark": "#5d5688", "light": "#9d93c4", "theme": "ink-3" },
     "control": { "dark": "#332c5c", "light": "#ffffff", "theme": "bg-3" },
-    "emptyPlate": { "dark": "#ffffff06", "light": "#5b3fc40a", "theme": "wash" },
+    "emptyPlate": { "dark": "rgb(255 255 255 / 0.0235)", "light": "rgb(91 63 196 / 0.04)", "theme": "wash" },
     "button": { "dark": "#ffffff", "light": "#1d1838", "theme": "ink" },
     "onButton": { "dark": "#15122a", "light": "#ffffff", "theme": "on-ink" },
     "eye": { "dark": "#15122a", "light": "#ffffff", "theme": "bg" },
