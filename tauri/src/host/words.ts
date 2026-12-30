@@ -116,31 +116,31 @@ export function wireOf(request: Request): unknown {
 
 class NotRead extends Error {}
 
-function refuse(): never {
+export function refuse(): never {
   throw new NotRead("not a word of the host");
 }
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
-function fields(value: unknown): Fields {
+export function fields(value: unknown): Fields {
   if (typeof value !== "object" || value === null || Array.isArray(value)) refuse();
   return value as Fields;
 }
 
-function one(value: unknown): [string, unknown] {
+export function one(value: unknown): [string, unknown] {
   if (typeof value === "string") return [value, undefined];
   const entries = Object.entries(fields(value));
   const only = entries[0];
   return entries.length === 1 && only ? only : refuse();
 }
 
-const text = (value: unknown) => (typeof value === "string" ? value : refuse());
-const flag = (value: unknown) => (typeof value === "boolean" ? value : refuse());
-const count = (value: unknown) =>
+export const text = (value: unknown) => (typeof value === "string" ? value : refuse());
+export const flag = (value: unknown) => (typeof value === "boolean" ? value : refuse());
+export const count = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : refuse();
-const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : refuse());
+export const list = (value: unknown) => (Array.isArray(value) ? (value as unknown[]) : refuse());
 
-function among<const T extends string>(all: readonly T[], value: unknown): T {
+export function among<const T extends string>(all: readonly T[], value: unknown): T {
   return all.find((known) => known === value) ?? refuse();
 }
 

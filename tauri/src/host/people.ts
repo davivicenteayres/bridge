@@ -1,0 +1,222 @@
+import { among, count, fields, flag, list, one, refuse, text } from "./words.ts";
+
+export type Provider = "github" | "google";
+export type System = "mac" | "windows" | "linux";
+
+export type AccountRequest =
+  | { kind: "login"; with: Provider }
+  | { kind: "logout" }
+  | { kind: "account" }
+  | { kind: "wasNotMe"; number: number }
+  | { kind: "deleteAccount"; with: Provider }
+  | { kind: "cancelDeletion" }
+  | { kind: "join" };
+
+export type AccountMachine = {
+  number: number;
+  since: number;
+  saysItIs: System;
+  machine: string | null;
+  isYou: boolean;
+  isLinkedToYou: boolean;
+  isLoose: boolean;
+  isForgotten: boolean;
+  enteredByCode: boolean;
+};
+
+export type Account = {
+  hasNoOwner: boolean;
+  deletesNow: boolean;
+  mayCancel: boolean;
+  deletion: { at: number; askedBy: number } | null;
+  notDelivered: number[];
+  machines: AccountMachine[];
+};
+
+export type Met = {
+  number: string;
+  secondsLeft: number;
+  with: { number: number; since: number; saysItIs: System; enteredByCode: boolean };
+};
+
+const systems = ["mac", "windows", "linux"] as const;
+
+const accountWhys = [
+  "noServer",
+  "noAnswer",
+  "noPort",
+  "expired",
+  "saidNo",
+  "notAllowed",
+  "busy",
+  "providerBusy",
+  "providerNoAnswer",
+  "notInAnAccount",
+  "inAnotherAccount",
+  "anotherAccount",
+  "tooManyMachines",
+  "tooManyToday",
+  "mayNotCancel",
+  "notThere",
+  "forgotten",
+  "noPower",
+  "sameGroup",
+  "notNewer",
+  "twoOthers",
+  "onlyReceives",
+  "wrongNumber",
+  "otherStopped",
+  "incomplete",
+  "notAccepted",
+  "moving",
+  "forgottenHere",
+  "needsAVouch",
+  "tooManyTries",
+  "noKey",
+  "failed",
+] as const;
+export type AccountWhy = (typeof accountWhys)[number];
+
+const plainEnds = [
+  "leftAccount",
+  "accountChanged",
+  "accountDeleted",
+  "givenUp",
+  "unknown",
+  "cancelled",
+  "unsure",
+] as const;
+
+export type AccountEnded =
+  | (typeof plainEnds)[number]
+  | { entered: { name: string | null } }
+  | { account: Account }
+  | { accountDeletedLater: { at: number } }
+  | { joined: { machine: string } }
+  | { notDone: AccountWhy };
+
+export type AccountNews =
+  | "waitsForOther"
+  | "waitsForTheirYes"
+  | { met: Met }
+  | { ended: AccountEnded };
+
+export type Listed = {
+  machine: string;
+  name: string | null;
+  system: System | null;
+  controls: boolean;
+  waiting: boolean;
+};
+
+export function wireOfAccount(request: AccountRequest): unknown {
+  switch (request.kind) {
+    case "login":
+      return { login: { with: request.with } };
+    case "deleteAccount":
+      return { deleteAccount: { with: request.with } };
+    case "wasNotMe":
+      return { wasNotMe: { number: request.number } };
+    default:
+      return request.kind;
+  }
+}
+
+const orNothing = <T>(value: unknown, read: (value: unknown) => T): T | null =>
+  value === null || value === undefined ? null : read(value);
+
+const identity = (value: unknown) => {
+  const read = text(value);
+  return /^[0-9a-f]{64}$/.test(read) ? read : refuse();
+};
+
+const system = (value: unknown) => among(systems, value);
+
+function machine(value: unknown): AccountMachine {
+  const read = fields(value);
+  return {
+    number: count(read["number"]),
+    since: count(read["since"]),
+    saysItIs: system(read["saysItIs"]),
+    machine: orNothing(read["machine"], identity),
+    isYou: flag(read["isYou"]),
+    isLinkedToYou: flag(read["isLinkedToYou"]),
+    isLoose: flag(read["isLoose"]),
+    isForgotten: flag(read["isForgotten"]),
+    enteredByCode: flag(read["enteredByCode"]),
+  };
+}
+
+function account(value: unknown): Account {
+  const read = fields(value);
+  return {
+    hasNoOwner: flag(read["hasNoOwner"]),
+    deletesNow: flag(read["deletesNow"]),
+    mayCancel: flag(read["mayCancel"]),
+    deletion: orNothing(read["deletion"], (asked) => {
+      const { at, askedBy } = fields(asked);
+      return { at: count(at), askedBy: count(askedBy) };
+    }),
+    notDelivered: list(read["notDelivered"]).map(count),
+    machines: list(read["machines"]).map(machine),
+  };
+}
+
+function met(value: unknown): Met {
+  const read = fields(value);
+  const other = fields(read["with"]);
+  const number = text(read["number"]);
+  return {
+    number: /^[0-9]{6}$/.test(number) ? number : refuse(),
+    secondsLeft: count(read["secondsLeft"]),
+    with: {
+      number: count(other["number"]),
+      since: count(other["since"]),
+      saysItIs: system(other["saysItIs"]),
+      enteredByCode: flag(other["enteredByCode"]),
+    },
+  };
+}
+
+function ended(value: unknown): AccountEnded {
+  const [name, inside] = one(value);
+  switch (name) {
+    case "entered":
+      return { entered: { name: orNothing(fields(inside)["name"], text) } };
+    case "account":
+      return { account: account(inside) };
+    case "accountDeletedLater":
+      return { accountDeletedLater: { at: count(fields(inside)["at"]) } };
+    case "joined":
+      return { joined: { machine: identity(fields(inside)["machine"]) } };
+    case "notDone":
+      return { notDone: among(accountWhys, inside) };
+    default:
+      return among(plainEnds, value);
+  }
+}
+
+export function readAccountNews(value: unknown): AccountNews {
+  const [name, inside] = one(value);
+  switch (name) {
+    case "met":
+      return { met: met(inside) };
+    case "ended":
+      return { ended: ended(inside) };
+    default:
+      return among(["waitsForOther", "waitsForTheirYes"], value);
+  }
+}
+
+export function readComputers(value: unknown): Listed[] {
+  return list(value).map((said) => {
+    const read = fields(said);
+    return {
+      machine: identity(read["machine"]),
+      name: orNothing(read["name"], text),
+      system: orNothing(read["system"], system),
+      controls: flag(read["controls"]),
+      waiting: flag(read["waiting"]),
+    };
+  });
+}
