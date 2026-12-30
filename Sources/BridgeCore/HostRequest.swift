@@ -60,6 +60,20 @@ public enum HostRequest: Sendable, Equatable {
         }
     }
 
+    var orderBytes: Int {
+        let words =
+            switch self {
+            case .open(_, let opening): HostWords.opening(opening)
+            case .say(_, let agent, let text): HostWords.saying(agent, text)
+            case .sendAway(_, let agent, let landing):
+                HostWords.object([("agent", HostWords.text(agent)), ("landing", HostWords.landing(landing, through: nil))])
+            default: ""
+            }
+        return HostWords.text(words).utf8.count + Self.restOfTheOrder
+    }
+
+    static let restOfTheOrder = 2560
+
     func isAsked(by order: HostOrder) -> Bool {
         guard order.to == machine, let words = words(for: order) else { return false }
         return words.utf8.elementsEqual(order.data.utf8)

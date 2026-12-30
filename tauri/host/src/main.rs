@@ -101,7 +101,7 @@ fn open(
     peers: Peers,
     list: Option<Roster<Keyring>>,
     talk: Option<Talk>,
-    closed: impl Future<Output = ()>,
+    closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -120,7 +120,7 @@ async fn serve(
     peers: Peers,
     list: Option<Roster<Keyring>>,
     talk: Option<Talk>,
-    closed: impl Future<Output = ()>,
+    closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
     let relays = match mode {
         Mode::Serve | Mode::Join => Vec::new(),
@@ -221,13 +221,13 @@ async fn serve(
         }
     };
     say("aberto.");
-    tokio::select! {
-        () = Arc::clone(&host).serve(endpoint.clone()) => {}
-        () = keeps_in_touch => {}
-        () = closed => {}
-    }
+    let code = tokio::select! {
+        () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
+        () = keeps_in_touch => ExitCode::FAILURE,
+        code = closed => code,
+    };
     endpoint.close().await;
-    ExitCode::SUCCESS
+    code
 }
 
 fn data_folder() -> Option<PathBuf> {
@@ -260,17 +260,21 @@ fn say(line: &str) {
     drop(writeln!(std::io::stderr(), "bridge-host: {line}"));
 }
 
-async fn told_to_close(until: Until, end: Option<Ending>) {
+async fn told_to_close(until: Until, end: Option<Ending>) -> ExitCode {
     match until {
         Until::Parent => parent_gone().await,
         Until::System => std::future::pending().await,
         Until::Bridge => {
-            let Some(end) = end else { return };
+            let Some(end) = end else {
+                return ExitCode::FAILURE;
+            };
             if end.await == Ok(End::NotUnderstood) {
                 eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+                return ExitCode::FAILURE;
             }
         }
     }
+    ExitCode::SUCCESS
 }
 
 async fn parent_gone() {

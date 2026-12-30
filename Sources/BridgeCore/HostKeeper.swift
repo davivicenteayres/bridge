@@ -1,0 +1,150 @@
+import Foundation
+
+public struct HostList: Sendable, Equatable {
+    private let inode: UInt64
+    private let bytes: Int64
+    private let seconds: Int
+    private let nanoseconds: Int
+
+    public static func read(in folder: URL) -> HostList? {
+        var info = stat()
+        if lstat(folder.appending(path: "computers.json").path, &info) != 0 {
+            guard errno != ENOENT else { return nil }
+            info = stat()
+        }
+        return HostList(
+            inode: info.st_ino, bytes: info.st_size, seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec)
+    }
+}
+
+public actor HostKeeper {
+    public static let firstDelay: Duration = .seconds(2)
+    public static let maxDelay: Duration = .seconds(300)
+    public static let longEnough: Duration = .seconds(60)
+    public static let restingLook: Duration = .seconds(30)
+    public static let openingPatience: Duration = .seconds(10)
+
+    public nonisolated let events: AsyncStream<HostEvent>
+    private let told: AsyncStream<HostEvent>.Continuation
+    private let list: @Sendable () -> HostList?
+    private let open: @Sendable () -> HostTalk?
+    private let pause: @Sendable (Duration) async -> Void
+    private let awake: @Sendable () -> Duration
+    private var last: UInt64 = 0
+    private var talk: HostTalk?
+    private var keeping: Task<Void, Never>?
+    private var resting: Task<Void, Never>?
+    private var timesIdle = 0
+    private var isWanted = false
+    private var isStopped = false
+
+    public init(
+        list: @escaping @Sendable () -> HostList?, open: @escaping @Sendable () -> HostTalk?,
+        pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
+        awake: @escaping @Sendable () -> Duration = sinceNow()
+    ) {
+        self.list = list
+        self.open = open
+        self.pause = pause
+        self.awake = awake
+        (events, told) = AsyncStream.makeStream()
+    }
+
+    public static func sinceNow() -> @Sendable () -> Duration {
+        let start = ContinuousClock.now
+        return { ContinuousClock.now - start }
+    }
+
+    public func start() {
+        guard !isStopped else { return }
+        isWanted = talk == nil
+        resting?.cancel()
+        guard keeping == nil, list() != nil else { return }
+        keeping = Task { await self.keep() }
+    }
+
+    public func stop() async {
+        isStopped = true
+        keeping?.cancel()
+        resting?.cancel()
+        await talk?.stop()
+        await keeping?.value
+    }
+
+    public func ask(_ request: HostRequest) async throws(HostUnasked) -> UInt64 {
+        last += 1
+        let errand = last
+        var idleBefore: Int?
+        let asked = ContinuousClock.now
+        repeat {
+            if let talk {
+                do throws(HostUnasked) {
+                    try await talk.ask(request, as: errand)
+                    return errand
+                } catch  where error != .notOpen {
+                    throw error
+                } catch {}
+            } else if let idleBefore {
+                guard timesIdle == idleBefore else { throw .notOpen }
+            } else {
+                idleBefore = timesIdle
+                start()
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        } while keeping != nil && !Task.isCancelled && ContinuousClock.now - asked < Self.openingPatience
+        throw .notOpen
+    }
+
+    public func cancel(_ errand: UInt64) async {
+        await talk?.cancel(errand)
+    }
+
+    private func keep() async {
+        var delay = Self.firstDelay
+        while !Task.isCancelled, list() != nil {
+            let opened = awake()
+            let seen = list()
+            let how = await listen()
+            if awake() - opened >= Self.longEnough { delay = Self.firstDelay }
+            guard !Task.isCancelled else { break }
+            if how == .nothingToDo, list() == seen {
+                await wait { [list, pause, seen] in
+                    while !Task.isCancelled, list() == seen { await pause(Self.restingLook) }
+                }
+                delay = Self.firstDelay
+                continue
+            }
+            let wait = delay
+            delay = min(delay * 2, Self.maxDelay)
+            await self.wait { [pause] in await pause(wait) }
+        }
+        keeping = nil
+    }
+
+    private func wait(_ until: @escaping @Sendable () async -> Void) async {
+        guard !isWanted, !isStopped else { return }
+        let resting = Task { await until() }
+        self.resting = resting
+        await resting.value
+        self.resting = nil
+    }
+
+    private func listen() async -> HostClosing? {
+        isWanted = false
+        guard let talk = open() else { return nil }
+        var how: HostClosing?
+        self.talk = talk
+        let running = Task { await talk.run() }
+        for await event in talk.events {
+            if case .closed(let closing) = event {
+                how = closing
+                if closing == .nothingToDo { timesIdle += 1 }
+                self.talk = nil
+            }
+            told.yield(event)
+        }
+        self.talk = nil
+        running.cancel()
+        return how
+    }
+}

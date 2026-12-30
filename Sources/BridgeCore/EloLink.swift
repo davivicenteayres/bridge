@@ -210,6 +210,18 @@ final class ProcessEloPipe: EloPipe {
         }
     }
 
+    func leftWell() async -> Bool {
+        let started = ContinuousClock.now
+        while ContinuousClock.now - started < .seconds(Self.exitGrace) {
+            let hasLeft = life.withLock { s in
+                s.process.isRunning ? nil : s.process.terminationReason == .exit && s.process.terminationStatus == 0
+            }
+            if let hasLeft { return hasLeft }
+            do { try await Task.sleep(for: .milliseconds(20)) } catch { return false }
+        }
+        return false
+    }
+
     static let exitGrace: TimeInterval = 3
     static let maxSaidBytes = 1024
 
