@@ -454,6 +454,37 @@ async fn what_comes_from_one_that_only_receives_opens_in_a_folder_apart() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn code_that_goes_home_enters_the_project_and_one_that_was_elsewhere_does_not() {
+    let (home, elsewhere) = (MachineId::new([8; 32]), MachineId::new([9; 32]));
+    for was_in in [home, elsewhere] {
+        let (here, there) = with_code(false);
+        there.hands.is_here(home);
+        let was = Landing {
+            through: Some(was_in),
+            ..landing()
+        };
+        let old = super::moving::id('b');
+        let ledger = here.arrivals.ledger();
+        ledger.asking(&old, was_in, AGENT, was, 1).unwrap();
+        here.arrivals.fate(&old, was_in, AGENT, 2).unwrap();
+        let shown = here.hands.code_there(AGENT).await.unwrap();
+        assert_eq!(shown.through, [was_in]);
+        let wire = Wire::new(&there, None);
+        let sha = seen(&here).await;
+        let moved = go_with(&here, &wire, false, Some((&sha, true))).await;
+        assert_eq!(moved, Moved::Arrived(Arrival::Awake));
+        let known = there.arrivals.ledger().all().unwrap().remove(0);
+        let is_home = was_in == home;
+        let folder = there.hands.0.folder_for(&known).unwrap();
+        assert_eq!(Path::new(&folder) == there.place.project(), is_home);
+        let text = read(&there, "a.txt").unwrap();
+        assert_eq!(text.trim() == "changed", is_home);
+        let through = known.landing.unwrap().through;
+        assert_eq!(through, (!is_home).then_some(elsewhere));
+    }
+}
+
 fn beside(parent: &Path) -> usize {
     let all = fs::read_dir(parent).unwrap().flatten();
     all.filter(|one| {

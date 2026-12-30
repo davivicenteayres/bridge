@@ -538,13 +538,21 @@ struct HostFormSheet: View {
     }
 
     private var also: [String] {
-        switch folder {
+        let onlyReceives = isComing && !computer.controls
+        let through = through
+        return switch folder {
         case .new(let project):
             [model.phrases.makes(project, computer.called, isComing: isComing)]
-                + (isComing && !computer.controls ? [model.phrases.code(.noAddress)] : [])
-        case .listed where isComing && !computer.controls: [model.phrases.apart(computer.called)]
+                + (onlyReceives || through != nil ? [model.phrases.code(.noAddress)] : [])
+        case .listed where onlyReceives: [model.phrases.apart(computer.called)]
+        case .listed: through.map { [model.phrases.apartThrough(model.name(of: $0))] } ?? []
         default: []
         }
+    }
+
+    private var through: HostMachine? {
+        guard let key = codeKey, case .seen(let code) = model.codes[key] else { return nil }
+        return code.through.first { $0 != computer.machine }
     }
 
     private var isOpening: Bool { if case .open = form { true } else { false } }

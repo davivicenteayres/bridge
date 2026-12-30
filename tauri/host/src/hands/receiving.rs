@@ -161,6 +161,7 @@ impl Core {
             return Ok(Some(from));
         }
         let before = self.mover()?.arrivals.ledger().through(agent);
+        let told = told.filter(|it| self.this_one.get() != Some(it));
         Ok(told.or(before.map_err(refused)?))
     }
 

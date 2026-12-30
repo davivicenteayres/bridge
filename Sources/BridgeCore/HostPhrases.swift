@@ -58,7 +58,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     public enum Code: String, CaseIterable, Sendable {
         case title, looking, send, bring, branch, branchComes, changed, new, newMore, someoneElse, someoneElseComes, newProject, makes, makesHere, apart,
-            noAddress,
+            apartThrough, noAddress,
             ignored, ignoredComes, stays
         case needsFolder, needsFolderComes, onlyTalk, onlyTalkComes, cannot, cannotComes, notSeen, notSeenComes
         case see, ordersTitle, ordersNote, ordersCome, ordersGo, refusing, added, removed, edited, counts, onlyMode, cut, skips, comes, goes, lastMinute
@@ -210,6 +210,7 @@ public struct HostPhrases: Sendable, Decodable {
     public func makes(_ folder: String, _ there: String, isComing: Bool) -> String { project(isComing ? .makesHere : .makes, folder, there) }
 
     public func apart(_ there: String) -> String { project(.apart, "", there) }
+    public func apartThrough(_ name: String) -> String { project(.apartThrough, "", name) }
 
     private func project(_ which: Code, _ folder: String, _ there: String) -> String {
         fill(code[which.rawValue], HostShown(agent: "", there: there), ["project": HostShown.clean(folder)])

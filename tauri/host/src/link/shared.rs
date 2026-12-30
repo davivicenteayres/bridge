@@ -534,6 +534,7 @@ fn news() -> Vec<News> {
         others: 2,
         guards: Base64Bytes([3; 32]),
         someone_else: true,
+        through: vec![MachineId::new([2; 32])],
     })));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     let closed = Done::NotDone(account::Why::ProviderClosed);

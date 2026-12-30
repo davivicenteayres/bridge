@@ -49,6 +49,7 @@
     "makes": "“{project}” ainda não existe em {there}. Vai ser criada uma pasta nova para ele, dentro da pasta padrão de lá.",
     "makesHere": "“{project}” ainda não existe neste computador. Vai ser criada uma pasta nova para ele, dentro da pasta padrão.",
     "apart": "{there} só recebe. Por isso o código abre numa pasta nova, ao lado da pasta do projeto, que não muda.",
+    "apartThrough": "A conversa passou por {there}, que só recebe. Por isso o código abre numa pasta nova, ao lado da pasta do projeto, que não muda.",
     "noAddress": "O endereço do repositório não vem. Junte-o você, se quiser mandar o código para o GitHub.",
     "someoneElse": "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
     "ignored": "O que o .gitignore esconde, como .env, não vai.",

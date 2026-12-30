@@ -629,6 +629,7 @@ test("code goes only from a folder of a project, and only if it was seen", () =>
     moreNew: 0,
     others: 0,
     someoneElse: false,
+    through: [],
   };
   expect(field(seen, true)).toContain("Trazer também o código");
   expect(field(seen, true, false)).toContain("O código fica onde está.");
@@ -641,7 +642,7 @@ test("a project that is not there is offered, and one that only receives opens a
   store.lookAtCode(on, agent, "Servidor");
   await settled();
   const seen = { folder: "docs", branch: "work", seen: tree, new: [], moreNew: 0, others: 0 };
-  end(1, { code: { ...seen, someoneElse: false } });
+  end(1, { code: { ...seen, someoneElse: false, through: [on] } });
   const form: HostForm = {
     kind: "bring",
     agent: {

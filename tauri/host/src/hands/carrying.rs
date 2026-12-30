@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bridge_core::CommandRunner;
 use serde::{Deserialize, Serialize};
 
-use super::moving::{Mover, theirs};
+use super::moving::{Mover, refused, theirs};
 use super::{Core, CoreHands, Outcome, Still, Why, go};
 use crate::code::accepted;
 use crate::code::apart::{Apart, address_of};
@@ -52,6 +52,7 @@ pub struct CodeThere {
     pub others: usize,
     pub guards: Digest,
     pub someone_else: bool,
+    pub through: Vec<MachineId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,7 +176,10 @@ impl Core {
         let _turn = self.changing.lock().await;
         go(still)?;
         match looking {
-            Looking::There { agent } => self.code_there(&agent).await.map(Outcome::Code),
+            Looking::There { agent } => {
+                let there = self.code_there(&agent).await?;
+                Ok(Outcome::Code(Box::new(there)))
+            }
             Looking::Seat { agent } => self.seat_there(&agent).await.map(Outcome::Seat),
             Looking::Room {
                 agent,
@@ -218,6 +222,11 @@ impl Core {
             more_new,
             others: left.others,
             someone_else: self.someone_else_in(&session.cwd, agent).await?,
+            through: mover
+                .arrivals
+                .ledger()
+                .all_through(agent)
+                .map_err(refused)?,
         })
     }
 

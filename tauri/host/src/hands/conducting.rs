@@ -1075,7 +1075,7 @@ fn room(answer: Outcome) -> Result<Room, Because> {
 
 fn code_there(answer: Outcome) -> Result<CodeThere, Because> {
     match answer {
-        Outcome::Code(there) => Ok(there),
+        Outcome::Code(there) => Ok(*there),
         Outcome::NotDone(why) => Err(Because::Refused(why)),
         _ => Err(Because::Refused(Why::NotUnderstood)),
     }

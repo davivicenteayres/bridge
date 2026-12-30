@@ -84,6 +84,7 @@ export type HostCode = {
   moreNew: number;
   others: number;
   someoneElse: boolean;
+  through: string[];
 };
 
 export type Ended =
@@ -372,6 +373,7 @@ function codeThere(value: unknown): HostCode {
     moreNew: count(read["moreNew"]),
     others: count(read["others"]),
     someoneElse: flag(read["someoneElse"]),
+    through: list(read["through"]).map(text),
   };
 }
 
@@ -659,6 +661,8 @@ export const makesLine = (project: string, there: string, isComing: boolean) =>
   fill(isComing ? codeWords.makesHere : codeWords.makes, shownAs("", there), {
     project: clean(project),
   });
+
+export const apartThroughLine = (name: string) => fill(codeWords.apartThrough, shownAs("", name));
 
 export const apartLine = (there: string) => fill(codeWords.apart, shownAs("", there));
 

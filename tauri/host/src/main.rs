@@ -179,6 +179,7 @@ async fn serve(
     #[cfg(unix)]
     let kept_in = data.clone();
     let hands = CoreHands::here(data, mode != Mode::Weigh);
+    hands.is_here(here);
     let list = list.map(|list| Arc::new(Mutex::new(list)));
     let book = list.clone().map(|list| {
         let hands = hands.clone();

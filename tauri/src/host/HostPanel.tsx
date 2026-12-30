@@ -32,6 +32,7 @@ import {
   clean,
   manyLine,
   apartLine,
+  apartThroughLine,
   codeWords,
   isLook,
   keptAsideLine,
@@ -464,14 +465,19 @@ export function HostFormCard({
   const goesWith = takesCode && project !== null;
   const isLooking = takesCode && seen === "looking" && (project !== null || chose === null);
   const isComing = form.kind === "bring";
+  const onlyReceives = isComing && computer.controls === false;
+  const through =
+    typeof seen === "object" && "seen" in seen ? seen.through.find((one) => one !== on) : undefined;
   const also = creates
     ? [
         makesLine(folder, computer.name, isComing),
-        ...(isComing && computer.controls === false ? [codeWords.noAddress] : []),
+        ...(onlyReceives || through !== undefined ? [codeWords.noAddress] : []),
       ]
-    : isComing && computer.controls === false
+    : onlyReceives
       ? [apartLine(computer.name)]
-      : [];
+      : through === undefined
+        ? []
+        : [apartThroughLine(nameOf(view, through))];
   const go = () => {
     const code = goesWith && typeof seen === "object" && "seen" in seen ? { code: seen.seen } : {};
     const landing = { name: trimmed, preset, project, ...(creates ? { creates } : {}) };

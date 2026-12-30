@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, MutexGuard, PoisonError};
+use std::sync::{Arc, MutexGuard, OnceLock, PoisonError};
 
 use bridge_core::agents::{self, AgentLine, ParkedRead, Shown};
 use bridge_core::elo::message_problem;
@@ -260,7 +260,7 @@ pub enum Outcome {
     Opened(Opened),
     Said(Said),
     Leaving(Leaving),
-    Code(CodeThere),
+    Code(Box<CodeThere>),
     Room(Room),
     Seat(Option<SeatThere>),
     Followed(Followed),
@@ -286,6 +286,7 @@ struct Core {
     conducting: Mutex<()>,
     advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
+    this_one: OnceLock<MachineId>,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -340,7 +341,12 @@ impl CoreHands {
             conducting: Mutex::default(),
             advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
+            this_one: OnceLock::new(),
         }))
+    }
+
+    pub fn is_here(&self, machine: MachineId) {
+        let _is_first = self.0.this_one.set(machine).is_ok();
     }
 
     pub fn these_control(&self, machines: BTreeSet<MachineId>) {

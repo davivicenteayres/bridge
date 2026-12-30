@@ -228,6 +228,7 @@ const demoCode: HostCode = {
   others: 2,
   folder: "side-project",
   someoneElse: false,
+  through: [],
 };
 const demoLines = (sign: ClaudeLine["sign"], ...texts: string[]) =>
   texts.map((text) => ({ sign, text }));

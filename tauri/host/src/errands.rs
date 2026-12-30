@@ -314,7 +314,7 @@ async fn done(
             on: Some(on),
             agent,
         } => match told(roads, wish, on, Action::Code, &Looking::There { agent }).await {
-            Ended::Done(Outcome::Code(there)) => Ended::Code(there),
+            Ended::Done(Outcome::Code(there)) => Ended::Code(*there),
             Ended::Done(Outcome::NotDone(why)) => Ended::Refused(why),
             ended => ended,
         },

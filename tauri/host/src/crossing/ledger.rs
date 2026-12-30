@@ -775,6 +775,15 @@ impl Ledger {
         Ok(all.pop().filter(Crossing::stayed_asleep_here))
     }
 
+    pub fn all_through(&self, agent: &str) -> Result<Vec<MachineId>, LedgerError> {
+        let mut seen = Vec::new();
+        for known in self.of(agent)?.into_iter().rev() {
+            let through = known.landing.and_then(|it| it.through);
+            seen.extend(through.filter(|it| !seen.contains(it)));
+        }
+        Ok(seen)
+    }
+
     pub fn through(&self, agent: &str) -> Result<Option<MachineId>, LedgerError> {
         let all = self.of(agent)?.into_iter().rev();
         let mut through = all.filter_map(|known| known.landing?.through);
