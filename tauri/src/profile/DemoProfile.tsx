@@ -13,6 +13,7 @@ const profileWords = [
   "profileBlocked",
   "profileDelete",
   "profileRemoved",
+  "profileSwitch",
 ] as const;
 type ProfileWord = (typeof profileWords)[number];
 
@@ -67,12 +68,19 @@ function opening(word: ProfileWord, isMac: boolean, now: number) {
     listed(2, isMac ? "Torre" : "Mac da sala", isMac ? "windows" : "mac"),
     listed(3, "Servidor", "linux"),
   ];
-  return { account, computers };
+  return {
+    account:
+      word === "profileSwitch"
+        ? { ...account, deletesNow: true, machines: account.machines.slice(0, 1) }
+        : account,
+    computers,
+  };
 }
 
 const asks: Partial<Record<ProfileWord, ProfileAsk>> = {
   profileDelete: { at: "delete" },
   profileRemoved: { at: "removed" },
+  profileSwitch: { at: "switch" },
 };
 
 export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
@@ -91,6 +99,7 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
       acts={{
         onRename: (name) => setOwner({ ...owner, name }),
         onLeave: () => undefined,
+        onSwitch: () => undefined,
         onRemove: () => undefined,
         onDelete: () => undefined,
         onKeep: () => undefined,

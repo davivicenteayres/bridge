@@ -128,6 +128,8 @@ public struct AccountProfile: Sendable {
             + " Se apagar agora, só \(isOne ? "vai" : "vão") saber ao entrar de novo na mesma conta."
     }
 
+    public var isAlone: Bool { account.machines.allSatisfy(\.isYou) }
+
     public var deleting: Deleting {
         if account.deletesNow { return Deleting(first: "Daqui, apaga na hora.", rest: "Não dá para desfazer.", yes: "Entrar de novo e apagar") }
         return Deleting(
@@ -148,6 +150,7 @@ public struct AccountProfile: Sendable {
         case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
         case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
         case .noAnswer: "O servidor não respondeu. Tente de novo."
+        case .moving: "Há uma mudança em curso. Espere que acabe."
         case .busy: "Outro pedido está em andamento. Espere ele acabar."
         default: "Não deu certo, e nada mudou. Tente de novo."
         }
@@ -155,7 +158,7 @@ public struct AccountProfile: Sendable {
 }
 
 public enum DemoProfile: String, Sendable, CaseIterable {
-    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved
+    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch
 
     public static let owner = AccountOwner(name: "Ana", provider: .github)
 
@@ -171,16 +174,17 @@ public enum DemoProfile: String, Sendable, CaseIterable {
                 isLoose: false, isForgotten: isForgotten, enteredByCode: byCode)
         }
         let isMarked = self == .profileMarked || self == .profileElsewhere
+        let machines = [
+            one(1, .mac, today - 17 * day, isYou: true),
+            one(2, .windows, today - 18 * day, isForgotten: self == .profileBlocked || self == .profileDelete),
+            one(3, .linux, today - 10 * day, byCode: true),
+            one(4, .mac, today - 600),
+        ]
         return AccountProfile(
             account: HostAccount(
-                hasNoOwner: self == .profileBlocked, deletesNow: false, mayCancel: self == .profileMarked,
+                hasNoOwner: self == .profileBlocked, deletesNow: self == .profileSwitch, mayCancel: self == .profileMarked,
                 deletion: isMarked ? .init(at: today + 7 * day, askedBy: 4) : nil, notDelivered: self == .profileDelete ? [2] : [],
-                machines: [
-                    one(1, .mac, today - 17 * day, isYou: true),
-                    one(2, .windows, today - 18 * day, isForgotten: self == .profileBlocked || self == .profileDelete),
-                    one(3, .linux, today - 10 * day, byCode: true),
-                    one(4, .mac, today - 600),
-                ]),
+                machines: self == .profileSwitch ? Array(machines.prefix(1)) : machines),
             computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
                 id(at).map { HostComputer(machine: $0, name: name, system: system, controls: false, waiting: false) }
             }, owner: owner, now: now)

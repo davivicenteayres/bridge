@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Account, AccountMachine } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
-import { Profile } from "./Profile.tsx";
+import { Profile, type ProfileAsk } from "./Profile.tsx";
 import { deletingWords, markedOf, notToldLine, rowsOf } from "./profile.ts";
 
 const now = new Date(2026, 11, 30, 15, 0);
@@ -48,16 +48,18 @@ const may = (rest: Partial<Account>) =>
 const nothing = () => undefined;
 const ways = (page: string) => page.split("Apagar…").length + page.split("Apagar a conta…").length;
 
-const shown = (rest: Partial<Account>) =>
+const shown = (rest: Partial<Account>, start: ProfileAsk | null = null) =>
   renderToStaticMarkup(
     <Profile
       owner={{ name: "Ana", provider: "google" }}
       account={account(rest)}
       computers={known}
       here="windows"
+      start={start}
       acts={{
         onRename: nothing,
         onLeave: nothing,
+        onSwitch: nothing,
         onRemove: nothing,
         onDelete: nothing,
         onKeep: nothing,
@@ -124,4 +126,11 @@ test("the page offers one way to delete, and none when it is already marked", ()
   expect(ways(marked)).toBe(2);
   expect(marked).toContain("Não apagar");
   expect(marked).not.toContain("GitHub");
+});
+
+test("switching accounts offers to delete the old one only when nobody else is in it", () => {
+  const alone = shown({ machines: [you] }, { at: "switch" });
+  expect(alone).toContain("As pontes deste computador caem");
+  expect(alone).toContain("Apagar a conta antiga…");
+  expect(shown({}, { at: "switch" })).not.toContain("conta antiga");
 });

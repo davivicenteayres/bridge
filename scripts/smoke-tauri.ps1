@@ -1006,7 +1006,8 @@ if ($Demo) {
       @{ Word = "joinWrong"; Says = "pode estar no meio" },
       @{ Word = "profile"; Says = "Computadores nesta conta" },
       @{ Word = "profileMarked"; Says = "Quem pediu foi" },
-      @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" }
+      @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
+      @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {

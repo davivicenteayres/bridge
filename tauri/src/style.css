@@ -2844,3 +2844,8 @@ body:has(.join-card) .footer > .secondary {
 .shell:has(.profile-you, .join-card) .footer > .secondary {
   visibility: hidden;
 }
+
+.ask-aside {
+  order: -1;
+  margin-right: auto;
+}

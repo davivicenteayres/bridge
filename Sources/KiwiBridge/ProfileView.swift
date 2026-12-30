@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileActs {
     var rename: (String) -> Void
     var leave: () -> Void
+    var change: () -> Void
     var remove: (UInt64) -> Void
     var delete: () -> Void
     var keep: () -> Void
@@ -11,7 +12,7 @@ struct ProfileActs {
 }
 
 enum ProfileAsk: Identifiable {
-    case leave, delete, removed
+    case leave, change, delete, removed
     var id: Self { self }
 }
 
@@ -63,6 +64,7 @@ struct ProfileView: View {
             if profile.account.hasNoOwner { blocked }
             NicknameCard(owner: profile.owner, rename: acts.rename)
             line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
+                Button("Trocar de conta…") { ask = .change }.buttonStyle(.bordered)
                 Button("Sair…") { ask = .leave }.buttonStyle(.bordered)
             }
             SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
@@ -71,7 +73,7 @@ struct ProfileView: View {
             }
         }
         .preference(key: QuietFooter.self, value: true)
-        .sheet(item: $ask) { ProfileSheet(ask: $0, profile: profile, acts: acts) }
+        .sheet(item: $ask) { ProfileSheet(ask: $0, profile: profile, acts: acts) { ask = .delete } }
     }
 
     private var blocked: some View {
@@ -182,6 +184,7 @@ struct ProfileSheet: View {
     let ask: ProfileAsk
     let profile: AccountProfile
     let acts: ProfileActs
+    let askToDelete: () -> Void
 
     private var site: String { profile.owner.site }
 
@@ -193,16 +196,21 @@ struct ProfileSheet: View {
                 text(
                     "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam.")
                 buttons("Cancelar") { act("Sair", role: .destructive, acts.leave) }
+            case .change:
+                title("Trocar de conta?")
+                text("As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os agentes continuam.")
+                if profile.isAlone {
+                    note("Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.")
+                    Button("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
+                }
+                buttons("Cancelar") { act("Trocar de conta", role: .destructive, acts.change) }
             case .delete:
                 title("Apagar a conta?")
                 text(
                     "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela."
                 )
                 if let notTold = profile.notTold {
-                    text(notTold)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+                    note(notTold)
                 }
                 text("**\(profile.deleting.first)** \(profile.deleting.rest)")
                 buttons("Cancelar") { act(profile.deleting.yes, role: .destructive, acts.delete) }
@@ -221,6 +229,13 @@ struct ProfileSheet: View {
     private func title(_ words: String) -> some View { Text(words).scaledFont(.title2) { $0.bold() } }
 
     private func text(_ words: String) -> some View { Text(LocalizedStringKey(words)).fixedSize(horizontal: false, vertical: true) }
+
+    private func note(_ words: String) -> some View {
+        text(words)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
+    }
 
     private func act(_ words: String, role: ButtonRole?, _ act: @escaping () -> Void) -> some View {
         Button(words, role: role) {
@@ -254,6 +269,7 @@ struct ProfileDemo: View {
         switch demo {
         case .profileDelete: .delete
         case .profileRemoved: .removed
+        case .profileSwitch: .change
         case .profile, .profileMarked, .profileElsewhere, .profileBlocked: nil
         }
     }
@@ -261,6 +277,6 @@ struct ProfileDemo: View {
     var body: some View {
         ProfileView(
             profile: demo.opening(owner: owner),
-            acts: ProfileActs(rename: { owner.name = $0 }, leave: {}, remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
+            acts: ProfileActs(rename: { owner.name = $0 }, leave: {}, change: {}, remove: { _ in }, delete: {}, keep: {}, openSite: {}), ask: ask)
     }
 }

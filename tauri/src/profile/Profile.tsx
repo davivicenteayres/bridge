@@ -21,13 +21,14 @@ import {
 export type ProfileActs = {
   onRename: (name: string) => void;
   onLeave: () => void;
+  onSwitch: () => void;
   onRemove: (number: number) => void;
   onDelete: () => void;
   onKeep: () => void;
   onOpenProvider: () => void;
 };
 
-export type ProfileAsk = { at: "leave" } | { at: "delete" } | { at: "removed" };
+export type ProfileAsk = { at: "leave" } | { at: "switch" } | { at: "delete" } | { at: "removed" };
 
 const icons: Record<Machine, string> = {
   note: "notebook",
@@ -125,6 +126,7 @@ function Ask({
   owner,
   acts,
   onDone,
+  onAsk,
 }: {
   ask: ProfileAsk;
   account: Account;
@@ -133,6 +135,7 @@ function Ask({
   owner: Owner;
   acts: ProfileActs;
   onDone: () => void;
+  onAsk: (ask: ProfileAsk) => void;
 }) {
   const site = providerName[owner.provider];
   const then = (act: () => void) => () => {
@@ -188,6 +191,42 @@ function Ask({
             <button type="button" className="capsule danger" onClick={then(acts.onLeave)}>
               Sair
             </button>
+          </div>
+        </Glass>
+      </Modal>
+    );
+  }
+  if (ask.at === "switch") {
+    const isAlone = account.machines.every(({ isYou }) => isYou);
+    return (
+      <Modal onCancel={onDone}>
+        <Glass className="ask" label="Trocar de conta?">
+          <h2 className="ask-title">Trocar de conta?</h2>
+          <p className="ask-message">
+            As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os
+            agentes continuam.
+          </p>
+          {isAlone ? (
+            <p className="ask-message ask-note">
+              Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.
+            </p>
+          ) : null}
+          <div className="ask-buttons">
+            <button type="button" className="capsule" autoFocus onClick={onDone}>
+              Cancelar
+            </button>
+            <button type="button" className="capsule danger" onClick={then(acts.onSwitch)}>
+              Trocar de conta
+            </button>
+            {isAlone ? (
+              <button
+                type="button"
+                className="capsule ask-aside"
+                onClick={() => onAsk({ at: "delete" })}
+              >
+                Apagar a conta antiga…
+              </button>
+            ) : null}
           </div>
         </Glass>
       </Modal>
@@ -285,9 +324,14 @@ export function Profile({
         title={`Entrou com o ${site}`}
         says={`Ligue a verificação em duas etapas no ${site}, se ainda não ligou.`}
       >
-        <button type="button" className="capsule" onClick={() => setAsk({ at: "leave" })}>
-          Sair…
-        </button>
+        <span className="profile-buttons">
+          <button type="button" className="capsule" onClick={() => setAsk({ at: "switch" })}>
+            Trocar de conta…
+          </button>
+          <button type="button" className="capsule" onClick={() => setAsk({ at: "leave" })}>
+            Sair…
+          </button>
+        </span>
       </Line>
       <Computers
         rows={rowsOf(account, computers, here, now)}
@@ -317,6 +361,7 @@ export function Profile({
           owner={owner}
           acts={acts}
           onDone={() => setAsk(null)}
+          onAsk={setAsk}
         />
       ) : null}
     </Page>
