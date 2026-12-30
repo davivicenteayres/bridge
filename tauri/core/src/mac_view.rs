@@ -685,7 +685,7 @@ fn view_of(
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
 pub const BUILDS_ACTION: &str = "build.pending";
-pub const BUILD_GONE: &str = "Esse pedido já não espera.";
+pub const BUILD_GONE: &str = "Esse pedido não espera mais.";
 pub const PRESETS_ACTION: &str = "mac.presets";
 pub const STUCK_ACTION: &str = "mac.stuck";
 pub const START_ACTION: &str = "session.start";

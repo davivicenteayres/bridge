@@ -526,7 +526,7 @@ struct EndSessionButton: View {
         .help(
             session.isAlive
                 ? "Para o agente e tira da lista. A conversa fica guardada."
-                : "Tira da lista o agente que já não roda. A conversa fica guardada."
+                : "Tira da lista o agente que não roda mais. A conversa fica guardada."
         )
         .confirmationDialog(confirmation.title, isPresented: $asking) {
             Button(confirmation.action, role: .destructive) {

@@ -41,7 +41,7 @@ public enum SessionEnd {
         if session.isAlive {
             lines.append("O agente para no \(device.label) e sai da lista.")
         } else {
-            lines.append("O agente já não está rodando no \(device.label). Ele sai da lista.")
+            lines.append("O agente não está mais rodando no \(device.label). Ele sai da lista.")
         }
         lines.append("A conversa fica guardada: dá pra voltar a ela com claude --resume.")
         lines.append("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.")
