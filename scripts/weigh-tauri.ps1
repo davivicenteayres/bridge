@@ -180,7 +180,7 @@ if ($Running -ne 0) {
 }
 
 if (-not (Test-Path -LiteralPath $exe)) {
-  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis"
+  throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
 if ($Glass.Count -gt 0) {
   $capGlass = Get-MemoryCap "0" $MaxMB
