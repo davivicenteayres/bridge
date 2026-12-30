@@ -90,7 +90,9 @@ struct HostWarning: Equatable, Identifiable {
         for await event in desk.events { hear(event) }
     }
 
-    var answersOthers: Bool { computers.contains { !$0.waiting } }
+    var answersOthers: Bool {
+        computers.contains { !$0.waiting } && ComputerHub.cutWord(account?.standing ?? .fine) == nil
+    }
 
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 

@@ -47,7 +47,7 @@
     "openedNotRead": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
     "delivered": "Mensagem entregue a “{agent}”.",
     "queued": "“{agent}” está trabalhando. A mensagem é entregue quando ele terminar.",
-    "queuedBehindPermission": "“{agent}” está parado, à espera da resposta a um pedido de licença. Responda em {there}, e a mensagem é entregue depois.",
+    "queuedBehindPermission": "“{agent}” está parado, à espera da resposta a um pedido de permissão. Responda em {there}, e a mensagem é entregue depois.",
     "refused": "Não deu certo: {why}.",
     "noRoad": "{there} não respondeu. Nada mudou.",
     "notSent": "Não consegui mandar o pedido a {there}. Nada mudou.",

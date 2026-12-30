@@ -388,14 +388,14 @@ impl<'a> Route<'a> {
                 MessageOutcome::QueuedBehindPermission => {}
                 other => {
                     return Err(format!(
-                        "à espera de licença, a mensagem devia ficar na fila: {}",
+                        "à espera de permissão, a mensagem devia ficar na fila: {}",
                         other.answer().says
                     ));
                 }
             }
             let seen = self.ours.look(&agent.short_id).await?;
             if self.answered(&agent, word)? || !seen.as_ref().is_some_and(wants_leave) {
-                return Err("a mensagem respondeu ao pedido de licença".to_owned());
+                return Err("a mensagem respondeu ao pedido de permissão".to_owned());
             }
         }
         self.ours.close(&agent.short_id).await
@@ -406,7 +406,7 @@ impl<'a> Route<'a> {
         while !self.answered(agent, word)? {
             let seen = self.ours.look(&agent.short_id).await?;
             if seen.as_ref().is_some_and(wants_leave) {
-                return Err("pediu licença, com a caixinha ligada".to_owned());
+                return Err("pediu permissão, com a caixinha ligada".to_owned());
             }
             self.still_time(started, "responder com o que leu", seen)?;
             tokio::time::sleep(LOOK_EVERY).await;
@@ -428,9 +428,9 @@ impl<'a> Route<'a> {
                 .as_ref()
                 .is_some_and(|session| session.state == Some(State::Done))
             {
-                return Err("acabou sem ler e sem pedir licença".to_owned());
+                return Err("acabou sem ler e sem pedir permissão".to_owned());
             }
-            self.still_time(started, "pedir licença pra ler", seen)?;
+            self.still_time(started, "pedir permissão pra ler", seen)?;
             tokio::time::sleep(LOOK_EVERY).await;
         }
     }

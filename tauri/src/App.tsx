@@ -23,6 +23,7 @@ import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
 import { isJoinWord } from "./ponte/DemoJoin.tsx";
 import { LivePonte } from "./ponte/LivePonte.tsx";
 import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
+import { cutWord } from "./ponte/hub.ts";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
 import {
@@ -81,6 +82,8 @@ function Content({
   onAway: (isAway: boolean) => void;
 }) {
   const { computers } = useHost(hostStore);
+  const { standing } = useAccount(accountStore);
+  const answers = cutWord(standing) === null && computers.some(({ waiting }) => !waiting);
   switch (tab) {
     case "agents":
       return <LiveAgentsTab here={here} />;
@@ -113,13 +116,7 @@ function Content({
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
-      return (
-        <SettingsTab
-          here={here}
-          link={link}
-          answersOthers={computers.some(({ waiting }) => !waiting)}
-        />
-      );
+      return <SettingsTab here={here} link={link} answersOthers={answers} />;
     case "profile":
       if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
       return hasAccounts ? (

@@ -204,7 +204,7 @@ test("the list stays through a failure and is asked again when something changes
 test("a message behind a permission says on which computer to answer", () => {
   const say: Request = { kind: "say", on, agent, text: "olá" };
   const says = endLine({ said: "queuedBehindPermission" }, say, shown);
-  expect(says).toContain("pedido de licença");
+  expect(says).toContain("pedido de permissão");
   expect(says).toContain(`Responda em ${shown.there}`);
 });
 

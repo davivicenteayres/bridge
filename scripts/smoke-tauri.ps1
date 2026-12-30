@@ -987,6 +987,18 @@ if ($Demo) {
   finally {
     if (-not $readyApp.HasExited) { & taskkill /PID $readyApp.Id /T /F | Out-Null }
   }
+  $folders = Open-Bridge @("--demo", "--section", "settings")
+  try {
+    $add = "Adicionar pasta$([char]0x2026)"
+    $page = Wait-Page $folders { param($seen) ($seen -contains $add) -and ($seen -contains "side-project") } "com as Pastas dos projetos"
+    if (-not $page.Ready) { Fail-Page $page "a Ajustes devia ter as Pastas dos projetos, com '$add'. O que ela diz: $($page.Texts -join ' | ')" }
+    Show-Named $page $add ([System.Windows.Automation.ControlType]::Button)
+    Start-Sleep -Milliseconds 800
+    Save-Screen (Join-Path $shots "bridge-windows-project-folders-$sha.png")
+  }
+  finally {
+    if (-not $folders.HasExited) { & taskkill /PID $folders.Id /T /F | Out-Null }
+  }
   foreach ($size in @("padrao", "maximo")) {
     $reading = Open-Bridge @("--demo", "--section", "presets", "--demo-text-size", $size)
     try {

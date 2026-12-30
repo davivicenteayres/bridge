@@ -1189,7 +1189,7 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
         (
             Ok(r#"{"delivery":"queued","asksPermission":true}"#),
             Tone::Waiting,
-            "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder.",
+            "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder.",
         ),
         (
             Ok(r#"{"delivery":"needsAnswer"}"#),
@@ -1229,7 +1229,7 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
     .answer();
     assert_eq!(
         waits.says,
-        "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder."
+        "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder."
     );
     assert!(!waits.needs_answer && !waits.keeps_text);
     let mut mac = FakeMac::serving(&["session.message"]);

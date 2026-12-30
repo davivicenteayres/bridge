@@ -89,6 +89,22 @@ struct ComputersHubTests {
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
+    @Test func leavingSaysItOnlyWhileThisComputerStillAnswersSomeone() throws {
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let model = HostModel(desk: PatientDesk(), phrases: phrases)
+        model.hasAccounts()
+        let machine = try #require(HostMachine(String(repeating: "02", count: 32)))
+        let listed = { HostComputer(machine: machine, name: "Servidor", system: .linux, controls: false, waiting: $0) }
+        model.hear(.computers([listed(true)]))
+        #expect(!model.answersOthers)
+        model.hear(.computers([listed(false)]))
+        #expect(model.answersOthers)
+        for (standing, answers) in [(HostStanding.cut, false), (.fine, true), (.anotherAccount, false), (.loosens(at: 9), true)] {
+            model.hear(.standing(standing))
+            #expect(model.answersOthers == answers)
+        }
+    }
+
     @Test("a roda nunca passa de metade do que se vê, e deixa a ação principal à vista", arguments: ["hub", "hubFull"], [1, 1.5])
     func theMainActionStaysInSight(word: String, scale: Double) async throws {
         let demo = try #require(DemoHub(word: word))
