@@ -17,6 +17,7 @@ pub mod members;
 pub mod net;
 pub mod order;
 pub mod peers;
+pub mod post;
 pub mod process;
 pub mod roster;
 pub mod signing;

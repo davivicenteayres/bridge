@@ -109,8 +109,8 @@ enum SaidSide {
     B,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Bytes(#[serde(with = "encoded")] Vec<u8>);
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Bytes(#[serde(with = "encoded")] pub(crate) Vec<u8>);
 
 #[derive(Serialize)]
 struct Join {
@@ -129,7 +129,7 @@ struct JoinSend {
 }
 
 #[derive(Serialize, Deserialize)]
-struct Nothing {}
+pub(crate) struct Nothing {}
 
 #[derive(Deserialize)]
 struct Error {
@@ -223,6 +223,14 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
         }
         let error = serde_json::from_slice::<Error>(&said.body);
         Err(error.map_or(ServerError::Strange, |it| ServerError::Refused(it.error)))
+    }
+
+    pub const fn ours(&self) -> MachineId {
+        self.ours
+    }
+
+    pub fn sign(&self, text: &str) -> Vec<u8> {
+        (self.sign)(text)
     }
 
     pub async fn meet(&self, role: Role) -> Result<Meet, ServerError> {

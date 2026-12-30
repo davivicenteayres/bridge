@@ -13,7 +13,7 @@ use crate::peers::OrderKey;
 use crate::roster::CouldNotAsk;
 use crate::roster::tests::Folder;
 
-mod server;
+pub(crate) mod server;
 
 pub(crate) struct Safe {
     computer: Computer,
@@ -32,6 +32,16 @@ impl Safe {
             lost_orders: Cell::new(false),
             cannot_keep: Cell::new(false),
         })
+    }
+}
+
+impl Safe {
+    pub(crate) fn sign_as_identity(&self, text: &str) -> Vec<u8> {
+        self.computer
+            .identity
+            .sign(text.as_bytes())
+            .as_ref()
+            .to_vec()
     }
 }
 

@@ -436,7 +436,9 @@ async fn a_letter_passes_only_between_two_with_a_bridge() {
     assert_eq!(open.ask(&mac, "address-put", &put).await.status, 200);
     let got = open.ask(&windows, "addresses", "{}").await.body;
     let id = mac.id();
-    let wanted = format!(r#"{{"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk"}}]}}"#);
+    let wanted = format!(
+        r#"{{"hasYourKey":false,"with":[{{"machine":"{id}","key":"a2V5","letter":"c2VhbGVk","hasYours":false}}]}}"#
+    );
     assert_eq!(got, wanted);
 }
 

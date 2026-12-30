@@ -175,15 +175,19 @@ struct AddressPut {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Addresses {
+    has_your_key: bool,
     with: Vec<Letter>,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct Letter {
     machine: String,
     key: Option<String>,
     letter: Option<String>,
+    has_yours: bool,
 }
 
 #[derive(Deserialize)]
@@ -440,9 +444,11 @@ impl Server {
                         machine: HEXLOWER.encode(&it.machine),
                         key: it.key.map(|key| BASE64.encode(&key)),
                         letter: it.letter.map(|letter| BASE64.encode(&letter)),
+                        has_yours: it.has_yours,
                     });
                     said(&Addresses {
                         with: with.collect(),
+                        has_your_key: letters.has_key_of(who.from),
                     })
                 })
                 .await

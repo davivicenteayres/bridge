@@ -8,12 +8,12 @@ use bridge_accounts::web::Server as Accounts;
 use super::*;
 use crate::client::{Call, Line, Meet, Said, Server, ServerError, Web};
 
-const NAME: &str = "https://ours.example";
+pub(crate) const NAME: &str = "https://ours.example";
 
-struct Loses {
+pub(crate) struct Loses {
     web: Web,
     lost: Cell<Option<&'static str>>,
-    heard: RefCell<Vec<String>>,
+    pub(crate) heard: RefCell<Vec<String>>,
 }
 
 impl Line for Loses {
@@ -29,15 +29,15 @@ impl Line for Loses {
     }
 }
 
-struct Scene {
+pub(crate) struct Scene {
     folders: [Folder; 2],
-    safes: [Rc<Safe>; 2],
+    pub(crate) safes: [Rc<Safe>; 2],
     shows: Rc<RefCell<[Option<String>; 2]>>,
     place: String,
     _accounts: Folder,
 }
 
-async fn scene(roles: [Role; 2]) -> Scene {
+pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
     let safes = roles.map(Safe::new);
     let folder = Folder::new();
     let mut book = Book::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
@@ -65,21 +65,22 @@ async fn scene(roles: [Role; 2]) -> Scene {
 }
 
 impl Scene {
-    fn server(
+    pub(crate) fn line(&self, lost: Option<&'static str>) -> Loses {
+        Loses {
+            web: Web::plain(&self.place),
+            lost: Cell::new(lost),
+            heard: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn server(
         &self,
         at: usize,
         lost: Option<&'static str>,
     ) -> Server<Loses, impl Fn(&str) -> Vec<u8>> {
-        let line = Loses {
-            web: Web::plain(&self.place),
-            lost: Cell::new(lost),
-            heard: RefCell::default(),
-        };
+        let line = self.line(lost);
         let safe = Rc::clone(&self.safes[at]);
-        let sign = move |text: &str| {
-            let signed = safe.computer.identity.sign(text.as_bytes());
-            signed.as_ref().to_vec()
-        };
+        let sign = move |text: &str| safe.sign_as_identity(text);
         Server::new(line, NAME.to_owned(), self.safes[at].identity(), sign).hurried()
     }
 

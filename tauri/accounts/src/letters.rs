@@ -24,6 +24,7 @@ pub struct Letter {
     pub machine: Identity,
     pub key: Option<Vec<u8>>,
     pub letter: Option<Vec<u8>>,
+    pub has_yours: bool,
 }
 
 struct Kept {
@@ -104,8 +105,13 @@ impl Letters {
             machine,
             key: self.keys.get(&machine).and_then(fresh),
             letter: self.letters.get(&(machine, to)).and_then(fresh),
+            has_yours: self.letters.contains_key(&(to, machine)),
         });
         Ok(letters.collect())
+    }
+
+    pub fn has_key_of(&self, machine: Identity) -> bool {
+        self.keys.contains_key(&machine)
     }
 
     pub fn forget_the_cut(&mut self, book: &Book) {
