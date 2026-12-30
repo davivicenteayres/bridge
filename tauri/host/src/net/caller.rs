@@ -12,9 +12,10 @@ use super::{
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
+use crate::forgetting::Notice;
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::members::Transcript;
-use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
 
@@ -32,6 +33,7 @@ pub enum CallError {
     TooBig,
     NotUnderstood,
     NotTheSame,
+    Forgotten,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,10 +52,23 @@ pub struct Caller {
     connection: Connection,
     here: MachineId,
     there: MachineId,
+    shown_out: Option<OrderSignature>,
 }
 
 impl Caller {
     pub async fn dial(
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+    ) -> Result<Self, CallError> {
+        let caller = Self::knock(endpoint, address, relays).await?;
+        match caller.shown_out {
+            None => Ok(caller),
+            Some(_) => Err(CallError::Forgotten),
+        }
+    }
+
+    pub async fn knock(
         endpoint: &Endpoint,
         address: EndpointAddr,
         relays: &[RelayUrl],
@@ -73,11 +88,15 @@ impl Caller {
             Ok(mut stream) => read(&connection, &mut stream, PATIENCE).await?,
             Err(_) => return Err(closed(&connection)),
         };
-        if greeting != Answer::Ready {
-            return Err(CallError::NotUnderstood);
-        }
+        let here = machine_of(endpoint);
+        let shown_out = match greeting {
+            Answer::Ready => None,
+            Answer::ShownOut(signature) => Some(signature),
+            _ => return Err(CallError::NotUnderstood),
+        };
         Ok(Self {
-            here: machine_of(endpoint),
+            here,
+            shown_out,
             connection,
             there,
         })
@@ -90,11 +109,20 @@ impl Caller {
         ours: Transcript,
     ) -> Result<Self, CallError> {
         let caller = Self::dial(endpoint, address, relays).await?;
+        caller.is_the_same(ours).await?;
+        Ok(caller)
+    }
+
+    pub async fn is_the_same(&self, ours: Transcript) -> Result<(), CallError> {
         let same = Base64Bytes(ours);
-        match caller.ask(&Asked::SameBridge(same)).await? {
-            Answer::SameBridge(theirs) if theirs == same => Ok(caller),
+        match self.ask(&Asked::SameBridge(same)).await? {
+            Answer::SameBridge(theirs) if theirs == same => Ok(()),
             _ => Err(CallError::NotTheSame),
         }
+    }
+
+    pub const fn shown_out(&self) -> Option<OrderSignature> {
+        self.shown_out
     }
 
     pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
@@ -206,6 +234,13 @@ impl Caller {
         }
     }
 
+    pub async fn tell(&self, notices: Vec<Notice>) -> Result<Vec<Notice>, CallError> {
+        match self.ask(&Asked::Forgot(notices)).await? {
+            Answer::Forgot(theirs) => Ok(theirs),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
     pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
         self.ask(&Asked::Order(order.clone())).await
     }
@@ -220,7 +255,7 @@ impl Caller {
         }
         let patience = match asked {
             Asked::Number | Asked::Pass(_) | Asked::Piece { .. } | Asked::SameBridge(_) => PATIENCE,
-            Asked::Order(_) => LONGEST_ACTION,
+            Asked::Order(_) | Asked::Forgot(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await
     }

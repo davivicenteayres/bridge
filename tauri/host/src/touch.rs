@@ -46,6 +46,7 @@ struct Aside {
     running: BTreeMap<Id, Task>,
     meeting: BTreeSet<MachineId>,
     settling: BTreeMap<MachineId, Try>,
+    telling: BTreeMap<MachineId, Try>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -59,6 +60,7 @@ struct Try {
 enum Task {
     Meeting(MachineId),
     Settling(MachineId),
+    Telling(MachineId),
 }
 
 impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
@@ -86,6 +88,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let ends = begun + rest(!waiting.is_empty(), failures);
             loop {
                 self.settle(&mut aside);
+                self.tell(&mut aside);
                 let next = aside.next_try().map_or(ends, |next| next.min(ends));
                 let may_ask = begun + SHORTEST_REST;
                 tokio::select! {
@@ -95,7 +98,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                         continue;
                     }
                     Ok(_) = address.updated() => break sleep_until(may_ask).await,
-                    Ok(()) = bridged.changed() => break sleep_until(may_ask).await,
+                    Ok(()) = bridged.changed() => {
+                        aside.telling.values_mut().for_each(|it| it.after = None);
+                        break sleep_until(may_ask).await;
+                    }
                 }
                 if Instant::now() >= ends {
                     break;
@@ -117,8 +123,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         let round = self.post.round(&all, &self.endpoint.addr(), now).await;
         for (machine, address) in round.arrived {
             self.addresses.put(machine, address);
-            if let Some(it) = aside.settling.get_mut(&machine) {
-                (it.tries, it.after) = (0, None);
+            for tries in [&mut aside.settling, &mut aside.telling] {
+                if let Some(it) = tries.get_mut(&machine) {
+                    (it.tries, it.after) = (0, None);
+                }
             }
         }
         State {
@@ -139,6 +147,37 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let relays = self.relays.clone();
             aside.run(Task::Meeting(machine), async move {
                 let _ = host.go_meet(&endpoint, address, &relays).await;
+            });
+        }
+    }
+
+    fn tell(&self, aside: &mut Aside) {
+        let machines = self.bridges.machines();
+        let telling = &mut aside.telling;
+        telling.retain(|machine, it| it.is_running || machines.contains(machine));
+        for machine in machines {
+            let Some(address) = self.addresses.of(machine) else {
+                continue;
+            };
+            let seen = aside.telling.get(&machine).copied().unwrap_or_default();
+            let is_early = seen.after.is_some_and(|after| after > Instant::now());
+            if seen.is_running || is_early {
+                continue;
+            }
+            if !self.host.has_to_tell(machine) && !self.bridges.has_shut_us_out(machine) {
+                aside.telling.remove(&machine);
+                continue;
+            }
+            let running = Try {
+                is_running: true,
+                tries: seen.tries.saturating_add(1),
+                after: None,
+            };
+            aside.telling.insert(machine, running);
+            let (host, endpoint) = (Arc::clone(&self.host), self.endpoint.clone());
+            let relays = self.relays.clone();
+            aside.run(Task::Telling(machine), async move {
+                let _ = host.go_tell(&endpoint, address, &relays).await;
             });
         }
     }
@@ -187,18 +226,24 @@ impl Aside {
             Some(Task::Meeting(machine)) => {
                 self.meeting.remove(&machine);
             }
-            Some(Task::Settling(machine)) => {
-                if let Some(it) = self.settling.get_mut(&machine) {
-                    it.is_running = false;
-                    it.after = Some(Instant::now() + between(it.tries));
-                }
-            }
+            Some(Task::Settling(machine)) => rests(&mut self.settling, machine),
+            Some(Task::Telling(machine)) => rests(&mut self.telling, machine),
             None => {}
         }
     }
 
     fn next_try(&self) -> Option<Instant> {
-        self.settling.values().filter_map(|it| it.after).min()
+        {
+            let all = self.settling.values().chain(self.telling.values());
+            all.filter_map(|it| it.after).min()
+        }
+    }
+}
+
+fn rests(tries: &mut BTreeMap<MachineId, Try>, machine: MachineId) {
+    if let Some(it) = tries.get_mut(&machine) {
+        it.is_running = false;
+        it.after = Some(Instant::now() + between(it.tries));
     }
 }
 

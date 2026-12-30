@@ -168,7 +168,7 @@ fn a_list_changed_without_the_key_closes_everything() {
     let whole = fs::read_to_string(&path).unwrap();
     for changed in [
         whole.replace("\"counter\":2", "\"counter\":3"),
-        whole.replace("\\\"forgotten\\\":[]", "\\\"forgotten\\\":[ ]"),
+        whole.replace("\\\"forgotten\\\":{}", "\\\"forgotten\\\":{ }"),
         whole[..whole.len() / 2].to_owned(),
         String::new(),
     ] {
@@ -213,7 +213,10 @@ fn a_signed_list_with_another_role_or_a_bridge_twice_or_forgotten_is_refused() {
         },
         |body| {
             let known = body["bridges"][0]["theirs"]["identity"].clone();
-            body["forgotten"].as_array_mut().unwrap().push(known);
+            let known = known.as_str().unwrap();
+            body["forgotten"][known] = serde_json::json!({
+                "signed": encoded::text(&[0; 64]), "told": {}, "card": null, "takenBy": []
+            });
         },
         |body| body["extra"] = 1.into(),
     ];
@@ -331,6 +334,11 @@ fn a_second_controller_of_one_that_only_receives_needs_one_already_trusted() {
     let mut again = open(&folder, &chip).unwrap();
     let gone = again.forget(proof.machine()).unwrap();
     assert_eq!(gone, ["one", "two"]);
+    assert!(again.has_forgotten(proof.machine()));
+    assert!(
+        !again.has_forgotten(second.machine()),
+        "it may be a good one"
+    );
     drop(again);
     assert_eq!(open(&folder, &chip).unwrap().bridge_names().count(), 0);
 }
@@ -676,4 +684,223 @@ fn forgetting_answers_for_what_is_on_the_disk() {
     assert_eq!(roster.forget(proof.machine()), Ok(vec!["one".to_owned()]));
     let stranger = Computer::new(Role::Controls).card().identity;
     assert_eq!(roster.forget(stranger), Err(RosterError::NotThere));
+}
+
+fn forgets(by: &Chip, gone: MachineId) -> Notice {
+    let signature = by.sign_list(&notice_text(by.identity(), gone)).unwrap();
+    Notice {
+        gone,
+        signature: Base64Bytes(signature.try_into().unwrap()),
+    }
+}
+
+#[test]
+fn one_told_forgets_too_and_answers_with_its_own_word() {
+    let (here, there) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, proof) = with_a_bridge(&here, &there);
+    let mut roster = open(&folder, &chip).unwrap();
+    let tower = Computer::new(Role::Controls);
+    let (of_tower, _) = joined(&here, &tower);
+    roster.add("two", &of_tower, None, NOW).unwrap();
+    let (from, gone) = (proof.machine(), of_tower.machine());
+    let told = forgets(&Chip::of(&there), gone);
+    let (ours, left) = roster.hear(from, &told).unwrap();
+    assert_eq!(left, ["two"]);
+    assert!(ours.gone == gone && ours.is_by(&here.card()));
+    assert!(roster.has_forgotten(gone) && roster.to_tell(from).is_empty());
+    assert_eq!(
+        roster.hear(from, &told),
+        Ok((ours, Vec::new())),
+        "said twice"
+    );
+    let never_seen = Computer::new(Role::Controls);
+    let stranger = never_seen.card().identity;
+    roster
+        .hear(from, &forgets(&Chip::of(&there), stranger))
+        .unwrap();
+    drop(roster);
+    let mut again = open(&folder, &chip).unwrap();
+    for (computer, name) in [(&tower, "three"), (&never_seen, "four")] {
+        let back = again.add(name, &joined(&here, computer).0, None, NOW);
+        assert_eq!(back, Err(RosterError::Forgotten));
+    }
+}
+
+#[test]
+fn a_notice_only_counts_from_a_controller_we_know_and_signed_by_it() {
+    let here = computer(Role::Controls);
+    let (windows, linux) = (computer(Role::Controls), computer(Role::Receives));
+    let (folder, chip, proof) = with_a_bridge(&here, &windows);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (of_linux, _) = joined(&here, &linux);
+    roster.add("two", &of_linux, None, NOW).unwrap();
+    let (from, receives) = (proof.machine(), of_linux.machine());
+    let by_windows = Chip::of(&windows);
+    let mut of_another = forgets(&by_windows, receives);
+    of_another.gone = MachineId::new([9; 32]);
+    let cases = [
+        (from, forgets(&Chip::of(&linux), receives)),
+        (from, of_another),
+        (from, forgets(&by_windows, from)),
+        (from, forgets(&by_windows, chip.identity())),
+        (receives, forgets(&Chip::of(&linux), from)),
+    ];
+    let before = fs::read(folder.0.join(LIST)).unwrap();
+    for (from, notice) in cases {
+        assert_eq!(roster.hear(from, &notice), Err(RosterError::Tampered));
+    }
+    let nobody = MachineId::new([8; 32]);
+    let refused = roster.hear(nobody, &forgets(&by_windows, receives));
+    assert_eq!(refused, Err(RosterError::NotThere));
+    assert_eq!(fs::read(folder.0.join(LIST)).unwrap(), before);
+}
+
+#[test]
+fn it_is_known_who_was_not_told_until_each_one_signs() {
+    let here = computer(Role::Controls);
+    let (windows, linux) = (computer(Role::Controls), computer(Role::Receives));
+    let (folder, chip, proof) = with_a_bridge(&here, &windows);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (of_linux, _) = joined(&here, &linux);
+    roster.add("two", &of_linux, None, NOW).unwrap();
+    let (from, receives) = (proof.machine(), of_linux.machine());
+    let said = of_linux.transcript().unwrap();
+    roster.met(receives, &said, NOW).unwrap();
+    let (tower, _) = joined(&here, &Computer::new(Role::Controls));
+    roster.add("three", &tower, None, NOW).unwrap();
+    let gone = tower.machine();
+    roster.forget(gone).unwrap();
+    let missing = |roster: &Roster<Chip>| roster.not_told().remove(&gone).unwrap_or_default();
+    assert_eq!(missing(&roster), BTreeSet::from([from, receives]));
+    assert!(roster.to_tell(from)[0].is_by(&here.card()));
+    let false_word = forgets(&Chip::of(&linux), gone);
+    let refused = roster.heard(from, &[false_word]);
+    assert_eq!(refused, Err(RosterError::Tampered));
+    roster
+        .heard(from, &[forgets(&Chip::of(&windows), gone)])
+        .unwrap();
+    drop(roster);
+    let mut again = open(&folder, &chip).unwrap();
+    assert_eq!(missing(&again), BTreeSet::from([receives]));
+    again
+        .heard(receives, &[forgets(&Chip::of(&linux), gone)])
+        .unwrap();
+    assert!(again.not_told().is_empty());
+}
+
+#[test]
+fn strangers_have_a_ceiling_for_each_one_that_tells_and_those_we_know_have_none() {
+    let here = computer(Role::Controls);
+    let (windows, mac) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, proof) = with_a_bridge(&here, &windows);
+    let mut roster = open(&folder, &chip).unwrap();
+    let tower = Computer::new(Role::Controls);
+    let (of_mac, _) = joined(&here, &mac);
+    let (of_tower, _) = joined(&here, &tower);
+    roster.add("two", &of_mac, None, NOW).unwrap();
+    roster.add("three", &of_tower, None, NOW).unwrap();
+    let from = proof.machine();
+    let mut next = roster.body.clone();
+    for number in 0..MOST_STRANGERS {
+        let mut bytes = [7; 32];
+        bytes[..8].copy_from_slice(&number.to_be_bytes());
+        let gone = Gone {
+            signed: Base64Bytes([0; 64]),
+            told: BTreeMap::new(),
+            card: None,
+            taken_by: BTreeSet::from([from]),
+        };
+        next.forgotten.insert(MachineId::new(bytes), gone);
+    }
+    roster.write(next).unwrap();
+    let (by, stranger) = (Chip::of(&windows), MachineId::new([9; 32]));
+    let one_more = roster.hear(from, &forgets(&by, stranger));
+    assert_eq!(one_more, Err(RosterError::TooMany));
+    let known = roster.hear(from, &forgets(&by, of_tower.machine()));
+    assert_eq!(known.unwrap().1, ["three"]);
+    let by_mac = forgets(&Chip::of(&mac), stranger);
+    assert!(roster.hear(of_mac.machine(), &by_mac).is_ok());
+}
+
+#[test]
+fn two_that_forget_each_other_both_leave_whichever_is_heard_first() {
+    for tower_is_first in [true, false] {
+        let here = computer(Role::Controls);
+        let (mac, tower) = (computer(Role::Controls), computer(Role::Controls));
+        let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+        let mut roster = open(&folder, &chip).unwrap();
+        let (of_tower, _) = joined(&here, &tower);
+        roster.add("two", &of_tower, None, NOW).unwrap();
+        let ids = (of_mac.machine(), of_tower.machine());
+        let mut both = [
+            (ids.1, forgets(&Chip::of(&tower), ids.0)),
+            (ids.0, forgets(&Chip::of(&mac), ids.1)),
+        ];
+        if !tower_is_first {
+            both.reverse();
+        }
+        for (from, notice) in &both {
+            let (ours, _) = roster.hear(*from, notice).unwrap();
+            assert!(ours.is_by(&here.card()));
+        }
+        drop(roster);
+        let again = open(&folder, &chip).unwrap();
+        assert!(again.has_forgotten(ids.0) && again.has_forgotten(ids.1));
+        assert_eq!(again.bridge_names().count(), 0);
+    }
+}
+
+#[test]
+fn one_shown_out_takes_nobody_but_who_showed_it_out() {
+    let here = computer(Role::Controls);
+    let (mac, tower) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (of_tower, _) = joined(&here, &tower);
+    let (of_linux, _) = joined(&here, &Computer::new(Role::Receives));
+    roster.add("two", &of_tower, None, NOW).unwrap();
+    roster.add("three", &of_linux, None, NOW).unwrap();
+    let stolen = of_tower.machine();
+    let by_mac = forgets(&Chip::of(&mac), stolen);
+    roster.hear(of_mac.machine(), &by_mac).unwrap();
+    for other in [of_linux.machine(), MachineId::new([9; 32])] {
+        let refused = roster.hear(stolen, &forgets(&Chip::of(&tower), other));
+        assert_eq!(refused, Err(RosterError::Forgotten));
+    }
+    assert_eq!(roster.bridge_names().count(), 2);
+
+    let (folder, chip, of_tower) = with_a_bridge(&here, &tower);
+    let mut roster = open(&folder, &chip).unwrap();
+    roster.add("two", &of_mac, None, NOW).unwrap();
+    roster.forget(of_tower.machine()).unwrap();
+    let by_tower = forgets(&Chip::of(&tower), of_mac.machine());
+    let refused = roster.hear(of_tower.machine(), &by_tower);
+    assert_eq!(refused, Err(RosterError::Forgotten), "a person did it here");
+}
+
+#[test]
+fn being_forgotten_takes_that_bridge_only_and_is_never_our_word() {
+    let here = computer(Role::Controls);
+    let (mac, windows) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, of_mac) = with_a_bridge(&here, &mac);
+    let mut roster = open(&folder, &chip).unwrap();
+    let (of_windows, _) = joined(&here, &windows);
+    roster.add("two", &of_windows, None, NOW).unwrap();
+    let by = of_mac.machine();
+    let false_word = forgets(&Chip::of(&windows), chip.identity()).signature;
+    let refused = roster.was_forgotten_by(by, false_word);
+    assert_eq!(refused, Err(RosterError::Tampered));
+    let word = forgets(&Chip::of(&mac), chip.identity()).signature;
+    assert_eq!(
+        roster.was_forgotten_by(by, word),
+        Ok(vec!["one".to_owned()])
+    );
+    drop(roster);
+    let mut again = open(&folder, &chip).unwrap();
+    assert_eq!(again.bridge_names().collect::<Vec<_>>(), ["two"]);
+    assert_eq!(again.forgotten_by().collect::<Vec<_>>(), [by]);
+    assert!(!again.has_forgotten(by) && again.to_tell(of_windows.machine()).is_empty());
+    assert_eq!(again.forget(by), Ok(Vec::new()), "it was not me");
+    assert_eq!(again.forgotten_by().count(), 0);
+    assert_eq!(again.to_tell(of_windows.machine()).len(), 1);
 }

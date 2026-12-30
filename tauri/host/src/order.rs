@@ -97,11 +97,16 @@ impl Order {
 }
 
 pub fn is_order_text(text: &str) -> bool {
-    text.len() <= MAX_SIGNED_BYTES
-        && [HEADER, FORGET_HEADER, LIST_HEADER].iter().any(|header| {
-            text.strip_prefix(header)
-                .is_some_and(|rest| rest.starts_with('\n'))
-        })
+    text.len() <= MAX_SIGNED_BYTES && (starts_with(text, HEADER) || is_list_text(text))
+}
+
+pub fn is_list_text(text: &str) -> bool {
+    starts_with(text, LIST_HEADER) || starts_with(text, FORGET_HEADER)
+}
+
+fn starts_with(text: &str, header: &str) -> bool {
+    let rest = text.strip_prefix(header);
+    rest.is_some_and(|rest| rest.starts_with('\n'))
 }
 
 pub fn signed_text(

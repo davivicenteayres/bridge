@@ -13,8 +13,9 @@ use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
 use crate::disk::lock_soon;
+use crate::forgetting::{Notice, notice_text};
 use crate::join::{Asks, Card, Failure, LASTS_SECONDS, Opening, Proof, Session, Side};
-use crate::order::{LIST_HEADER, encoded};
+use crate::order::{Base64Bytes, LIST_HEADER, OrderSignature, encoded};
 use crate::peers::{MachineId, OrderKey, Peers};
 use crate::roads::Bridged;
 
@@ -22,6 +23,7 @@ use crate::roads::Bridged;
 pub(crate) mod tests;
 
 pub const TRIES_A_DAY: usize = 10;
+const MOST_STRANGERS: usize = 200;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
@@ -43,6 +45,7 @@ pub enum RosterError {
     NotThere,
     NotTheSame,
     TooManyTries,
+    TooMany,
 }
 
 impl From<io::Error> for RosterError {
@@ -122,7 +125,17 @@ struct KeptVouch {
 struct Body {
     role: KeptRole,
     bridges: Vec<Bridge>,
-    forgotten: BTreeSet<MachineId>,
+    forgotten: BTreeMap<MachineId, Gone>,
+    forgotten_by: BTreeMap<MachineId, KeptCard>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Gone {
+    signed: OrderSignature,
+    told: BTreeMap<MachineId, OrderSignature>,
+    card: Option<KeptCard>,
+    taken_by: BTreeSet<MachineId>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -265,7 +278,8 @@ impl<K: Keys> Roster<K> {
         let empty = Body {
             role: role.into(),
             bridges: Vec::new(),
-            forgotten: BTreeSet::new(),
+            forgotten: BTreeMap::new(),
+            forgotten_by: BTreeMap::new(),
         };
         let mut roster = Self {
             folder: folder.to_owned(),
@@ -391,7 +405,7 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn has_forgotten(&self, machine: MachineId) -> bool {
-        self.body.forgotten.contains(&machine)
+        self.body.forgotten.contains_key(&machine)
     }
 
     pub fn vouched_by(&self, machine: MachineId) -> impl Iterator<Item = MachineId> {
@@ -468,15 +482,12 @@ impl<K: Keys> Roster<K> {
 
     pub fn forget(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
         self.settle()?;
-        if self.find(machine).is_none() {
+        let turned_us_out = self.body.forgotten_by.contains_key(&machine);
+        if self.find(machine).is_none() && !turned_us_out {
             let is_done = self.has_forgotten(machine);
             return is_done.then(Vec::new).ok_or(RosterError::NotThere);
         }
-        let forgets_all = self.role() == Role::Receives;
-        let (gone, kept) = self.split(|bridge| forgets_all || bridge.machine() == machine);
-        let mut next = self.body.clone();
-        next.bridges = kept;
-        next.forgotten.extend(gone.iter().map(Bridge::machine));
+        let (next, gone) = self.without(machine)?;
         if let Err(why) = self.write(next) {
             self.settle()?;
             if !self.has_forgotten(machine) {
@@ -484,6 +495,174 @@ impl<K: Keys> Roster<K> {
             }
         }
         Ok(names(gone))
+    }
+
+    pub fn hear(
+        &mut self,
+        from: MachineId,
+        notice: &Notice,
+    ) -> Result<(Notice, Vec<String>), RosterError> {
+        let gone = notice.gone;
+        let theirs = self.card_of(from).ok_or(RosterError::NotThere)?;
+        let is_one_of_us = gone == from || gone == self.keys.identity();
+        if !notice.is_by(&theirs) || theirs.orders.is_none() || is_one_of_us {
+            return Err(RosterError::Tampered);
+        }
+        let out = self.body.forgotten.get(&from);
+        if out.is_some_and(|it| !it.taken_by.contains(&gone)) {
+            return Err(RosterError::Forgotten);
+        }
+        self.settle()?;
+        let (mut next, mut dropped) = (self.body.clone(), Vec::new());
+        if !self.has_forgotten(gone) {
+            if self.card_of(gone).is_none() && self.strangers_by(from) >= MOST_STRANGERS {
+                return Err(RosterError::TooMany);
+            }
+            (next, dropped) = self.without(gone)?;
+        }
+        let kept = next.forgotten.get_mut(&gone);
+        let kept = kept.ok_or(RosterError::NotThere)?;
+        kept.taken_by.insert(from);
+        kept.told.insert(from, notice.signature);
+        let signature = kept.signed;
+        if next != self.body {
+            self.write(next)?;
+        }
+        Ok((Notice { gone, signature }, names(dropped)))
+    }
+
+    pub fn heard(&mut self, from: MachineId, said: &[Notice]) -> Result<(), RosterError> {
+        self.settle()?;
+        let theirs = self.card_of(from).ok_or(RosterError::NotThere)?;
+        let mut next = self.body.clone();
+        for notice in said {
+            let ours = next.forgotten.get_mut(&notice.gone);
+            let ours = ours.ok_or(RosterError::NotThere)?;
+            if !notice.is_by(&theirs) {
+                return Err(RosterError::Tampered);
+            }
+            ours.told.insert(from, notice.signature);
+        }
+        if next == self.body {
+            return Ok(());
+        }
+        self.write(next)
+    }
+
+    pub fn was_forgotten_by(
+        &mut self,
+        by: MachineId,
+        signature: OrderSignature,
+    ) -> Result<Vec<String>, RosterError> {
+        if self.body.forgotten_by.contains_key(&by) || self.has_forgotten(by) {
+            return Ok(Vec::new());
+        }
+        let bridge = self.find(by).and_then(|at| self.body.bridges.get(at));
+        let card = bridge.ok_or(RosterError::NotThere)?.theirs.clone();
+        let theirs = card.read().ok_or(RosterError::Tampered)?.card;
+        let gone = self.keys.identity();
+        if !(Notice { gone, signature }).is_by(&theirs) {
+            return Err(RosterError::Tampered);
+        }
+        self.settle()?;
+        let leaving = self.leaving_with(by);
+        let (left, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
+        let mut next = self.body.clone();
+        next.bridges = kept;
+        next.forgotten_by.insert(by, card);
+        self.write(next)?;
+        Ok(names(left))
+    }
+
+    pub fn forgotten_by(&self) -> impl Iterator<Item = MachineId> {
+        self.body.forgotten_by.keys().copied()
+    }
+
+    pub fn shown_out(&self) -> impl Iterator<Item = MachineId> {
+        let known = self.body.forgotten.iter();
+        let known = known.filter(|(_, gone)| gone.card.is_some());
+        known.map(|(&machine, _)| machine)
+    }
+
+    pub fn notice_of(&self, gone: MachineId) -> Option<Notice> {
+        let signature = self.body.forgotten.get(&gone)?.signed;
+        Some(Notice { gone, signature })
+    }
+
+    pub fn to_tell(&self, machine: MachineId) -> Vec<Notice> {
+        let untold = self.body.forgotten.iter();
+        let untold = untold.filter(|(_, gone)| !gone.told.contains_key(&machine));
+        let untold = untold.map(|(&gone, kept)| Notice {
+            gone,
+            signature: kept.signed,
+        });
+        untold.collect()
+    }
+
+    pub fn not_told(&self) -> BTreeMap<MachineId, BTreeSet<MachineId>> {
+        let met = self.body.bridges.iter();
+        let met = met.filter(|bridge| bridge.waiting_since.is_none());
+        let met: BTreeSet<_> = met.map(Bridge::machine).collect();
+        let mut missing = BTreeMap::new();
+        for (&gone, kept) in &self.body.forgotten {
+            let still = met.iter().filter(|it| !kept.told.contains_key(it));
+            let still: BTreeSet<_> = still.copied().collect();
+            if !still.is_empty() {
+                missing.insert(gone, still);
+            }
+        }
+        missing
+    }
+
+    fn strangers_by(&self, from: MachineId) -> usize {
+        let forgotten = self.body.forgotten.values();
+        let strangers = forgotten.filter(|it| it.card.is_none() && it.taken_by.contains(&from));
+        strangers.count()
+    }
+
+    fn kept_card(&self, machine: MachineId) -> Option<&KeptCard> {
+        let at = self.find(machine);
+        let bridge = at.and_then(|at| self.body.bridges.get(at));
+        let out = self.body.forgotten.get(&machine);
+        let out = out.and_then(|it| it.card.as_ref());
+        let card = bridge.map(|bridge| &bridge.theirs).or(out);
+        card.or_else(|| self.body.forgotten_by.get(&machine))
+    }
+
+    fn card_of(&self, machine: MachineId) -> Option<Card> {
+        Some(self.kept_card(machine)?.read()?.card)
+    }
+
+    fn without(&self, machine: MachineId) -> Result<(Body, Vec<Bridge>), RosterError> {
+        let leaving = self.leaving_with(machine);
+        let (left, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
+        let signed = self
+            .keys
+            .sign_list(&notice_text(self.keys.identity(), machine));
+        let signed = signed.and_then(|it| it.try_into().ok());
+        let gone = Gone {
+            signed: Base64Bytes(signed.ok_or(RosterError::CouldNotSign)?),
+            told: BTreeMap::new(),
+            card: self.kept_card(machine).cloned(),
+            taken_by: BTreeSet::new(),
+        };
+        let mut next = self.body.clone();
+        next.bridges = kept;
+        next.forgotten.insert(machine, gone);
+        next.forgotten_by.remove(&machine);
+        Ok((next, left))
+    }
+
+    fn leaving_with(&self, machine: MachineId) -> BTreeSet<MachineId> {
+        let mut leaving = BTreeSet::from([machine]);
+        for bridge in &self.body.bridges {
+            if let Some(vouch) = &bridge.vouched
+                && leaving.contains(&vouch.by)
+            {
+                leaving.insert(bridge.machine());
+            }
+        }
+        leaving
     }
 
     pub fn can_join(&self) -> Result<(), RosterError> {
@@ -609,14 +788,7 @@ impl<K: Keys> Roster<K> {
     pub fn take_out(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
         self.settle()?;
         self.find(machine).ok_or(RosterError::NotThere)?;
-        let mut leaving = BTreeSet::from([machine]);
-        for bridge in &self.body.bridges {
-            if let Some(vouch) = &bridge.vouched
-                && leaving.contains(&vouch.by)
-            {
-                leaving.insert(bridge.machine());
-            }
-        }
+        let leaving = self.leaving_with(machine);
         let (gone, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
         let mut next = self.body.clone();
         next.bridges = kept;
@@ -658,7 +830,11 @@ impl<K: Keys> Roster<K> {
         let machines: BTreeSet<_> = bridges.iter().map(Bridge::machine).collect();
         let names: BTreeSet<_> = bridges.iter().map(|bridge| &bridge.name).collect();
         let is_single = machines.len() == bridges.len() && names.len() == bridges.len();
-        if !is_single || !machines.is_disjoint(&body.forgotten) {
+        if !is_single
+            || machines
+                .iter()
+                .any(|it| body.forgotten.contains_key(it) || body.forgotten_by.contains_key(it))
+        {
             return Err(RosterError::Tampered);
         }
         bridges.iter().enumerate().try_for_each(|(at, bridge)| {

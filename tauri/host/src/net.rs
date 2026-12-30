@@ -11,8 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
+use crate::forgetting::Notice;
 use crate::hands::Outcome;
-use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order};
+use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
 
 mod caller;
@@ -55,6 +56,8 @@ pub enum Answer {
     Seen(Seen),
     PassTaken,
     SameBridge(Base64Bytes<32>),
+    Forgot(Vec<Notice>),
+    ShownOut(OrderSignature),
     NeedsPass,
     NeedsConfirmation,
     Outcome(Outcome),
@@ -70,6 +73,7 @@ pub enum Asked {
     Pass(Pass),
     Piece { crossing: CrossingId, at: u64 },
     SameBridge(Base64Bytes<32>),
+    Forgot(Vec<Notice>),
 }
 
 impl Asked {
@@ -88,6 +92,7 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Guests {
     machines: Arc<Mutex<BTreeSet<MachineId>>>,
     waiting: Arc<Mutex<BTreeSet<MachineId>>>,
+    shown_out: Arc<Mutex<BTreeSet<MachineId>>>,
     missed: Arc<Mutex<Tally>>,
 }
 
@@ -96,6 +101,7 @@ impl Guests {
         Self {
             machines: Arc::new(Mutex::new(machines.into_iter().collect())),
             waiting: Arc::default(),
+            shown_out: Arc::default(),
             missed: Arc::default(),
         }
     }
@@ -109,7 +115,15 @@ impl Guests {
     }
 
     pub fn may_knock(&self, machine: MachineId) -> bool {
-        self.has(machine) || held(&self.waiting).contains(&machine)
+        self.has(machine) || held(&self.waiting).contains(&machine) || self.was_shown_out(machine)
+    }
+
+    fn was_shown_out(&self, machine: MachineId) -> bool {
+        held(&self.shown_out).contains(&machine)
+    }
+
+    fn only_these_are_out(&self, machines: impl IntoIterator<Item = MachineId>) {
+        *held(&self.shown_out) = machines.into_iter().collect();
     }
 
     fn miss(&self, count: impl FnOnce(&mut Tally) -> &mut u32) {

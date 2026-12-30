@@ -14,6 +14,8 @@ public enum HostEvent: Sendable, Equatable {
     case news(errand: UInt64, HostNews)
     case settled(crossing: String, HostMoved)
     case computers([HostComputer])
+    case forgotten([HostForgotten])
+    case forgotYou(by: [HostMachine])
     case closed(HostClosing)
 }
 
@@ -111,6 +113,8 @@ enum HostLine: Decodable {
     case news(News)
     case settled(Settled)
     case computers([HostComputer])
+    case forgotten([HostForgotten])
+    case forgotYou([HostMachine])
 
     init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -122,6 +126,8 @@ enum HostLine: Decodable {
             case "news": .news(try one.read())
             case "settled": .settled(try one.read())
             case "computers": .computers(try one.read())
+            case "forgotten": .forgotten(try one.read())
+            case "forgotYou": .forgotYou(try one.read())
             default: throw one.unknown
             }
     }
@@ -248,6 +254,8 @@ public actor HostTalk {
         case .settled(let settled):
             told.yield(.settled(crossing: settled.crossing, settled.how))
         case .computers(let all): told.yield(.computers(all))
+        case .forgotten(let all): told.yield(.forgotten(all))
+        case .forgotYou(let by): told.yield(.forgotYou(by: by))
         }
         return true
     }
@@ -267,7 +275,7 @@ public actor HostTalk {
                 }
                 return open(box, as: ask.number)
             case .signList(let text):
-                guard text.utf8.starts(with: OrderChipKey.listHeader.utf8) else { return reply(.failed, to: ask.number) }
+                guard OrderChipKey.isList(text) else { return reply(.failed, to: ask.number) }
                 answer = try keys.signOrder(text).map(HostAnswer.bytes) ?? .nothing
             case .orderKey: answer = try keys.orderPoint().map(HostAnswer.bytes) ?? .nothing
             case .makeOrderKey: answer = .bytes(try keys.makeOrderKey())

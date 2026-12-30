@@ -178,3 +178,54 @@ async fn one_that_breaks_is_tried_again() {
     });
     assert!(again.await.is_ok());
 }
+
+#[tokio::test]
+async fn one_told_later_still_hears_who_was_forgotten() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let gone = both_know([&a, &b], &computer().0);
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    let addresses = of_a.addresses.clone();
+    let there = b.keys.identity();
+    let told = async {
+        assert!(a.host.leave(gone, Leaving::Forgotten).await);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!b.list.lock().unwrap().has_forgotten(gone));
+        assert!(addresses.put(there, b.address.clone()));
+        while !a.host.not_told().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let told = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = told => {}
+        }
+    });
+    assert!(told.await.is_ok());
+    assert!(b.list.lock().unwrap().has_forgotten(gone));
+}
+
+#[tokio::test]
+async fn one_refused_at_the_door_goes_to_hear_why_by_itself() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    assert!(b.host.leave(a.keys.identity(), Leaving::Forgotten).await);
+    let of_a = touch(&a, "http://127.0.0.1:9", None);
+    assert!(of_a.addresses.put(there, b.address.clone()));
+    let knows = async {
+        assert_eq!(a.stops_one_at(&b).await, Err(Lost::Forgotten));
+        while a.host.forgotten_by().await.is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let knows = timeout(SOON, async {
+        tokio::select! {
+            () = of_a.keep(|_| ()) => {}
+            () = knows => {}
+        }
+    });
+    assert!(knows.await.is_ok());
+    assert_eq!(a.host.forgotten_by().await, [there]);
+}

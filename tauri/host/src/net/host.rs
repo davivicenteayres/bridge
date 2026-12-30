@@ -14,18 +14,21 @@ use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
-use crate::computers::Listed;
+use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
+use crate::forgetting::{MOST_AT_ONCE, Notice};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
-use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES};
+use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
+use crate::roster::RosterError;
 
 const HANDSHAKES: usize = 32;
 const UNPROVEN_ADDRESSES: usize = 8;
 const LINES_PER_PEER: usize = 4;
+const MOST_TALKS_AT_THE_DOOR: usize = 16;
 pub(super) const ORDERS_PER_PEER: usize = 8;
 
 pub type Journal = Box<dyn Fn(&str) + Send + Sync>;
@@ -149,6 +152,13 @@ impl Host {
             self.guests.expect(machine);
         }
         drop(self.members.set(members));
+        self.see_who_is_out();
+    }
+
+    fn see_who_is_out(&self) {
+        if let Some(members) = self.members.get() {
+            self.guests.only_these_are_out(members.shown_out());
+        }
     }
 
     pub async fn waiting(self: &Arc<Self>) -> BTreeSet<MachineId> {
@@ -167,6 +177,17 @@ impl Host {
             members.map_or_else(Vec::new, |members| members.listed(host.now()))
         });
         listed.await.unwrap_or_default()
+    }
+
+    pub async fn not_told(self: &Arc<Self>) -> Vec<Forgotten> {
+        let host = Arc::clone(self);
+        let missing = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(BTreeMap::new, |members| members.not_told())
+        });
+        let missing = missing.await.unwrap_or_default().into_iter();
+        let missing = missing.map(|(machine, not_told)| Forgotten { machine, not_told });
+        missing.collect()
     }
 
     pub fn joined(&self, machine: MachineId) {
@@ -202,6 +223,105 @@ impl Host {
         }
     }
 
+    pub fn has_to_tell(&self, machine: MachineId) -> bool {
+        let members = self.members.get();
+        members.is_some_and(|members| !members.to_tell(machine).is_empty())
+    }
+
+    pub async fn go_tell(
+        self: &Arc<Self>,
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+    ) -> Result<(), CallError> {
+        let machine = machine_of_address(&address);
+        let host = Arc::clone(self);
+        let known = tokio::task::spawn_blocking(move || {
+            let members = host.members.get()?;
+            Some((members.transcript_of(machine)?, members.to_tell(machine)))
+        });
+        let known = known.await.ok().flatten();
+        let (ours, notices) = known.ok_or(CallError::NotTheSame)?;
+        let line = Caller::knock(endpoint, address, relays).await?;
+        if line.shown_out().is_none() {
+            line.is_the_same(ours).await?;
+        }
+        for some in notices.chunks(MOST_AT_ONCE) {
+            let said = line.tell(some.to_vec()).await?;
+            let host = Arc::clone(self);
+            let kept = tokio::task::spawn_blocking(move || {
+                let members = host.members.get();
+                members.is_some_and(|members| members.heard(machine, &said).is_ok())
+            });
+            if !kept.await.unwrap_or(false) {
+                return Err(CallError::NotUnderstood);
+            }
+        }
+        let Some(signature) = line.shown_out() else {
+            return Ok(());
+        };
+        let host = Arc::clone(self);
+        let kept = tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature));
+        let is_kept = kept.await.unwrap_or(false);
+        is_kept.then_some(()).ok_or(CallError::NotUnderstood)
+    }
+
+    fn was_forgotten_by(&self, by: MachineId, signature: OrderSignature) -> bool {
+        let _one_at_a_time = held(&self.door);
+        let members = self.members.get();
+        let Some(Ok(gone)) = members.map(|it| it.was_forgotten_by(by, signature)) else {
+            return false;
+        };
+        for machine in gone {
+            self.forget(machine);
+        }
+        true
+    }
+
+    pub async fn forgotten_by(self: &Arc<Self>) -> Vec<MachineId> {
+        let host = Arc::clone(self);
+        let by = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(Vec::new, |members| members.forgotten_by())
+        });
+        by.await.unwrap_or_default()
+    }
+
+    async fn hear(self: &Arc<Self>, from: MachineId, notices: Vec<Notice>) -> Answer {
+        let Some(_place) = Place::take(self, from) else {
+            return Answer::Refused;
+        };
+        let host = Arc::clone(self);
+        let said = tokio::task::spawn_blocking(move || {
+            let some = notices.iter().take(MOST_AT_ONCE);
+            some.filter_map(|notice| host.hear_one(from, notice))
+                .collect()
+        });
+        said.await.map_or(Answer::Refused, Answer::Forgot)
+    }
+
+    pub(super) fn hear_one(&self, from: MachineId, notice: &Notice) -> Option<Notice> {
+        let _one_at_a_time = held(&self.door);
+        if !self.guests.has(from) && !self.guests.was_shown_out(from) {
+            return None;
+        }
+        let members = self.members.get()?;
+        let (ours, gone) = match members.hear(from, notice) {
+            Ok(heard) => heard,
+            Err(RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign) => {
+                (self.journal)("não gravei que outro computador foi esquecido; fica cortado.");
+                self.forget(notice.gone);
+                return None;
+            }
+            Err(_) => return None,
+        };
+        for machine in gone {
+            self.forget(machine);
+        }
+        self.see_who_is_out();
+        Some(ours)
+    }
+
     pub async fn leave(self: &Arc<Self>, peer: MachineId, how: Leaving) -> bool {
         let host = Arc::clone(self);
         let left = tokio::task::spawn_blocking(move || host.show_out(peer, how));
@@ -221,6 +341,7 @@ impl Host {
         for machine in gone {
             self.forget(machine);
         }
+        self.see_who_is_out();
         true
     }
 
@@ -335,6 +456,9 @@ impl Host {
     }
 
     async fn receive(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
+        if self.guests.was_shown_out(line.peer) {
+            return self.show_the_door(connection, line).await;
+        }
         let mut greeting = connection.open_uni().await.ok()?;
         greeting.write_all(&words(&Answer::Ready)?).await.ok()?;
         greeting.finish().ok()?;
@@ -344,6 +468,29 @@ impl Host {
         }
         if may_order {
             self.talk(connection, line).await?;
+        }
+        Some(())
+    }
+
+    async fn show_the_door(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
+        let (host, gone) = (Arc::clone(self), line.peer);
+        let ours = tokio::task::spawn_blocking(move || host.members.get()?.notice_of(gone));
+        let ours = ours.await.ok()??;
+        let mut greeting = connection.open_uni().await.ok()?;
+        let said = words(&Answer::ShownOut(ours.signature))?;
+        greeting.write_all(&said).await.ok()?;
+        greeting.finish().ok()?;
+        for _ in 0..MOST_TALKS_AT_THE_DOOR {
+            let accepted = timeout(PATIENCE, connection.accept_bi()).await;
+            let (mut send, mut recv) = accepted.ok()?.ok()?;
+            let read = timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES)).await;
+            let Some(Asked::Forgot(notices)) = Asked::read(&read.ok()?.ok()?) else {
+                self.guests.miss(|tally| &mut tally.orders.garbled);
+                return None;
+            };
+            let answer = self.hear(gone, notices).await;
+            send.write_all(&words(&answer)?).await.ok()?;
+            send.finish().ok()?;
         }
         Some(())
     }
@@ -454,6 +601,10 @@ impl Host {
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }
+        if let Asked::Forgot(notices) = asked {
+            let answer = self.hear(line.peer, notices).await;
+            return Some(Reply::Words(answer));
+        }
         Some(Reply::Words(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,
             Ok(Next::Act(action, data, standing)) => {
@@ -475,7 +626,7 @@ impl Host {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } | Asked::SameBridge(_) => Err(Refusal::NotAPeer),
+            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

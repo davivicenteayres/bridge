@@ -1,10 +1,12 @@
+use std::collections::BTreeSet;
+
 use bridge_core::agents::Shown;
 use serde_json::Value;
 
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
-use crate::computers::Listed;
+use crate::computers::{Forgotten, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -167,6 +169,7 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         },
         Wanted::CancelDeletion,
         Wanted::Join,
+        Wanted::Forget { machine: TO },
     ];
     let shared = shared("wants");
     assert_eq!(shared.len(), wanted.len());
@@ -261,6 +264,8 @@ fn news() -> Vec<News> {
         Ended::Unsure,
         Ended::Forgotten,
         Ended::JoinAgain,
+        Ended::Forgot,
+        Ended::NotForgot,
     ];
     let mut news = vec![
         News::Goes { at: 4, total },
@@ -414,6 +419,11 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 waiting: true,
             },
         ]),
+        ToBridge::Forgotten(vec![Forgotten {
+            machine: FROM,
+            not_told: BTreeSet::from([TO]),
+        }]),
+        ToBridge::ForgotYou(vec![TO]),
     ];
     others.extend(asks.map(|what| ToBridge::Asks {
         number: 2,

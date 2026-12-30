@@ -3,14 +3,16 @@ use std::sync::atomic::AtomicU64;
 use std::time::UNIX_EPOCH;
 
 use super::*;
-use crate::computers::{Listed, keep_telling};
+use crate::computers::keep_telling;
+use crate::forgetting::{Notice, notice_text};
 use crate::hands::{Lost, Orders};
 use crate::join::tests::{Computer, NOW, joined};
 use crate::join::{Accepting, Asks, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
+use crate::link::ToBridge;
 use crate::members::{Book, Leaving, Members, Transcript};
 use crate::net::Road;
-use crate::order::LIST_HEADER;
+use crate::order::is_list_text;
 use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
@@ -36,7 +38,7 @@ impl Keys for Locker {
     }
 
     fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
-        assert!(text.starts_with(LIST_HEADER));
+        assert!(is_list_text(text));
         let signed = self.0.orders.sign(&SystemRandom::new(), text.as_bytes());
         Some(signed.ok()?.as_ref().to_vec())
     }
@@ -239,7 +241,7 @@ async fn one_that_leaves_is_cut_and_out_of_the_list_on_the_disk() {
         assert_eq!(b.told.lock().unwrap().last().unwrap().0, BTreeSet::new());
         let kept = std::fs::read_to_string(b.folder.0.join("computers.json")).unwrap();
         assert!(kept.contains("\\\"bridges\\\":[]"));
-        let is_forgotten = !kept.contains("\\\"forgotten\\\":[]");
+        let is_forgotten = !kept.contains("\\\"forgotten\\\":{}");
         assert_eq!(is_forgotten, how == Leaving::Forgotten);
     }
 }
@@ -426,7 +428,10 @@ async fn the_bridge_is_told_of_every_change_and_never_twice_the_same() {
     } = pair(true).await;
     let (there, told) = (b.keys.identity(), Arc::new(Mutex::new(Vec::new())));
     let heard = Arc::clone(&told);
-    let tells = move |all: Vec<Listed>| {
+    let tells = move |what| {
+        let ToBridge::Computers(all) = what else {
+            return;
+        };
         let short = all.iter().map(|it| (it.machine, it.waiting)).collect();
         heard.lock().unwrap().push(short);
     };
@@ -493,4 +498,101 @@ async fn joining_again_drops_the_pass_of_the_day() {
     joins_again(&b, &of_b, "two");
     a.goes_to_meet(&b).await.unwrap();
     assert_eq!(agents().await.1, Answer::NeedsPass);
+}
+
+fn both_know(sides: [&Side; 2], third: &Computer) -> MachineId {
+    for side in sides {
+        let (proof, _) = joined(&side.keys.0, third);
+        let mut list = side.list.lock().unwrap();
+        list.add("third", &proof, None, NOW).unwrap();
+        list.met(proof.machine(), &proof.transcript().unwrap(), NOW)
+            .unwrap();
+        drop(list);
+        side.host.joined(proof.machine());
+        side.host.guests().add(proof.machine());
+    }
+    third.card().identity
+}
+
+#[tokio::test]
+async fn the_other_forgets_too_and_the_first_knows_who_was_not_told() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    let gone = both_know([&a, &b], &computer().0);
+    assert!(b.host.guests().has(gone) && !a.host.has_to_tell(there));
+    assert!(a.host.leave(gone, Leaving::Forgotten).await);
+    let missing = a.host.not_told().await;
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].machine, gone);
+    assert_eq!(missing[0].not_told, BTreeSet::from([there]));
+    let address = b.address.clone();
+    let told = a.host.go_tell(&a.endpoint, address, &[]).await;
+    assert_eq!(told, Ok(()));
+    assert!(!b.host.guests().has(gone) && b.bridges.of(gone).is_none());
+    assert!(b.list.lock().unwrap().has_forgotten(gone));
+    assert!(a.host.not_told().await.is_empty());
+    assert!(!a.host.has_to_tell(there) && !b.host.has_to_tell(a.keys.identity()));
+    assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
+}
+
+#[tokio::test]
+async fn a_disk_that_refuses_the_notice_still_cuts_the_forgotten_one() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    let gone = both_know([&a, &b], &computer().0);
+    assert!(a.host.leave(gone, Leaving::Forgotten).await);
+    let in_the_way = b.folder.0.join("computers.json.next");
+    std::fs::create_dir(&in_the_way).unwrap();
+    let tells = || a.host.go_tell(&a.endpoint, b.address.clone(), &[]);
+    let _ = tells().await;
+    assert!(!b.host.guests().has(gone) && b.bridges.of(gone).is_none());
+    assert_eq!(a.host.not_told().await[0].not_told, BTreeSet::from([there]));
+    std::fs::remove_dir(&in_the_way).unwrap();
+    assert_eq!(tells().await, Ok(()));
+    assert!(a.host.not_told().await.is_empty());
+}
+
+#[tokio::test]
+async fn one_forgotten_learns_it_at_the_door_after_saying_who_it_forgot() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let (ours, theirs) = (a.keys.identity(), b.keys.identity());
+    let thief = computer().0;
+    let stolen = both_know([&a, &b], &thief);
+    let text = notice_text(stolen, ours);
+    let signed = thief.orders.sign(&SystemRandom::new(), text.as_bytes());
+    let signed = signed.unwrap().as_ref().try_into().unwrap();
+    let word = Notice {
+        gone: ours,
+        signature: Base64Bytes(signed),
+    };
+    assert!(b.host.hear_one(stolen, &word).is_some());
+    assert!(!b.has(&a));
+    assert!(a.host.leave(stolen, Leaving::Forgotten).await);
+    assert_eq!(a.sees(&b).await, Err(CallError::Forgotten));
+    let told = a.host.go_tell(&a.endpoint, b.address.clone(), &[]).await;
+    assert_eq!(told, Ok(()));
+    let has_forgotten = |machine| b.list.lock().unwrap().has_forgotten(machine);
+    assert!(has_forgotten(stolen) && has_forgotten(ours));
+    assert!(b.bridges.of(stolen).is_none() && !b.host.guests().has(stolen));
+    assert_eq!(a.host.forgotten_by().await, [theirs]);
+    assert!(a.bridges.of(theirs).is_none());
+}
+
+#[tokio::test]
+async fn one_shown_out_gives_no_order_and_is_told_why() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    assert!(b.host.leave(a.keys.identity(), Leaving::Forgotten).await);
+    let line = Caller::knock(&a.endpoint, b.address.clone(), &[]).await;
+    assert!(line.unwrap().see(&a.keys).await.is_err());
+    assert_eq!(a.stops_one_at(&b).await, Err(Lost::Forgotten));
+    let there = b.keys.identity();
+    assert!(a.bridges.has_shut_us_out(there));
+    let of_a = a.host.go_tell(&a.endpoint, b.address.clone(), &[]).await;
+    assert_eq!(of_a, Ok(()));
+    assert_eq!(a.host.forgotten_by().await, [there]);
+    assert!(a.bridges.of(there).is_none() && !a.has(&b));
 }

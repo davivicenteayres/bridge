@@ -176,9 +176,10 @@ async fn serve(
             link: Arc::clone(&link),
             addresses: addresses.clone(),
             bridges: bridges.clone(),
+            host: Arc::clone(&host),
         });
         let telling = Arc::clone(&link);
-        let tells = move |all| telling.computers(all);
+        let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
         let (expecting, moving) = (Arc::clone(&host), hands.clone());
         let people = to_server().zip(to_server()).zip(list);
