@@ -12,7 +12,7 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: "kb-jobs-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder.appending(path: "4c86d518"), withIntermediateDirectories: true)
         if let needs {
-            try Data(#"{"state":"working","detail":"segredo","needs":"\#(needs)"}"#.utf8).write(to: folder.appending(path: "4c86d518/state.json"))
+            try Data(#"{"state":"working","detail":"segredo","needs":"\#(needs)","inFlight":"outro formato"}"#.utf8).write(to: folder.appending(path: "4c86d518/state.json"))
         }
         return folder
     }

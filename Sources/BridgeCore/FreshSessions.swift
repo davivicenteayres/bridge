@@ -6,6 +6,10 @@ extension BackgroundSessions {
     static let freshPrefix = "kb-first:"
     static let overPrefix = "kb-over:"
 
+    struct Asking: Decodable {
+        var needs: String?
+    }
+
     struct Job: Decodable {
         struct InFlight: Decodable {
             var tasks, queued, drainableMonitors: Int
@@ -13,12 +17,9 @@ extension BackgroundSessions {
 
         struct Child: Decodable {}
 
-        var needs: String?
         var tempo: String?
         var inFlight: InFlight?
         var children: [Child]?
-
-        var awaitsFirstMessage: Bool { needs == firstNeed }
 
         var isOver: Bool {
             guard tempo == "idle", let inFlight, children?.isEmpty != false else { return false }
@@ -39,9 +40,9 @@ extension BackgroundSessions {
         return Set(line.dropFirst(prefix.count).split(separator: ",").map(String.init).filter(SessionAttach.isShortID))
     }
 
-    static func job(_ shortID: String, in jobs: URL) -> Job? {
+    static func read<T: Decodable>(_ shortID: String, in jobs: URL) -> T? {
         guard SessionAttach.isShortID(shortID), let data = try? Data(contentsOf: jobs.appending(path: "\(shortID)/state.json")) else { return nil }
-        return try? JSONDecoder().decode(Job.self, from: data)
+        return try? JSONDecoder().decode(T.self, from: data)
     }
 
     func corrected(_ sessions: [BackgroundSession], output: String) -> [BackgroundSession] {
@@ -50,11 +51,12 @@ extension BackgroundSessions {
         return sessions.map { session in
             let (mayBeFresh, mayBeStuck) = (Self.mayBeFresh(session), Self.mayBeStuck(session))
             guard mayBeFresh || mayBeStuck, let id = session.shortID else { return session }
-            let job = device == .mac ? Self.job(id, in: config.macJobs) : nil
+            let asking: Asking? = device == .mac && mayBeFresh ? Self.read(id, in: config.macJobs) : nil
+            let job: Job? = device == .mac && mayBeStuck ? Self.read(id, in: config.macJobs) : nil
             var session = session
-            if mayBeFresh, job?.awaitsFirstMessage ?? fresh.contains(id) {
+            if mayBeFresh, asking?.needs == Self.firstNeed || fresh.contains(id) {
                 session.state = .fresh
-            } else if mayBeStuck, job?.isOver ?? over.contains(id) {
+            } else if mayBeStuck, job?.isOver == true || over.contains(id) {
                 session.state = .done
                 session.listWasStuck = true
             }

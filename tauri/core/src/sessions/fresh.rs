@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use super::{Kind, Session, State, Status};
 use crate::agents::is_attach_id;
@@ -8,9 +9,13 @@ use crate::agents::is_attach_id;
 const FIRST_NEED: &str = "send a prompt to start";
 
 #[derive(Deserialize)]
+struct Asking {
+    needs: Option<String>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Job {
-    needs: Option<String>,
     tempo: Option<String>,
     in_flight: Option<InFlight>,
     children: Option<serde_json::Value>,
@@ -25,10 +30,6 @@ struct InFlight {
 }
 
 impl Job {
-    fn awaits_first_message(&self) -> bool {
-        self.needs.as_deref() == Some(FIRST_NEED)
-    }
-
     fn is_over(&self) -> bool {
         let nothing_left = self.in_flight.as_ref().is_some_and(|left| {
             left.tasks == 0 && left.queued == 0 && left.drainable_monitors == 0
@@ -41,7 +42,7 @@ impl Job {
     }
 }
 
-fn job(home: &Path, short_id: &str) -> Option<Job> {
+fn read<T: DeserializeOwned>(home: &Path, short_id: &str) -> Option<T> {
     let file = home
         .join(".claude")
         .join("jobs")
@@ -65,20 +66,16 @@ pub(super) fn marked(mut sessions: Vec<Session>, home: Option<&str>) -> Vec<Sess
         return sessions;
     };
     for session in sessions.iter_mut().filter(|session| may_differ(session)) {
-        let Some(job) = session
-            .short_id
-            .as_deref()
-            .filter(|id| is_attach_id(id))
-            .and_then(|id| job(home, id))
-        else {
+        let Some(id) = session.short_id.as_deref().filter(|id| is_attach_id(id)) else {
             continue;
         };
-        match session.state {
-            Some(State::Blocked) if job.awaits_first_message() => {
+        if session.state == Some(State::Blocked) {
+            if read::<Asking>(home, id).is_some_and(|job| job.needs.as_deref() == Some(FIRST_NEED))
+            {
                 session.state = Some(State::Fresh);
             }
-            Some(State::Working) if job.is_over() => session.state = Some(State::Done),
-            _ => {}
+        } else if read::<Job>(home, id).is_some_and(|job| job.is_over()) {
+            session.state = Some(State::Done);
         }
     }
     sessions
@@ -117,7 +114,7 @@ mod tests {
         ] {
             std::fs::write(
                 job.join("state.json"),
-                format!(r#"{{"detail":"x","needs":"{needs}"}}"#),
+                format!(r#"{{"detail":"x","needs":"{needs}","inFlight":"another shape"}}"#),
             )
             .unwrap();
             assert_eq!(state(idle()), Some(expected));
