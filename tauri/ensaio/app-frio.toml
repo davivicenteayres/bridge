@@ -1,0 +1,25 @@
+[profile.release]
+opt-level = "z"
+
+[profile.release.package]
+bridge-app = { opt-level = "s" }
+bridge-core = { opt-level = "s" }
+bridge-win-sys = { opt-level = "s" }
+tauri = { opt-level = "s" }
+tauri-runtime = { opt-level = "s" }
+tauri-runtime-wry = { opt-level = "s" }
+wry = { opt-level = "s" }
+tao = { opt-level = "s" }
+webview2-com = { opt-level = "s" }
+serde = { opt-level = "s" }
+serde_json = { opt-level = "s" }
+serde_core = { opt-level = "s" }
+tokio = { opt-level = "s" }
+bytes = { opt-level = "s" }
+sha2 = { opt-level = "s" }
+base64 = { opt-level = "s" }
+vt100 = { opt-level = "s" }
+vte = { opt-level = "s" }
+hashbrown = { opt-level = "s" }
+brotli = { opt-level = "s" }
+brotli-decompressor = { opt-level = "s" }
