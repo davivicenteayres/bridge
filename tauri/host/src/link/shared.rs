@@ -92,6 +92,7 @@ fn both_sides_read_and_sign_the_same_words() {
             data,
             nonce: Base64Bytes([3; 32]),
         };
+        assert_eq!(order.crossing().is_some(), action == Action::Move);
         asked.push((Question::SignOrder(order.clone()), order.text()));
         if !matches!(action, Action::Agents | Action::Stop) {
             asked.push(confirms(ToConfirm::Order(order)));
@@ -116,6 +117,22 @@ fn both_sides_read_and_sign_the_same_words() {
         assert_eq!(shared["line"], serde_json::to_value(line).unwrap());
         assert_eq!(shared["text"], text);
     }
+}
+
+#[test]
+fn both_sides_sign_the_same_words_to_join() {
+    let said = crate::join::tests::known_accepting().map(|accepting| {
+        let line = ToBridge::Asks {
+            number: 1,
+            errand: Some(7),
+            what: Question::AcceptJoin {
+                bridge: "ab".repeat(16),
+                joining: Box::new(Joining::of(&accepting)),
+            },
+        };
+        serde_json::json!({"line": line, "text": accepting.to_sign()})
+    });
+    assert_eq!(said.to_vec(), shared("joins"));
 }
 
 fn confirms(what: ToConfirm) -> (Question, String) {
@@ -460,7 +477,22 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
     let news = news()
         .into_iter()
         .map(|what| ToBridge::News { errand: 7, what });
-    for (part, lines) in [("news", news.collect()), ("others", others)] {
+    let windows = vec![
+        ToBridge::Crosses {
+            errand: 7,
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+        },
+        ToBridge::Confirming {
+            errand: 7,
+            is_open: true,
+        },
+    ];
+    let parts = [
+        ("news", news.collect()),
+        ("others", others),
+        ("windows", windows),
+    ];
+    for (part, lines) in parts {
         let lines: Vec<ToBridge> = lines;
         let said: Vec<Value> = lines
             .iter()

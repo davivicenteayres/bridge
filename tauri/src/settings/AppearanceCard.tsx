@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ThemeSide } from "../design/themes.ts";
 import { Glass } from "../shell/Glass.tsx";
+import { Segmented } from "../shell/Segmented.tsx";
 import {
   appearanceTexts,
   coreAppearance,
@@ -132,19 +133,16 @@ export function AppearanceCardView({
               <div>
                 <span>{appearanceTexts.mode}</span>
               </div>
-              <div className="segmented" role="group" aria-label={appearanceTexts.mode}>
-                {modes.map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={view.mode === mode}
-                    disabled={busy}
-                    onClick={() => onMode(mode)}
-                  >
-                    {appearanceTexts.modes[mode]}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                name={appearanceTexts.mode}
+                options={modes.map((id) => ({
+                  id,
+                  label: appearanceTexts.modes[id],
+                  disabled: busy,
+                }))}
+                chosen={view.mode}
+                pick={onMode}
+              />
             </li>
             <li>
               <div>
@@ -169,19 +167,16 @@ export function AppearanceCardView({
                 <span>{appearanceTexts.motion}</span>
                 <small className="secondary">{appearanceTexts.motionNote}</small>
               </div>
-              <div className="segmented" role="group" aria-label={appearanceTexts.motion}>
-                {motions.map((motion) => (
-                  <button
-                    key={motion}
-                    type="button"
-                    aria-pressed={view.motion === motion}
-                    disabled={busy}
-                    onClick={() => onMotion(motion)}
-                  >
-                    {appearanceTexts.motions[motion]}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                name={appearanceTexts.motion}
+                options={motions.map((id) => ({
+                  id,
+                  label: appearanceTexts.motions[id],
+                  disabled: busy,
+                }))}
+                chosen={view.motion}
+                pick={onMotion}
+              />
             </li>
           </ul>
           <ThemeGrid side="dark" chosen={view.dark} busy={busy} onChoose={onTheme} />

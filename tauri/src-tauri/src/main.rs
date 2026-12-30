@@ -10,6 +10,7 @@ mod frame;
 mod game_mode;
 mod glass;
 mod history;
+mod host;
 mod log_place;
 mod mac_moves;
 mod mac_view;
@@ -65,8 +66,32 @@ fn start_menu() -> bool {
 }
 
 #[tauri::command]
+fn first_open() -> Option<bridge_core::demo::FirstOpen> {
+    bridge_core::demo::demo_first_open(std::env::args())
+}
+
+#[tauri::command]
+fn first_open_passage(passage: bridge_core::trace::FirstOpenPassage) -> Result<(), String> {
+    if !first_open().is_some_and(|asked| asked.measured) {
+        return Err("a medida só roda com --demo-first-open-measure.".to_owned());
+    }
+    let line = bridge_core::trace::passage_line(&passage)?;
+    bridge_core::log::write(
+        bridge_core::log::Level::Info,
+        bridge_core::log::Area::App,
+        &line,
+    );
+    Ok(())
+}
+
+#[tauri::command]
 fn demo_scroll_to() -> Option<String> {
     bridge_core::demo::demo_scroll_to(std::env::args())
+}
+
+#[tauri::command]
+fn demo_computer() -> Option<String> {
+    bridge_core::demo::demo_computer(std::env::args())
 }
 
 fn home() -> Option<String> {
@@ -325,6 +350,11 @@ fn main() -> ExitCode {
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
             let bridge_folder = data.join("KiwiBridge");
+            app.manage(if demo {
+                host::Host::demo()
+            } else {
+                host::Host::at(&bridge_folder)
+            });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
             let standard = if demo {
@@ -423,6 +453,14 @@ fn main() -> ExitCode {
             demo_free,
             start_menu,
             demo_scroll_to,
+            demo_computer,
+            host::host_watch,
+            host::host_wake,
+            host::host_number,
+            host::host_ask,
+            host::host_cancel,
+            first_open,
+            first_open_passage,
             agents::list_agents,
             agents::shell_status,
             agents::open_in_terminal,
@@ -489,10 +527,13 @@ fn main() -> ExitCode {
         }
     };
     let mut asked = false;
-    let code = app.run_return(move |_, event| match event {
+    let code = app.run_return(move |app, event| match event {
         tauri::RunEvent::ExitRequested { .. } => asked = true,
         tauri::RunEvent::Exit => {
             closing.begin(exit_reason(Computer::current(), asked), Level::Info);
+            if let Some(host) = app.try_state::<host::Host>() {
+                host.stop();
+            }
             closing.end();
             if demo {
                 log.release();

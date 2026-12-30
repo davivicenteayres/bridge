@@ -638,7 +638,9 @@ fn is_busy(session: &Session) -> bool {
 const fn delivered(said: &MessageOutcome) -> Result<Outcome, Why> {
     match said {
         MessageOutcome::Delivered => Ok(Outcome::Said(Said::Delivered)),
-        MessageOutcome::Queued => Ok(Outcome::Said(Said::Queued)),
+        MessageOutcome::Queued
+        | MessageOutcome::QueuedBehindPermission
+        | MessageOutcome::QueuedBehindPermissionOnTheMac => Ok(Outcome::Said(Said::Queued)),
         MessageOutcome::NeedsAnswer => Err(Why::NeedsAnswer),
         MessageOutcome::NotDelivered(_) => Err(Why::NotDelivered),
         MessageOutcome::Unsure(_) => Err(Why::Unsure),

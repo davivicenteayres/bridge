@@ -221,7 +221,7 @@ struct PresetsView: View {
                             Text("Nenhuma").tag(String?.none)
                             ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                         }
-                        .labelsHidden().frame(width: 220)
+                        .labelsHidden().fixedSize()
                         Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
                     }
                 }

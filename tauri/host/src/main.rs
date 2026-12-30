@@ -110,7 +110,11 @@ fn open(
         .enable_all()
         .build();
     match runtime {
-        Ok(runtime) => runtime.block_on(serve(mode, peers, list, talk, closed)),
+        Ok(runtime) => {
+            let code = runtime.block_on(serve(mode, peers, list, talk, closed));
+            runtime.shutdown_background();
+            code
+        }
         Err(why) => {
             eprintln!("bridge-host: não começou: {why}");
             ExitCode::FAILURE

@@ -45,12 +45,14 @@ extension EloOut {
         public var name: String?
         public var note: String?
         public var delivery: String?
+        public var asksPermission: Bool?
 
-        public init(shortID: String?, name: String?, note: String? = nil, delivery: String? = nil) {
+        public init(shortID: String?, name: String?, note: String? = nil, delivery: String? = nil, asksPermission: Bool? = nil) {
             self.shortID = shortID
             self.name = name
             self.note = note
             self.delivery = delivery
+            self.asksPermission = asksPermission
         }
     }
 }
@@ -359,8 +361,12 @@ public struct LiveEloSessions: EloSessions {
                 guard value.1.holds == approved.holds else { return .failure(EloSessionRules.agentChanged) }
                 session = value.0
             }
-            let delivery = await background().send(said.message, to: said.session).delivery
-            return .success(EloOut.SessionDone(shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind))
+            let outcome = await background().send(said.message, to: said.session)
+            let delivery = outcome.delivery
+            return .success(
+                EloOut.SessionDone(
+                    shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind,
+                    asksPermission: outcome == .queuedBehindPermission ? true : nil))
         default:
             return .failure(.notServed)
         }

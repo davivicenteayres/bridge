@@ -46,6 +46,14 @@ pub enum ToBridge {
         crossing: CrossingId,
         how: Moved,
     },
+    Crosses {
+        errand: u64,
+        crossing: CrossingId,
+    },
+    Confirming {
+        errand: u64,
+        is_open: bool,
+    },
     Computers(Vec<Listed>),
     Forgotten(Vec<Forgotten>),
     ForgotYou(Vec<MachineId>),

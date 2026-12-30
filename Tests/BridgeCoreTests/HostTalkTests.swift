@@ -17,6 +17,8 @@ private final class FakeHostKeys: HostKeys {
     func orderPoint(of machine: HostMachine) throws -> Data? { hasKeys ? Data([1]) : nil }
     func makeOrderKey(of machine: HostMachine) throws -> Data { Data([2]) }
     func confirmPoint(of bridge: BridgeName) throws -> Data? { hasKeys ? Data([3]) : nil }
+    func makeConfirmKey(for bridge: BridgeName) throws -> Data { Data([7]) }
+    func keepConfirmKey(of bridge: BridgeName) throws {}
     func deleteOrderKey(of machine: HostMachine) throws { signed.withLock { $0.append("deleted \(machine.text.prefix(2))") } }
     func deleteConfirmKey(of bridge: BridgeName) throws {}
 
@@ -183,6 +185,7 @@ extension HostTalk {
         bridge.pipe.say(order(errand, "confirm", number: 1))
         await bridge.pipe.waitFor(2)
         #expect(bridge.pipe.lines[1].contains(#""bytes":"BQ==""#))
+        #expect(await bridge.next() == .answered(errand: errand))
         bridge.pipe.say(order(errand, number: 2))
         bridge.pipe.say(order(errand, number: 3))
         await bridge.pipe.waitFor(4)
@@ -271,6 +274,19 @@ extension HostTalk {
         }
     }
 
+    @Test func theMoveThatIsSignedIsToldByItsNumber() async throws {
+        let bridge = await Bridge()
+        let errand = try await bridge.talk.ask(.bringHere(from: there, agent: Self.agent, HostLanding(name: "docs-1", preset: "docs")))
+        let crossing = String(repeating: "a", count: 32)
+        let data = #"{\"give\":{\"crossing\":\"\#(crossing)\",\"agent\":\"\#(Self.agent)\"}}"#
+        let move = order(errand).replacing(#""stop""#, with: #""move""#).replacing(#"{\"agent\":\"\#(Self.agent)\"}"#, with: data)
+        bridge.pipe.say(move)
+        #expect(await bridge.next() == .crosses(errand: errand, crossing: crossing))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines[1].contains(#""bytes":"BA==""#))
+        await bridge.talk.stop()
+    }
+
     @Test func whatIsNotUnderstoodClosesTheTalk() async {
         let lines = [
             "", "{}", #"{"other":1}"#, #"{"ready":{"version":2}}"#, #"{"ready":{"version":1},"x":1}"#, #"{"settled":{"crossing":"a","how":"x"}}"#,
@@ -286,6 +302,11 @@ extension HostTalk {
         let gone = await Bridge()
         gone.pipe.windows.finish()
         #expect(await gone.next() == .closed(.hostGone))
+        let going = await Bridge()
+        let asked = try? await going.talk.ask(stop)
+        going.pipe.windows.finish()
+        #expect(await going.next() == .closed(.hostGone, left: Set([asked].compactMap(\.self))))
+        #expect(asked == 1)
     }
 
     @Test func aRealProgramIsHeardOnBothWaysOut() async throws {

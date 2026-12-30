@@ -3,6 +3,7 @@ import Foundation
 public enum MessageOutcome: Sendable, Equatable {
     case delivered
     case queued
+    case queuedBehindPermission
     case needsAnswer
     case notDelivered(String)
     case unsure(String)
@@ -12,7 +13,7 @@ public enum MessageOutcome: Sendable, Equatable {
     var delivery: (kind: String, why: String?) {
         switch self {
         case .delivered: ("delivered", nil)
-        case .queued: ("queued", nil)
+        case .queued, .queuedBehindPermission: ("queued", nil)
         case .needsAnswer: ("needsAnswer", nil)
         case .notDelivered(let why): ("notDelivered", AgentMessage.plainReasons.contains(why) ? why : Self.toldOnTheMac)
         case .unsure(let why): ("unsure", AgentMessage.plainReasons.contains(why) ? why : "a resposta do Claude Code não foi clara.")
@@ -201,7 +202,8 @@ extension BackgroundSessions {
             await bridge.runner.run(
                 AgentMessage.shellPath, AgentMessage.arguments(to: sessionID), stdin: AgentMessage.input(command), timeout: AgentMessage.timeout, onLine: nil)
         }
-        return AgentMessage.outcome(result, of: sessionID, busy: session.status != .idle)
+        let outcome = AgentMessage.outcome(result, of: sessionID, busy: session.status != .idle)
+        return outcome == .queued && session.asksPermission ? .queuedBehindPermission : outcome
     }
 
     private func wake(_ sessionID: String, with text: String, in folder: String) async -> MessageOutcome {

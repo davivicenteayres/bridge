@@ -1,0 +1,365 @@
+import AppKit
+@testable import BridgeCore
+import SwiftUI
+import Testing
+
+@testable import KiwiBridge
+
+private final class QuietDesk: HostDesk {
+    let events: AsyncStream<HostEvent>
+    init() { (events, _) = AsyncStream.makeStream() }
+    func start() async {}
+    func number() async -> UInt64 { 1 }
+    func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
+    func cancel(_ errand: UInt64) async {}
+}
+
+private actor CountingDesk: HostDesk {
+    nonisolated let events: AsyncStream<HostEvent>
+    private(set) var asked: [UInt64] = []
+    private var last: UInt64 = 0
+    init() { (events, _) = AsyncStream.makeStream() }
+    func start() {}
+    func number() -> UInt64 {
+        last += 1
+        return last
+    }
+    func ask(_ request: HostRequest, as errand: UInt64) { asked.append(errand) }
+    func cancel(_ errand: UInt64) {}
+}
+
+@MainActor @Suite("O painel de outro computador", .serialized)
+struct HostPanelTests {
+    private static let resources = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
+    private let phrases: HostPhrases
+    private let computer: HostComputer
+
+    init() throws {
+        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        computer = try #require(HostComputer.demo)
+    }
+
+    private func until(_ isTrue: () -> Bool) async throws {
+        for _ in 0..<1000 where !isTrue() { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(isTrue())
+    }
+
+    private var landing: HostLanding { HostLanding(name: "x", preset: "builder") }
+
+    @Test("pedir, acompanhar e ver a lista mudar")
+    func aRequestChangesTheList() async throws {
+        let model = HostModel(desk: DemoHostDesk { _ in await Task.yield() }, phrases: phrases)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        let watching = Task { await model.watch(computer, every: .seconds(600)) }
+        defer { watching.cancel() }
+        try await until { model.lists[computer.machine]?.agents.count == 4 }
+        #expect(model.errands.inSight.isEmpty)
+        model.ask(.bringHere(from: computer.machine, agent: "2", landing), HostShown(agent: "web-server-rev", there: "Servidor"))
+        try await until { model.lists[computer.machine]?.agents.count == 3 }
+        let errand = try #require(model.errands(with: computer.machine).first)
+        #expect(errand.isGood && model.line(errand) == "“web-server-rev” chegou aqui e já está ligado.")
+        model.dismiss(errand)
+        #expect(model.errands(with: computer.machine).isEmpty)
+    }
+
+    @Test("um pedido que nem sai diz porquê, e a lista também")
+    func whatNeverLeavesSaysWhy() async throws {
+        let model = HostModel(desk: QuietDesk(), phrases: phrases)
+        model.look(at: computer)
+        try await until { model.lookProblems[computer.machine] != nil }
+        #expect(model.errands.inSight.isEmpty)
+        model.ask(.stop(on: computer.machine, agent: "1"), HostShown(agent: "a", there: "b"))
+        try await until { model.errands(with: computer.machine).first?.isOver == true }
+        #expect(model.errands(with: computer.machine).first.map(model.line)?.hasSuffix("Nada mudou.") == true)
+    }
+
+    private func asked(_ desk: CountingDesk, _ count: Int) async throws {
+        for _ in 0..<1000 where await desk.asked.count < count { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(await desk.asked.count == count)
+    }
+
+    @Test("a lista é pedida de novo quando o anfitrião volta e quando algo se resolve, nunca duas ao mesmo tempo")
+    func theListIsAskedAgain() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let watching = Task { await model.watch(computer, every: .seconds(600)) }
+        defer { watching.cancel() }
+        try await asked(desk, 1)
+        model.look(at: computer)
+        model.hear(.settled(crossing: "x", .arrived(.awake)))
+        model.hear(.settled(crossing: "y", .arrived(.awake)))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.noRoad)))
+        #expect(model.lookProblems[computer.machine] != nil)
+        try await asked(desk, 2)
+        model.hear(.closed(.hostGone, left: [2]))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 2)
+        model.hear(.ready)
+        try await asked(desk, 3)
+    }
+
+    @Test("com o painel à vista a lista renova-se, e com o anfitrião em baixo não")
+    func theListIsRenewed() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let watching = Task { await model.watch(computer, every: .milliseconds(10)) }
+        defer { watching.cancel() }
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.noRoad)))
+        try await asked(desk, 2)
+        model.hear(.closed(.hostGone, left: [2]))
+        try await Task.sleep(for: .milliseconds(100))
+        try await asked(desk, 2)
+    }
+
+    @Test("uma falha não esconde a lista que já havia, nem perde o que se escrevia")
+    func aFailureKeepsTheList() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let agent = HostAgentList.Agent(
+            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            messagesWaiting: 0, isMoving: false)
+        let list = HostAgentList(agents: [agent], leftOut: 0, presets: [], projects: [], lastMessages: [])
+        func height() -> Double {
+            let panel = HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: []).frame(width: 836)
+            return NSHostingView(rootView: panel).fittingSize.height
+        }
+        model.look(at: computer)
+        try await asked(desk, 1)
+        #expect(model.looking.contains(computer.machine))
+        model.hear(.news(errand: 1, .ended(.done(.agents(list)))))
+        #expect(!model.looking.contains(computer.machine))
+        let before = height()
+        model.keepDraft("olá", to: "1", on: computer.machine)
+        model.look(at: computer)
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.noRoad)))
+        #expect(model.lists[computer.machine] == list && model.lookProblems[computer.machine] != nil)
+        #expect(height() > before + 20)
+        #expect(model.draft(to: "1", on: computer.machine) == "olá")
+        model.look(at: computer)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.done(.agents(list)))))
+        #expect(model.lookProblems[computer.machine] == nil && height() == before)
+    }
+
+    @Test("depois de reabrir, o aviso vai buscar os nomes às mudanças guardadas, uma vez")
+    func theWarningLearnsItsNames() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(model.warnings.first?.text.contains("um agente") == true)
+        try await asked(desk, 1)
+        let landing = #"{"name":"docs-1","preset":"builder"}"#
+        let left = #"{"skipsPermissions":false,"readsOutside":false}"#
+        let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
+        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0}}"#
+        let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
+        model.hear(.news(errand: 1, .ended(ended)))
+        #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.")
+        model.hear(.computers([computer]))
+        #expect(model.computers == [computer] && model.name(of: computer.machine) == "Servidor")
+        #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em Servidor. Pare um dos dois.")
+        #expect(model.withoutComputer.isEmpty)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        try await Task.sleep(for: .milliseconds(50))
+        try await asked(desk, 1)
+    }
+
+    @Test("sem computadores juntados, o bridge-host nunca abre")
+    func nothingOpensWithoutAList() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-host-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let mark = folder.appending(path: "aberto")
+        let program = folder.appending(path: "bridge-host")
+        try Data("#!/bin/sh\n/usr/bin/touch '\(mark.path)'\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        #expect(HostModel.here(in: folder, program: nil, phrases: phrases) == nil)
+        let without = try #require(HostModel.here(in: folder, program: program, phrases: phrases))
+        without.start()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!FileManager.default.fileExists(atPath: mark.path))
+        try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
+        without.wake()
+        try await until { FileManager.default.fileExists(atPath: mark.path) }
+    }
+
+    @Test("uma mensagem que de certeza não saiu volta ao balão; a que pode ter saído não")
+    func theTextComesBack() async throws {
+        let say = HostRequest.say(on: computer.machine, agent: "1", text: "olá")
+        let shown = HostShown(agent: "docs-1", there: "Servidor")
+        let ends: [(HostEnded, String)] = [
+            (.noRoad, "olá"), (.notSent, "olá"), (.cancelled, "olá"), (.refused(.badMessage), "olá"), (.done(.notDone(.badMessage)), "olá"),
+            (.unsure, ""), (.refused(.unsure), ""), (.done(.notDone(.unsure)), ""), (.done(.said(.delivered)), ""),
+        ]
+        for (end, back) in ends {
+            let desk = CountingDesk()
+            let model = HostModel(desk: desk, phrases: phrases)
+            model.ask(say, shown)
+            try await asked(desk, 1)
+            model.hear(.news(errand: 1, .ended(end)))
+            #expect(model.draft(to: "1", on: computer.machine) == back, "\(end)")
+        }
+        let closed = HostModel(desk: QuietDesk(), phrases: phrases)
+        closed.ask(say, shown)
+        try await until { closed.draft(to: "1", on: computer.machine) == "olá" }
+        let desk = CountingDesk()
+        let writing = HostModel(desk: desk, phrases: phrases)
+        writing.ask(say, shown)
+        try await asked(desk, 1)
+        writing.keepDraft("outra", to: "1", on: computer.machine)
+        writing.hear(.news(errand: 1, .ended(.noRoad)))
+        #expect(writing.draft(to: "1", on: computer.machine) == "outra")
+    }
+
+    private func ponte(_ app: AppModel, _ host: HostModel?) throws -> (size: CGSize, picture: Data) {
+        let page = BridgeView().environment(app).environment(GateModel(demo: true, builds: BuildApprovals())).environment(host)
+            .frame(width: PresetsWidthTests.room)
+        let view = NSHostingView(rootView: page.background(.white))
+        view.appearance = NSAppearance(named: .aqua)
+        let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        neverShown.isReleasedWhenClosed = false
+        neverShown.contentView = view
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let drawn = try draw(view, "ponte-\(host == nil ? "antes" : "depois")")
+        return (view.fittingSize, try #require(drawn.tiffRepresentation))
+    }
+
+    @Test("sem computadores juntados, a aba Ponte fica igual")
+    func thePonteIsAsItWas() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-sem-lista-\(UUID().uuidString)")
+        let app = AppModel(demo: true)
+        let host = try #require(HostModel.here(in: folder, program: URL(filePath: "/usr/bin/false"), phrases: phrases))
+        host.start()
+        try await Task.sleep(for: .milliseconds(200))
+        let before = try ponte(app, nil)
+        let after = try ponte(app, host)
+        #expect(before.size.height > 200 && before.size == after.size && before.picture == after.picture)
+        host.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        #expect(try ponte(app, host).size.height > before.size.height)
+    }
+
+    @Test("um fim que deixa algo por resolver não leva visto verde")
+    func onlyACleanEndIsGood() {
+        func isGood(_ ended: HostEnded) -> Bool {
+            var errands = HostErrands()
+            errands.add(1, .stop(on: computer.machine, agent: "1"), HostShown(agent: "a", there: "b"))
+            errands.hear(.news(errand: 1, .ended(ended)))
+            return errands.inSight.first?.isGood == true
+        }
+        #expect(isGood(.done(.stopped(.init(stillListed: false, seatStuck: false)))))
+        #expect(!isGood(.done(.stopped(.init(stillListed: true, seatStuck: false)))))
+        #expect(!isGood(.done(.stopped(.init(stillListed: false, seatStuck: true)))))
+        #expect(isGood(.done(.opened(.init(name: "a", withoutReading: false)))))
+        #expect(!isGood(.done(.opened(.init(name: "a", withoutReading: true)))))
+    }
+
+    @Test("a folha diz logo que um nome não serve, e só escolhe o preset quando é o único")
+    func theFormSaysWhatIsWrong() {
+        #expect(HostLanding.nameProblem("o meu agente") == nil && HostLanding.nameProblem(String(repeating: "é", count: 80)) == nil)
+        #expect(["-x", String(repeating: "a", count: 81), "a\u{7}b"].allSatisfy { HostLanding.nameProblem($0) != nil })
+        #expect(HostOpening.nameProblem("docs-1") == nil && HostOpening.nameProblem("o meu agente") != nil)
+        let one = HostAgentList.Preset(id: "a", name: "A", skipsPermissions: true)
+        let two = HostAgentList.Preset(id: "b", name: "B", skipsPermissions: false)
+        #expect(HostFormSheet.firstChoice(of: [one, two]) == "" && HostFormSheet.firstChoice(of: [one]) == "a")
+    }
+
+    @Test("dois ligados avisa mesmo sem computador escolhido")
+    func theWarningNeedsNoComputer() {
+        let model = HostModel(desk: QuietDesk(), phrases: phrases)
+        model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
+        model.hear(.settled(crossing: "y", .unsettled(.twoAwake)))
+        #expect(model.warnings.map(\.id) == ["x", "y"])
+        model.hear(.settled(crossing: "x", .arrived(.awake)))
+        model.hear(.settled(crossing: "y", .arrived(.awake)))
+        #expect(model.warnings.isEmpty)
+    }
+
+    @Test("a caixa só tem frase com o pedido à vista")
+    func theBoxNeedsTheRequest() async throws {
+        let model = HostModel(desk: DemoHostDesk { _ in try? await Task.sleep(for: .seconds(60)) }, phrases: phrases)
+        let bridge = try #require(BridgeName(String(repeating: "ab", count: 16)))
+        let request = HostRequest.sendAway(to: computer.machine, agent: "1", landing)
+        let box = HostBox(errand: 1, request: request, shows: .request, bridge: bridge, text: "")
+        #expect(model.reason(box) == nil)
+        model.ask(request, HostShown(agent: "docs", there: "Servidor"))
+        try await until { model.errands.inSight.count == 1 }
+        #expect(model.reason(box) == "levar o agente “docs” para o computador “Servidor”")
+        #expect(model.errands.inSight.first?.step == .confirming)
+        model.hear(.answered(errand: 1))
+        #expect(model.errands.inSight.first?.step == .asking)
+        model.hear(.news(errand: 1, .ended(.cancelled)))
+        #expect(model.reason(box) == nil)
+    }
+
+    @Test("a folha desenha-se, e na demonstração há um agente daqui para levar", arguments: ["open", "bring", "send"])
+    func theFormIsDrawn(name: String) async throws {
+        let story = DemoStory.load(Self.resources.appending(path: "\(DemoStory.fileName).json"))
+        let mine = HostPanel.movable(story.sessions(on: .mac, now: Date()))
+        let session = try #require(mine.first)
+        let model = HostModel(desk: DemoHostDesk(), phrases: phrases)
+        let agent = HostAgentList.Agent(
+            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            messagesWaiting: 0, isMoving: false)
+        let presets = [HostAgentList.Preset(id: "builder", name: "Builder", skipsPermissions: true)]
+        #expect(["open", "bring", "send"].allSatisfy { HostPanel.form(named: $0, theirs: [], mine: mine)?.id == nil })
+        let form = try #require(HostPanel.form(named: name, theirs: [agent], mine: [session]))
+        let sheet = HostFormSheet(form: form, computer: computer, model: model, presets: presets, projects: ["docs"], chosen: "builder")
+        let host = NSHostingView(rootView: sheet.background(.white))
+        host.appearance = NSAppearance(named: .aqua)
+        let neverShown = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        neverShown.isReleasedWhenClosed = false
+        neverShown.contentView = host
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        host.frame.size = host.fittingSize
+        host.layoutSubtreeIfNeeded()
+        #expect(host.fittingSize.width == 480)
+        let controls = PresetsWidthTests().controls(in: host)
+        #expect(!controls.isEmpty)
+        for control in controls {
+            let frame = control.convert(control.bounds, to: host)
+            #expect(frame.minX >= 0 && frame.maxX <= 480)
+        }
+        let drawn = try draw(host, "folha-\(name)")
+        #expect(!neverShown.isVisible && drawn.colorAt(x: 4, y: 4)?.alphaComponent == 1)
+    }
+
+    @discardableResult private func draw(_ host: NSView, _ name: String) throws -> NSBitmapImageRep {
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        if let folder = ProcessInfo.processInfo.environment["KB_PANEL_TO"] {
+            try bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+        }
+        return bitmap
+    }
+
+    @Test("cabe na janela mínima", arguments: [1, 1.5])
+    func itFits(scale: Double) async throws {
+        let model = HostModel(desk: DemoHostDesk { _ in try? await Task.sleep(for: .seconds(60)) }, phrases: phrases)
+        let following = Task { await model.follow() }
+        defer { following.cancel() }
+        model.look(at: computer)
+        model.ask(.bringHere(from: computer.machine, agent: "2", landing), HostShown(agent: "web-server-rev", there: "Servidor"))
+        try await until { model.lists[computer.machine] != nil && model.errands(with: computer.machine).count == 1 }
+        let width = PresetsWidthTests.room
+        let page = HostPanel(computer: computer, model: model, mine: [], presetsHere: Preset.builtIns, projectsHere: [])
+            .environment(\.textScale, scale).modifier(DefaultFont(scale: scale)).frame(width: width)
+        let host = NSHostingView(rootView: page)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+        host.layoutSubtreeIfNeeded()
+        let controls = PresetsWidthTests().controls(in: host)
+        for control in controls {
+            let frame = control.convert(control.bounds, to: host)
+            #expect(frame.minX >= 0 && frame.maxX <= width)
+        }
+        try draw(host, "painel-\(scale)")
+    }
+}

@@ -1252,6 +1252,20 @@
    }
   }
  ],
+ "windows": [
+  {
+   "crosses": {
+    "errand": 7,
+    "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   }
+  },
+  {
+   "confirming": {
+    "errand": 7,
+    "isOpen": true
+   }
+  }
+ ],
  "typed": [
   {
    "typed": {
@@ -1266,6 +1280,78 @@
   },
   {
    "watch": false
+  }
+ ],
+ "joins": [
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "acceptJoin": {
+       "bridge": "abababababababababababababababab",
+       "joining": {
+        "isSideA": true,
+        "ours": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": {
+          "hello": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ=="
+         },
+         "identity": "0202020202020202020202020202020202020202020202020202020202020202",
+         "orders": "BF7L5NGmMwpEyPfvlR1L8WXmxrch762phftBZhvG5/1shzRkDEmY/343SwbOGmSi7NgqsDY4T7g9mnmxJ6J9UDI=",
+         "role": "controls",
+         "salt": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nside:a\ntranscript:0e3d837b1437f24a1aeadbdc57674d2ba58149fe85e388bda5951b3201c4e1f4\na:0101010101010101010101010101010101010101010101010101010101010101\nb:0202020202020202020202020202020202020202020202020202020202020202\naccepted\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "errand": 7,
+     "number": 1,
+     "what": {
+      "acceptJoin": {
+       "bridge": "abababababababababababababababab",
+       "joining": {
+        "isSideA": false,
+        "ours": {
+         "confirms": {
+          "enclave": "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+         },
+         "identity": "0101010101010101010101010101010101010101010101010101010101010101",
+         "orders": "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU=",
+         "role": "controls",
+         "salt": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU="
+        },
+        "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+        "theirs": {
+         "confirms": null,
+         "identity": "abababababababababababababababababababababababababababababababab",
+         "orders": null,
+         "role": "receives",
+         "salt": "r6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr6+vr68="
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-join-v1\nside:b\ntranscript:6970fea5ffdc0208c25ea003ef8f018ab34685b35e0946d6b802d1a905c48e1a\na:abababababababababababababababababababababababababababababababab\nb:0101010101010101010101010101010101010101010101010101010101010101\naccepted\n"
   }
  ]
 }

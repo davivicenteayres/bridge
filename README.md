@@ -45,6 +45,7 @@ open "build/Bridge.app" --args --demo --section bridge --demo-bring
 - A Bridge em Tauri (`tauri/`) também aceita `--demo`: a aba Agentes mostra sessões de exemplo, e "Parar" e "Retomar" agem só na memória. Os Presets abrem com os seis de fábrica, numa pasta temporária que some quando o app fecha, e os Ajustes também ficam nela, já com a pergunta da primeira abertura respondida (`--demo-ask` mostra a pergunta, como na Bridge do Mac). `--demo-approval` abre o cartão de aprovação do Windows Hello com uma ação de exemplo, sem tocar no Hello, e `--demo-approval-message` abre o de um agente novo com uma mensagem inicial longa. No Windows, liberar e religar o Windows também agem só nessas sessões de exemplo, com o diário e o histórico na mesma pasta temporária. `--section agents|bridge|presets|requests|history|settings` abre numa aba, e o CI guarda um print de cada uma e do cartão de aprovação.
 - `--demo-scroll Y` rola a aba Y pontos pra baixo depois de abrir, pro print do que passa por baixo das abas e do rodapé.
 - `--demo-failed` (nas duas Bridges) mostra como "falhou" a sessão do Windows que dormia, pra ver os três estados juntos.
+- `--demo-first-open login|film` (nas duas Bridges) abre a primeira abertura, e `--demo-first-open-at SEGUNDOS` para num instante. Só no Windows: `--demo-first-open-60` anima a 60 quadros por segundo e `--demo-first-open-measure` escreve a medida no log.
 
 ## Linha de comando
 

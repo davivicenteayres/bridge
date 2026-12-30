@@ -1,0 +1,190 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import {
+  isMove,
+  readComputers,
+  readMoved,
+  readNews,
+  wireOf,
+  type Ended,
+  type HostList,
+  type HostListed,
+  type Moved,
+  type News,
+  type Request,
+  type Unasked,
+} from "./words.ts";
+
+export type HostEvent =
+  | { kind: "ready" }
+  | { kind: "news"; errand: number; what: News }
+  | { kind: "crosses"; errand: number; crossing: string }
+  | { kind: "confirming"; errand: number; isOpen: boolean }
+  | { kind: "settled"; crossing: string; how: Moved }
+  | { kind: "computers"; all: HostListed[] }
+  | { kind: "closed"; left: number[] };
+
+export type HostDesk = {
+  watch: (on: (event: HostEvent) => void) => Promise<void>;
+  number: () => Promise<number>;
+  ask: (request: Request, errand: number) => Promise<Unasked | null>;
+  cancel: (errand: number) => Promise<void>;
+};
+
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value);
+
+export function readEvent(value: unknown): HostEvent | null {
+  if (value === "ready") return { kind: "ready" };
+  if (typeof value !== "object" || value === null) return null;
+  const [name, inside] = Object.entries(value)[0] ?? [];
+  if (typeof inside !== "object" || inside === null) return null;
+  const { errand, crossing, what, how, isOpen, left } = inside as Record<string, unknown>;
+  try {
+    switch (name) {
+      case "news":
+        return isNumber(errand) ? { kind: "news", errand, what: readNews(what) } : null;
+      case "crosses":
+        return isNumber(errand) && typeof crossing === "string"
+          ? { kind: "crosses", errand, crossing }
+          : null;
+      case "confirming":
+        return isNumber(errand) && typeof isOpen === "boolean"
+          ? { kind: "confirming", errand, isOpen }
+          : null;
+      case "settled":
+        return typeof crossing === "string"
+          ? { kind: "settled", crossing, how: readMoved(how) }
+          : null;
+      case "computers":
+        return { kind: "computers", all: readComputers(inside) };
+      case "closed":
+        return Array.isArray(left) ? { kind: "closed", left: left.filter(isNumber) } : null;
+      default:
+        return null;
+    }
+  } catch {
+    // Um fim que esta tela não conhece ainda é um fim: o pedido não pode ficar à espera para sempre.
+    return name === "news" && isNumber(errand) && isEnd(what)
+      ? { kind: "news", errand, what: { ended: "unsure" } }
+      : null;
+  }
+}
+
+const isEnd = (what: unknown) => typeof what === "object" && what !== null && "ended" in what;
+
+const unaskedWords: readonly Unasked[] = ["notOpen", "tooLong", "alreadyAsked"];
+
+export const coreDesk: HostDesk = {
+  watch: async (on) => {
+    const onEvent = new Channel<unknown>((message) => {
+      const event = readEvent(message);
+      if (event) on(event);
+    });
+    await invoke("host_watch", { onEvent });
+  },
+  number: () => invoke<number>("host_number"),
+  ask: async (request, errand) => {
+    try {
+      await invoke("host_ask", { errand, what: wireOf(request) });
+      return null;
+    } catch (why) {
+      return unaskedWords.find((word) => word === why) ?? "notOpen";
+    }
+  },
+  cancel: (errand) => invoke("host_cancel", { errand }),
+};
+
+const agentOf = (
+  id: string,
+  name: string,
+  project: string,
+  shown: HostList["agents"][number]["shown"],
+  inTerminal = false,
+) => ({
+  id,
+  name,
+  project,
+  shown,
+  inTerminal,
+  canStop: !inTerminal,
+  messagesWaiting: shown === "working" ? 1 : 0,
+  isMoving: false,
+});
+
+export const demoList: HostList = {
+  agents: [
+    agentOf("1", "web-server-b1", "web-server", "working"),
+    agentOf("2", "web-server-rev", "web-server", "waiting"),
+    agentOf("3", "docs-b2", "docs", "needsYou"),
+    agentOf("4", "docs-notas", "docs", "waiting", true),
+  ],
+  presets: [
+    { id: "builder", name: "Builder", skipsPermissions: true },
+    { id: "reviewer", name: "Reviewer", skipsPermissions: false },
+  ],
+  projects: ["docs", "web-server"],
+};
+
+const sleep = (ms: number) =>
+  new Promise<void>((done) => {
+    setTimeout(done, ms);
+  });
+
+const unheard: (event: HostEvent) => void = () => {};
+
+export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk {
+  let tell = unheard;
+  let last = 0;
+  let known = demoList;
+  const going = new Set<number>();
+  const without = (gone: string) => {
+    known = { ...known, agents: known.agents.filter((agent) => agent.id !== gone) };
+  };
+  const happens = (request: Request): Ended => {
+    switch (request.kind) {
+      case "agents":
+        return { agents: known };
+      case "stop":
+        without(request.agent);
+        return { stopped: { stillListed: false, seatStuck: false } };
+      case "bringHere":
+        without(request.agent);
+        return { moved: { arrived: "awake" } };
+      case "sendAway":
+        return { moved: { arrived: "awake" } };
+      case "open":
+        return { opened: { name: request.opening.name, withoutReading: false } };
+      case "say":
+        return { said: "delivered" };
+      case "crossings":
+        return { crossings: [] };
+    }
+  };
+  const end = (errand: number, ended: () => Ended) => {
+    if (going.delete(errand)) tell({ kind: "news", errand, what: { ended: ended() } });
+  };
+  const play = async (request: Request, errand: number) => {
+    if (request.kind !== "agents") await pause(1000);
+    for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {
+      tell({ kind: "news", errand, what: { goes: { at, of: 10 } } });
+      await pause(600);
+    }
+    end(errand, () => happens(request));
+  };
+  return {
+    watch: (on) => {
+      tell = on;
+      return Promise.resolve();
+    },
+    number: () => Promise.resolve((last += 1)),
+    ask: (request, errand) => {
+      going.add(errand);
+      void play(request, errand);
+      return Promise.resolve(null);
+    },
+    cancel: (errand) => {
+      end(errand, () => "cancelled");
+      return Promise.resolve();
+    },
+  };
+}

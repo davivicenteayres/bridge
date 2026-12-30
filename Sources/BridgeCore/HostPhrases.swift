@@ -1,0 +1,201 @@
+import Foundation
+
+public struct HostShown: Sendable, Equatable {
+    public let agent: String
+    public let there: String
+
+    public init(agent: String, there: String) {
+        self.agent = Self.clean(agent)
+        self.there = Self.clean(there)
+    }
+
+    static let longestName = 60
+
+    public static func clean(_ name: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars where kept.count <= longestName {
+            switch scalar.properties.generalCategory {
+            case .spaceSeparator, .lineSeparator, .paragraphSeparator: kept.append(" ")
+            case .control: if scalar.properties.isWhitespace { kept.append(" ") }
+            case .format, .surrogate, .privateUse, .unassigned: break
+            default: if !quotes.contains(scalar), !scalar.properties.isDefaultIgnorableCodePoint { kept.append(scalar) }
+            }
+            if kept.last == " ", kept.dropLast().last.map({ $0 == " " }) ?? true { kept.removeLast() }
+        }
+        let isLong = kept.count > longestName
+        let words = String(String.UnicodeScalarView(kept.prefix(longestName))).trimmingCharacters(in: .whitespaces)
+        return words.isEmpty ? "sem nome" : isLong ? words + "…" : words
+    }
+
+    private static let quotes: Set<Unicode.Scalar> = ["“", "”", "„", "‟", "\"", "«", "»", "＂"]
+}
+
+public struct HostPhrases: Sendable, Decodable {
+    public static let fileName = "host-phrases"
+
+    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
+    enum Step: String, CaseIterable { case asking, confirming, going, coming }
+    enum End: String, CaseIterable {
+        case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
+        case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
+        case notSent, notConfirmed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
+    }
+    enum Because: String, CaseIterable { case notConfirmed, lineLost, cancelled, twoAwake, forgotten, joinAgain }
+    enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
+
+    private let box: [String: String]
+    private let steps: [String: String]
+    private let ends: [String: String]
+    private let because: [String: String]
+    private let leftOut: [String: String]
+    private let why: [String: String]
+
+    var isWhole: Bool {
+        box.keys.elementsEqual(Box.allCases)
+            && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases)
+            && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
+            && why.keys.elementsEqual(HostWhy.allCases)
+    }
+
+    public static func load(_ url: URL?) -> HostPhrases? {
+        guard let url, let data = try? Data(contentsOf: url), let read = try? JSONDecoder().decode(HostPhrases.self, from: data)
+        else { return nil }
+        return read.isWhole ? read : nil
+    }
+
+    public func reason(_ asked: HostBox, _ shown: HostShown) -> String? {
+        let which: Box? =
+            switch asked.shows {
+            case .pass(.lookAndStop): .lookAndStop
+            case .pass(.everything): .everything
+            case .request:
+                switch asked.request {
+                case .open: .open
+                case .say: .message
+                case .sendAway: .sendAway
+                case .bringHere: .bringHere
+                case .join: .join
+                default: nil
+                }
+            }
+        let number = asked.typed.map { "\($0.prefix(3)) \($0.dropFirst(3))" }
+        guard which != .join || number != nil else { return nil }
+        return which.map { fill(box[$0.rawValue], shown, ["number": number ?? ""]) }
+    }
+
+    public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {
+        switch at {
+        case .asking: return fill(steps[Step.asking.rawValue], shown)
+        case .confirming: return fill(steps[Step.confirming.rawValue], shown)
+        case .going(let at, let total):
+            let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
+            let which: Step = if case .bringHere = request { .coming } else { .going }
+            return fill(steps[which.rawValue], shown, ["percent": String(percent)])
+        }
+    }
+
+    public func left(_ left: HostLeftOut, _ shown: HostShown, through: (HostMachine) -> String) -> [String] {
+        var said: [String] = []
+        if left.skipsPermissions { said.append(fill(leftOut[Left.skipsPermissions.rawValue], shown)) }
+        if left.readsOutside { said.append(fill(leftOut[Left.readsOutside.rawValue], shown)) }
+        guard !said.isEmpty else { return [] }
+        switch left.why {
+        case .notOpenFromOutside: said.append(fill(leftOut[Left.notOpenFromOutside.rawValue], shown))
+        case .claudeCodeWontRead: said.append(fill(leftOut[Left.claudeCodeWontRead.rawValue], shown))
+        case .through(let machine): said.append(fill(leftOut[Left.through.rawValue], shown, ["through": HostShown.clean(through(machine))]))
+        case nil: break
+        }
+        return said
+    }
+
+    public func end(_ ended: HostEnded, of request: HostRequest, _ shown: HostShown) -> String? {
+        switch ended {
+        case .moved(let moved): self.moved(moved, of: request, shown)
+        case .here(let here): self.here(here, shown)
+        case .crossings, .setAside, .done(.agents): nil
+        case .unsure where request.isLook: say(.notAnswered, shown)
+        case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
+        case .refused(let why), .done(.notDone(let why)): say(.refused, shown, ["why": word(why)])
+        case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
+        case .done(.opened(let opened)):
+            say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
+        case .done(.said(let said)): say(said == .delivered ? .delivered : .queued, shown)
+        case .noRoad: say(.noRoad, shown)
+        case .notSent: say(.notSent, shown)
+        case .notConfirmed: say(.notConfirmed, shown)
+        case .cancelled: say(.cancelled, shown)
+        case .forgotten: say(.forgotten, shown)
+        case .joinAgain: say(.joinAgain, shown)
+        case .entered, .account, .accountDeletedLater, .joined, .notDone, .leftAccount, .accountChanged, .accountDeleted, .givenUp, .unknown, .forgot,
+            .notForgot, .startAgain:
+            nil
+        }
+    }
+
+    public func notAsked(_ why: HostUnasked, _ shown: HostShown) -> String {
+        say(why == .tooLong ? .tooLong : .notOpen, shown)
+    }
+
+    public func twoAwake(_ shown: HostShown) -> String { say(.twoAwake, shown) }
+
+    private func moved(_ moved: HostMoved, of request: HostRequest, _ shown: HostShown) -> String {
+        let isComing = if case .bringHere = request { true } else { false }
+        let (here, there) = ("aqui", "em \(shown.there)")
+        let places = ["where": isComing ? here : there, "origin": isComing ? there : here]
+        switch moved {
+        case .arrived(.awake): return say(.arrived, shown, places)
+        case .arrived(.asleep): return say(.arrivedAsleep, shown, places)
+        case .arrived(.copyAwake): return say(.arrivedCopy, shown, places)
+        case .stayed(.twoAwake), .unsettled(.twoAwake): return say(.twoAwake, shown)
+        case .stayed(.refused(.stoppedNotBack)):
+            return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack)]) { $1 })
+        case .stayed(let why): return say(.stayed, shown, places.merging(["why": word(why, shown)]) { $1 })
+        case .unsettled(let why): return say(.unsettled, shown, ["why": word(why, shown)])
+        }
+    }
+
+    private func here(_ here: HostHere, _ shown: HostShown) -> String {
+        switch here {
+        case .back, .arrived(.awake), .thePersonTurnedItOn: say(.onHere, shown)
+        case .backAsleep, .arrived(.asleep): say(.onHereAsleep, shown)
+        case .copyAwake, .arrived(.copyAwake): say(.onHereCopy, shown)
+        case .neverArrives, .gaveWay: say(.cancelledComing, shown)
+        }
+    }
+
+    private func say(_ end: End, _ shown: HostShown, _ more: [String: String] = [:]) -> String {
+        fill(ends[end.rawValue], shown, more)
+    }
+
+    private func word(_ why: HostWhy) -> String { self.why[why.rawValue] ?? "" }
+
+    private func word(_ because: HostBecause, _ shown: HostShown) -> String {
+        let which: Because
+        switch because {
+        case .refused(let why): return word(why)
+        case .notConfirmed: which = .notConfirmed
+        case .lineLost: which = .lineLost
+        case .cancelled: which = .cancelled
+        case .twoAwake: which = .twoAwake
+        case .forgotten: which = .forgotten
+        case .joinAgain: which = .joinAgain
+        }
+        return fill(self.because[which.rawValue], shown)
+    }
+
+    private func fill(_ phrase: String?, _ shown: HostShown, _ more: [String: String] = [:]) -> String {
+        let words = more.merging(["agent": shown.agent, "there": shown.there]) { $1 }
+        var (out, rest) = ("", Substring(phrase ?? ""))
+        while let open = rest.firstIndex(of: "{"), let close = rest[open...].firstIndex(of: "}") {
+            out += rest[..<open] + (words[String(rest[rest.index(after: open)..<close])] ?? "")
+            rest = rest[rest.index(after: close)...]
+        }
+        return out + rest
+    }
+}
+
+extension Collection where Element == String {
+    fileprivate func elementsEqual<Key: RawRepresentable<String>>(_ keys: [Key]) -> Bool {
+        Set(self) == Set(keys.map(\.rawValue))
+    }
+}

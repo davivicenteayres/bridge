@@ -41,17 +41,31 @@ struct RootView: View {
 
     private var asking: Bool { model.isDemo ? !askedInDemo : acceptsAlone == nil }
 
+    @State private var firstOpen = KiwiBridgeApp.firstOpen
+
     var body: some View {
         page.themed(demo: KiwiBridgeApp.demoColors)
     }
 
     private var page: some View {
+        Group {
+            if let firstOpen {
+                FirstOpenView(asked: firstOpen, linked: model.status?.windows == .reachable, door: .current, choice: KiwiBridgeApp.demoColors) {
+                    self.firstOpen = nil
+                }
+            } else {
+                tabs
+            }
+        }
+    }
+
+    private var tabs: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 Group {
                     switch tab {
                     case .agents: AgentsView()
-                    case .bridge: BridgeView()
+                    case .bridge: if model.isDemo, HostPanelDemo.isWanted { HostPanelDemo() } else { BridgeView() }
                     case .presets: PresetsView(model: model)
                     case .requests: RequestsView()
                     case .history: HistoryView()

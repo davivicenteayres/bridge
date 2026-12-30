@@ -95,6 +95,13 @@ shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for section in agents bridge presets requests history settings; do
   shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
 done
+for theme in light dark; do
+  shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
+done
+shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
+for form in open bring send; do
+  shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
+done
 shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
@@ -122,4 +129,11 @@ for section in agents bridge presets; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-maximo-$sha.png" --demo-text-size maximo
   done
 done
+for theme in light dark; do
+  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 6
+done
+shoot agents dark "bridge-mac-first-pairing-dark-$sha.png" --demo-first-open film --demo-first-open-at 5.5
+shoot agents light "bridge-mac-first-agent-light-$sha.png" --demo-first-open film --demo-first-open-at 17
+shoot agents dark "bridge-mac-first-welcome-dark-$sha.png" --demo-first-open film --demo-first-open-at 24
+shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."

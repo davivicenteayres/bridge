@@ -8,11 +8,15 @@ struct KiwiBridgeApp: App {
     @State private var model = AppModel(demo: Self.isDemo, builds: Self.builds)
     @State private var gate = GateModel(demo: Self.isDemo, builds: Self.builds)
 
+    @State private var host = Self.isDemo ? nil : HostModel.here()
+
     static let builds = BuildApprovals()
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
     static let demoColors: ThemeChoice? = isDemo ? ThemeChoice.demo(CommandLine.arguments) : nil
+
+    static let firstOpen = FirstOpenAsked.from(CommandLine.arguments, demo: isDemo)
 
     static let leastWidth = 900.0
 
@@ -37,9 +41,11 @@ struct KiwiBridgeApp: App {
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(gate)
+                .environment(host)
                 .task {
                     model.startPolling()
                     gate.start()
+                    host?.start()
                     if Self.wantsLeast, let window = NSApp.windows.first(where: { $0.title == "Bridge" }) {
                         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: Self.leastWidth, height: window.frame.height)), display: true)
                     }
@@ -82,6 +88,7 @@ struct KiwiBridgeApp: App {
                     Image(systemName: menuBarSymbol)
                 }
             }
+            .task { host?.start() }
             .accessibilityLabel("Bridge")
         }
         .menuBarExtraStyle(.window)
