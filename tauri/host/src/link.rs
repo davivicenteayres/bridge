@@ -19,7 +19,7 @@ pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
 const MOST_ERRANDS: usize = 32;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum ToBridge {
     Ready {

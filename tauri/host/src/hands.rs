@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,7 +25,7 @@ mod receiving;
 mod shelf;
 mod waiting;
 
-pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Told};
+pub use conducting::{Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told};
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
@@ -113,6 +114,15 @@ pub struct Opening {
 pub struct Saying {
     pub agent: String,
     pub text: String,
+}
+
+impl fmt::Debug for Saying {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Saying")
+            .field("agent", &self.agent)
+            .field("letters", &self.text.chars().count())
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

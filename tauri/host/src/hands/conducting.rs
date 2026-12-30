@@ -25,6 +25,14 @@ pub enum Lost {
     NotConfirmed,
 }
 
+pub trait Orders: Sync {
+    fn order(
+        &self,
+        action: Action,
+        data: &str,
+    ) -> impl Future<Output = Result<Outcome, Lost>> + Send;
+}
+
 pub trait Far: Sync {
     fn machine(&self) -> MachineId;
     fn begin(&self, moving: &Moving) -> impl Future<Output = Result<Outcome, Lost>> + Send;

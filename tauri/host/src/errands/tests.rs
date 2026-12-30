@@ -19,6 +19,12 @@ impl Direct {
     }
 }
 
+impl Orders for Direct {
+    async fn order(&self, action: Action, data: &str) -> Result<Outcome, Lost> {
+        self.act(action, data.to_owned()).await
+    }
+}
+
 impl Far for Direct {
     fn machine(&self) -> MachineId {
         THERE
@@ -163,4 +169,35 @@ async fn two_awake_are_told_even_when_nobody_asked() {
     let told: Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
     assert_eq!(told["settled"]["crossing"], json!(known.id));
     assert_eq!(told["settled"]["how"], json!({"unsettled": "twoAwake"}));
+}
+
+#[tokio::test]
+async fn stopping_opening_and_talking_go_through_the_bridge_too() {
+    let (here, there) = pair(true);
+    there.place.with_choices();
+    let bridge = Bridge::of(&here, &there);
+    let (bridge, _, ended) = bridge.asks(1, json!({"agents": {"on": THERE}})).await;
+    assert_eq!(
+        ended["done"]["agents"]["agents"].as_array().unwrap().len(),
+        1
+    );
+    let nobody = "4c86d518-b982-4015-a022-6f47f914e5ff";
+    let mut bridge = bridge;
+    for (agent, text, why) in [(AGENT, " ", "badMessage"), (nobody, "oi", "notFound")] {
+        let saying = json!({"agent": agent, "text": text});
+        let what = json!({"say": {"on": THERE, "saying": saying}});
+        let (same, _, ended) = bridge.asks(2, what).await;
+        assert_eq!(ended["done"]["notDone"], why, "{ended}");
+        bridge = same;
+    }
+    let what = json!({"stop": {"on": THERE, "agent": {"agent": AGENT}}});
+    let (bridge, _, ended) = bridge.asks(3, what).await;
+    assert!(ended["done"]["stopped"].is_object(), "{ended}");
+    let opening = json!({"preset": "fechado", "name": "b1"});
+    let what = json!({"open": {"on": THERE, "opening": opening}});
+    let (bridge, _, ended) = bridge.asks(4, what).await;
+    assert_eq!(ended["done"]["notDone"], "presetClosed");
+    let what = json!({"agents": {"on": MachineId::new([5; 32])}});
+    let (_bridge, _, ended) = bridge.asks(5, what).await;
+    assert_eq!(ended, json!("noRoad"));
 }
