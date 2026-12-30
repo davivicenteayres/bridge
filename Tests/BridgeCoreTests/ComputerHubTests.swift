@@ -141,6 +141,11 @@ struct ComputerHubTests {
         #expect(
             [0, 60, 86_400].map { ComputerHub.seenAgo(1_000_000 - $0, now: now) } == ["Visto há menos de 1 minuto", "Visto há 1 minuto", "Visto há 1 dia"])
         let clocks = ComputerHub.reachLines(HostReach(server: .noAnswer, wrongClocks: [torre.machine]), among: [torre])
+        let nameless = HostComputer(machine: torre.machine, name: nil, system: .mac, controls: false, waiting: false)
+        let unseen = ComputerHub.spokes(
+            home: nil, computers: [nameless], lists: [:], problems: [torre.machine], account: [entered(2, 0, machine: torre.machine)], now: now
+        ).first
+        #expect(unseen?.under == nil && unseen?.entered?.hasPrefix("entrou") == true)
         #expect(clocks.count == 2 && clocks[1].hasPrefix("A hora deste computador e a de “Torre” não batem."))
         #expect(ComputerHub.reachLines(HostReach(server: .ok), among: [torre]).isEmpty)
     }

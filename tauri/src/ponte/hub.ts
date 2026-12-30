@@ -10,6 +10,7 @@ export type Spoke = {
   name: string;
   line: string;
   under: string | null;
+  entered?: string | null;
   isWell: boolean;
   drawn: Machine;
   isLinked: boolean;
@@ -126,6 +127,7 @@ function joined(
       ...spoke,
       line: "Esperando o primeiro encontro",
       under: "Deixe os dois ligados e com internet",
+      entered,
       isWell: false,
       isLinked: false,
     };
@@ -134,7 +136,7 @@ function joined(
   const isLost = path?.how === "none";
   if (isLost || view.problems[one.machine] !== undefined) {
     const last = isLost ? path.lastSeen : null;
-    return { ...spoke, ...silent, under: last === null ? entered : seenAgo(last, now) };
+    return { ...spoke, ...silent, entered, under: last === null ? null : seenAgo(last, now) };
   }
   const list = view.lists[one.machine];
   const way = path && path.how !== "none" ? ways[path.how] : null;

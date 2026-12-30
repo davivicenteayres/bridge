@@ -157,6 +157,9 @@ struct ComputersHub: View {
                     .scaledFont(.callout)
                     .foregroundStyle(spoke.isWell ? AnyShapeStyle(.quietText) : AnyShapeStyle(.decideText))
                     .fixedSize(horizontal: false, vertical: true)
+                if let entered = spoke.entered {
+                    Text(entered).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
+                }
                 if let under = spoke.under, spoke.isWell || !(isShort || inRow) {
                     Text(under).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }

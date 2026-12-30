@@ -1026,6 +1026,23 @@ if ($Demo) {
       if (-not $ponte.HasExited) { & taskkill /PID $ponte.Id /T /F | Out-Null }
     }
   }
+  $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
+  try {
+    $bring = "Trazer o @exp pra c$([char]0xE1)"
+    $page = Wait-Page $tight { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_.Contains("batem") }).Count -gt 0 } "com seis computadores e um aviso, no texto Máximo"
+    $box = Set-ShotFrame $tight "com seis computadores e um aviso, no texto Máximo" 916 600
+    Save-Screen (Join-Path $shots "bridge-windows-computer-hubFull-maximo-900-$sha.png") $box
+    if (-not $page.Ready) { Fail-Page $page "com seis computadores e um aviso, no texto Máximo, a Ponte devia dizer '$bring' e o aviso dos relógios. O que ela diz: $($page.Texts -join ' | ')" }
+    $button = Find-Named $tight $bring
+    if ($null -eq $button) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia estar à vista sem rolar." }
+    if ($null -ne $box) {
+      $low = $button.Current.BoundingRectangle.Bottom
+      if ($low -gt $box.Bottom - 50) { throw "com seis computadores e um aviso, no texto Máximo a 900 × 600, o botão '$bring' devia acabar acima do rodapé, e acaba em $low numa janela que acaba em $($box.Bottom)." }
+    }
+  }
+  finally {
+    if (-not $tight.HasExited) { & taskkill /PID $tight.Id /T /F | Out-Null }
+  }
   $menu = Open-Bridge @("--demo", "--section", "agents", "--demo-menu")
   try {
     $item = "Copiar a pasta"

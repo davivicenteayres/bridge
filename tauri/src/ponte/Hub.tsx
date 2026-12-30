@@ -20,6 +20,7 @@ function Words({ spoke }: { spoke: Spoke }) {
       <span className={spoke.isWell ? "spoke-line secondary" : "spoke-line spoke-trouble"}>
         {spoke.line}
       </span>
+      {spoke.entered ? <span className="spoke-under secondary">{spoke.entered}</span> : null}
       {spoke.under ? (
         <span
           className={spoke.isWell ? "spoke-under secondary" : "spoke-under spoke-help secondary"}

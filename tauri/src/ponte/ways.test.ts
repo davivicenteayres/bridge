@@ -52,6 +52,17 @@ test("the way is said below, and a lost computer says when it was last seen", ()
   ]);
 });
 
+test("a lost computer without a name still says when it entered, for the notice names it so", () => {
+  const since = now.getTime() / 1000 - 40 * 86_400;
+  const account = { number: 2, since, saysItIs: "linux" as const, machine, isYou: false };
+  const rest = { isLinkedToYou: true, isLoose: false, isForgotten: false, enteredByCode: false };
+  const paths = { [machine]: { machine, how: "none" as const, lastSeen: null } };
+  const view = { computers: [{ ...torre, name: null }], lists: {}, problems: {}, paths };
+  const [lost] = spokesOf(null, view, [{ ...account, ...rest }], now);
+  expect(lost).toMatchObject({ name: "Um Linux", under: null });
+  expect(lost?.entered).toStartWith("entrou em ");
+});
+
 test("clocks that disagree blame neither computer, and a server that answers says nothing", () => {
   const read = readEvent({ reach: { server: "noAnswer", wrongClocks: [machine] } });
   const reach = read?.kind === "reach" ? read.reach : null;

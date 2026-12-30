@@ -44,6 +44,7 @@ public enum ComputerHub {
         public let name: String
         public let line: String
         public let under: String?
+        public var entered: String?
         public let isWell: Bool
         public let isLinked: Bool
         public let opens: Opens
@@ -114,10 +115,11 @@ public enum ComputerHub {
             let isOnTheWay = reach == .looking && way != nil && !one.waiting
             let state = State(reach)
             let seen = isLost ? path?.lastSeen.map { seenAgo($0, now: now) } : nil
-            let under = seen ?? entered ?? (isOnTheWay || reach == .silent ? nil : way)
+            let isWell = !one.waiting && state.isWell
+            let under = isWell ? entered ?? (isOnTheWay ? nil : way) : seen
             return Spoke(
                 id: one.machine.text, name: name(of: one), line: one.waiting ? "Esperando o primeiro encontro" : isOnTheWay ? way ?? state.line : state.line,
-                under: one.waiting ? "Deixe os dois ligados e com internet" : under, isWell: !one.waiting && state.isWell,
+                under: one.waiting ? "Deixe os dois ligados e com internet" : under, entered: isWell ? nil : entered, isWell: isWell,
                 isLinked: isOnTheWay || !one.waiting && state.isLinked, opens: .panel, drawn: drawn(one.system))
         }
         func alone(_ one: HostAccount.Computer) -> Spoke {
