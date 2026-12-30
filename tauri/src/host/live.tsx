@@ -38,6 +38,7 @@ const words = [
   "profileDelete",
   "profileRemoved",
   "profileSwitch",
+  "profilePhoto",
   "enter",
   "enterOther",
   "enterSwitched",

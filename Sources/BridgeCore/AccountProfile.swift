@@ -196,9 +196,20 @@ public struct LoginFailure: Sendable, Equatable {
 }
 
 public enum DemoProfile: String, Sendable, CaseIterable {
-    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, enter, enterOther, enterSwitched
+    case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, profilePhoto, enter, enterOther, enterSwitched
 
     public static let owner = AccountOwner(name: "Ana", provider: .github)
+
+    public var photo: AccountPhoto? {
+        guard self == .profilePhoto else { return nil }
+        let side = AccountPhoto.side
+        let dots = (0..<side * side).flatMap { at -> [UInt8] in
+            let (x, y) = (Double(at % side), Double(at / side))
+            if (x - 84) * (x - 84) + (y - 44) * (y - 44) < 400 { return [255, 214, 90] }
+            return y > 88 - 18 * sin(x / 26) ? [46, 120, 92] : [120, 170, 235]
+        }
+        return AccountPhoto(packed: Data(dots).base64EncodedString())
+    }
 
     public func opening(owner: AccountOwner = Self.owner, now: Date = .now) -> AccountProfile {
         let day: UInt64 = 86_400

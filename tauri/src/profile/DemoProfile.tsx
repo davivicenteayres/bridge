@@ -5,6 +5,7 @@ import type { Owner } from "../host/accountStore.ts";
 import type { Account, AccountMachine } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Enter } from "./LiveProfile.tsx";
+import { packed, SIDE } from "./photo.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 
 const profileWords = [
@@ -15,6 +16,7 @@ const profileWords = [
   "profileDelete",
   "profileRemoved",
   "profileSwitch",
+  "profilePhoto",
   "enter",
   "enterOther",
   "enterSwitched",
@@ -27,6 +29,20 @@ export const isProfileWord = (word: DemoComputer | null): word is ProfileWord =>
 const DEMO_OWNER: Owner = { name: "Ana", provider: "github" };
 
 export const demoName = (word: string) => (word.startsWith("enter") ? "" : DEMO_OWNER.name);
+
+function demoPhoto(): string {
+  const dots = new Uint8ClampedArray(SIDE * SIDE * 4);
+  for (let at = 0; at < SIDE * SIDE; at += 1) {
+    const [x, y] = [at % SIDE, Math.floor(at / SIDE)];
+    const isSun = (x - 84) ** 2 + (y - 44) ** 2 < 400;
+    const isHill = y > 88 - 18 * Math.sin(x / 26);
+    dots.set(
+      isSun ? [255, 214, 90, 255] : isHill ? [46, 120, 92, 255] : [120, 170, 235, 255],
+      at * 4,
+    );
+  }
+  return packed(dots);
+}
 
 const DAY = 86_400;
 const id = (at: number) => `${at}`.padStart(2, "0").repeat(32);
@@ -91,7 +107,7 @@ const asks: Partial<Record<ProfileWord, ProfileAsk>> = {
 export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const mine = hereComputer(here) ?? "windows";
   const [owner, setOwner] = useState(DEMO_OWNER);
-  const [photo, setPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState(() => (word === "profilePhoto" ? demoPhoto() : null));
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );

@@ -327,6 +327,11 @@ struct ProfileDemo: View {
     @State private var owner = DemoProfile.owner
     @State private var photo: AccountPhoto?
 
+    init(demo: DemoProfile) {
+        self.demo = demo
+        _photo = State(initialValue: demo.photo)
+    }
+
     static var asked: DemoProfile? {
         let args = CommandLine.arguments
         guard args.contains("--demo") else { return nil }
@@ -338,7 +343,7 @@ struct ProfileDemo: View {
         case .profileDelete: .delete
         case .profileRemoved: .removed
         case .profileSwitch: .change
-        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .enter, .enterOther, .enterSwitched: nil
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .enter, .enterOther, .enterSwitched: nil
         }
     }
 

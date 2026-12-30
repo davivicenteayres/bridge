@@ -1011,6 +1011,7 @@ if ($Demo) {
       @{ Word = "profileMarked"; Says = "Quem pediu foi" },
       @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
       @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
+      @{ Word = "profilePhoto"; Says = "Tirar a foto" },
       @{ Word = "enter"; Says = "Entrar com GitHub" },
       @{ Word = "enterOther"; Says = "outra conta" },
       @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
