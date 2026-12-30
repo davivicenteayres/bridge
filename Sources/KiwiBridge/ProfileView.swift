@@ -57,15 +57,15 @@ struct ProfileView: View {
             if let marked = profile.marked {
                 alert(marked.title, [marked.who, marked.cancel].compactMap(\.self)) {
                     if profile.account.mayCancel {
-                        Button("Não apagar", action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
+                        GrowingButton("Não apagar", action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
                     }
                 }
             }
             if profile.account.hasNoOwner { blocked }
             NicknameCard(owner: profile.owner, rename: acts.rename)
             line("Entrou com o \(site)", "Ligue a verificação em duas etapas no \(site), se ainda não ligou.") {
-                Button("Trocar de conta…") { ask = .change }.buttonStyle(.bordered)
-                Button("Sair…") { ask = .leave }.buttonStyle(.bordered)
+                GrowingButton("Trocar de conta…") { ask = .change }.buttonStyle(.bordered)
+                GrowingButton("Sair…") { ask = .leave }.buttonStyle(.bordered)
             }
             SettingsCard("Computadores nesta conta") { ForEach(profile.rows) { row($0) } }
             if profile.marked == nil, !profile.account.hasNoOwner {
@@ -80,15 +80,15 @@ struct ProfileView: View {
         let then = profile.marked == nil ? " e peça para apagar a conta: em 7 dias ela recomeça limpa." : "."
         return alert(
             "Esta conta está bloqueada",
-            ["Dois computadores se esqueceram um ao outro. Troque a senha do \(site)\(then) Os seus computadores continuam ligados."]
+            ["Dois computadores se esqueceram um ao outro. Troque a senha do \(site)\(then) Os que não foram esquecidos continuam ligados."]
         ) {
-            Button("Abrir o \(site)", action: acts.openSite).buttonStyle(.bordered)
+            GrowingButton("Abrir o \(site)", action: acts.openSite).buttonStyle(.bordered)
             if profile.marked == nil { delete("Apagar a conta…") }
         }
     }
 
     private func delete(_ title: String) -> some View {
-        Button(title) { ask = .delete }.buttonStyle(.bordered).foregroundStyle(.alertText)
+        GrowingButton(title) { ask = .delete }.buttonStyle(.bordered).foregroundStyle(.alertText)
     }
 
     private func alert(_ title: String, _ lines: [String], @ViewBuilder buttons: () -> some View) -> some View {
@@ -132,7 +132,7 @@ struct ProfileView: View {
                 .padding(.vertical, 3)
                 .background(row.isGood ? AnyShapeStyle(Tone.live.opacity(0.15)) : AnyShapeStyle(.quaternary), in: .capsule)
                 .fixedSize()
-            if row.mayRemove { Button("Não fui eu") { acts.remove(row.id) }.buttonStyle(.bordered).fixedSize() }
+            if row.mayRemove { GrowingButton("Não fui eu") { acts.remove(row.id) }.buttonStyle(.bordered).fixedSize() }
         }
     }
 
@@ -205,7 +205,7 @@ struct ProfileSheet: View {
                 text("As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os agentes continuam.")
                 if profile.isAlone {
                     note("Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.")
-                    Button("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
+                    GrowingButton("Apagar a conta antiga…", action: askToDelete).buttonStyle(.link)
                 }
                 buttons("Cancelar") { act("Trocar de conta", role: .destructive, acts.change) }
             case .delete:
@@ -242,7 +242,7 @@ struct ProfileSheet: View {
     }
 
     private func act(_ words: String, role: ButtonRole?, _ act: @escaping () -> Void) -> some View {
-        Button(words, role: role) {
+        GrowingButton(words, role: role) {
             dismiss()
             act()
         }
@@ -253,7 +253,7 @@ struct ProfileSheet: View {
     private func buttons(_ stay: String, @ViewBuilder act: () -> some View) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            Button(stay, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            GrowingButton(stay, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
             act()
         }
     }

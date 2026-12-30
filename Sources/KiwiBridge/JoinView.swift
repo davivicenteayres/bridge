@@ -70,8 +70,8 @@ struct JoinView: View {
             title("Não sei se o outro terminou")
             line("Junte os dois de novo.")
             HStack(spacing: 8) {
-                Button("Fechar", action: acts.close).buttonStyle(.bordered)
-                Button("Juntar de novo", action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
+                GrowingButton("Fechar", action: acts.close).buttonStyle(.bordered)
+                GrowingButton("Juntar de novo", action: acts.again).buttonStyle(.glassProminent).tint(Tone.live)
             }
         case .failed(let why, _):
             mark("xmark.circle.fill", .alert)
@@ -104,15 +104,15 @@ struct JoinView: View {
 
     private func after(_ after: Joining.After) -> some View {
         switch after {
-        case .again: Button("Tentar de novo", action: acts.again)
-        case .account: Button("Ver a conta", action: acts.account)
-        case .close: Button("Fechar", action: acts.close)
+        case .again: GrowingButton("Tentar de novo", action: acts.again)
+        case .account: GrowingButton("Ver a conta", action: acts.account)
+        case .close: GrowingButton("Fechar", action: acts.close)
         }
     }
 
     private func cancel(until end: Date?) -> some View {
         HStack(spacing: 10) {
-            Button("Cancelar", action: acts.close).buttonStyle(.bordered)
+            GrowingButton("Cancelar", action: acts.close).buttonStyle(.bordered)
             if let end { JoinLeft(end: end) }
         }
     }
@@ -200,8 +200,8 @@ private struct JoinNumbers: View {
             .foregroundStyle(isOwn ? AnyShapeStyle(.decideText) : AnyShapeStyle(.primary))
             .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 10) {
-            Button("Cancelar", action: acts.close).buttonStyle(.bordered)
-            Button("Continuar", action: send)
+            GrowingButton("Cancelar", action: acts.close).buttonStyle(.bordered)
+            GrowingButton("Continuar", action: send)
                 .buttonStyle(.glassProminent)
                 .tint(Tone.live)
                 .disabled(!Joining.isWhole(typed) || isOwn)
@@ -234,12 +234,12 @@ private struct JoinedStep: View {
             .frame(maxWidth: 280)
             .onSubmit(keep)
         HStack(spacing: 8) {
-            Button("Ver na Ponte") {
+            GrowingButton("Ver na Ponte") {
                 keep()
                 acts.close()
             }
             .buttonStyle(.bordered)
-            Button("Abrir um agente nele") {
+            GrowingButton("Abrir um agente nele") {
                 keep()
                 acts.openAgent()
             }

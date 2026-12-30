@@ -68,13 +68,12 @@ function opening(word: ProfileWord, isMac: boolean, now: number) {
     listed(2, isMac ? "Torre" : "Mac da sala", isMac ? "windows" : "mac"),
     listed(3, "Servidor", "linux"),
   ];
-  return {
-    account:
-      word === "profileSwitch"
-        ? { ...account, deletesNow: true, machines: account.machines.slice(0, 1) }
-        : account,
-    computers,
-  };
+  if (word === "profileSwitch") {
+    account.deletesNow = true;
+    account.machines.length = 1;
+  }
+  if (word === "profileRemoved") account.machines.pop();
+  return { account, computers };
 }
 
 const asks: Partial<Record<ProfileWord, ProfileAsk>> = {

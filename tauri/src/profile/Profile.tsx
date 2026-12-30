@@ -300,8 +300,8 @@ export function Profile({
           <h2>Esta conta está bloqueada</h2>
           <p>
             Dois computadores se esqueceram um ao outro. Troque a senha do {site}
-            {marked ? "." : " e peça para apagar a conta: em 7 dias ela recomeça limpa."} Os seus
-            computadores continuam ligados.
+            {marked ? "." : " e peça para apagar a conta: em 7 dias ela recomeça limpa."} Os que não
+            foram esquecidos continuam ligados.
           </p>
           <div className="profile-buttons">
             <button type="button" className="capsule" onClick={acts.onOpenProvider}>
