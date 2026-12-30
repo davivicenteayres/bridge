@@ -127,7 +127,7 @@ impl House {
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
         let finger = TestKey::new();
-        let orders = OrderKey::new(point).unwrap();
+        let orders = OrderKey::new(point);
         let confirms = Some(ConfirmKey::Enclave(finger.public()));
         peers.add(id_of(&mac), Peer { orders, confirms });
         let identity = SecretKey::generate();

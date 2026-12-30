@@ -3,7 +3,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::confirm::{Allows, Need, Pass, Role};
 use crate::order::{Action, Base64Bytes, Nonce, Order};
-use crate::peers::{MachineId, Peer, Peers};
+use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(60);
 pub const CONFIRMED_LIFE: Duration = Duration::from_mins(3);
@@ -13,6 +13,7 @@ pub const NONCES_PER_PEER: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     NotAPeer,
+    NeverOrders,
     OtherComputer,
     NonceNotOurs,
     Expired,
@@ -81,9 +82,7 @@ impl Desk {
     }
 
     pub fn nonce_for(&mut self, line: Line, now: Moment) -> Result<Nonce, Refusal> {
-        if self.peers.get(line.peer).is_none() {
-            return Err(Refusal::NotAPeer);
-        }
+        self.orders_of(line.peer)?;
         let mut bytes = [0; 32];
         aws_lc_rs::rand::fill(&mut bytes).map_err(|_| Refusal::NoRandom)?;
         let nonce = Base64Bytes(bytes);
@@ -115,7 +114,7 @@ impl Desk {
             return Err(Refusal::OtherComputer);
         }
         let peer = self.peers.get(line.peer).ok_or(Refusal::NotAPeer)?;
-        if !order.is_signed_by(line.peer, &peer.orders) {
+        if !order.is_signed_by(line.peer, self.orders_of(line.peer)?) {
             return Err(Refusal::BadSignature);
         }
         match need {
@@ -135,6 +134,7 @@ impl Desk {
             return Err(Refusal::OtherComputer);
         }
         let peer = self.peers.get(line.peer).ok_or(Refusal::NotAPeer)?;
+        self.orders_of(line.peer)?;
         let key = peer.confirms.as_ref().ok_or(Refusal::BadConfirmation)?;
         if !key.grants(line.peer, pass) {
             return Err(Refusal::BadConfirmation);
@@ -144,6 +144,11 @@ impl Desk {
         }
         self.passes.insert(line.peer, (pass.allows, now));
         Ok(())
+    }
+
+    fn orders_of(&self, peer: MachineId) -> Result<&OrderKey, Refusal> {
+        let peer = self.peers.get(peer).ok_or(Refusal::NotAPeer)?;
+        peer.orders.as_ref().ok_or(Refusal::NeverOrders)
     }
 
     fn spend(&mut self, line: Line, nonce: &Nonce) -> Result<Given, Refusal> {

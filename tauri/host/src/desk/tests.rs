@@ -37,7 +37,7 @@ impl Signer {
 
     fn alone(&self) -> Peer {
         Peer {
-            orders: self.key(),
+            orders: Some(self.key()),
             confirms: None,
         }
     }

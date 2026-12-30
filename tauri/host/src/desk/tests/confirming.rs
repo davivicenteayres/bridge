@@ -30,7 +30,7 @@ impl Mac {
 
     fn peer(&self) -> Peer {
         Peer {
-            orders: self.orders.key(),
+            orders: Some(self.orders.key()),
             confirms: Some(ConfirmKey::Enclave(self.finger.key())),
         }
     }
@@ -292,7 +292,7 @@ fn the_key_of_windows_hello_confirms_too() {
     assert!(confirms.is_some());
     assert_eq!(ConfirmKey::hello(vec![7; 64]), None);
     let mut desk = mac.desk(Role::Controls);
-    let orders = mac.orders.key();
+    let orders = Some(mac.orders.key());
     desk.change_peer(MAC, Peer { orders, confirms });
     let nonce = number(&mut desk, now);
     let text = confirm_text(MAC, HOST, Action::Open, "", &nonce);
@@ -310,4 +310,29 @@ fn the_key_of_windows_hello_confirms_too() {
         ..mac.order(Action::Open, "", nonce)
     };
     assert_eq!(desk.accept(line(MAC), &order, now), Ok(Action::Open));
+}
+
+#[test]
+fn a_computer_that_only_receives_never_orders_anything() {
+    let (mac, now) = (Mac::new(), Moment::now());
+    let mut desk = mac.desk(Role::Receives);
+    let order = mac.order(Action::See, "", number(&mut desk, now));
+    let again = number(&mut desk, now);
+    let given = std::mem::take(&mut desk.given);
+    let orders = None;
+    let confirms = mac.peer().confirms;
+    desk.change_peer(MAC, Peer { orders, confirms });
+    assert_eq!(
+        desk.nonce_for(line(MAC), now).err(),
+        Some(Refusal::NeverOrders)
+    );
+    desk.given = given;
+    assert_eq!(
+        desk.accept(line(MAC), &order, now),
+        Err(Refusal::NeverOrders)
+    );
+    assert_eq!(
+        desk.take_pass(line(MAC), &mac.pass(Allows::Everything, again), now),
+        Err(Refusal::NeverOrders)
+    );
 }

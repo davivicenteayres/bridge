@@ -79,7 +79,7 @@ impl OrderKey {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peer {
-    pub orders: OrderKey,
+    pub orders: Option<OrderKey>,
     pub confirms: Option<ConfirmKey>,
 }
 

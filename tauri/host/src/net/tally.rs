@@ -35,7 +35,7 @@ impl Refused {
             Refusal::OtherComputer => &mut self.misaddressed,
             Refusal::NeedsPass | Refusal::NeedsConfirmation => &mut self.unconfirmed,
             Refusal::BadConfirmation | Refusal::WrongPass => &mut self.false_confirmation,
-            Refusal::NotAPeer | Refusal::NoRandom => &mut self.other,
+            Refusal::NotAPeer | Refusal::NeverOrders | Refusal::NoRandom => &mut self.other,
         }
     }
 }

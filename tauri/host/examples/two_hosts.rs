@@ -66,7 +66,7 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
             .as_slice()
             .try_into()?;
         let point: [u8; 65] = fs::read(format!("{folder}/order"))?.as_slice().try_into()?;
-        let orders = OrderKey::new(point).ok_or("not an order key")?;
+        let orders = Some(OrderKey::new(point).ok_or("not an order key")?);
         peers.add(
             MachineId::new(id),
             Peer {
