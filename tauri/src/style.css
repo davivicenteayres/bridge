@@ -1928,6 +1928,7 @@ dialog > .window-buttons {
   color: var(--first-ink);
 }
 
+:root[data-frame="own"] .first-open > .top,
 .first-open > .top {
   position: absolute;
   inset: 0 0 auto;

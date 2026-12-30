@@ -1047,6 +1047,10 @@ if ($Demo) {
       $box = if ($page.Ready) { Set-ShotFrame $first "na primeira abertura ($scene, $side$large)" $width $height } else { $null }
       Save-Screen (Join-Path $shots "bridge-windows-first-$scene-$side$large-$sha.png") $box
       if (-not $page.Ready) { Fail-Page $page "a primeira abertura ($scene, $side) devia mostrar '$want'. O que ela diz: $($page.Texts -join ' | ')" }
+      $first.Refresh()
+      foreach ($name in @("Minimizar a janela", "Maximizar a janela", "Fechar a janela")) {
+        if ($null -eq (Find-Named $first $name)) { throw "na primeira abertura ($scene, $side$large), o botão '$name' devia estar à vista, dentro da janela." }
+      }
     }
     finally {
       if (-not $first.HasExited) { & taskkill /PID $first.Id /T /F | Out-Null }
