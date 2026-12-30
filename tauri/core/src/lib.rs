@@ -13,6 +13,7 @@ mod game_mode;
 pub mod glass;
 mod history;
 mod history_screen;
+mod home_road;
 pub mod host_keeper;
 pub mod host_page;
 pub mod instance;
@@ -58,6 +59,7 @@ pub use history::{
     HistoryStore, ParkedEntry, ReturnState,
 };
 pub use history_screen::{HistoryCard, HistoryLine, HistoryScreen, read_history};
+pub use home_road::{ForgottenBy, HomeKept, HomeRoad, HomeView};
 pub use models::{ClaudeModel, ClaudeModels, ModelList};
 pub use opened_presets::OpenedPresets;
 pub use parked::{

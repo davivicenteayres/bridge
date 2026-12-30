@@ -64,6 +64,7 @@ pub struct EloLink {
     client: Mutex<Option<EloClient>>,
     ended: Mutex<Option<EloError>>,
     ours: Mutex<Option<Option<String>>>,
+    closed: watch::Sender<bool>,
 }
 
 impl Default for EloLink {
@@ -73,6 +74,7 @@ impl Default for EloLink {
             client: Mutex::new(None),
             ended: Mutex::new(None),
             ours: Mutex::new(None),
+            closed: watch::Sender::new(false),
         }
     }
 }
@@ -92,7 +94,30 @@ impl EloLink {
         self.state.subscribe()
     }
 
+    pub fn close(&self) {
+        self.closed.send_replace(true);
+        self.set_client(None);
+    }
+
+    pub fn open(&self) {
+        self.closed.send_replace(false);
+    }
+
+    pub fn is_closed(&self) -> bool {
+        *self.closed.borrow()
+    }
+
+    pub async fn until(&self, closed: bool) {
+        let mut watching = self.closed.subscribe();
+        if watching.wait_for(|now| *now == closed).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+
     pub fn client(&self) -> Option<EloClient> {
+        if self.is_closed() {
+            return None;
+        }
         self.client
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -127,6 +152,16 @@ impl EloLink {
     }
 
     pub async fn run<P: Pipe + 'static>(&self, first: P, second: P, bridge: &str) {
+        tokio::select! {
+            biased;
+            () = self.until(true) => {}
+            () = self.serve_on(first, second, bridge) => {}
+        }
+        self.set_client(None);
+        self.state.send_replace(EloLinkState::NaoLigado);
+    }
+
+    async fn serve_on<P: Pipe + 'static>(&self, first: P, second: P, bridge: &str) {
         let mut retry = FIRST_RETRY;
         let mut main = self.waiting(first, bridge, Duration::ZERO);
         let mut spare = self.waiting(second, bridge, Duration::ZERO);

@@ -24,6 +24,10 @@ impl Moves {
     pub fn try_start(&self) -> Option<MoveTurn<'_>> {
         self.gate.try_start()
     }
+
+    pub fn busy(&self) -> bool {
+        self.gate.busy()
+    }
 }
 
 #[tauri::command]

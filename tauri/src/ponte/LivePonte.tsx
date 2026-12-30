@@ -12,9 +12,12 @@ import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
 import { useAccount } from "../profile/LiveProfile.tsx";
 import { refusalLine } from "../profile/profile.ts";
+import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
-import { AlsoInTheAccount, forgetNotices, homeLine, Notices } from "./Forget.tsx";
+import { farewell, homeRoad, useHomeRoad } from "../host/homeRoad.ts";
+import { AlsoInTheAccount, forgetNotices, maybeHome, Notices, type Leaving } from "./Forget.tsx";
+import { HomeClosedCard } from "./HomeClosed.tsx";
 import {
   asOne,
   cutWord,
@@ -80,7 +83,8 @@ export function LivePonte({
   const mine = hereComputer(here) ?? "windows";
   const ours = useMine();
   const mac = useSharedMacView();
-  const hasHome = mac !== null && mac.link !== "notLinked";
+  const road = useHomeRoad();
+  const hasHome = !road.isClosed && mac !== null && mac.link !== "notLinked";
   const known = view.computers.filter(({ waiting }) => !waiting);
   const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
   useEffect(() => accounts.look(), [accounts]);
@@ -92,7 +96,13 @@ export function LivePonte({
     }
   }, [hosts, names]);
   const heard = useHomeComputer(mac);
-  const twin = twinOf(heard, people.you.machine, view.computers, otherOf(mine));
+  const twin = road.isClosed
+    ? null
+    : twinOf(heard, people.you.machine, view.computers, otherOf(mine));
+  const leaving = (one: HostListed): Leaving | null =>
+    one.machine === twin
+      ? { ...farewell(mac), check: homeRoad.mayEnd }
+      : maybeHome(one, mine, hasHome);
   const spokes = (home: Home | null) =>
     spokesOf(home, { ...view, standing: people.standing }, account?.machines ?? []);
   const isAway = opensInstead(
@@ -180,27 +190,38 @@ export function LivePonte({
         demo={demo}
         asks={asks}
         isAway={showsAway}
+        isHomeClosed={road.isClosed}
         keepsMine={isSame}
         renderHub={(home) => (
-          <Hub
-            here={{
-              name: computerName(mine),
-              line: "você está aqui",
-              drawn: drawnAs(mine),
-            }}
-            spokes={asOne(spokes(home), twin, isAway)}
-            chosen={known.some(({ machine }) => machine === at) ? at : HOME}
-            hasNotices={notices.length > 0}
-            onChoose={(key) => {
-              letGo();
-              setChosen(key);
-            }}
-            onJoin={() => {
-              if (by !== undefined) setAsking(true);
-              else if (isIn) accounts.join();
-              else onProfile();
-            }}
-          />
+          <>
+            {road.isClosed || road.problem ? (
+              <HomeClosedCard
+                road={road}
+                isJoined={known.some(({ machine }) => machine === road.machine)}
+                onAgain={homeRoad.reopen}
+                onOk={homeRoad.stopTelling}
+              />
+            ) : null}
+            <Hub
+              here={{
+                name: computerName(mine),
+                line: "você está aqui",
+                drawn: drawnAs(mine),
+              }}
+              spokes={asOne(spokes(road.isClosed ? null : home), twin, isAway)}
+              chosen={known.some(({ machine }) => machine === at) ? at : HOME}
+              hasNotices={notices.length > 0}
+              onChoose={(key) => {
+                letGo();
+                setChosen(key);
+              }}
+              onJoin={() => {
+                if (by !== undefined) setAsking(true);
+                else if (isIn) accounts.join();
+                else onProfile();
+              }}
+            />
+          </>
         )}
         other={
           picked ? (
@@ -209,7 +230,7 @@ export function LivePonte({
               store={hosts}
               here={ours}
               entered={enteredOf(nameOf(picked), people.since[picked.machine])}
-              homeAccess={homeLine(picked, mine, hasHome)}
+              home={leaving(picked)}
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
               cut={cut}
@@ -221,7 +242,7 @@ export function LivePonte({
       {same && !picked ? (
         <AlsoInTheAccount
           name={computerName(otherOf(mine))}
-          home={homeLine(same, mine, hasHome)}
+          home={leaving(same)}
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
           doing={doing}
           isCut={cut !== null}

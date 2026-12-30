@@ -22,6 +22,9 @@ export function keepHome(mac: Seen, kept: Kept): void {
   else kept.setItem(KEY, heard);
 }
 
+export const forgetHome = (kept: Pick<Kept, "getItem" | "setItem" | "removeItem">): void =>
+  kept.removeItem(KEY);
+
 export function useHomeComputer(mac: Seen): string | null {
   useEffect(() => keepHome(mac, localStorage), [mac]);
   return heardAtHome(mac, localStorage);

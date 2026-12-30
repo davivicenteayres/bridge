@@ -25,6 +25,13 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh wi
 - **As conferências:** antes da assinatura, cada sessão passa pelas mesmas travas de uma travessia sozinha. Na hora de rodar, cada uma é conferida de novo, uma de cada vez, e o lote para na primeira que falha. As que não foram tentadas continuam no Mac.
 - **Um Mac sem a ação:** o Windows continua com uma assinatura por sessão.
 
+**Esquecer o outro computador de casa acaba também com esse acesso, do lado da Bridge** (T15231). Quando a pessoa esquece na conta o Windows de casa, ou ele esquece este Mac, a Bridge do Mac grava `home-road.json` e deixa de rodar qualquer `ssh` ou `scp`: todos passam por `HomeRoad`, e um teste falha se outro arquivo souber o caminho deles. A Bridge do Windows faz o mesmo com o Mac: fecha o pipe do elo e não abre outro.
+- **Vale depois de reabrir.** Sem o arquivo, o acesso está aberto; com um arquivo ilegível, está fechado.
+- **Só com certeza de quem é.** Fecha quando o computador esquecido é o que se identificou pela rede de casa. Se não dá para saber, a folha avisa que o acesso continua.
+- **As chaves saem só com o sim da pessoa daquele lado.** Esquecer no Mac tira as chaves públicas do `elo-keys.json`; esquecer no Windows apaga a chave do Windows Hello. Quando é o outro que esquece, a Bridge só para de usar, e diz quem foi.
+- **Voltar a usar é um ato da pessoa**, com o Touch ID no Mac. No Windows é um botão, e aprovar pedidos ao Mac exige cadastrar o Windows Hello de novo. Juntar os dois outra vez não reabre nada sozinho.
+- **O que a Bridge não faz:** nunca mexe em `~/.ssh` nem no `administrators_authorized_keys`, que a pessoa configurou. A chave do Mac continua a entrar no Windows por fora da Bridge até a pessoa a tirar de lá, e a folha diz isso.
+
 **Essa conexão entra no Windows como administrador** (decisão do dono no T2143; levantamento no #2156 do Channels). O OpenSSH do Windows dá o token completo a quem é admin, e a chave do Mac está no `administrators_authorized_keys`. Então quem tiver a chave do Mac tem admin no Windows, e a travessia move a chave dos agentes no Channels (`.kiwi`) e a conversa (`.claude`) por essa sessão de admin. Guardar a chave do Mac é guardar o Windows. Pra mudar isso, uma conta só dos agentes, sem admin, é o caminho que o levantamento recomenda.
 
 ## 2. Nenhuma credencial passa pelo app
@@ -133,6 +140,8 @@ Em `~/Library/Application Support/KiwiBridge/`: presets, a lista "nunca sai daqu
 Na Bridge em Tauri, o Windows estaciona e religa as próprias sessões (T3982), e o diário dele mora no Windows: `%APPDATA%\KiwiBridge\game-mode\windows-parked.json`, no mesmo formato do Swift. Como leva o token do assento, o arquivo é gravado num temporário que nasce com a ACL só do SID do usuário, protegida, sem nada herdado da pasta, antes de receber o texto e trocar de nome (`restrict_file_to_owner`, no `win-sys`). No Mac, a Tauri usa o `600` e o `700` de sempre. O token vai pro `kiwi seat bind` só pela variável `KIWI_SEAT_TOKEN`, nunca na linha de comando, onde outro programa do Windows poderia lê-lo. Um diário ilegível não é retomado nem regravado. A Bridge do Mac lê e grava esse mesmo arquivo pelo `ssh` (T4059). Se uma gravação dela falha no meio, o diário pode ficar num temporário `.windows-parked.json.<32 letras hex>`; antes de ler, a Tauri traz o mais novo de volta e apaga os outros, que também levam tokens, e o `clear` apaga os que sobraram (T4150). Assim ela não acha o Windows livre com o diário escondido. O temporário da própria Tauri (`.<nome>.<pid>.<n>.tmp`) nunca entra nessa conta.
 
 Também lá, o `elo-keys.json` (`600`, T3331): as chaves **públicas** do Windows Hello que a pessoa aceitou com o Touch ID, cada uma com nome e data. Ele decide quem pode mudar o Mac pelo elo (§1), então só o app grava nele, e só depois do Touch ID. Os Ajustes listam as chaves e tiram. A Bridge do Windows também tira a chave dela do Windows Hello (T5454), com confirmação, mas não avisa o Mac, porque o elo não tem essa ação: a parte pública continua no `elo-keys.json` até a pessoa tirar nos Ajustes do Mac, e sozinha ela não aprova nada, já que a privada sumiu do Windows. A confirmação diz isso e onde tirar no Mac.
+
+O `home-road.json` (`600`, T15231) diz se a Bridge ainda usa a rede de casa e, se não, qual computador foi esquecido e o nome dele (§1). No Windows fica em `%APPDATA%\KiwiBridge\`. Não tem segredo nenhum.
 
 ### O log (T3058)
 

@@ -1,7 +1,9 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use std::time::Duration;
 
+use bridge_core::HomeRoad;
 use bridge_core::autostart::{FIRST_REPORT_LIMIT, NO_REPORT_LINE, PageWaiter, starts_in_the_tray};
 use bridge_core::demo::DemoAnswered;
 use bridge_core::elo::{
@@ -21,9 +23,25 @@ pub struct Elo {
     screen: Arc<Mutex<Option<CardChannel>>>,
     demo: bool,
     answered: DemoAnswered,
+    road: Arc<OnceLock<HomeRoad>>,
 }
 
 impl Elo {
+    pub fn road(&self) -> Option<&HomeRoad> {
+        self.road.get()
+    }
+
+    pub fn is_home_closed(&self) -> bool {
+        self.link.is_closed()
+    }
+
+    pub fn follow_road(&self) {
+        match self.road() {
+            Some(road) if !road.is_open() => self.link.close(),
+            _ => self.link.open(),
+        }
+    }
+
     pub fn mover(&self) -> Option<Arc<dyn MacMover>> {
         if self.demo {
             return Some(Arc::new(DemoMover {
@@ -54,6 +72,7 @@ impl Elo {
             screen: Arc::default(),
             demo: false,
             answered: DemoAnswered::default(),
+            road: Arc::default(),
         }
     }
 
@@ -64,6 +83,7 @@ impl Elo {
             screen: Arc::default(),
             demo: true,
             answered: DemoAnswered::default(),
+            road: Arc::default(),
         }
     }
 }
@@ -135,9 +155,17 @@ pub async fn elo_remove_key(elo: State<'_, Elo>) -> Result<KeyState, String> {
     if elo.demo {
         return Ok(KeyState::without_key(true));
     }
+    remove_key().await
+}
+
+pub async fn remove_key() -> Result<KeyState, String> {
     hello::remove_key()
         .await
         .map_err(|problem| problem.to_string())
+}
+
+pub async fn has_key() -> bool {
+    hello::key_state().await.has_key
 }
 
 fn to_front(app: &AppHandle) {
@@ -179,7 +207,7 @@ fn show_demo_approval(elo: &Elo, page: Option<PageWaiter>) {
     });
 }
 
-pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
+pub fn start(app: &AppHandle, elo: &Elo, data: &Path, demo: bool, demo_approval: bool) {
     watch_approvals(app, elo);
     if demo && demo_approval {
         let page = starts_in_the_tray(std::env::args())
@@ -189,6 +217,8 @@ pub fn start(app: &AppHandle, elo: &Elo, demo: bool, demo_approval: bool) {
         show_demo_approval(elo, page);
     }
     if !demo {
+        elo.road.get_or_init(|| HomeRoad::at(data));
+        elo.follow_road();
         open_pipe(Arc::clone(&elo.link));
     }
 }
@@ -253,6 +283,14 @@ mod pipe {
     }
 
     pub async fn serve(link: &EloLink) {
+        loop {
+            link.until(false).await;
+            serve_while_open(link).await;
+            link.until(true).await;
+        }
+    }
+
+    async fn serve_while_open(link: &EloLink) {
         let first = match create_owner_only_pipe(ELO_PIPE) {
             Ok(server) => server,
             Err(PipeError::Taken) => return eprintln!("outro programa já tem o pipe do elo"),

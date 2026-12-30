@@ -215,6 +215,7 @@ export function BridgeTab({
   dayEnd = null,
   renderHub = null,
   isAway = false,
+  isHomeClosed = false,
   keepsMine = false,
   other: another = null,
 }: {
@@ -229,14 +230,18 @@ export function BridgeTab({
   dayEnd?: DayEnd | null;
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
+  isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
   const mine = herePlace(computer, sessions);
-  const fromMac = computer === "windows" ? (mac ? macPlace(mac) : macNotSeen) : null;
-  const therePlace = fromMac?.place ?? demo.places.find((place) => place.computer === there);
+  const sees = computer === "windows" && !isHomeClosed;
+  const fromMac = sees ? (mac ? macPlace(mac) : macNotSeen) : null;
+  const therePlace = isHomeClosed
+    ? undefined
+    : (fromMac?.place ?? demo.places.find((place) => place.computer === there));
   const coming = fromMac?.coming ?? therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
   const button = bringButton(coming);
@@ -257,6 +262,7 @@ export function BridgeTab({
       ? ponteHeading({
           mac: fromMac === null ? null : mac,
           isAway,
+          isHomeClosed,
           free: mode !== null && isFree(mode.view),
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
@@ -270,7 +276,7 @@ export function BridgeTab({
         };
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>
-      {computer === "windows" && mac ? <StuckCards cards={mac.stuck} /> : null}
+      {sees && mac ? <StuckCards cards={mac.stuck} /> : null}
       {renderHub?.({
         name: computerName(there),
         drawn: there === "mac" ? "note" : "desk",
@@ -340,6 +346,7 @@ export function LiveBridgeTab({
   asks = noTrayAsks,
   renderHub = null,
   isAway = false,
+  isHomeClosed = false,
   keepsMine = false,
   other: another = null,
 }: {
@@ -348,6 +355,7 @@ export function LiveBridgeTab({
   asks?: TrayAsks;
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
+  isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
 }) {
@@ -367,6 +375,7 @@ export function LiveBridgeTab({
       dayEnd={dayEnd}
       renderHub={renderHub}
       isAway={isAway}
+      isHomeClosed={isHomeClosed}
       keepsMine={keepsMine}
       other={another}
     />

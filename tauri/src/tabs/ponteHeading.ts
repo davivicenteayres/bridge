@@ -1,3 +1,4 @@
+import { homeTexts } from "../host/homeRoad.ts";
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
 
@@ -6,6 +7,7 @@ export type PonteHeading = { title: string; line: string };
 export type PonteState = {
   mac: MacView | null;
   isAway?: boolean;
+  isHomeClosed?: boolean;
   free: boolean;
   bringing: number | null;
   coming: number;
@@ -20,6 +22,7 @@ export const timeLine = (agents: number): string =>
 export function ponteHeading({
   mac,
   isAway = false,
+  isHomeClosed = false,
   free,
   bringing,
   coming,
@@ -39,6 +42,7 @@ export function ponteHeading({
       line: "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
     };
   }
+  if (isHomeClosed) return { title: homeTexts.title, line: homeTexts.line };
   if (isAway) {
     return {
       title: "O Mac está ligado pela internet",
