@@ -447,6 +447,38 @@
     "errand": 7,
     "what": "switchAccount"
    }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "renameMe": {
+      "name": "Meu"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "choosePhoto": {
+      "pixels": "PHOTO"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "useAccountPhoto"
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": "removePhoto"
+   }
   }
  ],
  "news": [
@@ -1134,6 +1166,14 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": "youChanged"
+    }
+   }
   }
  ],
  "others": [
@@ -1289,6 +1329,22 @@
       "bridge": "abababababababababababababababab"
      }
     }
+   }
+  },
+  {
+   "you": {
+    "name": "Meu",
+    "provider": "github",
+    "photo": "PHOTO",
+    "hasAccountPhoto": true
+   }
+  },
+  {
+   "you": {
+    "name": null,
+    "provider": null,
+    "photo": null,
+    "hasAccountPhoto": false
    }
   }
  ],

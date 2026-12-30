@@ -6,14 +6,16 @@ use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use serde::Serialize;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::about_you::Dated;
 use crate::link::ToBridge;
 use crate::net::{CallError, Caller, Host};
 use crate::peers::MachineId;
 use crate::roads::{Addresses, Bridged, Bridges};
 
 const EVERY: Duration = Duration::from_mins(1);
+const SHARES_IN: Duration = Duration::from_secs(10);
 const LONGEST: Duration = Duration::from_mins(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -193,11 +195,36 @@ async fn visit(
     host.saw(machine);
     let called = line.who_are_you().await?;
     host.is_called(machine, called).await;
-    Ok(if line.is_direct().await {
+    let is_direct = line.is_direct().await;
+    drop(timeout(SHARES_IN, share(host, &line, machine)).await);
+    Ok(if is_direct {
         How::Direct
     } else {
         How::Internet
     })
+}
+
+async fn share(host: &Arc<Host>, line: &Caller, machine: MachineId) {
+    let Some(about) = host.about_you_with(machine).await else {
+        return;
+    };
+    let login = about.login();
+    let Ok(told) = line.about_you().await else {
+        return;
+    };
+    about.take(login, told.name, None);
+    let Some(Dated { stamp, what: has }) = about.wants(told.has_photo) else {
+        return;
+    };
+    let what = if has {
+        match line.photo_of_you(stamp).await {
+            Ok(photo) => Some(photo),
+            Err(_) => return,
+        }
+    } else {
+        None
+    };
+    about.take(login, None, Some(Dated { stamp, what }));
 }
 
 #[cfg(test)]

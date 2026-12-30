@@ -1,3 +1,4 @@
+import { isPhoto } from "../profile/photo.ts";
 import { among, count, fields, flag, list, one, refuse, text } from "./words.ts";
 
 export type Provider = "github" | "google";
@@ -13,7 +14,21 @@ export type AccountRequest =
   | { kind: "join" }
   | { kind: "forget"; machine: string }
   | { kind: "startAgain" }
-  | { kind: "switchAccount" };
+  | { kind: "switchAccount" }
+  | AboutYou;
+
+export type AboutYou =
+  | { kind: "renameMe"; name: string }
+  | { kind: "choosePhoto"; pixels: string }
+  | { kind: "useAccountPhoto" }
+  | { kind: "removePhoto" };
+
+export type You = {
+  name: string;
+  provider: Provider | null;
+  photo: string | null;
+  hasAccountPhoto: boolean;
+};
 
 export type AccountMachine = {
   number: number;
@@ -92,6 +107,7 @@ const plainEnds = [
   "forgot",
   "notForgot",
   "startAgain",
+  "youChanged",
 ] as const;
 
 export type AccountEnded =
@@ -119,6 +135,10 @@ export function wireOfAccount(request: AccountRequest): unknown {
       return { forget: { machine: request.machine } };
     case "wasNotMe":
       return { wasNotMe: { number: request.number } };
+    case "renameMe":
+      return { renameMe: { name: request.name } };
+    case "choosePhoto":
+      return { choosePhoto: { pixels: request.pixels } };
     default:
       return request.kind;
   }
@@ -220,6 +240,21 @@ export function readAccountNews(value: unknown): AccountNews {
     default:
       return among(["waitsForOther", "waitsForTheirYes"], value);
   }
+}
+
+const photo = (value: unknown) => {
+  const read = text(value);
+  return isPhoto(read) ? read : refuse();
+};
+
+export function readYou(value: unknown): You {
+  const read = fields(value);
+  return {
+    name: orNothing(read["name"], text) ?? "",
+    provider: orNothing(read["provider"], (site) => among(["github", "google"], site)),
+    photo: orNothing(read["photo"], photo),
+    hasAccountPhoto: flag(read["hasAccountPhoto"]),
+  };
 }
 
 export type Path = {

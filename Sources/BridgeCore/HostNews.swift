@@ -402,7 +402,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     case accountDeletedLater(at: UInt64)
     case joined(HostMachine)
     case notDone(HostAccountWhy)
-    case leftAccount, accountChanged, accountDeleted, givenUp, unknown
+    case leftAccount, accountChanged, accountDeleted, youChanged, givenUp, unknown
 
     public init(from decoder: any Decoder) throws {
         let one = try HostCase(decoder)
@@ -433,6 +433,7 @@ public enum HostEnded: Sendable, Equatable, Decodable {
             case "leftAccount": try one.alone(.leftAccount)
             case "accountChanged": try one.alone(.accountChanged)
             case "accountDeleted": try one.alone(.accountDeleted)
+            case "youChanged": try one.alone(.youChanged)
             case "givenUp": try one.alone(.givenUp)
             case "unknown": try one.alone(.unknown)
             default: throw one.unknown

@@ -36,19 +36,16 @@ private actor AskedDesk: HostDesk {
     func watch(_ isWatched: Bool) {}
 }
 
-@MainActor private final class Kept {
-    var owner: AccountOwner?
-}
-
 @MainActor @Suite("A conta, o login e o juntar, com o anfitrião")
 struct AccountModelTests {
-    private let kept = Kept()
+    private let ana = HostYou(name: "Ana", provider: .github, photo: nil, hasAccountPhoto: true)
     private let seen = HostAccount(hasNoOwner: false, deletesNow: true, mayCancel: false, deletion: nil, notDelivered: [], machines: [])
     private let met = HostMet(number: "482915", secondsLeft: 300, with: .init(number: 2, since: 5, saysItIs: .windows, enteredByCode: false))
 
     private func model(_ desk: AskedDesk, opens: Bool = true) -> AccountModel {
-        let model = AccountModel(desk: desk, memory: OwnerMemory(read: { kept.owner }, keep: { kept.owner = $0 }), now: { .distantPast })
+        let model = AccountModel(desk: desk, now: { .distantPast })
         model.openPage = { _ in opens }
+        model.hear(.you(ana))
         return model
     }
 
@@ -58,7 +55,7 @@ struct AccountModelTests {
         try await Task.sleep(for: .milliseconds(5))
     }
 
-    @Test("entrar passa pelo navegador, guarda o nome e lê a conta")
+    @Test("entrar passa pelo navegador e lê a conta")
     func entering() async throws {
         let desk = AskedDesk()
         let model = model(desk)
@@ -68,7 +65,7 @@ struct AccountModelTests {
         model.hear(.opens(errand: 1, URL(filePath: "/")))
         #expect(model.login == .browser(.github))
         model.hear(.news(errand: 1, .ended(.entered(name: "Ana"))))
-        #expect(kept.owner == AccountOwner(name: "Ana", provider: .github) && model.login == nil)
+        #expect(model.login == nil)
         try await asked(desk, 2)
         #expect(await desk.asked == [.login(with: .github), .account])
         model.hear(.news(errand: 2, .ended(.account(seen))))
@@ -148,21 +145,43 @@ struct AccountModelTests {
         #expect((model.joining == .unsure) == isSent && model.joining?.isBad == true)
     }
 
-    @Test("sair esquece o dono; uma recusa guarda tudo e diz porquê")
+    @Test("sair guarda quem é a pessoa; uma recusa não muda nada e diz porquê")
     func leaving() async throws {
-        kept.owner = AccountOwner(name: "Ana", provider: .github)
         let desk = AskedDesk()
         let model = model(desk)
         model.act(.logout)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
-        #expect(model.problem == .refused(.moving) && model.doing == nil && kept.owner != nil)
+        #expect(model.problem == .refused(.moving) && model.doing == nil && model.owner == AccountOwner(ana))
         try await asked(desk, 2)
         model.act(.logout)
         try await asked(desk, 3)
         #expect(model.problem == nil)
         model.hear(.news(errand: 3, .ended(.leftAccount)))
-        #expect(model.isIn == false && kept.owner == nil)
+        #expect(model.isIn == false && model.owner == AccountOwner(ana))
+    }
+
+    @Test("o apelido novo aparece logo, e volta o antigo se não ficou guardado")
+    func renaming() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.act(.logout)
+        try await asked(desk, 1)
+        model.rename("Bia")
+        #expect(model.owner.name == "Bia" && model.doing == .logout)
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.notDone(.failed))))
+        #expect(model.owner == AccountOwner(ana) && model.problem == .refused(.failed) && model.doing == .logout)
+        model.change(.useAccountPhoto)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.notDone(.notThere))))
+        #expect(model.problem == .noAccountPhoto)
+        model.rename("Bia")
+        try await asked(desk, 4)
+        model.hear(.you(HostYou(name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false)))
+        model.hear(.news(errand: 4, .ended(.youChanged)))
+        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
+        #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
     }
 
     @Test("um computador só saiu quando o servidor o diz")
@@ -198,7 +217,6 @@ struct AccountModelTests {
 
     @Test("começar do zero esquece o dono e quem nos esqueceu; com um agente a mudar, nada muda")
     func startingAgain() async throws {
-        kept.owner = AccountOwner(name: "Ana", provider: .github)
         let tower = try #require(HostMachine(String(repeating: "02", count: 32)))
         let desk = AskedDesk()
         let model = model(desk)
@@ -206,30 +224,29 @@ struct AccountModelTests {
         model.act(.startAgain)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
-        #expect(model.problem == .refused(.moving) && model.forgotYou == [tower] && kept.owner != nil)
+        #expect(model.problem == .refused(.moving) && model.forgotYou == [tower] && model.owner == AccountOwner(ana))
         try await asked(desk, 2)
         model.act(.startAgain)
         try await asked(desk, 3)
         model.hear(.news(errand: 3, .ended(.startAgain)))
-        #expect(model.isIn == false && model.forgotYou.isEmpty && kept.owner == nil)
+        #expect(model.isIn == false && model.forgotYou.isEmpty && model.owner == .nobody)
         #expect(Joining.calling.hearing(.ended(.notDone(.forgottenHere))).wasForgotten)
         #expect(!Joining.calling.hearing(.ended(.notDone(.wrongNumber))).wasForgotten)
     }
 
     @Test("trocar de conta sai da antiga e diz o que falta nos outros; com um agente a mudar, nada muda")
     func switchingAccount() async throws {
-        kept.owner = AccountOwner(name: "Ana", provider: .github)
         let desk = AskedDesk()
         let model = model(desk)
         model.act(.switchAccount)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
-        #expect(model.problem == .refused(.moving) && kept.owner != nil && model.hasLeftOld == nil)
+        #expect(model.problem == .refused(.moving) && model.owner == AccountOwner(ana) && model.hasLeftOld == nil)
         try await asked(desk, 2)
         model.act(.switchAccount)
         try await asked(desk, 3)
         model.hear(.news(errand: 3, .ended(.switchedAccount(hasLeft: false))))
-        #expect(model.isIn == false && model.hasLeftOld == false && kept.owner == nil)
+        #expect(model.isIn == false && model.hasLeftOld == false && model.owner == .nobody)
         #expect(EnterView.leftOld(false).hasPrefix("O servidor não respondeu") && EnterView.leftOld(true).hasPrefix("Nos seus outros"))
         model.enter(.google)
         try await asked(desk, 4)

@@ -37,7 +37,7 @@ export function forgetNotices(
   view: Pick<AccountView, "forgotten" | "names" | "since" | "done" | "refused">,
 ): string[] {
   const just = view.done?.kind === "forgot" ? view.done.machine : null;
-  const refused = view.refused?.kind === "forget" ? [refusalLine(view.refused.why)] : [];
+  const refused = view.refused?.kind === "forget" ? [refusalLine(view.refused)] : [];
   return [...refused, ...forgottenLines(view.forgotten, view.names, just, view.since)];
 }
 

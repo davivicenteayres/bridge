@@ -14,6 +14,7 @@ use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NOT_AN_ORDER, PATIENCE,
     PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
 };
+use crate::about_you::AboutYou;
 use crate::called::Called;
 use crate::computers::{Forgotten, Listed};
 use crate::confirm::Role;
@@ -54,6 +55,7 @@ pub struct Host {
     rules: Rules,
     journal: Journal,
     members: OnceLock<Box<dyn Members>>,
+    about_you: OnceLock<Arc<AboutYou>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
 }
@@ -94,6 +96,7 @@ impl Host {
             rules,
             journal,
             members: OnceLock::new(),
+            about_you: OnceLock::new(),
             door: Mutex::default(),
         })
     }
@@ -385,6 +388,20 @@ impl Host {
 
     pub fn sightings(&self) -> watch::Receiver<BTreeMap<MachineId, u64>> {
         self.seen_at.subscribe()
+    }
+
+    pub fn keep_about_you(&self, about: Arc<AboutYou>) {
+        drop(self.about_you.set(about));
+    }
+
+    pub async fn about_you_with(self: &Arc<Self>, machine: MachineId) -> Option<Arc<AboutYou>> {
+        let about = Arc::clone(self.about_you.get()?);
+        let host = Arc::clone(self);
+        let controls = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.is_some_and(|it| it.controls(machine))
+        });
+        controls.await.unwrap_or(false).then_some(about)
     }
 
     pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
@@ -706,6 +723,9 @@ impl Host {
         if asked == Asked::WhoAreYou {
             return Some(Reply::Words(Answer::IAm(Called::here())));
         }
+        if matches!(asked, Asked::AboutYou | Asked::PhotoOfYou(_)) {
+            return Some(self.about_the_person(asked, line.peer).await);
+        }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
             return Some(Reply::Words(answer));
@@ -727,13 +747,29 @@ impl Host {
         }))
     }
 
+    async fn about_the_person(self: &Arc<Self>, asked: Asked, from: MachineId) -> Reply {
+        let about = self.about_you_with(from).await;
+        match (about, asked) {
+            (Some(about), Asked::AboutYou) => Reply::Words(Answer::AboutYou(about.told())),
+            (Some(about), Asked::PhotoOfYou(stamp)) => about
+                .photo_of(stamp)
+                .map_or(Reply::Words(Answer::Refused), |photo| {
+                    Reply::Piece(photo.pixels().to_vec())
+                }),
+            _ => Reply::Words(Answer::Refused),
+        }
+    }
+
     fn check(&self, asked: &Asked, line: Line) -> Result<Next, Refusal> {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
         match asked {
-            Asked::Piece { .. } | Asked::SameBridge(_) | Asked::Forgot(_) | Asked::WhoAreYou => {
-                Err(Refusal::NotAPeer)
-            }
+            Asked::Piece { .. }
+            | Asked::SameBridge(_)
+            | Asked::Forgot(_)
+            | Asked::WhoAreYou
+            | Asked::AboutYou
+            | Asked::PhotoOfYou(_) => Err(Refusal::NotAPeer),
             Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
             Asked::Pass(pass) => desk
                 .take_pass(line, pass, now)

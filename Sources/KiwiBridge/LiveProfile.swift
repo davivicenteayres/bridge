@@ -24,7 +24,7 @@ struct EnterView: View {
     private var says: [String] {
         switch login {
         case nil: []
-        case .asking(let provider): ["Abrindo o \(AccountOwner(name: "", provider: provider).site)…"]
+        case .asking(let provider): ["Abrindo o \(provider.site)…"]
         case .browser: [Self.inBrowser]
         case .failed(let provider, let failure): failure.lines(provider)
         }
@@ -59,7 +59,7 @@ struct EnterView: View {
         .sheet(isPresented: $isChanging) {
             ProfileSheet(
                 ask: .change, profile: nil,
-                acts: ProfileActs(rename: { _ in }, leave: {}, change: change, remove: { _ in }, delete: {}, keep: {}, openSite: {})
+                acts: ProfileActs(rename: { _ in }, leave: {}, change: change, remove: { _ in }, delete: { _ in }, keep: {}, openSite: { _ in })
             ) {}
         }
     }
@@ -77,8 +77,6 @@ struct EnterView: View {
 struct LiveProfile: View {
     let host: HostModel
     let account: AccountModel
-
-    private var owner: AccountOwner { account.owner ?? AccountOwner(name: "", provider: .github) }
 
     private var problem: String? {
         if let problem = account.problem { return problem.line }
@@ -113,15 +111,18 @@ struct LiveProfile: View {
     }
 
     private func profile(_ seen: HostAccount) -> AccountProfile {
-        AccountProfile(account: seen, computers: host.computers, owner: owner)
+        AccountProfile(account: seen, computers: host.computers, owner: account.owner)
     }
 
     private var acts: ProfileActs {
         ProfileActs(
-            rename: account.rename, leave: { account.act(.logout) }, change: { account.act(.switchAccount) }, remove: { account.act(.wasNotMe(number: $0)) },
-            delete: { account.act(.deleteAccount(with: owner.provider)) }, keep: { account.act(.cancelDeletion) },
-            openSite: {
-                let page = owner.provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"
+            rename: account.rename, leave: { account.act(.logout) }, change: { account.act(.switchAccount) },
+            photo: PhotoActs(
+                choose: { account.change(.choosePhoto($0)) }, useAccount: { account.change(.useAccountPhoto) },
+                remove: { account.change(.removePhoto) }), remove: { account.act(.wasNotMe(number: $0)) },
+            delete: { account.act(.deleteAccount(with: $0)) }, keep: { account.act(.cancelDeletion) },
+            openSite: { provider in
+                let page = provider == .github ? "https://github.com/settings/security" : "https://myaccount.google.com/security"
                 if let page = URL(string: page) { NSWorkspace.shared.open(page) }
             })
     }

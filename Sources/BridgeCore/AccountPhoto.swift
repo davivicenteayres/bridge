@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-public struct AccountPhoto: Equatable, Sendable {
+extension HostPhoto {
     public enum Problem: Error, Equatable {
         case notOpened, tooBig
 
@@ -14,19 +14,8 @@ public struct AccountPhoto: Equatable, Sendable {
         }
     }
 
-    public static let side = 128
     static let mostBytes = 50 * 1024 * 1024
     static let mostDots = 50_000_000
-
-    public let dots: Data
-    public var packed: String { dots.base64EncodedString() }
-
-    public init?(packed: String) {
-        guard packed.utf8.count == Self.side * Self.side * 4, let dots = Data(base64Encoded: packed), dots.count == Self.side * Self.side * 3 else {
-            return nil
-        }
-        self.dots = dots
-    }
 
     public init(file: URL) throws(Problem) {
         guard let bytes = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw .notOpened }
@@ -47,10 +36,11 @@ public struct AccountPhoto: Equatable, Sendable {
             kCGImageSourceCreateThumbnailFromImageAlways: kCFBooleanTrue, kCGImageSourceCreateThumbnailWithTransform: kCFBooleanTrue,
             kCGImageSourceThumbnailMaxPixelSize: longest as CFNumber,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, small as CFDictionary), let dots = Self.middle(of: image) else {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, small as CFDictionary), let photo = Self.middle(of: image).flatMap(Self.init(pixels:))
+        else {
             throw .notOpened
         }
-        self.dots = dots
+        self = photo
     }
 
     private static func middle(of image: CGImage) -> Data? {
@@ -74,7 +64,7 @@ public struct AccountPhoto: Equatable, Sendable {
     }
 
     public var image: CGImage? {
-        guard let from = CGDataProvider(data: dots as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        guard let from = CGDataProvider(data: pixels as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         return CGImage(
             width: Self.side, height: Self.side, bitsPerComponent: 8, bitsPerPixel: 24, bytesPerRow: Self.side * 3, space: space,
             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: from, decode: nil, shouldInterpolate: true,

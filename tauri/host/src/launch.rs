@@ -6,6 +6,7 @@ use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
 pub const JOIN: &str = "--join";
+pub const PHOTO: &str = "--photo";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {

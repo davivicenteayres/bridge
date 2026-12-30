@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { hereComputer, type Here } from "../here.ts";
 import type { DemoComputer } from "../host/live.tsx";
-import type { Owner } from "../host/accountStore.ts";
-import type { Account, AccountMachine } from "../host/people.ts";
+import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Enter } from "./LiveProfile.tsx";
 import { packed, SIDE } from "./photo.ts";
@@ -26,10 +25,6 @@ type ProfileWord = (typeof profileWords)[number];
 export const isProfileWord = (word: DemoComputer | null): word is ProfileWord =>
   profileWords.some((one) => one === word);
 
-const DEMO_OWNER: Owner = { name: "Ana", provider: "github" };
-
-export const demoName = (word: string) => (word.startsWith("enter") ? "" : DEMO_OWNER.name);
-
 function demoPhoto(): string {
   const dots = new Uint8ClampedArray(SIDE * SIDE * 4);
   for (let at = 0; at < SIDE * SIDE; at += 1) {
@@ -43,6 +38,13 @@ function demoPhoto(): string {
   }
   return packed(dots);
 }
+
+export const demoYou = (word: string): You => ({
+  name: word.startsWith("enter") ? "" : "Ana",
+  provider: "github",
+  photo: word === "profilePhoto" ? demoPhoto() : null,
+  hasAccountPhoto: word === "profilePhoto",
+});
 
 const DAY = 86_400;
 const id = (at: number) => `${at}`.padStart(2, "0").repeat(32);
@@ -106,8 +108,7 @@ const asks: Partial<Record<ProfileWord, ProfileAsk>> = {
 
 export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const mine = hereComputer(here) ?? "windows";
-  const [owner, setOwner] = useState(DEMO_OWNER);
-  const [photo, setPhoto] = useState(() => (word === "profilePhoto" ? demoPhoto() : null));
+  const [owner, setOwner] = useState(() => demoYou(word));
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );
@@ -142,11 +143,9 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
         onKeep: () => undefined,
         onOpenProvider: () => undefined,
         photo: {
-          now: photo,
-          hasAccountPhoto: photo !== null,
-          onChoose: setPhoto,
-          onUseAccount: () => setPhoto(null),
-          onRemove: () => setPhoto(null),
+          onChoose: (photo) => setOwner({ ...owner, photo }),
+          onUseAccount: () => setOwner({ ...owner, photo: demoPhoto() }),
+          onRemove: () => setOwner({ ...owner, photo: null }),
         },
       }}
     />

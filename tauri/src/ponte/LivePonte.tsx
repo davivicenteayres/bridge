@@ -85,7 +85,7 @@ export function LivePonte({
       <StartAgain
         by={{ machine: by, name: people.names[by] ?? null }}
         isAll={isAll}
-        problem={people.refused ? refusalLine(people.refused.why) : null}
+        problem={people.refused ? refusalLine(people.refused) : null}
         isBusy={people.doing !== null}
         onForget={() => {
           accounts.do({ kind: "forget", machine: by });

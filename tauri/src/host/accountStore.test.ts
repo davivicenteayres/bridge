@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
-import { AccountStore, type Owner } from "./accountStore.ts";
+import { AccountStore } from "./accountStore.ts";
 import { readEvent, type HostDesk } from "./desk.ts";
-import type { Account, AccountEnded, AccountRequest, Met } from "./people.ts";
+import type { Account, AccountEnded, AccountRequest, Met, You } from "./people.ts";
 import type { Unasked } from "./words.ts";
 
 const account: Account = {
@@ -18,13 +18,13 @@ const met: Met = {
   secondsLeft: 300,
   with: { number: 2, since: 5, saysItIs: "mac", enteredByCode: false },
 };
+const ana: You = { name: "Ana", provider: "github", photo: null, hasAccountPhoto: true };
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
 function fake(unasked: (request: AccountRequest) => Unasked | null = () => null, types = true) {
   const asked: AccountRequest[] = [];
   const typed: [number, string][] = [];
   const cancelled: number[] = [];
-  let kept: Owner | null = null;
   const desk: HostDesk = {
     watch: () => Promise.resolve(),
     number: () => Promise.resolve(asked.length + 1),
@@ -43,29 +43,23 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
     },
     watched: () => Promise.resolve(),
   };
-  const memory = {
-    read: () => kept,
-    keep: (owner: Owner | null) => {
-      kept = owner;
-    },
-  };
-  const store = new AccountStore(desk, memory, "windows", () => 0);
+  const store = new AccountStore(desk, "windows", () => 0);
+  store.hear({ kind: "you", you: ana });
   const end = async (ended: AccountEnded) => {
     store.hear({ kind: "account", errand: asked.length, what: { ended } });
     await settle();
   };
-  return { store, asked, typed, cancelled, end, owner: () => kept };
+  return { store, asked, typed, cancelled, end };
 }
 
-test("entering goes by the browser, keeps the name and then reads the account", async () => {
-  const { store, asked, end, owner } = fake();
+test("entering goes by the browser, and then reads the account", async () => {
+  const { store, asked, end } = fake();
   store.login("github");
   expect(store.read().login).toEqual({ at: "asking", with: "github" });
   await settle();
   store.hear({ kind: "opens", errand: 1 });
   expect(store.read().login?.at).toBe("browser");
   await end({ entered: { name: "Ana" } });
-  expect(owner()).toEqual({ name: "Ana", provider: "github" });
   expect(asked.map(({ kind }) => kind)).toEqual(["login", "account"]);
   await end({ account });
   expect(store.read()).toMatchObject({ isIn: true, login: null, account });
@@ -166,14 +160,14 @@ test("a program that closes while joining is unsure only after the number was se
   }
 });
 
-test("switching, leaving and deleting forget the owner; a refusal keeps everything", async () => {
+test("only starting over forgets the person here; a refusal keeps everything", async () => {
   for (const ended of [
     { switchedAccount: { hasLeft: false } },
     "leftAccount",
     "accountDeleted",
     "startAgain",
   ] as const) {
-    const { store, end, owner } = fake();
+    const { store, end } = fake();
     store.login("github");
     await settle();
     await end({ entered: { name: "Ana" } });
@@ -182,13 +176,14 @@ test("switching, leaving and deleting forget the owner; a refusal keeps everythi
     await settle();
     await end({ notDone: "moving" });
     expect(store.read().refused).toEqual({ kind: "switchAccount", why: "moving" });
-    expect(owner()).not.toBeNull();
+    expect(store.read().you).toEqual(ana);
     await end({ account });
     store.do({ kind: "switchAccount" });
     await settle();
     await end(ended);
-    expect(store.read()).toMatchObject({ isIn: false, account: null, doing: null, owner: null });
-    expect(owner()).toBeNull();
+    expect(store.read()).toMatchObject({ isIn: false, account: null, doing: null });
+    const isOver = ended === "startAgain" || typeof ended === "object";
+    expect(store.read().you.name).toBe(isOver ? "" : "Ana");
   }
 });
 
@@ -214,4 +209,30 @@ test("the news of the account come through the same line as the others", () => {
     kind: "opens",
     errand: 3,
   });
+});
+
+test("a new name shows at once, and the old one is back if it was not kept", async () => {
+  const { store, asked, end } = fake();
+  store.rename("Bia");
+  expect(store.read().you.name).toBe("Bia");
+  await settle();
+  expect(asked).toEqual([{ kind: "renameMe", name: "Bia" }]);
+  await end({ notDone: "failed" });
+  expect(store.read()).toMatchObject({ you: ana, refused: { kind: "renameMe", why: "failed" } });
+  store.rename("Bia");
+  await settle();
+  store.hear({ kind: "you", you: { ...ana, name: "Bia" } });
+  await end("youChanged");
+  expect(store.read()).toMatchObject({ you: { name: "Bia" }, refused: null });
+  expect(asked).toHaveLength(2);
+});
+
+test("changing the photo does not end what else is going on", async () => {
+  const { store, asked } = fake();
+  store.do({ kind: "logout" });
+  await settle();
+  store.change({ kind: "removePhoto" });
+  await settle();
+  store.hear({ kind: "account", errand: asked.length, what: { ended: "youChanged" } });
+  expect(store.read()).toMatchObject({ doing: "logout", refused: null });
 });

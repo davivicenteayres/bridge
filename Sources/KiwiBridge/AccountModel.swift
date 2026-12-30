@@ -2,27 +2,6 @@ import BridgeCore
 import Foundation
 import Observation
 
-@MainActor struct OwnerMemory {
-    var read: () -> AccountOwner?
-    var keep: (AccountOwner?) -> Void
-
-    private static let name = "accountOwnerName"
-    private static let provider = "accountOwnerProvider"
-
-    static let standard = OwnerMemory(
-        read: {
-            let kept = UserDefaults.standard
-            guard let name = kept.string(forKey: Self.name), let provider = kept.string(forKey: Self.provider).flatMap(HostProvider.init) else {
-                return nil
-            }
-            return AccountOwner(name: name, provider: provider)
-        },
-        keep: { owner in
-            UserDefaults.standard.set(owner?.name, forKey: Self.name)
-            UserDefaults.standard.set(owner?.provider.rawValue, forKey: Self.provider)
-        })
-}
-
 @MainActor @Observable final class AccountModel {
     enum Login: Equatable {
         case asking(HostProvider)
@@ -32,11 +11,13 @@ import Observation
 
     enum Problem: Equatable {
         case refused(HostAccountWhy)
+        case noAccountPhoto
         case unsure
 
         var line: String {
             switch self {
             case .refused(let why): AccountProfile.refusal(why)
+            case .noAccountPhoto: AccountProfile.noAccountPhoto
             case .unsure: AccountProfile.unsure
             }
         }
@@ -44,7 +25,7 @@ import Observation
 
     private(set) var isIn: Bool?
     private(set) var account: HostAccount?
-    private(set) var owner: AccountOwner?
+    private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
@@ -60,18 +41,16 @@ import Observation
     private(set) var hasLeftOld: Bool?
 
     private let desk: any HostDesk
-    private let memory: OwnerMemory
+    private var told = AccountOwner.nobody
     private let now: () -> Date
     private var going: [UInt64: HostRequest] = [:]
     private var starting: [HostRequest] = []
     private var failures = 0
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
 
-    init(desk: any HostDesk, memory: OwnerMemory, now: @escaping () -> Date) {
+    init(desk: any HostDesk, now: @escaping () -> Date) {
         self.desk = desk
-        self.memory = memory
         self.now = now
-        owner = memory.read()
     }
 
     func look() {
@@ -130,13 +109,20 @@ import Observation
     }
 
     func rename(_ name: String) {
-        if let owner { keep(AccountOwner(name: name, provider: owner.provider)) }
+        owner.name = name
+        change(.renameMe(name))
+    }
+
+    func change(_ request: HostRequest) {
+        problem = nil
+        ask(request)
     }
 
     func hear(_ event: HostEvent) {
         switch event {
         case .forgotten(let all): forgotten = all
         case .forgotYou(let by): forgotYou = by
+        case .you(let you): know(AccountOwner(you))
         case .opens(let errand, let page):
             guard let request = going[errand] else { return }
             guard openPage(page) else {
@@ -167,9 +153,17 @@ import Observation
         }
     }
 
-    private func keep(_ owner: AccountOwner?) {
-        self.owner = owner
-        memory.keep(owner)
+    private func know(_ owner: AccountOwner) { (told, self.owner) = (owner, owner) }
+
+    private func unchanged(_ why: Problem) { (owner, problem) = (told, why) }
+
+    private func changed(_ request: HostRequest, _ ended: HostEnded) {
+        switch ended {
+        case .youChanged: break
+        case .notDone(.notThere) where request == .useAccountPhoto: unchanged(.noAccountPhoto)
+        case .notDone(let why): unchanged(.refused(why))
+        default: unchanged(.unsure)
+        }
     }
 
     private func ask(_ request: HostRequest) {
@@ -210,6 +204,7 @@ import Observation
         switch request {
         case .account: found(ended)
         case .login(let provider): entered(provider, ended)
+        case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: changed(request, ended)
         default: finished(request, ended)
         }
     }
@@ -228,10 +223,9 @@ import Observation
 
     private func entered(_ provider: HostProvider, _ ended: HostEnded) {
         switch ended {
-        case .entered(let name):
+        case .entered:
             failures = 0
             hasLeftOld = nil
-            keep(AccountOwner(name: name ?? "", provider: provider))
             login = nil
             isIn = true
             look()
@@ -255,12 +249,10 @@ import Observation
         switch ended {
         case .leftAccount, .accountDeleted, .startAgain:
             if ended == .startAgain { startedOver() }
-            keep(nil)
             return out()
         case .switchedAccount(let hasLeft):
             startedOver()
             (hasLeftOld, login) = (hasLeft, nil)
-            keep(nil)
             return out()
         case .accountChanged: hasRemoved = request.isRemoval
         case .forgot: if case .forget(let machine) = request { justForgot = machine }
@@ -272,13 +264,17 @@ import Observation
         look()
     }
 
-    private func startedOver() { (forgotYou, forgotten, joining) = ([], [], nil) }
+    private func startedOver() {
+        know(.nobody)
+        (forgotYou, forgotten, joining) = ([], [], nil)
+    }
 
     private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
         going[errand] = nil
         switch request {
         case .account: break
         case .login(let provider): failed(provider, why)
+        case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
         case .join:
             guard let joining else { return }
             let mayHaveJoined = joining.step == 3

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Login, LoginFailure } from "../host/accountStore.ts";
-import { parseOwner } from "../host/ownerMemory.ts";
 import { Enter } from "./LiveProfile.tsx";
 
 const nothing = () => undefined;
@@ -46,13 +45,4 @@ test("after switching it says what is left to do in the other computers", () => 
       "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
     );
   expect(shown(null, false)).toContain("ainda aparece na conta antiga");
-});
-
-test("only an owner in shape is read back", () => {
-  expect(parseOwner('{"name":"Ana","provider":"google"}')).toEqual({
-    name: "Ana",
-    provider: "google",
-  });
-  for (const other of [null, "", "{", "3", '{"name":1,"provider":"github"}', '{"name":"Ana"}'])
-    expect(parseOwner(other)).toBeNull();
 });

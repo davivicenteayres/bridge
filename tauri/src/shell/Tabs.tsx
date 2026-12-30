@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import type { You } from "../host/people.ts";
 import { useSlide } from "../design/useSlide.ts";
 import { Face } from "../profile/Face.tsx";
 import { nextTab, tabsShown, type TabId } from "./tabs.ts";
@@ -12,7 +13,7 @@ export function Tabs({
   selected: TabId;
   onSelect: (tab: TabId) => void;
   badges: Partial<Record<TabId, number>>;
-  profile?: string | null;
+  profile?: Pick<You, "name" | "photo"> | null;
 }) {
   const shown = tabsShown(profile !== null);
   const strip = useSlide(shown.findIndex((tab) => tab.id === selected));
@@ -43,7 +44,9 @@ export function Tabs({
             className={on ? "tab on" : "tab"}
             onClick={() => onSelect(tab.id)}
           >
-            {tab.id === "profile" ? <Face name={profile ?? ""} /> : null}
+            {tab.id === "profile" ? (
+              <Face name={profile?.name ?? ""} photo={profile?.photo ?? null} />
+            ) : null}
             {tab.title}
             {count > 0 ? <span className="count">{count}</span> : null}
           </button>

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
-import { readAccountNews, wireOfAccount, type AccountRequest } from "./people.ts";
+import { readAccountNews, readYou, wireOfAccount, type AccountRequest } from "./people.ts";
 
 const ofAccount =
-  /"(waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown|forgot|notForgot|startAgain)"|\{"ended":\{"notDone"/;
+  /"(waitsForOther|waitsForTheirYes|met|entered|account\w*|leftAccount|joined|givenUp|unknown|forgot|notForgot|startAgain|youChanged)"|\{"ended":\{"notDone"/;
 const news = link.news
   .map(({ news: { what } }): unknown => what)
   .filter((what) => ofAccount.test(JSON.stringify(what)));
@@ -41,7 +41,22 @@ test("requests of the account go out as the host reads them", () => {
     { kind: "forget", machine: "02".repeat(32) },
     { kind: "startAgain" },
     { kind: "switchAccount" },
+    { kind: "renameMe", name: "Meu" },
+    { kind: "choosePhoto", pixels: "PHOTO" },
+    { kind: "useAccountPhoto" },
+    { kind: "removePhoto" },
   ];
   const known = link.wants.map(({ wants }): unknown => wants.what);
   expect(known.slice(known.length - all.length)).toEqual(all.map(wireOfAccount));
+});
+
+test("the name and the photo are read as the host says them, and a photo out of shape is not", () => {
+  const photo = "BwcH".repeat(16_384);
+  const said = link.others.flatMap((one) => ("you" in one && one.you ? [one.you] : []));
+  expect(said.map((you) => readYou({ ...you, photo: you.photo && photo }))).toEqual([
+    { name: "Meu", provider: "github", photo, hasAccountPhoto: true },
+    { name: "", provider: null, photo: null, hasAccountPhoto: false },
+  ]);
+  for (const wrong of ["PHOTO", photo.slice(4), 3])
+    expect(() => readYou({ ...said[0], photo: wrong })).toThrow();
 });

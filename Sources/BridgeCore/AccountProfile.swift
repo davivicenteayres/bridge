@@ -1,20 +1,36 @@
 import Foundation
 
-public struct AccountOwner: Sendable, Equatable {
-    public var name: String
-    public let provider: HostProvider
-
-    public init(name: String, provider: HostProvider) {
-        self.name = name
-        self.provider = provider
-    }
-
+extension HostProvider {
     public var site: String {
-        switch provider {
+        switch self {
         case .github: "GitHub"
         case .google: "Google"
         }
     }
+}
+
+public struct AccountOwner: Sendable, Equatable {
+    public var name: String
+    public let provider: HostProvider?
+    public var photo: HostPhoto?
+    public let hasAccountPhoto: Bool
+
+    public static let nobody = AccountOwner(name: "", provider: nil)
+
+    public init(name: String, provider: HostProvider?, photo: HostPhoto? = nil, hasAccountPhoto: Bool = false) {
+        self.name = name
+        self.provider = provider
+        self.photo = photo
+        self.hasAccountPhoto = hasAccountPhoto
+    }
+
+    public init(_ you: HostYou) {
+        self.init(name: you.name ?? "", provider: you.provider, photo: you.photo, hasAccountPhoto: you.hasAccountPhoto)
+    }
+
+    public var providers: [HostProvider] { provider.map { [$0] } ?? [.github, .google] }
+
+    public func sites(_ link: String) -> String { providers.map { "\(link) \($0.site)" }.joined(separator: " ou ") }
 
     public var letter: String { name.trimmingCharacters(in: .whitespaces).first.map { $0.uppercased() } ?? "" }
 }
@@ -98,7 +114,7 @@ public struct AccountProfile: Sendable {
         let day = at.formatted(style.day().month(.wide))
         let hour = at.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
         let asker = account.machines.first { $0.number == deletion.askedBy }
-        let notYou = account.hasNoOwner ? "" : " Se não foi você, cancele e troque a senha do \(owner.site)."
+        let notYou = account.hasNoOwner ? "" : " Se não foi você, cancele e troque a senha \(owner.sites("do"))."
         let who =
             if asker?.isYou == true {
                 "Você pediu neste computador."
@@ -140,6 +156,7 @@ public struct AccountProfile: Sendable {
             yes: "Entrar de novo e marcar")
     }
 
+    public static let noAccountPhoto = "A foto da sua conta já não está guardada aqui. Escolha outra."
     public static let unsure = "Não sei se deu certo. Confira aqui como ficou."
 
     public static func refusal(_ why: HostAccountWhy) -> String {
@@ -176,7 +193,7 @@ public struct LoginFailure: Sendable, Equatable {
     public var mayNeedTheLog: Bool { times > 1 && (why == .noPage || why == .lost || why == .said(.noPort)) }
 
     public func lines(_ provider: HostProvider) -> [String] {
-        let site = AccountOwner(name: "", provider: provider).site
+        let site = provider.site
         switch why {
         case .said(.saidNo), .said(.notAllowed): return ["O \(site) não autorizou a entrada."]
         case .said(.providerBusy), .said(.providerNoAnswer): return ["O \(site) não respondeu. Tente de novo daqui a pouco."]
@@ -198,20 +215,22 @@ public struct LoginFailure: Sendable, Equatable {
 public enum DemoProfile: String, Sendable, CaseIterable {
     case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, profilePhoto, enter, enterOther, enterSwitched
 
-    public static let owner = AccountOwner(name: "Ana", provider: .github)
+    public var owner: AccountOwner {
+        let photo = self == .profilePhoto ? Self.photo : nil
+        return AccountOwner(name: rawValue.hasPrefix("enter") ? "" : "Ana", provider: .github, photo: photo, hasAccountPhoto: photo != nil)
+    }
 
-    public var photo: AccountPhoto? {
-        guard self == .profilePhoto else { return nil }
-        let side = AccountPhoto.side
+    public static var photo: HostPhoto? {
+        let side = HostPhoto.side
         let dots = (0..<side * side).flatMap { at -> [UInt8] in
             let (x, y) = (Double(at % side), Double(at / side))
             if (x - 84) * (x - 84) + (y - 44) * (y - 44) < 400 { return [255, 214, 90] }
             return y > 88 - 18 * sin(x / 26) ? [46, 120, 92] : [120, 170, 235]
         }
-        return AccountPhoto(packed: Data(dots).base64EncodedString())
+        return HostPhoto(pixels: Data(dots))
     }
 
-    public func opening(owner: AccountOwner = Self.owner, now: Date = .now) -> AccountProfile {
+    public func opening(owner: AccountOwner? = nil, now: Date = .now) -> AccountProfile {
         let day: UInt64 = 86_400
         let today = UInt64(now.timeIntervalSince1970)
         func id(_ at: UInt64) -> HostMachine? { HostMachine(String(repeating: "0\(at)", count: 32)) }
@@ -236,6 +255,6 @@ public enum DemoProfile: String, Sendable, CaseIterable {
                 machines: self == .profileSwitch ? Array(machines.prefix(1)) : self == .profileRemoved ? Array(machines.dropLast()) : machines),
             computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
                 id(at).map { HostComputer(machine: $0, name: name, system: system, controls: false, waiting: false) }
-            }, owner: owner, now: now)
+            }, owner: owner ?? self.owner, now: now)
     }
 }

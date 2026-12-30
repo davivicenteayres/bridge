@@ -19,12 +19,14 @@ import {
   readMachines,
   readPath,
   readReach,
+  readYou,
   type Path,
   type Reach,
   wireOfAccount,
   type AccountNews,
   type AccountRequest,
   type Forgotten,
+  type You,
 } from "./people.ts";
 
 export type HostEvent =
@@ -37,6 +39,7 @@ export type HostEvent =
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
   | { kind: "forgotYou"; by: string[] }
+  | { kind: "you"; you: You }
   | { kind: "crosses"; errand: number; crossing: string }
   | { kind: "confirming"; errand: number; isOpen: boolean }
   | { kind: "settled"; crossing: string; how: Moved }
@@ -78,6 +81,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return { kind: "reach", reach: readReach(inside) };
       case "forgotYou":
         return { kind: "forgotYou", by: readMachines(inside) };
+      case "you":
+        return { kind: "you", you: readYou(inside) };
       case "crosses":
         return isNumber(errand) && typeof crossing === "string"
           ? { kind: "crosses", errand, crossing }

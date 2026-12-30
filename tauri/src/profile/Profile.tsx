@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Computer } from "../computer.ts";
-import type { Owner } from "../host/accountStore.ts";
-import type { Account } from "../host/people.ts";
+import type { Account, Provider, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
 import { ComputerIcon } from "../shell/ComputerIcon.tsx";
@@ -15,7 +14,9 @@ import {
   markedOf,
   notToldLine,
   providerName,
+  providersOf,
   rowsOf,
+  sitesOf,
   type ProfileRow,
 } from "./profile.ts";
 
@@ -24,15 +25,13 @@ export type ProfileActs = {
   onLeave: () => void;
   onSwitch: () => void;
   onRemove: (number: number) => void;
-  onDelete: () => void;
+  onDelete: (provider: Provider) => void;
   onKeep: () => void;
-  onOpenProvider: () => void;
-  photo?: PhotoActs;
+  onOpenProvider: (provider: Provider) => void;
+  photo: PhotoActs;
 };
 
 export type PhotoActs = {
-  now: string | null;
-  hasAccountPhoto: boolean;
   onChoose: (photo: string) => void;
   onUseAccount: () => void;
   onRemove: () => void;
@@ -47,7 +46,7 @@ const icons: Record<Machine, string> = {
   cloud: "server",
 };
 
-function PhotoButtons({ photo }: { photo: PhotoActs }) {
+function PhotoButtons({ owner, photo }: { owner: You; photo: PhotoActs }) {
   const [problem, setProblem] = useState<PhotoProblem | null>(null);
   const field = useRef<HTMLInputElement>(null);
   async function choose(file: File | undefined) {
@@ -72,12 +71,12 @@ function PhotoButtons({ photo }: { photo: PhotoActs }) {
       <button type="button" className="capsule" onClick={() => field.current?.click()}>
         Trocar foto…
       </button>
-      {photo.hasAccountPhoto ? (
+      {owner.hasAccountPhoto ? (
         <button type="button" className="capsule" onClick={photo.onUseAccount}>
           Usar a da conta
         </button>
       ) : null}
-      {photo.now === null ? null : (
+      {owner.photo === null ? null : (
         <button type="button" className="capsule" onClick={photo.onRemove}>
           Tirar a foto
         </button>
@@ -92,8 +91,8 @@ function Nickname({
   photo,
   onRename,
 }: {
-  owner: Owner;
-  photo: PhotoActs | undefined;
+  owner: You;
+  photo: PhotoActs;
   onRename: (name: string) => void;
 }) {
   const [edited, setEdited] = useState<string | null>(null);
@@ -105,7 +104,7 @@ function Nickname({
   }
   return (
     <Glass className="card profile-you" label="Apelido">
-      <Face name={edited ?? owner.name} photo={photo?.now ?? null} />
+      <Face name={edited ?? owner.name} photo={owner.photo} />
       <label>
         <span className="callout">Apelido</span>
         <input
@@ -119,9 +118,9 @@ function Nickname({
             if (event.key === "Enter") field.current?.blur();
           }}
         />
-        <small className="secondary">É assim que a Bridge chama você neste computador.</small>
+        <small className="secondary">É assim que os seus computadores mostram você.</small>
       </label>
-      {photo ? <PhotoButtons photo={photo} /> : null}
+      <PhotoButtons owner={owner} photo={photo} />
     </Glass>
   );
 }
@@ -231,12 +230,13 @@ function Ask({
   account: Account;
   computers: readonly HostListed[];
   here: Computer;
-  owner: Owner;
+  owner: You;
   acts: ProfileActs;
   onDone: () => void;
   onAsk: (ask: ProfileAsk) => void;
 }) {
-  const site = providerName[owner.provider];
+  const known = providersOf(owner.provider);
+  const ofSite = sitesOf(owner.provider, "do");
   const then = (act: () => void) => () => {
     onDone();
     act();
@@ -250,25 +250,28 @@ function Ask({
             Ele não tem ponte com este computador nem com os que estão ligados a este.
           </p>
           <p className="ask-message">
-            <b>Alguém entrou na sua conta do {site}.</b> Se você não trocar a senha, essa pessoa
+            <b>Alguém entrou na sua conta {ofSite}.</b> Se você não trocar a senha, essa pessoa
             entra de novo.
           </p>
           <ol className="ask-message ask-steps">
-            <li>Troque a senha do {site}.</li>
+            <li>Troque a senha {ofSite}.</li>
             <li>Lá, desconecte os aparelhos que não conhece.</li>
           </ol>
           <div className="ask-buttons">
             <button type="button" className="capsule" onClick={onDone}>
               Agora não
             </button>
-            <button
-              type="button"
-              className="capsule primary"
-              autoFocus
-              onClick={then(acts.onOpenProvider)}
-            >
-              Abrir o {site}
-            </button>
+            {known.map((one, at) => (
+              <button
+                key={one}
+                type="button"
+                className="capsule primary"
+                autoFocus={at === 0}
+                onClick={then(() => acts.onOpenProvider(one))}
+              >
+                Abrir o {providerName[one]}
+              </button>
+            ))}
           </div>
         </Glass>
       </Modal>
@@ -324,9 +327,18 @@ function Ask({
           <button type="button" className="capsule" autoFocus onClick={onDone}>
             Cancelar
           </button>
-          <button type="button" className="capsule danger" onClick={then(acts.onDelete)}>
-            {words.yes}
-          </button>
+          {known.map((one) => (
+            <button
+              key={one}
+              type="button"
+              className="capsule danger"
+              onClick={then(() => acts.onDelete(one))}
+            >
+              {owner.provider === null
+                ? words.yes.replace("de novo", `com ${providerName[one]}`)
+                : words.yes}
+            </button>
+          ))}
         </div>
       </Glass>
     </Modal>
@@ -345,7 +357,7 @@ export function Profile({
   busy = null,
   onSeen,
 }: {
-  owner: Owner;
+  owner: You;
   account: Account;
   computers: readonly HostListed[];
   here: Computer;
@@ -359,7 +371,6 @@ export function Profile({
   const [asked, setAsk] = useState(start);
   const ask: ProfileAsk | null = hasRemoved ? { at: "removed" } : asked;
   const [now] = useState(() => new Date());
-  const site = providerName[owner.provider];
   const marked = markedOf(account, computers, here, owner.provider, now);
   return (
     <Page
@@ -382,14 +393,22 @@ export function Profile({
         <Glass className="card profile-alert" tint="orange" label="Esta conta está bloqueada">
           <h2>Esta conta está bloqueada</h2>
           <p>
-            Dois computadores se esqueceram um ao outro. Troque a senha do {site}
+            Dois computadores se esqueceram um ao outro. Troque a senha{" "}
+            {sitesOf(owner.provider, "do")}
             {marked ? "." : " e peça para apagar a conta: em 7 dias ela recomeça limpa."} Os que não
             foram esquecidos continuam ligados.
           </p>
           <div className="profile-buttons">
-            <button type="button" className="capsule" onClick={acts.onOpenProvider}>
-              Abrir o {site}
-            </button>
+            {providersOf(owner.provider).map((one) => (
+              <button
+                key={one}
+                type="button"
+                className="capsule"
+                onClick={() => acts.onOpenProvider(one)}
+              >
+                Abrir o {providerName[one]}
+              </button>
+            ))}
             {marked ? null : (
               <button
                 type="button"
@@ -404,8 +423,10 @@ export function Profile({
       ) : null}
       <Nickname photo={acts.photo} owner={owner} onRename={acts.onRename} />
       <Line
-        title={`Entrou com o ${site}`}
-        says={`Ligue a verificação em duas etapas no ${site}, se ainda não ligou.`}
+        title={
+          owner.provider === null ? "A sua conta" : `Entrou com o ${providerName[owner.provider]}`
+        }
+        says={`Ligue a verificação em duas etapas ${sitesOf(owner.provider, "no")}, se ainda não ligou.`}
       >
         <span className="profile-buttons">
           <button type="button" className="capsule" onClick={() => setAsk({ at: "switch" })}>

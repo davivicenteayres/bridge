@@ -9,6 +9,7 @@ use super::{
     ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, machine_of, machine_of_address,
     stays_in,
 };
+use crate::about_you::{Stamp, Told};
 use crate::called::Called;
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
@@ -18,6 +19,7 @@ use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::photo::{BYTES, Photo};
 use crate::signing::{Confirmer, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
 
 const LONGEST_CONFIRMATION: usize = 1024;
@@ -130,6 +132,21 @@ impl Caller {
             Answer::IAm(called) => Ok(called.as_told()),
             _ => Err(CallError::NotUnderstood),
         }
+    }
+
+    pub async fn about_you(&self) -> Result<Told, CallError> {
+        match self.ask(&Asked::AboutYou).await? {
+            Answer::AboutYou(told) => Ok(told),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn photo_of_you(&self, stamp: Stamp) -> Result<Photo, CallError> {
+        let words = serde_json::to_vec(&Asked::PhotoOfYou(stamp));
+        let words = words.map_err(|_| CallError::NotUnderstood)?;
+        let bytes = self.exchange(&[&words], BYTES + 1).await?;
+        let pixels = bytes.strip_prefix(&[MARK]).map(<[u8]>::to_vec);
+        pixels.and_then(Photo::of).ok_or(CallError::NotUnderstood)
     }
 
     pub async fn is_direct(&self) -> bool {
@@ -284,7 +301,9 @@ impl Caller {
             | Asked::Pass(_)
             | Asked::Piece { .. }
             | Asked::SameBridge(_)
-            | Asked::WhoAreYou => PATIENCE,
+            | Asked::WhoAreYou
+            | Asked::AboutYou
+            | Asked::PhotoOfYou(_) => PATIENCE,
             Asked::Order(_) | Asked::Forgot(_) => LONGEST_ACTION,
         };
         read(&self.connection, &mut recv, patience).await
