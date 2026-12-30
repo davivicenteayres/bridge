@@ -10,6 +10,7 @@ use rustls::crypto::{CryptoProvider, aws_lc_rs};
 use serde::{Deserialize, Serialize};
 
 use crate::confirm::Pass;
+use crate::hands::Outcome;
 use crate::order::{MAX_ORDER_BYTES, Nonce, Order};
 use crate::peers::MachineId;
 
@@ -31,6 +32,7 @@ pub const NOT_AN_ORDER: u32 = 43;
 pub const FORGOTTEN: u32 = 44;
 pub const NEWER_LINE: u32 = 45;
 pub const PATIENCE: Duration = Duration::from_secs(10);
+pub const LONGEST_ACTION: Duration = Duration::from_mins(4);
 const GROUP: NamedGroup = NamedGroup::X25519MLKEM768;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,7 +42,7 @@ pub struct Seen {
     pub system: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Answer {
     Ready,
@@ -49,7 +51,7 @@ pub enum Answer {
     PassTaken,
     NeedsPass,
     NeedsConfirmation,
-    NotYet,
+    Outcome(Outcome),
     Expired,
     Refused,
 }

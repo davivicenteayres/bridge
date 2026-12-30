@@ -2,6 +2,7 @@
 pub mod chip;
 pub mod confirm;
 pub mod desk;
+pub mod hands;
 pub mod launch;
 pub mod net;
 pub mod order;

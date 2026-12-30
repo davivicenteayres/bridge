@@ -7,15 +7,18 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPai
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey, TransportAddr};
 use rustls::crypto::{CryptoProvider, aws_lc_rs as tls};
+use tokio::sync::Notify;
 
 use super::host::Rules;
 use super::origin::{Origin, PER_ORIGIN};
 use super::{
     ALPN, Answer, CallError, Caller, Confirmer, FORGOTTEN, Guests, Host, NEWER_LINE, NOT_AN_ORDER,
-    OrderSigner, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of, secured,
+    OrderSigner, PATIENCE, Refused, Tally, UNKNOWN_MACHINE, WEAK_GROUP, group_of, machine_of,
+    secured,
 };
 use crate::confirm::{Allows, ConfirmKey, Role};
 use crate::desk::{Desk, Moment, NONCE_LIFE};
+use crate::hands::{Doing, Hands, Outcome, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 
@@ -68,6 +71,36 @@ async fn at_home(builder: iroh::endpoint::Builder) -> Endpoint {
         .unwrap()
 }
 
+const NOT_YET: Answer = Answer::Outcome(Outcome::NotDone(Why::NotYet));
+const STOPPED: Outcome = Outcome::Stopped(Stopped {
+    still_listed: false,
+    seat_stuck: false,
+});
+
+#[derive(Default)]
+struct Work {
+    began: Notify,
+    go: Notify,
+    done: Notify,
+}
+
+#[derive(Default)]
+struct Worker(Arc<Work>);
+
+impl Hands for Worker {
+    fn act<'a>(&'a self, action: Action, _data: &'a str) -> Doing<'a> {
+        Box::pin(async move {
+            if action != Action::Stop {
+                return Outcome::NotDone(Why::NotYet);
+            }
+            self.0.began.notify_one();
+            self.0.go.notified().await;
+            self.0.done.notify_one();
+            STOPPED
+        })
+    }
+}
+
 struct House {
     host: Arc<Host>,
     address: EndpointAddr,
@@ -75,6 +108,7 @@ struct House {
     mac: SecretKey,
     key: TestKey,
     finger: TestKey,
+    work: Arc<Work>,
 }
 
 impl House {
@@ -87,6 +121,8 @@ impl House {
     }
 
     async fn with(rules: Rules) -> Self {
+        let worker = Worker::default();
+        let work = worker.0.clone();
         let (mac, key) = (SecretKey::generate(), TestKey::new());
         let mut peers = Peers::default();
         let point = key.0.public_key().as_ref().try_into().unwrap();
@@ -98,6 +134,7 @@ impl House {
         let there = id_of(&identity);
         let host = Host::with(
             Desk::new(there, Role::Controls, peers),
+            Box::new(worker),
             Box::new(|_: &str| {}),
             rules,
         );
@@ -114,6 +151,7 @@ impl House {
             mac,
             key,
             finger,
+            work,
         }
     }
 
@@ -269,6 +307,7 @@ async fn a_host_cuts_a_weak_group_with_its_own_code() {
     let (mac, there) = (SecretKey::generate(), SecretKey::generate());
     let host = Host::new(
         Desk::new(id_of(&there), Role::Controls, Peers::default()),
+        Box::new(Worker::default()),
         Box::new(|_: &str| {}),
     );
     let builder = secured(there.clone(), &[], host.guests());
@@ -405,8 +444,8 @@ async fn a_crowd_at_the_door_never_takes_the_place_of_who_is_inside() {
     let house = House::new().await;
     let endpoint = house.door(house.mac.clone()).await;
     let caller = house.call(&endpoint).await.unwrap();
-    let all = u32::try_from(house.host.hands.available_permits()).unwrap();
-    let crowd = house.host.hands.acquire_many(all).await.unwrap();
+    let all = u32::try_from(house.host.handshakes.available_permits()).unwrap();
+    let crowd = house.host.handshakes.acquire_many(all).await.unwrap();
     let newcomer = house.door(house.mac.clone()).await;
     assert!(house.call(&newcomer).await.is_err());
     assert!(house.host.guests().take_missed().full > 0);
@@ -485,7 +524,7 @@ async fn on_a_computer_that_controls_each_open_needs_the_person() {
     let by_the_order_key = caller.act_confirmed(key, key, Action::Open, data).await;
     assert_eq!(by_the_order_key, Ok(Answer::Refused));
     let by_the_person = caller.act_confirmed(key, finger, Action::Open, data).await;
-    assert_eq!(by_the_person, Ok(Answer::NotYet));
+    assert_eq!(by_the_person, Ok(NOT_YET));
     let missed = house.host.guests().take_missed().orders;
     assert_eq!((missed.unconfirmed, missed.false_confirmation), (1, 1));
 }
@@ -503,7 +542,7 @@ async fn the_list_of_agents_waits_for_the_pass_of_the_day() {
     assert_eq!(passed, Ok(Answer::PassTaken));
     assert_eq!(
         caller.act(&house.key, Action::Agents, "").await,
-        Ok(Answer::NotYet)
+        Ok(NOT_YET)
     );
     assert_eq!(
         caller.act(&house.key, Action::Message, "oi").await,
@@ -540,6 +579,38 @@ async fn an_order_too_big_is_said_before_the_person_is_asked() {
     let told = caller
         .act_confirmed(&house.key, &finger, Action::Message, &almost)
         .await;
-    assert_eq!(told, Ok(Answer::NotYet));
+    assert_eq!(told, Ok(NOT_YET));
     assert_eq!(finger.1.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn what_was_begun_ends_even_when_the_line_falls() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (stopping, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        caller.connection().close(0_u32.into(), b"gone");
+    });
+    assert!(stopping.is_err());
+    house.work.go.notify_one();
+    let ended = tokio::time::timeout(Duration::from_secs(5), house.work.done.notified()).await;
+    assert!(ended.is_ok());
+}
+
+#[tokio::test]
+async fn an_action_may_take_longer_than_a_number() {
+    let house = House::new().await;
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        tokio::time::sleep(PATIENCE + Duration::from_secs(1)).await;
+        house.work.go.notify_one();
+    });
+    assert_eq!(told, Ok(Answer::Outcome(STOPPED)));
 }

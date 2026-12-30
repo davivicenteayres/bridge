@@ -7,6 +7,7 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use bridge_host::confirm::Role;
 use bridge_host::desk::{Desk, NONCE_LIFE};
+use bridge_host::hands::CoreHands;
 use bridge_host::net::{
     Answer, CallError, Caller, Guests, Host, OrderSigner, UNKNOWN_MACHINE, secured,
 };
@@ -77,6 +78,7 @@ async fn host(address: &str, seconds: u64, callers: &[String]) -> Fallible<()> {
     let identity = SecretKey::generate();
     let host = Host::new(
         Desk::new(id_of(&identity), Role::Receives, peers),
+        Box::new(CoreHands::here(None)),
         Box::new(|line| println!("{line}")),
     );
     let endpoint = open(secured(identity, &relays(), host.guests())).await?;

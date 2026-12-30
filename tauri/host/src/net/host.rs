@@ -13,6 +13,7 @@ use super::{
     peer_of,
 };
 use crate::desk::{Desk, Line, Moment, Refusal};
+use crate::hands::{Hands, Outcome, Why};
 use crate::order::{Action, MAX_ORDER_BYTES};
 use crate::peers::MachineId;
 
@@ -32,28 +33,35 @@ pub struct Host {
     guests: Guests,
     open: Mutex<BTreeMap<u64, Connection>>,
     count: AtomicU64,
-    pub(super) hands: Arc<Semaphore>,
+    worker: Box<dyn Hands>,
+    pub(super) handshakes: Arc<Semaphore>,
     pub(super) crowd: Crowd,
     rules: Rules,
     journal: Journal,
 }
 
 impl Host {
-    pub fn new(desk: Desk, journal: Journal) -> Arc<Self> {
+    pub fn new(desk: Desk, worker: Box<dyn Hands>, journal: Journal) -> Arc<Self> {
         let rules = Rules {
             clock: Box::new(Moment::now),
             unproven_addresses: UNPROVEN_ADDRESSES,
         };
-        Self::with(desk, journal, rules)
+        Self::with(desk, worker, journal, rules)
     }
 
-    pub(super) fn with(desk: Desk, journal: Journal, rules: Rules) -> Arc<Self> {
+    pub(super) fn with(
+        desk: Desk,
+        worker: Box<dyn Hands>,
+        journal: Journal,
+        rules: Rules,
+    ) -> Arc<Self> {
         Arc::new(Self {
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
             count: AtomicU64::new(0),
-            hands: Arc::new(Semaphore::new(HANDSHAKES)),
+            worker,
+            handshakes: Arc::new(Semaphore::new(HANDSHAKES)),
             crowd: Crowd::default(),
             rules,
             journal,
@@ -82,12 +90,12 @@ impl Host {
                 incoming.refuse();
                 continue;
             }
-            let busy = HANDSHAKES.saturating_sub(self.hands.available_permits());
+            let busy = HANDSHAKES.saturating_sub(self.handshakes.available_permits());
             if busy >= self.rules.unproven_addresses && !incoming.remote_addr_validated() {
                 drop(incoming.retry());
                 continue;
             }
-            let hand = Arc::clone(&self.hands).try_acquire_owned().ok();
+            let hand = Arc::clone(&self.handshakes).try_acquire_owned().ok();
             let is_proven = incoming.remote_addr_validated();
             let place = is_proven.then(|| self.crowd.enter(origin));
             let (Some(hand), None | Some(Some(_))) = (hand, &place) else {
@@ -139,7 +147,7 @@ impl Host {
         }
     }
 
-    async fn attend(&self, connection: Connection) {
+    async fn attend(self: &Arc<Self>, connection: Connection) {
         let line = Line {
             peer: peer_of(&connection),
             number: self.count.fetch_add(1, Ordering::Relaxed),
@@ -168,7 +176,7 @@ impl Host {
         }
     }
 
-    async fn talk(&self, connection: &Connection, line: Line) -> Option<()> {
+    async fn talk(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         let mut greeting = connection.open_uni().await.ok()?;
         greeting.write_all(&words(&Answer::Ready)?).await.ok()?;
         greeting.finish().ok()?;
@@ -178,7 +186,7 @@ impl Host {
                 .await
                 .ok()?
             {
-                Ok(bytes) => self.answer(&bytes, line),
+                Ok(bytes) => self.answer(&bytes, line).await,
                 Err(ReadToEndError::TooLong) => None,
                 Err(ReadToEndError::Read(_)) => return None,
             };
@@ -191,37 +199,54 @@ impl Host {
         }
     }
 
-    fn answer(&self, bytes: &[u8], line: Line) -> Option<Answer> {
+    async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line) -> Option<Answer> {
         let asked = Asked::read(bytes)?;
+        Some(match self.check(&asked, line) {
+            Ok(Next::Say(answer)) => answer,
+            Ok(Next::Act(action, data)) => self.act(action, data).await,
+            Err(why) => {
+                self.guests.miss(|tally| tally.orders.count_of(why));
+                match why {
+                    Refusal::Expired => Answer::Expired,
+                    Refusal::NeedsPass => Answer::NeedsPass,
+                    Refusal::NeedsConfirmation => Answer::NeedsConfirmation,
+                    _ => Answer::Refused,
+                }
+            }
+        })
+    }
+
+    fn check(&self, asked: &Asked, line: Line) -> Result<Next, Refusal> {
         let now = (self.rules.clock)();
         let mut desk = held(&self.desk);
-        let answer = match asked {
-            Asked::Number => desk.nonce_for(line, now).map(Answer::Number),
-            Asked::Pass(pass) => desk.take_pass(line, &pass, now).map(|()| Answer::PassTaken),
-            Asked::Order(order) => desk.accept(line, &order, now).map(done),
-        };
-        drop(desk);
-        Some(answer.unwrap_or_else(|why| {
-            self.guests.miss(|tally| tally.orders.count_of(why));
-            match why {
-                Refusal::Expired => Answer::Expired,
-                Refusal::NeedsPass => Answer::NeedsPass,
-                Refusal::NeedsConfirmation => Answer::NeedsConfirmation,
-                _ => Answer::Refused,
-            }
-        }))
+        match asked {
+            Asked::Number => desk.nonce_for(line, now).map(Answer::Number).map(Next::Say),
+            Asked::Pass(pass) => desk
+                .take_pass(line, pass, now)
+                .map(|()| Next::Say(Answer::PassTaken)),
+            Asked::Order(order) => desk.accept(line, order, now).map(|action| match action {
+                Action::See => Next::Say(Answer::Seen(seen())),
+                action => Next::Act(action, order.data.clone()),
+            }),
+        }
+    }
+
+    async fn act(self: &Arc<Self>, action: Action, data: String) -> Answer {
+        let host = Arc::clone(self);
+        let doing = tokio::spawn(async move { host.worker.act(action, &data).await });
+        Answer::Outcome(doing.await.unwrap_or(Outcome::NotDone(Why::Failed)))
     }
 }
 
-fn done(action: Action) -> Answer {
-    match action {
-        Action::See => Answer::Seen(Seen {
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-            system: std::env::consts::OS.to_owned(),
-        }),
-        Action::Agents | Action::Stop | Action::Open | Action::Message | Action::Move => {
-            Answer::NotYet
-        }
+enum Next {
+    Say(Answer),
+    Act(Action, String),
+}
+
+fn seen() -> Seen {
+    Seen {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        system: std::env::consts::OS.to_owned(),
     }
 }
 

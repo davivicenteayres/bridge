@@ -1,9 +1,11 @@
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use bridge_host::confirm::Role;
 use bridge_host::desk::Desk;
+use bridge_host::hands::CoreHands;
 use bridge_host::launch::{Mode, Verdict, is_privileged, mode_of, peers_for, verdict};
 use bridge_host::net::{Host, secured};
 use bridge_host::peers::{MachineId, Peers};
@@ -48,7 +50,11 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     };
     let identity = SecretKey::generate();
     let here = MachineId::new(*identity.public().as_bytes());
-    let host = Host::new(Desk::new(here, Role::default(), peers), Box::new(say));
+    let host = Host::new(
+        Desk::new(here, Role::default(), peers),
+        Box::new(CoreHands::here(data_folder())),
+        Box::new(say),
+    );
     let endpoint = match secured(identity, &relays, host.guests()).bind().await {
         Ok(endpoint) => endpoint,
         Err(_) => {
@@ -63,6 +69,10 @@ async fn serve(mode: Mode, peers: Peers) -> ExitCode {
     }
     endpoint.close().await;
     ExitCode::SUCCESS
+}
+
+fn data_folder() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from)
 }
 
 fn say(line: &str) {

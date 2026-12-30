@@ -1,13 +1,15 @@
+use std::time::Duration;
+
 use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::timeout;
 
-use super::{ALPN, Answer, Asked, PATIENCE, machine_of, stays_in};
+use super::{ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, machine_of, stays_in};
 use crate::confirm::{Allows, Confirmation, Pass, confirm_text, pass_text};
+use crate::hands::MAX_ANSWER_BYTES;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::MachineId;
 
-const MAX_ANSWER_BYTES: usize = 64 * 1024;
 const LONGEST_CONFIRMATION: usize = 1024;
 
 pub trait OrderSigner {
@@ -55,7 +57,7 @@ impl Caller {
             .await
             .map_err(|_| CallError::Late)?;
         let greeting = match heard {
-            Ok(mut stream) => read(&connection, &mut stream).await?,
+            Ok(mut stream) => read(&connection, &mut stream, PATIENCE).await?,
             Err(_) => return Err(closed(&connection)),
         };
         if greeting != Answer::Ready {
@@ -176,7 +178,11 @@ impl Caller {
         if send.write_all(&bytes).await.is_err() || send.finish().is_err() {
             return Err(closed(&self.connection));
         }
-        read(&self.connection, &mut recv).await
+        let patience = match asked {
+            Asked::Number | Asked::Pass(_) => PATIENCE,
+            Asked::Order(_) => LONGEST_ACTION,
+        };
+        read(&self.connection, &mut recv, patience).await
     }
 
     pub const fn connection(&self) -> &Connection {
@@ -184,8 +190,12 @@ impl Caller {
     }
 }
 
-async fn read(connection: &Connection, stream: &mut RecvStream) -> Result<Answer, CallError> {
-    let bytes = timeout(PATIENCE, stream.read_to_end(MAX_ANSWER_BYTES))
+async fn read(
+    connection: &Connection,
+    stream: &mut RecvStream,
+    patience: Duration,
+) -> Result<Answer, CallError> {
+    let bytes = timeout(patience, stream.read_to_end(MAX_ANSWER_BYTES))
         .await
         .map_err(|_| CallError::Late)?
         .map_err(|_| closed(connection))?;
