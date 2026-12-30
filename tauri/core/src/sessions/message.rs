@@ -25,6 +25,8 @@ const NOT_SENT: &str = "prompt was not sent to it";
 pub enum MessageOutcome {
     Delivered,
     Queued,
+    QueuedBehindPermission,
+    QueuedBehindPermissionOnTheMac,
     NeedsAnswer,
     NotDelivered(String),
     Unsure(String),
@@ -52,6 +54,14 @@ impl MessageOutcome {
         let (tone, says) = match self {
             Self::Delivered => (Tone::Good, "Entregue.".to_owned()),
             Self::Queued => (Tone::Waiting, "Na fila: ele lê quando terminar.".to_owned()),
+            Self::QueuedBehindPermission => (
+                Tone::Waiting,
+                "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente para responder.".to_owned(),
+            ),
+            Self::QueuedBehindPermissionOnTheMac => (
+                Tone::Waiting,
+                "Na fila: ele está esperando resposta a um pedido de licença. Abra o agente no Mac para responder.".to_owned(),
+            ),
             Self::NeedsAnswer => (
                 Tone::Waiting,
                 "Não entregue. Ele está esperando uma resposta tua.".to_owned(),
@@ -65,8 +75,14 @@ impl MessageOutcome {
         MessageAnswer {
             says,
             tone,
-            keeps_text: !matches!(self, Self::Delivered | Self::Queued),
-            needs_answer: *self == Self::NeedsAnswer,
+            keeps_text: !matches!(
+                self,
+                Self::Delivered
+                    | Self::Queued
+                    | Self::QueuedBehindPermission
+                    | Self::QueuedBehindPermissionOnTheMac
+            ),
+            needs_answer: matches!(self, Self::NeedsAnswer | Self::QueuedBehindPermission),
         }
     }
 }
@@ -267,7 +283,12 @@ impl Sessions {
             }
         };
         match self.typer.type_in(request, confirmation(session_id)).await {
-            Ok(said) => outcome(&said, session_id, session.status != Some(Status::Idle)),
+            Ok(said) => match outcome(&said, session_id, session.status != Some(Status::Idle)) {
+                MessageOutcome::Queued if session.asks_permission() => {
+                    MessageOutcome::QueuedBehindPermission
+                }
+                outcome => outcome,
+            },
             Err(_) => not_delivered("não consegui abrir o terminal invisível."),
         }
     }
@@ -400,6 +421,33 @@ mod tests {
             assert!(typed[0].dies_with_bridge);
             assert!(runner.calls().iter().all(is_list));
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_permission_prompt_says_the_agent_waits_for_leave() {
+        for (waiting, want) in [
+            ("permission prompt", MessageOutcome::QueuedBehindPermission),
+            ("input needed", MessageOutcome::Queued),
+        ] {
+            let (sessions, runner, typer) = agent(SAID, move |_| {
+                let mut listed = listed(Some(13196), "waiting", "background");
+                listed.stdout = listed.stdout.replace(
+                    r#""status""#,
+                    &format!(r#""waitingFor":"{waiting}","status""#),
+                );
+                listed
+            });
+            assert_eq!(sessions.send("sim", ID).await, want);
+            assert_eq!(
+                typer.typed.lock().unwrap()[0].arguments,
+                ["--resume", ID, "--", "sim"]
+            );
+            assert_eq!(typer.typed.lock().unwrap().len(), 1);
+            assert!(runner.calls().iter().all(is_list));
+        }
+        let answer = MessageOutcome::QueuedBehindPermission.answer();
+        assert!(answer.says.contains("pedido de licença"));
+        assert!(answer.needs_answer && !answer.keeps_text);
     }
 
     #[tokio::test]

@@ -78,8 +78,8 @@ changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json; do
+  scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
+  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Tests/shared/first-open.tsv; do
   changed true "$file" "$file"$'\n'
 done
 changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
@@ -95,6 +95,8 @@ mac_reads() {
 }
 mac_reads false "só a tela, a janela do Windows e o servidor das contas" $'tauri/src/App.tsx\ntauri/src/style.css\ntauri/src-tauri/src/main.rs\ntauri/win-sys/src/lib.rs\ntauri/accounts/src/main.rs\ntauri/accounts/Cargo.toml\n'
 mac_reads false "o smoke do Windows e a documentação" $'scripts/smoke-tauri.ps1\ndocs/codigo.md\nDESIGN.md\n'
+mac_reads true "a prova final corre no Mac com o código do Windows" $'tauri/prova/src/link.rs\n'
+mac_reads true "o elo do Windows, que a prova final liga ao Mac" $'tauri/core/src/elo/client.rs\n'
 mac_reads true "um PR misto" $'tauri/src/App.tsx\nSources/BridgeCore/Presets.swift\n'
 mac_reads true "só o Tests/shared" $'Tests/shared/log-scrub.tsv\n'
 mac_reads true "nenhum arquivo: na dúvida, roda" ""
@@ -165,7 +167,7 @@ for run in "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh
 done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
-[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Only tunel|-Glass mica,acrylic|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja, com o túnel e com cada vidro, cada um na sua máquina: $weighed"
+[ "$weighed" = "-Only 0|-Only 5|-Only bandeja|-Only tunel|-Glass mica,acrylic|-FirstOpen 30,60 -Seconds 30|" ] || broken "o tauri-weigh pesa com 0 sessões, com 5, com 5 na bandeja, com o túnel, com cada vidro e com a primeira abertura, cada um na sua máquina: $weighed"
 in_job tauri-smoke "uses: oven-sh/setup-bun@"
 for run in "-TurnOnMotion" "-Glass mica -TurnOnMotion" "-Glass acrylic -TurnOnMotion"; do
   in_job tauri-smoke "run: ./scripts/trace-tauri.ps1 $run"
@@ -214,6 +216,7 @@ mac_step toolchain scripts/test-format-rule.sh
 mac_step toolchain scripts/check-privileged-deps.sh
 mac_step toolchain "swift build"
 mac_step build "swift test"
+mac_step build scripts/prova-mac.sh
 mac_step toolchain "scripts/smoke-app.sh 10"
 mac_step app scripts/prints-app.sh
 for id in toolchain build app prints_mac; do

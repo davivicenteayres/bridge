@@ -210,6 +210,9 @@ dialog > .window-buttons {
 }
 
 .tabs {
+  --mark-fill: var(--selected-fill);
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -243,11 +246,45 @@ dialog > .window-buttons {
   border-radius: inherit;
   background: var(--selected-fill);
   opacity: 0;
-  transition: opacity var(--smooth-quick) var(--smooth);
 }
 
 .tab.on::before {
   opacity: 1;
+}
+
+.tabs[data-sliding] .tab::before {
+  opacity: 0;
+}
+
+.mark {
+  --cap: 0px;
+  position: absolute;
+  left: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.mark > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--cap);
+  background: var(--mark-fill);
+}
+
+.mark > :first-child {
+  border-radius: var(--cap) 0 0 var(--cap);
+}
+
+.mark > :nth-child(2) {
+  width: 1px;
+  transform-origin: left;
+}
+
+.mark > :last-child {
+  border-top-right-radius: var(--cap);
+  border-bottom-right-radius: var(--cap);
 }
 
 .tab.on {
@@ -437,7 +474,8 @@ dialog > .window-buttons {
 }
 
 .computer-title {
-  white-space: nowrap;
+  max-width: calc(100% - 42px);
+  text-wrap: balance;
 }
 
 .status-pills {
@@ -573,7 +611,7 @@ dialog > .window-buttons {
 
 .stage {
   display: grid;
-  grid-template-columns: 1fr 250px 1fr;
+  grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
 }
@@ -622,7 +660,7 @@ dialog > .window-buttons {
 }
 
 .token small {
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .crossing {
@@ -875,7 +913,7 @@ dialog > .window-buttons {
   border-radius: var(--corner-capsule);
   background: var(--switch-thumb);
   box-shadow: 0 1px 3px var(--switch-thumb-shadow);
-  transition: transform var(--smooth-switch) var(--smooth);
+  transition: transform var(--spring-press-time) var(--spring-press);
 }
 
 .switch[aria-checked="true"] {
@@ -1134,6 +1172,9 @@ dialog > .window-buttons {
 }
 
 .segmented {
+  --mark-fill: var(--accent);
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   padding: 2px;
   border-radius: var(--corner-segmented);
@@ -1152,6 +1193,11 @@ dialog > .window-buttons {
   color: var(--on-accent);
   box-shadow: 0 1px 2px var(--glass-shadow);
   font-weight: 600;
+}
+
+.segmented[data-sliding] button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
 }
 
 .tool-chips {
@@ -1725,16 +1771,93 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
-.capsule {
-  transition: transform var(--smooth-quick) var(--smooth);
+.capsule,
+.tab,
+.refresh,
+.segmented button,
+.preset-card,
+.preset-new,
+.theme-choice,
+[role="menuitem"] {
+  position: relative;
+  isolation: isolate;
+  transition: transform var(--spring-press-time) var(--spring-press);
 }
 
-.capsule:active:not(:disabled) {
-  transform: scale(0.97);
+.capsule:active:not(:disabled),
+.tab:active:not(:disabled),
+.refresh:active:not(:disabled),
+.segmented button:active:not(:disabled),
+.preset-card:active:not(:disabled),
+.preset-new:active:not(:disabled),
+.theme-choice:active:not(:disabled),
+[role="menuitem"]:active:not(:disabled) {
+  transform: scale(var(--press));
+  transition: transform var(--smooth-press) var(--smooth);
+}
+
+.capsule:active:not(:disabled)::after,
+.tab:active:not(:disabled)::after,
+.refresh:active:not(:disabled)::after,
+.segmented button:active:not(:disabled)::after,
+.preset-card:active:not(:disabled)::after,
+.preset-new:active:not(:disabled)::after,
+.theme-choice:active:not(:disabled)::after,
+[role="menuitem"]:active:not(:disabled)::after {
+  content: "";
+  position: absolute;
+  inset: calc((1 - 1 / var(--press)) * 50% - 1px);
+  z-index: -1;
+  border-radius: inherit;
+}
+
+.preset-card,
+.preset-new,
+.theme-choice,
+[role="menuitem"] {
+  --press: var(--press-card);
+}
+
+.capsule.icon-only,
+.refresh {
+  --press: var(--press-small);
+}
+
+.light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.light > span {
+  position: absolute;
+  background: radial-gradient(closest-side, var(--press-light), transparent);
+  animation: light var(--smooth-light) var(--smooth) forwards;
+}
+
+.capsule.primary,
+.capsule.danger,
+.segmented button[aria-pressed="true"] {
+  --press-light: var(--press-light-filled);
+}
+
+@keyframes light {
+  from {
+    transform: scale(0.15);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 .card.request-build > .request-body {
-  animation: card-in var(--smooth-state) var(--smooth);
+  animation: card-in var(--spring-panel-time) var(--spring-panel);
 }
 
 @keyframes card-in {
@@ -1745,7 +1868,7 @@ dialog > .window-buttons {
 }
 
 .card.request-build.leaving {
-  animation: card-out var(--smooth-state) var(--smooth) forwards;
+  animation: card-out var(--spring-out-time) var(--spring-out) forwards;
 }
 
 @keyframes card-out {
@@ -1755,6 +1878,10 @@ dialog > .window-buttons {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+
   *,
   *::before,
   *::after,
@@ -1762,6 +1889,10 @@ dialog > .window-buttons {
     animation: none !important;
     transition: none !important;
   }
+}
+
+:root[data-motion="reduzido"] button:active:not(:disabled) {
+  transform: none !important;
 }
 
 :root[data-motion="reduzido"] *,
@@ -2000,4 +2131,257 @@ dialog > .window-buttons {
   padding: 24px 32px 0;
   display: grid;
   gap: 14px;
+}
+
+.first-open {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(
+    80% 80% at 50% 30%,
+    var(--first-backdrop-top),
+    var(--first-backdrop-bottom)
+  );
+  color: var(--first-ink);
+}
+
+:root[data-frame="own"] .first-open > .top,
+.first-open > .top {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 40px;
+  padding: 0;
+}
+
+.first-open .window-buttons button {
+  color: var(--first-ink);
+}
+
+.first-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 850fr) minmax(300px, 430fr);
+  height: 100%;
+}
+
+.first-hub,
+.first-stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.first-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.first-login {
+  display: flex;
+  flex-direction: column;
+  width: min(280px, 100%);
+  max-height: 100%;
+  margin: auto;
+  padding: 48px 0 16px;
+  overflow: hidden auto;
+  outline: none;
+  text-align: center;
+}
+
+@media (min-height: 621px) {
+  .first-login {
+    position: relative;
+    left: -9px;
+  }
+}
+
+.first-glyph {
+  flex: none;
+  align-self: center;
+  width: 140px;
+  height: 90px;
+}
+
+.first-login h1 {
+  margin: 22px 0 7px;
+  font-family: var(--font-display);
+  font-size: var(--text-first-name);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.first-line {
+  margin: 0 0 27px;
+  font-size: var(--text-first-line);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.first-login > button,
+.first-welcome button {
+  flex: none;
+  min-height: 52px;
+  border: 0;
+  border-radius: var(--corner-first-button);
+  background: var(--first-button);
+  color: var(--first-on-button);
+  font: inherit;
+  font-size: var(--text-first-button);
+  font-weight: 600;
+}
+
+.first-login > button + button {
+  margin-top: 12px;
+}
+
+.first-login > button:disabled {
+  opacity: 0.6;
+}
+
+.first-open button:focus-visible {
+  outline: 3px solid var(--first-live);
+  outline-offset: 2px;
+}
+
+.first-problem {
+  min-height: 1.4em;
+  margin: 6px 0 8px;
+  font-size: var(--text-first-note);
+}
+
+.first-sealed {
+  display: flex;
+  gap: 10px;
+  text-align: left;
+  font-size: var(--text-first-note);
+  line-height: 1.35;
+}
+
+.first-sealed svg {
+  flex: none;
+  width: 16px;
+  height: 20px;
+  fill: var(--first-live);
+}
+
+.first-sealed path {
+  fill: none;
+  stroke: var(--first-live);
+  stroke-width: 2.2;
+}
+
+.first-sealed b {
+  font-weight: 600;
+}
+
+.first-sealed p {
+  max-width: 17em;
+  margin: 3px 0 0;
+  color: var(--first-soft);
+  font-size: var(--text-first-small);
+}
+
+.first-how {
+  margin-top: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--first-link);
+  font: inherit;
+  font-size: var(--text-first-small);
+}
+
+.first-film button {
+  position: absolute;
+  top: 40px;
+  right: 38px;
+  min-width: 92px;
+  min-height: 36px;
+  border: 1.5px solid var(--first-ring);
+  border-radius: var(--corner-item);
+  background: var(--first-control);
+  color: var(--first-ink);
+  font: inherit;
+  font-size: var(--text-first-note);
+  font-weight: 600;
+}
+
+.first-told {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.first-film,
+.first-welcome {
+  outline: none;
+}
+
+.first-welcome {
+  --first-unit: min(100vw / 1280, 100vh / 800);
+  position: absolute;
+  inset: 0;
+  text-align: center;
+}
+
+.first-words {
+  position: absolute;
+  inset: calc(50% + var(--first-unit) * 11) 24px auto;
+  transform: translateY(-50%);
+}
+
+.first-welcome h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: min(var(--text-first-welcome), var(--first-unit) * 80);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.first-welcome p {
+  margin: 12px 0 0;
+  color: var(--first-soft);
+  font-size: min(var(--text-first-welcome-line), var(--first-unit) * 35);
+  line-height: 1.25;
+}
+
+.first-welcome button {
+  position: absolute;
+  top: calc(50% + var(--first-unit) * 241);
+  left: 50%;
+  min-width: 190px;
+  min-height: 50px;
+  transform: translate(-50%, -50%);
+}
+
+@media (max-height: 620px) {
+  .first-login {
+    padding: 34px 0 10px;
+  }
+
+  .first-glyph {
+    width: 84px;
+    height: 54px;
+  }
+
+  .first-login h1 {
+    margin: 0;
+    font-size: var(--text-large-title);
+  }
+
+  .first-line {
+    margin-bottom: 12px;
+    font-size: var(--text-title3);
+  }
+
+  .first-login > button {
+    min-height: 42px;
+  }
+
+  .first-problem {
+    margin: 2px 0 4px;
+  }
 }

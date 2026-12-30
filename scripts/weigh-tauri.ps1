@@ -13,6 +13,8 @@ param(
   [switch]$Tray,
   [ValidateSet("mica", "acrylic")]
   [string[]]$Glass = @(),
+  [ValidateSet(30, 60)]
+  [int[]]$FirstOpen = @(),
   [ValidateSet("0", "5", "bandeja", "tunel")]
   [string[]]$Only = @("0", "5", "bandeja"),
   [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
@@ -68,6 +70,8 @@ function Measure-Tree([int]$Top) {
   $largest = 0
   $drawsPage = $false
   $labels = @{}
+  $most = 0
+  $byProcess = @{}
   for ($i = 0; $i -lt $Seconds; $i++) {
     Start-Sleep -Seconds 1
     $tree = Get-Tree $Top
@@ -76,10 +80,16 @@ function Measure-Tree([int]$Top) {
     foreach ($id in $tree.Labels.Keys) { $labels[$id] = $tree.Labels[$id] }
     $largest = [Math]::Max($largest, $family.Count)
     $private = 0
+    $parts = @{}
     foreach ($counter in @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate)) {
-      if ($family.Contains([int]$counter.IDProcess)) { $private += [double]$counter.WorkingSetPrivate }
+      if ($family.Contains([int]$counter.IDProcess)) {
+        $private += [double]$counter.WorkingSetPrivate
+        $label = $labels[[int]$counter.IDProcess]
+        $parts[$label] = $(if ($parts.ContainsKey($label)) { $parts[$label] } else { 0.0 }) + [double]$counter.WorkingSetPrivate
+      }
     }
     $memory.Add($private)
+    if ($private -gt $most) { $most = $private; $byProcess = $parts }
     $now = Get-CpuSeconds $family
     foreach ($id in $now.Keys) { $atEnd[$id] = $now[$id] }
   }
@@ -101,6 +111,7 @@ function Measure-Tree([int]$Top) {
     Processes = $largest
     DrawsPage = $drawsPage
     Who       = $who
+    Holds     = @($byProcess.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 4 | ForEach-Object { "$($_.Key) $(($_.Value / 1MB).ToString("0.0", $invariant)) MB" }) -join ", "
   }
 }
 
@@ -114,6 +125,7 @@ function Measure-Once([int]$Top) {
     PeakMB    = [double]::Parse($words[3], $invariant)
     DrawsPage = $words[4] -eq "1"
     Who       = ""
+    Holds     = ""
   }
 }
 
@@ -135,6 +147,7 @@ function Test-Weight([string]$Label, [int]$Top, [bool]$NeedsPage, [double]$CapMB
     $peak = $weight.PeakMB.ToString("0.0", $invariant)
     Write-Output "$Label, medida $n de ${Samples}: $mb MB (pico $peak MB) e $cpu% de CPU de média em $Seconds s, somando $($weight.Processes) processos."
     if ($weight.Who) { Write-Output "  quem gastou: $($weight.Who)" }
+    if ($weight.Holds) { Write-Output "  no pico, a memória: $($weight.Holds)" }
     if ($NeedsPage -and -not $weight.DrawsPage) {
       Write-Output "  a medida $n não achou o msedgewebview2.exe com --type=renderer, o processo que desenha a página: a soma não vale."
       $script:over = $true
@@ -196,6 +209,82 @@ if ($Glass.Count -gt 0) {
     finally {
       if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
       $app.WaitForExit(10000) | Out-Null
+    }
+  }
+  if ($over) { exit 1 }
+  exit 0
+}
+function Get-Passages([string]$Log) {
+  if (-not (Test-Path -LiteralPath $Log)) { return @() }
+  $mark = "Primeira abertura: "
+  return @(Select-String -LiteralPath $Log -SimpleMatch $mark -Encoding UTF8 | ForEach-Object { $_.Line.Substring($_.Line.IndexOf($mark) + $mark.Length) | ConvertFrom-Json })
+}
+
+function Wait-Passages([System.Diagnostics.Process]$App, [string]$Log, [int]$Count) {
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt 120) {
+    if ($App.HasExited) { throw "a primeira abertura fechou sozinha (saída $($App.ExitCode))." }
+    $found = @(Get-Passages $Log)
+    if ($found.Count -ge $Count) { return $found }
+    Start-Sleep -Seconds 1
+  }
+  throw "em 120 s, a primeira abertura devia ter escrito $Count medida(s) no log ($Log), e escreveu $($found.Count)."
+}
+
+if ($FirstOpen.Count -gt 0) {
+  Add-Type -AssemblyName Microsoft.VisualBasic
+  Add-Type -Namespace Weigh -Name Window -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how); [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);'
+  $maxDropped = 16
+  $maxLongTasks = 1
+  $capOpen = Get-MemoryCap "0" $MaxMB
+  foreach ($rate in $FirstOpen) {
+    $overBefore = $over
+    $over = $false
+    $name = "a tela de login a $rate quadros por segundo"
+    $options = @("--demo", "--demo-glass", "nenhum", "--demo-first-open", "login", "--demo-first-open-measure")
+    if ($rate -eq 60) { $options += "--demo-first-open-60" }
+    $app = Start-Process -FilePath $exe -ArgumentList $options -PassThru
+    $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
+    $log = Join-Path $folder "Logs\bridge.log"
+    try {
+      Start-Sleep -Seconds $Settle
+      $app.Refresh()
+      [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id)
+      $before = (Wait-Passages $app $log 1).Count
+      Test-Weight $name $app.Id $true $capOpen $MaxCpu
+      $seen = @(Wait-Passages $app $log ($before + 1))
+      foreach ($one in $seen) {
+        Write-Output "$($name): $($one.frames) quadros em $($one.seconds) s, $($one.droppedFrames) perdidos; o desenho leva $($one.drawUsMedian) µs (o maior, $($one.drawUsLongest)); $($one.longTasks) tarefa(s) longa(s), a maior de $($one.longestTaskMs) ms."
+      }
+      $judged = @($seen | Select-Object -Skip $before)
+      foreach ($one in $judged) {
+        if ($one.frames -lt $rate * $one.seconds * 0.5) { Write-Output "  a animação não correu durante a medida ($($one.frames) quadros): o peso não vale."; $over = $true }
+        if ($one.droppedFrames -gt $maxDropped) { Write-Output "  perdeu $($one.droppedFrames) quadros, e o teto do trace é $maxDropped."; $over = $true }
+        if ($one.longTasks -gt $maxLongTasks) { Write-Output "  teve $($one.longTasks) tarefas longas, e o teto do trace é $maxLongTasks."; $over = $true }
+      }
+      if ($rate -eq 60) {
+        Write-Output "a 60, $(if ($over) { 'passa de algum teto: fica a 30' } else { 'cabe nos tetos' }). Esta medida só informa."
+        $over = $overBefore
+        continue
+      }
+      $app.Refresh()
+      $handle = $app.MainWindowHandle
+      [void][Weigh.Window]::ShowWindow($handle, 6)
+      Start-Sleep -Seconds 3
+      if (-not [Weigh.Window]::IsIconic($handle)) { throw "a janela ($handle) devia estar minimizada, e não está: a medida não prova nada." }
+      $said = @(Select-String -LiteralPath $log -SimpleMatch "A página " -Encoding UTF8 | ForEach-Object { $_.Line })
+      Write-Output "minimizada de verdade (IsIconic). O que o log diz da página: $($said -join ' | ')"
+      $count = @(Get-Passages $log).Count
+      Test-Weight "a tela de login com a janela minimizada" $app.Id $true $capOpen $MaxCpu
+      $more = @(Get-Passages $log).Count - $count
+      if ($more -gt 0) { Write-Output "  com a janela minimizada, a animação devia parar, e desenhou o bastante pra $more medida(s)."; $over = $true }
+      else { Write-Output "minimizada, a animação parou: nenhuma medida nova em $($Samples * $Seconds) s, e à vista sai uma a cada 25 s." }
+      $over = $over -or $overBefore
+    }
+    finally {
+      if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+      $app.WaitForExit(10000) | Out-Null
+      if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
     }
   }
   if ($over) { exit 1 }

@@ -141,10 +141,16 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: tauri
         run: cargo build --release --locked -p bridge-host --bin bridge-host
+      - name: test / the final proof, with a fake claude and a Windows made of folders
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: scripts/prova-mac.sh
       - name: app / build it and keep it open in the demo
         id: app
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: scripts/smoke-app.sh 10
+      - name: app / the test login never ships
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        run: scripts/check-test-login.sh mac
       - name: app / a print of every tab, light and dark
         id: prints_mac
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
@@ -214,6 +220,8 @@ jobs:
           code=0
           ./target/release/bridge-host.exe || code=$?
           [ "$code" = 3 ]
+      - name: the test login never ships
+        run: ../scripts/check-test-login.sh windows
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tauri-windows-app-${{ env.SMOKE_SHA }}
@@ -295,6 +303,17 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: the final proof of the Windows side, line by line
+        run: |
+          cargo build -p bridge-prova --locked
+          fake=$(cygpath -w "$PWD/target/debug/fake-claude.exe")
+          ./target/debug/kb-prova.exe --data "$(cygpath -w "$RUNNER_TEMP")\\kb-prova" --fake "$fake"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kb-prova-windows-${{ github.event.pull_request.head.sha || github.sha }}
+          path: tauri/target/debug/kb-prova.exe
+          if-no-files-found: error
+          retention-days: 7
 
   host:
     name: host / linux
@@ -462,6 +481,8 @@ jobs:
             args: -Only tunel
           - name: glass
             args: -Glass mica,acrylic
+          - name: first opening
+            args: -FirstOpen 30,60 -Seconds 30
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:

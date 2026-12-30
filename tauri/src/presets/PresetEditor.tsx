@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Segmented } from "../shell/Segmented.tsx";
 import { Character } from "../characters/Character.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
@@ -56,33 +57,6 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
       </div>
       <div className="preset-field">{children}</div>
     </li>
-  );
-}
-
-function Segmented({
-  name,
-  options,
-  chosen,
-  pick,
-}: {
-  name: string;
-  options: Choice[];
-  chosen: string;
-  pick: (id: string) => void;
-}) {
-  return (
-    <div className="segmented" role="group" aria-label={name}>
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={option.id === chosen}
-          onClick={() => pick(option.id)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }
 

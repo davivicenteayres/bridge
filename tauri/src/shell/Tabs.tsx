@@ -1,4 +1,5 @@
-import { useRef, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
+import { useSlide } from "../design/useSlide.ts";
 import { nextTab, tabs, type TabId } from "./tabs.ts";
 
 export function Tabs({
@@ -10,7 +11,7 @@ export function Tabs({
   onSelect: (tab: TabId) => void;
   badges: Partial<Record<TabId, number>>;
 }) {
-  const strip = useRef<HTMLDivElement>(null);
+  const strip = useSlide(tabs.findIndex((tab) => tab.id === selected));
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
