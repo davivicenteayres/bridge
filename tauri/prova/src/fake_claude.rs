@@ -341,18 +341,16 @@ impl Fake {
         else {
             return refuse(format!("No conversation found with session ID: {session}"));
         };
-        if agent.waiting_for.is_some() {
-            return Ok(
-                "The session is waiting on your answer, so your prompt was not sent to it\r\n"
-                    .to_owned(),
-            );
-        }
         if text.starts_with('/') {
             return Ok(
                 "It would run as a command, so your prompt was not sent to it\r\n".to_owned(),
             );
         }
-        self.work(&mut agent, text)?;
+        if agent.waiting_for.is_some() {
+            line(&self.conversation(&agent), &agent, "queue-operation", text)?;
+        } else {
+            self.work(&mut agent, text)?;
+        }
         Ok(format!(
             "Sent your prompt to the background session ({})\r\n",
             agent.id

@@ -385,13 +385,17 @@ impl<'a> Route<'a> {
         } else {
             self.asks(&agent, word).await?;
             match self.ours.say(&agent.session_id, "oi").await? {
-                MessageOutcome::NeedsAnswer => {}
+                MessageOutcome::Queued => {}
                 other => {
                     return Err(format!(
-                        "à espera de licença, a mensagem não podia entrar: {}",
+                        "à espera de licença, a mensagem devia ficar na fila: {}",
                         other.answer().says
                     ));
                 }
+            }
+            let seen = self.ours.look(&agent.short_id).await?;
+            if self.answered(&agent, word)? || !seen.as_ref().is_some_and(wants_leave) {
+                return Err("a mensagem respondeu ao pedido de licença".to_owned());
             }
         }
         self.ours.close(&agent.short_id).await
