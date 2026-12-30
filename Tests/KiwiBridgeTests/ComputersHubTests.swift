@@ -116,6 +116,16 @@ struct ComputersHubTests {
         #expect(page.frame.height > 60 && page.frame.height <= (600 - Self.bars) * 0.6, "\(page.frame.height)")
     }
 
+    @Test("a caixa do sim cabe na janela, por cima da aba", arguments: DemoVouch.allCases)
+    func theBoxOfTheYes(demo: DemoVouch) async throws {
+        for scale in [1, 1.5] {
+            let view = try await laidOut(VouchDemo(demo), scale: scale, height: 600)
+            let page = try #require(scrolled(in: view)?.documentView)
+            #expect(page.frame.height > 100 && page.frame.height < 600)
+            try save(view, "\(demo.rawValue)-\(scale)")
+        }
+    }
+
     @Test("fora de casa, nada por baixo do painel usa a ponte de casa")
     func awayBringsNobody() {
         for kind in PonteScene.Kind.allCases {

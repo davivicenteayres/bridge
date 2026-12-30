@@ -142,11 +142,15 @@ struct HostWarning: Equatable, Identifiable {
         if watched == computer { watched = nil }
     }
 
-    func watchAll(_ isWatched: Bool) {
+    func watchAll(_ isWatched: Bool) { say { await $0.watch(isWatched) } }
+
+    func seeAll(_ isInSight: Bool) { say { await $0.inSight(isInSight) } }
+
+    private func say(_ says: @escaping @Sendable (any HostDesk) async -> Void) {
         let before = watching
-        watching = Task {
+        watching = Task { [desk] in
             await before?.value
-            await desk.watch(isWatched)
+            await says(desk)
         }
     }
 

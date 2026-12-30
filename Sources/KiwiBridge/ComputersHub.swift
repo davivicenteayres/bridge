@@ -26,6 +26,7 @@ struct HubAround {
     var twin: HostMachine?
     var isDemoAway = false
     var standing = HostStanding.fine
+    var names: [HostMachine: String] = [:]
     let join: () -> Void
 
     @MainActor func other(_ home: ComputerHub.Home) -> HostComputer? {
@@ -54,6 +55,8 @@ struct HubAround {
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), paths: host.paths,
             account: account, standing: standing)
     }
+
+    func leaves(_ one: HostComputer) -> [String] { Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) }
 
     var cut: String? { ComputerHub.cutWord(standing) }
 }
@@ -252,7 +255,9 @@ struct ComputersHubDemo: View {
 
     static var asked: DemoHub? {
         let args = CommandLine.arguments
-        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap { DemoHub(word: JoinDemo.asked == nil ? $0 : "hub") }
+        return args.firstIndex(of: "--demo-computer").flatMap { args.dropFirst($0 + 1).first }.flatMap {
+            DemoHub(word: JoinDemo.asked == nil && VouchDemo.asked == nil ? $0 : "hub")
+        }
     }
 
     init(

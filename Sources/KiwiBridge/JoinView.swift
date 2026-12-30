@@ -19,6 +19,7 @@ struct JoinView: View {
     let joining: Joining
     let name: String?
     let acts: JoinActs
+    var place: ([HostMachine]) -> String = { Vouching.place($0, names: [:], among: []) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -67,6 +68,13 @@ struct JoinView: View {
             line("Este já está pronto. Digite lá o número daqui e confirme.")
             JoinDigits(number: meeting.met.number, isMine: true)
             hint("Se ele não confirmar, nada passa entre os dois.")
+            cancel(until: meeting.endsAt)
+        case .vouch(let meeting, let by):
+            icons("laptopcomputer", "pc")
+            title("Falta o sim de um computador seu")
+            line(place(by))
+            JoinDigits(number: meeting.met.number, isMine: true)
+            hint("Sem esse sim, nada fica ligado.")
             cancel(until: meeting.endsAt)
         case .joined: JoinedStep(name: name, acts: acts)
         case .unsure:
@@ -135,7 +143,7 @@ private struct PlainStrong: ButtonStyle {
     }
 }
 
-private struct JoinLeft: View {
+struct JoinLeft: View {
     let end: Date
 
     var body: some View {
@@ -171,6 +179,29 @@ private struct JoinDigits: View {
     }
 }
 
+struct JoinTyping: View {
+    let label: String
+    @Binding var typed: String
+    let isTyping: FocusState<Bool>.Binding
+    let send: () -> Void
+
+    var body: some View {
+        JoinDigits(number: typed, isActive: isTyping.wrappedValue)
+            .overlay {
+                TextField("", text: $typed)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(.clear)
+                    .tint(.clear)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                    .accessibilityLabel(label)
+                    .focused(isTyping)
+                    .onSubmit(send)
+                    .onChange(of: typed) { typed = Joining.digits(typed) }
+            }
+    }
+}
+
 private struct JoinNumbers: View {
     let meeting: Joining.Meeting
     let acts: JoinActs
@@ -185,19 +216,7 @@ private struct JoinNumbers: View {
         Text("O número deste computador").scaledFont(.callout) { $0.bold() }
         JoinDigits(number: meeting.met.number, isMine: true)
         Text("Digite o número que aparece no outro").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
-        JoinDigits(number: typed, isActive: isTyping)
-            .overlay {
-                TextField("", text: $typed)
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(.clear)
-                    .tint(.clear)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-                    .accessibilityLabel("Digite o número que aparece no outro")
-                    .focused($isTyping)
-                    .onSubmit(send)
-                    .onChange(of: typed) { typed = Joining.digits(typed) }
-            }
+        JoinTyping(label: "Digite o número que aparece no outro", typed: $typed, isTyping: $isTyping, send: send)
             .task { isTyping = true }
         Text(isOwn ? "Esse é o número daqui. Digite o que aparece no outro." : "Digite só um número que você está vendo num computador seu.")
             .scaledFont(.callout)
@@ -306,7 +325,8 @@ struct JoinDemo: View {
         JoinView(
             joining: joining, name: "Torre",
             acts: JoinActs(
-                send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in })
+                send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in }),
+            place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = "Torre" }, among: []) }
         )
         .task(id: joining) {
             guard demo == .join, let news = DemoJoin.next(after: joining) else { return }

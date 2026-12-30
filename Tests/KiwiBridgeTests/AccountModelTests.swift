@@ -343,4 +343,55 @@ struct AccountModelTests {
         model.hear(.news(errand: 2, .ended(.notDone(.failed))))
         #expect(model.forgottenLines == [AccountProfile.unsure] && model.owner.name == "Ana")
     }
+
+    private func asks(_ request: UInt64, seconds: UInt64 = 240, answered: Bool = false) throws -> HostVouchAsked {
+        HostVouchAsked(
+            request: request, on: try #require(DemoVouch.server), secondsLeft: seconds, joins: nil, answered: answered)
+    }
+
+    @Test("o número sai uma vez, e o fim fica até a pessoa o fechar")
+    func theNumberGoesOnce() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.hear(.vouchAsked([try asks(1), try asks(2)]))
+        let end = model.vouching?.asked.endsAt
+        model.hear(.vouchAsked([try asks(1, seconds: 100), try asks(2)]))
+        #expect(model.vouching?.asked.request == 1 && model.vouching?.asked.endsAt == end)
+        model.vouch("730264")
+        model.vouch("730264")
+        try await asked(desk, 1)
+        #expect(model.vouching?.step == .confirming(typed: "730264"))
+        model.hear(.news(errand: 1, .ended(.notDone(.wrongNumber))))
+        model.hear(.vouchAsked([try asks(2)]))
+        #expect(model.vouching?.isOver == true && model.vouching?.asked.request == 1)
+        model.closeVouch()
+        #expect(model.vouching?.step == .asking && model.vouching?.asked.request == 2)
+        #expect(await desk.asked == [.vouch(request: 1, typed: "730264")])
+    }
+
+    @Test("um não fecha a caixa, e o mesmo pedido não a abre de novo")
+    func aNoClosesTheBox() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        model.hear(.vouchAsked([try asks(1)]))
+        model.vouch(nil)
+        #expect(model.vouching == nil)
+        model.hear(.vouchAsked([try asks(1)]))
+        try await asked(desk, 1)
+        model.hear(.news(errand: 1, .ended(.givenUp)))
+        #expect(model.vouching == nil)
+        #expect(await desk.asked == [.vouch(request: 1, typed: nil)])
+    }
+
+    @Test("respondido em outro computador diz-se; o que só acabou fecha calado")
+    func answeredElsewhere() throws {
+        let model = model(AskedDesk())
+        model.hear(.vouchAsked([try asks(1)]))
+        model.hear(.vouchAsked([try asks(1, answered: true), try asks(2)]))
+        #expect(model.vouching?.step == Vouching.said(.notDone(.answeredElsewhere), on: "").map(Vouching.Step.over))
+        model.closeVouch()
+        #expect(model.vouching?.asked.request == 2)
+        model.hear(.vouchAsked([]))
+        #expect(model.vouching == nil)
+    }
 }

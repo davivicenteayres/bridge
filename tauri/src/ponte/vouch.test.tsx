@@ -45,7 +45,7 @@ test("the list of who asks is read as the host sends it", () => {
   expect(read).toEqual([
     {
       kind: "vouchAsked",
-      all: [one(4, { joins: tower }), one(5, { on: tower, secondsLeft: 9 })],
+      all: [one(4, { joins: tower }), one(5, { on: tower, secondsLeft: 9, answered: true })],
     },
     { kind: "vouchAsked", all: [] },
   ]);

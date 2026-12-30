@@ -141,6 +141,13 @@ struct RootView: View {
                 .padding(.vertical, 10)
                 .contentShape(.rect)
         }
+        .overlay(alignment: .bottomTrailing) {
+            if model.isDemo, let demo = VouchDemo.asked {
+                VouchDemo(demo)
+            } else if let host, let account = host.account {
+                LiveVouch(host: host, account: account)
+            }
+        }
         .background { Backdrop() }
         .sheet(isPresented: .constant(asking)) {
             AutoAcceptSheet { yes in

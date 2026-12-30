@@ -19,6 +19,7 @@ struct HostPanel: View {
     var mayBeHome = false
     var asksToForget = false
     var cut: String?
+    var leaves: [String] = []
     @State private var form: HostForm?
     @State private var isForgetting = false
 
@@ -71,7 +72,9 @@ struct HostPanel: View {
         .onChange(of: computer.id) { form = nil }
         .transformPreference(PanelAsks.self) { [form, isForgetting] in $0 = $0 || form != nil || isForgetting }
         .task { if asksToForget { isForgetting = true } }
-        .sheet(isPresented: $isForgetting) { ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, forget: forget ?? {}) }
+        .sheet(isPresented: $isForgetting) {
+            ForgetSheet(name: ComputerHub.name(of: computer), entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget ?? {})
+        }
         .sheet(item: $form) { form in
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
@@ -142,6 +145,7 @@ struct AlsoInTheAccount: View {
     var doing: HostModel.Doing?
     var show: () -> Void = {}
     var isCut = false
+    var leaves: [String] = []
     @State private var isAsking = false
 
     var body: some View {
@@ -158,7 +162,7 @@ struct AlsoInTheAccount: View {
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
-        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, mayBeHome: mayBeHome, forget: forget) }
+        .sheet(isPresented: $isAsking) { ForgetSheet(name: "Windows", entered: entered, mayBeHome: mayBeHome, leaves: leaves, forget: forget) }
     }
 }
 
@@ -167,6 +171,7 @@ struct ForgetSheet: View {
     let name: String
     var entered: String?
     var mayBeHome = false
+    var leaves: [String] = []
     let forget: () -> Void
 
     var body: some View {
@@ -177,6 +182,7 @@ struct ForgetSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("• Os agentes já abertos nele continuam lá.")
                 Text("• Os seus outros computadores também o esquecem, assim que souberem.")
+                ForEach(leaves, id: \.self) { Text("• \($0)") }
                 if mayBeHome { Text("• Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa.") }
             }
             Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
