@@ -59,7 +59,7 @@ pub fn opened(mail: &[u8]) -> Vec<Notice> {
 
 #[cfg(test)]
 mod tests {
-    use bridge_accounts::book::LONGEST_NOTICE;
+    use fake_accounts::LONGEST_NOTICE;
 
     use super::*;
 

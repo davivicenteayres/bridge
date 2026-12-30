@@ -81,7 +81,7 @@ async fn hears(status: u16, answer: &str) -> ServerError {
 }
 
 async fn told(status: u16, why: &str) -> Value {
-    let answer = json!({ "error": why }).to_string();
+    let answer = json!({ "error": why, "limit": 2 }).to_string();
     serde_json::to_value(not_done(hears(status, &answer).await)).unwrap()
 }
 

@@ -259,7 +259,7 @@ fn safe_id(scene: &Scene, at: usize) -> MachineId {
 }
 
 #[tokio::test]
-async fn the_real_server_is_understood() {
+async fn the_server_is_understood() {
     let scene = scene([Role::Controls, Role::Receives]).await;
     let (mac, linux) = (real(&scene, 0, None), real(&scene, 1, None));
     let Done::Account(seen) = mac.see().await else {

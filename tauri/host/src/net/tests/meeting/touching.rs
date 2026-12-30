@@ -2,6 +2,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
+use fake_accounts::Fake;
 use iroh::Watcher;
 use iroh::tls::CaTlsConfig;
 use rustls::pki_types::CertificateDer;
@@ -12,7 +13,7 @@ use super::*;
 use crate::client::{Server, ServerError};
 use crate::forgetting::mailed;
 use crate::joining::tests::server::{
-    Loses, NAME, RELAY_KEY, accounts_at, accounts_in, accounts_with, line_to,
+    Loses, NAME, accounts_at, accounts_in, accounts_with, line_to,
 };
 use crate::net::tests::far::our_relay;
 use crate::net::with_relays_later;
@@ -63,7 +64,7 @@ async fn two_that_joined_find_each_other_with_no_address_given() {
     for lost in [None, Some("/v1/addresses"), Some("/v1/address-put")] {
         let Pair { sides: [a, b], .. } = pair(true).await;
         let ids = [a.keys.identity(), b.keys.identity()];
-        let (place, _folder) = accounts_with(ids).await;
+        let (place, _fake) = accounts_with(ids).await;
         let (of_a, of_b) = (touch(&a, &place, lost), touch(&b, &place, lost));
         let addresses = [of_a.addresses.clone(), of_b.addresses.clone()];
         let both = || {
@@ -119,7 +120,7 @@ async fn one_that_never_answers_holds_back_no_round() {
     let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let place = TransportAddr::Ip(silent.local_addr().unwrap());
     let nowhere = EndpointAddr::from_parts(b.address.id, [place]);
-    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let (place, _fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
     let line = line_to(&place, None);
     let heard = Rc::clone(&line.heard);
     let of_a: Touch<_, _, Settler> = touch_by(&a, line);
@@ -238,7 +239,7 @@ async fn with_no_way_to_meet_the_mail_still_shows_the_thief_out() {
     let stolen = both_know([&a, &b], &thief);
     assert!(b.host.hear_one(stolen, &word(&thief, ours)).is_some());
     assert!(a.host.leave(stolen, Leaving::Forgotten).await);
-    let (place, _folder) = accounts_with([ours, theirs]).await;
+    let (place, _fake) = accounts_with([ours, theirs]).await;
     let (mut of_a, mut of_b) = (touch(&a, &place, None), touch(&b, &place, None));
     for (one, with) in [(&of_a, theirs), (&of_b, ours)] {
         one.post.says_bridge_for_tests(with).await;
@@ -430,13 +431,22 @@ fn with_relay(side: &Side, place: &str, relay: &RelayUrl) -> Watching {
     }
 }
 
+struct ByBridge(Fake);
+
+impl bridge_relay::door::Asks for ByBridge {
+    async fn may(&self, machines: &[iroh::EndpointId]) -> Option<BTreeSet<iroh::EndpointId>> {
+        let may = self.0.may_relay(machines.iter().map(|it| *it.as_bytes()));
+        let may = machines.iter().filter(|it| may.contains(it.as_bytes()));
+        Some(may.copied().collect())
+    }
+}
+
 #[tokio::test]
 async fn two_far_apart_open_with_no_bridge_join_and_meet_by_our_relay() {
     let Pair { sides: [a, b], .. } = pair_that(true, far_apart).await;
     assert!(a.endpoint.bound_sockets().is_empty() && b.endpoint.bound_sockets().is_empty());
-    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
-    let asks = bridge_relay::door::Accounts::new(&place, &RELAY_KEY).unwrap();
-    let (url, relay) = our_relay(asks).await;
+    let (place, fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let (url, relay) = our_relay(ByBridge(fake)).await;
     let both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
     let person = async {
         until(|| a.has(&b) && b.has(&a)).await;
@@ -454,9 +464,8 @@ async fn two_far_apart_open_with_no_bridge_join_and_meet_by_our_relay() {
 async fn with_our_relay_down_the_direct_ones_go_on_and_the_server_is_not_blamed() {
     let near: Opens = |builder| Box::pin(at_home(with_relays_later(builder)));
     let Pair { sides: [a, b], .. } = pair_that(true, near).await;
-    let (place, _folder) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
-    let asks = bridge_relay::door::Accounts::new(&place, &RELAY_KEY).unwrap();
-    let (url, relay) = our_relay(asks).await;
+    let (place, fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let (url, relay) = our_relay(ByBridge(fake)).await;
     let mut both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
     let watched = [0, 1].map(|_| tokio::sync::watch::Sender::new(true));
     for (touch, watched) in both.iter_mut().zip(&watched) {
@@ -497,7 +506,7 @@ async fn through_the_real_front_door_two_far_apart_meet_and_one_learns_its_addre
     let port = std::env::var("KB_PORT").unwrap().parse().unwrap();
     let opens: Opens = |builder| far_apart(trusting_the_front_door(builder));
     let Pair { sides: [a, b], .. } = pair_that(true, opens).await;
-    let (place, _folder) = accounts_at(port, [a.keys.identity(), b.keys.identity()]).await;
+    let (place, _fake) = accounts_at(port, [a.keys.identity(), b.keys.identity()]).await;
     let both = [with_relay(&a, &place, &url), with_relay(&b, &place, &url)];
     let person = async {
         until(|| a.has(&b) && b.has(&a)).await;
@@ -526,7 +535,7 @@ async fn through_the_real_front_door_two_far_apart_meet_and_one_learns_its_addre
 async fn two_that_open_again_together_find_each_other_in_seconds() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     let ids = [a.keys.identity(), b.keys.identity()];
-    let (place, _folder) = accounts_with(ids).await;
+    let (place, _fake) = accounts_with(ids).await;
     for in_time in [SOON, Duration::from_secs(12)] {
         let (of_a, of_b) = (touch(&a, &place, None), touch(&b, &place, None));
         let addresses = [of_a.addresses.clone(), of_b.addresses.clone()];
@@ -547,7 +556,7 @@ async fn a_letter_that_cannot_be_read_does_not_make_it_ask_faster() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     a.goes_to_meet(&b).await.unwrap();
     let ids = [a.keys.identity(), b.keys.identity()];
-    let (place, _folder) = accounts_with(ids).await;
+    let (place, _fake) = accounts_with(ids).await;
     for (side, with) in [(&a, ids[1]), (&b, ids[0])] {
         let old = touch(side, &place, None);
         old.post.says_bridge_for_tests(with).await;
@@ -579,12 +588,12 @@ async fn the_name_of_an_account_goes_when_it_ended_and_not_when_the_server_forgo
     for ended in [false, true] {
         let Pair { sides: [a, b], .. } = pair(true).await;
         a.goes_to_meet(&b).await.unwrap();
-        let folder = Folder::new();
+        let fake = Fake::new(NAME).unwrap();
         if ended {
-            super::leaving::ends_the_account_of(&folder, [a.keys.identity(), b.keys.identity()]);
+            super::leaving::ends_the_account_of(&fake, [a.keys.identity(), b.keys.identity()]);
         }
         let others = [[8; 32], [9; 32]].map(MachineId::new);
-        let (place, _serving) = accounts_in(&folder, 0, 2, others).await;
+        let (place, _serving) = accounts_in(&fake, 0, 2, others).await;
         let about = super::visiting::knows_the_person(&a);
         about.rename("Meu").unwrap();
         let mut of_a = touch(&a, &place, None);

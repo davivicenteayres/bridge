@@ -603,10 +603,10 @@ version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.23.1",
- "bridge-accounts",
  "bridge-core",
  "bridge-relay",
  "bridge-win-sys",
+ "fake-accounts",
  "iroh",
  "noq",
  "reqwest",
@@ -1588,6 +1588,18 @@ checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
 dependencies = [
  "event-listener",
  "pin-project-lite",
+]
+
+[[package]]
+name = "fake-accounts"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "data-encoding",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

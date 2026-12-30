@@ -32,3 +32,6 @@ O servidor manda o navegador para `http://127.0.0.1:<porta>/entered?pass=<64 alg
 ## Mudar
 
 `/v1` só cresce. O que muda de sentido vai para `/v2`. O servidor sai sempre antes do app.
+
+- **Um "não" pode ganhar campos,** como um limite. O app antigo lê só o motivo.
+- **Um `state` novo não nasce em `/v1`** para um pedido que já existe: o app antigo não saberia o que fazer. Vai num pedido novo, ou em `/v2`.

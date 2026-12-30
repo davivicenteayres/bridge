@@ -1,9 +1,4 @@
-use std::time::{Duration, Instant};
-
-use bridge_accounts::book::{AccountKey, Book, System, Way};
-use bridge_accounts::providers::{App, Providers};
-use bridge_accounts::web::Server as Accounts;
-
+use fake_accounts::Fake;
 use tokio::task::JoinHandle;
 
 use super::*;
@@ -40,50 +35,29 @@ pub(crate) struct Scene {
     pub(crate) safes: [Rc<Safe>; 2],
     shows: Rc<RefCell<[Option<String>; 2]>>,
     place: String,
-    _accounts: Folder,
 }
 
-pub(crate) const RELAY_KEY: [u8; 32] = [43; 32];
-
-pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Folder) {
+pub(crate) async fn accounts_with(ids: [MachineId; 2]) -> (String, Fake) {
     accounts_at(0, ids).await
 }
 
-pub(crate) async fn accounts_at(port: u16, ids: [MachineId; 2]) -> (String, Folder) {
-    let folder = Folder::new();
-    let (place, _) = accounts_in(&folder, port, 1, ids).await;
-    (place, folder)
+pub(crate) async fn accounts_at(port: u16, ids: [MachineId; 2]) -> (String, Fake) {
+    let fake = Fake::new(NAME).unwrap();
+    let (place, _) = accounts_in(&fake, port, 1, ids).await;
+    (place, fake)
 }
 
 pub(crate) async fn accounts_in(
-    folder: &Folder,
+    fake: &Fake,
     port: u16,
     account: u8,
     ids: [MachineId; 2],
 ) -> (String, JoinHandle<()>) {
-    let mut tries = 0;
-    let mut book = loop {
-        match Book::open(&folder.0, AccountKey::new(&[42; 32])) {
-            Ok(book) => break book,
-            Err(why) => assert!(tries < 100, "the server before still has it: {why}"),
-        }
-        tries += 1;
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    };
     for id in ids {
-        let entered = book.enter([account; 32], *id.bytes(), Way::Browser, System::Linux, 0);
-        entered.unwrap();
+        fake.enter(account, *id.bytes());
     }
-    let app = || App {
-        id: "none".to_owned(),
-        secret: "none".to_owned(),
-    };
-    let providers = Providers::new(NAME, app(), None).unwrap();
-    let accounts = Accounts::new(NAME, RELAY_KEY, providers, book, Box::new(Instant::now)).unwrap();
-    let door = Accounts::door(port).await.unwrap();
-    let place = format!("http://{}", door.local_addr().unwrap());
-    let serving = tokio::spawn(async move { drop(accounts.serve(door).await) });
-    (place, serving)
+    let (place, serving) = fake.serve(port).await.unwrap();
+    (format!("http://{place}"), serving)
 }
 
 pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {
@@ -98,13 +72,12 @@ pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {
 pub(crate) async fn scene(roles: [Role; 2]) -> Scene {
     let safes = roles.map(Safe::new);
     let ids = [0, 1].map(|at: usize| safes[at].identity());
-    let (place, folder) = accounts_with(ids).await;
+    let (place, _) = accounts_with(ids).await;
     Scene {
         folders: [Folder::new(), Folder::new()],
         safes,
         shows: Rc::default(),
         place,
-        _accounts: folder,
     }
 }
 
@@ -152,7 +125,7 @@ impl Scene {
 }
 
 #[tokio::test]
-async fn two_computers_join_through_the_real_server_whatever_answer_is_lost() {
+async fn two_computers_join_through_the_server_whatever_answer_is_lost() {
     for lost in [
         None,
         Some("/v1/join"),

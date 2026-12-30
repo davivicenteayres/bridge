@@ -262,7 +262,7 @@ async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other(
         has[1] |= !two.round(1, &mut linux, NOW).await.arrived.is_empty();
     }
     assert_eq!(has, [true, true]);
-    let (place, _folder) = accounts_with(two.ids).await;
+    let (place, _fake) = accounts_with(two.ids).await;
     *mac.server.line_mut() = line_to(&place, None);
     *linux.server.line_mut() = line_to(&place, None);
     let mut has = [false, false];

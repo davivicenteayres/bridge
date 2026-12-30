@@ -1,7 +1,7 @@
 use std::rc::Rc;
 use std::task::{Context, Waker};
 
-use bridge_accounts::book::{AccountKey, Book as Accounts, System, Way};
+use fake_accounts::Fake;
 use tokio::time::timeout;
 
 use super::touching::{touch, until};
@@ -56,17 +56,11 @@ async fn is_together([a, b]: &[Side; 2]) {
     }
 }
 
-fn unix_now() -> u64 {
-    UNIX_EPOCH.elapsed().unwrap().as_secs()
-}
-
-pub(super) fn ends_the_account_of(folder: &Folder, ids: [MachineId; 2]) {
-    let mut accounts = Accounts::open(&folder.0, AccountKey::new(&[42; 32])).unwrap();
+pub(super) fn ends_the_account_of(fake: &Fake, ids: [MachineId; 2]) {
     for id in ids {
-        let entered = accounts.enter([1; 32], *id.bytes(), Way::Browser, System::Linux, 0);
-        entered.unwrap();
+        fake.enter(1, *id.bytes());
     }
-    accounts.delete([1; 32], unix_now()).unwrap();
+    fake.end_the_account_of(*ids[0].bytes());
 }
 
 async fn both_ask([a, b]: &[Side; 2], insides: &[Arc<Inside>; 2], place: &str) {
@@ -92,10 +86,10 @@ async fn a_deleted_account_cuts_both_sides_even_the_open_lines_and_the_same_one_
     let to_a = Caller::meet(&sides[1].endpoint, sides[0].address.clone(), &[], said).await;
     let (to_b, to_a) = (to_b.unwrap(), to_a.unwrap());
     assert!(to_b.see(&sides[0].keys).await.is_ok() && to_a.see(&sides[1].keys).await.is_ok());
-    let folder = Folder::new();
-    ends_the_account_of(&folder, ids);
+    let fake = Fake::new(NAME).unwrap();
+    ends_the_account_of(&fake, ids);
     let others = [[8; 32], [9; 32]].map(MachineId::new);
-    let (place, _serving) = accounts_in(&folder, 0, 2, others).await;
+    let (place, _serving) = accounts_in(&fake, 0, 2, others).await;
     both_ask(&sides, &insides, &place).await;
     assert_eq!(
         [0, 1].map(|at: usize| insides[at].standing()),
@@ -139,7 +133,7 @@ async fn one_that_leaves_neither_calls_nor_answers_and_the_other_stays() {
 async fn a_server_that_knows_nobody_cuts_nobody() {
     let (sides, insides, _) = met().await;
     let others = [[8; 32], [9; 32]].map(MachineId::new);
-    let (place, _folder) = accounts_with(others).await;
+    let (place, _fake) = accounts_with(others).await;
     both_ask(&sides, &insides, &place).await;
     for inside in &insides {
         assert_eq!(inside.standing(), Standing::LoosensAt(NOW + 7 * DAY));

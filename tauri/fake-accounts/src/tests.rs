@@ -1,0 +1,272 @@
+use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
+use serde_json::json;
+
+use super::*;
+
+const NAME: &str = "https://ours.example";
+
+fn contract() -> Value {
+    serde_json::from_str(CONTRACT).unwrap()
+}
+
+fn signed(from: &str, nonce: &str, signature: &str) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert("x-bridge-from", from.parse().unwrap());
+    headers.insert("x-bridge-nonce", nonce.parse().unwrap());
+    headers.insert("x-bridge-signature", signature.parse().unwrap());
+    headers
+}
+
+struct Computer(Ed25519KeyPair);
+
+impl Computer {
+    fn new(seed: u8) -> Self {
+        Self(Ed25519KeyPair::from_seed_unchecked(&[seed; 32]).unwrap())
+    }
+
+    fn id(&self) -> Id {
+        self.0.public_key().as_ref().try_into().unwrap()
+    }
+
+    fn ask(&self, fake: &Fake, action: &str, body: &Value) -> Said {
+        let (nonce, body) = (drawn().unwrap(), body.to_string());
+        let new = (Instant::now(), false);
+        fake.held().nonces.insert(nonce.clone(), new);
+        let from = HEXLOWER.encode(&self.id());
+        let hash = HEXLOWER.encode(digest(&SHA256, body.as_bytes()).as_ref());
+        let text = format!(
+            "kiwibridge-accounts-v1\nserver:{NAME}\nfrom:{from}\naction:{action}\nbody:{hash}\nnonce:{nonce}\n"
+        );
+        let signature = HEXLOWER.encode(self.0.sign(text.as_bytes()).as_ref());
+        fake.answer(&signed(&from, &nonce, &signature), action, body.as_bytes())
+    }
+}
+
+fn shape(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => {
+            let fields = fields.iter().map(|(name, it)| (name.clone(), shape(it)));
+            Value::Object(fields.collect())
+        }
+        Value::Array(items) => items.first().map_or(json!([]), |it| json!([shape(it)])),
+        Value::String(_) => json!("text"),
+        Value::Number(_) => json!("number"),
+        Value::Bool(_) => json!("bool"),
+        Value::Null => Value::Null,
+    }
+}
+
+fn is_in_the_contract(action: &str, said: &Value) {
+    let contract = contract();
+    let answers = contract["answers"].as_array().unwrap().iter();
+    let mut answers =
+        answers.filter(|it| it["actions"].as_array().unwrap().contains(&json!(action)));
+    let fits = |answer: &Value| {
+        let body: Value = serde_json::from_str(answer["body"].as_str().unwrap()).unwrap();
+        let may_miss = answer["mayMiss"].as_array().unwrap();
+        fits(&shape(&body), &shape(said), may_miss)
+    };
+    assert!(answers.any(fits), "{action}: {said}");
+}
+
+fn fits(wanted: &Value, said: &Value, may_miss: &[Value]) -> bool {
+    match (wanted, said) {
+        (Value::Object(wanted), Value::Object(said)) => {
+            let has_all = wanted.iter().all(|(name, it)| match said.get(name) {
+                None | Some(Value::Null) => may_miss.contains(&json!(name)),
+                Some(said) => it.is_null() || fits(it, said, may_miss),
+            });
+            has_all && said.keys().all(|name| wanted.contains_key(name))
+        }
+        (Value::Array(wanted), Value::Array(said)) => match (wanted.first(), said.first()) {
+            (Some(wanted), Some(said)) => fits(wanted, said, may_miss),
+            _ => true,
+        },
+        (wanted, said) => wanted == said,
+    }
+}
+
+#[test]
+fn every_request_of_the_contract_is_signed_and_read() {
+    let contract = contract();
+    let from = contract["from"].as_str().unwrap();
+    for asked in contract["requests"].as_array().unwrap() {
+        let word = |name: &str| asked[name].as_str().unwrap();
+        let (action, nonce) = (word("action"), word("nonce"));
+        let headers = signed(from, nonce, word("signature"));
+        let fake = Fake::new(NAME).unwrap();
+        fake.enter(1, Computer::new(1).id());
+        let ask = |fake: &Fake, body: &str| fake.answer(&headers, action, body.as_bytes());
+        assert_eq!(ask(&fake, word("body")), Err("badNonce"));
+        let new = (Instant::now(), false);
+        fake.held().nonces.insert(nonce.to_owned(), new);
+        assert_eq!(ask(&fake, " {}"), Err("badSignature"), "{action}");
+        match ask(&fake, word("body")) {
+            Ok(said) => is_in_the_contract(action, &said),
+            Err(why) => {
+                let unread = ["badBody", "unknownAction", "badSignature"];
+                assert!(!unread.contains(&why), "{action}: {why}");
+                assert!(fake.held().statuses.contains_key(why), "{action}: {why}");
+            }
+        }
+        assert_eq!(ask(&fake, word("body")), Err("usedNonce"), "{action}");
+        let other = Fake::new("https://other.example").unwrap();
+        other.held().nonces.insert(nonce.to_owned(), new);
+        assert_eq!(ask(&other, word("body")), Err("badSignature"), "{action}");
+    }
+}
+
+#[test]
+fn every_no_it_knows_is_in_the_contract() {
+    let fake = Fake::new(NAME).unwrap();
+    let source = [
+        include_str!("lib.rs"),
+        include_str!("house.rs"),
+        include_str!("meet.rs"),
+    ];
+    let mut count = 0;
+    for part in source.concat().split("Err(\"").skip(1) {
+        let why = part.split('"').next().unwrap();
+        assert!(fake.held().statuses.contains_key(why), "{why}");
+        count += 1;
+    }
+    for part in source.concat().split("ok_or(\"").skip(1) {
+        let why = part.split('"').next().unwrap();
+        assert!(fake.held().statuses.contains_key(why), "{why}");
+        count += 1;
+    }
+    assert!(count > 20, "{count}");
+}
+
+#[test]
+fn a_field_it_does_not_know_is_refused() {
+    let (fake, one) = (Fake::new(NAME).unwrap(), Computer::new(1));
+    fake.enter(1, one.id());
+    for asked in contract()["requests"].as_array().unwrap() {
+        let action = asked["action"].as_str().unwrap();
+        let mut body: Value = serde_json::from_str(asked["body"].as_str().unwrap()).unwrap();
+        body["somethingNew"] = json!(1);
+        assert_eq!(one.ask(&fake, action, &body), Err("badBody"), "{action}");
+    }
+}
+
+#[test]
+fn a_person_enters_by_the_browser_and_by_a_code() {
+    let (fake, mac, linux) = (Fake::new(NAME).unwrap(), Computer::new(1), Computer::new(2));
+    let hash = HEXLOWER.encode(digest(&SHA256, &[7; 32]).as_ref());
+    let ask = json!({"provider": "github", "secretHash": hash, "port": 5000});
+    let went = |fails: Option<&str>| {
+        let said = mac.ask(&fake, "login", &ask).unwrap();
+        is_in_the_contract("login", &said);
+        let page = said["page"].as_str().unwrap();
+        let ticket = page.strip_prefix("https://ours.example/go/").unwrap();
+        fake.held().house.go(ticket, fails).unwrap()
+    };
+    let failed = "http://127.0.0.1:5000/entered?failed=saidNo";
+    assert_eq!(went(Some("saidNo")), failed);
+    let home = went(None);
+    let pass = home
+        .strip_prefix("http://127.0.0.1:5000/entered?pass=")
+        .unwrap();
+    let finish = |secret: u8| {
+        let secret = HEXLOWER.encode(&[secret; 32]);
+        json!({"pass": pass, "secret": secret, "system": "mac"})
+    };
+    let another = linux.ask(&fake, "login-finish", &finish(7));
+    assert_eq!(another, Err("unknownLogin"));
+    let wrong = mac.ask(&fake, "login-finish", &finish(8));
+    assert_eq!(wrong, Err("unknownLogin"));
+    let entered = mac.ask(&fake, "login-finish", &finish(7)).unwrap();
+    is_in_the_contract("login-finish", &entered);
+    assert_eq!(
+        mac.ask(&fake, "login-finish", &finish(7)),
+        Err("unknownLogin")
+    );
+    let me = json!({"system": "linux"});
+    assert_eq!(linux.ask(&fake, "code-ask", &me), Err("unknownLogin"));
+    let code = linux
+        .ask(&fake, "code", &json!({"provider": "google"}))
+        .unwrap();
+    is_in_the_contract("code", &code);
+    linux.ask(&fake, "code-ask", &me).unwrap();
+    let seen = mac.ask(&fake, "account", &json!({})).unwrap();
+    is_in_the_contract("account", &seen);
+    assert_eq!(seen["machines"][1]["enteredByCode"], true);
+    let joins = json!({"role": "controls"});
+    assert_eq!(linux.ask(&fake, "join", &joins), Err("onlyReceives"));
+}
+
+#[test]
+fn two_say_their_bridge_and_forgetting_cuts_it() {
+    let (fake, mac, linux) = (Fake::new(NAME).unwrap(), Computer::new(1), Computer::new(2));
+    let ids = [mac.id(), linux.id()];
+    for id in ids {
+        fake.enter(1, id);
+    }
+    let to = |it: Id| json!({"machine": HEXLOWER.encode(&it)});
+    let letter = json!({"machine": HEXLOWER.encode(&ids[1]), "letter": "YQ=="});
+    assert_eq!(mac.ask(&fake, "address-put", &letter), Err("noBridge"));
+    mac.ask(&fake, "say-bridge", &to(ids[1])).unwrap();
+    assert!(fake.may_relay(ids).is_empty());
+    linux.ask(&fake, "say-bridge", &to(ids[0])).unwrap();
+    assert_eq!(fake.may_relay(ids), BTreeSet::from(ids));
+    mac.ask(&fake, "address-put", &letter).unwrap();
+    let found = linux.ask(&fake, "addresses", &json!({})).unwrap();
+    assert_eq!(found["with"][0]["letter"], "YQ==");
+    linux
+        .ask(&fake, "address-key", &json!({"key": "YQ=="}))
+        .unwrap();
+    mac.ask(&fake, "forget", &to(ids[1])).unwrap();
+    assert!(fake.may_relay(ids).is_empty());
+    let notice = json!({"machine": HEXLOWER.encode(&ids[1]), "notice": "YQ=="});
+    mac.ask(&fake, "notice", &notice).unwrap();
+    let addresses = linux.ask(&fake, "addresses", &json!({})).unwrap();
+    assert_eq!(
+        (&addresses["hasNotices"], &addresses["with"]),
+        (&json!(true), &json!([]))
+    );
+    let notices = linux.ask(&fake, "notices", &json!({})).unwrap();
+    is_in_the_contract("notices", &notices);
+    let read = json!({"machine": HEXLOWER.encode(&ids[0]), "notice": "YQ=="});
+    linux.ask(&fake, "notices-read", &read).unwrap();
+    let addresses = linux.ask(&fake, "addresses", &json!({})).unwrap();
+    assert_eq!(addresses["hasNotices"], false);
+    mac.ask(&fake, "leave", &json!({})).unwrap();
+    assert_eq!(mac.ask(&fake, "account", &json!({})), Err("leftTheAccount"));
+    fake.end_the_account_of(ids[1]);
+    assert_eq!(linux.ask(&fake, "account", &json!({})), Err("accountEnded"));
+}
+
+#[tokio::test]
+async fn it_opens_only_here_and_says_the_no_it_is_told_to() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let fake = Fake::new(NAME).unwrap();
+    let (place, serving) = fake.serve(0).await.unwrap();
+    assert!(place.ip().is_loopback());
+    let says = async |asked: &str| {
+        let mut line = tokio::net::TcpStream::connect(place).await.unwrap();
+        let asked = format!("{asked}Host: x\r\nConnection: close\r\n\r\n");
+        line.write_all(asked.as_bytes()).await.unwrap();
+        let mut said = String::new();
+        line.read_to_string(&mut said).await.unwrap();
+        said
+    };
+    let account = "POST /v1/account HTTP/1.1\r\nContent-Length: 0\r\n";
+    for refusal in contract()["refusals"].as_array().unwrap() {
+        let why = refusal["why"].as_str().unwrap();
+        fake.says_no_next(why);
+        let said = says(account).await;
+        let head = format!("HTTP/1.1 {} ", refusal["status"]);
+        assert!(said.starts_with(&head), "{why}: {said}");
+        assert!(said.ends_with(&format!(r#"{{"error":"{why}"}}"#)), "{said}");
+    }
+    assert!(says(account).await.ends_with(r#"{"error":"notSigned"}"#));
+    assert!(
+        says("GET /go/none HTTP/1.1\r\n")
+            .await
+            .starts_with("HTTP/1.1 400")
+    );
+    let nonce = says("GET /v1/nonce HTTP/1.1\r\n").await;
+    assert_eq!(nonce.rsplit("\r\n").next().unwrap().len(), 64);
+    serving.abort();
+}
