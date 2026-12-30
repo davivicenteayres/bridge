@@ -19,8 +19,9 @@ Uso, sempre com sudo:
   bridge-servidor ver               só confere, não muda nada
   bridge-servidor atualizar VERSÃO SOMA
                                     baixa, confere a soma e instala; se a nova não abrir, volta à de antes
-  bridge-servidor trocar QUAL       troca github, google, google-codes ou relay-key
+  bridge-servidor trocar QUAL       troca ou junta github, google, google-codes ou relay-key
   bridge-servidor conferir-chave    confere a cópia da chave das contas
+  bridge-servidor repor-chave       põe a sua cópia numa máquina que ainda não tem chave
   bridge-servidor desfazer          apaga tudo deste servidor
 HELP
 }
@@ -43,10 +44,21 @@ ask_hidden() {
   typed="${typed%"${typed##*[![:space:]]}"}"
 }
 
+agrees() {
+  while :; do
+    printf '%s (sim ou nao): ' "$1"
+    IFS= read -r typed || fail "ninguém respondeu; rode de novo, e ele continua daqui"
+    case $typed in
+      sim) return 0 ;;
+      nao | não) return 1 ;;
+    esac
+  done
+}
+
 ask_app() {
-  local name=$1 title=$2 id
+  local name=$1 id
   echo
-  echo "$title"
+  title_of "$name"
   while :; do
     ask_hidden "  Client ID"
     id=$typed
@@ -57,8 +69,8 @@ ask_app() {
     echo "  Isto não parece um Client ID. Nada foi gravado; tente de novo."
   done
   if [ "$name" != github ]; then
-    for other in google google-codes; do
-      if [ "$other" != "$name" ] && [ -f "$place/$other" ] && [ "$(head -n 1 "$place/$other")" = "$id" ]; then
+    for other in google google-codes .google; do
+      if [ "$other" != "$name" ] && [ -s "$place/$other" ] && [ "$(head -n 1 "$place/$other")" = "$id" ]; then
         fail "este Client ID já é o do outro cliente do Google; são dois diferentes. Nada foi gravado"
       fi
     done
@@ -68,9 +80,17 @@ ask_app() {
     [[ $typed =~ ^[A-Za-z0-9_-]{20,}$ ]] && [ "$typed" != "$id" ] && break
     echo "  Isto não parece um Client secret. Nada foi gravado; tente de novo."
   done
-  printf '%s\n%s\n' "$id" "$typed" | keep "$name"
-  echo "  Gravado: Client ID com ${#id} letras, Client secret com ${#typed}."
+  printf '%s\n%s\n' "$id" "$typed" | keep "${2:-$name}"
+  echo "  Certo: Client ID com ${#id} letras, Client secret com ${#typed}."
   typed=
+}
+
+ask_google() {
+  rm -f "$place/.google" "$place/.google-codes"
+  ask_app google .google
+  ask_app google-codes .google-codes
+  mv -f "$place/.google" "$place/google"
+  mv -f "$place/.google-codes" "$place/google-codes"
 }
 
 title_of() {
@@ -85,6 +105,20 @@ make_key() {
   od -An -v -tx1 -N32 /dev/urandom | tr -d ' \n' | keep "$1"
   [ "$(wc -c <"$place/$1")" = 64 ] || fail "não consegui criar $1"
   echo "Gravado: $1, 64 letras, criado aqui."
+}
+
+ask_key() {
+  ask_hidden "Cole a cópia da chave das contas"
+  [[ $typed =~ ^[0-9a-f]{64}$ ]] || fail "a chave tem 64 letras, de 0 a 9 e de a a f; li ${#typed}. Nada foi gravado"
+  printf '%s' "$typed" | keep account-key
+  typed=
+  echo "Gravado: account-key, 64 letras, da sua cópia."
+}
+
+restore_key() {
+  [ ! -e "$place/account-key" ] || fail "este servidor já tem uma chave, e não passo por cima dela"
+  install -d -m 755 "$place"
+  ask_key
 }
 
 origin() {
@@ -145,12 +179,35 @@ look() {
 }
 
 set_aside() {
-  rm -rf /usr/local/lib/bridge-servidor
-  [ -x /usr/local/bin/bridge-accounts ] || return 0
-  install -d -m 755 "$before"
+  rm -rf /usr/local/lib/bridge-servidor.novo
+  install -d -m 755 /usr/local/lib/bridge-servidor.novo
   cp -p /usr/local/bin/bridge-accounts /usr/local/bin/bridge-relay /usr/local/bin/caddy /usr/local/bin/bridge-servidor \
     "$place/Caddyfile" /etc/systemd/system/bridge-accounts.service /etc/systemd/system/bridge-door.service \
-    /etc/systemd/system/bridge-relay.service "$before/"
+    /etc/systemd/system/bridge-relay.service /usr/local/lib/bridge-servidor.novo/
+  rm -rf /usr/local/lib/bridge-servidor
+  mv /usr/local/lib/bridge-servidor.novo /usr/local/lib/bridge-servidor
+}
+
+runs_what_is_here() {
+  local name
+  for name in bridge-accounts bridge-relay; do
+    cmp -s "/proc/$(systemctl show -P MainPID "$name")/exe" "/usr/local/bin/$name" || return 1
+  done
+}
+
+copy_accounts() {
+  systemctl stop bridge-accounts
+  rm -rf /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-accounts.antes
+  [ -d /var/lib/private/bridge-accounts ] || return 0
+  cp -a /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.novo
+  mv /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-accounts.antes
+}
+
+put_accounts_back() {
+  systemctl stop bridge-accounts || true
+  [ -d /var/lib/private/bridge-accounts.antes ] || return 0
+  rm -rf /var/lib/private/bridge-accounts
+  mv /var/lib/private/bridge-accounts.antes /var/lib/private/bridge-accounts
 }
 
 put_in_place() {
@@ -177,14 +234,28 @@ install_all() {
   done
   install -d -m 755 "$place"
   [ -f "$place/place" ] || ask_place
-  for name in github google google-codes; do
-    if [ -f "$place/$name" ]; then echo "Já gravado: $name"; else ask_app "$name" "$(title_of "$name")"; fi
-  done
+  if [ -d "$before" ]; then
+    echo "Já instalado: atualizo por cima, sem tocar nos segredos."
+  elif [ -e /usr/local/bin/caddy ] && [ ! -e /etc/systemd/system/bridge-door.service ]; then
+    fail "já há um caddy nesta máquina. Este servidor tem de ser só para a Bridge"
+  fi
+  if [ -f "$place/github" ]; then echo "Já gravado: github"; else ask_app github; fi
+  if [ -f "$place/google" ] && [ -f "$place/google-codes" ]; then
+    echo "Já gravado: google"
+  elif agrees "Ligar já a entrada com o Google? Dá para juntar depois"; then
+    ask_google
+  else
+    keep google </dev/null
+    keep google-codes </dev/null
+    echo "Certo: por agora só o GitHub."
+  fi
   for name in account-key relay-key; do
     if [ -f "$place/$name" ]; then
       echo "Já gravado: $name"
     elif [ "$name" = account-key ] && [ -d /var/lib/private/bridge-accounts ]; then
-      fail "há contas neste servidor e falta a chave delas. Não crio outra: reponha a cópia que você guardou"
+      fail "há contas neste servidor e falta a chave delas. Não crio outra: rode sudo bridge-servidor repor-chave"
+    elif [ "$name" = account-key ] && agrees "Você já tem uma cópia da chave das contas, de um servidor anterior?"; then
+      ask_key
     else
       make_key "$name"
     fi
@@ -192,7 +263,16 @@ install_all() {
   while IFS= read -r line; do
     grep -q "^${line%%=*}=" "$place/place" || printf '%s\n' "$line" >>"$place/place"
   done < <(grep '^KB_' "$from/place.example")
-  set_aside
+  if [ -d "$before" ]; then
+    if cmp -s /usr/local/bin/bridge-accounts "$before/bridge-accounts"; then
+      copy_accounts
+    elif runs_what_is_here && look >/dev/null; then
+      set_aside
+      copy_accounts
+    elif [ ! -d /var/lib/private/bridge-accounts.antes ]; then
+      copy_accounts
+    fi
+  fi
   put_in_place "$from"
   systemctl enable -q "${services[@]}"
   echo
@@ -201,10 +281,13 @@ install_all() {
   if ! opens "$patience"; then
     [ -d "$before" ] || fail "$(origin) não abriu. Confira o firewall (TCP 80 e 443, UDP 7842) e rode de novo; nada se perde"
     echo "A versão nova não abriu. Voltando à de antes."
+    put_accounts_back
     put_in_place "$before"
     opens 60 || fail "a de antes também não abriu. Rode: sudo bridge-servidor ver"
-    fail "a versão nova não abriu, e a de antes voltou. Os segredos e as contas não mudaram"
+    fail "a versão nova não abriu, e a de antes voltou, com as contas como estavam"
   fi
+  set_aside
+  rm -rf /var/lib/private/bridge-accounts.antes
   look
   echo "Pronto."
 }
@@ -225,7 +308,10 @@ change() {
   local name=${1:-}
   [ -f "$place/place" ] || fail "o servidor ainda não está instalado"
   case $name in
-    github | google | google-codes) ask_app "$name" "$(title_of "$name")" ;;
+    google | google-codes)
+      if [ -s "$place/google" ]; then ask_app "$name"; else ask_google; fi
+      ;;
+    github) ask_app github ;;
     relay-key) make_key relay-key ;;
     account-key) fail "a chave das contas não se troca: sem ela o servidor deixa de reconhecer todas as contas" ;;
     *) fail "diga qual: github, google, google-codes ou relay-key" ;;
@@ -252,11 +338,11 @@ undo() {
   systemctl disable -q --now bridge-relay bridge-door bridge-accounts || true
   rm -f /etc/systemd/system/bridge-accounts.service /etc/systemd/system/bridge-door.service /etc/systemd/system/bridge-relay.service
   systemctl daemon-reload
-  rm -rf /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-door
+  rm -rf /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-accounts.antes /var/lib/private/bridge-accounts.novo /var/lib/private/bridge-door
   rm -f /var/lib/bridge-accounts /var/lib/bridge-door
   rm -f /usr/local/bin/bridge-accounts /usr/local/bin/bridge-relay /usr/local/bin/caddy /usr/local/bin/bridge-servidor
-  rm -rf /usr/local/lib/bridge-servidor
-  echo "Apagado deste servidor. Falta o que está no GitHub, no Google e no DNS: veja o guia."
+  rm -rf /usr/local/lib/bridge-servidor /usr/local/lib/bridge-servidor.novo
+  echo "Apagado deste servidor. Falta o que está no DNS, no GitHub e no Google: veja o guia."
 }
 
 [ "$(id -u)" = 0 ] || fail "rode com sudo"
@@ -268,6 +354,7 @@ case ${1:-} in
   atualizar) update "${2:-}" "${3:-}" ;;
   trocar) change "${2:-}" ;;
   conferir-chave) check_key ;;
+  repor-chave) restore_key ;;
   desfazer) undo ;;
   *) usage; exit 2 ;;
 esac

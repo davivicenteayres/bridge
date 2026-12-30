@@ -1347,6 +1347,16 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "providerClosed"
+     }
+    }
+   }
   }
  ],
  "others": [

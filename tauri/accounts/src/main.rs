@@ -147,8 +147,7 @@ async fn asked(action: &str, body: &str) -> Result<String, String> {
 async fn run() -> Result<(), String> {
     let settings = Settings::read(|name| std::env::var(name).ok());
     let settings = settings.map_err(|name| format!("falta ou está errado: {name}"))?;
-    let (github, google, codes) = (settings.github, settings.google, settings.google_codes);
-    let providers = Providers::new(&settings.origin, github, google, codes);
+    let providers = Providers::new(&settings.origin, settings.github, settings.google);
     let providers = providers.map_err(|_| "não preparei o GitHub e o Google")?;
     let book = Book::open(&settings.folder, AccountKey::new(&settings.key));
     let book = book

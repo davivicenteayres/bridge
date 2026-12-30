@@ -79,6 +79,7 @@ pub enum Why {
     Busy,
     ProviderBusy,
     ProviderNoAnswer,
+    ProviderClosed,
     NotInAnAccount,
     InAnotherAccount,
     AnotherAccount,

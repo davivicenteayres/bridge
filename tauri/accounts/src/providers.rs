@@ -31,8 +31,10 @@ pub enum Failed {
     Expired,
     NotAllowed,
     Busy,
+    Closed,
 }
 
+#[derive(Default)]
 pub struct App {
     pub id: String,
     pub secret: String,
@@ -50,6 +52,7 @@ struct Site {
 pub struct Providers {
     client: Client,
     origin: String,
+    has_google: bool,
     github: Site,
     github_user: String,
     google: Site,
@@ -129,7 +132,9 @@ struct Revoked<'a> {
 }
 
 impl Providers {
-    pub fn new(origin: &str, github: App, google: App, google_codes: App) -> Result<Self, Failed> {
+    pub fn new(origin: &str, github: App, google: Option<[App; 2]>) -> Result<Self, Failed> {
+        let has_google = google.is_some();
+        let [google, google_codes] = google.unwrap_or_default();
         let revoke = format!("https://api.github.com/applications/{}/token", github.id);
         let github = Site {
             app: github,
@@ -151,7 +156,13 @@ impl Providers {
             "https://api.github.com/user",
             "https://openidconnect.googleapis.com/v1/userinfo",
         ];
-        Self::at(origin, github, google, users.map(str::to_owned), true)
+        let ours = Self::at(origin, github, google, users.map(str::to_owned), true)?;
+        Ok(Self { has_google, ..ours })
+    }
+
+    pub fn open_to(&self, provider: Provider) -> Result<(), Failed> {
+        let is_open = provider == Provider::GitHub || self.has_google;
+        is_open.then_some(()).ok_or(Failed::Closed)
     }
 
     fn at(
@@ -171,6 +182,7 @@ impl Providers {
         Ok(Self {
             client,
             origin: origin.to_owned(),
+            has_google: true,
             github,
             github_user,
             google,

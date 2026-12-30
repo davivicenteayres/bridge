@@ -281,7 +281,7 @@ public struct HostCrossing: Sendable, Equatable, Decodable {
 }
 
 public enum HostAccountWhy: String, Sendable, Decodable {
-    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer
+    case noServer, noAnswer, noPort, expired, saidNo, notAllowed, busy, providerBusy, providerNoAnswer, providerClosed
     case notInAnAccount, inAnotherAccount, anotherAccount, tooManyMachines, tooManyToday, mayNotCancel
     case notThere, forgotten, noPower, sameGroup, notNewer
     case twoOthers, onlyReceives, wrongNumber, wrongNumberThere, otherStopped, incomplete, notAccepted

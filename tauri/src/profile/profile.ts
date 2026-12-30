@@ -206,6 +206,8 @@ export function loginLines({ why, times }: LoginFailure, provider: Provider): st
   if (why === "saidNo" || why === "notAllowed") return [`O ${site} não autorizou a entrada.`];
   if (why === "providerBusy" || why === "providerNoAnswer")
     return [`O ${site} não respondeu. Tente de novo daqui a pouco.`];
+  if (why === "providerClosed")
+    return [`A entrada com o ${site} ainda não está disponível. Use a outra opção.`];
   const said = loginWhys[why];
   if (said !== undefined) return [said];
   const again = ["A Bridge não conseguiu abrir o login. Tente de novo."];

@@ -34,11 +34,9 @@ sudo test ! -e /etc/bridge-accounts || fail "já havia um servidor aqui"
 printf 'isto nao\n' | sudo "$setup" instalar >"$said" 2>&1 && fail "aceitou um endereço errado"
 grep -q 'não é um endereço' "$said" || fail "não disse que o endereço está errado"
 sed 's#^KB_ORIGIN=.*#KB_ORIGIN=https://localhost:444#' accounts/front/place.example | grep -v KB_MONTH_GB | cat - <(echo KB_HTTP_PORT=81) | sudo tee /etc/bridge-accounts/place >/dev/null
-printf '%s\n' "$(secret github)" Iv23liTESTTESTTEST "$(secret github)" "$web" "$(secret web)" | sudo "$setup" instalar >"$said" 2>&1 && fail "instalou sem o segundo cliente do Google"
+printf '%s\n' "$(secret github)" Iv23liTESTTESTTEST "$(secret github)" nao | sudo "$setup" instalar >"$said" 2>&1 && fail "criou a chave sem perguntar"
 quiet
-printf '%s\n' "$web" "$(secret codes)" | sudo "$setup" instalar >"$said" 2>&1 && fail "aceitou o mesmo cliente do Google duas vezes"
-quiet
-printf '%s\n' "$codes" "$(secret codes)" | sudo "$setup" instalar >"$said" 2>&1 || { cat "$said"; fail "não instalou"; }
+printf 'nao\n' | sudo "$setup" instalar >"$said" 2>&1 || { cat "$said"; fail "não instalou sem o Google"; }
 quiet
 cat "$said"
 grep -q 'Gravado: account-key, 64 letras' "$said" || fail "não criou a chave das contas"
@@ -46,6 +44,12 @@ sudo grep -q '^KB_MONTH_GB=20000$' /etc/bridge-accounts/place || fail "não comp
 for name in account-key relay-key github google google-codes; do
   [ "$(sudo stat -c '%a %U' "/etc/bridge-accounts/$name")" = "600 root" ] || fail "$name não é só do root"
 done
+printf '%s\n' "$web" "$(secret web)" "$web" | sudo bridge-servidor trocar google >"$said" 2>&1 && fail "aceitou o mesmo cliente do Google duas vezes"
+quiet
+sudo test ! -s /etc/bridge-accounts/google || fail "gravou só metade do Google"
+printf '%s\n' "$web" "$(secret web)" "$codes" "$(secret codes)" | sudo bridge-servidor trocar google >"$said" 2>&1 || { cat "$said"; fail "não juntou o Google"; }
+quiet
+sudo cat /etc/bridge-accounts/account-key | sudo bridge-servidor repor-chave >"$said" 2>&1 && fail "passou por cima da chave das contas"
 sums() {
   sudo sh -c 'cd /etc/bridge-accounts && sha256sum account-key relay-key github google google-codes place'
 }
@@ -54,9 +58,14 @@ sudo systemd-analyze verify /etc/systemd/system/bridge-accounts.service /etc/sys
 sudo cat /etc/bridge-accounts/account-key | sudo bridge-servidor conferir-chave >"$said" 2>&1 || fail "não reconheceu a cópia da chave"
 printf '%064d\n' 0 | sudo bridge-servidor conferir-chave >"$said" 2>&1 && fail "aceitou uma cópia errada da chave"
 sudo cp -r "$work/bridge-servidor" "$work/broken"
-printf '#!/bin/sh\nexit 1\n' | sudo tee "$work/broken/bridge-accounts" >/dev/null
+printf '#!/bin/sh\necho novo >"$KB_FOLDER/usage"\necho novo >"$KB_FOLDER/novo"\nexit 1\n' | sudo tee "$work/broken/bridge-accounts" >/dev/null
 sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "aceitou uma versão que não abre"
 grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "não voltou à versão de antes"; }
+sudo test ! -e /var/lib/private/bridge-accounts/novo || fail "o que a versão nova gravou ficou"
+sudo test ! -e /var/lib/private/bridge-accounts.antes || fail "a cópia das contas ficou no disco"
+sudo cp "$work/broken/bridge-accounts" /usr/local/bin/bridge-accounts
+sudo "$work/broken/bridge-servidor" instalar </dev/null >"$said" 2>&1 && fail "aceitou outra vez a que não abre"
+grep -q 'a de antes voltou' "$said" || { cat "$said"; fail "uma atualização cortada a meio perdeu a versão boa"; }
 sudo bridge-servidor instalar </dev/null >"$said" 2>&1 && fail "instalou sem pacote"
 sudo "$setup" instalar </dev/null >"$said" 2>&1 || { cat "$said"; fail "instalar outra vez estragou"; }
 [ "$(sums)" = "$kept" ] || fail "instalar outra vez mudou os segredos"
@@ -124,7 +133,13 @@ for service in bridge-accounts bridge-door bridge-relay; do
   echo "memória de $service: $(($(systemctl show -P MemoryCurrent "$service") / 1048576)) MB, no pico $(($(systemctl show -P MemoryPeak "$service") / 1048576)) MB"
 done
 printf 'nao\n' | sudo bridge-servidor desfazer | grep -q 'Nada mudou' || fail "desfez sem o sim"
+saved=$(sudo cat /etc/bridge-accounts/account-key)
 printf 'apagar\n' | sudo bridge-servidor desfazer || fail "não desfez"
+printf 'curta\n' | sudo "$setup" repor-chave >"$said" 2>&1 && fail "aceitou uma chave curta"
+printf '%s\n' "$saved" | sudo "$setup" repor-chave >"$said" 2>&1 || { cat "$said"; fail "não repôs a chave"; }
+grep -qF "$saved" "$said" && fail "mostrou a chave das contas"
+printf '%s\n' "$saved" | sudo "$setup" conferir-chave >"$said" 2>&1 || fail "a chave reposta não é a mesma"
+printf 'apagar\n' | sudo "$setup" desfazer || fail "não desfez pela segunda vez"
 for left in /etc/bridge-accounts /var/lib/private/bridge-accounts /var/lib/private/bridge-door /usr/local/bin/bridge-accounts /usr/local/bin/bridge-servidor /etc/systemd/system/bridge-relay.service; do
   sudo test ! -e "$left" || fail "desfazer deixou $left"
 done

@@ -232,6 +232,7 @@ async fn only_the_reasons_we_know_are_said() {
     for (word, why) in [
         ("saidNo", Why::SaidNo),
         ("providerBusy", Why::ProviderBusy),
+        ("providerClosed", Why::ProviderClosed),
         ("somethingNew", Why::Failed),
     ] {
         let desk = desk(Box::new(|_, _| Some(Ok(json!({})))));

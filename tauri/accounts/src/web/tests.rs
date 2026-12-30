@@ -6,7 +6,8 @@ use reqwest::redirect::Policy;
 
 use super::*;
 use crate::book::AccountKey;
-use crate::providers::tests::{Fake, GOOD, bare, proof, providers};
+use crate::providers::Providers;
+use crate::providers::tests::{Fake, GOOD, bare, proof, providers, without_google};
 use crate::request::signed_text;
 use crate::usage::Caps;
 
@@ -62,11 +63,16 @@ async fn open() -> Open {
 }
 
 async fn open_to(is_open: bool) -> Open {
+    open_with(is_open, |providers| providers).await
+}
+
+async fn open_with(is_open: bool, how: fn(Providers) -> Providers) -> Open {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let number = NEXT.fetch_add(1, Ordering::Relaxed);
     let name = format!("kb-accounts-web-{}-{number}", std::process::id());
     let folder = Folder(std::env::temp_dir().join(name));
     let (fake, providers) = providers().await;
+    let providers = how(providers);
     let key = AccountKey::new(&[42; 32]);
     let caps = Caps {
         account: 100,
@@ -265,6 +271,22 @@ async fn another_computer_cannot_use_the_pass() {
     let stolen = open.ask(&thief, "login-finish", &finish(pass)).await;
     assert_eq!(stolen.status, 409);
     assert_eq!(open.ask(&thief, "account", "{}").await.status, 409);
+}
+
+#[tokio::test]
+async fn without_google_only_github_opens_and_the_other_says_so() {
+    let (open, one) = (open_with(true, without_google).await, Computer::new(3));
+    let hash = HEXLOWER.encode(&login::hash(&[7; 32]));
+    let ask = |with| format!(r#"{{"provider":"{with}","secretHash":"{hash}","port":5000}}"#);
+    for (action, body) in [
+        ("login", ask("google")),
+        ("code", r#"{"provider":"google"}"#.to_owned()),
+    ] {
+        let said = open.ask(&one, action, &body).await;
+        assert_eq!(said.status, 409, "{action}");
+        assert!(said.body.contains("providerClosed"), "{}", said.body);
+    }
+    assert_eq!(open.ask(&one, "login", &ask("github")).await.status, 200);
 }
 
 #[tokio::test]

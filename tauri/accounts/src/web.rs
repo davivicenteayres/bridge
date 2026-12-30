@@ -737,6 +737,7 @@ impl Server {
     }
 
     fn ask_browser(&self, who: Who, ask: &AskBrowser) -> Said {
+        self.providers.open_to(ask.provider)?;
         let wish = Wish {
             from: who.from,
             provider: ask.provider,
@@ -770,6 +771,7 @@ impl Server {
     }
 
     async fn open_code(&self, who: Who, provider: Provider) -> Said {
+        self.providers.open_to(provider)?;
         let place = held(&self.codes).open(who.from, who.site, self.now())?;
         let (opened, shown) = self.providers.open_code(provider).await?;
         let (life, wait) = held(&self.codes).keep(who.from, place, opened, self.now())?;
@@ -1184,6 +1186,7 @@ impl From<Failed> for No {
             Failed::SaidNo => Self(StatusCode::CONFLICT, "saidNo"),
             Failed::NotAllowed => Self(StatusCode::CONFLICT, "notAllowed"),
             Failed::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "providerBusy"),
+            Failed::Closed => Self(StatusCode::CONFLICT, "providerClosed"),
         }
     }
 }

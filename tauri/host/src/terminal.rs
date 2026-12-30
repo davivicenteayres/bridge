@@ -328,6 +328,9 @@ const fn said(why: Why) -> &'static str {
         Why::ProviderBusy | Why::ProviderNoAnswer => {
             "O GitHub ou o Google não respondeu. Tente daqui a pouco."
         }
+        Why::ProviderClosed => {
+            "Esta entrada ainda não está disponível. Use a outra: bridge-host login"
+        }
         Why::Expired => "O tempo acabou. Nada mudou; comece de novo.",
         Why::SaidNo => "O login foi recusado na página. Nada mudou.",
         Why::Busy => "Há outro pedido a andar. Tente daqui a pouco.",

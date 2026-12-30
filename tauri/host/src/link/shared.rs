@@ -363,6 +363,8 @@ fn news() -> Vec<News> {
         slow_until,
     }));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
+    let closed = Done::NotDone(account::Why::ProviderClosed);
+    news.push(News::Ended(Ended::OfAccount(closed)));
     news
 }
 
