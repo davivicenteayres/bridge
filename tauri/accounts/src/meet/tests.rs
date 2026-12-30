@@ -238,3 +238,35 @@ fn it_ends_when_someone_gives_up_goes_quiet_or_takes_too_long() {
     assert_eq!(scene.next(MAC, 0), Err(Refused::NotOpen));
     assert_eq!(scene.open(WINDOWS, CONTROLS), Ok(()));
 }
+
+#[test]
+fn two_that_join_again_and_again_never_shut_the_others_out() {
+    let mut scene = scene();
+    for _ in 0..50 {
+        scene.open(THIEF, RECEIVES).unwrap();
+        scene.open(LINUX, RECEIVES).unwrap();
+        for (turn, thief, linux) in [
+            (
+                0,
+                br#"{"commitment":"AAAA"}"#.to_vec(),
+                br#"{"commitment":"AAAA"}"#.to_vec(),
+            ),
+            (1, opening(THIEF, "receives"), opening(LINUX, "receives")),
+            (
+                2,
+                br#"{"accepted":"AAAA"}"#.to_vec(),
+                br#"{"accepted":"AAAA"}"#.to_vec(),
+            ),
+        ] {
+            scene.send(THIEF, turn, &thief).unwrap();
+            scene.send(LINUX, turn, &linux).unwrap();
+        }
+    }
+    assert_eq!(scene.meetings.rooms[&ACCOUNT].meetings.len(), 1);
+    assert_eq!(scene.open(MAC, CONTROLS), Ok(()));
+    assert_eq!(scene.open(WINDOWS, CONTROLS), Ok(()));
+    assert!(matches!(
+        scene.next(MAC, 0),
+        Ok(Next::Met { with: WINDOWS, .. })
+    ));
+}

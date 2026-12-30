@@ -15,14 +15,12 @@ pub const LONGEST_MESSAGE: usize = 4096;
 pub const MESSAGES: usize = 3;
 pub const LASTS: Duration = Duration::from_mins(5);
 pub const QUIET: Duration = Duration::from_secs(15);
-const MOST_KEPT: usize = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
     MayNot,
     OnlyReceives,
     TwoOthersAreJoining([Identity; 2]),
-    Busy,
     NoRandom,
     NotOpen,
     OutOfTurn,
@@ -115,9 +113,6 @@ impl Meetings {
         if let Some(meeting) = room.meetings.iter().find(|it| !it.is_complete()) {
             let [a, b] = &meeting.places;
             return Err(Refused::TwoOthersAreJoining([a.machine, b.machine]));
-        }
-        if room.meetings.len() >= MOST_KEPT {
-            return Err(Refused::Busy);
         }
         let Some(first) = room.waiting.take() else {
             room.waiting = Some(Waiting {
@@ -237,6 +232,8 @@ impl Room {
                 place.has_left |= place.machine == machine;
             }
         }
+        self.meetings
+            .retain(|it| !it.places.iter().all(|it| it.has_left));
     }
 
     fn meeting_of(&mut self, machine: Identity) -> Result<(&mut Meeting, usize), Refused> {

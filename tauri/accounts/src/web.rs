@@ -807,7 +807,6 @@ impl From<meet::Refused> for No {
             Why::MayNot => Self(StatusCode::CONFLICT, "notInAnAccount"),
             Why::OnlyReceives => Self(StatusCode::CONFLICT, "onlyReceives"),
             Why::TwoOthersAreJoining(_) => Self(StatusCode::CONFLICT, "twoOthers"),
-            Why::Busy => Self(StatusCode::TOO_MANY_REQUESTS, "busy"),
             Why::NoRandom => Self(StatusCode::SERVICE_UNAVAILABLE, "noRandom"),
             Why::NotOpen => Self(StatusCode::CONFLICT, "joinNotOpen"),
             Why::OutOfTurn => Self(StatusCode::CONFLICT, "outOfTurn"),
