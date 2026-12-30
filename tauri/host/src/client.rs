@@ -263,7 +263,11 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
             return serde_json::from_slice(&said.body).map_err(|_| ServerError::Strange);
         }
         let error = serde_json::from_slice::<Error>(&said.body);
-        Err(error.map_or(ServerError::Strange, |it| ServerError::Refused(it.error)))
+        Err(match error {
+            Ok(it) if it.error == "usedNonce" => ServerError::NoAnswer,
+            Ok(it) => ServerError::Refused(it.error),
+            Err(_) => ServerError::Strange,
+        })
     }
 
     pub fn name(&self) -> &str {

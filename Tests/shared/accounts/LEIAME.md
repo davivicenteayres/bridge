@@ -1,0 +1,25 @@
+# O contrato entre a Bridge e o servidor das contas
+
+`cases.json` tem bytes fixos, escritos por um programa à parte. O anfitrião do app e o servidor passam os mesmos casos. As chaves são inventadas e só servem aqui.
+
+## Os pedidos
+
+- `GET /v1/nonce` dá um nonce, que vale 60 segundos e uma vez.
+- `POST /v1/<ação>` leva o corpo em JSON e três cabeçalhos: `x-bridge-from`, `x-bridge-nonce` e `x-bridge-signature`.
+- Assina-se com a chave de identidade (Ed25519) este texto, com uma linha no fim: `kiwibridge-accounts-v1`, `server:`, `from:`, `action:`, `body:` (o SHA-256 do corpo) e `nonce:`.
+- O servidor recusa um campo que não conhece.
+
+## O que o app pode concluir
+
+| Resposta | O que quer dizer |
+|---|---|
+| 200 | Foi feito. |
+| 4xx com motivo | Este pedido não fez nada. O app diz porquê. |
+| `usedNonce` | **Esta cópia** não fez nada, mas a primeira pode ter feito. É como não ter resposta. |
+| 5xx, ou sem resposta | **Não se sabe.** O app nunca diz que não foi feito. |
+
+Em cada motivo, `app` é o que o app diz. O servidor só pode dizer os motivos desta lista: os que são só do app, como um número que não bate, não se aceitam dele.
+
+## Mudar
+
+`/v1` só cresce. O que muda de sentido vai para `/v2`. O servidor sai sempre antes do app.

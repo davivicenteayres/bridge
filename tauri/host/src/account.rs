@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tokio::sync::Mutex as Turn;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
@@ -302,7 +301,7 @@ impl<L: Line> Desk<L> {
                 "tooSoon" => wait += SLOWER_BY,
                 "busy" | "providerBusy" | "providerNoAnswer" | "providerStrange" => {}
                 "unknownLogin" if is_lost => return Err(Fell::Lost),
-                _ => return Err(Fell::Ended(Done::NotDone(why_of(why)))),
+                _ => return Err(Fell::Ended(Done::NotDone(why_of(&why)))),
             }
         }
         Err(Fell::Ended(Done::NotDone(Why::Expired)))
@@ -522,7 +521,7 @@ impl<L: Line> Desk<L> {
             LoginError::NoPort => Why::NoPort,
             LoginError::StrangePage => Why::Failed,
             LoginError::Expired => Why::Expired,
-            LoginError::Failed(word) => why_of(word),
+            LoginError::Failed(word) => why_of(&word),
             LoginError::Server(why) => return not_done(why),
         })
     }
@@ -552,18 +551,35 @@ pub(crate) fn not_done(why: ServerError) -> Done {
     Done::NotDone(match why {
         ServerError::NoAnswer => Why::NoAnswer,
         ServerError::Strange => Why::Failed,
-        ServerError::Refused(word) => why_of(word),
+        ServerError::Refused(word) => why_of(&word),
     })
 }
 
-fn why_of(word: String) -> Why {
-    if matches!(word.as_str(), "accountEnded" | "leftTheAccount") {
-        return Why::NotInAnAccount;
+fn why_of(word: &str) -> Why {
+    match word {
+        "notInAnAccount" | "accountEnded" | "leftTheAccount" => Why::NotInAnAccount,
+        "providerNoAnswer" | "providerStrange" => Why::ProviderNoAnswer,
+        "providerBusy" => Why::ProviderBusy,
+        "providerClosed" => Why::ProviderClosed,
+        "expired" => Why::Expired,
+        "saidNo" => Why::SaidNo,
+        "notAllowed" => Why::NotAllowed,
+        "busy" => Why::Busy,
+        "inAnotherAccount" => Why::InAnotherAccount,
+        "anotherAccount" => Why::AnotherAccount,
+        "tooManyMachines" => Why::TooManyMachines,
+        "tooManyToday" => Why::TooManyToday,
+        "mayNotCancel" => Why::MayNotCancel,
+        "notThere" => Why::NotThere,
+        "forgotten" => Why::Forgotten,
+        "noPower" => Why::NoPower,
+        "sameGroup" => Why::SameGroup,
+        "notNewer" => Why::NotNewer,
+        "twoOthers" => Why::TwoOthers,
+        "onlyReceives" => Why::OnlyReceives,
+        "notOpenYet" => Why::NotOpenYet,
+        _ => Why::Failed,
     }
-    if word == "providerStrange" {
-        return Why::ProviderNoAnswer;
-    }
-    serde_json::from_value(Value::String(word)).unwrap_or(Why::Failed)
 }
 
 fn clean_name(name: &str) -> Option<String> {

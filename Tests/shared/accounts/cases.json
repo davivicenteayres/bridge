@@ -152,183 +152,228 @@
   "refusals": [
     {
       "why": "badBody",
-      "status": 400
+      "status": 400,
+      "app": "failed"
     },
     {
       "why": "badPort",
-      "status": 400
+      "status": 400,
+      "app": "failed"
     },
     {
       "why": "noAddress",
-      "status": 400
+      "status": 400,
+      "app": "failed"
     },
     {
       "why": "badNonce",
-      "status": 401
+      "status": 401,
+      "app": "failed"
     },
     {
       "why": "badSignature",
-      "status": 401
+      "status": 401,
+      "app": "failed"
     },
     {
       "why": "notSigned",
-      "status": 401
+      "status": 401,
+      "app": "failed"
     },
     {
       "why": "oldNonce",
-      "status": 401
+      "status": 401,
+      "app": "failed"
     },
     {
       "why": "usedNonce",
-      "status": 401
+      "status": 401,
+      "app": "noAnswer"
     },
     {
       "why": "notOpenYet",
-      "status": 403
+      "status": 403,
+      "app": "notOpenYet"
     },
     {
       "why": "unknownAction",
-      "status": 404
+      "status": 404,
+      "app": "failed"
     },
     {
       "why": "accountEnded",
-      "status": 409
+      "status": 409,
+      "app": "notInAnAccount"
     },
     {
       "why": "anotherAccount",
-      "status": 409
+      "status": 409,
+      "app": "anotherAccount"
     },
     {
       "why": "expired",
-      "status": 409
+      "status": 409,
+      "app": "expired"
     },
     {
       "why": "forgotten",
-      "status": 409
+      "status": 409,
+      "app": "forgotten"
     },
     {
       "why": "inAnotherAccount",
-      "status": 409
+      "status": 409,
+      "app": "inAnotherAccount"
     },
     {
       "why": "joinNotOpen",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "leftTheAccount",
-      "status": 409
+      "status": 409,
+      "app": "notInAnAccount"
     },
     {
       "why": "mayNotCancel",
-      "status": 409
+      "status": 409,
+      "app": "mayNotCancel"
     },
     {
       "why": "neverHadABridge",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "noBridge",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "noPower",
-      "status": 409
+      "status": 409,
+      "app": "noPower"
     },
     {
       "why": "notAllowed",
-      "status": 409
+      "status": 409,
+      "app": "notAllowed"
     },
     {
       "why": "notInAnAccount",
-      "status": 409
+      "status": 409,
+      "app": "notInAnAccount"
     },
     {
       "why": "notNewer",
-      "status": 409
+      "status": 409,
+      "app": "notNewer"
     },
     {
       "why": "notThere",
-      "status": 409
+      "status": 409,
+      "app": "notThere"
     },
     {
       "why": "notWhatWasSaid",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "onlyReceives",
-      "status": 409
+      "status": 409,
+      "app": "onlyReceives"
     },
     {
       "why": "outOfTurn",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "providerClosed",
-      "status": 409
+      "status": 409,
+      "app": "providerClosed"
     },
     {
       "why": "providerNoAnswer",
-      "status": 409
+      "status": 409,
+      "app": "providerNoAnswer"
     },
     {
       "why": "providerStrange",
-      "status": 409
+      "status": 409,
+      "app": "providerNoAnswer"
     },
     {
       "why": "saidNo",
-      "status": 409
+      "status": 409,
+      "app": "saidNo"
     },
     {
       "why": "sameGroup",
-      "status": 409
+      "status": 409,
+      "app": "sameGroup"
     },
     {
       "why": "tooManyMachines",
-      "status": 409
+      "status": 409,
+      "app": "tooManyMachines"
     },
     {
       "why": "tooManyNotices",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "tooManyToday",
-      "status": 409
+      "status": 409,
+      "app": "tooManyToday"
     },
     {
       "why": "twoOthers",
-      "status": 409
+      "status": 409,
+      "app": "twoOthers"
     },
     {
       "why": "unknownLogin",
-      "status": 409
+      "status": 409,
+      "app": "failed"
     },
     {
       "why": "busy",
-      "status": 429
+      "status": 429,
+      "app": "busy"
     },
     {
       "why": "providerBusy",
-      "status": 429
+      "status": 429,
+      "app": "providerBusy"
     },
     {
       "why": "tooSoon",
-      "status": 429
+      "status": 429,
+      "app": "failed"
     },
     {
       "why": "broken",
-      "status": 500
+      "status": 500,
+      "app": "noAnswer"
     },
     {
       "why": "disk",
-      "status": 503
+      "status": 503,
+      "app": "noAnswer"
     },
     {
       "why": "noRandom",
-      "status": 503
+      "status": 503,
+      "app": "noAnswer"
     },
     {
       "why": "unreadable",
-      "status": 503
+      "status": 503,
+      "app": "noAnswer"
     }
   ]
 }
