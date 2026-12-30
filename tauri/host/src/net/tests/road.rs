@@ -76,6 +76,8 @@ pub(super) async fn crossed(
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let hands = &here.hands;
     let moved = if brings {
@@ -121,6 +123,8 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));
@@ -151,6 +155,8 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
@@ -250,6 +256,8 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
             opens_without: &|_| {},
             big: u64::MAX,
             goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+            leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+            code: None,
         };
         let hands = &here.hands;
         let moved = if brings {
@@ -329,6 +337,8 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
             opens_without: &|_| {},
             big: u64::MAX,
             goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+            leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+            code: None,
         };
         let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
         assert_eq!(moved, Moved::Stayed(Because::Forgotten));
@@ -358,9 +368,33 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Forgotten));
     assert_eq!(*seen.lock().unwrap(), [0, PIECE as u64]);
     assert!(here.agent().status.is_some() && there.agent().status.is_none());
+}
+
+#[tokio::test]
+async fn an_older_bridge_there_is_told_as_older_and_not_as_a_lost_line() {
+    let (here, there) = pair(true);
+    let house = house_of(&there).await;
+    let road = road(&house).await;
+    house.host.knows_no_code.store(true, Ordering::Relaxed);
+    let errand = Errand {
+        told: &|_, _| {},
+        is_cancelled: &|| false,
+        opens_without: &|_| {},
+        big: u64::MAX,
+        goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
+        code: None,
+    };
+    let moved = here.hands.bring_here(&road, AGENT, landing(), errand).await;
+    let why = Because::Refused(crate::hands::Why::OlderThere);
+    assert_eq!(moved, Moved::Stayed(why));
+    assert_eq!(there.did("stop"), 0);
+    assert!(there.agent().status.is_some());
 }

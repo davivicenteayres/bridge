@@ -42,13 +42,21 @@ enum HostWords {
     static func landing(_ landing: HostLanding, through: HostMachine?) -> String {
         object([
             ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
-            ("through", through.map { text($0.text) }),
+            ("creates", landing.creates ? "true" : nil), ("through", through.map { text($0.text) }),
         ])
     }
 
-    static func giving(_ agent: String, _ invented: HostInvented) -> String? {
-        guard let crossing = invented.give?.crossing.text else { return nil }
-        return object([("give", object([("crossing", text(crossing)), ("agent", text(agent))]))])
+    static func giving(_ agent: String, _ code: HostTree?, _ invented: HostInvented) -> String? {
+        guard let give = invented.give, (give.code == nil) == (code == nil) else { return nil }
+        let wanted = give.code.map { wanted in
+            object([
+                ("seen", code.map { text($0.text) }), ("haves", "[" + wanted.haves.map { text($0.text) }.joined(separator: ",") + "]"),
+                ("branch", wanted.branch.map { text($0.text) } ?? "null"), ("accepted", wanted.accepted.map { text($0.text) }),
+            ])
+        }
+        let stays = give.seatStays == true ? "true" : nil
+        let gives = object([("crossing", text(give.crossing.text)), ("agent", text(agent)), ("code", wanted), ("seatStays", stays)])
+        return object([("give", gives)])
     }
 
     static func taking(_ agent: String, _ landing: HostLanding, _ invented: HostInvented) -> String? {
@@ -63,7 +71,15 @@ enum HostWords {
 
 struct HostInvented: Decodable {
     struct Give: Decodable {
+        struct Code: Decodable {
+            let haves: [HostTree]
+            let branch: HostTree?
+            let accepted: HostNonce?
+        }
+
         let crossing: BridgeName
+        let code: Code?
+        let seatStays: Bool?
     }
 
     struct Take: Decodable {
@@ -83,6 +99,16 @@ struct HostInvented: Decodable {
 
     let give: Give?
     let take: Take?
+}
+
+struct HostLooked: Decodable {
+    struct One: Decodable {
+        let agent: String
+    }
+
+    let there: One?
+    let seat: One?
+    let room: One?
 }
 
 extension HostOrder {

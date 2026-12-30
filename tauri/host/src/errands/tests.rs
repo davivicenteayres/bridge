@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::*;
 use crate::hands::tests::conducting::{left_unsure, pair, two_awake};
 use crate::hands::tests::moving::{AGENT, There};
-use crate::hands::{Cancelled, Following, Hands, Lost, Moving, Outcome};
+use crate::hands::{Cancelled, Following, Hands, Looking, Lost, Moving, Outcome};
 use crate::link::Question;
 use crate::order::{Action, Base64Bytes, Order};
 use crate::signing::Unsigned;
@@ -51,6 +51,11 @@ impl Far for Direct {
 
     async fn follow(&self, following: &Following) -> Result<Outcome, Lost> {
         self.act(Action::Follow, serde_json::to_string(following).unwrap())
+            .await
+    }
+
+    async fn look(&self, looking: &Looking, _is_cancelled: Cancelled<'_>) -> Result<Outcome, Lost> {
+        self.act(Action::Code, serde_json::to_string(looking).unwrap())
             .await
     }
 

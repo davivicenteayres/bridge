@@ -65,6 +65,8 @@ pub struct Host {
     goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
+    #[cfg(test)]
+    pub(super) knows_no_code: std::sync::atomic::AtomicBool,
 }
 
 const fn is_of_the_disk(why: RosterError) -> bool {
@@ -92,6 +94,8 @@ impl Host {
         Arc::new(Self {
             here: desk.here(),
             seen_at: watch::Sender::default(),
+            #[cfg(test)]
+            knows_no_code: std::sync::atomic::AtomicBool::default(),
             guests: Guests::new(desk.peers().machines()),
             desk: Mutex::new(desk),
             open: Mutex::default(),
@@ -809,6 +813,12 @@ impl Host {
 
     async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line) -> Option<Reply> {
         let asked = Asked::read(bytes)?;
+        #[cfg(test)]
+        if matches!(&asked, Asked::Order(order) if order.action == Action::Code)
+            && self.knows_no_code.load(Ordering::Relaxed)
+        {
+            return None;
+        }
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
         }

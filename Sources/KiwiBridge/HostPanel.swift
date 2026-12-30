@@ -267,6 +267,12 @@ struct HostNotices: View {
         ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
             HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
         }
+        ForEach(model.keptAside, id: \.crossing) { kept in
+            HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
+        }
+        ForEach(model.mute, id: \.agent) { mute in
+            HostStuckRow(text: model.phrases.mute(mute), button: "Ver de novo") { model.askCrossings() }
+        }
         if model.unreadable > 0 {
             HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
         }
@@ -305,6 +311,7 @@ struct HostErrandRow: View {
     @Environment(\.palette) private var palette
     let errand: HostErrand
     let model: HostModel
+    @State private var isReading = false
 
     private var left: [String] {
         errand.leftOut.map { model.phrases.left($0, errand.shown) { model.name(of: $0) } } ?? []
@@ -315,13 +322,13 @@ struct HostErrandRow: View {
             if errand.isOver {
                 Image(systemName: errand.isGood ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                     .foregroundStyle(errand.isGood ? palette[.live] : palette[.decide])
-            } else if case .big = errand.step {
+            } else if errand.step.asksToGoOn {
                 Image(systemName: "questionmark.circle.fill").foregroundStyle(palette[.decide])
             } else {
                 ProgressView().controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 4) {
-                WithCommand(model.line(errand)).fixedSize(horizontal: false, vertical: true)
+                WithCommand(model.line(errand), also: errand.seat?.release).fixedSize(horizontal: false, vertical: true)
                 if case .going(let at, let total) = errand.step, !errand.isOver, total > 0 {
                     ProgressView(value: Double(min(at, total)), total: Double(total))
                 }
@@ -331,14 +338,21 @@ struct HostErrandRow: View {
                 }
             }
             Spacer(minLength: 0)
-            CopyCommand(model.line(errand)).controlSize(.small)
+            CopyCommand(model.line(errand), also: errand.seat?.release).controlSize(.small)
             if errand.isOver {
                 if errand.mayTryAgain {
                     GrowingButton("Tentar de novo") { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
                 GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
-                if case .big = errand.step {
+                if case .claude(let asked, let since) = errand.step {
+                    GrowingButton(model.phrases.code(.see)) { isReading = true }.buttonStyle(.glassProminent).controlSize(.small)
+                        .sheet(isPresented: $isReading) {
+                            HostOrdersSheet(
+                                asked: asked, since: since, from: model.phrases.orders(of: errand.request, errand.shown), phrases: model.phrases,
+                                accept: { model.goesOn(errand) }, refuse: { model.cancel(errand) })
+                        }
+                } else if errand.step.asksToGoOn {
                     GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
                 GrowingButton("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
@@ -471,9 +485,10 @@ struct HostFormSheet: View {
     let projects: [String]
     var chosen: String?
     @State private var preset = ""
-    @State private var project: String?
+    @State private var chose: HostProject?
     @State private var name = ""
     @State private var message = ""
+    @State private var takesCode = true
 
     private var there: String { HostShown(agent: "", there: computer.called).there }
 
@@ -496,8 +511,8 @@ struct HostFormSheet: View {
     private var note: String {
         switch form {
         case .open: "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
-        case .bring: "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa. O código da pasta fica lá."
-        case .send: "“\(agent)” vai parar aqui e continuar em \(there), na mesma conversa. O código da pasta fica aqui."
+        case .bring: "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa."
+        case .send: "“\(agent)” vai parar aqui e continuar em \(there), na mesma conversa."
         }
     }
 
@@ -507,6 +522,60 @@ struct HostFormSheet: View {
         case .bring: "Trazer"
         case .send: "Levar"
         }
+    }
+
+    private var isComing: Bool { if case .bring = form { true } else { false } }
+
+    private var codeKey: HostCodeKey? {
+        switch form {
+        case .open: nil
+        case .bring(let agent): HostCodeKey(machine: computer.machine, agent: agent.id)
+        case .send(let session): session.sessionID.map { HostCodeKey(machine: nil, agent: $0) }
+        }
+    }
+
+    private var code: HostTree? {
+        guard takesCode, folder != .standard, let codeKey, case .seen(let code) = model.codes[codeKey] else { return nil }
+        return code.seen
+    }
+
+    private var isLooking: Bool {
+        takesCode && (folder != .standard || chose == nil) && codeKey.map { model.codes[$0] == .looking } == true
+    }
+
+    private var folder: HostProject {
+        chose ?? HostProject.first(for: codeKey.flatMap { model.codes[$0] }, named: named, among: projects)
+    }
+
+    private var named: String? { if case .bring(let agent) = form { agent.project } else { nil } }
+
+    private var made: String? { HostProject.toMake(codeKey.flatMap { model.codes[$0] }, among: projects) }
+
+    private var landing: HostLanding {
+        switch folder {
+        case .standard: HostLanding(name: trimmed, preset: preset)
+        case .listed(let project): HostLanding(name: trimmed, preset: preset, project: project)
+        case .new(let project):
+            HostLanding(name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
+        }
+    }
+
+    private var also: [String] {
+        let onlyReceives = isComing && !computer.controls
+        let through = through
+        return switch folder {
+        case .new(let project):
+            [model.phrases.makes(project, computer.called, isComing: isComing)]
+                + (onlyReceives || through != nil ? [model.phrases.code(.noAddress)] : [])
+        case .listed where onlyReceives: [model.phrases.apart(computer.called)]
+        case .listed: through.map { [model.phrases.apartThrough(model.name(of: $0))] } ?? []
+        default: []
+        }
+    }
+
+    private var through: HostMachine? {
+        guard let key = codeKey, case .seen(let code) = model.codes[key] else { return nil }
+        return code.through.first { $0 != computer.machine }
     }
 
     private var isOpening: Bool { if case .open = form { true } else { false } }
@@ -529,9 +598,15 @@ struct HostFormSheet: View {
                         Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decideText)
                     }
                 }
-                Picker("Pasta", selection: $project) {
-                    Text("Pasta padrão").tag(String?.none)
-                    ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(String?.some($0)) }
+                Picker("Pasta", selection: Binding(get: { !takesCode && folder.isNew ? .standard : folder }, set: { chose = $0 })) {
+                    Text("Pasta padrão").tag(HostProject.standard)
+                    if let made, takesCode { Text(model.phrases.newProject(made)).tag(HostProject.new(made)) }
+                    ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(HostProject.listed($0)) }
+                }
+                if let codeKey {
+                    HostCodeRow(
+                        seen: model.codes[codeKey], hasFolder: folder != .standard, isComing: isComing, phrases: model.phrases,
+                        also: also, takes: $takesCode)
                 }
                 TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
                 if let nameProblem {
@@ -558,7 +633,7 @@ struct HostFormSheet: View {
                 Button(doIt, action: go)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(preset.isEmpty || trimmed.isEmpty || nameProblem != nil || problem != nil)
+                    .disabled(preset.isEmpty || trimmed.isEmpty || nameProblem != nil || problem != nil || isLooking)
             }
         }
         .padding(24)
@@ -578,24 +653,22 @@ struct HostFormSheet: View {
         preset = chosen ?? Self.firstChoice(of: presets)
         switch form {
         case .open: break
-        case .bring(let agent):
-            name = agent.name
-            project = projects.first { $0 == agent.project }
+        case .bring(let agent): name = agent.name
         case .send(let session): name = session.name ?? ""
         }
+        if let codeKey { model.lookAtCode(codeKey, there: computer.called) }
     }
 
     private func go() {
-        let landing = HostLanding(name: trimmed, preset: preset, project: project)
         let shown = HostShown(agent: trimmed, there: computer.called)
         switch form {
         case .open:
-            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: project, name: trimmed, message: message)), shown)
+            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: landing.project, name: trimmed, message: message)), shown)
         case .bring(let agent):
-            model.ask(.bringHere(from: computer.machine, agent: agent.id, landing), HostShown(agent: agent.name, there: computer.called))
+            model.ask(.bringHere(from: computer.machine, agent: agent.id, landing, code: code), HostShown(agent: agent.name, there: computer.called))
         case .send(let session):
             guard let id = session.sessionID else { return }
-            model.ask(.sendAway(to: computer.machine, agent: id, landing), HostShown(agent: session.label, there: computer.called))
+            model.ask(.sendAway(to: computer.machine, agent: id, landing, code: code), HostShown(agent: session.label, there: computer.called))
         }
         dismiss()
     }

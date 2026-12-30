@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../App.tsx";
+import { CodeField, OrdersCard, untilLastMinute } from "./HostCode.tsx";
 import link from "../../../Tests/shared/host-link.json";
 import cases from "../../../Tests/shared/host-phrases.json";
 import { demoDesk, demoList, readEvent, type HostDesk } from "./desk.ts";
@@ -17,6 +18,8 @@ import {
   warningsOf,
   type Errand,
   nameOf,
+  codeKey,
+  type CodeSeen,
 } from "./store.ts";
 import {
   noPresetsLine,
@@ -32,6 +35,10 @@ import {
   type Ended,
   type Request,
   type Unasked,
+  codeLines,
+  ordersLine,
+  type ClaudeLine,
+  type OrdersAsked,
 } from "./words.ts";
 
 const on = "02".repeat(32);
@@ -52,6 +59,9 @@ function said(name: string, news: unknown): string[] {
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
   if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
+  if ("leavesSeat" in read) return [stepLine({ seat: read.leavesSeat }, request, shown)];
+  if ("ordersClaude" in read)
+    return [stepLine({ claude: read.ordersClaude, since: 0 }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
   const line = endLine(read.ended, request, shown);
   return line === "" ? [] : [line];
@@ -105,6 +115,7 @@ const timers = {
   },
 };
 
+const tree = "ab".repeat(20);
 const settled = () => new Promise((done) => setTimeout(done, 5));
 
 // As contas e o juntar têm telas próprias; estas frases são as dos agentes.
@@ -159,6 +170,10 @@ test("requests go out as the host reads them", () => {
     { kind: "say", on, agent, text: "duas linhas\ne um é" },
     { kind: "sendAway", on, agent, landing },
     { kind: "bringHere", on, agent, landing },
+    { kind: "sendAway", on, agent, landing, code: tree },
+    { kind: "bringHere", on, agent, landing, code: tree },
+    { kind: "code", on: null, agent },
+    { kind: "code", on, agent },
     { kind: "crossings" },
   ];
   const kinds = new Set<string>(all.map(({ kind }) => kind));
@@ -315,6 +330,8 @@ test("two awake warns without any computer chosen and learns the name", async ()
     crossings: [{ id: "x", machine: on, name: "docs-1" }],
     stuck: [],
     unreadable: 0,
+    kept: [],
+    mute: [],
   });
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
@@ -359,6 +376,8 @@ test("the list of computers gives its names to the warnings", async () => {
     crossings: [{ id: "x", machine: on, name: "docs-1" }],
     stuck: [],
     unreadable: 0,
+    kept: [],
+    mute: [],
   });
   store.hear(event);
   expect(nameOf(store.read(), on)).toBe("Some Computer");
@@ -461,6 +480,21 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   expect(errand()?.step).toBe("asking");
 });
 
+test("a seat that was not held says how to free it, with its names", async () => {
+  const { store, end } = fakeDesk();
+  await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+  const release = "kiwi -c docs --as b1 seat release --stale --force";
+  const seat = { channel: "docs", handle: "b1", release };
+  const line = () => store.read().errands.map(lineOf).join("");
+  store.hear({ kind: "news", errand: 1, what: { leavesSeat: seat } });
+  store.goesOn(1);
+  end(1, { moved: { stayed: { refused: "seatNotHeld" } } });
+  expect(line()).toContain(`por isso não o parei. Se ele ficar mudo no canal, rode “${release}”`);
+  expect(line()).not.toContain("{");
+  expect(commandIn(line(), store.read().errands[0]?.seat?.release)).toBe(release);
+  expect(commandIn(line())).toBeNull();
+});
+
 test("a stuck agent has its button, that goes away while it is asked", async () => {
   const { asked, store, end } = fakeDesk();
   const drawn = (startsOpen: boolean) =>
@@ -480,6 +514,8 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
+  expect(cards()).toContain("o lugar dele no canal “docs” ainda não");
+  expect(cards()).toContain(`terminal em /work/docs e rode: git branch recuperado ${tree}`);
   expect(drawn(false)).toContain("3 agentes pararam no meio de uma mudança.");
   expect(drawn(false)).toContain(">Ver<");
   expect(drawn(false)).not.toContain("Ligar aqui mesmo assim");
@@ -498,7 +534,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   end(2, { here: "neverArrives" });
   await settled();
   expect(asked.at(-1)).toEqual({ kind: "crossings" });
-  end(3, { crossings: [], stuck: [], unreadable: 0 });
+  end(3, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
   store.dismiss(2);
   expect(cards()).toBe("");
 });
@@ -512,11 +548,11 @@ test("while the window is in sight the stuck ones are asked again on their own",
   const stop = store.watchAll(page, timers);
   await settled();
   expect(asked).toEqual([{ kind: "crossings" }]);
-  end(1, { crossings: [], stuck: [], unreadable: 0 });
+  end(1, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
   again();
   await settled();
   expect(asked.length).toBe(2);
-  end(2, { crossings: [], stuck: [], unreadable: 0 });
+  end(2, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
   store.hear({ kind: "closed", left: [] });
   again();
   await settled();
@@ -566,6 +602,154 @@ test("the line says first what waits for the person, then what goes, what ended 
   end(2, "cancelled");
   expect(doing()).toBe("over");
   expect(doingWith(store.read(), "another")).toBeNull();
+});
+
+test("the sheet looks at the code, and what goes is what was shown", async () => {
+  const { asked, store, end } = fakeDesk();
+  store.lookAtCode(on, agent, "Servidor");
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  expect(asked).toEqual([{ kind: "code", on, agent }]);
+  const read = link.news.map(({ news }) => endedOf(news.what)).find((it) => nameIn(it) === "code");
+  const news = readNews({ ended: read });
+  if (!("ended" in news)) throw new Error("no code");
+  end(1, news.ended);
+  const seen = store.read().codes[codeKey(on, agent)];
+  if (typeof seen !== "object" || !("seen" in seen)) throw new Error("not seen");
+  expect(codeLines(seen, true)).toEqual([
+    "Vem a branch “work”, com o que ainda não tem commit.",
+    "Arquivos mudados: 2.",
+    "Arquivos novos: docs/new.md e mais 3.",
+    "Outro agente trabalha nessa pasta. O trabalho dele também vem.",
+    "O que o .gitignore esconde, como .env, não vem.",
+    "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
+  ]);
+  expect(store.read().problems).toEqual({});
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  end(2, { refused: "codeNotThere" });
+  expect(store.read().codes[codeKey(on, agent)]).toEqual({
+    not: "Só a conversa vem: a pasta desse projeto não tem Git nesse computador.",
+  });
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  end(3, { refused: "noClaudeOnServer" });
+  const lacks = store.read().codes[codeKey(on, agent)];
+  expect(lacks).toEqual({ not: expect.stringContaining("Claude em “Servidor”") });
+});
+
+const field = (it: CodeSeen, hasFolder: boolean, takes = true) =>
+  renderToStaticMarkup(
+    <CodeField
+      seen={it}
+      hasFolder={hasFolder}
+      isComing
+      also={[]}
+      takes={takes}
+      onTakes={() => {}}
+    />,
+  );
+
+test("code goes only from a folder of a project, and only if it was seen", () => {
+  const seen = {
+    folder: "side-project",
+    branch: "work",
+    seen: tree,
+    new: [],
+    moreNew: 0,
+    others: 0,
+    someoneElse: false,
+    through: [],
+  };
+  expect(field(seen, true)).toContain("Trazer também o código");
+  expect(field(seen, true, false)).toContain("O código fica onde está.");
+  for (const other of [field(seen, false), field("looking", true), field({ not: "x" }, true)])
+    expect(other).not.toContain("checkbox");
+});
+
+test("a project that is not there is offered, and one that only receives opens apart", async () => {
+  const { store, end } = fakeDesk();
+  store.lookAtCode(on, agent, "Servidor");
+  await settled();
+  const seen = { folder: "docs", branch: "work", seen: tree, new: [], moreNew: 0, others: 0 };
+  end(1, { code: { ...seen, someoneElse: false, through: [on] } });
+  const form: HostForm = {
+    kind: "bring",
+    agent: {
+      id: agent,
+      name: "docs-1",
+      project: "outro",
+      shown: "ready",
+      inTerminal: false,
+      canStop: true,
+      messagesWaiting: 0,
+      isMoving: false,
+    },
+  };
+  const drawn = (projects: string[], controls: boolean) =>
+    renderToStaticMarkup(
+      <HostFormCard
+        form={form}
+        computer={{ machine: on, name: "Servidor", controls }}
+        store={store}
+        presets={[]}
+        projects={projects}
+        onClose={() => {}}
+      />,
+    );
+  const fresh = drawn(["outro-qualquer"], false);
+  expect(fresh).toContain('<option value="+" selected="">docs (projeto novo)</option>');
+  expect(fresh).toContain("“docs” ainda não existe neste computador.");
+  expect(fresh).not.toContain("só recebe");
+  const known = drawn(["Docs"], false);
+  expect(known).toContain('<option value="=Docs" selected="">Docs</option>');
+  expect(known).toContain("Servidor só recebe. Por isso o código abre numa pasta nova");
+  expect(drawn(["Docs"], true)).not.toContain("só recebe");
+  const made = { name: "x", preset: "docs", project: "docs", creates: true } as const;
+  expect(wireOf({ kind: "bringHere", on, agent, landing: made })).toEqual({
+    bringHere: { from: on, agent, landing: made },
+  });
+});
+
+test("what orders Claude shows the lines that change, with nothing hidden", () => {
+  const change = { path: ".mcp.json", kind: "added", come: 40, go: 1, isCut: true } as const;
+  const lines: ClaudeLine[] = [
+    { sign: "skips", text: "" },
+    { sign: "goes", text: "velho" },
+    { sign: "comes", text: "a\u202eb\tc" },
+  ];
+  const asked: OrdersAsked = {
+    secondsLeft: 600,
+    changes: [
+      { ...change, lines },
+      { ...change, path: ".claude/x", kind: "edited", lines: [], come: 0, go: 0, isCut: false },
+    ],
+  };
+  const html = renderToStaticMarkup(
+    <OrdersCard
+      asked={asked}
+      since={0}
+      from={ordersLine({ kind: "bringHere", on, agent, landing }, shown)}
+      onAccept={() => {}}
+      onRefuse={() => {}}
+    />,
+  );
+  for (const words of [
+    "a⟨U+202E⟩b\tc",
+    'data-sign="comes"',
+    "Entra: ",
+    "Sai: ",
+    "linhas iguais",
+    "Arquivo novo · linhas que entram: 40, linhas que saem: 1",
+    "Muda só a permissão de executar o arquivo.",
+    "Estas mudanças vêm de Servidor.",
+    "o agente continua onde está",
+  ])
+    expect(html).toContain(words);
+  expect(html.match(/Mostrado só em parte/g)).toHaveLength(1);
+  expect(html).not.toContain("primary");
+  expect(untilLastMinute(600, 1000, 1000)).toBe(540_000);
+  expect(untilLastMinute(600, 0, 700_000)).toBe(0);
 });
 
 test("without Claude there, nothing opens or goes, even with an older list in sight", async () => {

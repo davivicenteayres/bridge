@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, MutexGuard, PoisonError};
+use std::sync::{Arc, MutexGuard, OnceLock, PoisonError};
 
 use bridge_core::agents::{self, AgentLine, ParkedRead, Shown};
 use bridge_core::elo::message_problem;
@@ -20,18 +20,22 @@ use crate::crossing::ledger::{CrossingId, Holds};
 use crate::order::Action;
 use crate::peers::MachineId;
 
+mod carrying;
 mod conducting;
 mod moving;
 mod receiving;
+mod seats;
 mod shelf;
 mod stuck;
 mod waiting;
 
+pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};
 pub use conducting::{
-    BIG, Because, Cancelled, Errand, Far, Lost, Moved, OpensWithout, Orders, Told,
+    BIG, Because, Cancelled, Errand, Far, KeptHere, Lost, Moved, OpensWithout, Orders, Told,
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
+pub use seats::{MuteHere, SeatLeft, SeatThere};
 pub use shelf::Shelf;
 pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
@@ -198,9 +202,33 @@ pub enum Why {
     WaitedTooLong,
     Busy,
     HasSeat,
+    SeatNotHeld,
+    OlderThere,
     SeatsUnread,
     MessagesWaiting,
     CodeToSend,
+    CodeNotThere,
+    CodeBelow,
+    CodeNoBranch,
+    CodeShallow,
+    CodeMidway,
+    CodeFilters,
+    CodeHidden,
+    CodeInnerRepo,
+    CodeOtherRepo,
+    CodeFolderChanged,
+    CodeSomeoneThere,
+    CodeLosesCommits,
+    CodeBranchElsewhere,
+    CodeNames,
+    CodeTooBig,
+    CodeLink,
+    CodeFolderTaken,
+    CodeFolderGone,
+    CodeNewFiles,
+    CodeNotAccepted,
+    CodeNotUndone,
+    CodeUnread,
     TalkUnread,
     TalkUnpackable,
     TalkTooBig,
@@ -232,6 +260,9 @@ pub enum Outcome {
     Opened(Opened),
     Said(Said),
     Leaving(Leaving),
+    Code(Box<CodeThere>),
+    Room(Room),
+    Seat(Option<SeatThere>),
     Followed(Followed),
     NotDone(Why),
 }
@@ -251,9 +282,11 @@ struct Core {
     watching: AtomicBool,
     moves: Moves,
     waits_for_the_rest: AtomicBool,
+    watches_seats: AtomicBool,
     conducting: Mutex<()>,
     advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
+    this_one: OnceLock<MachineId>,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -304,10 +337,16 @@ impl CoreHands {
             watching: AtomicBool::new(false),
             moves,
             waits_for_the_rest: AtomicBool::new(false),
+            watches_seats: AtomicBool::new(false),
             conducting: Mutex::default(),
             advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
+            this_one: OnceLock::new(),
         }))
+    }
+
+    pub fn is_here(&self, machine: MachineId) {
+        let _is_first = self.0.this_one.set(machine).is_ok();
     }
 
     pub fn these_control(&self, machines: BTreeSet<MachineId>) {
@@ -661,6 +700,7 @@ impl CoreHands {
             Action::Message => core.message(from, data, still).await,
             Action::Move => core.move_agent(from, data, still).await,
             Action::Follow => core.follow(from, data, still).await,
+            Action::Code => core.look_at_code(from, data, still).await,
             Action::See => Err(Why::NotYet),
         }
         .unwrap_or_else(Outcome::NotDone)

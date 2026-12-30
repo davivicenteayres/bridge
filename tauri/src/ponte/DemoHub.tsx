@@ -31,6 +31,7 @@ const hubWords = [
   "hubStuck",
   "hubStuckAll",
   "hubBig",
+  "hubSeat",
   "hubNoClaude",
   "hubHomeForget",
   "hubHomeOff",
@@ -92,9 +93,11 @@ const shows = (word: DemoComputer) =>
     ? "stuck"
     : word === "hubBig"
       ? "big"
-      : word === "hubNoClaude"
-        ? "noClaude"
-        : null;
+      : word === "hubSeat"
+        ? "seat"
+        : word === "hubNoClaude"
+          ? "noClaude"
+          : null;
 
 const homeOff = {
   isClosed: true,
@@ -128,7 +131,7 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude"].includes(word)
+    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut", "hubNoClaude"].includes(word)
       ? server.machine
       : HOME,
   );
@@ -137,7 +140,7 @@ export function DemoHub({
     store.follow();
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
-    if (word === "hubBig") {
+    if (word === "hubBig" || word === "hubSeat") {
       const landing = { name: "side-project-b1", preset: "builder", project: null };
       void store.ask(
         { kind: "sendAway", on: server.machine, agent: "9", landing },

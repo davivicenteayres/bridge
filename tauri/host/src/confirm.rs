@@ -50,7 +50,7 @@ impl Role {
     pub const fn needs(self, action: Action) -> Need {
         match (action, self) {
             (Action::See | Action::Follow, _) => Need::Nothing,
-            (Action::Agents | Action::Stop, _) => Need::DayPass,
+            (Action::Agents | Action::Stop | Action::Code, _) => Need::DayPass,
             (Action::Open | Action::Message | Action::Move, Self::Receives) => Need::DayPass,
             (Action::Open | Action::Message | Action::Move, Self::Controls) => Need::EachTime,
         }

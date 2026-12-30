@@ -8,6 +8,7 @@ pub mod chip;
 #[cfg(unix)]
 pub mod claude_path;
 pub mod client;
+pub mod code;
 pub mod computers;
 pub mod confirm;
 pub mod crossing;
@@ -37,6 +38,7 @@ pub mod peers;
 pub mod photo;
 pub mod post;
 pub mod process;
+pub mod program;
 #[cfg(unix)]
 pub mod readiness;
 pub mod roads;

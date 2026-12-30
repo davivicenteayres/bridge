@@ -320,10 +320,8 @@ public struct DemoHub: Sendable {
     public init?(word: String, now: Date = .now) {
         guard
             [
-                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubNoClaude",
-                "hubHomeForget", "hubHomeOff",
-                "startAgain",
-                "startAgainAll",
+                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubOrders",
+                "hubSeat", "hubNoClaude", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll",
             ]
             .contains(word)
         else { return nil }
@@ -332,9 +330,17 @@ public struct DemoHub: Sendable {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
-        shows = word.hasPrefix("hubStuck") ? .stuck : word == "hubBig" ? .big : word == "hubNoClaude" ? .noClaude : nil
+        shows =
+            switch word {
+            case "hubStuck", "hubStuckAll": .stuck
+            case "hubBig": .big
+            case "hubOrders": .orders
+            case "hubSeat": .seat
+            case "hubNoClaude": .noClaude
+            default: nil
+            }
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubOrders", "hubSeat", "hubCut", "hubNoClaude"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"

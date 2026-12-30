@@ -53,6 +53,20 @@ pub struct HeldSeat {
     token: Secret,
 }
 
+impl HeldSeat {
+    pub fn kept(channel: String, handle: String, token: String) -> Self {
+        Self {
+            channel,
+            handle,
+            token: Secret::new(token),
+        }
+    }
+
+    pub const fn token(&self) -> &Secret {
+        &self.token
+    }
+}
+
 pub struct Kiwi {
     path: Option<String>,
     runner: Arc<dyn CommandRunner>,
@@ -125,7 +139,7 @@ impl Kiwi {
         })
     }
 
-    async fn hold(&self, seat: &ChannelSeat, folder: &str) -> Result<HeldSeat, SessionError> {
+    pub async fn hold(&self, seat: &ChannelSeat, folder: &str) -> Result<HeldSeat, SessionError> {
         let path = self
             .path
             .as_deref()
@@ -158,8 +172,17 @@ impl Kiwi {
         })
     }
 
-    async fn bind(&self, held: &HeldSeat, session_id: &str, folder: &str) -> Option<SessionError> {
-        let path = self.path.as_deref()?;
+    pub async fn bind(
+        &self,
+        held: &HeldSeat,
+        session_id: &str,
+        folder: &str,
+    ) -> Option<SessionError> {
+        let Some(path) = self.path.as_deref() else {
+            return Some(SessionError::Failed(
+                "Não achei o kiwi nesse computador.".to_owned(),
+            ));
+        };
         if !checks::is_valid_session_id(session_id) {
             return Some(SessionError::Invalid(format!(
                 "Agente inválido: {session_id}"
@@ -183,7 +206,7 @@ impl Kiwi {
         kiwi_error(&result, &format!("Devolver o assento de @{}", held.handle))
     }
 
-    async fn release(&self, held: &HeldSeat, folder: &str) -> Option<SessionError> {
+    pub async fn release(&self, held: &HeldSeat, folder: &str) -> Option<SessionError> {
         let Some(path) = self.path.as_deref() else {
             return Some(SessionError::Failed(
                 "Não achei o kiwi nesse computador.".to_owned(),
@@ -195,6 +218,13 @@ impl Kiwi {
             .await;
         kiwi_error(&result, &format!("Soltar o assento de @{}", held.handle))
     }
+}
+
+pub fn is_spent(problem: &SessionError) -> bool {
+    let SessionError::Failed(why) = problem else {
+        return false;
+    };
+    why.contains("isn't held") || why.contains("is held with another KIWI_SEAT_TOKEN")
 }
 
 fn seat_arguments(channel: &str, handle: &str, rest: &[&str]) -> Vec<String> {

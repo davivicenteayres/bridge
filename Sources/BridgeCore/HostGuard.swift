@@ -100,6 +100,9 @@ public struct HostGuard: Sendable {
     public mutating func judge(signing order: HostOrder, for errand: UInt64?) -> Verdict {
         switch order.action {
         case .see, .agents, .follow: return .sign(order.orderText)
+        case .code:
+            guard let errand, let known = kept[errand], known.request.looksAtCode(by: order) else { return .refuse }
+            return .sign(order.orderText)
         case .stop, .open, .message, .move: break
         }
         guard let errand, let known = kept[errand], !known.isSigned, known.request.isAsked(by: order) else { return .refuse }
@@ -127,7 +130,7 @@ extension HostAction {
     fileprivate var isConfirmedEachTime: Bool {
         switch self {
         case .open, .message, .move: true
-        case .see, .agents, .stop, .follow: false
+        case .see, .agents, .stop, .follow, .code: false
         }
     }
 }

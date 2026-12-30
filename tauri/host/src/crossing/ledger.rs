@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bundle::{MAX_TOTAL, Total, new_file, new_folder};
 use super::parcel::{Incoming, PieceError};
+use crate::code::repo::Sha;
 use crate::disk::lock_soon;
 use crate::peers::MachineId;
 
@@ -107,6 +108,17 @@ pub struct Crossing {
     pub stood: Option<Stood>,
     #[serde(default)]
     pub left_out: LeftOut,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_aside: Option<KeptAside>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_code: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeptAside {
+    pub folder: String,
+    pub commit: Sha,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +160,7 @@ pub struct Process {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Code {
+    Goes,
     AllSent,
     NotChecked,
 }
@@ -159,6 +172,8 @@ pub struct Landing {
     pub preset: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub creates: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub through: Option<MachineId>,
 }
@@ -435,6 +450,8 @@ impl Ledger {
                 is_told: false,
                 stood: None,
                 left_out: LeftOut::default(),
+                kept_aside: None,
+                has_code: false,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -472,6 +489,8 @@ impl Ledger {
             is_told: false,
             stood: None,
             left_out: LeftOut::default(),
+            kept_aside: None,
+            has_code: false,
         })
     }
 
@@ -501,6 +520,20 @@ impl Ledger {
         let _turn = self.turn();
         let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
         known.left_out = left_out;
+        self.write(&known)
+    }
+
+    pub fn kept_aside(&self, id: &CrossingId, kept: Option<KeptAside>) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.kept_aside = kept;
+        self.write(&known)
+    }
+
+    pub fn has_code(&self, id: &CrossingId) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        known.has_code = true;
         self.write(&known)
     }
 
@@ -576,6 +609,8 @@ impl Ledger {
                 is_told: false,
                 stood: None,
                 left_out: LeftOut::default(),
+                kept_aside: None,
+                has_code: false,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -664,6 +699,8 @@ impl Ledger {
             is_told: false,
             stood: stopped.stood,
             left_out: LeftOut::default(),
+            kept_aside: None,
+            has_code: false,
         })
     }
 
@@ -738,10 +775,22 @@ impl Ledger {
         Ok(all.pop().filter(Crossing::stayed_asleep_here))
     }
 
-    pub fn through(&self, agent: &str) -> Result<Option<MachineId>, LedgerError> {
-        let all = self.of(agent)?.into_iter().rev();
-        let mut through = all.filter_map(|known| known.landing?.through);
-        Ok(through.next())
+    pub fn all_through(&self, agent: &str) -> Result<Vec<MachineId>, LedgerError> {
+        let mut seen = Vec::new();
+        for known in self.of(agent)?.into_iter().rev() {
+            let through = known.landing.and_then(|it| it.through);
+            seen.extend(through.filter(|it| !seen.contains(it)));
+        }
+        Ok(seen)
+    }
+
+    pub fn through_other_than(
+        &self,
+        agent: &str,
+        machine: Option<MachineId>,
+    ) -> Result<Option<MachineId>, LedgerError> {
+        let all = self.all_through(agent)?;
+        Ok(all.into_iter().find(|it| Some(*it) != machine))
     }
 
     fn of(&self, agent: &str) -> Result<Vec<Crossing>, LedgerError> {

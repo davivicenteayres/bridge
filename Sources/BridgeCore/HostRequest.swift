@@ -4,11 +4,31 @@ public struct HostLanding: Sendable, Equatable, Codable {
     public let name: String
     public let preset: String
     public let project: String?
+    public let creates: Bool
 
-    public init(name: String, preset: String, project: String? = nil) {
+    private enum CodingKeys: CodingKey { case name, preset, project, creates }
+
+    public init(name: String, preset: String, project: String? = nil, creates: Bool = false) {
+        self.creates = creates
         self.name = name
         self.preset = preset
         self.project = project
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let read = try decoder.container(keyedBy: CodingKeys.self)
+        name = try read.decode(String.self, forKey: .name)
+        preset = try read.decode(String.self, forKey: .preset)
+        project = try read.decodeIfPresent(String.self, forKey: .project)
+        creates = try read.decodeIfPresent(Bool.self, forKey: .creates) ?? false
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var written = encoder.container(keyedBy: CodingKeys.self)
+        try written.encode(name, forKey: .name)
+        try written.encode(preset, forKey: .preset)
+        try written.encodeIfPresent(project, forKey: .project)
+        if creates { try written.encode(creates, forKey: .creates) }
     }
 
     public static func nameProblem(_ name: String) -> String? {
@@ -43,11 +63,13 @@ public enum HostRequest: Sendable, Equatable {
     case stop(on: HostMachine, agent: String)
     case open(on: HostMachine, HostOpening)
     case say(on: HostMachine, agent: String, text: String)
-    case sendAway(to: HostMachine, agent: String, HostLanding)
-    case bringHere(from: HostMachine, agent: String, HostLanding)
+    case sendAway(to: HostMachine, agent: String, HostLanding, code: HostTree? = nil)
+    case bringHere(from: HostMachine, agent: String, HostLanding, code: HostTree? = nil)
+    case code(on: HostMachine?, agent: String)
     case turnOnHere(crossing: String, may: HostStuck.May)
     case cancelComing(crossing: String)
     case crossings
+    case sawKeptAside(crossing: String)
     case setUnreadableAside
     case login(with: HostProvider)
     case logout
@@ -79,9 +101,10 @@ public enum HostRequest: Sendable, Equatable {
     public var machine: HostMachine? {
         switch self {
         case .agents(let machine), .stop(let machine, _), .open(let machine, _), .say(let machine, _, _),
-            .sendAway(let machine, _, _), .bringHere(let machine, _, _):
+            .sendAway(let machine, _, _, _), .bringHere(let machine, _, _, _):
             machine
-        case .turnOnHere, .cancelComing, .crossings, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+        case .code(let machine, _): machine
+        case .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
             .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto,
             .nameComputer, .vouch:
             nil
@@ -93,7 +116,7 @@ public enum HostRequest: Sendable, Equatable {
             switch self {
             case .open(_, let opening): HostWords.opening(opening)
             case .say(_, let agent, let text): HostWords.saying(agent, text)
-            case .sendAway(_, let agent, let landing):
+            case .sendAway(_, let agent, let landing, _):
                 HostWords.object([("agent", HostWords.text(agent)), ("landing", HostWords.landing(landing, through: nil))])
             default: ""
             }
@@ -107,14 +130,28 @@ public enum HostRequest: Sendable, Equatable {
         return words.utf8.elementsEqual(order.data.utf8)
     }
 
+    func looksAtCode(by order: HostOrder) -> Bool {
+        guard order.action == .code, order.to == machine,
+            let looked = try? JSONDecoder().decode(HostLooked.self, from: Data(order.data.utf8))
+        else { return false }
+        return switch self {
+        case .code(_, let agent): looked.there?.agent == agent && looked.room == nil && looked.seat == nil
+        case .bringHere(_, let agent, _, let code):
+            looked.room == nil
+                && (looked.there == nil ? looked.seat?.agent == agent : code != nil && looked.there?.agent == agent && looked.seat == nil)
+        case .sendAway(_, let agent, _, .some): looked.room?.agent == agent && looked.there == nil && looked.seat == nil
+        default: false
+        }
+    }
+
     private func words(for order: HostOrder) -> String? {
         switch (self, order.action) {
         case (.agents, .agents): ""
         case (.stop(_, let agent), .stop): HostWords.which(agent)
         case (.open(_, let opening), .open): HostWords.opening(opening)
         case (.say(_, let agent, let text), .message): HostWords.saying(agent, text)
-        case (.sendAway(_, let agent, let landing), .move): invented(order).flatMap { HostWords.taking(agent, landing, $0) }
-        case (.bringHere(_, let agent, _), .move): invented(order).flatMap { HostWords.giving(agent, $0) }
+        case (.sendAway(_, let agent, let landing, _), .move): invented(order).flatMap { HostWords.taking(agent, landing, $0) }
+        case (.bringHere(_, let agent, _, let code), .move): invented(order).flatMap { HostWords.giving(agent, code, $0) }
         default: nil
         }
     }
@@ -162,17 +199,24 @@ extension HostRequest: Encodable {
                 try $0.encode(machine, forKey: HostName("on"))
                 try $0.encode(HostSaying(agent: agent, text: text), forKey: HostName("saying"))
             }
-        case .sendAway(let machine, let agent, let landing):
+        case .sendAway(let machine, let agent, let landing, let code):
             try inside("sendAway") {
                 try $0.encode(machine, forKey: HostName("to"))
                 try $0.encode(agent, forKey: HostName("agent"))
                 try $0.encode(landing, forKey: HostName("landing"))
+                try $0.encodeIfPresent(code, forKey: HostName("code"))
             }
-        case .bringHere(let machine, let agent, let landing):
+        case .bringHere(let machine, let agent, let landing, let code):
             try inside("bringHere") {
                 try $0.encode(machine, forKey: HostName("from"))
                 try $0.encode(agent, forKey: HostName("agent"))
                 try $0.encode(landing, forKey: HostName("landing"))
+                try $0.encodeIfPresent(code, forKey: HostName("code"))
+            }
+        case .code(let machine, let agent):
+            try inside("code") {
+                try $0.encode(machine, forKey: HostName("on"))
+                try $0.encode(agent, forKey: HostName("agent"))
             }
         case .turnOnHere(let crossing, let may):
             try inside("turnOnHere") {
@@ -182,6 +226,8 @@ extension HostRequest: Encodable {
         case .cancelComing(let crossing):
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
+        case .sawKeptAside(let crossing):
+            try inside("sawKeptAside") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .setUnreadableAside: try alone("setUnreadableAside")
         case .login(let provider):
             try inside("login") { try $0.encode(provider, forKey: HostName("with")) }

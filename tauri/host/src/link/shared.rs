@@ -1,4 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
+use crate::crossing::ledger::KeptAside;
+use crate::hands::{KeptHere, MuteHere, SeatLeft};
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -8,13 +10,16 @@ use serde_json::Value;
 use super::*;
 use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
+use crate::code::guarded::{self, Change, Line, Sign};
+use crate::code::repo::Sha;
 use crate::computers::{Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
 use crate::hands::{
-    Agent, AgentList, Arrival, Because, Ending, Followed, Giving, LastMessage, May, Moving,
-    OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking, Which, Why,
+    Agent, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving, LastMessage, Looking,
+    May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking,
+    Which, Why,
 };
 use crate::inside::Standing;
 use crate::login::Provider;
@@ -36,6 +41,10 @@ fn shared(part: &str) -> Vec<Value> {
     cases[part].as_array().unwrap().clone()
 }
 
+fn tree() -> Sha {
+    serde_json::from_value("ab".repeat(20).into()).unwrap()
+}
+
 fn photo() -> Photo {
     Photo::of(vec![7; 128 * 128 * 3]).unwrap()
 }
@@ -45,6 +54,7 @@ fn landing(through: Option<MachineId>) -> Landing {
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
+        creates: false,
         through,
     }
 }
@@ -72,6 +82,57 @@ fn which() -> Which {
 }
 
 #[test]
+fn a_new_project_is_written_as_the_guard_writes_it() {
+    let made = Landing {
+        project: Some("novo".to_owned()),
+        creates: true,
+        ..landing(Some(MachineId::new([5; 32])))
+    };
+    let long = "05".repeat(32);
+    let written = format!(
+        r#"{{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
+    );
+    assert_eq!(serde_json::to_string(&made).unwrap(), written);
+}
+
+struct Names<'a>(&'a mut BTreeSet<&'static str>);
+
+impl<'de> serde::Deserializer<'de> for Names<'_> {
+    type Error = serde::de::value::Error;
+
+    fn deserialize_any<V: serde::de::Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
+        Err(serde::de::Error::custom("only an enum has names"))
+    }
+
+    fn deserialize_enum<V: serde::de::Visitor<'de>>(
+        self,
+        _: &'static str,
+        names: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.0.extend(names);
+        self.deserialize_any(visitor)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
+        unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
+    }
+}
+
+#[test]
+fn every_refusal_has_a_phrase_and_every_phrase_a_refusal() {
+    let phrases = include_str!("../../../../Resources/host-phrases.json");
+    let phrases: Value = serde_json::from_str(phrases).unwrap();
+    let phrases = phrases["why"].as_object().unwrap().keys();
+    let phrases: BTreeSet<&str> = phrases.map(String::as_str).collect();
+    let mut refusals = BTreeSet::from(["failed"]);
+    let told = crate::hands::Why::deserialize(Names(&mut refusals));
+    assert!(told.is_err() && refusals.len() > 1);
+    assert_eq!(refusals, phrases);
+}
+
+#[test]
 fn both_sides_read_and_sign_the_same_words() {
     let crossing = CrossingId::new(&"a".repeat(32)).unwrap();
     let agent = AGENT.to_owned();
@@ -84,7 +145,23 @@ fn both_sides_read_and_sign_the_same_words() {
         },
         landing: landing(Some(MachineId::new([5; 32]))),
     });
-    let giving = Moving::Give(Giving { crossing, agent });
+    let giving = |code| {
+        Moving::Give(Giving {
+            crossing: crossing.clone(),
+            agent: agent.clone(),
+            code,
+            seat_stays: false,
+        })
+    };
+    let with_code = giving(Some(crate::hands::Wanted {
+        seen: tree(),
+        haves: vec![tree()],
+        branch: None,
+        accepted: Some(Base64Bytes([3; 32])),
+    }));
+    let looking = Looking::There {
+        agent: agent.clone(),
+    };
     let mut asked = Vec::new();
     for (action, data) in [
         (Action::Agents, String::new()),
@@ -92,7 +169,9 @@ fn both_sides_read_and_sign_the_same_words() {
         (Action::Open, serde_json::to_string(&opening()).unwrap()),
         (Action::Message, serde_json::to_string(&saying()).unwrap()),
         (Action::Move, serde_json::to_string(&taking).unwrap()),
-        (Action::Move, serde_json::to_string(&giving).unwrap()),
+        (Action::Move, serde_json::to_string(&giving(None)).unwrap()),
+        (Action::Move, serde_json::to_string(&with_code).unwrap()),
+        (Action::Code, serde_json::to_string(&looking).unwrap()),
     ] {
         let order = Unsigned {
             from: FROM,
@@ -103,7 +182,7 @@ fn both_sides_read_and_sign_the_same_words() {
         };
         assert_eq!(order.crossing().is_some(), action == Action::Move);
         asked.push((Question::SignOrder(order.clone()), order.text()));
-        if !matches!(action, Action::Agents | Action::Stop) {
+        if !matches!(action, Action::Agents | Action::Stop | Action::Code) {
             asked.push(confirms(ToConfirm::Order(order)));
         }
     }
@@ -191,11 +270,33 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             to: TO,
             agent: agent.clone(),
             landing: landing(None),
+            code: None,
         },
         Wanted::BringHere {
             from: TO,
             agent: agent.clone(),
             landing: landing(None),
+            code: None,
+        },
+        Wanted::SendAway {
+            to: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+            code: Some(tree()),
+        },
+        Wanted::BringHere {
+            from: TO,
+            agent: agent.clone(),
+            landing: landing(None),
+            code: Some(tree()),
+        },
+        Wanted::Code {
+            on: None,
+            agent: agent.clone(),
+        },
+        Wanted::Code {
+            on: Some(TO),
+            agent: agent.clone(),
         },
         Wanted::TurnOnHere {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
@@ -205,6 +306,9 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
         },
         Wanted::Crossings,
+        Wanted::SawKeptAside {
+            crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+        },
         Wanted::SetUnreadableAside,
         Wanted::Login {
             with: Provider::GitHub,
@@ -280,6 +384,8 @@ fn news() -> Vec<News> {
         is_told: false,
         stood: None,
         left_out: left_out(Some(WhyLeftOut::ClaudeCodeWontRead), false, true),
+        kept_aside: None,
+        has_code: false,
     };
     let agents = AgentList {
         agents: vec![Agent {
@@ -318,6 +424,19 @@ fn news() -> Vec<News> {
             stuck: [May::TurnOn, May::TurnOnAnyway, May::Cancel]
                 .map(stuck)
                 .to_vec(),
+            kept: vec![KeptHere {
+                crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+                name: Some("docs-1".to_owned()),
+                kept: KeptAside {
+                    folder: "/work/docs".to_owned(),
+                    commit: tree(),
+                },
+            }],
+            mute: vec![MuteHere {
+                agent: AGENT.to_owned(),
+                name: Some("docs-1".to_owned()),
+                channel: "docs".to_owned(),
+            }],
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
@@ -366,6 +485,57 @@ fn news() -> Vec<News> {
         bytes: 94_371_841,
         slow_until,
     }));
+    let line = |sign, text: &str| Line {
+        sign,
+        text: text.to_owned(),
+    };
+    news.push(News::LeavesSeat(SeatLeft {
+        channel: "docs".to_owned(),
+        handle: "b1".to_owned(),
+        release: "kiwi -c docs --as b1 seat release --stale --force".to_owned(),
+    }));
+    news.push(News::OrdersClaude {
+        changes: vec![
+            Change {
+                path: ".claude/settings.json".to_owned(),
+                kind: guarded::Kind::Edited,
+                lines: vec![
+                    line(Sign::Skips, ""),
+                    line(Sign::Stays, "{"),
+                    line(Sign::Goes, "  \"a\": 1"),
+                    line(Sign::Comes, "  \"a\": 2"),
+                ],
+                come: 5,
+                go: 1,
+                is_cut: true,
+            },
+            Change {
+                path: ".mcp.json".to_owned(),
+                kind: guarded::Kind::Added,
+                lines: vec![line(Sign::Comes, "{}")],
+                come: 1,
+                go: 0,
+                is_cut: false,
+            },
+        ],
+        seconds_left: 600,
+    });
+    news.push(News::Ended(Ended::Code(CodeThere {
+        folder: "side-project".to_owned(),
+        offer: Offer {
+            branch: "work".to_owned(),
+            base: tree(),
+            roots: vec![tree()],
+            shape: crate::code::snapshot::Shape::default(),
+        },
+        seen: tree(),
+        new: vec!["docs/new.md".to_owned()],
+        more_new: 3,
+        others: 2,
+        guards: Base64Bytes([3; 32]),
+        someone_else: true,
+        through: vec![MachineId::new([2; 32])],
+    })));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::NoAnswer))));
     let closed = Done::NotDone(account::Why::ProviderClosed);
     news.push(News::Ended(Ended::OfAccount(closed)));

@@ -20,6 +20,17 @@ extension HostComputer: Identifiable {
     }
 }
 
+struct HostCodeKey: Hashable {
+    let machine: HostMachine?
+    let agent: String
+}
+
+enum HostCodeSeen: Equatable {
+    case looking
+    case seen(HostCode)
+    case not(String)
+}
+
 struct HostWarning: Equatable, Identifiable {
     let id: String
     let text: String
@@ -34,8 +45,11 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
+    private(set) var codes: [HostCodeKey: HostCodeSeen] = [:]
     private var kept: [HostStuck] = []
     private var keptUnreadable = 0
+    private(set) var keptAside: [HostKeptAside] = []
+    private(set) var mute: [HostMute] = []
     private var isAsking = false
     private var asksAgain = false
     private let desk: any HostDesk
@@ -130,6 +144,8 @@ struct HostWarning: Equatable, Identifiable {
 
     func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
 
+    func saw(_ kept: HostKeptAside) { ask(.sawKeptAside(crossing: kept.crossing), HostShown(agent: "", there: HostComputer.another)) }
+
     enum Doing {
         case waits, going, over, draft
 
@@ -209,6 +225,12 @@ struct HostWarning: Equatable, Identifiable {
         }
     }
 
+    func lookAtCode(_ key: HostCodeKey, there: String) {
+        guard codes[key] != .looking else { return }
+        codes[key] = .looking
+        ask(.code(on: key.machine, agent: key.agent), HostShown(agent: "", there: there))
+    }
+
     func cancel(_ errand: HostErrand) {
         Task { await desk.cancel(errand.number) }
     }
@@ -235,8 +257,8 @@ struct HostWarning: Equatable, Identifiable {
 
     func line(_ errand: HostErrand) -> String {
         if let why = errand.notAsked { return phrases.notAsked(why, errand.shown) }
-        guard let ended = errand.ended else { return phrases.step(errand.step, of: errand.request, errand.shown) }
-        return phrases.end(ended, of: errand.request, errand.shown) ?? ""
+        guard errand.ended != nil else { return phrases.step(errand.step, of: errand.request, errand.shown) }
+        return phrases.end(errand) ?? ""
     }
 
     func hear(_ event: HostEvent) {
@@ -279,7 +301,7 @@ struct HostWarning: Equatable, Identifiable {
         keepDraft(text, to: agent, on: machine)
     }
 
-    private func askCrossings() {
+    func askCrossings() {
         guard !isAsking else {
             asksAgain = true
             return
@@ -290,6 +312,13 @@ struct HostWarning: Equatable, Identifiable {
 
     private func closeLooks() {
         for errand in errands.inSight where errand.request.isLook && errand.isOver {
+            if case .code(let machine, let agent) = errand.request {
+                let why = phrases.noCode(errand.ended, isComing: machine != nil, errand.shown)
+                let seen: HostCodeSeen = if case .code(let code) = errand.ended { .seen(code) } else { .not(why) }
+                codes[HostCodeKey(machine: machine, agent: agent)] = seen
+                errands.dismiss(errand.number)
+                continue
+            }
             if let machine = errand.request.machine {
                 withoutClaude.remove(machine)
                 if case .done(.notDone(let why)) = errand.ended, why.isNoClaude { withoutClaude.insert(machine) }
@@ -301,7 +330,7 @@ struct HostWarning: Equatable, Identifiable {
                 }
             }
             if case .crossings(let known) = errand.ended {
-                (kept, keptUnreadable) = (known.stuck, known.unreadable)
+                (kept, keptUnreadable, keptAside, mute) = (known.stuck, known.unreadable, known.kept, known.mute)
                 for crossing in known.known {
                     let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))

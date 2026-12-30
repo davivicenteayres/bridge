@@ -5,6 +5,7 @@ use std::sync::Arc;
 use bridge_core::sessions::{self, SessionResume, Woken, live_names};
 use serde::{Deserialize, Serialize};
 
+use super::carrying::Digest;
 use super::moving::{Arrival, Followed, Mover, now, refused, theirs};
 use super::{Core, LONGEST_NAME, Why, held};
 use crate::crossing::arrival::{ArrivalError, Arrivals, Landed};
@@ -84,7 +85,12 @@ impl Core {
             return Err(Why::NotUnderstood);
         }
         let left_out = self.preset_for(landing, comes)?.left_out;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
+        let folder = if landing.creates {
+            self.shelf.new_project(landing.project.as_deref())?;
+            self.shelf.folder_of(None)?
+        } else {
+            self.shelf.folder_of(landing.project.as_deref())?
+        };
         self.nobody_awake(agent).await?;
         self.name_is_free(&landing.name).await?;
         if self.holds(agent, true)? {
@@ -154,7 +160,10 @@ impl Core {
         if !self.controls(from) {
             return Ok(Some(from));
         }
-        let before = self.mover()?.arrivals.ledger().through(agent);
+        let this_one = self.this_one.get().copied();
+        let ledger = self.mover()?.arrivals.ledger();
+        let before = ledger.through_other_than(agent, this_one);
+        let told = told.filter(|it| Some(*it) != this_one);
         Ok(told.or(before.map_err(refused)?))
     }
 
@@ -181,7 +190,19 @@ impl Core {
         Ok(kept)
     }
 
-    pub(super) async fn land(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
+    pub(super) async fn unpacked(&self, from: MachineId, id: &CrossingId) -> Result<(), Why> {
+        let (arrivals, which) = (Arc::clone(&self.mover()?.arrivals), id.clone());
+        off_the_line(move || arrivals.prepare(&which, from))
+            .await?
+            .map_err(|why| not_placed(&why))
+    }
+
+    pub(super) async fn land(
+        &self,
+        from: MachineId,
+        id: &CrossingId,
+        accepted: Option<Digest>,
+    ) -> Result<Followed, Why> {
         let mover = self.mover()?;
         let known = mover.arrivals.ledger().get(id).map_err(refused)?;
         let known = known
@@ -196,17 +217,44 @@ impl Core {
         let opens = self.preset_for(&landing, Comes::of(&known))?;
         let noted = mover.arrivals.ledger().opens_without(id, opens.left_out);
         noted.map_err(refused)?;
-        let folder = self.shelf.folder_of(landing.project.as_deref())?;
-        let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
-        off_the_line(move || arrivals.prepare(&which, from))
-            .await?
-            .map_err(|why| not_placed(&why))?;
+        self.unpacked(from, id).await?;
         self.nobody_awake(&known.agent).await?;
-        let (arrivals, which, project) = (Arc::clone(&mover.arrivals), id.clone(), folder.clone());
-        off_the_line(move || arrivals.fits(&which, from, Path::new(&project)))
-            .await?
-            .map_err(|why| not_placed(&why))?;
-        self.nobody_awake(&known.agent).await?;
+        if !landing.creates {
+            let project = self.shelf.folder_of(landing.project.as_deref())?;
+            let (arrivals, which) = (Arc::clone(&mover.arrivals), id.clone());
+            off_the_line(move || arrivals.fits(&which, from, Path::new(&project)))
+                .await?
+                .map_err(|why| not_placed(&why))?;
+            self.nobody_awake(&known.agent).await?;
+        }
+        if let Some(ready) = self.code_in(&known).await? {
+            self.place_code(&known, &ready, accepted).await?;
+        }
+        let placed = mover.arrivals.ledger().get(id).map_err(refused)?;
+        let known = placed.ok_or(Why::CrossingClosed)?;
+        let folder = self.folder_for(&known)?;
+        let landed = self.open_what_came(&known, &landing, &opens, folder).await;
+        match &landed {
+            Ok(_) => self.code_stays(&known).await?,
+            Err(_) => {
+                let now = mover.arrivals.ledger().get(id).map_err(refused)?;
+                if now.is_some_and(|now| matches!(now.phase, Phase::Receiving | Phase::Dead)) {
+                    self.take_code_back(&known).await?;
+                }
+            }
+        }
+        landed
+    }
+
+    async fn open_what_came(
+        &self,
+        known: &Crossing,
+        landing: &Landing,
+        opens: &Opens,
+        folder: String,
+    ) -> Result<Followed, Why> {
+        let mover = self.mover()?;
+        let (id, from) = (&known.id, known.with);
         if let Some(listed) = self.listed(&known.agent).await? {
             let short = listed.short_id.ok_or(Why::Failed)?;
             self.sessions
@@ -219,7 +267,10 @@ impl Core {
         if landed.await?.map_err(|why| not_placed(&why))? == Landed::StaysAsleep {
             return Ok(Followed::Arrived(Arrival::Asleep));
         }
-        let arrival = self.wake_here(&known, &landing, &opens, folder).await;
+        let arrival = self.wake_here(known, landing, opens, folder).await;
+        if arrival == Arrival::Awake {
+            self.sit_again(&known.agent).await;
+        }
         let closed = mover
             .arrivals
             .landed(id, from, arrival != Arrival::Awake, now());
@@ -253,6 +304,7 @@ impl Core {
                 .arrivals
                 .landed(&known.id, known.with, is_asleep, now());
             closed.map_err(|_| Why::CrossingsUnread)?;
+            self.code_stays(known).await?;
         }
         Ok(())
     }
@@ -308,7 +360,12 @@ impl Core {
             return Err(Why::NotUnderstood);
         }
         match mover.arrivals.fate(id, from, agent, now()) {
-            Ok(Fate::NeverArrives) => Ok(Followed::NeverArrives),
+            Ok(Fate::NeverArrives) => {
+                if let Some(known) = mover.arrivals.ledger().get(id).map_err(refused)? {
+                    self.take_code_back(&known).await?;
+                }
+                Ok(Followed::NeverArrives)
+            }
             Ok(Fate::GaveWay) => Ok(Followed::GaveWay),
             Ok(Fate::Arrived) => {
                 let known = mover.arrivals.ledger().get(id).map_err(refused)?;

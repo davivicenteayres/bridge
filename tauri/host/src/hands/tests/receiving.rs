@@ -16,6 +16,7 @@ pub(crate) fn landing() -> Landing {
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
+        creates: false,
         through: None,
     }
 }
@@ -54,6 +55,7 @@ async fn carry(from: &There, to: &There, digit: char) -> Total {
 fn land(digit: char) -> Following {
     Following::Land {
         crossing: id(digit),
+        accepted: None,
     }
 }
 

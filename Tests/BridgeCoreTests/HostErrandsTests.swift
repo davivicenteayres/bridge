@@ -121,6 +121,20 @@ import Testing
         }
     }
 
+    @Test func aSeatThatWasNotHeldSaysHowToFreeItWithItsNames() throws {
+        let release = "kiwi -c docs --as b1 seat release --stale --force"
+        for (hasSeat, why) in [(true, HostWhy.seatNotHeld), (false, .seatNotHeld), (true, .busy)] {
+            var errands = HostErrands()
+            errands.add(1, bring, shown)
+            if hasSeat { errands.hear(.news(errand: 1, .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: release)))) }
+            errands.hear(.news(errand: 1, .ended(.moved(.stayed(.refused(why))))))
+            let line = try #require(phrases.end(errands.inSight[0]))
+            #expect(line.contains("rode “\(release)” no computador dele") == (hasSeat && why == .seatNotHeld))
+            #expect(HostCommand.within(line, also: errands.inSight[0].seat?.release) == (hasSeat && why == .seatNotHeld ? release : nil))
+            #expect(line.hasSuffix(".") && !line.contains("{"))
+        }
+    }
+
     @Test func aRequestIsFollowedToItsEndAndNothingChangesItAfter() {
         var errands = HostErrands()
         errands.add(1, send, shown)

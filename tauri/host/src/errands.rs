@@ -7,19 +7,24 @@ use tokio::sync::mpsc;
 use crate::about_you::{AboutYou, NotKept};
 use crate::account::{self, Here};
 use crate::client::Short;
+use crate::code::guarded::{Change, Guarded};
+use crate::code::repo::Sha;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
-    Arrival, Because, CoreHands, Errand, Far, Followed, Lost, May, Moved, Opening, Orders, Outcome,
-    Saying, Stuck, Which, Why,
+    Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
+    Lost, May, Moved, MuteHere, Opening, Orders, Outcome, Saying, SeatLeft, Stuck, Which, Why,
+    WithCode,
 };
 use crate::joins::{Asked, of_list};
-use crate::link::{Link, ToBridge, Wish};
+use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
 use crate::login::Provider;
 use crate::order::Action;
 use crate::peers::MachineId;
 use crate::photo::Photo;
 use crate::roster::RosterError;
+
+const MOST_TO_SHOW: usize = 200 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(
@@ -32,11 +37,19 @@ pub enum Wanted {
         to: MachineId,
         agent: String,
         landing: Landing,
+        #[serde(default)]
+        code: Option<Sha>,
     },
     BringHere {
         from: MachineId,
         agent: String,
         landing: Landing,
+        #[serde(default)]
+        code: Option<Sha>,
+    },
+    Code {
+        on: Option<MachineId>,
+        agent: String,
     },
     TurnOnHere {
         crossing: CrossingId,
@@ -46,6 +59,9 @@ pub enum Wanted {
         crossing: CrossingId,
     },
     Crossings,
+    SawKeptAside {
+        crossing: CrossingId,
+    },
     SetUnreadableAside,
     Agents {
         on: MachineId,
@@ -108,6 +124,7 @@ impl Wanted {
                 | Self::Stop { .. }
                 | Self::Open { .. }
                 | Self::Say { .. }
+                | Self::Code { on: Some(_), .. }
         )
     }
 }
@@ -124,6 +141,11 @@ pub enum News {
         bytes: u64,
         #[serde(rename = "slowUntil")]
         slow_until: Option<u64>,
+    },
+    LeavesSeat(SeatLeft),
+    OrdersClaude {
+        changes: Vec<Change>,
+        seconds_left: u64,
     },
     OpenPage {
         url: String,
@@ -151,11 +173,14 @@ pub enum Ended {
         known: Vec<Crossing>,
         unreadable: usize,
         stuck: Vec<Stuck>,
+        kept: Vec<KeptHere>,
+        mute: Vec<MuteHere>,
     },
     SetAside(usize),
     NoRoad,
     Refused(Why),
     Done(Outcome),
+    Code(CodeThere),
     NotSent,
     NotConfirmed,
     BoxFailed,
@@ -227,6 +252,16 @@ async fn done(
             what,
         });
     };
+    let accepts = |shown: Guarded| -> Answers<'_> {
+        let Some(changes) = in_a_line(shown.changes) else {
+            return Box::pin(std::future::ready(false));
+        };
+        news(News::OrdersClaude {
+            changes,
+            seconds_left: TO_READ_IT_ALL.as_secs(),
+        });
+        Box::pin(wish.is_accepted())
+    };
     let errand = Errand {
         told: &|at, total| news(News::Goes { at, total }),
         is_cancelled: &|| wish.is_given_up(),
@@ -242,9 +277,24 @@ async fn done(
                 wish.is_told_to_go_on().await
             })
         },
+        leaves_seat: &|seat| {
+            news(News::LeavesSeat(seat));
+            Box::pin(wish.is_told_to_go_on())
+        },
+        code: match &wish.what {
+            Wanted::SendAway { code, .. } | Wanted::BringHere { code, .. } => {
+                code.as_ref().map(|seen| WithCode {
+                    seen,
+                    accepts: &accepts,
+                })
+            }
+            _ => None,
+        },
     };
     match wish.what.clone() {
-        Wanted::SendAway { to, agent, landing } => match roads.to(to, Some(wish.errand)) {
+        Wanted::SendAway {
+            to, agent, landing, ..
+        } => match roads.to(to, Some(wish.errand)) {
             Some(road) => Ended::Moved(hands.send_away(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
         },
@@ -252,20 +302,30 @@ async fn done(
             from,
             agent,
             landing,
+            ..
         } => match roads.to(from, Some(wish.errand)) {
             Some(road) => Ended::Moved(hands.bring_here(&road, &agent, landing, errand).await),
             None => Ended::NoRoad,
+        },
+        Wanted::Code { on: None, agent } => match hands.code_there(&agent).await {
+            Ok(there) => Ended::Code(there),
+            Err(why) => Ended::Refused(why),
+        },
+        Wanted::Code {
+            on: Some(on),
+            agent,
+        } => match told(roads, wish, on, Action::Code, &Looking::There { agent }).await {
+            Ended::Done(Outcome::Code(there)) => Ended::Code(*there),
+            Ended::Done(Outcome::NotDone(why)) => Ended::Refused(why),
+            ended => ended,
         },
         Wanted::TurnOnHere { crossing, may } => {
             turns_on(hands, roads, wish.errand, &crossing, may).await
         }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
-        Wanted::Crossings => match hands.crossings() {
-            Ok((known, unreadable)) => Ended::Crossings {
-                known,
-                unreadable,
-                stuck: hands.stuck().await.unwrap_or_default(),
-            },
+        Wanted::Crossings => crossings(hands).await,
+        Wanted::SawKeptAside { crossing } => match hands.saw_kept_aside(&crossing).await {
+            Ok(()) => crossings(hands).await,
             Err(why) => Ended::Refused(why),
         },
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
@@ -324,6 +384,31 @@ async fn done(
         | Wanted::UseAccountPhoto
         | Wanted::RemovePhoto) => Ended::OfAccount(of_account(people, what, wish, news).await),
     }
+}
+
+async fn crossings(hands: &CoreHands) -> Ended {
+    match hands.crossings() {
+        Ok((known, unreadable)) => Ended::Crossings {
+            known,
+            unreadable,
+            stuck: hands.stuck().await.unwrap_or_default(),
+            kept: hands.kept_aside().unwrap_or_default(),
+            mute: hands.mute_here().await,
+        },
+        Err(why) => Ended::Refused(why),
+    }
+}
+
+fn in_a_line(mut changes: Vec<Change>) -> Option<Vec<Change>> {
+    for most in [usize::MAX, 16 * 1024, 4 * 1024, 1024, 256, 0] {
+        for change in &mut changes {
+            change.cut(most);
+        }
+        if serde_json::to_string(&changes).ok()?.len() <= MOST_TO_SHOW {
+            return Some(changes);
+        }
+    }
+    None
 }
 
 async fn of_account(

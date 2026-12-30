@@ -49,6 +49,14 @@ export type Stuck = {
   name: string | null;
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
+export type Mute = { agent: string; name: string | null; channel: string };
+export type Seat = { channel: string; handle: string; release: string };
+export type KeptAside = {
+  crossing: string;
+  name: string | null;
+  folder: string;
+  commit: string;
+};
 export type HostSystem = "mac" | "windows" | "linux";
 export type HostListed = {
   machine: string;
@@ -59,13 +67,41 @@ export type HostListed = {
   vouched?: string[];
 };
 
+export type ClaudeLine = { sign: "comes" | "goes" | "stays" | "skips"; text: string };
+export type ClaudeChange = {
+  path: string;
+  kind: "added" | "removed" | "edited";
+  lines: ClaudeLine[];
+  come: number;
+  go: number;
+  isCut: boolean;
+};
+export type OrdersAsked = { changes: ClaudeChange[]; secondsLeft: number };
+export type HostCode = {
+  folder: string;
+  branch: string;
+  seen: string;
+  new: string[];
+  moreNew: number;
+  others: number;
+  someoneElse: boolean;
+  through: string[];
+};
+
 export type Ended =
   | { moved: Moved }
   | { here: HereNow }
-  | { crossings: KnownCrossing[]; stuck: Stuck[]; unreadable: number }
+  | {
+      crossings: KnownCrossing[];
+      stuck: Stuck[];
+      unreadable: number;
+      kept: KeptAside[];
+      mute: Mute[];
+    }
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
+  | { code: HostCode }
   | { stopped: { stillListed: boolean; seatStuck: boolean } }
   | { opened: { name: string; withoutReading: boolean } }
   | { said: "delivered" | "queued" | "queuedBehindPermission" }
@@ -82,25 +118,35 @@ export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
   | { isBig: Big }
+  | { ordersClaude: OrdersAsked }
+  | { leavesSeat: Seat }
   | { ended: Ended };
 
-export type Landing = { name: string; preset: string; project: string | null };
+export type Landing = { name: string; preset: string; project: string | null; creates?: true };
 export type Request =
   | { kind: "agents"; on: string }
   | { kind: "stop"; on: string; agent: string }
   | { kind: "open"; on: string; opening: Landing & { message: string } }
   | { kind: "say"; on: string; agent: string; text: string }
-  | { kind: "sendAway"; on: string; agent: string; landing: Landing }
-  | { kind: "bringHere"; on: string; agent: string; landing: Landing }
+  | { kind: "sendAway"; on: string; agent: string; landing: Landing; code?: string }
+  | { kind: "bringHere"; on: string; agent: string; landing: Landing; code?: string }
+  | { kind: "code"; on: string | null; agent: string }
   | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
   | { kind: "cancelComing"; crossing: string }
   | { kind: "setUnreadableAside" }
+  | { kind: "sawKeptAside"; crossing: string }
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
 export type Big = { bytes: number; slowUntil: number | null };
 
-export type Step = "asking" | "confirming" | { at: number; of: number } | { big: Big };
+export type Step =
+  | "asking"
+  | "confirming"
+  | { at: number; of: number }
+  | { big: Big }
+  | { claude: OrdersAsked; since: number }
+  | { seat: Seat };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -112,11 +158,13 @@ export const isMove = (request: Request) =>
 export const changesCrossings = (request: Request) =>
   isMove(request) || ["turnOnHere", "cancelComing", "setUnreadableAside"].includes(request.kind);
 export const isLook = (request: Request) =>
-  request.kind === "agents" || request.kind === "crossings";
+  ["agents", "crossings", "sawKeptAside", "code"].includes(request.kind);
 
 function landingOf<T extends Landing>({ project, ...rest }: T) {
   return project === null ? rest : { ...rest, project };
 }
+
+const codeOf = (code: string | undefined) => (code === undefined ? {} : { code });
 
 export function wireOf(request: Request): unknown {
   switch (request.kind) {
@@ -125,6 +173,8 @@ export function wireOf(request: Request): unknown {
       return request.kind;
     case "turnOnHere":
       return { turnOnHere: { crossing: request.crossing, may: request.may } };
+    case "sawKeptAside":
+      return { sawKeptAside: { crossing: request.crossing } };
     case "cancelComing":
       return { cancelComing: { crossing: request.crossing } };
     case "agents":
@@ -137,12 +187,24 @@ export function wireOf(request: Request): unknown {
       return { say: { on: request.on, saying: { agent: request.agent, text: request.text } } };
     case "sendAway":
       return {
-        sendAway: { to: request.on, agent: request.agent, landing: landingOf(request.landing) },
+        sendAway: {
+          to: request.on,
+          agent: request.agent,
+          landing: landingOf(request.landing),
+          ...codeOf(request.code),
+        },
       };
     case "bringHere":
       return {
-        bringHere: { from: request.on, agent: request.agent, landing: landingOf(request.landing) },
+        bringHere: {
+          from: request.on,
+          agent: request.agent,
+          landing: landingOf(request.landing),
+          ...codeOf(request.code),
+        },
       };
+    case "code":
+      return { code: { on: request.on, agent: request.agent } };
   }
 }
 
@@ -302,6 +364,50 @@ export const unstick = (it: Stuck): Request =>
     ? { kind: "cancelComing", crossing: it.crossing }
     : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
 
+function keptAside(value: unknown): KeptAside {
+  const read = fields(value);
+  return {
+    crossing: text(read["crossing"]),
+    name: orNull(text, read["name"]),
+    folder: text(read["folder"]),
+    commit: text(read["commit"]),
+  };
+}
+
+function codeThere(value: unknown): HostCode {
+  const read = fields(value);
+  return {
+    folder: text(read["folder"]),
+    branch: text(fields(read["offer"])["branch"]),
+    seen: text(read["seen"]),
+    new: list(read["new"]).map(text),
+    moreNew: count(read["moreNew"]),
+    others: count(read["others"]),
+    someoneElse: flag(read["someoneElse"]),
+    through: list(read["through"]).map(text),
+  };
+}
+
+function claudeLine(value: unknown): ClaudeLine {
+  const read = fields(value);
+  return {
+    sign: among(["comes", "goes", "stays", "skips"], read["sign"]),
+    text: text(read["text"]),
+  };
+}
+
+function claudeChange(value: unknown): ClaudeChange {
+  const read = fields(value);
+  return {
+    path: text(read["path"]),
+    kind: among(["added", "removed", "edited"], read["kind"]),
+    lines: list(read["lines"]).map(claudeLine),
+    come: count(read["come"]),
+    go: count(read["go"]),
+    isCut: flag(read["isCut"]),
+  };
+}
+
 function ended(value: unknown): Ended {
   const [name, inside] = one(value);
   switch (name) {
@@ -315,6 +421,15 @@ function ended(value: unknown): Ended {
         crossings: list(read["known"]).map(crossing),
         stuck: list(read["stuck"]).map(stuck),
         unreadable: count(read["unreadable"]),
+        kept: list(read["kept"]).map(keptAside),
+        mute: list(read["mute"]).map((waits) => {
+          const mute = fields(waits);
+          return {
+            agent: text(mute["agent"]),
+            name: orNull(text, mute["name"]),
+            channel: text(mute["channel"]),
+          };
+        }),
       };
     }
     case "setAside":
@@ -323,6 +438,8 @@ function ended(value: unknown): Ended {
       return { refused: why(inside) };
     case "done":
       return outcome(inside);
+    case "code":
+      return { code: codeThere(inside) };
     default:
       return among(
         [
@@ -384,6 +501,23 @@ export function readNews(value: unknown): News {
     }
     case "isBig":
       return { isBig: big(inside) };
+    case "leavesSeat": {
+      const seat = fields(inside);
+      return {
+        leavesSeat: {
+          channel: text(seat["channel"]),
+          handle: text(seat["handle"]),
+          release: text(seat["release"]),
+        },
+      };
+    }
+    case "ordersClaude":
+      return {
+        ordersClaude: {
+          changes: list(fields(inside)["changes"]).map(claudeChange),
+          secondsLeft: count(fields(inside)["secondsLeft"]),
+        },
+      };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -427,6 +561,12 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
   const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
+  if ("claude" in step) return fill(steps.claude, shown);
+  if ("seat" in step) {
+    const { channel, handle } = step.seat;
+    const line = request.kind === "bringHere" ? steps.seatComes : steps.seat;
+    return fill(line, shown, { channel: clean(channel), handle: clean(handle) });
+  }
   if ("big" in step) {
     const { bytes, slowUntil } = step.big;
     const size = Math.ceil(bytes / 1048576);
@@ -530,13 +670,73 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
   return "";
 }
 
+export const codeWords = bundled.code;
+
+const nobody = shownAs("", "");
+
+export const newProjectLine = (project: string) =>
+  fill(codeWords.newProject, nobody, { project: clean(project) });
+
+export const makesLine = (project: string, there: string, isComing: boolean) =>
+  fill(isComing ? codeWords.makesHere : codeWords.makes, shownAs("", there), {
+    project: clean(project),
+  });
+
+export const apartThroughLine = (name: string) => fill(codeWords.apartThrough, shownAs("", name));
+
+export const apartLine = (there: string) => fill(codeWords.apart, shownAs("", there));
+
+export function codeLines(there: HostCode, isComing: boolean): string[] {
+  const more = String(there.moreNew);
+  const files = there.new.map(clean).join(", ");
+  const branch = isComing ? codeWords.branchComes : codeWords.branch;
+  return [
+    fill(branch, nobody, { branch: clean(there.branch) }),
+    ...(there.others > 0 ? [fill(codeWords.changed, nobody, { count: String(there.others) })] : []),
+    ...(files === ""
+      ? []
+      : [
+          fill(there.moreNew > 0 ? codeWords.newMore : codeWords.new, nobody, {
+            files,
+            count: more,
+          }),
+        ]),
+    ...(there.someoneElse ? [isComing ? codeWords.someoneElseComes : codeWords.someoneElse] : []),
+    isComing ? codeWords.ignoredComes : codeWords.ignored,
+    codeWords.stays,
+  ];
+}
+
+export function noCodeLine(end: Ended | null, isComing: boolean, shown: HostShown): string {
+  const refused = typeof end === "object" && end !== null && "refused" in end ? end.refused : null;
+  if (refused === null || refused === "unsure")
+    return isComing ? codeWords.notSeenComes : codeWords.notSeen;
+  const cannot = isComing ? codeWords.cannotComes : codeWords.cannot;
+  return fill(cannot, nobody, { why: fill(bundled.why[refused], shown) });
+}
+
+export const ordersLine = (request: Request, shown: HostShown): string =>
+  fill(request.kind === "bringHere" ? codeWords.ordersCome : codeWords.ordersGo, shown);
+
+export const countsLine = ({ lines, come, go, isCut }: ClaudeChange): string =>
+  lines.length === 0 && !isCut
+    ? codeWords.onlyMode
+    : fill(codeWords.counts, nobody, { come: String(come), go: String(go) });
+
+export const visible = (value: string): string =>
+  value.replace(/[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu, (hidden) =>
+    hidden === "\n" || hidden === "\t"
+      ? hidden
+      : `⟨U+${(hidden.codePointAt(0) ?? 0).toString(16).toUpperCase()}⟩`,
+  );
+
 export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
   fill(unasked === "tooLong" ? ends.tooLong : ends.notOpen, shown);
 
 const commands = ["bridge-host allow", "bridge-host find-claude", "bridge-host join"];
 
-export const commandIn = (line: string): string | null =>
-  commands
+export const commandIn = (line: string, also: string | null = null): string | null =>
+  [...commands, ...(also === null ? [] : [also])]
     .map((command) => ({ command, at: line.lastIndexOf(command) }))
     .filter(({ at }) => at >= 0)
     .toSorted((before, after) => after.at - before.at)[0]?.command ?? null;
@@ -551,6 +751,24 @@ export const manyLine = (howMany: number) =>
 
 export const unreadableLine = (howMany: number) =>
   fill(bundled.stuck.unreadable, shownAs("", ""), { count: String(howMany) });
+
+export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
+  fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
+
+export function freeSeatLine(end: Ended, seat: Seat | null): string {
+  const isStuck =
+    typeof end === "object" &&
+    "moved" in end &&
+    typeof end.moved === "object" &&
+    "stayed" in end.moved &&
+    typeof end.moved.stayed === "object" &&
+    end.moved.stayed.refused === "seatNotHeld";
+  if (!isStuck || seat === null) return "";
+  return ` ${fill(bundled.stuck.freeSeat, nobody, { release: seat.release })}`;
+}
+
+export const muteLine = ({ name, channel }: Mute) =>
+  fill(bundled.stuck.mute, shownAs(name ?? "um agente", ""), { channel: clean(channel) });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 
