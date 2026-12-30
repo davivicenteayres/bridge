@@ -289,6 +289,9 @@ async fn talk(
                 asks = true;
             }
             Tells::WaitsForTheirYes => screen.say("À espera do sim no outro computador."),
+            Tells::WaitsForAVouch => screen.say(
+                "Este Servidor já tem outro computador ligado. Agora abra a Bridge nesse e digite lá o número que o computador novo mostra.",
+            ),
             Tells::Ended(done) => return Some(done),
             Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } => {}
         }
@@ -340,6 +343,10 @@ const fn said(why: Why) -> &'static str {
         Why::WrongNumber => {
             "Os números não são iguais. Nada foi ligado. Se foi engano, comece de novo nos dois."
         }
+        Why::WrongNumberThere => {
+            "O número digitado no outro computador não confere. Nada foi ligado. Comece de novo nos dois."
+        }
+        Why::NotVouched => "Disseram que não no computador que já estava ligado. Nada foi ligado.",
         Why::OtherStopped => "O outro computador parou. Nada foi ligado.",
         Why::NotAccepted => "O outro computador não aceitou. Nada foi ligado.",
         Why::Incomplete => {

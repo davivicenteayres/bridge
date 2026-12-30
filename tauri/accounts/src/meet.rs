@@ -13,6 +13,7 @@ mod tests;
 
 pub const LONGEST_MESSAGE: usize = 4096;
 pub const MESSAGES: usize = 3;
+const LAST_WORDS: usize = 2;
 pub const LASTS: Duration = Duration::from_mins(5);
 pub const QUIET: Duration = Duration::from_secs(15);
 
@@ -55,6 +56,7 @@ struct Place {
     machine: Identity,
     role: Role,
     messages: Vec<Vec<u8>>,
+    has_said_all: bool,
     has_left: bool,
 }
 
@@ -82,6 +84,9 @@ enum Message {
     Commitment(IgnoredAny),
     Opening(Opening),
     Accepted(IgnoredAny),
+    Waits(IgnoredAny),
+    Enters(IgnoredAny),
+    NotVouched(IgnoredAny),
 }
 
 #[derive(Deserialize)]
@@ -173,14 +178,15 @@ impl Meetings {
         if let Some(before) = place.messages.get(turn) {
             return (*before == message).then_some(()).ok_or(Refused::OutOfTurn);
         }
-        if turn != place.messages.len() || turn >= MESSAGES || heard < turn {
+        if turn != place.messages.len() || place.has_said_all || heard < turn.min(MESSAGES) {
             return Err(Refused::OutOfTurn);
         }
-        if !is_what_was_said(&message, turn, from, place.role) {
-            room.meetings.retain(|it| it.is_complete() || !it.has(from));
+        let Some(is_the_last) = is_what_was_said(&message, turn, from, place.role) else {
+            room.meetings.retain(|it| it.is_settled() || !it.has(from));
             return Err(Refused::NotWhatWasSaid);
-        }
+        };
         place.messages.push(message);
+        place.has_said_all = is_the_last;
         Ok(())
     }
 
@@ -226,7 +232,7 @@ impl Room {
     fn leave(&mut self, machine: Identity) {
         self.waiting.take_if(|it| it.machine == machine);
         self.meetings
-            .retain(|it| it.is_complete() || !it.has(machine));
+            .retain(|it| it.is_settled() || !it.has(machine));
         for meeting in &mut self.meetings {
             for place in &mut meeting.places {
                 place.has_left |= place.machine == machine;
@@ -254,7 +260,11 @@ impl Meeting {
     }
 
     fn is_complete(&self) -> bool {
-        self.places.iter().all(|it| it.messages.len() == MESSAGES)
+        self.places.iter().all(|it| it.messages.len() >= MESSAGES)
+    }
+
+    fn is_settled(&self) -> bool {
+        self.places.iter().all(|it| it.has_said_all)
     }
 }
 
@@ -264,6 +274,7 @@ impl Place {
             machine,
             role,
             messages: Vec::new(),
+            has_said_all: false,
             has_left: false,
         }
     }
@@ -277,15 +288,23 @@ fn may(book: &Book, machine: Identity, role: Role) -> Result<AccountId, Refused>
     book.home_of(machine).ok_or(Refused::MayNot)
 }
 
-fn is_what_was_said(message: &[u8], turn: usize, from: Identity, role: Role) -> bool {
+fn is_what_was_said(message: &[u8], turn: usize, from: Identity, role: Role) -> Option<bool> {
     if message.len() > LONGEST_MESSAGE {
-        return false;
+        return None;
     }
-    match (turn, serde_json::from_slice(message)) {
-        (0, Ok(Message::Commitment(_))) | (2, Ok(Message::Accepted(_))) => true,
-        (1, Ok(Message::Opening(opening))) => {
-            opening.role == role && opening.identity == HEXLOWER.encode(&from)
+    let message = serde_json::from_slice(message).ok()?;
+    match (turn, message, role) {
+        (0, Message::Commitment(_), _) => Some(false),
+        (1, Message::Opening(opening), _) => {
+            let is_theirs = opening.role == role && opening.identity == HEXLOWER.encode(&from);
+            is_theirs.then_some(false)
         }
-        _ => false,
+        (2, Message::Accepted(_), _) => Some(role == Role::Controls),
+        (MESSAGES, Message::Waits(_), Role::Receives) => Some(false),
+        (_, Message::Enters(_) | Message::NotVouched(_), Role::Receives) => (MESSAGES
+            ..MESSAGES + LAST_WORDS)
+            .contains(&turn)
+            .then_some(true),
+        _ => None,
     }
 }

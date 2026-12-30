@@ -93,6 +93,11 @@ pub enum Question {
         bridge: String,
         joining: Box<Joining>,
     },
+    Vouch {
+        bridge: String,
+        by: MachineId,
+        joining: Box<Joining>,
+    },
     MakeConfirmKey {
         bridge: String,
     },

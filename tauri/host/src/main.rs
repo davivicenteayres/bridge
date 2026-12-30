@@ -33,6 +33,8 @@ use bridge_host::roster::{Roster, has_a_list};
 use bridge_host::starting_again::Again;
 use bridge_host::touch::{State, Touch};
 use bridge_host::visits::Visits;
+use bridge_host::vouching::giving::{self, Vouches};
+use bridge_host::vouching::going::GoesWith;
 use iroh::{RelayUrl, SecretKey};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -164,6 +166,7 @@ async fn serve(
             AboutYou::at(list.folder(), here, Box::new(now), Box::new(fetches))
         });
     let folder = list.as_ref().map(|list| list.folder().to_owned());
+    let folder_of_list = folder.clone();
     let role = list.as_ref().map_or_else(role_here, Roster::role);
     let here = MachineId::new(*identity.public().as_bytes());
     let hands = CoreHands::here(data, mode != Mode::Weigh);
@@ -220,6 +223,22 @@ async fn serve(
         let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
         Some(Server::new(Web::new(place)?, place.to_owned(), here, sign))
     };
+    let goes_with = folder_of_list.as_deref().map(GoesWith::at);
+    if let Some(goes_with) = &goes_with {
+        host.keep_who_goes_with(Arc::clone(goes_with)).await;
+    }
+    let vouches = list.clone().zip(goes_with).zip(bridges.clone());
+    let vouches = vouches.filter(|_| role == Role::Controls);
+    let vouches = vouches.zip(folder_of_list.as_deref());
+    let vouches = vouches.map(|(((list, goes_with), bridges), folder)| {
+        let ways = giving::Ways {
+            endpoint: endpoint.clone(),
+            relays: relays.clone(),
+            addresses: addresses.clone(),
+            bridges,
+        };
+        Vouches::new(ways, list, goes_with, folder, Box::new(now))
+    });
     let mut settles = None;
     let entered = Arc::new(Notify::new());
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
@@ -239,6 +258,7 @@ async fn serve(
             account: People::new(ours, about.clone(), inside.clone()),
             about: about.clone(),
             inside: inside.clone(),
+            vouches: vouches.clone(),
             joins: Joins {
                 server: joining,
                 list,
@@ -247,6 +267,7 @@ async fn serve(
                 is_moving: Box::new(move |machine| moving.is_open_with(machine)),
                 now,
                 one: tokio::sync::Mutex::new(()),
+                bell: host.bell(),
             },
         })
     });
@@ -285,6 +306,11 @@ async fn serve(
             tokio::spawn(Arc::clone(&about).keep_telling(move |what| tells.unasked(&what)));
             let (tells, opened) = (Arc::clone(&link), link.opened());
             tokio::spawn(about.keep_opening(move |what| tells.unasked(&what), opened));
+        }
+        if let Some(vouches) = vouches {
+            let (tells, in_front) = (Arc::clone(&link), link.watched());
+            let tells = move |what| tells.unasked(&what);
+            tokio::spawn(vouches.keep(in_front, link.in_sight(), tells));
         }
         settles = Some(Settler {
             hands: hands.clone(),

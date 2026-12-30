@@ -273,7 +273,7 @@ fn forgetting_gives_back_the_name_of_the_key_and_the_computer_never_returns() {
     );
 }
 
-fn vouch(by: &Computer, proof: &Proof) -> Vouch {
+pub(crate) fn vouch(by: &Computer, proof: &Proof) -> Vouch {
     let by_id = by.card().identity;
     let shown = proof.shown_there();
     let text = proof.vouch_text(by_id, &proof.ours.card, &shown).unwrap();

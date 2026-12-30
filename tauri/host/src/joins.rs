@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -9,11 +10,12 @@ use tokio::time::Instant;
 use crate::account::{Done, Signs, Why, not_done, unless};
 use crate::client::{Line, Meet, Server, Short};
 use crate::errands::News;
-use crate::inside::Inside;
+use crate::inside::{Inside, Standing};
 use crate::join::{Failure, LASTS_SECONDS, Proof};
 use crate::joining::{JoinError, JoinKeys, Meeting, Person, join};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError, Vouch};
+use crate::vouching::{Doorbell, NotVouched, Ringing};
 
 #[cfg(test)]
 mod tests;
@@ -30,6 +32,7 @@ pub struct Joins<L, B> {
     pub is_moving: IsMoving,
     pub now: Now,
     pub one: Turn<()>,
+    pub bell: Doorbell,
 }
 
 pub struct Asked<N> {
@@ -45,6 +48,8 @@ struct Typist<'a, N, F> {
     with: Short,
     until: Instant,
     has_accepted: &'a AtomicBool,
+    bell: &'a Doorbell,
+    rings: Turn<Option<Ringing>>,
 }
 
 impl<N, F> Person for Typist<'_, N, F>
@@ -71,8 +76,36 @@ where
         typed.await.ok()
     }
 
-    async fn vouch_for(&self, _proof: &Proof) -> Option<Vouch> {
-        None
+    fn asks_for_a_vouch(&self, proof: &Proof, by: &BTreeSet<MachineId>, until: u64) {
+        if let Ok(mut rings) = self.rings.try_lock() {
+            *rings = self.bell.ring(proof, by.clone(), until);
+        }
+        self.waits_for_a_vouch(by.clone());
+    }
+
+    async fn vouched(&self) -> Result<Vouch, NotVouched> {
+        match self.rings.lock().await.as_mut() {
+            Some(rings) => rings.answer().await,
+            None => Err(NotVouched::Failed),
+        }
+    }
+
+    fn is_vouched(&self) {
+        self.has_accepted.store(true, Ordering::Relaxed);
+        if let Ok(mut rings) = self.rings.try_lock()
+            && let Some(rings) = rings.as_mut()
+        {
+            rings.is_answered();
+        }
+    }
+
+    fn waits_for_a_vouch(&self, by: BTreeSet<MachineId>) {
+        self.has_accepted.store(false, Ordering::Relaxed);
+        let left = self.until.saturating_duration_since(Instant::now());
+        (self.asked.news)(News::WaitsForAVouch {
+            seconds_left: left.as_secs(),
+            by: by.into_iter().collect(),
+        });
     }
 
     fn may_join(&self, machine: MachineId) -> Result<(), JoinError> {
@@ -124,11 +157,19 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
                 if (self.is_moving)(machine) {
                     return Err(JoinError::Moving);
                 }
-                let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
-                if list.needs_a_vouch(machine, (self.now)()) {
-                    return Err(RosterError::NeedsAVouch.into());
+                let standing = self.inside.as_ref().map(|it| it.standing());
+                match standing {
+                    Some(Standing::Cut | Standing::AnotherAccount) => Err(JoinError::NoAccount),
+                    _ => {
+                        let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+                        let mut may_vouch = list.controllers();
+                        may_vouch.remove(&machine);
+                        if may_vouch.is_empty() && list.needs_a_vouch(machine, (self.now)()) {
+                            return Err(RosterError::NeedsAVouch.into());
+                        }
+                        Ok(())
+                    }
                 }
-                Ok(())
             };
             let person = Typist {
                 may_join,
@@ -137,6 +178,8 @@ impl<L: Line, K: JoinKeys, B: Deref<Target = Mutex<Roster<K>>>> Joins<L, B> {
                 with,
                 until: Instant::now() + Duration::from_secs(LASTS_SECONDS),
                 has_accepted: &has_accepted,
+                bell: &self.bell,
+                rings: Turn::default(),
             };
             let meeting = Meeting {
                 session,
@@ -174,6 +217,11 @@ const fn why_of(why: JoinError) -> Why {
         JoinError::NoKey | JoinError::NoOrderKey => Why::NoKey,
         JoinError::NotAccepted => Why::NotAccepted,
         JoinError::Moving => Why::Moving,
+        JoinError::NoAccount => Why::NotInAnAccount,
+        JoinError::NotVouched(NotVouched::SaidNo) => Why::NotVouched,
+        JoinError::NotVouched(NotVouched::WrongNumber) => Why::WrongNumberThere,
+        JoinError::NotVouched(NotVouched::TooManyTries) => Why::TooManyTries,
+        JoinError::NotVouched(NotVouched::Failed) => Why::Failed,
     }
 }
 

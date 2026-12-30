@@ -375,10 +375,12 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
             is_moving: Box::new(|_| false),
             now: || NOW,
             one: tokio::sync::Mutex::new(()),
+            bell: Default::default(),
         },
         entered: Arc::default(),
         about: None,
         inside: None,
+        vouches: None,
         starts_over: Box::new(move || {
             let list = Arc::clone(&starting);
             Box::pin(async move {
@@ -401,6 +403,7 @@ async fn joins_through_the_door(linux: &Here, place: &str, safe: &Rc<Safe>) -> [
         is_moving: Box::new(|_| false),
         now: || NOW,
         one: tokio::sync::Mutex::new(()),
+        bell: Default::default(),
     };
     let (shows, mut shown) = mpsc::unbounded_channel();
     let (types, typed) = oneshot::channel();

@@ -49,6 +49,7 @@ struct HostAsk: Decodable {
         case signOrder(HostOrder)
         case confirm(BridgeName, HostToConfirm)
         case acceptJoin(BridgeName, HostJoining)
+        case vouch(BridgeName, by: HostMachine, HostJoining)
         case makeConfirmKey(BridgeName)
         case keepConfirmKey(BridgeName)
         case orderKey(HostMachine)
@@ -65,6 +66,12 @@ struct HostAsk: Decodable {
 
         private struct Accept: Decodable {
             let bridge: BridgeName
+            let joining: HostJoining
+        }
+
+        private struct Vouch: Decodable {
+            let bridge: BridgeName
+            let by: HostMachine
             let joining: HostJoining
         }
 
@@ -94,6 +101,9 @@ struct HostAsk: Decodable {
             case "acceptJoin":
                 let accept: Accept = try one.read()
                 self = .acceptJoin(accept.bridge, accept.joining)
+            case "vouch":
+                let vouch: Vouch = try one.read()
+                self = .vouch(vouch.bridge, by: vouch.by, vouch.joining)
             case "signList":
                 let list: List = try one.read()
                 self = .signList(list.text, by: list.of)
@@ -394,6 +404,11 @@ public actor HostTalk {
                 let point = try keys.makeConfirmKey(for: bridge)
                 kept.made(point, of: bridge, for: ask.errand)
                 answer = .bytes(point)
+            case .vouch(let bridge, let machine, let joining):
+                guard try keys.orderPoint(of: machine) != nil,
+                    case .ask(let box) = kept.judge(vouching: joining, by: machine, with: bridge, for: ask.errand)
+                else { return reply(.failed, to: ask.number) }
+                return open(box, as: ask.number)
             case .acceptJoin(let bridge, let joining):
                 guard let orders = try keys.orderPoint(of: joining.ours.identity),
                     case .ask(let box) = kept.judge(accepting: joining, with: bridge, orders: orders, for: ask.errand)
