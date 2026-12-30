@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use data_encoding::HEXLOWER;
 
 use crate::providers::App;
+use crate::usage::Caps;
 
 pub struct Settings {
     pub origin: String,
@@ -13,12 +14,22 @@ pub struct Settings {
     pub github: App,
     pub google: App,
     pub google_codes: App,
+    pub caps: Caps,
 }
 
 impl Settings {
     pub fn read(var: impl Fn(&str) -> Option<String>) -> Result<Self, &'static str> {
         let origin = var("KB_ORIGIN").filter(|it| is_origin(it));
         let port = var("KB_PORT").and_then(|it| it.parse().ok());
+        let bytes = |name: &'static str, unit: u64| {
+            let number = var(name).and_then(|it| it.parse::<u64>().ok());
+            let number = number.filter(|it| *it != 0).ok_or(name)?;
+            number.checked_mul(unit).ok_or(name)
+        };
+        let caps = Caps {
+            account: bytes("KB_ACCOUNT_MONTH_GB", 1_000_000_000)?,
+            month: bytes("KB_MONTH_GB", 1_000_000_000)?,
+        };
         let secrets = PathBuf::from(var("CREDENTIALS_DIRECTORY").ok_or("CREDENTIALS_DIRECTORY")?);
         Ok(Self {
             origin: origin.ok_or("KB_ORIGIN")?,
@@ -29,6 +40,7 @@ impl Settings {
             github: app(&secrets.join("github")).ok_or("github")?,
             google: app(&secrets.join("google")).ok_or("google")?,
             google_codes: app(&secrets.join("google-codes")).ok_or("google-codes")?,
+            caps,
         })
     }
 }
@@ -120,6 +132,8 @@ mod tests {
                 "KB_ORIGIN" => Some("https://ours.example".to_owned()),
                 "KB_PORT" => Some("8700".to_owned()),
                 "KB_FOLDER" => Some("data".to_owned()),
+                "KB_ACCOUNT_MONTH_GB" => Some("200".to_owned()),
+                "KB_MONTH_GB" => Some("20000".to_owned()),
                 _ => Some(secrets.clone()),
             })
         };
@@ -135,6 +149,7 @@ mod tests {
         let settings = read().ok().unwrap();
         assert_eq!((settings.key, settings.port), ([42; 32], 8700));
         assert_eq!(settings.relay, [43; 32]);
+        assert_eq!(settings.caps, Caps::default());
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

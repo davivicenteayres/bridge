@@ -16,6 +16,7 @@ const MARK: &str = "key-mark";
 const CLOCK: &str = "clock";
 const GUESTS: &str = "guests";
 const ENDED: &str = "ended";
+const USAGE: &str = "usage";
 const VERSION: u32 = 1;
 
 #[derive(Serialize)]
@@ -113,6 +114,14 @@ impl Shelf {
 
     pub fn keep_ended(&self, ended: &impl Serialize) -> io::Result<()> {
         self.replace(&self.folder.join(ENDED), &serde_json::to_vec(ended)?)
+    }
+
+    pub fn usage<T: DeserializeOwned>(&self) -> Found<T> {
+        self.found(USAGE)
+    }
+
+    pub fn keep_usage(&self, usage: &impl Serialize) -> io::Result<()> {
+        self.replace(&self.folder.join(USAGE), &serde_json::to_vec(usage)?)
     }
 
     fn found<T: DeserializeOwned>(&self, name: &str) -> Found<T> {

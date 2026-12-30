@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -267,6 +268,18 @@ struct Relayed {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct HasPassed {
+    batch: String,
+    passed: BTreeMap<String, u64>,
+}
+
+#[derive(Serialize)]
+struct Slow {
+    slow: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Undoing {
     at: Option<u64>,
 }
@@ -310,6 +323,8 @@ struct Seen {
     has_no_owner: bool,
     deletes_now: bool,
     may_cancel: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slow_until: Option<u64>,
     deletion: Option<book::Waiting>,
     not_delivered: Vec<u64>,
     machines: Vec<Machine>,
@@ -368,6 +383,8 @@ impl Server {
             .route("/v1/nonce", get(nonce))
             .route("/v1/{action}", post(asked))
             .route("/relay-may", post(relay_may))
+            .route("/relay-passed", post(relay_passed))
+            .route("/status", post(status))
             .route("/allow-next", post(allow_next))
             .route("/allow-undo", post(allow_undo))
             .route("/go/{ticket}", get(go))
@@ -402,6 +419,33 @@ impl Server {
             Ok(may.map(|it| HEXLOWER.encode(&it.0)).collect())
         });
         said(&May { may: may.await? })
+    }
+
+    async fn has_passed(self: &Arc<Self>, headers: &HeaderMap, body: &Bytes) -> Said {
+        from_inside(headers, RELAY, &self.relay)?;
+        let HasPassed { batch, passed } = read(body)?;
+        if batch.len() != 32 {
+            return Err(BAD_BODY);
+        }
+        let read = passed.into_iter().map(|(machine, bytes)| {
+            let machine = unhex(&machine).ok_or(BAD_BODY)?;
+            Ok((machine, bytes))
+        });
+        let passed: BTreeMap<Identity, u64> = read.collect::<Result<_, No>>()?;
+        let told = self.on_disk(move |book| Ok(book.passed(&batch, &passed, unix_now())?));
+        let told = told.await?;
+        if let Some(percent) = told.warns {
+            eprintln!("bridge-accounts: a passagem já vai em {percent}% do mês.");
+        }
+        said(&Slow {
+            slow: told.slow.iter().map(|it| HEXLOWER.encode(it)).collect(),
+        })
+    }
+
+    async fn status(self: &Arc<Self>, headers: &HeaderMap) -> Said {
+        from_inside(headers, ADMIN, &self.admin)?;
+        let month = self.on_disk(|book| Ok(book.month(unix_now()))).await?;
+        said(&month)
     }
 
     async fn allow_next(self: &Arc<Self>, headers: &HeaderMap) -> Said {
@@ -874,6 +918,18 @@ fn from_inside(headers: &HeaderMap, name: &str, ours: &Secret) -> Result<(), No>
     Ok(())
 }
 
+async fn relay_passed(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    answered(server.has_passed(&headers, &body).await)
+}
+
+async fn status(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    answered(server.status(&headers).await)
+}
+
 async fn relay_may(State(server): State<Arc<Server>>, headers: HeaderMap, body: Bytes) -> Response {
     answered(server.may_relay(&headers, &body).await)
 }
@@ -996,6 +1052,7 @@ fn see(book: &Book, from: Identity) -> Said {
         has_no_owner: account.has_no_owner(),
         deletes_now: account.deletes_now(from),
         may_cancel: account.may_cancel_a_deletion(from),
+        slow_until: book.slow_until(from, unix_now()),
         deletion: book.deletion(from),
         not_delivered: not_delivered.collect(),
         machines,

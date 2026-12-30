@@ -44,6 +44,10 @@ pub(super) async fn our_relay<A: Asks>(asks: A) -> (RelayUrl, Relay<A>) {
         url: url.clone(),
         listener,
         finds_addresses: None,
+        speeds: bridge_relay::gate::Speeds {
+            total: 1 << 30,
+            slow: 256 * 1024,
+        },
     };
     (url, Relay::open(place, asks).await.unwrap())
 }
@@ -164,4 +168,73 @@ async fn two_that_meet_by_the_relay_find_the_direct_way() {
     let (_here, there) = pair(false);
     let far = Far::new(&there, &relay, by_both).await;
     assert_eq!(far.is_seen().await, How::Direct);
+}
+
+struct Slowed;
+
+impl Asks for Slowed {
+    async fn may(&self, machines: &[EndpointId]) -> Option<BTreeSet<EndpointId>> {
+        Some(machines.iter().copied().collect())
+    }
+
+    async fn passed(
+        &self,
+        _batch: &str,
+        passed: &BTreeMap<EndpointId, u64>,
+    ) -> Option<BTreeSet<EndpointId>> {
+        Some(passed.keys().copied().collect())
+    }
+}
+
+#[tokio::test]
+async fn a_small_question_is_answered_while_a_slow_computer_sends_a_lot() {
+    const ALPN: &[u8] = b"slow";
+    let (relay, open) = our_relay(Slowed).await;
+    let secrets = [1, 2].map(|seed| SecretKey::from_bytes(&[seed; 32]));
+    let ids = secrets
+        .each_ref()
+        .map(|it| MachineId::new(*it.public().as_bytes()));
+    let [mine, theirs] = secrets;
+    let bound = async |secret, other| {
+        let builder = secured(secret, std::slice::from_ref(&relay), Guests::new([other]));
+        online(only_by_relay(builder.alpns(vec![ALPN.to_vec()]))).await
+    };
+    let (here, there) = (bound(mine, ids[1]).await, bound(theirs, ids[0]).await);
+    open.says_what_passed().await;
+    let answers = tokio::spawn({
+        let there = there.clone();
+        async move {
+            let line = there.accept().await.unwrap().await.unwrap();
+            let mut flood = line.accept_uni().await.unwrap();
+            let drains = async { while let Ok(Some(_)) = flood.read_chunk(65_536).await {} };
+            let echoes = async {
+                while let Ok((mut says, mut asked)) = line.accept_bi().await {
+                    let asked = asked.read_to_end(64).await.unwrap();
+                    says.write_all(&asked).await.unwrap();
+                    says.finish().unwrap();
+                }
+            };
+            tokio::join!(drains, echoes);
+        }
+    });
+    let address = EndpointAddr::new(there.id()).with_relay_url(relay.clone());
+    let line = here.connect(address, ALPN).await.unwrap();
+    let mut flood = line.open_uni().await.unwrap();
+    let floods = tokio::spawn(async move { while flood.write_all(&[7; 65_536]).await.is_ok() {} });
+    let (mut slowest, began) = (Duration::ZERO, tokio::time::Instant::now());
+    while began.elapsed() < Duration::from_secs(12) {
+        let asked = tokio::time::Instant::now();
+        let (mut says, mut heard) = line.open_bi().await.unwrap();
+        says.write_all(b"see").await.unwrap();
+        says.finish().unwrap();
+        let heard = timeout(SOON, heard.read_to_end(64)).await.unwrap().unwrap();
+        assert_eq!(heard, b"see");
+        slowest = slowest.max(asked.elapsed());
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    assert!(slowest < Duration::from_secs(6), "{slowest:?}");
+    let sent = open.bytes_sent();
+    assert!(sent < 12 * 512 * 1024, "it was slow: {sent}");
+    floods.abort();
+    answers.abort();
 }

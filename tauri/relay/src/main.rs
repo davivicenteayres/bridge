@@ -36,6 +36,7 @@ async fn run() -> Result<(), String> {
         url: settings.url,
         listener,
         finds_addresses: Some((everywhere, settings.tls)),
+        speeds: settings.speeds,
     };
     let relay = Relay::open(place, accounts).await;
     let relay = relay.map_err(|why| format!("não abri o relé: {why}"))?;

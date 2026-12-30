@@ -633,6 +633,7 @@ dependencies = [
 name = "bridge-relay"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "bridge-accounts",
  "data-encoding",
  "iroh-base",
@@ -643,6 +644,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "socket2",
  "tokio",
 ]
 

@@ -1,8 +1,10 @@
 pub mod door;
+pub mod gate;
 pub mod settings;
+mod toll;
 
 use std::io;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,22 +14,39 @@ use iroh_relay::server::{
     ClientRateLimit, Limits, QuicConfig, RelayConfig, RelayUrls, Server, ServerConfig,
 };
 use rustls::ServerConfig as Tls;
+use socket2::SockRef;
+use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 
 use crate::door::{Asks, Door};
+use crate::gate::{Gate, Speeds};
+use crate::toll::Toll;
 
 const BYTES_A_SECOND: NonZeroU32 = NonZeroU32::MIN.saturating_add(2 * 1024 * 1024 - 1);
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(50);
+const LOOKS_FOR_THE_GATE_EVERY: Duration = Duration::from_secs(1);
+const HOLDS: usize = 32 * 1024;
 const ASKS_AGAIN_EVERY: Duration = Duration::from_mins(5);
 
 pub struct Place {
     pub url: RelayUrl,
     pub listener: TcpListener,
     pub finds_addresses: Option<(SocketAddr, Tls)>,
+    pub speeds: Speeds,
 }
 
 pub struct Relay<A> {
     server: Server,
     door: Arc<Door<A>>,
+    gate: Arc<Gate>,
+    keeps: JoinHandle<()>,
+    toll: Mutex<Toll>,
+}
+
+impl<A> Drop for Relay<A> {
+    fn drop(&mut self) {
+        self.keeps.abort();
+    }
 }
 
 pub struct Counts {
@@ -38,8 +57,14 @@ pub struct Counts {
 
 impl<A: Asks> Relay<A> {
     pub async fn open(place: Place, asks: A) -> io::Result<Self> {
-        let door = Arc::new(Door::new(asks));
-        let mut relay = RelayConfig::from_http_listener(place.listener)?;
+        let gate = Gate::new(place.speeds);
+        let door = Arc::new(Door::new(asks, Arc::clone(&gate)));
+        SockRef::from(&place.listener).set_recv_buffer_size(HOLDS)?;
+        place.listener.set_nonblocking(true)?;
+        let outside = tokio::net::TcpListener::from_std(place.listener)?;
+        let inside = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let behind = inside.local_addr()?;
+        let mut relay = RelayConfig::from_http_listener(inside)?;
         relay.access = door.clone();
         let urls = RelayUrls::new([place.url]);
         relay.relay_urls = Some(urls.map_err(|_| io::Error::other("the address"))?);
@@ -55,7 +80,14 @@ impl<A: Asks> Relay<A> {
         });
         let server = Server::spawn(config).await;
         let server = server.map_err(|why| io::Error::other(why.to_string()))?;
-        Ok(Self { server, door })
+        let keeps = tokio::spawn(Arc::clone(&gate).keep(outside, behind));
+        Ok(Self {
+            server,
+            door,
+            gate,
+            keeps,
+            toll: Mutex::default(),
+        })
     }
 
     pub fn counts(&self) -> Counts {
@@ -80,14 +112,36 @@ impl<A: Asks> Relay<A> {
         }
     }
 
+    pub async fn says_what_passed(&self) {
+        let mut toll = self.toll.lock().await;
+        toll.add(self.gate.passed(), self.gate.slow());
+        while let Some((batch, passed)) = toll.next() {
+            let Some(slow) = self.door.asks.passed(batch, passed).await else {
+                return;
+            };
+            self.gate.slows(&passed.keys().copied().collect(), &slow);
+            toll.was_heard();
+        }
+    }
+
     pub async fn keep_asking(&self) {
         let asks = async {
             loop {
                 tokio::time::sleep(ASKS_AGAIN_EVERY).await;
                 self.ask_again().await;
+                self.says_what_passed().await;
             }
         };
-        tokio::join!(asks, self.keep_few_each());
+        let fell = async {
+            while !self.keeps.is_finished() {
+                tokio::time::sleep(LOOKS_FOR_THE_GATE_EVERY).await;
+            }
+        };
+        tokio::select! {
+            () = asks => {}
+            () = self.keep_few_each() => {}
+            () = fell => {}
+        }
     }
 
     async fn keep_few_each(&self) {
@@ -144,6 +198,10 @@ mod tests {
             url: url.clone(),
             listener,
             finds_addresses: None,
+            speeds: Speeds {
+                total: 1 << 30,
+                slow: 256 * 1024,
+            },
         };
         let relay = Relay::open(place, Everyone).await.unwrap();
         let secret = SecretKey::from_bytes(&[1; 32]);

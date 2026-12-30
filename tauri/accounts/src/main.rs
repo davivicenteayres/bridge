@@ -34,8 +34,9 @@ async fn main() -> ExitCode {
     let ended = match words.as_slice() {
         [] => run().await,
         ["allow-next"] => return told(allow_next().await),
+        ["status"] => return told(status().await),
         ["allow-undo"] => return told(allow_undo().await),
-        _ => Err("só conheço allow-next e allow-undo".to_owned()),
+        _ => Err("só conheço status, allow-next e allow-undo".to_owned()),
     };
     let why = match ended {
         Ok(()) => "fechou".to_owned(),
@@ -56,6 +57,24 @@ fn told(done: Result<String, String>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+#[derive(Deserialize)]
+struct Month {
+    percent: u64,
+    slow: usize,
+}
+
+async fn status() -> Result<String, String> {
+    let said = asked("status", "").await?;
+    let Month { percent, slow } =
+        serde_json::from_str(&said).map_err(|_| "não entendi o servidor".to_owned())?;
+    let slow = match slow {
+        0 => "Nenhuma conta vai devagar".to_owned(),
+        1 => "1 conta vai devagar".to_owned(),
+        many => format!("{many} contas vão devagar"),
+    };
+    Ok(format!("A passagem gastou {percent}% do mês. {slow}."))
 }
 
 async fn allow_next() -> Result<String, String> {
@@ -132,7 +151,9 @@ async fn run() -> Result<(), String> {
     let providers = Providers::new(&settings.origin, github, google, codes);
     let providers = providers.map_err(|_| "não preparei o GitHub e o Google")?;
     let book = Book::open(&settings.folder, AccountKey::new(&settings.key));
-    let book = book.map_err(|why| format!("não abri as contas: {why}"))?;
+    let book = book
+        .map_err(|why| format!("não abri as contas: {why}"))?
+        .with_caps(settings.caps);
     let server = Server::new(
         &settings.origin,
         settings.relay,
