@@ -1,0 +1,243 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import BridgeCore
+
+private final class FakeHostKeys: HostKeys {
+    let signed = Mutex<[String]>([])
+    let hasKeys: Bool
+    let answersBox: Bool
+
+    init(hasKeys: Bool = true, answersBox: Bool = true) {
+        self.hasKeys = hasKeys
+        self.answersBox = answersBox
+    }
+
+    func orderPoint() throws -> Data? { hasKeys ? Data([1]) : nil }
+    func makeOrderKey() throws -> Data { Data([2]) }
+    func confirmPoint(of bridge: BridgeName) throws -> Data? { hasKeys ? Data([3]) : nil }
+    func deleteConfirmKey(of bridge: BridgeName) throws {}
+
+    func signOrder(_ text: String) throws -> Data? {
+        signed.withLock { $0.append(text) }
+        return hasKeys ? Data([4]) : nil
+    }
+
+    func confirm(_ box: HostBox) async -> Data? {
+        guard !answersBox else { return Data([5]) }
+        try? await Task.sleep(for: .seconds(60))
+        signed.withLock { $0.append("box closed: \(Task.isCancelled)") }
+        return Data([6])
+    }
+}
+
+@Suite struct HostTalkTests {
+    private static let file = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/host-link.json")
+    private static let agent = "4c86d518-b982-4015-a022-6f47f914e501"
+    private static let ready = #"{"ready":{"version":1}}"#
+
+    private struct Shared: Decodable {
+        struct News: Decodable {
+            let news: HostLine.News
+        }
+        let news: [News]
+        let others: [HostLine]
+    }
+
+    private struct Bridge {
+        let pipe = FakeEloPipe()
+        let talk: HostTalk
+        let running: Task<Void, Never>
+
+        init(_ keys: FakeHostKeys = FakeHostKeys(), isReady: Bool = true) async {
+            let talk = HostTalk(pipe: pipe, keys: keys)
+            self.talk = talk
+            running = Task { await talk.run() }
+            guard isReady else { return }
+            pipe.say(HostTalkTests.ready)
+            _ = await next()
+        }
+
+        func next() async -> HostEvent? {
+            for await event in talk.events { return event }
+            return nil
+        }
+    }
+
+    private let there: HostMachine
+    private var stop: HostRequest { .stop(on: there, agent: Self.agent) }
+
+    init() throws {
+        there = try #require(HostMachine(String(repeating: "02", count: 32)))
+    }
+
+    private func order(_ errand: UInt64, _ word: String = "signOrder", number: Int = 1) -> String {
+        let nonce = Data(repeating: 3, count: 32).base64EncodedString()
+        let from = String(repeating: "01", count: 32)
+        let parts =
+            #"{"from":"\#(from)","to":"\#(there.text)","action":"stop","data":"{\"agent\":\"\#(Self.agent)\"}","nonce":"\#(nonce)"}"#
+        let pass = #"{"pass":{"from":"\#(from)","to":"\#(there.text)","allows":"lookAndStop","nonce":"\#(nonce)"}}"#
+        let what = word == "signOrder" ? parts : #"{"bridge":"\#(String(repeating: "ab", count: 16))","what":\#(pass)}"#
+        return #"{"asks":{"number":\#(number),"errand":\#(errand),"what":{"\#(word)":\#(what)}}}"#
+    }
+
+    @Test func everyLineOfTheHostIsRead() throws {
+        let shared = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file))
+        let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
+        let news = shared.news.map(\.news.what)
+        #expect(news.count == 23 && shared.others.count == 10)
+        #expect(
+            Array(news.prefix(9)) == [
+                .goes(at: 4, of: 10), .opensWithout(HostLeftOut(why: .through(there), skipsPermissions: true, readsOutside: false)),
+                .opensWithout(HostLeftOut(why: .notOpenFromOutside, skipsPermissions: true, readsOutside: true)),
+                .opensWithout(HostLeftOut(why: nil, skipsPermissions: false, readsOutside: false)), .ended(.moved(.arrived(.awake))),
+                .ended(.moved(.stayed(.refused(.busy)))), .ended(.moved(.unsettled(.twoAwake))), .ended(.here(.backAsleep)),
+                .ended(.here(.arrived(.asleep))),
+            ])
+        guard case .ended(.crossings(let crossings)) = news[9], let known = crossings.known.first else {
+            Issue.record("no crossings")
+            return
+        }
+        #expect(known.phase == .arrived && known.isAsleep && known.isBrought && known.landing == lands && crossings.unreadable == 1)
+        #expect(news[10...11] == [.ended(.setAside(2)), .ended(.refused(.crossingClosed))])
+        guard case .ended(.done(.agents(let list))) = news[12] else {
+            Issue.record("no agents")
+            return
+        }
+        #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
+        #expect(
+            news[13...] == [
+                .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
+                .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
+                .ended(.done(.notDone(.presetClosed))), .ended(.noRoad), .ended(.notSent), .ended(.notConfirmed), .ended(.cancelled),
+                .ended(.unsure), .ended(.forgotten),
+            ])
+    }
+
+    @Test func aRequestGoesOutTheOrderIsSignedOnceAndTheEndIsTold() async throws {
+        let bridge = await Bridge()
+        let errand = try await bridge.talk.ask(stop)
+        await bridge.pipe.waitFor(1)
+        #expect(bridge.pipe.lines[0].contains(#""wants""#))
+        bridge.pipe.say(order(errand, "confirm", number: 1))
+        await bridge.pipe.waitFor(2)
+        #expect(bridge.pipe.lines[1].contains(#""bytes":"BQ==""#))
+        bridge.pipe.say(order(errand, number: 2))
+        bridge.pipe.say(order(errand, number: 3))
+        await bridge.pipe.waitFor(4)
+        #expect(bridge.pipe.lines[2].contains(#""bytes":"BA==""#) && bridge.pipe.lines[3].contains(#""failed""#))
+        bridge.pipe.say(#"{"news":{"errand":\#(errand),"what":{"ended":"unsure"}}}"#)
+        #expect(await bridge.next() == .news(errand: errand, .ended(.unsure)))
+        bridge.pipe.say(#"{"news":{"errand":\#(errand),"what":{"ended":"unsure"}}}"#)
+        #expect(await bridge.next() == .closed(.notUnderstood))
+        #expect(bridge.pipe.closed)
+        await #expect(throws: HostUnasked.notOpen) { try await bridge.talk.ask(stop) }
+    }
+
+    @Test func cancellingClosesTheBoxAndNothingIsSigned() async throws {
+        for byTheHost in [false, true] {
+            let keys = FakeHostKeys(answersBox: false)
+            let bridge = await Bridge(keys)
+            let errand = try await bridge.talk.ask(stop)
+            bridge.pipe.say(order(errand, "confirm", number: 1))
+            bridge.pipe.say(#"{"asks":{"number":9,"what":"orderKey"}}"#)
+            await bridge.pipe.waitFor(2)
+            if byTheHost {
+                bridge.pipe.say(#"{"neverMind":{"number":1}}"#)
+            } else {
+                await bridge.talk.cancel(errand)
+            }
+            for _ in 0..<500 where keys.signed.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(keys.signed.withLock { $0 } == ["box closed: true"])
+            await bridge.pipe.waitFor(byTheHost ? 2 : 4)
+            let said = bridge.pipe.lines.dropFirst(2)
+            #expect(said.contains { $0.contains(#""givesUp""#) } != byTheHost)
+            #expect(!said.contains { $0.contains(#""bytes""#) })
+            await bridge.talk.stop()
+        }
+    }
+
+    @Test func theKeysAreSaidWhenThereAreSomeAndAListIsOnlySignedAsOne() async {
+        for hasKeys in [true, false] {
+            let bridge = await Bridge(FakeHostKeys(hasKeys: hasKeys))
+            let name = String(repeating: "ab", count: 16)
+            for what in [
+                #""orderKey""#, #"{"confirmKey":{"bridge":"\#(name)"}}"#, #"{"signList":{"text":"kiwibridge-host-list-v1\n1"}}"#,
+                #"{"signList":{"text":"kiwibridge-host-order-v1\n1"}}"#, #"{"makeConfirmKey":{"bridge":"\#(name)"}}"#,
+                #"{"deleteConfirmKey":{"bridge":"\#(name)"}}"#,
+            ] {
+                bridge.pipe.say(#"{"asks":{"number":1,"what":\#(what)}}"#)
+            }
+            await bridge.pipe.waitFor(6)
+            let isBytes = bridge.pipe.lines.map { $0.contains(#""bytes""#) }
+            #expect(isBytes == [hasKeys, hasKeys, hasKeys, false, false, false])
+            #expect(bridge.pipe.lines[3].contains("failed") && bridge.pipe.lines[4].contains("failed"))
+            #expect(bridge.pipe.lines[5].contains("done"))
+            await bridge.talk.stop()
+        }
+    }
+
+    @Test func aMessageTooLongIsNeverSentAndTheTalkGoesOn() async throws {
+        let bridge = await Bridge()
+        let there = there
+        let say = { (text: String) in HostRequest.say(on: there, agent: Self.agent, text: text) }
+        for text in [String(repeating: "a", count: 300_000), String(repeating: "\u{1}", count: 6000), String(repeating: "é", count: 17_000)] {
+            await #expect(throws: HostUnasked.tooLong) { try await bridge.talk.ask(say(text)) }
+        }
+        #expect(bridge.pipe.lines.isEmpty)
+        #expect(try await bridge.talk.ask(say(String(repeating: "😀", count: 4000))) == 1)
+        #expect(bridge.pipe.lines.count == 1)
+        await bridge.talk.stop()
+    }
+
+    @Test func nothingIsAnsweredBeforeTheVersionIsKnown() async {
+        for line in [
+            #"{"asks":{"number":1,"what":{"signList":{"text":"kiwibridge-host-list-v1\n1"}}}}"#, #"{"asks":{"number":1,"what":"orderKey"}}"#,
+            #"{"neverMind":{"number":1}}"#,
+        ] {
+            let keys = FakeHostKeys()
+            let bridge = await Bridge(keys, isReady: false)
+            bridge.pipe.say(line)
+            #expect(await bridge.next() == .closed(.notUnderstood))
+            #expect(bridge.pipe.lines.isEmpty && keys.signed.withLock { $0.isEmpty })
+        }
+    }
+
+    @Test func whatIsNotUnderstoodClosesTheTalk() async {
+        let lines = [
+            "", "{}", #"{"other":1}"#, #"{"ready":{"version":2}}"#, #"{"ready":{"version":1},"x":1}"#, #"{"settled":{"crossing":"a","how":"x"}}"#,
+        ]
+        for line in lines {
+            let bridge = await Bridge(isReady: false)
+            bridge.pipe.say(line)
+            #expect(await bridge.next() == .closed(.notUnderstood), "\(line)")
+        }
+        let twice = await Bridge()
+        twice.pipe.say(Self.ready)
+        #expect(await twice.next() == .closed(.notUnderstood))
+        let gone = await Bridge()
+        gone.pipe.windows.finish()
+        #expect(await gone.next() == .closed(.hostGone))
+    }
+
+    @Test func aRealProgramIsHeardOnBothWaysOut() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "host-talk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let program = folder.appending(path: "host")
+        try Data("#!/bin/sh\necho 'aberto.' >&2\necho '\(Self.ready)'\ncat > /dev/null\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+        let said = Mutex<[String]>([])
+        let talk = try #require(HostTalk.open(program, keys: FakeHostKeys()) { line in said.withLock { $0.append(line) } })
+        let running = Task { await talk.run() }
+        var events = talk.events.makeAsyncIterator()
+        #expect(await events.next() == .ready)
+        for _ in 0..<500 where said.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(said.withLock { $0 } == ["aberto."])
+        await talk.stop()
+        #expect(await events.next() == .closed(.hostGone))
+        await running.value
+    }
+}

@@ -122,6 +122,25 @@ jobs:
       - name: test / unit
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: swift test
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: mac-host-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - name: app / rust
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: app / the program that talks to the other computers
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: tauri
+        run: cargo build --release --locked -p bridge-host --bin bridge-host
       - name: app / build it and keep it open in the demo
         id: app
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
