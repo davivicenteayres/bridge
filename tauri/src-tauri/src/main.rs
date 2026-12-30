@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use bridge_core::Computer;
-use bridge_core::instance::{Opening, STILL_CLOSING};
+use bridge_core::instance::Opening;
 use bridge_core::log::{AppLog, Area, Level, LogFile, exit_reason, page_load_line};
 use tauri::Manager;
 use tauri::webview::PageLoadEvent;
@@ -167,11 +167,11 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             return ExitCode::FAILURE;
         }
-        Opening::StillClosing => {
-            eprintln!("{STILL_CLOSING}");
+        Opening::Refused(why) => {
+            eprintln!("{why}");
             #[cfg(windows)]
             if !bridge_core::autostart::starts_in_the_tray(std::env::args()) {
-                bridge_win_sys::show_message("Bridge", STILL_CLOSING);
+                bridge_win_sys::show_message("Bridge", why);
             }
             return ExitCode::FAILURE;
         }
