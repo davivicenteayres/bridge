@@ -1,6 +1,7 @@
-use std::fs;
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +10,7 @@ use super::parcel::{Incoming, PieceError};
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
+const MOST_UNKNOWN: usize = 200;
 const STATE: &str = "state.json";
 const PARTS: &str = "parts";
 
@@ -41,8 +43,16 @@ pub enum Phase {
     Arrived,
     Dead,
     Paused,
+    Sent,
     Released,
     Back,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Proof {
+    NeverArrives,
+    ThePerson,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +64,10 @@ pub struct Crossing {
     pub total: Option<Total>,
     pub phase: Phase,
     pub since: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_asleep: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_by: Option<Proof>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +83,9 @@ pub enum LedgerError {
     NotTheSame,
     OneAtATime,
     Unknown,
+    NotProven,
+    Full,
+    AlreadyOpen,
     Piece(PieceError),
     Disk,
 }
@@ -81,26 +98,80 @@ impl From<io::Error> for LedgerError {
 
 pub struct Ledger {
     folder: PathBuf,
+    turn: Mutex<File>,
 }
 
 impl Ledger {
-    pub fn at(folder: &Path) -> io::Result<Self> {
+    pub fn at(folder: &Path, now: u64) -> Result<Self, LedgerError> {
         if !folder.is_dir() {
             if let Some(parent) = folder.parent() {
                 fs::create_dir_all(parent)?;
             }
             new_folder(folder)?;
         }
-        Ok(Self {
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(folder.join("lock"))?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
+            Err(TryLockError::Error(why)) => return Err(why.into()),
+        }
+        let ledger = Self {
             folder: folder.to_owned(),
-        })
+            turn: Mutex::new(lock),
+        };
+        for mut known in ledger.readable()? {
+            if known.phase == Phase::Waking {
+                known.phase = Phase::Arrived;
+                known.since = now;
+                ledger.write(&known)?;
+            }
+        }
+        Ok(ledger)
     }
 
     pub fn folder_of(&self, id: &CrossingId) -> PathBuf {
         self.folder.join(&id.0)
     }
 
+    fn turn(&self) -> MutexGuard<'_, File> {
+        self.turn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn get(&self, id: &CrossingId) -> Result<Option<Crossing>, LedgerError> {
+        let _turn = self.turn();
+        self.read(id)
+    }
+
+    pub fn all(&self) -> Result<Vec<Crossing>, LedgerError> {
+        let _turn = self.turn();
+        self.read_all()
+    }
+
+    pub fn set_unreadable_aside(&self) -> Result<usize, LedgerError> {
+        let _turn = self.turn();
+        let mut aside = 0;
+        for id in self.ids()? {
+            if self.read(&id).is_err() {
+                fs::rename(self.folder_of(&id), self.aside(&id))?;
+                sync_folder(&self.folder)?;
+                aside += 1;
+            }
+        }
+        Ok(aside)
+    }
+
+    fn aside(&self, id: &CrossingId) -> PathBuf {
+        self.folder.join(format!("unreadable-{}", id.0))
+    }
+
+    fn read(&self, id: &CrossingId) -> Result<Option<Crossing>, LedgerError> {
+        if self.aside(id).exists() {
+            return Err(LedgerError::Disk);
+        }
         match fs::read(self.folder_of(id).join(STATE)) {
             Ok(bytes) => serde_json::from_slice(&bytes)
                 .ok()
@@ -112,16 +183,27 @@ impl Ledger {
         }
     }
 
-    pub fn all(&self) -> Result<Vec<Crossing>, LedgerError> {
-        let mut all = Vec::new();
+    fn ids(&self) -> Result<Vec<CrossingId>, LedgerError> {
+        let mut ids = Vec::new();
         for entry in fs::read_dir(&self.folder)? {
             let name = entry?.file_name();
-            let Some(id) = name.to_str().and_then(CrossingId::new) else {
-                continue;
-            };
-            all.extend(self.get(&id)?);
+            ids.extend(name.to_str().and_then(CrossingId::new));
         }
-        Ok(all)
+        Ok(ids)
+    }
+
+    fn read_all(&self) -> Result<Vec<Crossing>, LedgerError> {
+        let ids = self.ids()?;
+        let all: Result<Vec<_>, _> = ids.iter().map(|id| self.read(id)).collect();
+        Ok(all?.into_iter().flatten().collect())
+    }
+
+    fn readable(&self) -> Result<Vec<Crossing>, LedgerError> {
+        let ids = self.ids()?;
+        Ok(ids
+            .iter()
+            .filter_map(|id| self.read(id).ok().flatten())
+            .collect())
     }
 
     pub fn receive(
@@ -132,6 +214,7 @@ impl Ledger {
         total: Total,
         now: u64,
     ) -> Result<Incoming, LedgerError> {
+        let _turn = self.turn();
         if let Some(known) = self.known(id, with)? {
             match known.phase {
                 Phase::Receiving => {}
@@ -143,7 +226,7 @@ impl Ledger {
             }
         } else {
             let is_busy = self
-                .all()?
+                .read_all()?
                 .iter()
                 .any(|other| matches!(other.phase, Phase::Receiving | Phase::Waking));
             if is_busy {
@@ -156,17 +239,32 @@ impl Ledger {
                 total: Some(total),
                 phase: Phase::Receiving,
                 since: now,
+                is_asleep: false,
+                back_by: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
     }
 
     pub fn waking(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
-        self.step(id, with, &[Phase::Receiving], Phase::Waking, now)
+        let _turn = self.turn();
+        self.step(id, with, &[Phase::Receiving], now, |known| {
+            known.phase = Phase::Waking;
+        })
     }
 
-    pub fn arrived(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
-        self.step(id, with, &[Phase::Waking], Phase::Arrived, now)?;
+    pub fn arrived(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        is_asleep: bool,
+        now: u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        self.step(id, with, &[Phase::Waking], now, |known| {
+            known.phase = Phase::Arrived;
+            known.is_asleep = is_asleep;
+        })?;
         self.drop_parts(id)
     }
 
@@ -177,7 +275,15 @@ impl Ledger {
         agent: &str,
         now: u64,
     ) -> Result<Fate, LedgerError> {
+        let _turn = self.turn();
         let Some(known) = self.known(id, with)? else {
+            let all = self.read_all()?;
+            let unknown = all
+                .iter()
+                .filter(|other| other.phase == Phase::Dead && other.total.is_none());
+            if unknown.count() >= MOST_UNKNOWN {
+                return Err(LedgerError::Full);
+            }
             self.write(&Crossing {
                 id: id.clone(),
                 with,
@@ -185,6 +291,8 @@ impl Ledger {
                 total: None,
                 phase: Phase::Dead,
                 since: now,
+                is_asleep: false,
+                back_by: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -195,7 +303,9 @@ impl Ledger {
                 self.kill(known, now)?;
                 Ok(Fate::NeverArrives)
             }
-            Phase::Paused | Phase::Released | Phase::Back => Err(LedgerError::NotTheSame),
+            Phase::Paused | Phase::Sent | Phase::Released | Phase::Back => {
+                Err(LedgerError::NotTheSame)
+            }
         }
     }
 
@@ -206,14 +316,14 @@ impl Ledger {
         agent: &str,
         now: u64,
     ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self
-            .all()?
-            .iter()
-            .any(|other| other.phase == Phase::Paused && other.agent.eq_ignore_ascii_case(agent))
-        {
+        if self.read_all()?.iter().any(|other| {
+            matches!(other.phase, Phase::Paused | Phase::Sent)
+                && other.agent.eq_ignore_ascii_case(agent)
+        }) {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {
@@ -223,6 +333,8 @@ impl Ledger {
             total: None,
             phase: Phase::Paused,
             since: now,
+            is_asleep: false,
+            back_by: None,
         })
     }
 
@@ -232,6 +344,7 @@ impl Ledger {
         with: MachineId,
         total: Total,
     ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
         let mut known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
         if known.phase != Phase::Paused || known.total.is_some_and(|before| before != total) {
             return Err(LedgerError::NotTheSame);
@@ -247,19 +360,56 @@ impl Ledger {
         total: Total,
         now: u64,
     ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
         let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
         if known.total != Some(total) {
             return Err(LedgerError::NotTheSame);
         }
-        self.step(id, with, &[Phase::Paused], Phase::Released, now)
+        if known.phase == Phase::Released {
+            return Ok(());
+        }
+        self.step(id, with, &[Phase::Sent], now, |known| {
+            known.phase = Phase::Released;
+        })
     }
 
-    pub fn back(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
-        self.step(id, with, &[Phase::Paused], Phase::Back, now)
+    pub fn sent(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        if known.total.is_none() {
+            return Err(LedgerError::NotTheSame);
+        }
+        if known.phase == Phase::Sent {
+            return Ok(());
+        }
+        self.step(id, with, &[Phase::Paused], now, |known| {
+            known.phase = Phase::Sent;
+        })
+    }
+
+    pub fn back(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        proof: Option<Proof>,
+        now: u64,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        match (known.phase, proof) {
+            (Phase::Back, _) => return Ok(()),
+            (Phase::Sent, None) => return Err(LedgerError::NotProven),
+            _ => {}
+        }
+        self.step(id, with, &[Phase::Paused, Phase::Sent], now, |known| {
+            known.phase = Phase::Back;
+            known.back_by = proof;
+        })
     }
 
     pub fn sweep(&self, now: u64) -> Result<(), LedgerError> {
-        for known in self.all()? {
+        let _turn = self.turn();
+        for known in self.read_all()? {
             let is_old = now.saturating_sub(known.since) >= PARTS_LIFE_SECONDS;
             if known.phase == Phase::Receiving && is_old {
                 self.kill(known, now)?;
@@ -271,7 +421,8 @@ impl Ledger {
     }
 
     pub fn forget(&self, with: MachineId, now: u64) -> Result<(), LedgerError> {
-        for known in self.all()? {
+        let _turn = self.turn();
+        for known in self.read_all()? {
             if known.with == with && known.phase == Phase::Receiving {
                 self.kill(known, now)?;
             }
@@ -280,7 +431,7 @@ impl Ledger {
     }
 
     fn known(&self, id: &CrossingId, with: MachineId) -> Result<Option<Crossing>, LedgerError> {
-        match self.get(id)? {
+        match self.read(id)? {
             Some(known) if known.with != with => Err(LedgerError::NotTheSame),
             known => Ok(known),
         }
@@ -291,20 +442,17 @@ impl Ledger {
         id: &CrossingId,
         with: MachineId,
         from: &[Phase],
-        to: Phase,
         now: u64,
+        change: impl FnOnce(&mut Crossing),
     ) -> Result<(), LedgerError> {
         let mut known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
-        if known.phase == to {
-            return Ok(());
-        }
         if known.phase == Phase::Dead {
             return Err(LedgerError::Dead);
         }
         if !from.contains(&known.phase) {
             return Err(LedgerError::Finished);
         }
-        known.phase = to;
+        change(&mut known);
         known.since = now;
         self.write(&known)
     }
@@ -327,6 +475,7 @@ impl Ledger {
         let folder = self.folder_of(&known.id);
         if !folder.is_dir() {
             new_folder(&folder)?;
+            sync_folder(&self.folder)?;
         }
         let next = folder.join("state.next");
         if next.exists() {
@@ -338,10 +487,18 @@ impl Ledger {
         file.sync_all()?;
         drop(file);
         fs::rename(&next, folder.join(STATE))?;
-        #[cfg(unix)]
-        fs::File::open(&folder)?.sync_all()?;
-        Ok(())
+        Ok(sync_folder(&folder)?)
     }
+}
+
+#[cfg(unix)]
+fn sync_folder(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+#[cfg(not(unix))]
+const fn sync_folder(_folder: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 #[cfg(test)]

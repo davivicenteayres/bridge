@@ -22,7 +22,7 @@ impl Place {
     }
 
     fn open(&self) -> Ledger {
-        Ledger::at(&self.0).unwrap()
+        Ledger::at(&self.0, 200).unwrap()
     }
 }
 
@@ -61,18 +61,77 @@ fn never_arrives_is_final_even_after_a_restart_and_for_what_never_began() {
 }
 
 #[test]
-fn once_it_may_have_woken_it_counts_as_arrived() {
+fn once_it_may_have_woken_it_counts_as_arrived_and_leaves_the_way_free() {
     let place = Place::new();
-    let id = id('a');
-    begin(&place.open(), &id).unwrap();
-    place.open().waking(&id, MAC, 101).unwrap();
-    let fate = place.open().fate(&id, MAC, AGENT, 102);
+    let id_a = id('a');
+    begin(&place.open(), &id_a).unwrap();
+    place.open().waking(&id_a, MAC, 101).unwrap();
+    let ledger = place.open();
+    let known = ledger.get(&id_a).unwrap().unwrap();
+    assert_eq!(known.phase, Phase::Arrived);
+    let year = 200 + PARTS_LIFE_SECONDS * 365;
+    ledger.sweep(year).unwrap();
+    let fate = ledger.fate(&id_a, MAC, AGENT, year);
     assert_eq!(fate, Ok(Fate::Arrived));
-    place.open().arrived(&id, MAC, 103).unwrap();
-    place.open().sweep(103 + PARTS_LIFE_SECONDS * 30).unwrap();
-    let fate = place.open().fate(&id, MAC, AGENT, 104);
-    assert_eq!(fate, Ok(Fate::Arrived));
-    assert_eq!(begin(&place.open(), &id).err(), Some(LedgerError::Finished));
+    assert!(!ledger.folder_of(&id_a).join(PARTS).exists());
+    assert_eq!(begin(&ledger, &id_a).err(), Some(LedgerError::Finished));
+    let id_b = id('b');
+    begin(&ledger, &id_b).unwrap();
+    ledger.waking(&id_b, MAC, 301).unwrap();
+    ledger.arrived(&id_b, MAC, true, 302).unwrap();
+    assert!(ledger.get(&id_b).unwrap().unwrap().is_asleep);
+    assert_eq!(ledger.fate(&id_b, MAC, AGENT, 303), Ok(Fate::Arrived));
+}
+
+#[test]
+fn waking_and_never_arrives_are_never_both_said() {
+    let place = Place::new();
+    let ledger = place.open();
+    for number in 0..150_u32 {
+        let id = CrossingId::new(&format!("{number:032x}")).unwrap();
+        begin(&ledger, &id).unwrap();
+        let gate = std::sync::Barrier::new(2);
+        let (woke, fate) = std::thread::scope(|scope| {
+            let waking = scope.spawn(|| {
+                gate.wait();
+                ledger.waking(&id, MAC, 101).is_ok()
+            });
+            let fate = scope.spawn(|| {
+                gate.wait();
+                ledger.fate(&id, MAC, AGENT, 101).unwrap()
+            });
+            (waking.join().unwrap(), fate.join().unwrap())
+        });
+        assert_eq!(woke, fate == Fate::Arrived);
+        if woke {
+            ledger.arrived(&id, MAC, false, 102).unwrap();
+        }
+    }
+}
+
+#[test]
+fn two_hosts_never_share_a_ledger() {
+    let place = Place::new();
+    let first = place.open();
+    assert_eq!(
+        Ledger::at(&place.0, 200).err(),
+        Some(LedgerError::AlreadyOpen)
+    );
+    drop(first);
+    assert!(Ledger::at(&place.0, 200).is_ok());
+}
+
+#[test]
+fn questions_about_unknown_crossings_have_a_limit_and_then_no_answer() {
+    let place = Place::new();
+    let ledger = place.open();
+    for number in 0..MOST_UNKNOWN {
+        let id = CrossingId::new(&format!("{number:032x}")).unwrap();
+        ledger.fate(&id, MAC, AGENT, 100).unwrap();
+    }
+    let fate = ledger.fate(&id('f'), MAC, AGENT, 100);
+    assert_eq!(fate, Err(LedgerError::Full));
+    assert!(begin(&ledger, &id('f')).is_ok());
 }
 
 #[test]
@@ -81,7 +140,9 @@ fn a_crossing_goes_on_only_with_the_same_computer_agent_and_total() {
     let ledger = place.open();
     let id = id('a');
     begin(&ledger, &id).unwrap().add(0, b"01234").unwrap();
-    assert_eq!(begin(&place.open(), &id).unwrap().have(), Ok(5));
+    drop(ledger);
+    let ledger = place.open();
+    assert_eq!(begin(&ledger, &id).unwrap().have(), Ok(5));
     let other_total = Total { bytes: 11, ..TOTAL };
     for (with, agent, total) in [
         (OTHER, AGENT, TOTAL),
@@ -115,28 +176,35 @@ fn only_one_crossing_comes_in_at_a_time() {
 fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let place = Place::new();
     let ledger = place.open();
-    let (first, second) = (id('a'), id('b'));
+    let (first, second, third) = (id('a'), id('b'), id('c'));
     ledger.paused(&first, MAC, AGENT, 100).unwrap();
-    assert_eq!(
-        ledger.paused(&second, MAC, AGENT, 100),
-        Err(LedgerError::OneAtATime)
-    );
-    assert_eq!(
-        ledger.release(&first, MAC, TOTAL, 101),
-        Err(LedgerError::NotTheSame)
-    );
+    let twice = ledger.paused(&second, MAC, AGENT, 100);
+    assert_eq!(twice, Err(LedgerError::OneAtATime));
+    let too_soon = ledger.sent(&first, MAC, 101);
+    assert_eq!(too_soon, Err(LedgerError::NotTheSame));
     ledger.weighed(&first, MAC, TOTAL).unwrap();
-    let place_again = place.open();
-    place_again.release(&first, MAC, TOTAL, 102).unwrap();
-    place_again.release(&first, MAC, TOTAL, 103).unwrap();
-    assert_eq!(ledger.back(&first, MAC, 104), Err(LedgerError::Finished));
+    let not_sent = ledger.release(&first, MAC, TOTAL, 101);
+    assert_eq!(not_sent, Err(LedgerError::Finished));
+    ledger.sent(&first, MAC, 101).unwrap();
+    drop(ledger);
+    let ledger = place.open();
+    let unproven = ledger.back(&first, MAC, None, 102);
+    assert_eq!(unproven, Err(LedgerError::NotProven));
+    ledger.release(&first, MAC, TOTAL, 102).unwrap();
+    ledger.release(&first, MAC, TOTAL, 103).unwrap();
+    let late = ledger.back(&first, MAC, Some(Proof::ThePerson), 104);
+    assert_eq!(late, Err(LedgerError::Finished));
     ledger.paused(&second, MAC, AGENT, 105).unwrap();
     ledger.weighed(&second, MAC, TOTAL).unwrap();
-    ledger.back(&second, MAC, 106).unwrap();
-    assert_eq!(
-        ledger.release(&second, MAC, TOTAL, 107),
-        Err(LedgerError::Finished)
-    );
+    ledger.sent(&second, MAC, 105).unwrap();
+    let proof = Some(Proof::ThePerson);
+    ledger.back(&second, MAC, proof, 106).unwrap();
+    assert_eq!(ledger.get(&second).unwrap().unwrap().back_by, proof);
+    let late = ledger.release(&second, MAC, TOTAL, 107);
+    assert_eq!(late, Err(LedgerError::Finished));
+    ledger.paused(&third, MAC, AGENT, 108).unwrap();
+    ledger.back(&third, MAC, None, 109).unwrap();
+    assert_eq!(ledger.sent(&third, MAC, 110), Err(LedgerError::NotTheSame));
 }
 
 #[test]
@@ -168,6 +236,11 @@ fn a_state_that_cannot_be_read_closes_everything() {
     fs::write(ledger.folder_of(&id('a')).join(STATE), "{").unwrap();
     assert_eq!(begin(&ledger, &id('a')).err(), Some(LedgerError::Disk));
     assert_eq!(begin(&ledger, &id('b')).err(), Some(LedgerError::Disk));
+    let fate = ledger.fate(&id('a'), MAC, AGENT, 101);
+    assert_eq!(fate, Err(LedgerError::Disk));
+    assert_eq!(ledger.set_unreadable_aside(), Ok(1));
+    assert!(begin(&ledger, &id('b')).is_ok());
+    assert_eq!(begin(&ledger, &id('a')).err(), Some(LedgerError::Disk));
     let fate = ledger.fate(&id('a'), MAC, AGENT, 101);
     assert_eq!(fate, Err(LedgerError::Disk));
     for text in ["", "../a", &"A".repeat(32), &"a".repeat(33)] {
