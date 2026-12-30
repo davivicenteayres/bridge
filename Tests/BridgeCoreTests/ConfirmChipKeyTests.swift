@@ -15,8 +15,15 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder) }
         let silent = LAContext()
         silent.interactionNotAllowed = true
-        let made = try ConfirmChipKey.create(at: folder.appending(path: "confirm-key"))
-        let again = try ConfirmChipKey.open(at: folder.appending(path: "confirm-key"))
+        let bridge = try #require(BridgeName(String(repeating: "a1", count: 16)))
+        let other = try #require(BridgeName(String(repeating: "b2", count: 16)))
+        let made = try ConfirmChipKey.make()
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        try made.keep(for: bridge, in: folder)
+        try ConfirmChipKey.make().keep(for: other, in: folder)
+        #expect(throws: OrderChipError.exists) { try ConfirmChipKey.make().keep(for: bridge, in: folder) }
+        let again = try ConfirmChipKey.open(for: bridge, in: folder)
+        #expect(try ConfirmChipKey.open(for: other, in: folder).publicPoint != made.publicPoint)
         #expect(again.publicPoint == made.publicPoint)
         let refused = #expect(throws: (any Error).self) { try again.sign(text, asking: silent) }
         let causes = Self.causes(of: refused)
@@ -41,6 +48,13 @@ import Testing
             next = cause.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return causes
+    }
+
+    @Test func theNameOfABridgeIsNeverAPath() {
+        #expect(BridgeName(String(repeating: "0f", count: 16)) != nil)
+        for text in ["", "../../order-key", String(repeating: "0F", count: 16), String(repeating: "a", count: 33)] {
+            #expect(BridgeName(text) == nil)
+        }
     }
 
     @Test func eachKeyOnlySignsItsOwnTexts() {

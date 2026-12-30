@@ -45,8 +45,8 @@ pub use elevated::is_elevated;
 pub use file::restrict_file_to_owner;
 #[cfg(windows)]
 pub use hello::{
-    CONFIRM_KEY, HELLO_KEY, HelloError, confirm, confirm_public_key, create_confirm_key,
-    create_key, delete_confirm_key, delete_key, hello_supported, public_key, sign,
+    BridgeName, HELLO_KEY, HelloError, confirm, confirm_public_key, create_confirm_key, create_key,
+    delete_confirm_key, delete_key, hello_supported, public_key, sign,
 };
 #[cfg(windows)]
 pub use instance::{
