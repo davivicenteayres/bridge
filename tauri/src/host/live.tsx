@@ -7,7 +7,23 @@ import { shownAs } from "./words.ts";
 
 export const hostStore = new HostStore(coreDesk);
 
-const words = ["list", "moving", "open", "bring", "send", "hub", "hubOther", "hubFull"] as const;
+const words = [
+  "list",
+  "moving",
+  "open",
+  "bring",
+  "send",
+  "hub",
+  "hubOther",
+  "hubFull",
+  "join",
+  "joinNumbers",
+  "joinConfirm",
+  "joinTheirs",
+  "joinDone",
+  "joinWrong",
+  "joinUnsure",
+] as const;
 export type DemoComputer = (typeof words)[number];
 
 export const parseDemoComputer = (value: unknown): DemoComputer | null =>

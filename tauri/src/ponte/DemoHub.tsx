@@ -10,6 +10,7 @@ import { HostStore } from "../host/store.ts";
 import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { HOME, nameOf, spokesOf } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 
@@ -47,7 +48,8 @@ const loose: AccountMachine = {
   enteredByCode: false,
 };
 
-export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word: HubWord }) {
+export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word: DemoComputer }) {
+  const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk()));
   const [chosen, setChosen] = useState(word === "hubOther" ? server.machine : HOME);
   const view = useHost(store);
@@ -72,6 +74,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
         ]
       : [];
   const picked = computers.find(({ machine }) => machine === chosen);
+  if (joins) return <DemoJoin here={mine} word={joins} onClose={() => setJoins(null)} />;
   return (
     <LiveBridgeTab
       here={here}
@@ -87,7 +90,7 @@ export function DemoHub({ here, asks, word }: { here: Here; asks: TrayAsks; word
           spokes={spokesOf(home, { ...view, computers }, inTheAccount)}
           chosen={chosen}
           onChoose={setChosen}
-          onJoin={() => undefined}
+          onJoin={() => setJoins("join")}
         />
       )}
       other={

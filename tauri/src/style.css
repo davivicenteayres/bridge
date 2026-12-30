@@ -2528,3 +2528,182 @@ dialog > .window-buttons {
 .hub-rest .spoke-help {
   display: none;
 }
+
+.join-card {
+  display: grid;
+  align-items: center;
+  width: min(100%, 38em);
+  margin-inline: auto;
+  min-height: 300px;
+  padding: 24px;
+}
+
+.join-step {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.join-step h2,
+.join-step p {
+  margin: 0;
+}
+
+.join-label {
+  font-size: var(--text-callout);
+  font-weight: 600;
+}
+
+.join-typing {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.join-field {
+  position: relative;
+}
+
+.join-field > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  outline: none;
+}
+
+.digits {
+  display: flex;
+  gap: 6px;
+}
+
+.digits > span {
+  display: grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.8em;
+  border-radius: var(--corner-field);
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--card-border);
+  font-family: var(--font-mono);
+  font-size: var(--text-title);
+  font-weight: 600;
+}
+
+.digits > span:nth-child(4) {
+  margin-left: 10px;
+}
+
+.digits.mine > span {
+  user-select: none;
+}
+
+.join-field > input:focus + .digits > .at {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.join-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.join-left {
+  font-size: var(--text-callout);
+  font-variant-numeric: tabular-nums;
+}
+
+.join-name {
+  width: min(100%, 20em);
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--corner-field);
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--card-border);
+  color: inherit;
+  font: inherit;
+}
+
+.join-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--corner-circle);
+  background: var(--green);
+  color: var(--on-green);
+  font-size: var(--text-title);
+  font-weight: 700;
+}
+
+.join-mark.bad {
+  background: var(--red);
+  color: var(--on-red);
+}
+
+.join-mark.unsure {
+  background: var(--orange);
+  color: var(--canvas);
+}
+
+.join-mark.wait {
+  background: var(--fill);
+  color: inherit;
+}
+
+.join-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-callout);
+}
+
+.join-steps > li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.join-steps > .ahead {
+  color: var(--secondary);
+  font-weight: 400;
+}
+
+.join-steps > .bad {
+  color: var(--red-text);
+}
+
+.join-steps i {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: var(--corner-circle);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font-size: var(--text-caption);
+  font-style: normal;
+}
+
+.join-steps > .done i {
+  background: var(--green);
+  box-shadow: none;
+  color: var(--on-green);
+}
+
+.join-steps > .bad i {
+  background: var(--red);
+  box-shadow: none;
+  color: var(--on-red);
+}

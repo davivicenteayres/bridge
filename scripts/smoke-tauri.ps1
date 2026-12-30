@@ -1000,7 +1000,10 @@ if ($Demo) {
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
       @{ Word = "hub"; Says = "Juntar computador" },
       @{ Word = "hubOther"; Says = "docs-b2" },
-      @{ Word = "hubFull"; Says = "Loja" }
+      @{ Word = "hubFull"; Says = "Loja" },
+      @{ Word = "joinNumbers"; Says = "no outro" },
+      @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
+      @{ Word = "joinWrong"; Says = "pode estar no meio" }
     )) {
     $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
     try {
