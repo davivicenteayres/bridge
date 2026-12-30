@@ -37,6 +37,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       cancelled.push(errand);
       return Promise.resolve();
     },
+    goesOn: () => Promise.resolve(),
     typed: (errand, number) => {
       typed.push([errand, number]);
       return Promise.resolve(types);

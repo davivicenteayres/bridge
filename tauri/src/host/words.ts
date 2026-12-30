@@ -70,6 +70,7 @@ export type Ended =
 export type News =
   | { goes: { at: number; of: number } }
   | { opensWithout: LeftOut }
+  | { isBig: number }
   | { ended: Ended };
 
 export type Landing = { name: string; preset: string; project: string | null };
@@ -83,7 +84,7 @@ export type Request =
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
-export type Step = "asking" | "confirming" | { at: number; of: number };
+export type Step = "asking" | "confirming" | { at: number; of: number } | { big: number };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -311,6 +312,8 @@ export function readNews(value: unknown): News {
       const read = fields(inside);
       return { goes: { at: count(read["at"]), of: count(fields(read["total"])["bytes"]) } };
     }
+    case "isBig":
+      return { isBig: count(fields(inside)["bytes"]) };
     case "opensWithout":
       return { opensWithout: leftOut(inside) };
     case "ended":
@@ -350,6 +353,7 @@ const { steps, ends, leftOut: left, because: reasons } = bundled;
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
   if (typeof step === "string") return fill(steps[step], shown);
+  if ("big" in step) return fill(steps.big, shown, { size: String(Math.ceil(step.big / 1048576)) });
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
     percent: String(percent),

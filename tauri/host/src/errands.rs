@@ -109,6 +109,9 @@ pub enum News {
         total: Total,
     },
     OpensWithout(LeftOut),
+    IsBig {
+        bytes: u64,
+    },
     OpenPage {
         url: String,
     },
@@ -204,6 +207,10 @@ async fn done(
         told: &|at, total| news(News::Goes { at, total }),
         is_cancelled: &|| wish.is_given_up(),
         opens_without: &|left_out| news(News::OpensWithout(left_out)),
+        goes_big: &|bytes| {
+            news(News::IsBig { bytes });
+            Box::pin(wish.is_told_to_go_on())
+        },
     };
     match wish.what.clone() {
         Wanted::SendAway { to, agent, landing } => match roads.to(to, Some(wish.errand)) {

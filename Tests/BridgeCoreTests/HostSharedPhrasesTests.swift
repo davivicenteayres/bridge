@@ -25,13 +25,14 @@ struct HostSharedPhrasesTests {
             "bringHere": .bringHere(from: there, agent: "a", landing),
         ]
         let shown = HostShown(agent: "docs-1", there: "Servidor")
-        #expect(cases.count == 24 * requests.count)
+        #expect(cases.count == 25 * requests.count)
         for one in cases {
             let request = try #require(requests[one.request])
             let said: [String] =
                 switch one.news {
                 case .goes(let at, let total): [phrases.step(.going(at: at, of: total), of: request, shown)]
                 case .opensWithout(let left): phrases.left(left, shown) { _ in "outro computador" }
+                case .isBig(let bytes): [phrases.step(.big(bytes: bytes), of: request, shown)]
                 case .openPage, .waitsForOther, .waitsForTheirYes, .met: []
                 case .ended(let ended): phrases.end(ended, of: request, shown).map { [$0] } ?? []
                 }

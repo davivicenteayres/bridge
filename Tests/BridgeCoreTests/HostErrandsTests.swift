@@ -187,6 +187,17 @@ import Testing
         }
     }
 
+    @Test func aBigTalkAsksUntilThePersonGoesOn() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.goesOn(1)
+        #expect(errands.inSight[0].step == .asking)
+        errands.hear(.news(errand: 1, .isBig(bytes: 6_291_456)))
+        #expect(errands.inSight[0].step == .big(bytes: 6_291_456))
+        errands.goesOn(1)
+        #expect(errands.inSight[0].step == .asking)
+    }
+
     @Test func theWarningIsOnlySilentWhileTheRequestSaysTheSame() {
         var errands = HostErrands()
         errands.add(1, send, shown)

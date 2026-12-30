@@ -76,7 +76,7 @@ public enum Joining: Equatable, Sendable {
         case .ended(.notDone(.wrongNumber)): return .failed(Self.failure(.wrongNumber), step: 2)
         case .ended(.notDone(let why)): return .failed(Self.failure(why), step: step)
         case .ended: return .failed(Self.failure(.failed), step: step)
-        case .goes, .opensWithout, .openPage: return self
+        case .goes, .opensWithout, .isBig, .openPage: return self
         }
     }
 

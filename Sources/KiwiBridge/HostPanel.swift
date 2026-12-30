@@ -209,6 +209,9 @@ struct HostErrandRow: View {
             if errand.isOver {
                 Button("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
+                if case .big = errand.step {
+                    Button("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                }
                 Button("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
             }
         }

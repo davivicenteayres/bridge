@@ -316,6 +316,7 @@ fn news() -> Vec<News> {
     });
     news.extend(of_account().map(|done| News::Ended(Ended::OfAccount(done))));
     news.extend(of_joining());
+    news.push(News::IsBig { bytes: 6_291_457 });
     news
 }
 
@@ -367,6 +368,13 @@ fn the_number_the_person_types_is_read_as_text() {
     let number = "042917".to_owned();
     let typed: FromBridge = serde_json::from_value(line).unwrap();
     assert_eq!(typed, FromBridge::Typed { errand: 7, number });
+}
+
+#[test]
+fn the_yes_to_a_big_talk_names_its_errand() {
+    let [line] = shared("goesOn").try_into().unwrap();
+    let goes_on: FromBridge = serde_json::from_value(line).unwrap();
+    assert_eq!(goes_on, FromBridge::GoesOn { errand: 7 });
 }
 
 #[test]

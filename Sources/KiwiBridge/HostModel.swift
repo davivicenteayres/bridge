@@ -154,6 +154,11 @@ struct HostWarning: Equatable, Identifiable {
         Task { await desk.cancel(errand.number) }
     }
 
+    func goesOn(_ errand: HostErrand) {
+        errands.goesOn(errand.number)
+        Task { await desk.goesOn(errand.number) }
+    }
+
     func dismiss(_ errand: HostErrand) { errands.dismiss(errand.number) }
 
     func reason(_ box: HostBox) -> String? {

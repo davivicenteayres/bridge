@@ -335,6 +335,15 @@ impl HostKeeper {
             .ok_or(Unasked::NotOpen)
     }
 
+    pub fn goes_on(&self, errand: u64) {
+        let mut state = self.0.held();
+        let talk = state.talk.as_mut();
+        if let Some(talk) = talk.filter(|talk| talk.going.contains(&errand)) {
+            let line = json!({"goesOn": {"errand": errand}}).to_string();
+            drop(talk.writes.send(line));
+        }
+    }
+
     pub fn watch(&self, is_watched: bool) {
         let mut state = self.0.held();
         if state.is_watched == is_watched {

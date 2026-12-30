@@ -1174,6 +1174,16 @@
      "ended": "youChanged"
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "isBig": {
+      "bytes": 6291457
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -1367,6 +1377,13 @@
    "typed": {
     "errand": 7,
     "number": "042917"
+   }
+  }
+ ],
+ "goesOn": [
+  {
+   "goesOn": {
+    "errand": 7
    }
   }
  ],

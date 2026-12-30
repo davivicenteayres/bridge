@@ -7,6 +7,7 @@ public protocol HostDesk: Sendable {
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked)
     func cancel(_ errand: UInt64) async
     func typed(_ number: String, for errand: UInt64) async -> Bool
+    func goesOn(_ errand: UInt64) async
     func watch(_ isWatched: Bool) async
 }
 
@@ -37,6 +38,8 @@ public actor DemoHostDesk: HostDesk {
     }
 
     public func typed(_ number: String, for errand: UInt64) -> Bool { going[errand] != nil }
+
+    public func goesOn(_ errand: UInt64) {}
 
     public func watch(_ isWatched: Bool) {}
 

@@ -38,6 +38,7 @@ function said(name: string, news: unknown): string[] {
   if (!request) throw new Error(name);
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
+  if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
   const line = endLine(read.ended, request, shown);
   return line === "" ? [] : [line];
@@ -45,6 +46,7 @@ function said(name: string, news: unknown): string[] {
 
 function fakeDesk(unasked: Unasked | null = null) {
   const asked: Request[] = [];
+  const wentOn: number[] = [];
   const desk: HostDesk = {
     watch: () => Promise.resolve(),
     number: () => Promise.resolve(asked.length + 1),
@@ -55,12 +57,16 @@ function fakeDesk(unasked: Unasked | null = null) {
     cancel: () => Promise.resolve(),
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
+    goesOn: (errand) => {
+      wentOn.push(errand);
+      return Promise.resolve();
+    },
     watched: () => Promise.resolve(),
   };
   const store = new HostStore(desk);
   const end = (errand: number, ended: Ended) =>
     store.hear({ kind: "news", errand, what: { ended } });
-  return { asked, store, end };
+  return { asked, wentOn, store, end };
 }
 
 const heard = (what: unknown) => readEvent({ news: { errand: 3, what } });
@@ -344,4 +350,16 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   expect(drawn()).toContain("3 agentes");
   expect(drawn()).toContain("chegou aqui e já está ligado");
   stop();
+});
+
+test("a big talk asks, and going on or giving up is the person's", async () => {
+  const { store, wentOn } = fakeDesk();
+  await store.ask({ kind: "bringHere", on, agent, landing }, shown);
+  const errand = () => store.read().errands[0];
+  const number = errand()?.number ?? 0;
+  store.hear({ kind: "news", errand: number, what: { isBig: 6291456 } });
+  expect(errand()?.step).toEqual({ big: 6291456 });
+  store.goesOn(number);
+  expect(wentOn).toEqual([number]);
+  expect(errand()?.step).toBe("asking");
 });

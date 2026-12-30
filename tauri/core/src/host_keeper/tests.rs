@@ -147,6 +147,23 @@ fn the_number_typed_reaches_only_the_join_that_is_going() {
 }
 
 #[test]
+fn the_yes_to_a_big_talk_reaches_only_the_errand_that_is_going() {
+    let script = format!(
+        r#"{READY}; read asked; read said
+        case "$said" in *'"goesOn":{{"errand":1}}'*) ;; *) exit 3;; esac
+        echo '{{"news":{{"errand":1,"what":"waitsForTheirYes"}}}}'; cat"#
+    );
+    let kept = Kept::with(&script, true);
+    let errand = kept.keeper.number();
+    assert_eq!(kept.keeper.ask(errand, &json!("crossings")), Ok(()));
+    kept.keeper.goes_on(errand + 1);
+    kept.keeper.goes_on(errand);
+    assert_eq!(kept.next(), Told::Ready);
+    let what = json!("waitsForTheirYes");
+    assert_eq!(kept.next(), Told::News { errand, what });
+}
+
+#[test]
 fn nothing_opens_without_a_list_until_there_is_one() {
     let kept = Kept::with(&format!("{READY}; cat"), false);
     kept.keeper.wake();

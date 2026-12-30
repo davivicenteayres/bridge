@@ -33,6 +33,7 @@ private actor AskedDesk: HostDesk {
         typed.append(number)
         return types
     }
+    func goesOn(_ errand: UInt64) {}
     func watch(_ isWatched: Bool) {}
 }
 

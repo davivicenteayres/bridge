@@ -280,3 +280,24 @@ async fn starting_again_is_known_before_the_bridge_sees_the_end() {
     assert_eq!(end.await, Ok(End::StartsAgain));
     bridge.join().unwrap();
 }
+
+async fn told_to_go_on(says: &str) -> bool {
+    let (read, mut to_host) = pipe().unwrap();
+    let (_reads, write) = pipe().unwrap();
+    let (_link, _end, mut wishes) = Link::over(read, write);
+    writeln!(to_host, r#"{{"wants":{{"errand":3,"what":"crossings"}}}}"#).unwrap();
+    let wish = wishes.recv().await.unwrap();
+    writeln!(to_host, "{says}").unwrap();
+    wish.is_told_to_go_on().await
+}
+
+#[tokio::test]
+async fn a_big_talk_goes_on_with_a_yes_and_stops_when_given_up() {
+    assert!(told_to_go_on(r#"{"goesOn":{"errand":3}}"#).await);
+    assert!(!told_to_go_on(r#"{"givesUp":{"errand":3}}"#).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_another_errand_is_no_yes_and_the_wait_ends() {
+    assert!(!told_to_go_on(r#"{"goesOn":{"errand":9}}"#).await);
+}

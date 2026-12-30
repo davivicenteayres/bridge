@@ -13,6 +13,7 @@ private final class QuietDesk: HostDesk {
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
     func cancel(_ errand: UInt64) async {}
     func typed(_ number: String, for errand: UInt64) async -> Bool { false }
+    func goesOn(_ errand: UInt64) {}
     func watch(_ isWatched: Bool) async {}
 }
 
@@ -30,6 +31,7 @@ private actor CountingDesk: HostDesk {
     func cancel(_ errand: UInt64) {}
     func typed(_ number: String, for errand: UInt64) -> Bool { false }
     private(set) var watched: [Bool] = []
+    func goesOn(_ errand: UInt64) {}
     func watch(_ isWatched: Bool) { watched.append(isWatched) }
 }
 

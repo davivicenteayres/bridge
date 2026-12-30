@@ -73,6 +73,7 @@ pub(super) async fn crossed(
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        goes_big: &|_| Box::pin(std::future::ready(true)),
     };
     let hands = &here.hands;
     let moved = if brings {
@@ -113,6 +114,7 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        goes_big: &|_| Box::pin(std::future::ready(true)),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::LineLost));
@@ -128,6 +130,7 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        goes_big: &|_| Box::pin(std::future::ready(true)),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Arrived(Arrival::Awake));
@@ -217,6 +220,7 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
             told: &|_, _| {},
             is_cancelled: &is_past_the_box,
             opens_without: &|_| {},
+            goes_big: &|_| Box::pin(std::future::ready(true)),
         };
         let hands = &here.hands;
         let moved = if brings {
@@ -294,6 +298,7 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
             told: &|_, _| {},
             is_cancelled: &|| false,
             opens_without: &|_| {},
+            goes_big: &|_| Box::pin(std::future::ready(true)),
         };
         let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
         assert_eq!(moved, Moved::Stayed(Because::Forgotten));
@@ -321,6 +326,7 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
         told: &told,
         is_cancelled: &|| false,
         opens_without: &|_| {},
+        goes_big: &|_| Box::pin(std::future::ready(true)),
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
     assert_eq!(moved, Moved::Stayed(Because::Forgotten));

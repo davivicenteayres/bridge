@@ -132,6 +132,10 @@ public actor HostKeeper {
         await talk?.typed(number, for: errand) ?? false
     }
 
+    public func goesOn(_ errand: UInt64) async {
+        await talk?.goesOn(errand)
+    }
+
     public func watch(_ isWatched: Bool) async {
         guard isWatched != self.isWatched else { return }
         self.isWatched = isWatched

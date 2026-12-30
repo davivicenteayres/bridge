@@ -59,6 +59,10 @@ impl Far for Direct {
     ) -> Result<Result<u64, Why>, Lost> {
         Ok(self.0.keep(HERE, crossing, at, piece.to_vec()).await)
     }
+
+    async fn is_direct(&self) -> bool {
+        true
+    }
 }
 
 struct OneRoad(CoreHands);

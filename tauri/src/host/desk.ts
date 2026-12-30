@@ -53,6 +53,7 @@ export type HostDesk = {
   cancel: (errand: number) => Promise<void>;
   askAccount: (request: AccountRequest, errand: number) => Promise<Unasked | null>;
   typed: (errand: number, number: string) => Promise<boolean>;
+  goesOn: (errand: number) => Promise<void>;
   watched: (isWatched: boolean) => Promise<void>;
 };
 
@@ -148,6 +149,7 @@ export const coreDesk: HostDesk = {
       () => true,
       () => false,
     ),
+  goesOn: (errand) => invoke("host_goes_on", { errand }),
   watched: (isWatched) => invoke("host_watched", { isWatched }),
 };
 
@@ -241,6 +243,7 @@ export function demoDesk(pause: (ms: number) => Promise<void> = sleep): HostDesk
     },
     askAccount: () => Promise.resolve("notOpen"),
     typed: () => Promise.resolve(false),
+    goesOn: () => Promise.resolve(),
     watched: () => Promise.resolve(),
     cancel: (errand) => {
       end(errand, () => "cancelled");

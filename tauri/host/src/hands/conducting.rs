@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +15,7 @@ use crate::crossing::parcel::PIECE;
 use crate::order::Action;
 use crate::peers::MachineId;
 
+pub const BIG: u64 = 5 * 1024 * 1024;
 const TRIES: usize = 4;
 const MOST_SHOWN: usize = 300;
 const BETWEEN_TRIES: Duration = Duration::from_secs(3);
@@ -55,6 +57,7 @@ pub trait Far: Sync {
         at: u64,
         piece: &[u8],
     ) -> impl Future<Output = Result<Result<u64, Why>, Lost>> + Send;
+    fn is_direct(&self) -> impl Future<Output = bool> + Send;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -73,15 +76,22 @@ pub type Told<'a> = &'a (dyn Fn(u64, Total) + Send + Sync + 'a);
 pub type Cancelled<'a> = &'a (dyn Fn() -> bool + Send + Sync + 'a);
 
 pub type OpensWithout<'a> = &'a (dyn Fn(LeftOut) + Send + Sync + 'a);
+pub type Said<'a> = Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
+pub type GoesBig<'a> = &'a (dyn Fn(u64) -> Said<'a> + Send + Sync + 'a);
 
 #[derive(Clone, Copy)]
 pub struct Errand<'a> {
     pub told: Told<'a>,
     pub is_cancelled: Cancelled<'a>,
     pub opens_without: OpensWithout<'a>,
+    pub goes_big: GoesBig<'a>,
 }
 
 impl Errand<'_> {
+    async fn may_carry(&self, far: &impl Far, total: Total) -> bool {
+        total.bytes <= BIG || far.is_direct().await || (self.goes_big)(total.bytes).await
+    }
+
     fn goes_on(&self, at: u64, total: Total) -> Result<(), Because> {
         (self.told)(at, total);
         if (self.is_cancelled)() {
@@ -178,7 +188,7 @@ impl CoreHands {
             total,
             landing,
         };
-        if (errand.is_cancelled)() {
+        if (errand.is_cancelled)() || !errand.may_carry(far, total).await {
             let back = core.never_sent(&crossing).await;
             return stayed(back, Because::Cancelled);
         }
@@ -327,6 +337,9 @@ impl CoreHands {
         let (mut at, left_out) = taken.map_err(Because::Refused)?;
         if through.is_some() {
             (errand.opens_without)(left_out);
+        }
+        if at < total.bytes && !errand.may_carry(far, total).await {
+            return Err(Because::Cancelled);
         }
         let mut tries = 0;
         while at < total.bytes {

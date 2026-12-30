@@ -88,6 +88,8 @@ export function surelyNotSent({ ended, notAsked }: Errand): boolean {
   return ended === "noRoad" || ended === "notSent" || ended === "cancelled";
 }
 
+export const isBig = (step: Step): boolean => typeof step === "object" && "big" in step;
+
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
   if (errand.ended !== null) return endLine(errand.ended, errand.request, errand.shown);
@@ -219,6 +221,11 @@ export class HostStore {
     this.closeLooks();
   }
 
+  goesOn(number: number): void {
+    this.change(number, ({ step }) => (isBig(step) ? { step: "asking" } : {}));
+    this.desk.goesOn(number).catch(() => {});
+  }
+
   cancel(number: number): void {
     this.desk.cancel(number).catch(() => {});
   }
@@ -276,6 +283,10 @@ export class HostStore {
       case "news":
         if ("goes" in event.what) {
           const step = event.what.goes;
+          return this.change(event.errand, () => ({ step }));
+        }
+        if ("isBig" in event.what) {
+          const step = { big: event.what.isBig };
           return this.change(event.errand, () => ({ step }));
         }
         if ("opensWithout" in event.what) {

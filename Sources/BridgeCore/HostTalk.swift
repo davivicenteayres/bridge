@@ -192,6 +192,7 @@ private struct HostSays: Encodable {
     var answers: Answers?
     var wants: Wants?
     var givesUp: GivesUp?
+    var goesOn: GivesUp?
     var watch: Bool?
     var typed: Typed?
 }
@@ -274,6 +275,11 @@ public actor HostTalk {
         guard going.contains(errand), kept.isKept(errand) else { return }
         forget(errand)
         say(HostSays(givesUp: .init(errand: errand)))
+    }
+
+    public func goesOn(_ errand: UInt64) {
+        guard isReady, !isClosed, going.contains(errand), kept.isKept(errand) else { return }
+        say(HostSays(goesOn: .init(errand: errand)))
     }
 
     public func watch(_ isWatched: Bool) {

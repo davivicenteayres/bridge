@@ -1374,5 +1374,49 @@
   "says": [
    "A ligação com Servidor ficou pela metade. Junte os dois de novo."
   ]
+ },
+ {
+  "request": "agents",
+  "news": {
+   "isBig": {
+    "bytes": 6291457
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "isBig": {
+    "bytes": 6291457
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "isBig": {
+    "bytes": 6291457
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "isBig": {
+    "bytes": 6291457
+   }
+  },
+  "says": [
+   "A conversa de “docs-1” tem 7 MB e não há caminho direto até Servidor, por isso pode demorar. O agente fica parado enquanto você decide."
+  ]
  }
 ]

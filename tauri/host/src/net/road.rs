@@ -214,6 +214,14 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Far for Road<S, C
         let kept = unless_forgotten(&mut line, kept)??;
         carried(&mut line, kept)
     }
+
+    async fn is_direct(&self) -> bool {
+        let mut line = self.line.lock().await;
+        match self.dialled(&mut line).await {
+            Ok(caller) => caller.is_direct().await,
+            Err(_) => false,
+        }
+    }
 }
 
 fn unless_forgotten<T>(line: &mut Option<Caller>, done: Result<T, Lost>) -> Result<T, Lost> {

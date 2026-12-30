@@ -2125,6 +2125,11 @@ dialog > .window-buttons {
   gap: 6px 12px;
 }
 
+.host-errand-acts {
+  display: flex;
+  gap: 8px;
+}
+
 .host-errand progress {
   grid-column: 1 / -1;
   width: 100%;

@@ -35,7 +35,7 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, confirming, going, coming }
+    enum Step: String, CaseIterable { case asking, confirming, going, coming, big }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, refused, noRoad
@@ -88,6 +88,9 @@ public struct HostPhrases: Sendable, Decodable {
         switch at {
         case .asking: return fill(steps[Step.asking.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
+        case .big(let bytes):
+            let size = (bytes + 1_048_575) / 1_048_576
+            return fill(steps[Step.big.rawValue], shown, ["size": String(size)])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }

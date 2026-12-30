@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak, mpsc as threads};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::time::timeout;
 
 use crate::about_you::You;
 use crate::computers::{Forgotten, Listed};
@@ -23,6 +24,8 @@ pub const LONGEST_LINE: usize = 256 * 1024;
 pub const QUICK: Duration = Duration::from_secs(5);
 const MOST_UNREAD: usize = 256;
 const MOST_ERRANDS: usize = 32;
+const TO_GO_ON: Duration = Duration::from_mins(2);
+const GLANCE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -113,6 +116,7 @@ pub enum FromBridge {
     Wants { errand: u64, what: Wanted },
     GivesUp { errand: u64 },
     Typed { errand: u64, number: String },
+    GoesOn { errand: u64 },
     Watch(bool),
 }
 
@@ -140,12 +144,14 @@ pub struct Wish {
     pub what: Wanted,
     given_up: Arc<AtomicBool>,
     typed: Mutex<Option<oneshot::Receiver<String>>>,
+    goes_on: Arc<Notify>,
 }
 
 struct Going {
     goes_far: bool,
     given_up: Arc<AtomicBool>,
     types: Option<oneshot::Sender<String>>,
+    goes_on: Arc<Notify>,
 }
 
 impl Wish {
@@ -155,6 +161,18 @@ impl Wish {
 
     pub fn is_given_up(&self) -> bool {
         self.given_up.load(Ordering::Acquire)
+    }
+
+    pub async fn is_told_to_go_on(&self) -> bool {
+        let told = timeout(TO_GO_ON, async {
+            while !self.is_given_up() {
+                if timeout(GLANCE, self.goes_on.notified()).await.is_ok() {
+                    return !self.is_given_up();
+                }
+            }
+            false
+        });
+        told.await.unwrap_or(false)
     }
 }
 
@@ -312,6 +330,12 @@ impl Link {
                 }
                 true
             }
+            Ok(FromBridge::GoesOn { errand }) => {
+                if let Some(going) = held(&self.errands).get(&errand) {
+                    going.goes_on.notify_one();
+                }
+                true
+            }
             Ok(FromBridge::Watch(is_watched)) => {
                 self.watched.send_replace(is_watched);
                 true
@@ -327,10 +351,12 @@ impl Link {
             return false;
         }
         let (types, typed) = oneshot::channel();
+        let goes_on = Arc::new(Notify::new());
         let going = Going {
             goes_far: what.goes_far(),
             given_up: Arc::clone(&given_up),
             types: Some(types),
+            goes_on: Arc::clone(&goes_on),
         };
         errands.insert(errand, going);
         self.count_the_far(&errands);
@@ -340,6 +366,7 @@ impl Link {
             what,
             given_up,
             typed: Mutex::new(Some(typed)),
+            goes_on,
         };
         held(&self.wishes)
             .as_ref()

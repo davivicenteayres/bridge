@@ -9,6 +9,7 @@ import { Modal } from "../shell/Modal.tsx";
 import { ShownIcon } from "../shell/StateIcon.tsx";
 import {
   draftOf,
+  isBig,
   isGood,
   isOver,
   lineOf,
@@ -55,14 +56,25 @@ function ErrandCard({ errand, store }: { errand: Errand; store: HostStore }) {
         {over ? (isGood(errand) ? "✓ " : "⚠ ") : ""}
         {lineOf(errand)}
       </p>
-      <button
-        type="button"
-        className="capsule"
-        onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
-      >
-        {over ? "Ok" : "Cancelar"}
-      </button>
-      {!over && typeof step === "object" && step.of > 0 ? (
+      <div className="host-errand-acts">
+        {!over && isBig(step) ? (
+          <button
+            type="button"
+            className="capsule primary"
+            onClick={() => store.goesOn(errand.number)}
+          >
+            Continuar
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="capsule"
+          onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
+        >
+          {over ? "Ok" : "Cancelar"}
+        </button>
+      </div>
+      {!over && typeof step === "object" && "of" in step && step.of > 0 ? (
         <progress value={Math.min(step.at, step.of)} max={step.of} />
       ) : null}
       {left.length > 0 ? <p className="secondary">{left.join(" ")}</p> : null}
