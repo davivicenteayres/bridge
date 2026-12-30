@@ -40,22 +40,31 @@ import Testing
     }
 
     struct Finished: Decodable {
+        struct Job: Codable {
+            struct InFlight: Codable {
+                var tasks, queued, drainableMonitors: Int
+                var kinds: [String]
+            }
+
+            var state, tempo: String
+            var inFlight: InFlight?
+            var children: [[String: String]]?
+        }
+
         var name: String
         var over: Bool
+        var job: Job
     }
 
     static let working = idle.replacing(#""state":"blocked""#, with: #""state":"working""#)
 
     @Test func anAgentWithNothingLeftToDoIsNotWorking() async throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/finished-agents.json")
-        let data = try Data(contentsOf: file)
-        let cases = try JSONDecoder().decode([Finished].self, from: data)
-        let raw = try #require(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let cases = try JSONDecoder().decode([Finished].self, from: Data(contentsOf: file))
         let folder = try jobs(needs: nil)
         #expect(await shown(.mac, Self.working, jobs: folder) == .working)
-        for (one, raw) in zip(cases, raw) {
-            let job = try JSONSerialization.data(withJSONObject: try #require(raw["job"]))
-            try job.write(to: folder.appending(path: "4c86d518/state.json"))
+        for one in cases {
+            try JSONEncoder().encode(one.job).write(to: folder.appending(path: "4c86d518/state.json"))
             #expect(await shown(.mac, Self.working, jobs: folder) == (one.over ? .waiting : .working), "\(one.name)")
             let busy = Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#)
             #expect(await shown(.mac, busy, jobs: folder) == .working, "\(one.name)")
