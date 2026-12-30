@@ -244,6 +244,24 @@ impl Computer {
         agent["sessionId"].as_str().unwrap().to_owned()
     }
 
+    fn declines(&self, does: bool) {
+        self.place.bridge.chip.lock().unwrap().declines = does;
+    }
+
+    fn is_held_until_the_person_says_yes(&mut self, other: &str) {
+        self.declines(true);
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            if ended == "notConfirmed" {
+                return;
+            }
+            assert!(ended["done"].is_null(), "it saw without a yes: {ended}");
+            assert!(Instant::now() < until, "it never asked the person: {ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
     fn reaches(&mut self, other: &str) -> Value {
         let until = Instant::now() + PATIENCE;
         loop {
@@ -339,20 +357,22 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let on = text(&here["joined"]["machine"]);
     let ours = text(&there["joined"]["machine"]);
     assert_ne!(on, ours);
-    let list = home.reaches(&on);
-    assert_eq!(list["agents"], json!([]));
-    assert_eq!(list["projects"], json!([PROJECT]));
 
-    step("abrir, com e sem o sim da pessoa");
+    step("sem o sim da pessoa, nem ver nem abrir");
     let preset = server.place.preset.clone();
     let open = |name: &str| {
         let opening = json!({"preset": preset, "project": PROJECT, "name": name, "message": "olá"});
         json!({"open": {"on": on, "opening": opening}})
     };
-    home.place.bridge.chip.lock().unwrap().declines = true;
+    home.is_held_until_the_person_says_yes(&on);
     assert_eq!(home.does(&open("recusado")), "notConfirmed");
     assert_eq!(server.agent("recusado"), None);
-    home.place.bridge.chip.lock().unwrap().declines = false;
+    home.declines(false);
+
+    step("com o sim do dia, ver e abrir");
+    let list = home.reaches(&on);
+    assert_eq!(list["agents"], json!([]));
+    assert_eq!(list["projects"], json!([PROJECT]));
     let opened = home.does(&open("docs-1"));
     assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");
     let first = server.id_of("docs-1");
@@ -384,6 +404,8 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
 
     step("fechar e reabrir os dois");
     let (mut home, mut server) = (home.reopens(), server.reopens());
+    home.is_held_until_the_person_says_yes(&on);
+    home.declines(false);
     assert!(is_listed(&home.reaches(&on), &first));
 
     step("parar");
