@@ -54,6 +54,13 @@ fn joined(folder: &Folder) -> Book {
     book
 }
 
+fn until(book: &mut Book, now: u64) -> Result<usize, Refused> {
+    for hour in (0..now / 3600).rev() {
+        book.delete_the_due(now - hour * 3600 - 1).unwrap_or(0);
+    }
+    book.delete_the_due(now)
+}
+
 #[test]
 fn everything_is_the_same_after_it_opens_again() {
     let folder = Folder::new();
@@ -473,11 +480,11 @@ fn a_deletion_that_waits_happens_in_seven_days_even_after_opening_again() {
         drop(book);
         folder.book()
     };
-    assert_eq!(book.delete_the_due(8 * DAY - 1), Ok(0));
+    assert_eq!(until(&mut book, 8 * DAY - 1), Ok(0));
     assert_eq!(book.deletion(MAC).map(|it| it.at), Some(8 * DAY));
-    assert_eq!(book.delete_the_due(8 * DAY), Ok(1));
+    assert_eq!(until(&mut book, 8 * DAY), Ok(1));
     assert!(!book.is_in(MAC) && !folder.file().exists());
-    assert_eq!(book.delete_the_due(9 * DAY), Ok(0));
+    assert_eq!(until(&mut book, 9 * DAY), Ok(0));
 }
 
 #[test]
@@ -530,7 +537,7 @@ fn a_blocked_account_is_cleaned_in_seven_days_and_its_notices_wait_until_then() 
     let mut book = folder.book();
     assert_eq!(book.notices_for(WINDOWS), [(MAC, vec![1])]);
     assert_eq!(book.not_delivered(MAC), [MAC, WINDOWS]);
-    assert_eq!(book.delete_the_due(DELETED_AFTER), Ok(1));
+    assert_eq!(until(&mut book, DELETED_AFTER), Ok(1));
     let entered = book.enter(ACCOUNT, MAC, Way::Browser, System::Mac, DELETED_AFTER);
     assert_eq!(entered, Ok(()));
     assert!(!book.account_of(MAC).unwrap().has_no_owner());
@@ -554,7 +561,7 @@ fn an_account_the_disk_does_not_delete_holds_back_no_other() {
     book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
     fs::remove_file(folder.file()).unwrap();
     fs::create_dir(folder.file()).unwrap();
-    assert_eq!(book.delete_the_due(DELETED_AFTER), Err(Refused::Disk));
+    assert_eq!(until(&mut book, DELETED_AFTER), Err(Refused::Disk));
     assert!(!book.is_in([5; 32]) && !book.is_in([7; 32]));
 }
 
@@ -583,7 +590,7 @@ fn a_thief_thrown_out_by_the_owner_takes_the_deletion_along() {
         });
         assert_eq!(gone, Ok(Ok(())));
         assert_eq!(book.deletion(MAC), None);
-        assert_eq!(book.delete_the_due(DELETED_AFTER), Ok(0));
+        assert_eq!(until(&mut book, DELETED_AFTER), Ok(0));
         assert!(book.is_in(MAC));
     }
 }
@@ -636,4 +643,30 @@ fn the_fullest_account_stays_small() {
     let full = fs::metadata(folder.file()).unwrap().len();
     assert!(left <= 50 * MOST_NOTICES && left > 0);
     assert!(bridged < 350_000 && full < 500_000, "{bridged} {full}");
+}
+
+#[test]
+fn a_clock_that_jumps_deletes_nothing_even_after_opening_again() {
+    let folder = Folder::new();
+    let mut book = joined(&folder);
+    let thief = [3; 32];
+    book.enter(ACCOUNT, thief, Way::Browser, System::Mac, 0)
+        .unwrap();
+    assert_eq!(book.delete_the_due(0), Ok(0));
+    book.ask_to_delete(thief, ACCOUNT, Way::Browser, 0).unwrap();
+    assert_eq!(book.delete_the_due(400 * DAY), Ok(0));
+    drop(book);
+    let mut book = folder.book();
+    assert_eq!(book.delete_the_due(400 * DAY + 60), Ok(0));
+    assert_eq!(book.delete_the_due(DAY), Ok(0), "the clock is right again");
+    assert!(book.is_in(MAC));
+    drop(book);
+    fs::remove_file(folder.0.join("clock")).unwrap();
+    let mut book = folder.book();
+    assert_eq!(book.delete_the_due(400 * DAY), Ok(0), "nothing to compare");
+    assert_eq!(
+        book.delete_the_due(401 * DAY),
+        Ok(1),
+        "a day later it is so"
+    );
 }

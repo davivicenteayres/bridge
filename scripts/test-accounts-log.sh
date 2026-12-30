@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../tauri"
-version=2.11.9
-sum=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
 work=$(mktemp -d)
 door=""
 server=""
@@ -15,11 +13,8 @@ fail() {
   cat "$work"/*.log >&2 || true
   exit 1
 }
-name="caddy_${version}_linux_amd64.tar.gz"
-curl -fsSL --retry 3 -o "$work/$name" "https://github.com/caddyserver/caddy/releases/download/v$version/$name"
-echo "$sum  $work/$name" | sha512sum -c --quiet
 mkdir "$work/bin" "$work/secrets"
-tar -xzf "$work/$name" -C "$work/bin" caddy
+../scripts/get-caddy.sh "$work/bin"
 cargo build -p bridge-accounts --bin bridge-accounts --locked
 printf '2a%.0s' {1..32} >"$work/secrets/account-key"
 for app in github google google-codes; do

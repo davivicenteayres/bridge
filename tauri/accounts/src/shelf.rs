@@ -7,11 +7,13 @@ use data_encoding::BASE64URL_NOPAD;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::clock::Clock;
 use crate::request::Identity;
 
 type Id = [u8; 32];
 
 const MARK: &str = "key-mark";
+const CLOCK: &str = "clock";
 const VERSION: u32 = 1;
 
 #[derive(Serialize)]
@@ -88,6 +90,15 @@ impl Shelf {
 
     pub fn leave_mark(&self, mark: &[u8]) -> io::Result<()> {
         self.replace(&self.folder.join(MARK), mark)
+    }
+
+    pub fn clock(&self) -> Option<Clock> {
+        let bytes = fs::read(self.folder.join(CLOCK)).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    pub fn keep_clock(&self, clock: &Clock) -> io::Result<()> {
+        self.replace(&self.folder.join(CLOCK), &serde_json::to_vec(clock)?)
     }
 
     pub fn write(&self, id: Id, what: &impl Serialize) -> io::Result<()> {

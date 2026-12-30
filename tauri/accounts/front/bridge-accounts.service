@@ -1,7 +1,7 @@
 [Unit]
 Description=Bridge accounts
-After=network-online.target
-Wants=network-online.target
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target systemd-time-wait-sync.service
 
 [Service]
 EnvironmentFile=/etc/bridge-accounts/place

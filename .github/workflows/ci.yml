@@ -328,6 +328,8 @@ jobs:
         run: cargo test -p bridge-host -p bridge-accounts --locked
       - name: the accounts server and its front door keep nobody in the log
         run: ../scripts/test-accounts-log.sh
+      - name: the accounts server and its front door as services
+        run: ../scripts/test-accounts-service.sh
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root

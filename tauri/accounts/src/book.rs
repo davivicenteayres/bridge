@@ -5,6 +5,7 @@ use std::path::Path;
 use aws_lc_rs::hmac::{self, HMAC_SHA256, Key};
 use serde::{Deserialize, Serialize};
 
+use crate::clock::Clock;
 use crate::groups::{Account, Deletion};
 use crate::login::{Account as Login, Provider};
 use crate::request::Identity;
@@ -131,6 +132,8 @@ pub struct Book {
     shelf: Shelf,
     key: AccountKey,
     unsure: BTreeSet<AccountId>,
+    clock: Option<Clock>,
+    kept_clock: Clock,
     minute: u64,
     changes: BTreeMap<Identity, usize>,
     to_delete: BTreeSet<(u64, AccountId)>,
@@ -158,7 +161,10 @@ impl Book {
             None if ids.is_empty() => shelf.leave_mark(&key.mark())?,
             _ => return Err(io::Error::other("not the key of these accounts")),
         }
+        let clock = shelf.clock().or((!ids.is_empty()).then(Clock::default));
         let mut book = Self {
+            clock,
+            kept_clock: clock.unwrap_or_default(),
             shelf,
             key,
             unsure: BTreeSet::new(),
@@ -373,6 +379,15 @@ impl Book {
     }
 
     pub fn delete_the_due(&mut self, now: u64) -> Result<usize, Refused> {
+        let clock = self.clock.map_or_else(|| Clock::new(now), |it| it.at(now));
+        if self.clock.is_none() || clock.is_worth_keeping_after(&self.kept_clock) {
+            self.shelf.keep_clock(&clock).map_err(|_| Refused::Disk)?;
+            self.kept_clock = clock;
+        }
+        self.clock = Some(clock);
+        if clock.is_held() {
+            return Ok(0);
+        }
         let due = self.to_delete.iter().take_while(|(at, _)| *at <= now);
         let due: Vec<AccountId> = due.map(|(_, id)| *id).collect();
         let mut failed = Ok(());
