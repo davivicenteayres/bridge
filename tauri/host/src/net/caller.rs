@@ -14,7 +14,7 @@ use crate::called::Called;
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
-use crate::forgetting::Notice;
+use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
@@ -303,6 +303,13 @@ impl Caller {
         }
     }
 
+    pub async fn deliver(&self, order: ToDeliver) -> Result<(), CallError> {
+        match self.ask(&Asked::Stand(order)).await? {
+            Answer::Stood => Ok(()),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
     pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
         self.ask(&Asked::Order(order.clone())).await
     }
@@ -320,6 +327,7 @@ impl Caller {
             | Asked::Pass(_)
             | Asked::Piece { .. }
             | Asked::SameBridge(_)
+            | Asked::Stand(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
             | Asked::PhotoOfYou(_)

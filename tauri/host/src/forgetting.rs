@@ -25,6 +25,13 @@ pub struct Stand {
     pub signature: Confirmation,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToDeliver {
+    pub at: MachineId,
+    pub stand: Stand,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Standing {
     pub at: MachineId,
