@@ -173,7 +173,7 @@ const refusals: Partial<Record<AccountWhy, string>> = {
     "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo.",
   noPower:
     "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta.",
-  notThere: "Ele já não está na conta.",
+  notThere: "Ele não está mais na conta.",
   forgotten: "Ele já foi esquecido.",
   mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar.",
   noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
@@ -186,7 +186,7 @@ export const refusalLine = ({ kind, why }: Refused): string =>
   why === "unsure"
     ? "Não sei se deu certo. Confira aqui como ficou."
     : kind === "useAccountPhoto" && why === "notThere"
-      ? "A foto da sua conta já não está guardada aqui. Escolha outra."
+      ? "A foto da sua conta não está mais guardada aqui. Escolha outra."
       : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
 
 const loginWhys: Partial<Record<LoginFailure["why"], string>> = {

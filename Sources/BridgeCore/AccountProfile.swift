@@ -156,7 +156,7 @@ public struct AccountProfile: Sendable {
             yes: "Entrar de novo e marcar")
     }
 
-    public static let noAccountPhoto = "A foto da sua conta já não está guardada aqui. Escolha outra."
+    public static let noAccountPhoto = "A foto da sua conta não está mais guardada aqui. Escolha outra."
     public static let unsure = "Não sei se deu certo. Confira aqui como ficou."
 
     public static func refusal(_ why: HostAccountWhy) -> String {
@@ -164,7 +164,7 @@ public struct AccountProfile: Sendable {
         case .sameGroup: "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte."
         case .notNewer: "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo."
         case .noPower: "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta."
-        case .notThere: "Ele já não está na conta."
+        case .notThere: "Ele não está mais na conta."
         case .forgotten: "Ele já foi esquecido."
         case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
         case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
