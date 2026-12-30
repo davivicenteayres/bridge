@@ -671,6 +671,23 @@ jobs:
     with:
       cache: true
 
+  server-gone:
+    name: the server package is not kept
+    needs: [changes, server]
+    if: always() && needs.changes.outputs.tauri == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/drop-server-package.sh
+
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
     needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, server]

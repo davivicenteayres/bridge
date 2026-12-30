@@ -76,7 +76,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml .github/workflows/server.yml scripts/pack-server.sh scripts/test-accounts-service.sh scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml .github/workflows/server.yml scripts/pack-server.sh scripts/drop-server-package.sh scripts/test-accounts-service.sh scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -206,7 +206,11 @@ shared=$(cat .github/workflows/server.yml)
 for wants in "runs-on: ubuntu-24.04" 'run: scripts/pack-server.sh "$RUNNER_TEMP/server"' "os: [ubuntu-24.04, ubuntu-26.04]" 'run: scripts/test-accounts-service.sh "$RUNNER_TEMP/server"'; do
   grep -qF -- "$wants" <<<"$shared" || broken "falta no server.yml: $wants"
 done
+grep -q '^          retention-days: 1$' <<<"$shared" || broken "o pacote do servidor não fica guardado no ensaio (T15582)"
+in_job server-gone "run: scripts/drop-server-package.sh"
+in_job server-gone "if: always() && needs.changes.outputs.tauri == 'true'"
 draft=.github/workflows/server-draft.yml
+grep -q '^        run: scripts/drop-server-package.sh$' "$draft" && grep -q '^    if: always()$' "$draft" || broken "o rascunho não deixa o pacote do servidor no ensaio (T15582)"
 [ "$(sed -n '/^on:$/,/^[a-z]*:$/p' "$draft" | grep -c '^  [a-z_]*:$')" = 1 ] && grep -q '^  workflow_dispatch:$' "$draft" || broken "o pacote do servidor só se monta à mão (T15123)"
 [ "$(grep -c 'contents: write' "$draft")" = 1 ] || broken "só o último job do rascunho escreve no repositório (T15123)"
 grep -q "^    if: github.ref == 'refs/heads/main'$" "$draft" || broken "o rascunho só sai do main (T15123)"
@@ -222,6 +226,19 @@ may refs/heads/main server-1.0.1 || broken "uma versão nova, do main, pode ser 
 may refs/heads/outro server-1.0.1 && broken "um ramo não faz o pacote do servidor (T15123)"
 may refs/heads/main server-1.0.0 && broken "uma versão que já existe não se faz outra vez (T15123)"
 may refs/heads/main 'server-1.0.1;x' && broken "uma versão mal escrita não passa (T15123)"
+cat >"$stub/gh" <<'GH'
+#!/bin/sh
+case "$*" in
+  *DELETE*) [ -n "$STUCK" ] || echo "${4##*/}" >>"$GONE" ;;
+  *) printf '11\n12\n' | grep -vxFf "$GONE" || true ;;
+esac
+GH
+: >"$stub/gone"
+drops() {
+  STUCK="$1" GONE="$stub/gone" PATH="$stub:$PATH" GITHUB_REPOSITORY=a/b GITHUB_RUN_ID=1 scripts/drop-server-package.sh >/dev/null 2>&1
+}
+drops yes && broken "um pacote que não saiu dá vermelho (T15582)"
+drops '' && [ "$(cat "$stub/gone")" = $'11\n12' ] || broken "o pacote do servidor sai do ensaio (T15582)"
 rm -rf "${stub:?}"
 in_job host "../scripts/check-test-role.sh linux"
 in_job tauri-build "run: ../scripts/check-test-role.sh windows"

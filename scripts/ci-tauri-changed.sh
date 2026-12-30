@@ -6,7 +6,7 @@ while IFS= read -r file || [ -n "$file" ]; do
     tauri/* | .github/workflows/ci.yml | scripts/smoke-tauri.ps1 | scripts/trace-tauri.ps1 | scripts/weigh-tauri.ps1 | scripts/warm-tauri.ps1 | scripts/test-weigh.ps1 | \
       scripts/ruler.ps1 | scripts/glass-line.ps1 | scripts/test-glass-line.ps1 | scripts/page-wait.ps1 | scripts/test-page-wait.ps1 | scripts/windows-clear.ps1 | scripts/test-windows-clear.ps1 | scripts/test-windows-side.ps1 | Sources/BridgeCore/SideFolder.swift | scripts/size-tauri.ps1 | scripts/test-ruler.ps1 | docs/regua-windows.json | \
       scripts/check-forbidden.sh | scripts/ci-tauri-changed.sh | scripts/ci-ok.sh | scripts/test-ci-rules.sh | \
-      scripts/check-test-login.sh | scripts/login-windows.ps1 | scripts/get-caddy.sh | scripts/pack-server.sh | scripts/ci-accounts.sh | scripts/test-accounts-service.sh | .github/workflows/server.yml | scripts/ci-cargo-deny.sh | scripts/pack-installer.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/* | \
+      scripts/check-test-login.sh | scripts/login-windows.ps1 | scripts/get-caddy.sh | scripts/pack-server.sh | scripts/drop-server-package.sh | scripts/ci-accounts.sh | scripts/test-accounts-service.sh | .github/workflows/server.yml | scripts/ci-cargo-deny.sh | scripts/pack-installer.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/* | \
       scripts/side-by-side.py | scripts/prints-app.sh | scripts/ci-mac-prints.sh | scripts/ci-mac-proof.sh | Resources/demo-story.json | Resources/themes.json | Resources/text-sizes.json | Resources/first-open.json)
       touched=true
       ;;

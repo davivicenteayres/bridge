@@ -40,6 +40,7 @@ jobs:
             ${{ runner.temp }}/server/bridge-servidor.tar.gz
             ${{ runner.temp }}/server/bridge-servidor.tar.gz.sha256
           if-no-files-found: error
+          retention-days: 1
 
   installs:
     name: ${{ matrix.os }}
