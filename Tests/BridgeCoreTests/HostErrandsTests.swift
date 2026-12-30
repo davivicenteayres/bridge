@@ -1,0 +1,136 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite struct HostErrandsTests {
+    private static let file = URL(filePath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "Resources/host-phrases.json")
+
+    private let phrases: HostPhrases
+    private let there: HostMachine
+    private let bridge: BridgeName
+    private let shown = HostShown(agent: "docs-1", there: "escritório")
+    private let landing = HostLanding(name: "docs-1", preset: "docs")
+
+    init() throws {
+        phrases = try #require(HostPhrases.load(Self.file))
+        there = try #require(HostMachine(String(repeating: "02", count: 32)))
+        bridge = try #require(BridgeName(String(repeating: "ab", count: 16)))
+    }
+
+    private var send: HostRequest { .sendAway(to: there, agent: "a", landing) }
+    private var bring: HostRequest { .bringHere(from: there, agent: "a", landing) }
+    private var stop: HostRequest { .stop(on: there, agent: "a") }
+
+    @Test func everyEndSaysSomethingWhole() {
+        var ends: [HostEnded] = [
+            .noRoad, .notSent, .notConfirmed, .cancelled, .unsure, .forgotten,
+            .done(.stopped(.init(stillListed: false, seatStuck: false))), .done(.stopped(.init(stillListed: true, seatStuck: false))),
+            .done(.stopped(.init(stillListed: true, seatStuck: true))), .done(.opened(.init(name: "b1", withoutReading: false))),
+            .done(.opened(.init(name: "b1", withoutReading: true))), .done(.said(.delivered)), .done(.said(.queued)),
+        ]
+        ends += [.back, .backAsleep, .copyAwake, .neverArrives, .thePersonTurnedItOn, .gaveWay].map { .here($0) }
+        for arrival in [HostArrival.awake, .asleep, .copyAwake] { ends += [.moved(.arrived(arrival)), .here(.arrived(arrival))] }
+        var because: [HostBecause] = [.notConfirmed, .lineLost, .cancelled, .twoAwake, .forgotten]
+        because += HostWhy.allCases.map { .refused($0) }
+        ends += because.flatMap { [.moved(.stayed($0)), .moved(.unsettled($0))] }
+        ends += HostWhy.allCases.flatMap { [.refused($0), .done(.notDone($0))] }
+        for (ended, request) in ends.flatMap({ [($0, send), ($0, bring)] }) {
+            let said = phrases.end(ended, of: request, shown) ?? ""
+            #expect(said.hasSuffix(".") && !said.contains("{") && !said.contains("  ") && !said.contains(": .") && !said.contains(".."), "\(ended)")
+        }
+        #expect(phrases.end(.setAside(1), of: .setUnreadableAside, shown) == nil)
+    }
+
+    @Test func whereTheAgentIsDependsOnTheWayItGoes() {
+        #expect(phrases.end(.moved(.arrived(.awake)), of: send, shown) == "“docs-1” chegou em escritório e já está ligado.")
+        #expect(phrases.end(.moved(.arrived(.awake)), of: bring, shown) == "“docs-1” chegou aqui e já está ligado.")
+        #expect(
+            phrases.end(.moved(.stayed(.refused(.busy))), of: send, shown) == "“docs-1” continua aqui: o agente está trabalhando.")
+        #expect(
+            phrases.end(.moved(.stayed(.refused(.stoppedNotBack))), of: bring, shown)
+                == "“docs-1” continua em escritório, mas parado: ele parou e não voltou a ligar.")
+        #expect(
+            phrases.end(.moved(.unsettled(.twoAwake)), of: send, shown) == "“docs-1” está ligado aqui e em escritório. Pare um dos dois.")
+    }
+
+    @Test func aNameWithBracesIsShownAsItIs() {
+        let odd = HostShown(agent: "{there} {why}", there: "{agent}")
+        #expect(phrases.end(.done(.said(.delivered)), of: stop, odd) == "Mensagem entregue a “{there} {why}”.")
+        #expect(phrases.end(.noRoad, of: stop, odd) == "{agent} não respondeu. Nada mudou.")
+    }
+
+    @Test func theBoxSaysWhatWasAskedAndThePassWhatItAllows() {
+        func reason(_ request: HostRequest, _ shows: HostBox.Shows = .request) -> String? {
+            phrases.reason(HostBox(errand: 1, request: request, shows: shows, bridge: bridge, text: "secret"), shown)
+        }
+        #expect(reason(send) == "levar o agente “docs-1” para o computador “escritório”")
+        #expect(reason(bring) == "trazer o agente “docs-1” do computador “escritório” para cá")
+        #expect(reason(.say(on: there, agent: "a", text: "segredo")) == "mandar a sua mensagem ao agente “docs-1” no computador “escritório”")
+        #expect(reason(stop) == nil)
+        for allows in [HostAllows.lookAndStop, .everything] { #expect(reason(stop, .pass(allows))?.contains("24 horas") == true) }
+    }
+
+    @Test func whatWasLeftOutComesWithTheReason() {
+        func left(_ why: HostLeftOut.Why?, _ skips: Bool, _ reads: Bool) -> [String] {
+            phrases.left(HostLeftOut(why: why, skipsPermissions: skips, readsOutside: reads), shown) { _ in "servidor" }
+        }
+        #expect(left(nil, false, false).isEmpty)
+        #expect(left(.notOpenFromOutside, false, false).isEmpty)
+        #expect(left(.through(there), true, false) == ["Abriu sem o ⚡.", "A conversa passou por servidor, que só recebe."])
+        #expect(left(.claudeCodeWontRead, true, true).count == 3)
+    }
+
+    @Test func aPhraseMissingOrTooManyIsNotAccepted() throws {
+        let whole = try String(contentsOf: Self.file, encoding: .utf8)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "phrases-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for changed in [whole.replacing("\"busy\":", with: "\"other\":"), whole.replacing("\"why\": {", with: "\"why\": {\"x\": \"y\",")] {
+            let file = folder.appending(path: "x.json")
+            try Data(changed.utf8).write(to: file)
+            #expect(changed != whole && HostPhrases.load(file) == nil)
+        }
+        #expect(HostPhrases.load(nil) == nil)
+    }
+
+    @Test func aRequestIsFollowedToItsEndAndNothingChangesItAfter() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.add(1, stop, shown)
+        #expect(errands.inSight.count == 1)
+        errands.confirming(1, true)
+        #expect(errands.inSight[0].step == .confirming)
+        errands.confirming(1, false)
+        errands.hear(.news(errand: 1, .goes(at: 5, of: 10)))
+        #expect(phrases.step(errands.inSight[0].step, of: send, shown) == "Levando a conversa: 50%")
+        #expect(phrases.step(.going(at: 9, of: 0), of: bring, shown) == "Trazendo a conversa: 0%")
+        errands.dismiss(1)
+        #expect(errands.inSight.count == 1)
+        errands.hear(.news(errand: 2, .ended(.noRoad)))
+        errands.hear(.news(errand: 1, .ended(.moved(.arrived(.awake)))))
+        errands.hear(.closed(.hostGone))
+        #expect(errands.inSight[0].ended == .moved(.arrived(.awake)))
+        errands.dismiss(1)
+        #expect(errands.inSight.isEmpty)
+    }
+
+    @Test func whenTheProgramFallsWhatWasGoingIsNeverSaidToHaveFailed() {
+        var errands = HostErrands()
+        errands.add(1, send, shown)
+        errands.add(2, stop, shown)
+        errands.hear(.closed(.hostGone))
+        #expect(errands.inSight.map(\.ended) == [.moved(.unsettled(.lineLost)), .unsure])
+    }
+
+    @Test func twoAwakeIsOneWarningForEachMoveUntilItIsSolved() {
+        var errands = HostErrands()
+        for _ in 0..<3 { errands.hear(.settled(crossing: "x", .unsettled(.twoAwake))) }
+        #expect(errands.twoAwake == ["x"])
+        errands.hear(.settled(crossing: "y", .arrived(.awake)))
+        errands.hear(.settled(crossing: "x", .arrived(.awake)))
+        #expect(errands.twoAwake.isEmpty)
+    }
+}
