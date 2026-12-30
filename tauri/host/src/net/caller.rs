@@ -1,0 +1,132 @@
+use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
+use iroh::{Endpoint, EndpointAddr, RelayUrl};
+use tokio::time::timeout;
+
+use super::{ALPN, ASK_NUMBER, Answer, PATIENCE, machine_of, stays_in};
+use crate::order::{Action, Base64Bytes, Nonce, Order, signed_text};
+use crate::peers::MachineId;
+
+const MAX_ANSWER_BYTES: usize = 64 * 1024;
+
+pub trait OrderSigner {
+    fn sign(&self, text: &str) -> Option<[u8; 64]>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallError {
+    ForeignRelay,
+    Late,
+    Unreachable,
+    Distrusted,
+    Closed(Option<u32>),
+    NotSigned,
+    NotUnderstood,
+}
+
+pub struct Caller {
+    connection: Connection,
+    here: MachineId,
+    there: MachineId,
+}
+
+impl Caller {
+    pub async fn dial(
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+    ) -> Result<Self, CallError> {
+        if !stays_in(relays, &address) {
+            return Err(CallError::ForeignRelay);
+        }
+        let there = MachineId::new(*address.id.as_bytes());
+        let connection = timeout(PATIENCE, endpoint.connect(address, ALPN))
+            .await
+            .map_err(|_| CallError::Late)?
+            .map_err(|why| why_not(&why))?;
+        let heard = timeout(PATIENCE, connection.accept_uni())
+            .await
+            .map_err(|_| CallError::Late)?;
+        let greeting = match heard {
+            Ok(mut stream) => read(&connection, &mut stream).await?,
+            Err(_) => return Err(closed(&connection)),
+        };
+        if greeting != Answer::Ready {
+            return Err(CallError::NotUnderstood);
+        }
+        Ok(Self {
+            here: machine_of(endpoint),
+            connection,
+            there,
+        })
+    }
+
+    pub async fn see(&self, signer: &impl OrderSigner) -> Result<Answer, CallError> {
+        let nonce = self.number().await?;
+        let text = signed_text(self.here, self.there, Action::See, &nonce);
+        let signature = signer.sign(&text).ok_or(CallError::NotSigned)?;
+        self.send(&Order {
+            to: self.there,
+            action: Action::See,
+            nonce,
+            signature: Base64Bytes(signature),
+        })
+        .await
+    }
+
+    pub async fn number(&self) -> Result<Nonce, CallError> {
+        match self.ask(ASK_NUMBER).await? {
+            Answer::Number(nonce) => Ok(nonce),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
+        let bytes = serde_json::to_vec(order).map_err(|_| CallError::NotUnderstood)?;
+        self.ask(&bytes).await
+    }
+
+    async fn ask(&self, bytes: &[u8]) -> Result<Answer, CallError> {
+        let Ok((mut send, mut recv)) = self.connection.open_bi().await else {
+            return Err(closed(&self.connection));
+        };
+        if send.write_all(bytes).await.is_err() || send.finish().is_err() {
+            return Err(closed(&self.connection));
+        }
+        read(&self.connection, &mut recv).await
+    }
+
+    pub const fn connection(&self) -> &Connection {
+        &self.connection
+    }
+}
+
+async fn read(connection: &Connection, stream: &mut RecvStream) -> Result<Answer, CallError> {
+    let bytes = timeout(PATIENCE, stream.read_to_end(MAX_ANSWER_BYTES))
+        .await
+        .map_err(|_| CallError::Late)?
+        .map_err(|_| closed(connection))?;
+    serde_json::from_slice(&bytes).map_err(|_| CallError::NotUnderstood)
+}
+
+pub(super) fn closed(connection: &Connection) -> CallError {
+    CallError::Closed(match connection.close_reason() {
+        Some(iroh::endpoint::ConnectionError::ApplicationClosed(close)) => {
+            u32::try_from(close.error_code.into_inner()).ok()
+        }
+        _ => None,
+    })
+}
+
+const fn why_not(why: &ConnectError) -> CallError {
+    match why {
+        ConnectError::Connect {
+            source: ConnectWithOptsError::LocallyRejected { .. },
+            ..
+        }
+        | ConnectError::Connecting {
+            source: ConnectingError::LocallyRejected { .. },
+            ..
+        } => CallError::Distrusted,
+        _ => CallError::Unreachable,
+    }
+}
