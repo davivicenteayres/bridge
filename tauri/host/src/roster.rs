@@ -1,16 +1,17 @@
 use std::collections::BTreeSet;
-use std::fs;
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use aws_lc_rs::digest::{SHA256, digest};
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
-use crate::join::{Card, LASTS_SECONDS, Opening, Proof, Session, Side};
+use crate::join::{Asks, Card, LASTS_SECONDS, Opening, Proof, Session, Side};
 use crate::order::encoded;
 use crate::peers::{MachineId, OrderKey, Peers};
 
@@ -22,13 +23,17 @@ pub const TRIES_A_DAY: usize = 10;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
+const NAMES: &str = "key-names.json";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RosterError {
     Disk,
+    AlreadyOpen,
     Tampered,
     CouldNotAsk,
     CouldNotSign,
+    NeedsAPerson,
+    NoRandom,
     AlreadyThere,
     Forgotten,
     NeedsAVouch,
@@ -45,7 +50,14 @@ impl From<io::Error> for RosterError {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CouldNotAsk;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vouch {
+    pub by: MachineId,
+    pub signature: Vec<u8>,
+}
+
 pub trait Keys {
+    fn asks(&self) -> Asks;
     fn identity(&self) -> MachineId;
     fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk>;
     fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk>;
@@ -90,7 +102,15 @@ struct Bridge {
     theirs: KeptCard,
     signed_here: Key,
     signed_there: Key,
+    vouched: Option<KeptVouch>,
     waiting_since: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct KeptVouch {
+    by: MachineId,
+    signature: Key,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,7 +186,7 @@ impl KeptCard {
 }
 
 impl Bridge {
-    fn keep(name: &str, proof: &Proof, now: u64) -> Self {
+    fn keep(name: &str, proof: &Proof, vouch: Option<Vouch>, now: u64) -> Self {
         Self {
             name: name.to_owned(),
             session: Key(proof.session.0.to_vec()),
@@ -175,6 +195,10 @@ impl Bridge {
             theirs: KeptCard::keep(&proof.theirs),
             signed_here: Key(proof.signed_here.clone()),
             signed_there: Key(proof.signed_there.clone()),
+            vouched: vouch.map(|Vouch { by, signature }| KeptVouch {
+                by,
+                signature: Key(signature),
+            }),
             waiting_since: Some(now),
         }
     }
@@ -204,6 +228,7 @@ impl Bridge {
 
 pub struct Roster<K> {
     folder: PathBuf,
+    _lock: File,
     keys: K,
     counter: u64,
     body: Body,
@@ -217,6 +242,16 @@ impl<K: Keys> Roster<K> {
             }
             new_folder(folder)?;
         }
+        let lock = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(folder.join("lock"))?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(RosterError::AlreadyOpen),
+            Err(TryLockError::Error(why)) => return Err(why.into()),
+        }
         let empty = Body {
             role: role.into(),
             bridges: Vec::new(),
@@ -224,6 +259,7 @@ impl<K: Keys> Roster<K> {
         };
         let mut roster = Self {
             folder: folder.to_owned(),
+            _lock: lock,
             keys,
             counter: 0,
             body: empty,
@@ -278,22 +314,43 @@ impl<K: Keys> Roster<K> {
         self.body.forgotten.contains(&machine)
     }
 
-    pub fn add(&mut self, name: &str, proof: &Proof, now: u64) -> Result<(), RosterError> {
+    pub fn vouched_by(&self, machine: MachineId) -> impl Iterator<Item = MachineId> {
+        let vouched = self.body.bridges.iter().filter(move |bridge| {
+            let vouch = bridge.vouched.as_ref();
+            vouch.is_some_and(|vouch| vouch.by == machine)
+        });
+        vouched.map(Bridge::machine)
+    }
+
+    pub fn add(
+        &mut self,
+        name: &str,
+        proof: &Proof,
+        vouch: Option<Vouch>,
+        now: u64,
+    ) -> Result<Vec<String>, RosterError> {
         let machine = proof.machine();
+        let (late, kept) = self.split(|bridge| bridge.is_over(now));
         if self.has_forgotten(machine) {
             return Err(RosterError::Forgotten);
         }
-        if self.find(machine).is_some() || self.bridge_names().any(|known| known == name) {
+        let is_known = |known: &Bridge| known.machine() == machine || known.name == name;
+        if kept.iter().any(is_known) {
             return Err(RosterError::AlreadyThere);
         }
-        if self.role() == Role::Receives && !self.body.bridges.is_empty() {
+        let bridge = Bridge::keep(name, proof, vouch, now);
+        if !self.keys.asks().allows(&proof.ours.card) {
+            return Err(RosterError::NeedsAPerson);
+        }
+        if !self.has_its_vouch(&bridge, &kept) {
             return Err(RosterError::NeedsAVouch);
         }
-        let bridge = Bridge::keep(name, proof, now);
         self.check_bridge(&bridge)?;
         let mut next = self.body.clone();
+        next.bridges = kept;
         next.bridges.push(bridge);
-        self.write(next)
+        self.write(next)?;
+        Ok(names(late))
     }
 
     pub fn met(&mut self, machine: MachineId, now: u64) -> Result<(), RosterError> {
@@ -310,34 +367,72 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn drop_the_late(&mut self, now: u64) -> Result<Vec<String>, RosterError> {
-        let (late, kept): (Vec<_>, Vec<_>) = self
-            .body
-            .bridges
-            .iter()
-            .cloned()
-            .partition(|bridge| bridge.is_over(now));
+        let (late, kept) = self.split(|bridge| bridge.is_over(now));
         if !late.is_empty() {
             let mut next = self.body.clone();
             next.bridges = kept;
             self.write(next)?;
         }
-        Ok(late.into_iter().map(|bridge| bridge.name).collect())
+        Ok(names(late))
     }
 
     pub fn forget(&mut self, machine: MachineId) -> Result<Vec<String>, RosterError> {
         self.find(machine).ok_or(RosterError::NotThere)?;
         let forgets_all = self.role() == Role::Receives;
-        let (gone, kept): (Vec<_>, Vec<_>) = self
-            .body
-            .bridges
-            .iter()
-            .cloned()
-            .partition(|bridge| forgets_all || bridge.machine() == machine);
+        let (gone, kept) = self.split(|bridge| forgets_all || bridge.machine() == machine);
         let mut next = self.body.clone();
         next.bridges = kept;
         next.forgotten.extend(gone.iter().map(Bridge::machine));
         self.write(next)?;
-        Ok(gone.into_iter().map(|bridge| bridge.name).collect())
+        Ok(names(gone))
+    }
+
+    pub fn draw_a_name(&self) -> Result<String, RosterError> {
+        let mut bytes = [0; 16];
+        aws_lc_rs::rand::fill(&mut bytes).map_err(|_| RosterError::NoRandom)?;
+        let name: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut drawn = self.drawn()?;
+        drawn.insert(name.clone());
+        replace(&self.folder, NAMES, &drawn)?;
+        Ok(name)
+    }
+
+    pub fn keys_to_delete(&self) -> Result<Vec<String>, RosterError> {
+        let mut drawn = self.drawn()?;
+        for name in self.bridge_names() {
+            drawn.remove(name);
+        }
+        Ok(drawn.into_iter().collect())
+    }
+
+    pub fn key_is_gone(&self, name: &str) -> Result<(), RosterError> {
+        let mut drawn = self.drawn()?;
+        if drawn.remove(name) {
+            replace(&self.folder, NAMES, &drawn)?;
+        }
+        Ok(())
+    }
+
+    fn drawn(&self) -> Result<BTreeSet<String>, RosterError> {
+        read_or_empty(&self.folder, NAMES)
+    }
+
+    pub fn count_a_try(&self, now: u64) -> Result<(), RosterError> {
+        let mut tries: Vec<u64> = read_or_empty(&self.folder, TRIES)?;
+        tries.retain(|at| {
+            let passed = now.checked_sub(*at);
+            passed.is_none_or(|passed| passed < DAY_SECONDS)
+        });
+        if tries.len() >= TRIES_A_DAY {
+            return Err(RosterError::TooManyTries);
+        }
+        tries.push(now);
+        replace(&self.folder, TRIES, &tries)
+    }
+
+    fn split(&self, leaves: impl Fn(&Bridge) -> bool) -> (Vec<Bridge>, Vec<Bridge>) {
+        let bridges = self.body.bridges.iter().cloned();
+        bridges.partition(|bridge| leaves(bridge))
     }
 
     fn find(&self, machine: MachineId) -> Option<usize> {
@@ -377,16 +472,37 @@ impl<K: Keys> Roster<K> {
         if !is_single || !machines.is_disjoint(&self.body.forgotten) {
             return Err(RosterError::Tampered);
         }
-        bridges
+        bridges.iter().enumerate().try_for_each(|(at, bridge)| {
+            let earlier = bridges.get(..at).unwrap_or_default();
+            if !self.has_its_vouch(bridge, earlier) {
+                return Err(RosterError::Tampered);
+            }
+            self.check_bridge(bridge)
+        })
+    }
+
+    fn has_its_vouch(&self, bridge: &Bridge, earlier: &[Bridge]) -> bool {
+        let needs_one = self.role() == Role::Receives && !earlier.is_empty();
+        let Some(vouch) = &bridge.vouched else {
+            return !needs_one;
+        };
+        let voucher = earlier
             .iter()
-            .try_for_each(|bridge| self.check_bridge(bridge))
+            .find(|known| known.machine() == vouch.by && known.waiting_since.is_none())
+            .and_then(|known| known.theirs.read());
+        needs_one
+            && voucher.is_some_and(|voucher| {
+                let proof = bridge.proof();
+                proof.is_some_and(|proof| proof.is_vouched(&voucher.card, &vouch.signature.0))
+            })
     }
 
     fn check_bridge(&self, bridge: &Bridge) -> Result<(), RosterError> {
         let ask = |_| RosterError::CouldNotAsk;
         let proof = bridge.proof().ok_or(RosterError::Tampered)?;
         let ours = &proof.ours.card;
-        let is_ours = ours.identity == self.keys.identity()
+        let is_ours = self.keys.asks().allows(ours)
+            && ours.identity == self.keys.identity()
             && ours.role == self.role()
             && ours.orders == self.keys.orders().map_err(ask)?
             && ours.confirms == self.keys.confirms(&bridge.name).map_err(ask)?;
@@ -419,21 +535,19 @@ impl<K: Keys> Roster<K> {
     }
 }
 
-pub fn count_a_try(folder: &Path, now: u64) -> Result<(), RosterError> {
-    let mut tries: Vec<u64> = match fs::read(folder.join(TRIES)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| RosterError::Tampered)?,
-        Err(why) if why.kind() == io::ErrorKind::NotFound => Vec::new(),
-        Err(_) => return Err(RosterError::Disk),
-    };
-    tries.retain(|at| {
-        now.checked_sub(*at)
-            .is_none_or(|passed| passed < DAY_SECONDS)
-    });
-    if tries.len() >= TRIES_A_DAY {
-        return Err(RosterError::TooManyTries);
+fn names(bridges: Vec<Bridge>) -> Vec<String> {
+    bridges.into_iter().map(|bridge| bridge.name).collect()
+}
+
+fn read_or_empty<T: Default + DeserializeOwned>(
+    folder: &Path,
+    name: &str,
+) -> Result<T, RosterError> {
+    match fs::read(folder.join(name)) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| RosterError::Tampered),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(_) => Err(RosterError::Disk),
     }
-    tries.push(now);
-    replace(folder, TRIES, &tries)
 }
 
 fn replace(folder: &Path, name: &str, value: &impl Serialize) -> Result<(), RosterError> {

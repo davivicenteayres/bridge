@@ -19,11 +19,32 @@ pub enum Failure {
     Expired,
     NoRandom,
     BadCard,
+    NeedsAPerson,
     NobodyControls,
     Reflected,
     BrokenCommitment,
     WrongNumber,
     BadSignature,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asks {
+    APerson,
+    TheTerminal,
+}
+
+impl Asks {
+    pub const fn here() -> Self {
+        if cfg!(any(windows, target_os = "macos")) {
+            Self::APerson
+        } else {
+            Self::TheTerminal
+        }
+    }
+
+    pub fn allows(self, ours: &Card) -> bool {
+        self == Self::TheTerminal || ours.confirms.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,8 +179,12 @@ impl Committed {
         session: Session,
         side: Side,
         card: Card,
+        asks: Asks,
         now: u64,
     ) -> Result<(Self, Commitment), Failure> {
+        if !asks.allows(&card) {
+            return Err(Failure::NeedsAPerson);
+        }
         if !card.is_whole() {
             return Err(Failure::BadCard);
         }
@@ -266,6 +291,15 @@ impl Exchange {
     }
 
     fn text(&self, side: Side) -> String {
+        let side = side.word();
+        format!("{JOIN_HEADER}\nside:{side}\n{}accepted\n", self.about())
+    }
+
+    fn vouch_text(&self, by: MachineId) -> String {
+        format!("{JOIN_HEADER}\nvouch:{by}\n{}vouched\n", self.about())
+    }
+
+    fn about(&self) -> String {
         let (a, b) = match self.side {
             Side::A => (self.ours.card.identity, self.theirs.card.identity),
             Side::B => (self.theirs.card.identity, self.ours.card.identity),
@@ -275,10 +309,7 @@ impl Exchange {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        format!(
-            "{JOIN_HEADER}\nside:{}\ntranscript:{transcript}\na:{a}\nb:{b}\naccepted\n",
-            side.word()
-        )
+        format!("transcript:{transcript}\na:{a}\nb:{b}\n")
     }
 }
 
@@ -374,13 +405,23 @@ pub struct Proof {
 }
 
 impl Proof {
+    fn exchange(&self) -> Result<Exchange, Failure> {
+        let (ours, theirs) = (self.ours.clone(), self.theirs.clone());
+        Exchange::new(self.session, self.side, ours, theirs)
+    }
+
+    pub fn vouch_text(&self, by: MachineId) -> Result<String, Failure> {
+        Ok(self.exchange()?.vouch_text(by))
+    }
+
+    pub fn is_vouched(&self, by: &Card, signature: &[u8]) -> bool {
+        let text = self.vouch_text(by.identity);
+        let may_vouch = by.role == Role::Controls && by.identity != self.machine();
+        may_vouch && text.is_ok_and(|text| by.signed(&text, signature))
+    }
+
     pub fn check(&self) -> Result<(), Failure> {
-        let exchange = Exchange::new(
-            self.session,
-            self.side,
-            self.ours.clone(),
-            self.theirs.clone(),
-        )?;
+        let exchange = self.exchange()?;
         let here = exchange.text(self.side);
         let there = exchange.text(self.side.other());
         let is_signed = self.ours.card.signed(&here, &self.signed_here)

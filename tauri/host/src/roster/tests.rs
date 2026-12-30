@@ -33,6 +33,7 @@ struct Chip {
     computer: Rc<Computer>,
     confirm: Option<ConfirmKey>,
     answers: Rc<Cell<bool>>,
+    asks: Asks,
 }
 
 impl Chip {
@@ -41,11 +42,19 @@ impl Chip {
             computer: Rc::clone(computer),
             confirm: computer.card().confirms,
             answers: Rc::new(Cell::new(true)),
+            asks: match computer.role {
+                Role::Controls => Asks::APerson,
+                Role::Receives => Asks::TheTerminal,
+            },
         }
     }
 }
 
 impl Keys for Chip {
+    fn asks(&self) -> Asks {
+        self.asks
+    }
+
     fn identity(&self) -> MachineId {
         self.computer.card().identity
     }
@@ -89,7 +98,7 @@ fn with_a_bridge(here: &Rc<Computer>, there: &Computer) -> (Folder, Chip, Proof)
     let (folder, chip) = (Folder::new(), Chip::of(here));
     let (proof, _) = joined(here, there);
     let mut roster = open(&folder, &chip).unwrap();
-    roster.add("one", &proof, NOW).unwrap();
+    roster.add("one", &proof, None, NOW).unwrap();
     roster.met(proof.machine(), NOW).unwrap();
     (folder, chip, proof)
 }
@@ -114,10 +123,11 @@ fn a_bridge_only_counts_after_the_two_meet_and_survives_a_new_opening() {
         let (folder, chip) = (Folder::new(), Chip::of(&here));
         let (proof, _) = joined(&here, &there);
         let mut roster = open(&folder, &chip).unwrap();
-        roster.add("one", &proof, NOW).unwrap();
+        roster.add("one", &proof, None, NOW).unwrap();
         assert_eq!(roster.peers().machines().count(), 0);
         assert_eq!(roster.waiting(NOW).collect::<Vec<_>>(), [proof.machine()]);
         roster.met(proof.machine(), NOW).unwrap();
+        drop(roster);
         let again = open(&folder, &chip).unwrap();
         assert_eq!(again.peers().get(proof.machine()), Some(&proof.peer()));
         assert_eq!((again.counter(), again.role()), (2, role));
@@ -131,7 +141,7 @@ fn one_that_never_met_leaves_after_five_minutes() {
         let (folder, chip) = (Folder::new(), Chip::of(&here));
         let (proof, _) = joined(&here, &there);
         let mut roster = open(&folder, &chip).unwrap();
-        roster.add("one", &proof, NOW).unwrap();
+        roster.add("one", &proof, None, NOW).unwrap();
         assert_eq!(
             roster.met(proof.machine(), late),
             Err(RosterError::NotThere)
@@ -139,6 +149,7 @@ fn one_that_never_met_leaves_after_five_minutes() {
         assert_eq!(roster.waiting(late).count(), 0);
         assert_eq!(roster.drop_the_late(NOW + 1), Ok(Vec::new()));
         assert_eq!(roster.drop_the_late(late), Ok(vec!["one".to_owned()]));
+        drop(roster);
         assert_eq!(open(&folder, &chip).unwrap().bridge_names().count(), 0);
     }
 }
@@ -176,7 +187,7 @@ fn a_program_that_gets_the_list_signed_still_cannot_invent_a_bridge() {
     let (forged, _) = joined(&fake_here, &thief);
     let swapped = with_another(&real, &thief);
     for proof in [forged, swapped] {
-        let bridge = Bridge::keep("one", &proof, NOW);
+        let bridge = Bridge::keep("one", &proof, None, NOW);
         resealed(&folder, &chip, |body| {
             body["bridges"][0] = serde_json::to_value(&bridge).unwrap();
             body["bridges"][0]["waitingSince"] = Value::Null;
@@ -235,26 +246,78 @@ fn forgetting_gives_back_the_name_of_the_key_and_the_computer_never_returns() {
     let (folder, chip, proof) = with_a_bridge(&here, &there);
     let mut roster = open(&folder, &chip).unwrap();
     let (second, _) = joined(&here, &Computer::new(Role::Receives));
-    roster.add("two", &second, NOW).unwrap();
+    roster.add("two", &second, None, NOW).unwrap();
     assert_eq!(roster.forget(proof.machine()), Ok(vec!["one".to_owned()]));
     assert_eq!(roster.forget(proof.machine()), Err(RosterError::NotThere));
+    drop(roster);
     let mut again = open(&folder, &chip).unwrap();
     assert_eq!(again.bridge_names().collect::<Vec<_>>(), ["two"]);
     let (back, _) = joined(&here, &there);
-    assert_eq!(again.add("three", &back, NOW), Err(RosterError::Forgotten));
+    assert_eq!(
+        again.add("three", &back, None, NOW),
+        Err(RosterError::Forgotten)
+    );
+}
+
+fn vouch(by: &Computer, proof: &Proof) -> Vouch {
+    let by_id = by.card().identity;
+    let signature = by.sign(&proof.vouch_text(by_id).unwrap());
+    Vouch {
+        by: by_id,
+        signature,
+    }
 }
 
 #[test]
-fn one_that_only_receives_forgets_every_bridge_and_wants_a_vouch_for_a_second() {
+fn a_second_controller_of_one_that_only_receives_needs_one_already_trusted() {
     let (here, first) = (computer(Role::Receives), Computer::new(Role::Controls));
     let (folder, chip, proof) = with_a_bridge(&here, &first);
     let mut roster = open(&folder, &chip).unwrap();
-    let (second, _) = joined(&here, &Computer::new(Role::Controls));
-    assert_eq!(
-        roster.add("two", &second, NOW),
-        Err(RosterError::NeedsAVouch)
-    );
-    assert_eq!(roster.forget(proof.machine()), Ok(vec!["one".to_owned()]));
+    let new = Computer::new(Role::Controls);
+    let (second, _) = joined(&here, &new);
+    let (elsewhere, _) = joined(&here, &new);
+    let accepted = Vouch {
+        by: proof.machine(),
+        signature: proof.signed_there.clone(),
+    };
+    let by_a_stranger = vouch(&Computer::new(Role::Controls), &second);
+    for bad in [
+        None,
+        Some(vouch(&new, &second)),
+        Some(Vouch {
+            by: proof.machine(),
+            ..by_a_stranger.clone()
+        }),
+        Some(by_a_stranger),
+        Some(vouch(&first, &elsewhere)),
+        Some(accepted),
+    ] {
+        let refused = roster.add("two", &second, bad, NOW);
+        assert_eq!(refused, Err(RosterError::NeedsAVouch));
+    }
+    let good = vouch(&first, &second);
+    roster.add("two", &second, Some(good), NOW).unwrap();
+    let (third, _) = joined(&here, &Computer::new(Role::Controls));
+    let too_early = roster.add("three", &third, Some(vouch(&new, &third)), NOW);
+    assert_eq!(too_early, Err(RosterError::NeedsAVouch));
+    roster.met(second.machine(), NOW).unwrap();
+    drop(roster);
+    let again = open(&folder, &chip).unwrap();
+    assert_eq!(again.peers().machines().count(), 2);
+    let vouched: Vec<_> = again.vouched_by(proof.machine()).collect();
+    assert_eq!(vouched, [second.machine()]);
+
+    drop(again);
+    let whole = fs::read(folder.0.join(LIST)).unwrap();
+    resealed(&folder, &chip, |body| {
+        body["bridges"][1]["vouched"] = Value::Null
+    });
+    assert_eq!(why(&folder, &chip), Some(RosterError::Tampered));
+    fs::write(folder.0.join(LIST), whole).unwrap();
+    let mut again = open(&folder, &chip).unwrap();
+    let gone = again.forget(proof.machine()).unwrap();
+    assert_eq!(gone, ["one", "two"]);
+    drop(again);
     assert_eq!(open(&folder, &chip).unwrap().bridge_names().count(), 0);
 }
 
@@ -266,11 +329,11 @@ fn a_computer_or_a_key_name_is_never_there_twice() {
     let (same, _) = joined(&here, &there);
     let (other, _) = joined(&here, &Computer::new(Role::Controls));
     assert_eq!(
-        roster.add("two", &same, NOW),
+        roster.add("two", &same, None, NOW),
         Err(RosterError::AlreadyThere)
     );
     assert_eq!(
-        roster.add("one", &other, NOW),
+        roster.add("one", &other, None, NOW),
         Err(RosterError::AlreadyThere)
     );
 }
@@ -278,14 +341,72 @@ fn a_computer_or_a_key_name_is_never_there_twice() {
 #[test]
 fn ten_tries_a_day_in_all_and_a_clock_that_goes_back_gives_none_away() {
     let folder = Folder::new();
-    new_folder(&folder.0).unwrap();
+    let roster = open(&folder, &Chip::of(&computer(Role::Controls))).unwrap();
     for at in 0..10 {
-        assert_eq!(count_a_try(&folder.0, NOW + at), Ok(()));
+        assert_eq!(roster.count_a_try(NOW + at), Ok(()));
     }
     for now in [NOW + 10, NOW - 1, NOW + DAY_SECONDS - 1] {
-        assert_eq!(count_a_try(&folder.0, now), Err(RosterError::TooManyTries));
+        assert_eq!(roster.count_a_try(now), Err(RosterError::TooManyTries));
     }
-    assert_eq!(count_a_try(&folder.0, NOW + DAY_SECONDS), Ok(()));
+    assert_eq!(roster.count_a_try(NOW + DAY_SECONDS), Ok(()));
     fs::write(folder.0.join(TRIES), "[1,").unwrap();
-    assert_eq!(count_a_try(&folder.0, NOW), Err(RosterError::Tampered));
+    assert_eq!(roster.count_a_try(NOW), Err(RosterError::Tampered));
+}
+
+#[test]
+fn a_windows_dressed_as_one_that_only_receives_without_hello_is_refused() {
+    let (here, thief) = (computer(Role::Receives), Computer::new(Role::Controls));
+    let (folder, linux, proof) = with_a_bridge(&here, &thief);
+    let windows = Chip {
+        asks: Asks::APerson,
+        ..linux.clone()
+    };
+    assert_eq!(why(&folder, &linux), None);
+    assert_eq!(why(&folder, &windows), Some(RosterError::Tampered));
+    let empty = Folder::new();
+    let mut roster = open(&empty, &windows).unwrap();
+    let refused = roster.add("one", &proof, None, NOW);
+    assert_eq!(refused, Err(RosterError::NeedsAPerson));
+}
+
+#[test]
+fn only_one_program_has_the_list_open() {
+    let (folder, chip) = (Folder::new(), Chip::of(&computer(Role::Controls)));
+    let first = open(&folder, &chip).unwrap();
+    assert_eq!(why(&folder, &chip), Some(RosterError::AlreadyOpen));
+    drop(first);
+    assert_eq!(why(&folder, &chip), None);
+}
+
+#[test]
+fn a_late_one_does_not_hold_the_place_of_the_next_try() {
+    let (here, there) = (computer(Role::Receives), Computer::new(Role::Controls));
+    let (folder, chip) = (Folder::new(), Chip::of(&here));
+    let mut roster = open(&folder, &chip).unwrap();
+    let (proof, _) = joined(&here, &there);
+    roster.add("one", &proof, None, NOW).unwrap();
+    let soon = roster.add("two", &proof, None, NOW + 1);
+    assert_eq!(soon, Err(RosterError::AlreadyThere));
+    let later = roster.add("two", &proof, None, NOW + LASTS_SECONDS);
+    assert_eq!(later, Ok(vec!["one".to_owned()]));
+}
+
+#[test]
+fn a_key_left_without_a_bridge_is_found_when_opening_again() {
+    let (here, there) = (computer(Role::Controls), Computer::new(Role::Controls));
+    let (folder, chip) = (Folder::new(), Chip::of(&here));
+    let mut roster = open(&folder, &chip).unwrap();
+    let (kept, left) = (roster.draw_a_name().unwrap(), roster.draw_a_name().unwrap());
+    assert!(kept != left && kept.len() == 32);
+    let (proof, _) = joined(&here, &there);
+    roster.add(&kept, &proof, None, NOW).unwrap();
+    drop(roster);
+    let mut roster = open(&folder, &chip).unwrap();
+    assert_eq!(roster.keys_to_delete(), Ok(vec![left.clone()]));
+    roster.key_is_gone(&left).unwrap();
+    assert_eq!(roster.keys_to_delete(), Ok(Vec::new()));
+    roster.forget(proof.machine()).unwrap();
+    drop(roster);
+    let roster = open(&folder, &chip).unwrap();
+    assert_eq!(roster.keys_to_delete(), Ok(vec![kept]));
 }

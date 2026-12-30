@@ -54,7 +54,7 @@ impl Computer {
 }
 
 fn start(computer: &Computer, side: Side) -> (Committed, Commitment) {
-    Committed::start(SESSION, side, computer.card(), NOW).unwrap()
+    Committed::start(SESSION, side, computer.card(), Asks::TheTerminal, NOW).unwrap()
 }
 
 fn compared(a: &Computer, b: &Computer) -> (Compared, Compared) {
@@ -163,7 +163,8 @@ fn our_own_messages_sent_back_are_refused() {
     let (at_a, _) = start(&a, Side::A);
     let mut thief = Computer::new(Role::Controls).card();
     thief.confirms = a.card().confirms;
-    let (_, from_thief) = Committed::start(SESSION, Side::B, thief.clone(), NOW).unwrap();
+    let (_, from_thief) =
+        Committed::start(SESSION, Side::B, thief.clone(), Asks::TheTerminal, NOW).unwrap();
     assert_ne!(from_thief, at_a.ours.commitment(SESSION, Side::A));
     let opening = Opening {
         card: thief,
@@ -192,7 +193,7 @@ fn a_controller_without_both_keys_and_a_receiver_with_an_order_key_are_refused()
         ..whole
     };
     for card in [without_orders, without_confirms, receiver_that_orders] {
-        let ours = Committed::start(SESSION, Side::B, card.clone(), NOW);
+        let ours = Committed::start(SESSION, Side::B, card.clone(), Asks::TheTerminal, NOW);
         assert_eq!(ours.unwrap_err(), Failure::BadCard);
         let other = Computer::new(Role::Controls);
         let (at_other, _) = start(&other, Side::A);
@@ -286,7 +287,7 @@ fn no_key_sits_in_two_places_of_the_two_cards() {
     let (a, b) = (Computer::new(Role::Controls), Computer::new(Role::Controls));
     let mut one_key = b.card();
     one_key.confirms = Some(ConfirmKey::Enclave(point(&b.orders)));
-    let ours = Committed::start(SESSION, Side::B, one_key.clone(), NOW);
+    let ours = Committed::start(SESSION, Side::B, one_key.clone(), Asks::TheTerminal, NOW);
     assert_eq!(ours.unwrap_err(), Failure::BadCard);
     let mut our_confirm = b.card();
     our_confirm.orders = Some(point(&a.confirms));
@@ -367,4 +368,17 @@ pub(crate) fn with_another(real: &Proof, thief: &Computer) -> Proof {
         signed_there,
         ..real.clone()
     }
+}
+
+#[test]
+fn where_a_person_confirms_a_card_without_that_key_never_starts() {
+    let linux = Computer::new(Role::Receives).card();
+    let start = |card: Card, asks| Committed::start(SESSION, Side::A, card, asks, NOW).err();
+    assert_eq!(start(linux.clone(), Asks::TheTerminal), None);
+    assert_eq!(
+        start(linux.clone(), Asks::APerson),
+        Some(Failure::NeedsAPerson)
+    );
+    let confirms = Computer::new(Role::Controls).card().confirms;
+    assert_eq!(start(Card { confirms, ..linux }, Asks::APerson), None);
 }
