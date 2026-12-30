@@ -1,7 +1,7 @@
 #[cfg(windows)]
 mod accent;
 #[cfg(windows)]
-mod children;
+pub mod children;
 #[cfg(windows)]
 mod chip;
 #[cfg(windows)]

@@ -168,7 +168,7 @@ pub struct SessionStart {
 pub struct SessionResume {
     pub session_id: String,
     pub folder: Option<String>,
-    pub message: String,
+    pub message: Option<String>,
     pub options: Vec<String>,
     pub name: Option<String>,
 }
@@ -377,7 +377,9 @@ impl Sessions {
                 request.session_id
             )));
         }
-        let problem = checks::prompt_problem(&request.message)
+        let message = request.message.as_deref();
+        let problem = message
+            .and_then(checks::prompt_problem)
             .or_else(|| checks::options_problem(&request.options))
             .or_else(|| request.name.as_deref().and_then(checks::kept_name_problem));
         if let Some(problem) = problem {
@@ -416,7 +418,7 @@ impl Sessions {
             }
             arguments.extend(request.options.iter().cloned());
         }
-        arguments.push(request.message.clone());
+        arguments.extend(request.message.clone());
         let id = request.session_id.clone();
         let started = self
             .launch(&arguments, &folder, "Retomar o agente", &move |session| {

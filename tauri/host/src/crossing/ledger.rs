@@ -324,6 +324,20 @@ impl Ledger {
         }
     }
 
+    pub fn holds(&self, agent: &str) -> Result<bool, LedgerError> {
+        let _turn = self.turn();
+        let all = self.read_all()?;
+        let theirs = all
+            .iter()
+            .filter(|known| known.agent.eq_ignore_ascii_case(agent));
+        let has_left = |known: &&Crossing| matches!(known.phase, Phase::Paused | Phase::Sent);
+        let is_released = theirs
+            .clone()
+            .max_by_key(|known| known.since)
+            .is_some_and(|last| last.phase == Phase::Released);
+        Ok(is_released || theirs.clone().any(|known| has_left(&known)))
+    }
+
     pub fn paused(
         &self,
         id: &CrossingId,

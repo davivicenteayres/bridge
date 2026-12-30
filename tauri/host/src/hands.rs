@@ -17,9 +17,11 @@ use tokio::sync::Mutex;
 use crate::order::Action;
 use crate::peers::MachineId;
 
+mod moving;
 mod shelf;
 mod waiting;
 
+pub use moving::{Code, Followed, Following, Giving, IsGone, Leaving, Mover, Moves, Moving};
 pub use shelf::Shelf;
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
@@ -145,6 +147,21 @@ pub enum Why {
     Stopped,
     Forgotten,
     WaitedTooLong,
+    Busy,
+    HasSeat,
+    SeatsUnread,
+    MessagesWaiting,
+    CodeToSend,
+    TalkUnread,
+    TalkUnpackable,
+    TalkTooBig,
+    TalkChanged,
+    DidNotLeave,
+    StillRunning,
+    Moving,
+    OneAtATime,
+    CrossingClosed,
+    CrossingsUnread,
     Failed,
     NotYet,
 }
@@ -156,6 +173,8 @@ pub enum Outcome {
     Stopped(Stopped),
     Opened(Opened),
     Said(Said),
+    Leaving(Leaving),
+    Followed(Followed),
     NotDone(Why),
 }
 
@@ -171,14 +190,29 @@ struct Core {
     restarts: bool,
     waiting: std::sync::Mutex<Waiting>,
     watching: AtomicBool,
+    moves: Moves,
 }
 
 impl CoreHands {
     pub fn new(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf) -> Self {
-        Self::with(sessions, kiwi, parked, shelf, cfg!(target_os = "linux"))
+        Self::with(
+            sessions,
+            kiwi,
+            parked,
+            shelf,
+            cfg!(target_os = "linux"),
+            Moves::Off,
+        )
     }
 
-    fn with(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf, restarts: bool) -> Self {
+    fn with(
+        sessions: Sessions,
+        kiwi: Kiwi,
+        parked: Parked,
+        shelf: Shelf,
+        restarts: bool,
+        moves: Moves,
+    ) -> Self {
         Self(Arc::new(Core {
             sessions,
             kiwi,
@@ -189,6 +223,7 @@ impl CoreHands {
             restarts,
             waiting: std::sync::Mutex::default(),
             watching: AtomicBool::new(false),
+            moves,
         }))
     }
 
@@ -202,11 +237,18 @@ impl CoreHands {
             runner.clone(),
         );
         let shelf = Shelf::new(&data, computer, host.home.clone());
+        let crossings = data.join("KiwiBridge").join("crossings");
         let parked: Parked =
             Box::new(move || agents::parked_on(computer, || ParkedStore::windows_in(&data).load()));
         let accepter = Arc::new(PtyAccepter::new(host.clone()));
+        let moves = Moves::here(&crossings, host.home.as_deref(), runner.clone());
         let sessions = Sessions::new(host, runner).with_accepter(accepter);
-        Self::new(sessions, kiwi, parked, shelf)
+        let restarts = cfg!(target_os = "linux");
+        Self::with(sessions, kiwi, parked, shelf, restarts, moves)
+    }
+
+    pub async fn turn_on_what_never_left(&self) {
+        self.0.turn_on_what_never_left().await;
     }
 }
 
@@ -316,6 +358,9 @@ impl Core {
         let _turn = self.changing.lock().await;
         go(still)?;
         let session = self.background(&saying.agent).await?;
+        if self.is_moving(&saying.agent)? {
+            return Err(Why::Moving);
+        }
         go(still)?;
         if !self.restarts {
             let said = self.sessions.send(&saying.text, &saying.agent).await;
@@ -393,6 +438,9 @@ impl Core {
         }
         if !session.is_alive() && !held(&self.waiting).was_stopped_by_us(agent) {
             held(&self.waiting).lose_all(agent, Why::Stopped);
+            return;
+        }
+        if self.is_moving(agent) != Ok(false) {
             return;
         }
         let Some((number, text)) = held(&self.waiting).send_first(agent) else {
@@ -474,7 +522,9 @@ impl Hands for CoreHands {
                 Action::Stop => core.stop(data, still).await,
                 Action::Open => core.open(data, still).await,
                 Action::Message => core.message(from, data, still).await,
-                Action::See | Action::Move => Err(Why::NotYet),
+                Action::Move => core.move_agent(from, data, still).await,
+                Action::Follow => core.follow(from, data, still).await,
+                Action::See => Err(Why::NotYet),
             }
             .unwrap_or_else(Outcome::NotDone)
         })

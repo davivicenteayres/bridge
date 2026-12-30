@@ -408,6 +408,7 @@ impl Linux {
             Box::new(|| Ok(None)),
             shelf(&place),
             true,
+            Moves::Off,
         );
         let hands = Arc::new(hands);
         Self {
@@ -662,3 +663,5 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
     let told = hands.act(MAC, Action::Open, data, &|| true).await;
     assert_eq!(told, Outcome::NotDone(Why::Unsure));
 }
+
+mod moving;

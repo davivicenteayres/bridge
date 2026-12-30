@@ -9,6 +9,7 @@ use super::ledger::{Crossing, CrossingId, Fate, Ledger, LedgerError, Phase};
 use super::parcel::{Incoming, PieceError};
 use crate::peers::MachineId;
 
+const LEAVING: &str = "leaving";
 const UNPACKED: &str = "unpacked";
 const UNPACKING: &str = "unpacking";
 
@@ -72,6 +73,14 @@ impl Arrivals {
 
     pub const fn home(&self) -> &Home {
         &self.home
+    }
+
+    pub fn leaving_of(&self, id: &CrossingId) -> PathBuf {
+        self.ledger.folder_of(id).join(LEAVING)
+    }
+
+    pub fn drop_leaving(&self, id: &CrossingId) {
+        drop(fs::remove_file(self.leaving_of(id)));
     }
 
     pub fn prepare(&self, id: &CrossingId, with: MachineId) -> Result<(), ArrivalError> {

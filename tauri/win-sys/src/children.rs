@@ -2,7 +2,7 @@ use std::io;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+use windows_sys::Win32::Foundation::{ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Threading::{
     OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
 };
@@ -34,6 +34,20 @@ pub fn wait_for_children(name: &str, patience: Duration) -> io::Result<Vec<u32>>
         }
     }
     Ok(alive)
+}
+
+/// Says whether no process with this id runs any more. One that exists but cannot be opened is not gone.
+pub fn is_gone(id: u32) -> bool {
+    // SAFETY: OpenProcess takes no pointers; a process that is gone only makes it return null.
+    let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, id) };
+    if raw.is_null() {
+        let why = io::Error::last_os_error().raw_os_error();
+        return why.and_then(|code| u32::try_from(code).ok()) == Some(ERROR_INVALID_PARAMETER);
+    }
+    // SAFETY: `raw` is the process handle OpenProcess just returned: valid, and owned by nobody else.
+    let process = unsafe { OwnedHandle::from_raw_handle(raw) };
+    // SAFETY: the process handle is alive for the call, which takes no pointers.
+    unsafe { WaitForSingleObject(process.as_raw_handle(), 0) == WAIT_OBJECT_0 }
 }
 
 #[cfg(test)]

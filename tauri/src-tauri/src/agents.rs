@@ -226,7 +226,7 @@ pub async fn resume_agent(
     let request = SessionResume {
         session_id,
         folder: None,
-        message: RESUME_MESSAGE.to_owned(),
+        message: Some(RESUME_MESSAGE.to_owned()),
         options: Vec::new(),
         name: None,
     };

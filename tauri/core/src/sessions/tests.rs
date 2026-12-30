@@ -459,7 +459,7 @@ fn resume_of(id: &str, folder: Option<&str>) -> SessionResume {
     SessionResume {
         session_id: id.to_owned(),
         folder: folder.map(str::to_owned),
-        message: "voltei".to_owned(),
+        message: Some("voltei".to_owned()),
         options: strings(&["--model", "opus"]),
         name: None,
     }

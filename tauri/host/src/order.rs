@@ -44,6 +44,7 @@ pub enum Action {
     Open,
     Message,
     Move,
+    Follow,
 }
 
 impl Action {
@@ -55,6 +56,7 @@ impl Action {
             Self::Open => "open",
             Self::Message => "message",
             Self::Move => "move",
+            Self::Follow => "follow",
         }
     }
 }
