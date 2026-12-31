@@ -271,6 +271,56 @@ async fn whatever_is_lost_and_whoever_closes_there_are_never_two_awake() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_kind_the_other_does_not_know_is_refused_before_the_agent_stops() {
+    let newer = Landing {
+        kind: AgentKind::Unknown,
+        ..landing()
+    };
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let wire = Wire::new(&there, None);
+        let moved = lands_with(&here, &wire, brings, newer.clone(), None).await;
+        let refused = Moved::Stayed(Because::Refused(Why::KindUnknown));
+        assert_eq!(moved, refused, "{brings}");
+        check(&here, &there, moved, brings, "kind");
+        let from = if brings { &there } else { &here };
+        assert_eq!((from.did("stop"), from.did("--resume")), (0, 0), "{brings}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_newer_move_asks_for_an_update_and_one_with_no_kind_is_not_understood() {
+    let there = There::new();
+    let crossing = "a".repeat(32);
+    let lands = |kind: &str| format!(r#"{{{kind}"name":"docs-1","preset":"docs","model":"x"}}"#);
+    let fits = |kind| {
+        format!(
+            r#"{{"fits":{{"agent":"{AGENT}","landing":{}}}}}"#,
+            lands(kind)
+        )
+    };
+    let give = |kind| format!(r#"{{"give":{{{kind}"crossing":"{crossing}","agent":"{AGENT}"}}}}"#);
+    let take = |kind| {
+        let landing = lands(kind);
+        format!(r#"{{"take":{{"crossing":"{crossing}","agent":"{AGENT}","landing":{landing}}}}}"#)
+    };
+    for (kind, why) in [
+        (r#""kind":"codex","#, Why::KindUnknown),
+        ("", Why::NotUnderstood),
+    ] {
+        for (action, data) in [
+            (Action::Follow, fits(kind)),
+            (Action::Move, give(kind)),
+            (Action::Move, take(kind)),
+        ] {
+            let told = there.hands.act(MAC, action, &data, &|| true).await;
+            assert_eq!(told, Outcome::NotDone(why), "{data}");
+        }
+    }
+    assert_eq!((there.did("stop"), there.phase('a')), (0, None));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_move_says_which_of_the_two_has_no_claude() {
     for (brings, lacks_here, why) in [
         (false, false, Why::NoClaude),

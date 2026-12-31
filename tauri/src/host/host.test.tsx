@@ -43,7 +43,12 @@ import {
 
 const on = "02".repeat(32);
 const agent = "4c86d518-b982-4015-a022-6f47f914e501";
-const landing = { name: "docs-1", preset: "docs", project: "side-project" };
+const landing = {
+  kind: "claude" as const,
+  name: "docs-1",
+  preset: "docs",
+  project: "side-project",
+};
 const shown = shownAs("docs-1", "Servidor");
 const computer = { machine: on, name: "Servidor" };
 const requests: Record<string, Request> = {
@@ -165,7 +170,13 @@ test("requests go out as the host reads them", () => {
     {
       kind: "open",
       on,
-      opening: { preset: "docs", name: "b1", message: 'olá, "mundo"\n/ fim', project: null },
+      opening: {
+        kind: "claude",
+        preset: "docs",
+        name: "b1",
+        message: 'olá, "mundo"\n/ fim',
+        project: null,
+      },
     },
     { kind: "say", on, agent, text: "duas linhas\ne um é" },
     { kind: "sendAway", on, agent, landing },
@@ -461,6 +472,30 @@ test("a computer where no preset may open says where to change it, in the open",
   expect(drawn("mac")).toContain(">Nenhum preset pode abrir em Servidor. Na Bridge dele");
 });
 
+test("an agent of a kind this Bridge does not know is seen, with no buttons, and asks for an update", async () => {
+  const { store } = fakeDesk();
+  store.look(computer);
+  await settled();
+  const passes = link.newer[0]?.passes;
+  const event = readEvent({ news: { errand: 1, what: { ended: { done: passes } } } });
+  if (!event) throw new Error("the list was not read");
+  store.hear(event);
+  const here = { agents: [], presets: demoList.presets, projects: [] };
+  const drawn = (startForm: HostForm | null = null) =>
+    renderToStaticMarkup(
+      <HostPanel computer={computer} store={store} here={here} startForm={startForm} />,
+    );
+  expect(drawn()).toContain("2 agentes");
+  expect(drawn()).toContain("Parar “docs-1”");
+  expect(drawn()).toContain(">docs-2<");
+  for (const label of ["Trazer", "Mandar mensagem a", "Parar"])
+    expect(drawn()).not.toContain(`${label} “docs-2”`);
+  expect(drawn()).toContain(">Atualize a Bridge daqui<");
+  expect(drawn()).toContain(">Servidor tem presets de agentes que esta Bridge ainda não conhece.");
+  expect(drawn({ kind: "open" })).toContain('<option value="docs"');
+  expect(drawn({ kind: "open" })).not.toContain('<option value="novo"');
+});
+
 test("a big talk asks, and going on or giving up is the person's", async () => {
   const { store, wentOn } = fakeDesk();
   await store.ask({ kind: "bringHere", on, agent, landing }, shown);
@@ -676,6 +711,7 @@ test("a project that is not there is offered, and one that only receives opens a
   const form: HostForm = {
     kind: "bring",
     agent: {
+      kind: "claude",
       id: agent,
       name: "docs-1",
       project: "outro",
@@ -705,7 +741,13 @@ test("a project that is not there is offered, and one that only receives opens a
   expect(known).toContain('<option value="=Docs" selected="">Docs</option>');
   expect(known).toContain("Servidor só recebe. Por isso o código abre numa pasta nova");
   expect(drawn(["Docs"], true)).not.toContain("só recebe");
-  const made = { name: "x", preset: "docs", project: "docs", creates: true } as const;
+  const made = {
+    kind: "claude",
+    name: "x",
+    preset: "docs",
+    project: "docs",
+    creates: true,
+  } as const;
   expect(wireOf({ kind: "bringHere", on, agent, landing: made })).toEqual({
     bringHere: { from: on, agent, landing: made },
   });

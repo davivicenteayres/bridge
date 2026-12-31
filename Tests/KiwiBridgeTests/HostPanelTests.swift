@@ -179,7 +179,7 @@ struct HostPanelTests {
         let desk = CountingDesk()
         let model = HostModel(desk: desk, phrases: phrases)
         let agent = HostAgentList.Agent(
-            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            kind: .claude, id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
             messagesWaiting: 0, isMoving: false)
         let list = HostAgentList(agents: [agent], leftOut: 0, presets: [], projects: [], lastMessages: [])
         func height() -> Double {
@@ -230,7 +230,7 @@ struct HostPanelTests {
         model.hear(.settled(crossing: "x", .unsettled(.twoAwake)))
         #expect(model.warnings.first?.text.contains("um agente") == true)
         try await asked(desk, 1)
-        let landing = #"{"name":"docs-1","preset":"builder"}"#
+        let landing = #"{"kind":"claude","name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
         let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"kept":[],"mute":[],"stuck":[]}}"#
@@ -415,6 +415,23 @@ struct HostPanelTests {
         #expect(model.reason(box) == nil)
     }
 
+    @Test("um tipo de agente que esta Bridge não conhece fica à vista, sem botões, e pede para atualizar")
+    func anUnknownKindIsSeenAndLeftAlone() async throws {
+        let desk = CountingDesk()
+        let model = HostModel(desk: desk, phrases: phrases)
+        let known = HostAgentList.Preset(id: "docs", name: "Docs", skipsPermissions: false)
+        let newer = HostAgentList.Preset(kind: .unknown, id: "novo", name: "Novo", skipsPermissions: false)
+        let panel = HostPanel(computer: computer, model: model, mine: [], presetsHere: [], projectsHere: [])
+        for (at, (presets, opens)) in [([known, newer], true), ([newer], false), ([known], true)].enumerated() {
+            let list = HostAgentList(agents: [], leftOut: 0, presets: presets, projects: [], lastMessages: [])
+            model.look(at: computer)
+            try await asked(desk, at + 1)
+            model.hear(.news(errand: UInt64(at + 1), .ended(.done(.agents(list)))))
+            #expect(panel.canOpen == opens && panel.presets(for: .open) == presets.filter { $0 == known })
+            #expect(panel.noPresets?.contains("Atualize a Bridge daqui") == (presets == [known] ? nil : true))
+        }
+    }
+
     @Test("a folha desenha-se, e na demonstração há um agente daqui para levar", arguments: ["open", "bring", "send"])
     func theFormIsDrawn(name: String) async throws {
         let story = DemoStory.load(Self.resources.appending(path: "\(DemoStory.fileName).json"))
@@ -422,7 +439,7 @@ struct HostPanelTests {
         let session = try #require(mine.first)
         let model = HostModel(desk: DemoHostDesk(), phrases: phrases)
         let agent = HostAgentList.Agent(
-            id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
+            kind: .claude, id: "1", name: "docs-1", project: "docs", shown: .waiting, inTerminal: false, canStop: true, runningSinceMs: nil,
             messagesWaiting: 0, isMoving: false)
         let presets = [HostAgentList.Preset(id: "builder", name: "Builder", skipsPermissions: true)]
         #expect(["open", "bring", "send"].allSatisfy { HostPanel.form(named: $0, theirs: [], mine: mine)?.id == nil })

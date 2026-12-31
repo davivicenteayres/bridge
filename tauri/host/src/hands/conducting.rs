@@ -289,6 +289,7 @@ impl CoreHands {
         };
         let accepted = code.as_ref().and_then(|code| code.accepted);
         let giving = Moving::Give(Giving {
+            kind: landing.kind,
             crossing: crossing.clone(),
             agent: agent.to_owned(),
             code,
@@ -365,11 +366,13 @@ impl CoreHands {
             Ok(code) => code,
             Err(why) => return Moved::Stayed(why),
         };
+        let kind = landing.kind;
         match core.ask_for(far.machine(), &crossing, agent, landing).await {
             Ok(left_out) => (errand.opens_without)(left_out),
             Err(why) => return Moved::Stayed(Because::Refused(why)),
         }
         let giving = Giving {
+            kind,
             crossing: crossing.clone(),
             agent: agent.to_owned(),
             code,

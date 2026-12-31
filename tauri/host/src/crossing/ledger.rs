@@ -10,6 +10,7 @@ use super::bundle::{MAX_TOTAL, Total, new_file, new_folder};
 use super::parcel::{Incoming, PieceError};
 use crate::code::repo::Sha;
 use crate::disk::lock_soon;
+use crate::hands::AgentKind;
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
@@ -168,6 +169,7 @@ pub enum Code {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Landing {
+    pub kind: AgentKind,
     pub name: String,
     pub preset: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

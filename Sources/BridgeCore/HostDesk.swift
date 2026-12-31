@@ -156,7 +156,7 @@ public actor DemoHostDesk: HostDesk {
     private static let agents: HostAgentList = {
         func agent(_ id: String, _ name: String, _ project: String, _ shown: HostAgentList.Shown, terminal: Bool = false) -> HostAgentList.Agent {
             HostAgentList.Agent(
-                id: id, name: name, project: project, shown: shown, inTerminal: terminal, canStop: !terminal, runningSinceMs: nil,
+                kind: .claude, id: id, name: name, project: project, shown: shown, inTerminal: terminal, canStop: !terminal, runningSinceMs: nil,
                 messagesWaiting: shown == .working ? 1 : 0, isMoving: false)
         }
         return HostAgentList(

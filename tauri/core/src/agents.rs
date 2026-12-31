@@ -56,6 +56,7 @@ pub enum Shown {
     Asleep,
     Stopped,
     Failed,
+    #[serde(other)]
     Unknown,
 }
 

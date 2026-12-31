@@ -44,9 +44,12 @@ import {
   machineOf,
   nameProblem,
   noPresetsLine,
+  openPresets,
   ordersLine,
   shownAs,
   unstick,
+  updateForPresetsLine,
+  updateWords,
   type HostAgent,
   type HostPreset,
 } from "./words.ts";
@@ -359,7 +362,11 @@ function AgentRow({
           {shownWords(agent.shown)}
         </span>
       )}
-      {agent.inTerminal ? (
+      {agent.kind === "unknown" ? (
+        <span className="secondary" title={updateWords.hint}>
+          {updateWords.agent}
+        </span>
+      ) : agent.inTerminal ? (
         <span className="secondary" title="Só dá pra mexer nele no terminal onde está aberto">
           num terminal
         </span>
@@ -490,7 +497,13 @@ export function HostFormCard({
         : [apartThroughLine(nameOf(view, through))];
   const go = () => {
     const code = goesWith && typeof seen === "object" && "seen" in seen ? { code: seen.seen } : {};
-    const landing = { name: trimmed, preset, project, ...(creates ? { creates } : {}) };
+    const kind =
+      form.kind === "open"
+        ? (presets.find((one) => one.id === preset)?.kind ?? "claude")
+        : form.kind === "bring"
+          ? form.agent.kind
+          : "claude";
+    const landing = { kind, name: trimmed, preset, project, ...(creates ? { creates } : {}) };
     if (form.kind === "open") {
       const opening = { ...landing, message };
       void store.ask({ kind: "open", on, opening }, shownAs(trimmed, computer.name));
@@ -639,9 +652,14 @@ function OnePanel({
   const list = cut === null ? view.lists[machine] : undefined;
   const problem = cut ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
+  const presets = list ? openPresets(list) : [];
   const noPresets =
-    list?.presets.length === 0 ? noPresetsLine(computer.system ?? null, computer.name) : null;
-  const cannot = !list || noPresets !== null || view.withoutClaude.includes(machine);
+    list && presets.length < list.presets.length
+      ? updateForPresetsLine(computer.name)
+      : list?.presets.length === 0
+        ? noPresetsLine(computer.system ?? null, computer.name)
+        : null;
+  const cannot = presets.length === 0 || view.withoutClaude.includes(machine);
   const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
   return (
     <div className="host-panel">
@@ -758,7 +776,7 @@ function OnePanel({
             form={form}
             computer={computer}
             store={store}
-            presets={form.kind === "bring" ? here.presets : (list?.presets ?? [])}
+            presets={form.kind === "bring" ? here.presets : presets}
             projects={form.kind === "bring" ? here.projects : (list?.projects ?? [])}
             {...(chosen === undefined ? {} : { chosen })}
             onClose={() => setForm(null)}

@@ -34,19 +34,19 @@ enum HostWords {
 
     static func opening(_ opening: HostOpening) -> String {
         object([
-            ("preset", text(opening.preset)), ("project", opening.project.map(text)), ("name", text(opening.name)),
+            ("kind", text(opening.kind.rawValue)), ("preset", text(opening.preset)), ("project", opening.project.map(text)), ("name", text(opening.name)),
             ("message", text(opening.message)),
         ])
     }
 
     static func landing(_ landing: HostLanding, through: HostMachine?) -> String {
         object([
-            ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
+            ("kind", text(landing.kind.rawValue)), ("name", text(landing.name)), ("preset", text(landing.preset)), ("project", landing.project.map(text)),
             ("creates", landing.creates ? "true" : nil), ("through", through.map { text($0.text) }),
         ])
     }
 
-    static func giving(_ agent: String, _ code: HostTree?, _ invented: HostInvented) -> String? {
+    static func giving(_ agent: String, _ kind: HostAgentKind, _ code: HostTree?, _ invented: HostInvented) -> String? {
         guard let give = invented.give, (give.code == nil) == (code == nil) else { return nil }
         let wanted = give.code.map { wanted in
             object([
@@ -55,7 +55,9 @@ enum HostWords {
             ])
         }
         let stays = give.seatStays == true ? "true" : nil
-        let gives = object([("crossing", text(give.crossing.text)), ("agent", text(agent)), ("code", wanted), ("seatStays", stays)])
+        let gives = object([
+            ("kind", text(kind.rawValue)), ("crossing", text(give.crossing.text)), ("agent", text(agent)), ("code", wanted), ("seatStays", stays),
+        ])
         return object([("give", gives)])
     }
 
