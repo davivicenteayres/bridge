@@ -1,0 +1,799 @@
+<!doctype html><meta charset="utf-8" /><style>
+  * {
+    margin: 0;
+  }
+  body {
+    width: 1280px;
+    height: 800px;
+    overflow: hidden;
+    background: #15122a;
+  }
+  text {
+    font-family: -apple-system, "SF Pro Text", Helvetica, sans-serif;
+  }
+</style
+><svg id="s" width="1280" height="800" viewBox="0 0 1280 800"></svg>
+<script>
+  const R = new URLSearchParams(location.search).has("calmo"),
+    s = document.getElementById("s");
+  const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
+    p = (t, a, d) => cl((t - a) / d),
+    io = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+    out = (x) => 1 - Math.pow(1 - x, 3);
+  const mola = (x) =>
+    R ? out(x) : x >= 1 ? 1 : 1 - Math.exp(-6 * x) * Math.cos(9 * x) * (1 - x * 0.0);
+  const f = (t, a, b, d = 0.45) => p(t, a, d) * (1 - p(t, b - d, d));
+  const T = (x, y, z, c, txt, o = {}) =>
+    `<text x="${x}" y="${y}" font-size="${z}" fill="${c}" font-weight="${o.w || 400}" text-anchor="${o.a || "middle"}" opacity="${o.o ?? 1}" ${o.m ? 'style="font-family:ui-monospace,Menlo,monospace"' : ""}>${txt}</text>`;
+  const B = (x, y, w, h, r, c, o = {}) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}" stroke="${o.s || "none"}" stroke-width="${o.sw || 1.5}" opacity="${o.o ?? 1}"/>`;
+  const W = "#fff",
+    D = "#b9b4d6",
+    RX = "#c4b5fd",
+    G = "#38d9a9",
+    V = "#ff6b6b";
+  const FANT =
+    "M24 50C24 28 35 12 50 12C65 12 76 28 76 50L77 80C77 85 73 88 68 88C63 88 61 84 59 81C57 84 54 88 50 88C46 88 43 84 41 81C39 84 37 88 32 88C27 88 23 85 23 80Z";
+  function fant(x, y, z, o = 1, ab = 1, sq = 1) {
+    return `<g transform="translate(${x} ${y}) scale(${z * (2 - sq)} ${z * sq}) translate(-50 -88)" opacity="${o}"><path d="${FANT}" fill="#ff9f43"/><ellipse cx="42" cy="42" rx="5" ry="${7 * ab + 0.6}" fill="#15122a"/><ellipse cx="58" cy="42" rx="5" ry="${7 * ab + 0.6}" fill="#15122a"/></g>`;
+  }
+  const pisca = (t) => (R ? 1 : t % 3.1 > 2.95 ? 0.1 : 1);
+  function maq(x, y, tipo, o) {
+    let g = `<g opacity="${o}">`;
+    if (tipo == "Linux") {
+      g +=
+        B(x - 80, y, 160, 100, 10, "#0d0b1c", { s: "#5d5688" }) +
+        T(x - 64, y + 30, 15, G, "$ bridge-host", { a: "start", m: 1 }) +
+        T(x - 64, y + 54, 15, D, "ligado", { a: "start", m: 1 });
+    } else {
+      g +=
+        B(x - 80, y, 160, 100, 10, "#241f42", { s: "#5d5688" }) +
+        B(x - 68, y + 12, 136, 76, 5, "#332c5c");
+      g +=
+        tipo == "Mac"
+          ? B(x - 100, y + 100, 200, 9, 4, "#5d5688")
+          : B(x - 9, y + 100, 18, 14, 0, "#5d5688") + B(x - 42, y + 113, 84, 7, 3, "#5d5688");
+    }
+    return g + T(x, y + 148, 17, W, tipo, { w: 600 }) + "</g>";
+  }
+  const arco = (a, b, y, h) => `M${a} ${y}Q${(a + b) / 2} ${y - 2 * h} ${b} ${y}`,
+    py = (u, y, h) => y - 4 * h * u * (1 - u);
+  function ponte(a, b, y, h, k, c = RX) {
+    if (k <= 0) return "";
+    let g = `<path d="${arco(a, b, y, h)}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1 - k}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/>`;
+    for (let i = 1; i < 10; i++) {
+      const u = i / 10,
+        q = cl((k - u) * 6);
+      if (q > 0)
+        g += `<path d="M${a + (b - a) * u} ${py(u, y, h)}v${q * (y + 22 - py(u, y, h))}" stroke="${c}" stroke-width="1.6" opacity=".5"/>`;
+    }
+    return (
+      g +
+      `<path d="M${a} ${y + 22}H${a + (b - a) * k}" stroke="${c}" stroke-width="2.5" opacity=".7"/>`
+    );
+  }
+  const cad = (x, y) =>
+    `<g transform="translate(${x} ${y})"><rect x="0" y="8" width="16" height="12" rx="3" fill="${G}"/><path d="M3.5 8V5.5a4.5 4.5 0 0 1 9 0V8" fill="none" stroke="${G}" stroke-width="2.2"/></g>`;
+  const ok = (x, y, k, c = G) =>
+    `<g opacity="${cl(k * 2)}"><circle cx="${x}" cy="${y}" r="11" fill="${c}"/><path d="M${x - 5} ${y}l3.5 4 6.5-8" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1 - k}" fill="none" stroke="#15122a" stroke-width="2.6"/></g>`;
+  const xis = (x, y, k) =>
+    `<g opacity="${k}"><circle cx="${x}" cy="${y}" r="11" fill="${V}"/><path d="M${x - 4} ${y - 4}l8 8m0-8l-8 8" stroke="#15122a" stroke-width="2.6"/></g>`;
+  const PER = {
+    lead: {
+      c: "M50 23C68 23 82 30 82 45C82 58 68 65 50 65C32 65 18 58 18 45C18 30 32 23 50 23ZM24 42C21 32 20 22 22 15C23 11 26 10 29 12C34 16 39 21 44 28L36 42ZM64 42L56 28C61 21 66 16 71 12C74 10 77 11 78 15C80 22 79 32 76 42ZM38 56L62 56C70 56 74 66 74 76C74 83 70 86 63 86L37 86C30 86 26 83 26 76C26 66 30 56 38 56ZM70 72C77 74 81 70 80 64C79 60 81 57 84 58C87 59 88.5 63 88 68C87 77 80 83 70 81Z",
+      o: { x: 50.0, y: 43.0, distancia: 17.0, escala: 1.1 },
+      f: "#ffd43b",
+    },
+    builder: {
+      c: "M24 50C24 28 35 12 50 12C65 12 76 28 76 50L77 80C77 85 73 88 68 88C63 88 61 84 59 81C57 84 54 88 50 88C46 88 43 84 41 81C39 84 37 88 32 88C27 88 23 85 23 80Z",
+      o: { x: 50.0, y: 42.0, distancia: 16.0, escala: 1.15 },
+      f: "#ff9f43",
+    },
+    reviewer: {
+      c: "M50 14C60 18 72 18 82 16Q86 16 86 20L86 46C86 64 72 78 54 86.5Q50 88.5 46 86.5C28 78 14 64 14 46L14 20Q14 16 18 16C28 18 40 18 50 14Z",
+      o: { x: 50.0, y: 42.0, distancia: 17.0, escala: 1.15 },
+      f: "#b48cff",
+    },
+    "bug-hunter": {
+      c: "M26 56A24 24 0 1 1 74 56A24 24 0 1 1 26 56ZM33.43 42.99L24.67 20.19L15.53 26.29A2.75 2.75 0 0 1 12.47 21.71L24.47 13.71Q27.33 11.81 28.57 15.01L38.57 41.01ZM28.28 52.15L16.76 42.93L14.69 52.58A2.75 2.75 0 0 1 9.31 51.42L12.31 37.42Q13.24 33.07 16.72 35.85L31.72 47.85ZM30 66.75L16.43 66.75L14.73 80.34A2.75 2.75 0 0 1 9.27 79.66L11.27 63.66Q11.57 61.25 14 61.25L30 61.25ZM39.08 74.53L26.13 80.08L22.55 89.02A2.75 2.75 0 0 1 17.45 86.98L21.45 76.98Q21.87 75.92 22.92 75.47L36.92 69.47ZM61.43 41.01L71.43 15.01Q72.67 11.81 75.53 13.71L87.53 21.71A2.75 2.75 0 0 1 84.47 26.29L75.33 20.19L66.57 42.99ZM68.28 47.85L83.28 35.85Q86.76 33.07 87.69 37.42L90.69 51.42A2.75 2.75 0 0 1 85.31 52.58L83.24 42.93L71.72 52.15ZM70 61.25L86 61.25Q88.43 61.25 88.73 63.66L90.73 79.66A2.75 2.75 0 0 1 85.27 80.34L83.57 66.75L70 66.75ZM63.08 69.47L77.08 75.47Q78.13 75.92 78.55 76.98L82.55 86.98A2.75 2.75 0 0 1 77.45 89.02L73.87 80.08L60.92 74.53Z",
+      o: { x: 50.0, y: 56.0, distancia: 17.0, escala: 1.15 },
+      f: "#ff6b6b",
+    },
+    explorer: {
+      c: "M41 12A29 29 0 0 1 64.44 58.08L68.5 62.13A8 8 0 0 1 75.65 64.33L87.67 76.36A8 8 0 0 1 76.36 87.67L64.33 75.65A8 8 0 0 1 62.13 68.5L58.08 64.44A29 29 0 1 1 41 12Z",
+      o: { x: 41.0, y: 40.0, distancia: 17.0, escala: 1.15 },
+      f: "#5b9bff",
+    },
+    releaser: {
+      c: "M46 10C48 8.5 52 8.5 54 10C64 17 71 29 71 44L71 72L29 72L29 44C29 29 36 17 46 10ZM29 56L71 56C80 61 86 70 86 80C86 84 83 86 79 85L72 83L28 83L21 85C17 86 14 84 14 80C14 70 20 61 29 56ZM42 80L58 80C59 86 55 90 50 92C45 90 41 86 42 80Z",
+      o: { x: 50.0, y: 46.0, distancia: 15.0, escala: 1.05 },
+      f: "#38d9a9",
+    },
+    default: {
+      c: "M28 14H72C82 14 90 22 90 32V54C90 64 82 72 72 72H42L25 86C23.5 87.3 21.5 86 22.3 84L27 71.5C17 70 10 63 10 54V32C10 22 18 14 28 14Z",
+      o: { x: 50.0, y: 42.0, distancia: 18.0, escala: 1.25 },
+      f: null,
+    },
+  };
+  function bicho(k, x, y, z, o, ab) {
+    const q = PER[k],
+      e = q.o,
+      d = e.distancia / 2;
+    return `<g transform="translate(${x} ${y}) scale(${z}) translate(-50 -88)" opacity="${o}"><path d="${q.c}" fill="${q.f}"/><ellipse cx="${e.x - d}" cy="${e.y}" rx="${4.6 * e.escala}" ry="${6.4 * e.escala * ab + 0.6}" fill="#15122a"/><ellipse cx="${e.x + d}" cy="${e.y}" rx="${4.6 * e.escala}" ry="${6.4 * e.escala * ab + 0.6}" fill="#15122a"/></g>`;
+  }
+  const LI = "#efe6f5",
+    TE = "#1d1838",
+    RO = "#ff4d8d",
+    LA = "#ff9a5a",
+    MEIO = "#ff7473";
+  let PARADO = 0;
+  function icone(k, x, y, z, o = 1) {
+    let g = "";
+    const st = `fill="${TE}" stroke="${LI}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"`;
+    if (k == "note")
+      g = `<rect x="-40" y="-36" width="80" height="55" rx="8" ${st}/><rect x="-53" y="27" width="106" height="11" rx="5.5" ${st}/>`;
+    if (k == "desk")
+      g = `<rect x="-28" y="-40" width="56" height="80" rx="9" ${st}/><path d="M-13 -23H13M-13 -8H13" ${st}/><circle cx="0" cy="20" r="6" ${st}/>`;
+    if (k == "nuvem")
+      g = `<path d="M-32 34A21 21 0 0 1 -33 -8A32 32 0 0 1 28 -9A21.500 21.500 0 0 1 34 34Z" ${st}/>`;
+    if (k == "serv")
+      for (let i = 0; i < 3; i++)
+        g += `<rect x="-40" y="${-40 + i * 28}" width="80" height="22" rx="6" ${st}/><path d="M-26 ${-29 + i * 28}H0" ${st}/><circle cx="25" cy="${-29 + i * 28}" r="3.6" fill="${G}"/>`;
+    return `<g transform="translate(${x} ${y}) scale(${z})" opacity="${o}">${g}</g>`;
+  }
+  let nc = 0;
+  function glifo(x, y, w, k, luz = 1) {
+    if (k <= 0) return "";
+    const z = w / 140,
+      id = "g" + nc++,
+      tr = (a) => cl((k - a) / 0.3);
+    let g = "";
+    const linha = (d, sw, q, l = 1) =>
+      q <= 0
+        ? ""
+        : `<path d="${d}" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${1 - q}" stroke-width="${sw + 9}" opacity="${0.16 * l}"/><path d="${d}" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${1 - q}" stroke-width="${sw}" opacity="${0.35 + 0.65 * l}"/>`;
+    g +=
+      linha("M30 130H170", 9, tr(0)) +
+      linha("M52 134V152", 7, tr(0.12)) +
+      linha("M148 134V152", 7, tr(0.12));
+    [12, 28, 44, 60].forEach((R0, i) => {
+      const l =
+        luz === 1
+          ? 1
+          : 0.25 + 0.75 * Math.max(0, 1 - Math.abs(((luz * 1.6) % 1.6) - 0.2 - i * 0.3) * 2.2);
+      g += linha(`M${100 - R0} 128A${R0} ${R0} 0 0 1 ${100 + R0} 128`, 7, tr(0.22 + i * 0.16), l);
+    });
+    return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="30" y1="0" x2="170" y2="0"><stop offset="0" stop-color="${RO}"/><stop offset="1" stop-color="${LA}"/></linearGradient><g transform="translate(${x} ${y}) scale(${z}) translate(-100 -110)" fill="none" stroke="url(#${id})" stroke-linecap="round">${g}</g>`;
+  }
+  const geo = (A, Z) => {
+    const L = Math.hypot(Z[0] - A[0], Z[1] - A[1]),
+      an = Math.atan2(Z[1] - A[1], Z[0] - A[0]),
+      v = Z[0] < A[0] - 1 ? -1 : 1;
+    return { L, an, v, h: Math.min(44, L * 0.26) };
+  };
+  const noArco = (A, Z, u) => {
+    const { L, an, v, h } = geo(A, Z),
+      x = u * L,
+      y = -4 * h * u * (1 - u) * v;
+    return [A[0] + x * Math.cos(an) - y * Math.sin(an), A[1] + x * Math.sin(an) + y * Math.cos(an)];
+  };
+  function arcoP(A, Z, k, c = RX, e = 1) {
+    if (k <= 0) return "";
+    const { L, an, v, h } = geo(A, Z),
+      d = 15 * e,
+      n = Math.round(L / 19);
+    let g = `<path d="M0 0Q${L / 2} ${-2 * h} ${L} 0" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="${1 - k}" stroke-width="${4.6 * e}"/>`;
+    for (let i = 1; i < n; i++) {
+      const u = i / n,
+        q = cl((k - u) * 6);
+      if (q > 0)
+        g += `<path d="M${u * L} ${-4 * h * u * (1 - u)}v${q * (d + 4 * h * u * (1 - u))}" stroke-width="${1.7 * e}" opacity=".6"/>`;
+    }
+    return `<g transform="translate(${A}) rotate(${(an * 180) / Math.PI}) scale(1 ${v})" fill="none" stroke="${c}" stroke-linecap="round">${g}<path d="M0 ${d}H${L * k}" stroke-width="${2.8 * e}" opacity=".8"/></g>`;
+  }
+  const CX = 420,
+    CY = 392,
+    SY = 0.56,
+    SZ = 0.83;
+  let TH = 0,
+    OX = CX,
+    OY = CY,
+    ZO = 1;
+  const pr = (x, y, z = 0) => {
+    const c = Math.cos(TH),
+      q = Math.sin(TH);
+    return [OX + (x * c - y * q) * ZO, OY + ((x * q + y * c) * SY - z * SZ) * ZO];
+  };
+  const pt = (a) => a.map((v) => v[0].toFixed(1) + " " + v[1].toFixed(1)).join("L");
+  let CHAO = "";
+  function chao(o = 1) {
+    let g = "";
+    for (let a = -11; a <= 11; a++)
+      for (let b = -9; b <= 9; b++) {
+        const x = a * 58,
+          y = b * 58,
+          d = Math.hypot(x, y) / 620;
+        if (d < 1) {
+          const [u, v] = pr(x, y, -16);
+          g += `<circle cx="${u.toFixed(1)}" cy="${v.toFixed(1)}" r="1.5" fill="#a99be0" opacity="${((1 - d) * 0.34 * o).toFixed(2)}"/>`;
+        }
+      }
+    return g;
+  }
+  function plat(x, y, R0, o = 1, q = 1, cor = "#a78bfa", trac = 0) {
+    if (o <= 0) return "";
+    const [u, v] = pr(x, y),
+      a = R0 * q * ZO,
+      b = a * SY,
+      e = 13 * ZO,
+      id = "p" + nc++;
+    if (trac)
+      return `<ellipse cx="${u}" cy="${v}" rx="${a}" ry="${b}" fill="#ffffff06" stroke="#8a83ad" stroke-width="2" stroke-dasharray="7 8" opacity="${o}"/>`;
+    return `<radialGradient id="${id}" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#4b3d8c"/><stop offset="1" stop-color="#2a2257"/></radialGradient><g opacity="${o}"><ellipse cx="${u}" cy="${v + e * 1.9}" rx="${a * 1.12}" ry="${b * 1.12}" fill="${cor}" opacity=".10"/><path d="M${u - a} ${v}A${a} ${b} 0 0 0 ${u + a} ${v}V${v + e}A${a} ${b} 0 0 1 ${u - a} ${v + e}Z" fill="#1b1540" stroke="${cor}" stroke-opacity=".35" stroke-width="1.2"/><ellipse cx="${u}" cy="${v}" rx="${a}" ry="${b}" fill="url(#${id})" stroke="${cor}" stroke-width="2.2"/><ellipse cx="${u}" cy="${v}" rx="${a * 0.82}" ry="${b * 0.82}" fill="none" stroke="${cor}" stroke-opacity=".28" stroke-width="1.2"/></g>`;
+  }
+  const vao = (A, B, ra, rb) => {
+    const dx = B[0] - A[0],
+      dy = B[1] - A[1],
+      L = Math.hypot(dx, dy),
+      a = [dx / L, dy / L];
+    return [
+      [A[0] + a[0] * ra, A[1] + a[1] * ra],
+      [B[0] - a[0] * rb, B[1] - a[1] * rb],
+      a,
+      L - ra - rb,
+    ];
+  };
+  const zt = (u) => 13 * 4 * u * (1 - u);
+  function naPonte(V, u, l = 0) {
+    const [P, , a, L] = V;
+    return pr(P[0] + a[0] * u * L - a[1] * l, P[1] + a[1] * u * L + a[0] * l, zt(u));
+  }
+  function ponte3(V, k, luzes = [], dentro = "", c1 = "#a78bfa", c2 = "#ff8fb0") {
+    if (k <= 0) return dentro;
+    const [P, Q, a, L] = V,
+      id = "b" + nc++,
+      w = 15,
+      h = Math.min(64, L * 0.34),
+      N = 26,
+      kd = R ? 1 : cl(k / 0.55),
+      ka = R ? 1 : cl((k - 0.22) / 0.62),
+      op = R ? k : 1;
+    const X = (u, l, z) => pr(P[0] + a[0] * u * L - a[1] * l, P[1] + a[1] * u * L + a[0] * l, z),
+      za = (u) => zt(u) + h * 4 * u * (1 - u),
+      A0 = pr(...P),
+      B0 = pr(...Q),
+      tras = a[0] * Math.cos(TH) - a[1] * Math.sin(TH) >= 0 ? -1 : 1;
+    const lin = (l, f, m) => {
+      const v = [];
+      const n = Math.max(1, Math.ceil(N * m));
+      for (let i = 0; i <= n; i++) {
+        const u = (m * i) / n;
+        v.push(X(u, l, f(u)));
+      }
+      return v;
+    };
+    let g = `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${A0[0]}" y1="${A0[1]}" x2="${B0[0]}" y2="${B0[1]}"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient><g opacity="${op}" fill="none" stroke-linecap="round" stroke-linejoin="round">`;
+    const sb = [...lin(-w, () => -15, kd), ...lin(w, () => -15, kd).reverse()];
+    g += `<path d="M${pt(sb)}Z" fill="#0b0820" opacity=".38"/>`;
+    const lado = (l, f) => {
+      let q = "";
+      if (ka > 0)
+        q += `<path d="M${pt(lin(l, za, ka))}" stroke="url(#${id})" stroke-width="${(f ? 4.4 : 3) * ZO}" opacity="${f ? 1 : 0.5}"/>`;
+      const m = Math.round(L / 17);
+      for (let i = 1; i < m; i++) {
+        const u = i / m,
+          b = cl((ka - u) * 8);
+        if (b > 0) {
+          const t = za(u),
+            z = t - (t - zt(u)) * b;
+          q += `<path d="M${pt([X(u, l, t), X(u, l, z)])}" stroke="url(#${id})" stroke-width="${(f ? 1.7 : 1.2) * ZO}" opacity="${f ? 0.75 : 0.35}"/>`;
+        }
+      }
+      return q;
+    };
+    g += lado(tras * w, 0);
+    const d1 = lin(-w, zt, kd),
+      d2 = lin(w, zt, kd);
+    g += `<path d="M${pt([...d1, ...d2.slice().reverse()])}Z" fill="url(#${id})" fill-opacity=".26"/>`;
+    const m = Math.round(L / 9);
+    for (let i = 1; i < m; i++) {
+      const u = i / m;
+      if (u < kd)
+        g += `<path d="M${pt([X(u, -w, zt(u)), X(u, w, zt(u))])}" stroke="url(#${id})" stroke-width="${1 * ZO}" opacity=".4"/>`;
+    }
+    for (const u of luzes) {
+      const a0 = Math.max(0, u - 0.07),
+        a1 = Math.min(1, u + 0.07),
+        f = Math.sin(u * Math.PI);
+      g += `<path d="M${pt([X(a0, -w * 0.55, zt(a0)), X(a1, -w * 0.55, zt(a1)), X(a1, w * 0.55, zt(a1)), X(a0, w * 0.55, zt(a0))])}Z" fill="${G}" opacity="${0.85 * f}"/>`;
+    }
+    g +=
+      `<path d="M${pt(d1)}" stroke="url(#${id})" stroke-width="${2.4 * ZO}"/><path d="M${pt(d2)}" stroke="url(#${id})" stroke-width="${2.4 * ZO}"/></g>` +
+      dentro +
+      `<g opacity="${op}" fill="none" stroke-linecap="round">` +
+      lado(-tras * w, 1) +
+      "</g>";
+    return g;
+  }
+  const PE = { note: 38, desk: 42, nuvem: 36, serv: 40 },
+    TP = { note: 38, desk: 42, nuvem: 42, serv: 42 };
+  function maq3(k, x, y, z, e, b, o, b2, t = 0) {
+    if (o <= 0) return "";
+    const [u, v] = pr(x, y, z),
+      [su, sv] = pr(x, y, 0),
+      E = e * ZO,
+      yy = v + 9 * ZO - PE[k] * E,
+      pis = R || PARADO ? 1 : (t + x * 0.01) % 3.3 > 3.15 ? 0.1 : 1;
+    let g =
+      `<ellipse cx="${su}" cy="${sv + 7 * ZO}" rx="${46 * E}" ry="${13 * E}" fill="#0b0820" opacity="${0.5 * o * (1 - cl(z / 160))}"/>` +
+      icone(k, u, yy, E, o);
+    if (b) g += bicho(b, u, yy - TP[k] * E + 3, 0.46 * ZO * cl(e * 1.05, 0, 1.12), o, pis);
+    if (b2) g += bicho(b2, u + 27 * E, yy - TP[k] * E + 3, 0.46 * ZO, o, pis);
+    return g;
+  }
+  const rot = (x, y, r0, n, prog, o = 1) => {
+    const [u, v] = pr(x, y),
+      yy = v + (r0 * SY + 30) * ZO;
+    return (
+      T(u, yy, 14 * Math.min(1.1, ZO), W, n, { w: 600, o }) +
+      B(u - 34, yy + 8, 68, 4, 2, "#463d78", { o }) +
+      B(u - 34, yy + 8, 68 * prog, 4, 2, G, { o })
+    );
+  };
+  const HO = [
+      ["desk", 262, -318, "Desktop", "builder", 1.3],
+      ["nuvem", 345, 0, "Nuvem", "reviewer", 2.1],
+      ["serv", 262, 318, "Servidor", "bug-hunter", 2.9],
+      ["desk", -262, 318, "Outro desktop", "builder", 3.7],
+      ["nuvem", -345, 0, "VM na nuvem", "releaser", 4.5],
+      ["note", -262, -318, "Outro notebook", "explorer", 5.3],
+    ],
+    R0C = 96,
+    R0H = 62,
+    TR = 12.6,
+    TV = 7.8,
+    TR2 = 17.6;
+  let LEG = 1;
+  function hub(t) {
+    TH = R || PARADO ? 0 : 0.05 * Math.sin(t * 0.42);
+    let g = chao(p(t, 0.1, 0.8));
+    const tr = p(t, TR, 1.9) - p(t, TR2, 1.9),
+      e = io(tr),
+      [, hx, hy] = HO[0],
+      vira = tr >= 0.5;
+    const ordem = [0, 5, 1, 4, "c", 2, 3];
+    const pt0 = (i) => p(t, HO[i][5] + 0.75, 0.35),
+      V = (i) => vao([0, 0], [HO[i][1], HO[i][2]], R0C, R0H);
+    let no = [0, 0, 0, 1.42],
+      de = [hx, hy, 0, 1];
+    if (tr > 0 && !R) {
+      const L = Math.hypot(hx, hy),
+        nx = -hy / L,
+        ny = hx / L,
+        arc = Math.sin(e * Math.PI) * 105,
+        z = Math.sin(e * Math.PI) * 58;
+      no = [hx * e + nx * arc, hy * e + ny * arc, z, 1.42 - 0.42 * e];
+      de = [
+        hx * (1 - e) - nx * arc,
+        hy * (1 - e) - ny * arc,
+        z + 18 * Math.sin(e * Math.PI),
+        1 + 0.42 * e,
+      ];
+    }
+    if (R && vira) {
+      no = [hx, hy, 0, 1];
+      de = [0, 0, 0, 1.42];
+    }
+    const fo = R && tr > 0 && tr < 1 ? Math.abs(1 - tr * 2) : 1,
+      tv = p(t, TV, 2.6),
+      chegou = !PARADO && (R ? t > TV + 0.8 : tv >= 1),
+      saiu = !PARADO && t > TV;
+    const pula = (t0) => (R ? 1 : 0.55 + 0.45 * mola(p(t, t0, 0.9)));
+    const movN = () =>
+        maq3(
+          "note",
+          no[0],
+          no[1],
+          no[2],
+          no[3] * pula(0.2),
+          "lead",
+          p(t, 0.2, 0.4) * fo,
+          chegou ? "builder" : null,
+          t,
+        ),
+      movD = () =>
+        maq3(
+          "desk",
+          de[0],
+          de[1],
+          de[2],
+          de[3] * pula(HO[0][5] + 0.75),
+          "builder",
+          pt0(0) * fo,
+          null,
+          t,
+        );
+    for (const i of ordem) {
+      if (i === "c") {
+        g += plat(0, 0, R0C, p(t, 0, 0.5), R ? 1 : mola(p(t, 0, 0.8)), "#c4b5fd");
+        if (tr == 0 || tr == 1) g += vira ? movD() : movN();
+        continue;
+      }
+      const [k, x, y, n, b, t0] = HO[i],
+        q = R ? p(t, t0, 0.5) : io(p(t, t0, 1.05)),
+        L = !R && !PARADO && t > t0 + 1.5 && (tr == 0 || tr == 1) ? [(t * 0.5 + i * 0.19) % 1] : [];
+      let dentro = "";
+      if (i == 3 && saiu && !chegou && !R) {
+        const v = V(3),
+          u = io(tv);
+        let P;
+        if (u < 0.12) {
+          const a = pr(x, y, 0),
+            c = naPonte(v, 1);
+          P = [a[0] + ((c[0] - a[0]) * u) / 0.12, a[1] - 20 + ((c[1] - a[1] + 20) * u) / 0.12];
+        } else if (u < 0.86) P = naPonte(v, 1 - (u - 0.12) / 0.74);
+        else {
+          const c = naPonte(v, 0),
+            a = pr(0, 0, 0),
+            m = (u - 0.86) / 0.14;
+          P = [
+            c[0] + (a[0] + 38 - c[0]) * m,
+            c[1] + (a[1] - 96 - c[1]) * m - Math.sin(m * Math.PI) * 34,
+          ];
+        }
+        dentro = bicho(
+          "builder",
+          P[0],
+          P[1] + 4 - Math.abs(Math.sin(tv * Math.PI * 9)) * 6,
+          0.46 * ZO,
+          1,
+          1,
+        );
+      }
+      const casa =
+        plat(x, y, R0H, p(t, t0 + 0.7, 0.3), R ? 1 : mola(p(t, t0 + 0.7, 0.8))) +
+        (i == 0
+          ? tr == 0 || tr == 1
+            ? vira
+              ? movN()
+              : movD()
+            : ""
+          : maq3(k, x, y, 0, pula(t0 + 0.75), i == 3 && saiu ? null : b, pt0(i), null, t));
+      g += y < 0 ? casa + ponte3(V(i), q, L, dentro) : ponte3(V(i), q, L, dentro) + casa;
+    }
+    if (tr > 0 && tr < 1) g += de[1] < no[1] ? movD() + movN() : movN() + movD();
+    HO.forEach(([k, x, y, n, b, t0], i) => {
+      const o = pt0(i);
+      if (i == 0)
+        g += rot(
+          x,
+          y,
+          R0H,
+          vira ? "Notebook" : n,
+          cl(vira ? t / 23 + 0.06 : (t - 1) / 22 + 0.05),
+          o * Math.abs(1 - tr * 2),
+        );
+      else g += rot(x, y, R0H, n, cl(((t - t0) / (20 + i)) * 1.02 + 0.08), o);
+    });
+    const oc = p(t, 0.5, 0.4) * Math.abs(1 - tr * 2);
+    g += rot(
+      0,
+      0,
+      R0C,
+      vira ? "Desktop" : "Notebook",
+      cl(vira ? (t - 1) / 22 + 0.05 : t / 23 + 0.06),
+      oc,
+    );
+    {
+      const [u, v] = pr(0, 0),
+        y = v + (R0C * SY + 30) * ZO + 18;
+      g +=
+        `<g opacity="${oc}">` +
+        B(u - 62, y, 124, 24, 12, G) +
+        T(u, y + 16.5, 13, "#15122a", "Você está aqui", { w: 700 }) +
+        "</g>";
+    }
+    const leg = [
+      [1.2, 7, "Notebook, desktop, servidor ou nuvem: cada um ligado por uma ponte."],
+      [7, TV - 0.1, "Você está no centro."],
+      [TV - 0.1, TR, "Um agente atravessa a ponte e continua de onde estava."],
+      [TR, TR + 3.2, "Trocou de máquina? O centro vai com você."],
+      [TR + 3.2, TR + 7.4, "Agora o desktop controla, e o notebook é uma das pontas."],
+    ];
+    if (!PARADO && LEG)
+      for (const [a, b, x] of leg) g += T(CX, 770, 18, W, x, { o: f(t, a, b, 0.3) });
+    return g;
+  }
+  function login(t) {
+    LEG = 0;
+    ZO = 0.96;
+    OY = 412;
+    let g = hub(t);
+    LEG = 1;
+    ZO = 1;
+    OY = CY;
+    const x = 1056;
+    g +=
+      glifo(x, 222, 118, R ? 1 : io(p(t, 0.2, 1.3)), 1) +
+      T(x, 326, 40, W, "Bridge", { w: 800 }) +
+      T(x, 362, 18.5, W, "Todos os seus agentes,", { w: 500 }) +
+      T(x, 387, 18.5, W, "de onde você estiver.", { w: 500 }) +
+      B(x - 140, 420, 280, 52, 13, W) +
+      T(x, 452, 16.5, "#15122a", "Entrar com GitHub", { w: 600 }) +
+      B(x - 140, 484, 280, 52, 13, W) +
+      T(x, 516, 16.5, "#15122a", "Entrar com Google", { w: 600 }) +
+      cad(x - 140, 570) +
+      T(x - 114, 585, 14.5, W, "Cifrado de ponta a ponta.", { a: "start", w: 600 }) +
+      T(x - 114, 607, 14, D, "Nem nós conseguimos ler o que", { a: "start" }) +
+      T(x - 114, 626, 14, D, "passa entre as suas máquinas.", { a: "start" }) +
+      T(x - 114, 652, 14, RX, "Como funciona", { a: "start" });
+    const c = p(t, 22.2, 0.25);
+    if (c > 0) g += B(x - 140, 420, 280, 52, 13, "none", { s: G, sw: 4, o: c });
+    return g;
+  }
+  const pular = () =>
+    B(1150, 34, 92, 36, 11, "#332c5c", { s: "#5d5688" }) +
+    T(1196, 57.5, 14.5, W, "Pular", { w: 600 });
+  function filme(t) {
+    ZO = 1.16;
+    OY = 402;
+    const h = hub(t);
+    ZO = 1;
+    OY = CY;
+    return `<g transform="translate(220 0)">${h}</g>` + pular();
+  }
+  function passos(t, m, erro) {
+    const N = ["Achou a máquina", "Trocou as chaves", "Conferiu os números", "Abriu o túnel"];
+    let g = "";
+    N.forEach((n, i) => {
+      const x = 205 + i * 250,
+        k = p(t, m[i], 0.35),
+        ruim = erro && i == 2,
+        so = erro && i == 3;
+      g +=
+        k > 0 && !so
+          ? ruim
+            ? xis(x, 706, k)
+            : ok(x, 706, k)
+          : `<circle cx="${x}" cy="706" r="10" fill="none" stroke="#5d5688" stroke-width="2"/>`;
+      g += T(x + 20, 711, 15, k > 0 && !so ? W : "#8a83ad", n, {
+        a: "start",
+        w: k > 0 && !so ? 600 : 400,
+      });
+    });
+    return g;
+  }
+  function painel(x, nome) {
+    return (
+      B(x, 118, 500, 400, 20, "#211c3e", { s: "#4b4476" }) +
+      T(x + 28, 156, 17, D, nome, { a: "start", w: 600 })
+    );
+  }
+  function caixas(x, y, n, k, c = W) {
+    let g = "";
+    for (let i = 0; i < 6; i++) {
+      const X = x + i * 50 + (i > 2 ? 16 : 0);
+      g += B(X, y, 42, 52, 9, "#15122a", {
+        s: i == Math.floor(k) && k < 6 ? RX : "#4b4476",
+        sw: 2,
+      });
+      if (i < k) g += T(X + 21, y + 36, 26, c, n[i], { w: 600, m: 1 });
+    }
+    return g;
+  }
+  function parear(t, erro) {
+    const M = [1.6, 2.9, erro ? 8.6 : 7.7, 11.4],
+      a = 90,
+      b = 690;
+    let g =
+      T(640, 76, 24, W, erro ? "E se algo não bater?" : "Como parear outra máquina", { w: 700 }) +
+      (erro ? "" : pular()) +
+      painel(a, "Mac") +
+      painel(b, "Windows");
+    const o1 = erro ? 0 : 1 - p(t, 2.7, 0.3),
+      o2 = erro ? 1 : p(t, 2.9, 0.4),
+      conf = erro ? 0 : p(t, 8, 0.35),
+      fim = erro ? 0 : p(t, 11.6, 0.5);
+    if (o1 > 0)
+      g +=
+        `<g opacity="${o1}">` +
+        T(a + 250, 290, 21, W, "Juntar computador", { w: 600 }) +
+        T(a + 250, 322, 16, D, t > 1.6 ? "Uma máquina respondeu." : "Esperando a outra máquina…") +
+        T(b + 250, 274, 21, W, "Há outra máquina na sua conta.", { w: 600 }) +
+        T(b + 250, 304, 18, D, "Quer parear?") +
+        B(b + 170, 334, 160, 46, 12, RX) +
+        T(b + 250, 363, 16, "#15122a", "Parear", { w: 600 }) +
+        (t > 2.1 ? B(b + 170, 334, 160, 46, 12, "none", { s: W, sw: 3, o: p(t, 2.1, 0.2) }) : "") +
+        "</g>";
+    if (o2 > 0) {
+      const o = o2 * (1 - conf);
+      [
+        [a, "482915", "730264", 4],
+        [b, "730264", erro ? "482951" : "482915", 5.8],
+      ].forEach(([x, meu, outro, q]) => {
+        const k = erro ? 6 : Math.floor(p(t, q, 1.7) * 6.01);
+        g +=
+          `<g opacity="${o}">` +
+          T(x + 92, 212, 15, D, "O número deste computador", { a: "start" }) +
+          caixas(x + 92, 226, meu, 6, RX) +
+          T(x + 92, 326, 15, D, "Digite o que aparece na outra máquina", { a: "start" }) +
+          caixas(x + 92, 340, outro, k, erro && x == b && t > 1 ? V : W) +
+          T(x + 92, 430, 14, "#8a83ad", "Digite só um número que você está vendo", { a: "start" }) +
+          T(x + 92, 450, 14, "#8a83ad", "numa máquina sua.", { a: "start" }) +
+          "</g>";
+      });
+    }
+    if (conf > 0) {
+      [
+        [a, "Touch ID", 8.6],
+        [b, "Windows Hello", 9.4],
+      ].forEach(([x, n, q]) => {
+        const k = p(t, q, 0.45);
+        g +=
+          `<g opacity="${conf * (1 - p(t, 11.2, 0.35))}">` +
+          `<circle cx="${x + 250}" cy="270" r="${44 + (R ? 0 : 4 * Math.sin(k * Math.PI))}" fill="none" stroke="${k > 0 ? G : "#5d5688"}" stroke-width="5" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${k > 0 ? 1 - k : 0}"/>` +
+          (k > 0.6 ? ok(x + 250, 270, p(k, 0.6, 0.4)) : "") +
+          T(x + 250, 356, 20, W, n, { w: 600 }) +
+          T(x + 250, 386, 16, D, k >= 1 ? "Confirmado" : "Confirme que é você") +
+          "</g>";
+      });
+    }
+    if (!erro) {
+      TH = 0;
+      OX = 640;
+      OY = 330;
+      ZO = 1.15;
+      g += ponte3(
+        vao([-78, 0], [78, 0], 0, 0),
+        R ? p(t, 11.2, 0.4) : io(p(t, 11.2, 1.2)),
+        [],
+        "",
+        G,
+        "#8af0cf",
+      );
+      OX = CX;
+      OY = CY;
+      ZO = 1;
+    }
+    if (fim > 0)
+      [
+        [a, "Windows"],
+        [b, "Mac"],
+      ].forEach(([x, n]) => {
+        g +=
+          `<g opacity="${fim}">` +
+          ok(x + 250, 250, p(t, 11.7, 0.5)) +
+          T(x + 250, 356, 22, W, "Ligado ao " + n, { w: 700 }) +
+          T(x + 250, 386, 16, D, "Pela internet, cifrado de ponta a ponta") +
+          "</g>";
+      });
+    if (erro) {
+      const k = p(t, 1.4, 0.4);
+      g +=
+        `<g opacity="${k}">` +
+        B(250, 548, 780, 92, 16, "#3a1f35", { s: V }) +
+        T(278, 586, 18, W, "Os números não são iguais. Nada foi ligado.", { a: "start", w: 600 }) +
+        T(278, 614, 15, D, "Se você digitou certo, pare: alguém pode estar no meio da ligação.", {
+          a: "start",
+        }) +
+        B(860, 572, 144, 44, 12, W) +
+        T(932, 600, 15, "#15122a", "Tentar de novo", { w: 600 }) +
+        "</g>";
+      return g + passos(t, [-1, -1, 1, 99], 1);
+    }
+    return g + passos(t, M);
+  }
+  function aba(t) {
+    let g =
+      T(640, 70, 24, W, "Ponte", { w: 700 }) +
+      T(640, 99, 15, D, "Esta máquina no centro. As outras em volta.") +
+      pular();
+    TH = 0;
+    OX = 640;
+    OY = 410;
+    ZO = 1.12;
+    const H = [285, -250],
+      o = p(t, 0.1, 0.5);
+    g += chao(o);
+    for (const [x, y] of [
+      [-285, -250],
+      [-285, 250],
+      [285, 250],
+    ]) {
+      const [u, v] = pr(x, y);
+      g +=
+        plat(x, y, 66, p(t, 0.5, 0.5), 1, "", 1) +
+        T(u, v + 5, 15, D, "+ Computador", { o: p(t, 0.5, 0.5) });
+    }
+    const k = p(t, 2.7, 0.9),
+      v = 1 - p(t, 2.5, 0.3);
+    g +=
+      plat(H[0], H[1], 66, p(t, 0.8, 0.3), R ? 1 : mola(p(t, 0.8, 0.8)), G) +
+      maq3("desk", H[0], H[1], 0, 1.05, t > 2.7 ? "builder" : null, p(t, 0.9, 0.3), null, t);
+    g += plat(0, 0, 96, o, 1, "#c4b5fd") + maq3("note", 0, 0, 0, 1.42, null, o, null, t);
+    const L = t > 1.6 && !R ? [(t * 0.5) % 1] : [];
+    g += ponte3(
+      vao([0, 0], H, 96, 66),
+      R ? p(t, 0.3, 0.4) : io(p(t, 0.3, 1.1)),
+      L,
+      "",
+      G,
+      "#8af0cf",
+    );
+    const [a, b] = pr(...H),
+      Y = b + 66 * SY * ZO + 34;
+    g +=
+      T(640, OY + 96 * SY * ZO + 36, 17, W, "Este Mac", { w: 700 }) +
+      T(640, OY + 96 * SY * ZO + 58, 14, D, "Nenhum agente aberto.") +
+      T(a, Y, 17, W, "Windows", { w: 700, o: p(t, 1, 0.35) }) +
+      T(a, Y + 22, 14, D, "Ligada. Nenhum agente aberto.", { o: v * p(t, 1, 0.35) }) +
+      T(a, Y + 22, 14, G, "b1 trabalhando", { o: k, w: 600 }) +
+      `<g opacity="${p(t, 1.2, 0.35)}">` +
+      B(a + 88, b - 20, 112, 38, 12, "#332c5c", { s: RX }) +
+      T(a + 144, b + 4.5, 15, W, "+ Agente", { w: 600 }) +
+      "</g>";
+    if (t > 1.9)
+      g += B(a + 88, b - 20, 112, 38, 12, "none", { s: W, sw: 3, o: f(t, 1.9, 2.7, 0.2) });
+    OX = CX;
+    OY = CY;
+    ZO = 1;
+    return (
+      g +
+      T(640, 740, 17, D, "Abrir um agente na outra máquina é igual a abrir nesta.", {
+        o: p(t, 3.4, 0.5),
+      })
+    );
+  }
+  function fim(t) {
+    let g = glifo(640, 235, 250, R ? 1 : io(p(t, 0.2, 1.4)), 1);
+    const q = p(t, 1.1, 0.6),
+      sob = R ? 0 : 14 * (1 - out(q));
+    g +=
+      T(640, 410 + sob, 46, W, "Boas-vindas à Bridge", { w: 800, o: q }) +
+      T(640, 452 + sob, 20, D, "Suas máquinas estão ligadas. Pode começar.", { o: p(t, 1.5, 0.6) });
+    ["lead", "builder", "reviewer", "bug-hunter", "explorer", "releaser"].forEach((b, i) => {
+      const t0 = 1.9 + i * 0.13,
+        k = p(t, t0, 0.8),
+        x = 640 + (i - 2.5) * 76,
+        pulo = R
+          ? 0
+          : Math.abs(Math.sin(cl((t - t0) / 0.55) * Math.PI)) *
+            26 *
+            (1 - cl((t - t0) / 0.55) * 0.3);
+      g +=
+        `<ellipse cx="${x}" cy="566" rx="${20 * cl(k * 2)}" ry="5" fill="#0b0820" opacity=".45"/>` +
+        bicho(
+          b,
+          x,
+          566 - pulo,
+          (R ? 1 : mola(k)) * 0.62,
+          p(t, t0, 0.2),
+          R ? 1 : (t + i * 0.37) % 3.3 > 3.15 ? 0.1 : 1,
+        );
+    });
+    const o = p(t, 3, 0.5);
+    return (
+      g +
+      `<g opacity="${o}">` +
+      B(545, 616, 190, 50, 13, W) +
+      T(640, 647, 17, "#15122a", "Começar", { w: 700 }) +
+      "</g>"
+    );
+  }
+  const C = [
+    [0, 23, login],
+    [22.8, 36.4, (t) => parear(t)],
+    [36.2, 42, aba],
+    [41.8, 47, fim],
+  ];
+  window.D = 47;
+  window.quadro = (t) => {
+    nc = 0;
+    let g = `<defs><radialGradient id="l" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="#352a66"/><stop offset="1" stop-color="#15122a"/></radialGradient></defs><rect width="1280" height="800" fill="url(#l)"/>`;
+    for (const [a, b, c] of C)
+      if (t >= a && t < b)
+        g += `<g opacity="${(a ? p(t, a, 0.35) : 1) * (b < 46 ? 1 - p(t, b - 0.35, 0.35) : 1)}">${c(t - a)}</g>`;
+    s.innerHTML = g + T(1262, 786, 12, "#6f689a", "esboço", { a: "end" });
+  };
+  quadro(+new URLSearchParams(location.search).get("t") || 0);
+</script>

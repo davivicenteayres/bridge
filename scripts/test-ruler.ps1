@@ -50,7 +50,7 @@ try {
   $nullRuler = Write-Ruler "sem-base.json" "null"
   $noTray = Write-Ruler "sem-bandeja.json" "4000" "null"
 
-  $real = Read-Ruler (Join-Path $root "docs\regua-windows.json")
+  $real = Read-Ruler (Join-Path $root "scripts\regua-windows.json")
   if ([double]$real.fator -ne 1.25) {
     Write-Output "  - a régua do repo devia ter o fator 1.25 do pedido (+25%), e tem $($real.fator)"
     $failed++

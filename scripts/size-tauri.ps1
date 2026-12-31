@@ -1,7 +1,7 @@
 param(
   [string]$Installer = "",
   [string]$Installed = "",
-  [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json")
+  [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "scripts\regua-windows.json")
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "ruler.ps1")
@@ -30,7 +30,7 @@ $over = $false
 function Test-Size([string]$What, [double]$Got, $Base) {
   $mib = ($Got / 1MB).ToString("0.00", $script:invariant)
   if ($null -eq $Base) {
-    Write-Output "${What}: $(Format-Number $Got) bytes ($mib MiB), e a régua não tem a base dele. Ponha a base no docs/regua-windows.json, com o motivo no PR."
+    Write-Output "${What}: $(Format-Number $Got) bytes ($mib MiB), e a régua não tem a base dele. Ponha a base no scripts/regua-windows.json, com o motivo no PR."
     $script:over = $true
     return
   }

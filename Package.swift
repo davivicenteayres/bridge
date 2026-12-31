@@ -15,7 +15,7 @@ let package = Package(
         .executable(name: "kb-run-build", targets: ["kb-run-build"]),
     ],
     dependencies: [
-        .package(path: "prototypes/kiwibridge-gate")
+        .package(path: "Packages/kiwibridge-gate")
     ],
     targets: [
         .target(name: "BridgeCore"),
