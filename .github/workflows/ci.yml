@@ -228,6 +228,8 @@ jobs:
         run: ../scripts/stage-host.sh
       - name: build the app
         run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json
+      - name: no command of ours was dropped
+        run: ../scripts/check-app-commands.sh target/release/build
       - name: the tunnel never opens as administrator, and the runner is one
         run: |
           code=0
