@@ -174,9 +174,9 @@ import Testing
 
     @Test func theSeatThatStaysIsWrittenAsTheHostWritesIt() throws {
         let crossing = String(repeating: "a", count: 32)
-        let data = #"{"give":{"crossing":"\#(crossing)","agent":"\#(Self.agent)","seatStays":true}}"#
+        let data = #"{"give":{"kind":"claude","crossing":"\#(crossing)","agent":"\#(Self.agent)","seatStays":true}}"#
         let invented = try JSONDecoder().decode(HostInvented.self, from: Data(data.utf8))
-        #expect(HostWords.giving(Self.agent, nil, invented) == data)
+        #expect(HostWords.giving(Self.agent, .claude, nil, invented) == data)
     }
 
     @Test func theCodeAskedForIsTheCodeThatWasShown() throws {
@@ -259,7 +259,7 @@ import Testing
         let long = String(repeating: "05", count: 32)
         #expect(
             HostWords.landing(made, through: through)
-                == #"{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"\#(long)"}"#)
+                == #"{"kind":"claude","name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"\#(long)"}"#)
     }
 
     @Test func theConfirmedOrderIsTheSameLetterByLetterAndANumberIsKeptOnce() throws {

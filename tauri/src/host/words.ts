@@ -24,7 +24,9 @@ export type HereNow =
   | "thePersonTurnedItOn"
   | "gaveWay";
 
+export type AgentKind = "claude" | "unknown";
 export type HostAgent = {
+  kind: AgentKind;
   id: string;
   name: string;
   project: string;
@@ -34,7 +36,12 @@ export type HostAgent = {
   messagesWaiting: number;
   isMoving: boolean;
 };
-export type HostPreset = { id: string; name: string; skipsPermissions: boolean };
+export type HostPreset = {
+  kind: AgentKind;
+  id: string;
+  name: string;
+  skipsPermissions: boolean;
+};
 export type HostList = { agents: HostAgent[]; presets: HostPreset[]; projects: string[] };
 export type LeftOut = {
   why: { through: string } | "notOpenFromOutside" | "claudeCodeWontRead" | null;
@@ -122,7 +129,13 @@ export type News =
   | { leavesSeat: Seat }
   | { ended: Ended };
 
-export type Landing = { name: string; preset: string; project: string | null; creates?: true };
+export type Landing = {
+  kind: AgentKind;
+  name: string;
+  preset: string;
+  project: string | null;
+  creates?: true;
+};
 export type Request =
   | { kind: "agents"; on: string }
   | { kind: "stop"; on: string; agent: string }
@@ -283,9 +296,12 @@ function hereNow(value: unknown): HereNow {
   );
 }
 
+const agentKind = (value: unknown) => among(["claude", "unknown"], value);
+
 function agent(value: unknown): HostAgent {
   const read = fields(value);
   return {
+    kind: agentKind(read["kind"]),
     id: text(read["id"]),
     name: text(read["name"]),
     project: text(read["project"]),
@@ -300,6 +316,7 @@ function agent(value: unknown): HostAgent {
 function preset(value: unknown): HostPreset {
   const read = fields(value);
   return {
+    kind: agentKind(read["kind"]),
     id: text(read["id"]),
     name: text(read["name"]),
     skipsPermissions: flag(read["skipsPermissions"]),
@@ -740,6 +757,14 @@ export const commandIn = (line: string, also: string | null = null): string | nu
     .map((command) => ({ command, at: line.lastIndexOf(command) }))
     .filter(({ at }) => at >= 0)
     .toSorted((before, after) => after.at - before.at)[0]?.command ?? null;
+
+export const updateWords = bundled.update;
+
+export const openPresets = ({ presets }: HostList) =>
+  presets.filter(({ kind }) => kind !== "unknown");
+
+export const updateForPresetsLine = (there: string) =>
+  fill(bundled.update.presets, shownAs("", there));
 
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));

@@ -17,9 +17,9 @@ use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
 use crate::hands::{
-    Agent, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving, LastMessage, Looking,
-    May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying, Stopped, Stuck, Taking,
-    Which, Why,
+    Agent, AgentKind, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving,
+    LastMessage, Looking, May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying,
+    Stopped, Stuck, Taking, Which, Why,
 };
 use crate::inside::Standing;
 use crate::login::Provider;
@@ -51,6 +51,7 @@ fn photo() -> Photo {
 
 fn landing(through: Option<MachineId>) -> Landing {
     Landing {
+        kind: AgentKind::Claude,
         name: "docs-1".to_owned(),
         preset: "docs".to_owned(),
         project: Some("side-project".to_owned()),
@@ -61,6 +62,7 @@ fn landing(through: Option<MachineId>) -> Landing {
 
 fn opening() -> Opening {
     Opening {
+        kind: AgentKind::Claude,
         preset: "docs".to_owned(),
         project: None,
         name: "b1".to_owned(),
@@ -90,7 +92,7 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
     };
     let long = "05".repeat(32);
     let written = format!(
-        r#"{{"name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
+        r#"{{"kind":"claude","name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
     );
     assert_eq!(serde_json::to_string(&made).unwrap(), written);
 }
@@ -147,6 +149,7 @@ fn both_sides_read_and_sign_the_same_words() {
     });
     let giving = |code| {
         Moving::Give(Giving {
+            kind: AgentKind::Claude,
             crossing: crossing.clone(),
             agent: agent.clone(),
             code,
@@ -389,6 +392,7 @@ fn news() -> Vec<News> {
     };
     let agents = AgentList {
         agents: vec![Agent {
+            kind: AgentKind::Claude,
             id: AGENT.to_owned(),
             name: "docs-1".to_owned(),
             project: "docs".to_owned(),
@@ -401,6 +405,7 @@ fn news() -> Vec<News> {
         }],
         left_out: 0,
         presets: vec![OpenPreset {
+            kind: AgentKind::Claude,
             id: "docs".to_owned(),
             name: "Docs".to_owned(),
             skips_permissions: false,
@@ -541,6 +546,8 @@ fn news() -> Vec<News> {
     news.push(News::Ended(Ended::OfAccount(closed)));
     news.push(News::Ended(Ended::Moved(Moved::Stayed(Because::BoxFailed))));
     news.push(News::Ended(Ended::BoxFailed));
+    let unknown = Outcome::NotDone(Why::KindUnknown);
+    news.push(News::Ended(Ended::Done(unknown)));
     news
 }
 
@@ -595,6 +602,23 @@ fn of_joining() -> Vec<News> {
     ];
     news.extend(vouched.map(|done| News::Ended(Ended::OfAccount(done))));
     news
+}
+
+#[test]
+fn an_agent_of_a_newer_bridge_does_not_take_the_others_with_it() {
+    let [list] = shared("newer").try_into().unwrap();
+    let told: Outcome = serde_json::from_value(list["told"].clone()).unwrap();
+    let Outcome::Agents(AgentList {
+        agents, presets, ..
+    }) = &told
+    else {
+        panic!("{told:?}");
+    };
+    let kinds = [AgentKind::Claude, AgentKind::Unknown];
+    assert_eq!([agents[0].kind, agents[1].kind], kinds);
+    assert_eq!([presets[0].kind, presets[1].kind], kinds);
+    assert_eq!(agents[1].shown, Shown::Unknown);
+    assert_eq!(serde_json::to_value(told).unwrap(), list["passes"]);
 }
 
 #[test]

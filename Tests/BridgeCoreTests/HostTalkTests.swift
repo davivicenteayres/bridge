@@ -60,6 +60,11 @@ extension HostTalk {
         }
         let news: [News]
         let others: [HostLine]
+        let newer: [Newer]
+    }
+
+    private struct Newer: Decodable {
+        let passes: HostOutcome
     }
 
     private struct Bridge {
@@ -173,7 +178,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 79 && shared.others.count == 27)
+        #expect(news.count == 80 && shared.others.count == 27)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -257,6 +262,7 @@ extension HostTalk {
                             folder: "side-project", branch: "work", seen: tree, new: ["docs/new.md"], moreNew: 3, others: 2, someoneElse: true,
                             through: [there]))),
                 .ended(.moved(.stayed(.noAnswer))), .ended(.notDone(.providerClosed)), .ended(.moved(.stayed(.boxFailed))), .ended(.boxFailed),
+                .ended(.done(.notDone(.kindUnknown))),
             ])
         let you = shared.others.compactMap { line in
             if case .you(let you) = line { you } else { nil }
@@ -301,6 +307,17 @@ extension HostTalk {
                 .ended(.unsure), .ended(.forgotten), .ended(.joinAgain), .ended(.forgot), .ended(.notForgot), .ended(.startAgain),
                 .ended(.switchedAccount(hasLeft: true)), .ended(.switchedAccount(hasLeft: false)),
             ])
+    }
+
+    @Test func anAgentOfANewerBridgeDoesNotTakeTheOthersWithIt() throws {
+        let newer = try JSONDecoder().decode(Shared.self, from: Self.shared()).newer
+        guard newer.count == 1, case .agents(let list) = newer[0].passes else {
+            Issue.record("no list")
+            return
+        }
+        #expect(list.agents.map(\.name) == ["docs-1", "docs-2"] && list.agents.map(\.kind) == [.claude, .unknown])
+        #expect(list.presets.map(\.kind) == [.claude, .unknown] && list.openPresets.map(\.id) == ["docs"])
+        #expect(list.lastMessages.map(\.ending) == [.lost(.stopped), .unknown, .unknown])
     }
 
     @Test func aRequestGoesOutTheOrderIsSignedOnceAndTheEndIsTold() async throws {
@@ -427,7 +444,7 @@ extension HostTalk {
         let bridge = await Bridge()
         let errand = try await bridge.talk.ask(.bringHere(from: there, agent: Self.agent, HostLanding(name: "docs-1", preset: "docs")))
         let crossing = String(repeating: "a", count: 32)
-        let data = #"{\"give\":{\"crossing\":\"\#(crossing)\",\"agent\":\"\#(Self.agent)\"}}"#
+        let data = #"{\"give\":{\"kind\":\"claude\",\"crossing\":\"\#(crossing)\",\"agent\":\"\#(Self.agent)\"}}"#
         let move = order(errand).replacing(#""stop""#, with: #""move""#).replacing(#"{\"agent\":\"\#(Self.agent)\"}"#, with: data)
         bridge.pipe.say(move)
         #expect(await bridge.next() == .crosses(errand: errand, crossing: crossing))

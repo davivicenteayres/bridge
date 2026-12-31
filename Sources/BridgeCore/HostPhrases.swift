@@ -54,6 +54,7 @@ public struct HostPhrases: Sendable, Decodable {
         case notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
+    enum Update: String, CaseIterable { case agent, hint, presets }
     enum Left: String, CaseIterable { case skipsPermissions, readsOutside, notOpenFromOutside, claudeCodeWontRead, through }
 
     public enum Code: String, CaseIterable, Sendable {
@@ -76,6 +77,7 @@ public struct HostPhrases: Sendable, Decodable {
     private let box: [String: String]
     private let stuck: [String: String]
     private let noPresets: [String: String]
+    private let update: [String: String]
     private let steps: [String: String]
     private let ends: [String: String]
     private let code: [String: String]
@@ -87,6 +89,7 @@ public struct HostPhrases: Sendable, Decodable {
         box.keys.elementsEqual(Box.allCases)
             && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside, Self.freeSeat, Self.mute])
             && Set(noPresets.keys) == [Self.linux, Self.other]
+            && update.keys.elementsEqual(Update.allCases)
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
             && because.keys.elementsEqual(Because.allCases) && leftOut.keys.elementsEqual(Left.allCases)
             && why.keys.elementsEqual(HostWhy.allCases)
@@ -258,6 +261,13 @@ public struct HostPhrases: Sendable, Decodable {
 
     public func noPresets(on system: HostAccount.System?, _ there: String) -> String {
         fill(noPresets[system == .linux ? Self.linux : Self.other], HostShown(agent: "", there: there))
+    }
+
+    public var updateHere: String { update[Update.agent.rawValue] ?? "" }
+    public var updateHint: String { update[Update.hint.rawValue] ?? "" }
+
+    public func updateForPresets(_ there: String) -> String {
+        fill(update[Update.presets.rawValue], HostShown(agent: "", there: there))
     }
 
     public func many(_ count: Int) -> String {

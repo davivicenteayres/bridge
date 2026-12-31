@@ -141,7 +141,12 @@ export function DemoHub({
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
     if (word === "hubBig" || word === "hubSeat") {
-      const landing = { name: "side-project-b1", preset: "builder", project: null };
+      const landing = {
+        kind: "claude" as const,
+        name: "side-project-b1",
+        preset: "builder",
+        project: null,
+      };
       void store.ask(
         { kind: "sendAway", on: server.machine, agent: "9", landing },
         shownAs("side-project-b1", "Servidor"),

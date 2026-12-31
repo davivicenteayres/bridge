@@ -192,7 +192,7 @@ async fn a_computer_without_claude_says_so_to_whoever_asks() {
         );
         let which = serde_json::json!({ "agent": WORKING }).to_string();
         let opening = serde_json::json!({
-            "preset": "docs", "project": "side-project", "name": "b1", "message": "",
+            "kind": "claude", "preset": "docs", "project": "side-project", "name": "b1", "message": "",
         });
         let saying = serde_json::json!({ "agent": WORKING, "text": "olá" }).to_string();
         for (action, data) in [
@@ -279,6 +279,7 @@ async fn what_went_wrong_here_is_not_told_word_by_word() {
 #[test]
 fn a_long_list_is_cut_and_says_how_many_stayed_out() {
     let agent = Agent {
+        kind: AgentKind::Claude,
         id: WORKING.to_owned(),
         name: "ç".repeat(LONGEST_NAME),
         project: "ç".repeat(LONGEST_NAME),
@@ -330,7 +331,7 @@ async fn the_list_also_says_what_may_be_opened_from_outside() {
 async fn an_agent_opens_with_a_preset_and_a_project_of_this_computer() {
     let desk = Desk::usual();
     desk.place.with_choices();
-    let asked = serde_json::json!({"preset": "docs", "project": "side-project", "message": "oi"});
+    let asked = serde_json::json!({"kind": "claude", "preset": "docs", "project": "side-project", "message": "oi"});
     let opened = open(&desk, asked).await;
     assert!(matches!(opened, Outcome::Opened(_)), "{opened:?}");
     let calls = started(&desk);
@@ -348,36 +349,70 @@ async fn nothing_outside_the_lists_of_this_computer_is_opened() {
     desk.place.with_choices();
     let path = desk.place.project();
     for (asked, why) in [
-        (serde_json::json!({"preset": "fechado"}), Why::PresetClosed),
-        (serde_json::json!({"preset": "lead"}), Why::PresetClosed),
-        (serde_json::json!({"preset": "nenhum"}), Why::PresetClosed),
         (
-            serde_json::json!({"preset": "docs", "project": path}),
+            serde_json::json!({"kind": "claude", "preset": "fechado"}),
+            Why::PresetClosed,
+        ),
+        (
+            serde_json::json!({"kind": "claude", "preset": "lead"}),
+            Why::PresetClosed,
+        ),
+        (
+            serde_json::json!({"kind": "claude", "preset": "nenhum"}),
+            Why::PresetClosed,
+        ),
+        (
+            serde_json::json!({"kind": "claude", "preset": "docs", "project": path}),
             Why::ProjectOutside,
         ),
         (
-            serde_json::json!({"preset": "docs", "project": "../x"}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "project": "../x"}),
             Why::ProjectOutside,
         ),
         (
-            serde_json::json!({"preset": "docs", "project": "sumiu"}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "project": "sumiu"}),
             Why::ProjectOutside,
         ),
         (
-            serde_json::json!({"preset": "docs", "project": "tudo"}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "project": "tudo"}),
             Why::ProjectOutside,
         ),
         (
-            serde_json::json!({"preset": "docs", "folder": "/"}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "folder": "/"}),
             Why::NotUnderstood,
         ),
         (
-            serde_json::json!({"preset": "docs", "options": ["--settings"]}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "options": ["--settings"]}),
             Why::NotUnderstood,
         ),
         (
-            serde_json::json!({"preset": "docs", "project": "side-project", "name": "Side-Project-B1"}),
+            serde_json::json!({"kind": "claude", "preset": "docs", "project": "side-project", "name": "Side-Project-B1"}),
             Why::NameTaken,
+        ),
+    ] {
+        let said = asked.to_string();
+        assert_eq!(open(&desk, asked).await, Outcome::NotDone(why), "{said}");
+    }
+    assert!(started(&desk).is_empty());
+}
+
+#[tokio::test]
+async fn a_kind_this_bridge_does_not_know_asks_for_an_update_here() {
+    let desk = Desk::usual();
+    desk.place.with_choices();
+    for (asked, why) in [
+        (
+            serde_json::json!({"kind": "codex", "preset": "docs"}),
+            Why::KindUnknown,
+        ),
+        (
+            serde_json::json!({"kind": "codex", "effort": "alto"}),
+            Why::KindUnknown,
+        ),
+        (serde_json::json!({"preset": "docs"}), Why::NotUnderstood),
+        (
+            serde_json::json!({"kind": 1, "preset": "docs"}),
+            Why::NotUnderstood,
         ),
     ] {
         let said = asked.to_string();
@@ -646,7 +681,7 @@ async fn an_order_waiting_its_turn_is_not_done_once_its_computer_is_forgotten() 
     desk.place.with_choices();
     let which = serde_json::json!({ "agent": WORKING }).to_string();
     let saying = serde_json::json!({"agent": WORKING, "text": "oi"}).to_string();
-    let opening = r#"{"preset":"docs","project":"side-project"}"#;
+    let opening = r#"{"kind":"claude","preset":"docs","project":"side-project"}"#;
     for (action, data) in [
         (Action::Stop, which.as_str()),
         (Action::Open, opening),
@@ -702,7 +737,7 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
         Box::new(|| Ok(None)),
         shelf(&place),
     );
-    let data = r#"{"preset":"docs","project":"side-project"}"#;
+    let data = r#"{"kind":"claude","preset":"docs","project":"side-project"}"#;
     let told = hands.act(MAC, Action::Open, data, &|| true).await;
     assert_eq!(told, Outcome::NotDone(Why::Unsure));
 }

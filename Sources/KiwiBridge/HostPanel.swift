@@ -110,10 +110,12 @@ struct HostPanel: View {
         mine.filter { $0.kind == .background && $0.isAlive && $0.sessionID != nil }
     }
 
-    var canOpen: Bool { !model.withoutClaude.contains(computer.machine) && list?.presets.isEmpty == false }
+    var canOpen: Bool { !model.withoutClaude.contains(computer.machine) && list?.openPresets.isEmpty == false }
 
-    private var noPresets: String? {
-        list?.presets.isEmpty == true ? model.phrases.noPresets(on: computer.system, computer.called) : nil
+    var noPresets: String? {
+        guard let list else { return nil }
+        if list.presets.count > list.openPresets.count { return model.phrases.updateForPresets(computer.called) }
+        return list.presets.isEmpty ? model.phrases.noPresets(on: computer.system, computer.called) : nil
     }
 
     private var header: some View {
@@ -142,11 +144,11 @@ struct HostPanel: View {
         .padding(.vertical, 12)
     }
 
-    private func presets(for form: HostForm) -> [HostAgentList.Preset] {
+    func presets(for form: HostForm) -> [HostAgentList.Preset] {
         if case .bring = form {
             presetsHere.map { HostAgentList.Preset(id: $0.id, name: $0.name, skipsPermissions: $0.skipPermissions) }
         } else {
-            list?.presets ?? []
+            list?.openPresets ?? []
         }
     }
 
@@ -389,7 +391,9 @@ struct HostAgentRow: View {
             } else {
                 SessionStateBadge(shown: agent.shown.asSession)
             }
-            if agent.inTerminal {
+            if agent.kind == .unknown {
+                Text(model.phrases.updateHere).scaledFont(.callout).foregroundStyle(.secondary).help(model.phrases.updateHint)
+            } else if agent.inTerminal {
                 Text("num terminal").scaledFont(.callout).foregroundStyle(.secondary)
                     .help("Só dá pra mexer nele no terminal onde está aberto")
             } else {
@@ -551,12 +555,20 @@ struct HostFormSheet: View {
 
     private var made: String? { HostProject.toMake(codeKey.flatMap { model.codes[$0] }, among: projects) }
 
+    private var kind: HostAgentKind {
+        switch form {
+        case .open: presets.first { $0.id == preset }?.kind ?? .claude
+        case .bring(let agent): agent.kind
+        case .send: .claude
+        }
+    }
+
     private var landing: HostLanding {
         switch folder {
-        case .standard: HostLanding(name: trimmed, preset: preset)
-        case .listed(let project): HostLanding(name: trimmed, preset: preset, project: project)
+        case .standard: HostLanding(kind: kind, name: trimmed, preset: preset)
+        case .listed(let project): HostLanding(kind: kind, name: trimmed, preset: preset, project: project)
         case .new(let project):
-            HostLanding(name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
+            HostLanding(kind: kind, name: trimmed, preset: preset, project: takesCode ? project : nil, creates: takesCode)
         }
     }
 
@@ -663,7 +675,8 @@ struct HostFormSheet: View {
         let shown = HostShown(agent: trimmed, there: computer.called)
         switch form {
         case .open:
-            model.ask(.open(on: computer.machine, HostOpening(preset: preset, project: landing.project, name: trimmed, message: message)), shown)
+            let opening = HostOpening(kind: kind, preset: preset, project: landing.project, name: trimmed, message: message)
+            model.ask(.open(on: computer.machine, opening), shown)
         case .bring(let agent):
             model.ask(.bringHere(from: computer.machine, agent: agent.id, landing, code: code), HostShown(agent: agent.name, there: computer.called))
         case .send(let session):

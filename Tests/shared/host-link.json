@@ -46,13 +46,13 @@
        "from": "0101010101010101010101010101010101010101010101010101010101010101",
        "to": "0202020202020202020202020202020202020202020202020202020202020202",
        "action": "open",
-       "data": "{\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
+       "data": "{\"kind\":\"claude\",\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
        "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
       }
      }
     }
    },
-   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:Xwx6mZTox89NtS5nDCBApqVjkp+FdWdrWcCW9X4MGRE=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:QoBrVBJBOpf/EOQjlnbYCiOXgFurCbegMMRTb8aHx8Q=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -67,7 +67,7 @@
          "from": "0101010101010101010101010101010101010101010101010101010101010101",
          "to": "0202020202020202020202020202020202020202020202020202020202020202",
          "action": "open",
-         "data": "{\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
+         "data": "{\"kind\":\"claude\",\"preset\":\"docs\",\"name\":\"b1\",\"message\":\"olá, \\\"mundo\\\"\\n/ fim\"}",
          "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
         }
        }
@@ -75,7 +75,7 @@
      }
     }
    },
-   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:Xwx6mZTox89NtS5nDCBApqVjkp+FdWdrWcCW9X4MGRE=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:open\ndata:QoBrVBJBOpf/EOQjlnbYCiOXgFurCbegMMRTb8aHx8Q=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -128,13 +128,13 @@
        "from": "0101010101010101010101010101010101010101010101010101010101010101",
        "to": "0202020202020202020202020202020202020202020202020202020202020202",
        "action": "move",
-       "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
+       "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"kind\":\"claude\",\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
        "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
       }
      }
     }
    },
-   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:sYd4gOWVxXiib7Ets42zEScmhFPrQ6V+taXJZ528Zg0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:vAc27fw6I9TrFf0Wx+Mv9aO8QNlpA/TuI7auXS2Y0mk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -149,7 +149,7 @@
          "from": "0101010101010101010101010101010101010101010101010101010101010101",
          "to": "0202020202020202020202020202020202020202020202020202020202020202",
          "action": "move",
-         "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
+         "data": "{\"take\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"total\":{\"bytes\":10,\"sha256\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"},\"landing\":{\"kind\":\"claude\",\"name\":\"docs-1\",\"preset\":\"docs\",\"project\":\"side-project\",\"through\":\"0505050505050505050505050505050505050505050505050505050505050505\"}}}",
          "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
         }
        }
@@ -157,7 +157,7 @@
      }
     }
    },
-   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:sYd4gOWVxXiib7Ets42zEScmhFPrQ6V+taXJZ528Zg0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:vAc27fw6I9TrFf0Wx+Mv9aO8QNlpA/TuI7auXS2Y0mk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -169,13 +169,13 @@
        "from": "0101010101010101010101010101010101010101010101010101010101010101",
        "to": "0202020202020202020202020202020202020202020202020202020202020202",
        "action": "move",
-       "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
+       "data": "{\"give\":{\"kind\":\"claude\",\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
        "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
       }
      }
     }
    },
-   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:ocfS+8XNnyU4V3fHgpKdqGPHJRowmuSQgFMb65Gk8tk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:4gzLt1eZFhTink5iKPkO+zFP4EKJmL7dTYC6UCXvWVQ=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -190,7 +190,7 @@
          "from": "0101010101010101010101010101010101010101010101010101010101010101",
          "to": "0202020202020202020202020202020202020202020202020202020202020202",
          "action": "move",
-         "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
+         "data": "{\"give\":{\"kind\":\"claude\",\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\"}}",
          "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
         }
        }
@@ -198,7 +198,7 @@
      }
     }
    },
-   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:ocfS+8XNnyU4V3fHgpKdqGPHJRowmuSQgFMb65Gk8tk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:4gzLt1eZFhTink5iKPkO+zFP4EKJmL7dTYC6UCXvWVQ=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -210,13 +210,13 @@
        "from": "0101010101010101010101010101010101010101010101010101010101010101",
        "to": "0202020202020202020202020202020202020202020202020202020202020202",
        "action": "move",
-       "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"code\":{\"seen\":\"abababababababababababababababababababab\",\"haves\":[\"abababababababababababababababababababab\"],\"branch\":null,\"accepted\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"}}}",
+       "data": "{\"give\":{\"kind\":\"claude\",\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"code\":{\"seen\":\"abababababababababababababababababababab\",\"haves\":[\"abababababababababababababababababababab\"],\"branch\":null,\"accepted\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"}}}",
        "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
       }
      }
     }
    },
-   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:2fphYEIYkNprVgyDAx5jQlPQPAbgiidii24dA6vwiS0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-order-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:SVVKN1vL4BvgClh0Ir9chyWDh+s9INFhmPb03Ny+6Jk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -231,7 +231,7 @@
          "from": "0101010101010101010101010101010101010101010101010101010101010101",
          "to": "0202020202020202020202020202020202020202020202020202020202020202",
          "action": "move",
-         "data": "{\"give\":{\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"code\":{\"seen\":\"abababababababababababababababababababab\",\"haves\":[\"abababababababababababababababababababab\"],\"branch\":null,\"accepted\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"}}}",
+         "data": "{\"give\":{\"kind\":\"claude\",\"crossing\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"agent\":\"4c86d518-b982-4015-a022-6f47f914e501\",\"code\":{\"seen\":\"abababababababababababababababababababab\",\"haves\":[\"abababababababababababababababababababab\"],\"branch\":null,\"accepted\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\"}}}",
          "nonce": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
         }
        }
@@ -239,7 +239,7 @@
      }
     }
    },
-   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:2fphYEIYkNprVgyDAx5jQlPQPAbgiidii24dA6vwiS0=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+   "text": "kiwibridge-host-confirm-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\naction:move\ndata:SVVKN1vL4BvgClh0Ir9chyWDh+s9INFhmPb03Ny+6Jk=\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
   },
   {
    "line": {
@@ -335,6 +335,7 @@
      "open": {
       "on": "0202020202020202020202020202020202020202020202020202020202020202",
       "opening": {
+       "kind": "claude",
        "preset": "docs",
        "name": "b1",
        "message": "olá, \"mundo\"\n/ fim"
@@ -365,6 +366,7 @@
       "to": "0202020202020202020202020202020202020202020202020202020202020202",
       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
       "landing": {
+       "kind": "claude",
        "name": "docs-1",
        "preset": "docs",
        "project": "side-project"
@@ -381,6 +383,7 @@
       "from": "0202020202020202020202020202020202020202020202020202020202020202",
       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
       "landing": {
+       "kind": "claude",
        "name": "docs-1",
        "preset": "docs",
        "project": "side-project"
@@ -397,6 +400,7 @@
       "to": "0202020202020202020202020202020202020202020202020202020202020202",
       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
       "landing": {
+       "kind": "claude",
        "name": "docs-1",
        "preset": "docs",
        "project": "side-project"
@@ -414,6 +418,7 @@
       "from": "0202020202020202020202020202020202020202020202020202020202020202",
       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
       "landing": {
+       "kind": "claude",
        "name": "docs-1",
        "preset": "docs",
        "project": "side-project"
@@ -772,6 +777,7 @@
          "since": 5,
          "isAsleep": true,
          "landing": {
+          "kind": "claude",
           "name": "docs-1",
           "preset": "docs",
           "project": "side-project"
@@ -857,6 +863,7 @@
        "agents": {
         "agents": [
          {
+          "kind": "claude",
           "id": "4c86d518-b982-4015-a022-6f47f914e501",
           "name": "docs-1",
           "project": "docs",
@@ -871,6 +878,7 @@
         "leftOut": 0,
         "presets": [
          {
+          "kind": "claude",
           "id": "docs",
           "name": "Docs",
           "skipsPermissions": false
@@ -1666,6 +1674,18 @@
      "ended": "boxFailed"
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "notDone": "kindUnknown"
+      }
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -2103,6 +2123,145 @@
    },
    "text": "kiwibridge-host-join-v1\nvouch:0303030303030303030303030303030303030303030303030303030303030303\ntranscript:95ac6d99ff958838037a66f2454409eb19ef6aa89b1f3909fe8e2aeaf587dba5\na:0101010101010101010101010101010101010101010101010101010101010101\nb:abababababababababababababababababababababababababababababababab\nvouched\n",
    "typed": "029188"
+  }
+ ],
+ "newer": [
+  {
+   "told": {
+    "agents": {
+     "agents": [
+      {
+       "kind": "claude",
+       "id": "1",
+       "name": "docs-1",
+       "project": "docs",
+       "shown": "waiting",
+       "inTerminal": false,
+       "canStop": true,
+       "runningSinceMs": null,
+       "messagesWaiting": 0,
+       "isMoving": false
+      },
+      {
+       "kind": "codex",
+       "id": "2",
+       "name": "docs-2",
+       "project": "docs",
+       "shown": "brandNew",
+       "inTerminal": false,
+       "canStop": true,
+       "runningSinceMs": null,
+       "messagesWaiting": 0,
+       "isMoving": false,
+       "model": "x"
+      }
+     ],
+     "leftOut": 0,
+     "presets": [
+      {
+       "kind": "claude",
+       "id": "docs",
+       "name": "Docs",
+       "skipsPermissions": false
+      },
+      {
+       "kind": "codex",
+       "id": "novo",
+       "name": "Novo",
+       "skipsPermissions": false
+      }
+     ],
+     "projects": [],
+     "lastMessages": [
+      {
+       "agent": "1",
+       "ending": {
+        "lost": "stopped"
+       },
+       "howMany": 1
+      },
+      {
+       "agent": "1",
+       "ending": "seenLater",
+       "howMany": 1
+      },
+      {
+       "agent": "2",
+       "ending": {
+        "read": {
+         "at": 5
+        }
+       },
+       "howMany": 1
+      }
+     ]
+    }
+   },
+   "passes": {
+    "agents": {
+     "agents": [
+      {
+       "kind": "claude",
+       "id": "1",
+       "name": "docs-1",
+       "project": "docs",
+       "shown": "waiting",
+       "inTerminal": false,
+       "canStop": true,
+       "runningSinceMs": null,
+       "messagesWaiting": 0,
+       "isMoving": false
+      },
+      {
+       "kind": "unknown",
+       "id": "2",
+       "name": "docs-2",
+       "project": "docs",
+       "shown": "unknown",
+       "inTerminal": false,
+       "canStop": true,
+       "runningSinceMs": null,
+       "messagesWaiting": 0,
+       "isMoving": false
+      }
+     ],
+     "leftOut": 0,
+     "presets": [
+      {
+       "kind": "claude",
+       "id": "docs",
+       "name": "Docs",
+       "skipsPermissions": false
+      },
+      {
+       "kind": "unknown",
+       "id": "novo",
+       "name": "Novo",
+       "skipsPermissions": false
+      }
+     ],
+     "projects": [],
+     "lastMessages": [
+      {
+       "agent": "1",
+       "ending": {
+        "lost": "stopped"
+       },
+       "howMany": 1
+      },
+      {
+       "agent": "1",
+       "ending": "unknown",
+       "howMany": 1
+      },
+      {
+       "agent": "2",
+       "ending": "unknown",
+       "howMany": 1
+      }
+     ]
+    }
+   }
   }
  ]
 }
