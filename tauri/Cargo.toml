@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["accounts", "core", "fake-accounts", "host", "prova", "relay", "src-tauri", "win-sys"]
+members = ["core", "fake-accounts", "host", "prova", "src-tauri", "win-sys"]
 
 [workspace.package]
 version = "0.1.0"

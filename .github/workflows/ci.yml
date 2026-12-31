@@ -359,13 +359,9 @@ jobs:
           rustup toolchain install
           rustc --version
       - name: clippy
-        run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
+        run: cargo clippy -p bridge-host -p fake-accounts --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
-      - name: fifty connections, weighed
-        run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
-      - name: the accounts server and its front door keep nobody in the log
-        run: ../scripts/test-accounts-log.sh
+        run: cargo test -p bridge-host -p fake-accounts --locked
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root
@@ -666,17 +662,9 @@ jobs:
             echo "Cada aba no claro e no escuro, a Bridge do Mac à esquerda e a do Windows à direita: [prints-pairs-${SMOKE_SHA}](${PAIRS_URL})"
           } >>"$GITHUB_STEP_SUMMARY"
 
-  server:
-    name: server
-    needs: changes
-    if: needs.changes.outputs.tauri == 'true'
-    uses: ./.github/workflows/server.yml
-    with:
-      cache: true
-
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, server]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

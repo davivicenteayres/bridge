@@ -490,7 +490,7 @@ fn trusting_the_front_door(builder: Builder) -> Builder {
 }
 
 #[tokio::test]
-#[ignore = "needs the real front door and relay: scripts/test-accounts-log.sh"]
+#[ignore = "needs a real front door and relay: the proof with the server runs it"]
 async fn through_the_real_front_door_two_far_apart_meet_and_one_learns_its_address() {
     let url: RelayUrl = std::env::var("KB_ORIGIN").unwrap().parse().unwrap();
     let port = std::env::var("KB_PORT").unwrap().parse().unwrap();
