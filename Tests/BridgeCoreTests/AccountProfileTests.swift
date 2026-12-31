@@ -51,6 +51,13 @@ struct AccountProfileTests {
         #expect(rows.last?.line == "Diz ser um Mac. Entrou hoje, 14:20")
     }
 
+    @Test("um tipo de computador que ainda não conhecemos aparece, e pode sair")
+    func anUnknownKindIsShown() throws {
+        let row = try #require(try profile([one(1, isYou: true), one(9, .unknown, isMet: false)]).rows.last)
+        #expect(row.name == "Outro computador" && !row.line.contains("Diz ser") && row.line.hasPrefix("Entrou"))
+        #expect(row.mayRemove)
+    }
+
     @Test("ligado só através de outro: não diz que tem ponte, e não sai")
     func linkedThroughAnother() throws {
         let row = try #require(try profile([one(1, isYou: true), one(3, .linux, isLinked: true, isMet: false)]).rows.last)

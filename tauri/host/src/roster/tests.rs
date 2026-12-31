@@ -1001,6 +1001,30 @@ fn the_mail_answers_first_about_those_it_knew() {
 }
 
 #[test]
+fn a_computer_of_a_kind_we_did_not_know_gets_its_kind_later_and_keeps_its_name() {
+    let (here, there) = (computer(Role::Controls), computer(Role::Controls));
+    let (folder, chip, proof) = with_a_bridge(&here, &there);
+    let machine = proof.machine();
+    let called = |name: Option<&str>, system| Called {
+        name: name.map(str::to_owned),
+        system,
+    };
+    let mut list = open(&folder, &chip).unwrap();
+    let unknown = called(Some("Torre"), System::Unknown);
+    assert_eq!(list.is_called(machine, unknown.clone()), Ok(true));
+    assert_eq!(list.is_called(machine, unknown), Ok(false));
+    let known = called(Some("Mac"), System::Linux);
+    assert_eq!(list.is_called(machine, known), Ok(true));
+    let other = called(Some("Mac"), System::Windows);
+    assert_eq!(list.is_called(machine, other), Ok(false));
+    drop(list);
+    let list = open(&folder, &chip).unwrap();
+    let listed = list.listed(NOW).next().unwrap();
+    assert_eq!(listed.name.as_deref(), Some("Torre"));
+    assert_eq!(listed.system, Some(System::Linux));
+}
+
+#[test]
 fn the_first_name_a_computer_gives_stays_also_on_the_disk() {
     let (here, there) = (computer(Role::Controls), computer(Role::Controls));
     let (folder, chip, proof) = with_a_bridge(&here, &there);

@@ -9,6 +9,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::called::Called;
+use crate::client::System;
 use crate::computers::Listed;
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
@@ -539,8 +540,16 @@ impl<K: Keys> Roster<K> {
         let at = self.find(machine).ok_or(RosterError::NotThere)?;
         let mut next = self.body.clone();
         let bridge = next.bridges.get_mut(at).ok_or(RosterError::NotThere)?;
-        let has_name = |it: &Called| it.name.is_some();
-        if bridge.called.as_ref().is_some_and(has_name) || bridge.called.as_ref() == Some(&called) {
+        let named = bridge.called.as_ref().filter(|it| it.name.is_some());
+        let called = match named {
+            Some(kept) if kept.system == System::Unknown => Called {
+                name: kept.name.clone(),
+                ..called
+            },
+            Some(_) => return Ok(false),
+            None => called,
+        };
+        if bridge.called.as_ref() == Some(&called) {
             return Ok(false);
         }
         bridge.called = Some(called);
