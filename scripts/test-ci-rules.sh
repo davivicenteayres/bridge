@@ -195,6 +195,27 @@ for name in host tauri-checks; do
 done
 in_job mac "run: scripts/real-host.sh"
 in_job host "run: ../scripts/two-computers.sh"
+fake_with_the_app() {
+  awk '
+    function over() { if (step ~ /fake-accounts/ && step ~ /tauri build|stage-host|build-app|pack-installer|--release/) print name; step = "" }
+    /^      - / { over(); name = $0 }
+    /^  [a-z-]+:$/ { over() }
+    { step = step $0 "\n" }
+    END { over() }' "$1"
+}
+bad=$(mktemp)
+printf '%s\n' '      - name: junto' '        run: |' '          cargo build -p fake-accounts' '          bun run tauri build --bundles nsis' '      - name: outro' '        run: true' >"$bad"
+[ "$(fake_with_the_app "$bad")" = "      - name: junto" ] || broken "a trava do servidor imitado não vê o passo que o mistura com o app (T16592)"
+rm -f "${bad:?}"
+[ -z "$(fake_with_the_app "$yml")" ] || broken "o servidor imitado nunca se monta no passo que monta o app: $(fake_with_the_app "$yml") (T16592)"
+for part in tauri-build mac; do
+  grep -q 'fake-accounts' <<<"$(job "$part")" && broken "o servidor imitado não entra no $part, que monta o app (T16592)"
+done
+grep -l 'fake-accounts' scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o servidor imitado não vai com o app (T16592)"
+for crate in tauri/*/Cargo.toml; do
+  [ "$crate" = tauri/fake-accounts/Cargo.toml ] && continue
+  awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /fake-accounts/ { found = 1 } END { exit !found }' "$crate" && broken "só os testes usam o servidor imitado: $crate (T16592)"
+done
 in_job tauri-build "if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''"
 [ "$(scripts/ci-accounts.sh https://bridge.exemplo.com 2>/dev/null)" = "KIWIBRIDGE_ACCOUNTS=https://bridge.exemplo.com" ] || broken "o endereço do servidor entra no instalador do Windows (T15123)"
 for wrong in '' http://bridge.exemplo.com https://bridge.exemplo.com/a $'https://bridge.exemplo.com\nPATH=/x' 'https://a b.com'; do

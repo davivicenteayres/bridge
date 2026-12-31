@@ -452,13 +452,16 @@ jobs:
         run: rustup toolchain install
       - name: packages
         run: bun install --frozen-lockfile
-      - name: the app, the host and the accounts server, for a server of this machine
+      - name: a server that is not the real one, on this machine
         run: |
           mkdir -p target/debug
           ../scripts/get-caddy.sh target/debug
-          cargo build --locked -p bridge-host --bin bridge-host -p bridge-accounts --bin bridge-accounts
+          cargo build --locked -p fake-accounts --bin fake-accounts
+      - name: the app and the host, for a server of this machine
+        run: |
+          cargo build --locked -p bridge-host --bin bridge-host
           bun run tauri build --debug --no-bundle
-      - name: a person enters with a GitHub that is not the real one, and sees the name and the photo
+      - name: a person enters with a server that is not the real one, and sees the name and the photo
         shell: pwsh
         working-directory: .
         run: ./scripts/login-windows.ps1 -Bin tauri/target/debug -Shots tauri/target/login

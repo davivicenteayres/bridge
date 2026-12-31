@@ -382,7 +382,6 @@ impl Computer {
         let mut browser = Command::new("curl");
         browser
             .args(["-sSfL", "--max-time", "30"])
-            .args(["--resolve", "github.com:443:127.0.4.43"])
             .arg("--cacert")
             .arg(given("KB_TWO_ROOT"))
             .args(["-b", "", "-c"])
@@ -814,7 +813,7 @@ fn is_listed(list: &Value, agent: &str) -> bool {
 }
 
 #[test]
-#[ignore = "opens two real programs on the network and the accounts server: only the CI runs it"]
+#[ignore = "opens two real programs on the network and a server: only the CI runs it"]
 fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     let mut home = Place::new("home", true).opens();
     let mut server = Place::new("server", false).opens();

@@ -18,8 +18,23 @@ pub const LONGEST_NOTICE: usize = 1024;
 const LONGEST_LETTER: usize = 2048;
 const LONGEST_KEY: usize = 512;
 
+struct Person {
+    name: String,
+    photo: Option<String>,
+}
+
+impl Default for Person {
+    fn default() -> Self {
+        Self {
+            name: NAME.to_owned(),
+            photo: Some(PHOTO.to_owned()),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct House {
+    person: Person,
     accounts: BTreeMap<u8, Account>,
     home: BTreeMap<Id, u8>,
     ended: BTreeSet<Id>,
@@ -206,6 +221,13 @@ const fn system_word(system: System) -> &'static str {
 }
 
 impl House {
+    pub fn the_person_is(&mut self, name: &str, photo: Option<&str>) {
+        self.person = Person {
+            name: name.to_owned(),
+            photo: photo.map(str::to_owned),
+        };
+    }
+
     pub fn enter(&mut self, account: u8, machine: Id, system: &'static str, by_code: bool) {
         self.ended.remove(&machine);
         self.home.insert(machine, account);
@@ -337,7 +359,7 @@ impl House {
             return Err("inAnotherAccount");
         }
         self.enter(PERSON, from, system, by_code);
-        let profile = json!({"name": NAME, "photo": PHOTO});
+        let profile = json!({"name": self.person.name, "photo": self.person.photo});
         Ok(json!({"state": "entered", "profile": profile, "account": hash(&[PERSON])}))
     }
 

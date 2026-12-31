@@ -1,0 +1,9 @@
+{
+	admin off
+	skip_install_trust
+	http_port 8080
+}
+
+{$KB_ORIGIN} {
+	reverse_proxy 127.0.0.1:{$KB_PORT}
+}

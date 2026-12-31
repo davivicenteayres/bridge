@@ -85,6 +85,10 @@ impl Fake {
         self.held().house.enter(account, machine, "linux", false);
     }
 
+    pub fn the_person_is(&self, name: &str, photo: Option<&str>) {
+        self.held().house.the_person_is(name, photo);
+    }
+
     pub fn end_the_account_of(&self, machine: Id) {
         self.held().house.end(machine);
     }
