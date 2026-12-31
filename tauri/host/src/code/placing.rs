@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::guarded::{blob, guarded};
 use super::packing::{arrived_ref, left_ref};
 use super::repo::{CodeWhy, Repo, Sha, folded, said};
-use super::snapshot::{Shape, Snapshot, committed, shape, take, tree_of};
+use super::snapshot::{Shape, Snapshot, committed, copy_index, shape, take, tree_of};
 use crate::crossing::home::TalkId;
 
 pub const MAX_OPENED: u64 = 4 * 1024 * 1024 * 1024;
@@ -150,7 +150,7 @@ pub async fn place(
     let index = repo.path_of("index").await?;
     let had_index = index.exists();
     if had_index {
-        fs::copy(&index, crossing.join(INDEX))?;
+        copy_index(&index, &crossing.join(INDEX))?;
     }
     let before = Before {
         folder: repo.folder().to_owned(),
@@ -358,7 +358,7 @@ async fn undone(
     if before.had_index {
         let index = repo.path_of("index").await?;
         let beside = index.with_extension("kiwibridge");
-        fs::copy(crossing.join(INDEX), &beside)?;
+        copy_index(&crossing.join(INDEX), &beside)?;
         fs::rename(&beside, &index)?;
     } else {
         said(repo.git(&["read-tree", "HEAD"]).await)?;
