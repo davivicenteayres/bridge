@@ -386,22 +386,29 @@ waits() {
   fi
 }
 app_commands() {
-  local want=$1 what=$2 says=$3
+  local want=$1 what=$2 folder text
+  shift 2
   local got=passa
   rm -rf "$box/build"
-  mkdir -p "$box/build/bridge-app-1/out" "$box/build/tauri-1/out"
-  echo '{"commands":["x"],"has_app_acl":true}' >"$box/build/tauri-1/out/allowed-commands.json"
-  if [ -n "$says" ]; then echo "$says" >"$box/build/bridge-app-1/out/allowed-commands.json"; fi
+  while [ $# -gt 0 ]; do
+    folder=$box/build/$1/0123456789abcdef/out text=$2
+    shift 2
+    mkdir -p "$folder"
+    if [ -n "$text" ]; then echo "$text" >"$folder/allowed-commands.json"; fi
+  done
   scripts/check-app-commands.sh "$box/build" >/dev/null 2>&1 || got=falha
   if [ "$got" != "$want" ]; then
     echo "  - check-app-commands devia dar '$want' e deu '$got': $what"
     failed=$((failed + 1))
   fi
 }
-app_commands passa "a janela não chama plugins e o app não tem lista" '{"commands":[],"has_app_acl":false}'
-app_commands falha "o app ganhou uma lista de permissões" '{"commands":[],"has_app_acl":true}'
-app_commands falha "a janela ganhou um comando de plugin" '{"commands":["plugin:event|listen"],"has_app_acl":false}'
-app_commands falha "o Tauri não fez a lista" ""
+none='{"commands":[],"has_app_acl":false}'
+app_commands passa "o app não tem lista, e a janela não chama plugins" bridge-app "" tauri "$none" tauri-plugin-notification "$none"
+app_commands falha "o app ganhou uma lista de permissões" bridge-app '{"commands":[],"has_app_acl":true}' tauri "$none"
+app_commands falha "a janela ganhou um comando do Tauri" bridge-app "" tauri '{"commands":["plugin:event|listen"],"has_app_acl":false}'
+app_commands falha "a janela ganhou um comando de plugin" bridge-app "" tauri "$none" tauri-plugin-notification '{"commands":["plugin:notification|notify"],"has_app_acl":false}'
+app_commands falha "a opção não valeu" bridge-app "" tauri "" tauri-plugin-notification "$none"
+app_commands falha "as pastas do build têm outro nome" bridge-app-0123 "" tauri "$none"
 
 mkdir -p "$box/waits"
 printf '%s\n' '$page = Wait-Page $app { param($seen) $seen -contains "Agentes" } "na abertura"' \
