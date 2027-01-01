@@ -25,7 +25,7 @@ fn the_keeper_opens_the_real_program_only_when_asked_and_closes_it() {
 
     keeper.wake();
     let look = keeper.ask(keeper.number(), &json!("account"));
-    assert_eq!(look, Err(Unasked::NotOpen));
+    assert_eq!(look, Err(Unasked::NothingKept));
     assert!(told.recv_timeout(Duration::from_secs(4)).is_err());
     assert!(!list.exists());
     assert!(said.lock().unwrap().is_empty());
