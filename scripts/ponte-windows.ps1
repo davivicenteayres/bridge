@@ -30,7 +30,7 @@ function Push-Linux {
 try {
   $known = "$profileFolder\AppData\Roaming\KiwiBridge\computers"
   New-Item -ItemType Directory -Force -Path $known | Out-Null
-  foreach ($file in "computers.json", "you.json") { Copy-Item -LiteralPath "$place\home\AppData\Roaming\KiwiBridge\computers\$file" -Destination $known }
+  foreach ($file in "computers.json", "you.json") { Set-Content -LiteralPath (Join-Path $known $file) -Value "{}" -NoNewline }
   $sets = @("USERNAME=kb-person", "BRIDGE_LANGUAGE=pt", "USERPROFILE=$profileFolder", "HOMEPATH=\Users\kb-person", "APPDATA=$profileFolder\AppData\Roaming", "LOCALAPPDATA=$profileFolder\AppData\Local", "TEMP=$profileFolder\AppData\Local\Temp", "TMP=$profileFolder\AppData\Local\Temp")
   $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@("$place\home", "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-stderr.txt"
   $script:found = $null
