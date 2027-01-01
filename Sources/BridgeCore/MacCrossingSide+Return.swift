@@ -27,8 +27,7 @@ extension MacCrossingSide {
         return r.succeeded && r.stdout.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("claude")
     }
 
-    func pauseOnMac(_ r: CrossingRecord) async throws(CrossingError) {
-        let a = r.agent
+    func pauseOnMac(_ a: CrossingAgent) async throws(CrossingError) {
         let sessions = URL(fileURLWithPath: mac.home).appending(path: ".claude/sessions")
         var listed: [Int] = []
         for (pid, info) in ClaudeSessionInfo.all(in: sessions).sorted(by: { $0.key < $1.key })

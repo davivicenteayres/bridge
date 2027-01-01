@@ -3,7 +3,6 @@ import Foundation
 public struct WindowsCommands: Sendable {
     public enum Program: String, Sendable, Codable {
         case git
-        case kiwi
     }
 
     let bridge: WindowsBridge
@@ -18,25 +17,20 @@ public struct WindowsCommands: Sendable {
     static let folderMissing: Int32 = 126
     static let noBranch: Int32 = 4
     static let bundleFailed: Int32 = 5
-    static let noChannel: Int32 = 3
     public static let notARepo: Int32 = 7
     public static let nothingNew: Int32 = 9
 
-    public func run(_ program: Program, _ arguments: [String], in folder: String?, token: String? = nil, timeout: Duration? = nil) async
-        -> CommandResult
-    {
+    public func run(_ program: Program, _ arguments: [String], in folder: String?, timeout: Duration? = nil) async -> CommandResult {
         struct Job: Encodable {
             var op = "run"
             var exe: String
             var argline: String
             var dir: String?
-            var token: String?
         }
         if let folder, Self.folderProblem(folder) != nil { return CommandResult(exitCode: Self.folderMissing, stderr: "pasta inválida") }
         guard !arguments.contains(where: Self.hasControl) else { return CommandResult(exitCode: 2, stderr: "argumento inválido") }
-        let job = Job(exe: program.rawValue, argline: BackgroundSessions.windowsCommandLine(arguments), dir: folder, token: token)
-        let area: LogArea = program == .kiwi ? .assentos : .ponte
-        return await BridgeLog.doing(area, LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no Windows") {
+        let job = Job(exe: program.rawValue, argline: BackgroundSessions.windowsCommandLine(arguments), dir: folder)
+        return await BridgeLog.doing(.ponte, LogText.command(program.rawValue, arguments, home: NSHomeDirectory()) + " no Windows") {
             await send(job, timeout: timeout ?? self.timeout)
         }
     }
@@ -112,65 +106,6 @@ public struct WindowsCommands: Sendable {
         }
     }
 
-    public func usedKiwi() async -> Bool? {
-        struct Job: Encodable { var op = "identities" }
-        let r = await send(Job(), timeout: timeout)
-        guard r.succeeded else { return nil }
-        switch PowerShell.keyValues(r.stdout)["identities"] {
-        case "1": return true
-        case "0": return false
-        default: return nil
-        }
-    }
-
-    public struct Channel: Sendable, Equatable {
-        public var code: String
-        public var roomId: String
-    }
-
-    public func channel(_ alias: String) async -> Result<Channel?, CrossingAgentProblem> {
-        struct Job: Encodable {
-            var op = "channel"
-            var alias: String
-        }
-        guard CrossingAgent.isToken(alias) else { return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")) }
-        let r = await send(Job(alias: alias), timeout: timeout)
-        if r.exitCode == Self.noChannel { return .success(nil) }
-        guard r.succeeded else {
-            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(MacCrossingSide.why(r)))"))
-        }
-        let values = PowerShell.keyValues(r.stdout)
-        guard let code = values["code"], let roomId = values["room"], CrossingAgent.isToken(code), CrossingAgent.isToken(roomId) else {
-            return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows está sem código ou sala"))
-        }
-        return .success(Channel(code: code, roomId: roomId))
-    }
-
-    public func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
-        struct Job: Encodable {
-            var op = "alias"
-            var room: String
-            var alias: String
-        }
-        guard CrossingAgent.isToken(room), CrossingAgent.isName(alias) else {
-            return .failure(CrossingAgentProblem(.windows, "o canal dele no Mac tem um nome ou uma sala inválida"))
-        }
-        let r = await send(Job(room: room, alias: alias), timeout: timeout)
-        if r.exitCode == Self.noChannel { return .success(alias) }
-        guard r.succeeded else {
-            return .failure(CrossingAgentProblem(.windows, "não consegui ler o Channels do Windows (\(MacCrossingSide.why(r)))"))
-        }
-        let values = PowerShell.keyValues(r.stdout)
-        if let known = values["known"] {
-            guard CrossingAgent.isName(known) else { return .failure(CrossingAgentProblem(.windows, "o canal dele no Windows tem um nome inválido")) }
-            return .success(known)
-        }
-        guard let taken = values["taken"] else {
-            return .failure(CrossingAgentProblem(.windows, "o Channels do Windows respondeu num formato que não conheço"))
-        }
-        return .success(CrossingSeat.alias(of: room, or: alias, among: [alias: taken]))
-    }
-
     func send<J: Encodable>(_ job: J, timeout: Duration) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -198,13 +133,9 @@ public struct WindowsCommands: Sendable {
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine().Trim())) | ConvertFrom-Json
         function Find($name) {
-          if ($name -eq 'kiwi') {
-            $own = Join-Path $env:USERPROFILE '.kiwi\\bin\\kiwi.exe'
-            if (Test-Path -LiteralPath $own -PathType Leaf) { return $own }
-          }
           Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
         }
-        function Run($exe, $argline, $dir, $token) {
+        function Run($exe, $argline, $dir) {
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = $exe
           $psi.Arguments = $argline
@@ -216,7 +147,6 @@ public struct WindowsCommands: Sendable {
           $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
           $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
           $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
-          if ($token) { $psi.EnvironmentVariables['KIWI_SEAT_TOKEN'] = $token }
           $p = [System.Diagnostics.Process]::Start($psi)
           $p.StandardInput.Close()
           $err = $p.StandardError.ReadToEndAsync()
@@ -233,7 +163,7 @@ public struct WindowsCommands: Sendable {
           'run' {
             $exe = Find $job.exe
             if (-not $exe) { [Console]::Error.WriteLine("$($job.exe).exe não encontrado"); exit 127 }
-            $r = Run $exe $job.argline $dir $job.token
+            $r = Run $exe $job.argline $dir
             [Console]::Out.Write($r.out)
             [Console]::Error.Write($r.err)
             exit $r.code
@@ -243,55 +173,24 @@ public struct WindowsCommands: Sendable {
             if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
             $not = @()
             foreach ($h in $job.haves) {
-              if ((Run $git "cat-file -e $h^{commit}" $dir $null).code -eq 0) { $not += "^$h" }
+              if ((Run $git "cat-file -e $h^{commit}" $dir).code -eq 0) { $not += "^$h" }
             }
-            $tip = Run $git "rev-parse --verify refs/heads/$($job.branch)" $dir $null
+            $tip = Run $git "rev-parse --verify refs/heads/$($job.branch)" $dir
             if ($tip.code -ne 0) { [Console]::Error.Write($tip.err); exit 4 }
             $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\\')
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
-            $r = Run $git ("bundle create `"$out`" refs/heads/$($job.branch) " + ($not -join ' ')) $dir $null
+            $r = Run $git ("bundle create `"$out`" refs/heads/$($job.branch) " + ($not -join ' ')) $dir
             [Console]::Error.Write($r.err)
             if ($r.code -ne 0) { exit 5 }
             'tip=' + $tip.out.Trim()
             'excluded=' + $not.Count
-          }
-          { $_ -in 'channel', 'alias' } {
-            $path = Join-Path $env:USERPROFILE '.kiwi\\config.json'
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { exit 3 }
-            try {
-              Add-Type -AssemblyName System.Web.Extensions
-              $json = New-Object System.Web.Script.Serialization.JavaScriptSerializer
-              $json.MaxJsonLength = [int]::MaxValue
-              $cfg = $json.DeserializeObject([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8))
-            } catch {
-              [Console]::Error.WriteLine('config.json do kiwi ilegível')
-              exit 6
-            }
-            if (-not ($cfg -is [Collections.IDictionary])) { [Console]::Error.WriteLine('config.json do kiwi ilegível'); exit 6 }
-            $channels = $cfg['channels']
-            if (-not ($channels -is [Collections.IDictionary])) { exit 3 }
-            if ($job.op -eq 'alias') {
-              foreach ($name in ($channels.Keys | Sort-Object)) {
-                $c = $channels[$name]
-                if ($c -is [Collections.IDictionary] -and $c['roomId'] -ceq $job.room) { 'known=' + $name; exit 0 }
-              }
-              if (-not $channels.ContainsKey($job.alias)) { exit 3 }
-              $c = $channels[$job.alias]
-              'taken=' + $(if ($c -is [Collections.IDictionary]) { $c['roomId'] } else { '?' })
-              exit 0
-            }
-            if (-not $channels.ContainsKey($job.alias)) { exit 3 }
-            $c = $channels[$job.alias]
-            if (-not ($c -is [Collections.IDictionary])) { exit 3 }
-            'code=' + $c['code']
-            'room=' + $c['roomId']
           }
           'fetch' {
             $git = Find 'git'
             if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
             $b = Join-Path $env:USERPROFILE ($job.bundle -replace '/', '\\')
             if (-not (Test-Path -LiteralPath $b -PathType Leaf)) { [Console]::Error.WriteLine('o pacote do código não está no Windows'); exit 8 }
-            $r = Run $git ("-c transfer.fsckObjects=true fetch --quiet --no-tags `"$b`" +refs/heads/$($job.branch):$($job.ref)") $dir $null
+            $r = Run $git ("-c transfer.fsckObjects=true fetch --quiet --no-tags `"$b`" +refs/heads/$($job.branch):$($job.ref)") $dir
             [Console]::Error.Write($r.err)
             if ($r.code -ne 0) { exit 5 }
           }
@@ -300,7 +199,7 @@ public struct WindowsCommands: Sendable {
             if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
             $src = Join-Path $env:USERPROFILE ($job.src -replace '/', '\\')
             if (-not (Test-Path -LiteralPath $src -PathType Container)) { [Console]::Error.WriteLine('a pasta do repo não existe no Windows'); exit 126 }
-            $refs = Run $git 'for-each-ref "--format=%(objectname) %(refname)" refs/heads/' $src $null
+            $refs = Run $git 'for-each-ref "--format=%(objectname) %(refname)" refs/heads/' $src
             if ($refs.code -ne 0) { [Console]::Error.Write($refs.err); exit 7 }
             foreach ($line in ($refs.out -split "`n")) {
               $l = $line.Trim()
@@ -308,23 +207,19 @@ public struct WindowsCommands: Sendable {
             }
             $not = @()
             foreach ($h in $job.haves) {
-              if ((Run $git "cat-file -e $h^{commit}" $src $null).code -eq 0) { $not += "^$h" }
+              if ((Run $git "cat-file -e $h^{commit}" $src).code -eq 0) { $not += "^$h" }
             }
-            $count = Run $git ('rev-list --count --branches ' + ($not -join ' ')) $src $null
+            $count = Run $git ('rev-list --count --branches ' + ($not -join ' ')) $src
             if ($count.code -ne 0) { [Console]::Error.Write($count.err); exit 5 }
             if ($count.out.Trim() -eq '0') { exit 9 }
             $out = Join-Path $env:USERPROFILE ($job.out -replace '/', '\\')
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
-            $r = Run $git ("bundle create `"$out`" --branches " + ($not -join ' ')) $src $null
+            $r = Run $git ("bundle create `"$out`" --branches " + ($not -join ' ')) $src
             [Console]::Error.Write($r.err)
             if ($r.code -ne 0) { exit 5 }
           }
           'alive' {
             if (Get-Process -Id ([int]$job.pid) -ErrorAction SilentlyContinue) { 'alive=1' } else { 'alive=0' }
-          }
-          'identities' {
-            $kept = Join-Path $env:USERPROFILE '.kiwi\\identities'
-            if (Test-Path -LiteralPath $kept) { 'identities=1' } else { 'identities=0' }
           }
           default { [Console]::Error.WriteLine('pedido desconhecido'); exit 2 }
         }

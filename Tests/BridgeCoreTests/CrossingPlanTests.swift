@@ -90,7 +90,7 @@ private func agent(
     }
 
     @Test func untilThereIsALiveResolverEveryAgentIsRefused() async {
-        let result = await NoCrossingResolver().resolve(b1.agent, seat: b1.seat)
+        let result = await NoCrossingResolver().resolve(b1.agent)
         #expect(result == .failure(CrossingRefusal(NoCrossingResolver.reason)))
     }
 }

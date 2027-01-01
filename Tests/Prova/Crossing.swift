@@ -180,7 +180,7 @@ struct CrossingProof {
             throw ProofFailure("o agente não está de pé no Windows")
         }
         return CrossingAgent(
-            handle: name, seat: nil, sessionID: sessionID, pid: pid, project: name, macFolder: macFolder, tab: name, preset: World.preset(),
+            handle: name, sessionID: sessionID, pid: pid, project: name, macFolder: macFolder, tab: name, preset: World.preset(),
             windowsFolder: windowsFolder)
     }
 

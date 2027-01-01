@@ -26,7 +26,7 @@ protocol BridgeService: Sendable {
     func resumeMac() async -> [String: String]
 
     func macPlace() async -> MacPlace
-    func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal>
     var crossingRefusal: String? { get }
     func cross(_ agent: CrossingAgent) -> CrossingHandle
     func sendBack(_ sessionID: String) -> ReturnHandle

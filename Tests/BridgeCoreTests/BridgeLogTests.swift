@@ -24,8 +24,7 @@ private func contents(_ folder: URL) -> String {
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let fake = CallRunner { _ in
             let doing = BridgeLog.context?.text ?? ""
-            if doing.contains("seat hold") { return CommandResult(exitCode: 0, stdout: "assento segurado\n\(seatToken)\n") }
-            if doing.contains("seat bind") { return CommandResult(exitCode: 1, stderr: "token \(seatToken) recusado") }
+            if doing.hasPrefix("kiwi") { return CommandResult(exitCode: 1, stderr: "token \(seatToken) recusado") }
             return Sample.started
         }
         let runner = LoggedRunner(fake, log: log)
@@ -37,11 +36,11 @@ private func contents(_ folder: URL) -> String {
             let folderPath = device == .mac ? work.path : "C:\\Users\\dev\\code\\side-project"
             _ = await sessions.start(SessionStart(name: "side-project-b1", folder: folderPath, prompt: invite))
         }
-        let windows = LiveNativeWindows(runner: runner)
-        _ = await windows.kiwi(["seat", "hold", "--as", "b1"], in: "C:\\Users\\dev\\code\\side-project", token: nil)
-        _ = await windows.kiwi(["seat", "bind", "--as", "b1"], in: "C:\\Users\\dev\\code\\side-project", token: seatToken)
+        let windows = BackgroundSessions(device: .windows, config: config, runner: runner)
+        let seat = ParkedSeat(channel: "side-project", handle: "b1", token: seatToken)
+        _ = await windows.bindSeat(seat, sessionID: "4c86d518-b982-4015-a022-6f47f914e501", in: "C:\\Users\\dev\\code\\side-project")
 
-        #expect(fake.recorded.count >= 4)
+        #expect(fake.recorded.count >= 3)
         #expect(fake.recorded.contains { $0.arguments.contains(invite) || ($0.stdin.map { String(decoding: $0, as: UTF8.self) } ?? "").contains(inviteCode) })
         let text = contents(folder)
         #expect(!text.isEmpty)
@@ -51,8 +50,7 @@ private func contents(_ folder: URL) -> String {
         #expect(!text.contains("\\Users\\dev"))
         #expect(text.contains("debug sessoes: claude --bg --name ‹15› ‹\(invite.count)› no Mac → 0"))
         #expect(text.contains("debug sessoes: claude --bg --name ‹15› ‹\(invite.count)› no Windows (com entrada) → 0"))
-        #expect(text.contains("debug assentos: kiwi seat hold --as ‹2› no Windows (com entrada) → 0"))
-        #expect(text.contains("error assentos: kiwi seat bind --as ‹2› no Windows (com entrada) → saiu com 1"))
+        #expect(text.contains("error assentos: kiwi -c ‹12› --as ‹2›") && text.contains("no Windows (com entrada) → saiu com 1"))
         #expect(text.contains("token ‹\(seatToken.count) caracteres› recusado"))
     }
 
@@ -95,7 +93,7 @@ private func contents(_ folder: URL) -> String {
     @Test func aCrossingErrorWithTheTokenIsScrubbed() throws {
         let (log, folder) = try tempLog()
         let (level, line) = CrossingLog.line(
-            .returned(.failed(.holdSeat, "não consegui devolver o assento: \(seatToken)"), undoProblems: ["kiwi disse \(seatToken)"]))
+            .returned(.failed(.stopAgent, "não consegui devolver o assento: \(seatToken)"), undoProblems: ["kiwi disse \(seatToken)"]))
         log.write(level, .ponte, "b1 · \(line)")
         let text = contents(folder)
         #expect(level == .error)
@@ -229,13 +227,13 @@ private func contents(_ folder: URL) -> String {
         BridgeLog.$routine.withValue(true) {
             log.write(.debug, .windows, "status do Windows → 0 em 800 ms")
             log.write(.error, .windows, "status do Windows → saiu com 255 em 3.0 s")
-            log.write(.info, .ponte, "b1 · começa holdSeat")
+            log.write(.info, .ponte, "b1 · começa stopAgent")
         }
         log.write(.debug, .ponte, "git bundle main no Windows → 0 em 2.0 s")
         let text = try String(contentsOf: LogFile(folder: folder).url, encoding: .utf8)
         #expect(!text.contains("→ 0 em 800 ms"))
         #expect(text.contains("error windows: status do Windows → saiu com 255"))
-        #expect(text.contains("info ponte: b1 · começa holdSeat"))
+        #expect(text.contains("info ponte: b1 · começa stopAgent"))
         #expect(text.contains("debug ponte: git bundle main no Windows → 0"))
     }
 }

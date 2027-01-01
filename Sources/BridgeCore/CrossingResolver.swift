@@ -7,15 +7,15 @@ public struct CrossingRefusal: Error, Sendable, Equatable {
 }
 
 public protocol CrossingResolver: Sendable {
-    func resolve(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    func resolve(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal>
 }
 
 public struct NoCrossingResolver: CrossingResolver {
-    public static let reason = "a Bridge ainda não sabe em que canal e em que pasta do Mac ele continua."
+    public static let reason = "a Bridge ainda não sabe em que pasta do Mac ele continua."
 
     public init() {}
 
-    public func resolve(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
+    public func resolve(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal> {
         .failure(CrossingRefusal(Self.reason))
     }
 }
@@ -30,22 +30,7 @@ public enum WindowsSeatsRead: Sendable, Equatable {
         return nil
     }
 
-    public var refusal: CrossingRefusal? {
-        guard case .unreadable(let why) = self else { return nil }
-        return CrossingRefusal("não consegui ler os assentos do Windows (\(why)): ninguém muda de computador por enquanto")
-    }
-
     public func seat(of agent: Agent) -> ChannelSeat? { seats?.seat(of: agent) }
-
-    public func resolve(
-        _ agent: Agent, with resolver: (Agent, ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
-    ) async -> Result<CrossingAgent, CrossingRefusal> {
-        if let refusal { return .failure(refusal) }
-        if let seats, NativeCrossingOps.inManyChannels(seats.seats, agent.claudeSessionID) {
-            return .failure(CrossingRefusal("está em mais de um canal do Channels no Windows, e a Bridge só sabe levar um"))
-        }
-        return await resolver(agent, seat(of: agent))
-    }
 
     public func live(among sessions: [BackgroundSession]) -> WindowsSeatsRead {
         guard case .read(let seats) = self else { return self }

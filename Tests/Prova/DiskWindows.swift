@@ -23,11 +23,13 @@ struct DiskWindows: NativeWindows, Computer {
         return "\(home)/\(relative.replacingOccurrences(of: ".claude/projects/\(there)", with: ".claude/projects/\(here)"))"
     }
 
-    func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
-        CommandResult(exitCode: 127, stderr: "kiwi.exe não encontrado")
+    func keptOptions(_ session: BackgroundSession) async -> [String]? {
+        let kept = await claude.keptOptions(of: [session])
+        return session.sessionID.flatMap { kept[$0] }
     }
-    func usedKiwi() async -> Bool? { false }
-    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> { .success(alias) }
+    func worksInWorktree(_ session: BackgroundSession) async -> Bool { await claude.worksInWorktree(session) }
+    func takeOff(_ session: BackgroundSession) async -> SessionError? { await claude.remove(session) }
+    func giveOldSeatBack(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? { nil }
 
     func git(_ arguments: [String], in folder: String) async -> CommandResult {
         guard FileManager.default.fileExists(atPath: real(folder)) else { return CommandResult(exitCode: WindowsCommands.folderMissing) }

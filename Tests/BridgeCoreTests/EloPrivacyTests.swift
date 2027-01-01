@@ -50,10 +50,9 @@ struct PathyMac: EloMac {
     func stuck() async -> [CrossingRecord] {
         let agent = CrossingAgent(
             handle: "b2",
-            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "hidden-project", macAlias: "hidden-project"),
             sessionID: Self.sessionID, pid: 4242, project: "hidden-project", macFolder: Self.folder, tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSince1970: 1_797_268_000))
-        record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation]
+        record.done = [.preflight, .stopAgent, .commitWork, .bringCode, .moveConversation]
         record.undone = [.moveConversation]
         record.files = [CrossingFile(kind: .conversation, windowsPath: #"C:\Users\dev\.claude\c.jsonl"#, macPath: Self.folder + "/.claude/c.jsonl")]
         record.warnings = ["O código ficou em \(Self.folder)/wip"]

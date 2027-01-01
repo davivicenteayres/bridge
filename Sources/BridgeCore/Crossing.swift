@@ -1,27 +1,15 @@
 import Foundation
 
-public struct CrossingSeat: Sendable, Codable, Equatable {
+public struct OldSeat: Sendable, Codable, Equatable {
     public var channelCode: String
     public var roomId: String
     public var windowsAlias: String
     public var macAlias: String
-
-    static func alias(of roomId: String, or alias: String, among rooms: [String: String]) -> String {
-        if let known = rooms.filter({ $0.value == roomId }).keys.min() { return known }
-        return rooms[alias] == nil ? alias : "\(alias.prefix(27))-\(roomId.prefix(4))"
-    }
-
-    public init(channelCode: String, roomId: String, windowsAlias: String, macAlias: String) {
-        self.channelCode = channelCode
-        self.roomId = roomId
-        self.windowsAlias = windowsAlias
-        self.macAlias = macAlias
-    }
 }
 
 public struct CrossingAgent: Sendable, Equatable {
     public var handle: String
-    public var seat: CrossingSeat?
+    var oldSeat: OldSeat?
     public var sessionID: String
     public var pid: Int
     public var project: String
@@ -31,15 +19,12 @@ public struct CrossingAgent: Sendable, Equatable {
     public var neverLeaves: Bool
     public var windowsFolder: String?
     public var filesStay: Bool
-    var joinedOnMac = false
 
     public init(
-        handle: String, seat: CrossingSeat?,
-        sessionID: String, pid: Int, project: String, macFolder: String, tab: String, preset: Preset? = nil,
+        handle: String, sessionID: String, pid: Int, project: String, macFolder: String, tab: String, preset: Preset? = nil,
         neverLeaves: Bool = false, windowsFolder: String? = nil, filesStay: Bool = false
     ) {
         self.handle = handle
-        self.seat = seat
         self.sessionID = sessionID
         self.pid = pid
         self.project = project
@@ -52,11 +37,6 @@ public struct CrossingAgent: Sendable, Equatable {
     }
 
     public var problem: String? {
-        if let seat {
-            if !CrossingAgent.isName(handle) { return "Nome de agente inválido: \(handle)" }
-            if !CrossingAgent.isName(seat.windowsAlias) || !CrossingAgent.isName(seat.macAlias) { return "Canal inválido" }
-            if !CrossingAgent.isToken(seat.roomId) || !CrossingAgent.isToken(seat.channelCode) { return "Canal inválido" }
-        }
         if !WindowsBridge.isValidSessionID(sessionID) { return "Agente inválido: \(sessionID)" }
         if windowsFolder == nil, pid <= 1 { return "Processo inválido" }
         if filesStay ? WindowsCommands.hasControl(project) : !AgentNames.isValidProject(project) { return "Projeto inválido: \(project)" }
@@ -67,12 +47,6 @@ public struct CrossingAgent: Sendable, Equatable {
     }
 
     public var sessionName: String? { BackgroundSessions.keptNameProblem(tab) == nil ? tab : nil }
-
-    public var rejoinCommand: String? { rejoinCommand(\.macAlias) }
-
-    func rejoinCommand(_ alias: KeyPath<CrossingSeat, String>) -> String? {
-        seat.map { "kiwi join \($0.channelCode) \($0[keyPath: alias]) --as \(handle)" }
-    }
 
     static func isName(_ s: String) -> Bool {
         !s.isEmpty && s.count <= 64 && !s.hasPrefix("-") && s.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
@@ -86,22 +60,13 @@ public struct CrossingAgent: Sendable, Equatable {
         if filesStay {
             return """
                 A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder). Só a conversa veio: os arquivos ficaram no Windows\
-                \(windowsFolder.map { ", em \($0)," } ?? "") e não estão aqui. \(rejoinFirst)Continue de onde parou, e se precisar de um arquivo de lá, avise.
-                """
-        }
-        guard let rejoinCommand else {
-            return """
-                A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
-                O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Windows \
-                nas mensagens antigas agora ficam nesta pasta.
+                \(windowsFolder.map { ", em \($0)," } ?? "") e não estão aqui. Continue de onde parou, e se precisar de um arquivo de lá, avise.
                 """
         }
         return """
             A Bridge te trouxe do Windows pro Mac. Tua pasta agora é \(macFolder) (no Windows era \(windowsFolder ?? "~/code/\(project)")). \
-            O código chegou como estava, com as mudanças ainda sem commit. Antes de qualquer outra coisa, rode daqui \
-            `\(rejoinCommand)` pra retomar teu assento no canal como \(handle): é a mesma chave, então não precisa de convite. \
-            Rode exatamente assim, sem `--invite` e sem trocar o `--as`: sem ele, o `kiwi` pede uma entrada nova com outro nome. \
-            Depois continue de onde parou; caminhos do Windows (\(windowsFolder == nil ? "/home/…" : "C:\\…")) nas mensagens antigas agora ficam nesta pasta.
+            O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Windows \
+            nas mensagens antigas agora ficam nesta pasta.
             """
     }
 }
@@ -115,18 +80,18 @@ extension CrossingAgent: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             handle: try c.decode(String.self, forKey: .handle),
-            seat: c.contains(.channelCode) ? try CrossingSeat(from: decoder) : nil,
             sessionID: try c.decode(String.self, forKey: .sessionID), pid: try c.decode(Int.self, forKey: .pid),
             project: try c.decode(String.self, forKey: .project), macFolder: try c.decode(String.self, forKey: .macFolder),
             tab: try c.decode(String.self, forKey: .tab), preset: try c.decodeIfPresent(Preset.self, forKey: .preset),
             neverLeaves: try c.decode(Bool.self, forKey: .neverLeaves), windowsFolder: try c.decodeIfPresent(String.self, forKey: .windowsFolder),
             filesStay: try c.decodeIfPresent(Bool.self, forKey: .filesStay) ?? false)
+        oldSeat = c.contains(.channelCode) ? try OldSeat(from: decoder) : nil
     }
 
     public func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(handle, forKey: .handle)
-        try seat?.encode(to: encoder)
+        try oldSeat?.encode(to: encoder)
         try c.encode(sessionID, forKey: .sessionID)
         try c.encode(pid, forKey: .pid)
         try c.encode(project, forKey: .project)
@@ -141,41 +106,29 @@ extension CrossingAgent: Codable {
 
 public enum CrossingStep: String, Sendable, Codable, CaseIterable {
     case preflight
-    case holdSeat
     case stopAgent
     case commitWork
     case bringCode
     case moveConversation
-    case moveKey
-    case moveCursor
     case startOnMac
-    case waitForSeat
+    case confirmAwake = "waitForSeat"
     case releaseWindows
-
-    var needsSeat: Bool { [.holdSeat, .moveKey, .moveCursor].contains(self) }
 
     var needsFiles: Bool { [.commitWork, .bringCode].contains(self) }
 
-    func applies(to agent: CrossingAgent) -> Bool { (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) }
+    func applies(to agent: CrossingAgent) -> Bool { !(agent.filesStay && needsFiles) }
 
     public static func steps(of agent: CrossingAgent) -> [CrossingStep] { allCases.filter { $0.applies(to: agent) } }
-
-    public func title(for agent: CrossingAgent) -> String {
-        self == .waitForSeat && agent.seat == nil ? "Conferindo se ele voltou" : title
-    }
 
     public var title: String {
         switch self {
         case .preflight: "Conferindo os dois computadores"
-        case .holdSeat: "Segurando o assento no canal"
         case .stopAgent: "Pausando o agente no Windows"
         case .commitWork: "Guardando o código como está"
         case .bringCode: "Trazendo o código"
         case .moveConversation: "Trazendo a conversa"
-        case .moveKey: "Trazendo a identidade no canal"
-        case .moveCursor: "Trazendo o que ele já leu"
         case .startOnMac: "Retomando no Mac"
-        case .waitForSeat: "Esperando ele voltar ao canal"
+        case .confirmAwake: "Conferindo se ele voltou"
         case .releaseWindows: "Liberando o Windows"
         }
     }
@@ -262,6 +215,9 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
     public var warnings: [String] = []
     public var back: WayBack?
     public var undone: [CrossingStep]?
+    var options: [String]?
+    var stopAsked: Bool?
+    var mayWake: Bool?
 
     public init(agent: CrossingAgent, startedAt: Date = Date()) {
         self.agent = agent
@@ -271,6 +227,27 @@ public struct CrossingRecord: Sendable, Codable, Equatable {
 }
 
 extension CrossingRecord {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        agent = try c.decode(CrossingAgent.self, forKey: .agent)
+        phase = try c.decode(Phase.self, forKey: .phase)
+        done = try c.decode([Lenient<CrossingStep>].self, forKey: .done).values()
+        seatToken = try c.decodeIfPresent(String.self, forKey: .seatToken)
+        code = try c.decodeIfPresent(CodeSnapshot.self, forKey: .code)
+        macCheckout = try c.decodeIfPresent(MacCheckout.self, forKey: .macCheckout)
+        files = try c.decode([CrossingFile].self, forKey: .files)
+        moved = try c.decode([CrossingFile.Kind].self, forKey: .moved)
+        macHandle = try c.decodeIfPresent(String.self, forKey: .macHandle)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        arrivedAt = try c.decodeIfPresent(Date.self, forKey: .arrivedAt)
+        warnings = try c.decode([String].self, forKey: .warnings)
+        back = try c.decodeIfPresent(WayBack.self, forKey: .back)
+        undone = try c.decodeIfPresent([Lenient<CrossingStep>].self, forKey: .undone)?.values()
+        options = try c.decodeIfPresent([String].self, forKey: .options)
+        stopAsked = try c.decodeIfPresent(Bool.self, forKey: .stopAsked)
+        mayWake = try c.decodeIfPresent(Bool.self, forKey: .mayWake)
+    }
+
     public var lastStepDone: CrossingStep? { done.last { $0 != .preflight } }
 
     public var partlyUndone: Bool { (undone ?? []).contains { $0 != .preflight } }
@@ -281,17 +258,6 @@ extension CrossingRecord {
         guard let macHandle, !macHandle.isEmpty else { return false }
         return here.block == Agent.macSessionPrefix + macHandle
     }
-
-    public var traveller: CrossingAgent {
-        guard let joined = back?.joined else { return agent }
-        var traveller = agent
-        traveller.handle = joined.handle
-        traveller.seat = joined.seat
-        traveller.joinedOnMac = true
-        return traveller
-    }
-
-    var backFiles: [CrossingFile] { files + (back?.joined?.files ?? []) }
 
     public static func migrated(_ macAgents: [Agent], arrived: [CrossingRecord]) -> [(agent: Agent, record: CrossingRecord)] {
         macAgents.compactMap { here in arrived.first { $0.brought(here) }.map { (here, $0) } }

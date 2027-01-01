@@ -29,7 +29,7 @@ extension CrossingEngine {
     }
 
     private func backward(_ r: inout CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async throws(CrossingError) -> [String] {
-        let home = r.agent
+        let a = r.agent
 
         onEvent?(.step(.preflight))
         guard r.phase == .arrived else {
@@ -38,36 +38,21 @@ extension CrossingEngine {
                     ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.",
                 twin: false)
         }
-        if let problem = home.problem { throw .refused(problem, twin: false) }
+        if let problem = a.problem { throw .refused(problem, twin: false) }
         let list: StayHereList
         do { list = try stayHere() } catch let error as StayHereStore.LoadError {
             throw .refused(error.description, twin: false)
         } catch {
             throw .refused(StayHereStore.LoadError(why: error.localizedDescription).description, twin: false)
         }
-        if let why = list.refusal(handle: home.handle, macFolder: home.macFolder) { throw .refused(why, twin: false) }
-        if home.neverLeaves { throw .refused("O \(home.handle) está marcado \"nunca sai daqui\": ele fica neste Mac.", twin: false) }
-        guard home.preset != nil else {
-            throw .refused("Não sei com que preset o \(home.handle) rodava no Windows, então não consigo reabrir ele lá.", twin: false)
-        }
-        let token = r.seatToken
-        if home.seat != nil, token == nil {
-            throw .refused("O diário da travessia não tem o token do assento do Windows: sem ele, o \(home.handle) não volta ao canal lá.", twin: false)
+        if let why = list.refusal(handle: a.handle, macFolder: a.macFolder) { throw .refused(why, twin: false) }
+        if a.neverLeaves { throw .refused("O \(a.handle) está marcado \"nunca sai daqui\": ele fica neste Mac.", twin: false) }
+        guard a.preset != nil else {
+            throw .refused("Não sei com que preset o \(a.handle) rodava no Windows, então não consigo reabrir ele lá.", twin: false)
         }
         var going = r
         going.back = WayBack(startedAt: now())
-        going.back!.joined = try await ops.joinedSeat(home)
-        let a = going.traveller
-        if let problem = a.problem { throw .refused(problem, twin: false) }
-        if a.seat != nil {
-            let versions = try await ops.kiwiVersions()
-            if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: false) }
-        }
         try await ops.returnPreflight(going)
-        if try await ops.joinedSeat(home) != going.back!.joined {
-            throw .refused("O \(home.handle) entrou ou saiu de um canal agora há pouco. Tente de novo.", twin: false)
-        }
-
         r = going
         r.phase = .returning
         r.back!.done.append(.preflight)
@@ -79,33 +64,45 @@ extension CrossingEngine {
         onEvent?(.stepDone(.preflight))
 
         try await backStep(.stopOnMac, &r, onEvent) { r in
-            if a.seat != nil { r.back!.macSeatToken = try await self.ops.holdSeatOnMac(a) }
+            r.back!.options = await self.ops.keptOptions(a, on: .mac)
             r.back!.pauseAsked = true
-            try? self.store.save(r)
-            try await self.ops.pauseOnMac(r)
+            try self.store.save(r)
+            r.back!.mayWake = try await self.ops.pauseOnMac(r, takesOff: r.back!.options != nil)
         }
         try await backStep(.commitWork, &r, onEvent) { r in r.back!.code = try await self.ops.commitOnMac(a) }
         try await backStep(.sendCode, &r, onEvent) { r in r.back!.windowsCheckout = try await self.ops.sendCode(a, r.back!.code!) }
-        for name in [ReturnStep.moveConversation, .moveKey, .moveCursor] {
-            try await backStep(name, &r, onEvent) { r in
-                for file in r.backFiles where name.kinds.contains(file.kind) {
-                    if try await self.ops.sendToWindows(file) { r.back!.moved.append(file.kind) }
-                    try? self.store.save(r)
-                }
+        try await backStep(.moveConversation, &r, onEvent) { r in
+            for file in r.files where file.kind == .conversation {
+                if try await self.ops.sendToWindows(file) { r.back!.moved.append(file.kind) }
+                try? self.store.save(r)
             }
         }
-        try await backStep(.bindSeat, &r, onEvent) { _ in if let token { try await self.ops.giveSeatBack(a, token: token) } }
-        try await backStep(.startOnWindows, &r, onEvent) { _ in
+        try await backStep(.startOnWindows, &r, onEvent) { r in
             try await self.ops.startOnWindows(a)
-            if a.joinedOnMac { try await self.waitForWindowsSeat(a) }
+            try await self.staysAsleepHere(r, .startOnWindows)
         }
 
         return await finishBack(r, onEvent)
     }
 
+    private func quietsWindows(_ r: CrossingRecord) async throws(CrossingError) {
+        guard r.mayWake == true, await ops.aliveOnWindows(r.agent) == true else { return }
+        try await ops.stopOnWindows(r.agent)
+    }
+
+    private func staysAsleepHere(_ r: CrossingRecord, _ name: ReturnStep) async throws(CrossingError) {
+        guard r.back?.mayWake == true, name != .stopOnMac else { return }
+        switch await ops.aliveOnMac(r.agent) {
+        case false?: return
+        case true?: throw .failedBack(name, Self.woken(on: .mac))
+        case nil: throw .failedBack(name, "não consegui ver se ele continua parado no Mac")
+        }
+    }
+
     private func finishBack(_ r: CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async -> [String] {
         onEvent?(.step(.cleanUp))
-        let warnings = await ops.finishReturn(r.traveller, r.back?.code ?? CodeSnapshot(branch: "", base: ""))
+        let warnings = await ops.finishReturn(r.agent, r.back?.code ?? CodeSnapshot(branch: "", base: ""))
+        await giveOldSeatBack(r)
         store.delete(r.agent.sessionID)
         updateSleep()
         onEvent?(.stepDone(.cleanUp))
@@ -117,12 +114,14 @@ extension CrossingEngine {
         _ body: (inout CrossingRecord) async throws -> Void
     ) async throws(CrossingError) {
         if Task.isCancelled { throw .cancelled }
-        if !name.applies(to: r.traveller) {
+        if !name.applies(to: r.agent) {
             r.back!.done.append(name)
             return
         }
         onEvent?(.step(name))
         do {
+            try await quietsWindows(r)
+            try await staysAsleepHere(r, name)
             try await body(&r)
         } catch CrossingError.failed(_, let why), CrossingError.failedBack(_, let why) {
             // The file moves are shared with the crossing and name its steps: the screen shows this one.
@@ -140,13 +139,14 @@ extension CrossingEngine {
     func undoBack(_ record: CrossingRecord, _ onEvent: (@Sendable (ReturnEvent) -> Void)?) async -> [String] {
         var r = record
         guard r.phase == .returning, var back = r.back else { return [] }
-        let a = r.traveller
+        let a = r.agent
         var problems: [String] = []
         var warnings: [String] = []
         let running = ReturnStep.allCases.first { !back.done.contains($0) }
-        let partial = running.map { [.preflight, .bindSeat, .cleanUp].contains($0) ? [] : [$0] } ?? []
+        let partial = running.map { [.preflight, .cleanUp].contains($0) ? [] : [$0] } ?? []
         let steps = Array((back.done + partial).reversed())
         if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
+        do { try await quietsWindows(r) } catch { problems.append(error.description) }
         for name in steps {
             if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
@@ -154,15 +154,7 @@ extension CrossingEngine {
                 case .preflight, .cleanUp:
                     break
                 case .stopOnMac:
-                    let started: Result<String?, CrossingError>
-                    do { started = .success(try await resumeOnMac(a, midway: running == .stopOnMac, asked: back.pauseAsked == true)) } catch {
-                        started = .failure(error)
-                    }
-                    if let token = back.macSeatToken {
-                        try await ops.bindSeatOnMac(a, token: token)
-                        back.macSeatToken = nil
-                    }
-                    if let handle = try started.get() { r.macHandle = handle }
+                    if let handle = try await resumeOnMac(a, back, midway: running == .stopOnMac) { r.macHandle = handle }
                 case .commitWork:
                     guard name.applies(to: a) else { break }
                     if let code = back.code {
@@ -172,18 +164,14 @@ extension CrossingEngine {
                     }
                 case .sendCode:
                     if let code = back.code, let was = back.windowsCheckout { try await ops.undoSendCode(a, code, was) }
-                case .moveConversation, .moveKey, .moveCursor:
-                    for file in r.backFiles.reversed() where name.kinds.contains(file.kind) && back.moved.contains(file.kind) {
+                case .moveConversation:
+                    for file in r.files where file.kind == .conversation && back.moved.contains(file.kind) {
                         _ = try await ops.moveToMac(file)
-                        if file.kind == .conversation, let left = await ops.leaveResults(file, onWindows: true) { warnings.append(left) }
+                        if let left = await ops.leaveResults(file, onWindows: true) { warnings.append(left) }
                         back.moved.removeAll { $0 == file.kind }
                         r.back = back
                         try? store.save(r)
                     }
-                case .bindSeat:
-                    guard a.seat != nil, !a.joinedOnMac else { break }
-                    r.seatToken = try await ops.holdSeat(a)
-                    try? store.save(r)
                 case .startOnWindows:
                     try await ops.stopOnWindows(a)
                 }
@@ -193,6 +181,7 @@ extension CrossingEngine {
         }
         r.back = back
         if problems.isEmpty {
+            await giveOldMacSeatBack(r)
             r.phase = .arrived
             r.back = nil
         }
@@ -201,19 +190,17 @@ extension CrossingEngine {
         return problems + warnings
     }
 
-    private func resumeOnMac(_ a: CrossingAgent, midway: Bool, asked: Bool) async throws(CrossingError) -> String? {
+    private func resumeOnMac(_ a: CrossingAgent, _ back: WayBack, midway: Bool) async throws(CrossingError) -> String? {
         if midway {
-            guard asked else { return nil }
-            let deadline = clock.now() + Self.dyingTime
-            var alive = await ops.aliveOnMac(a)
-            while alive != false, clock.now() < deadline {
-                await clock.sleep(Self.dyingPoll)
-                alive = await ops.aliveOnMac(a)
+            guard back.pauseAsked == true else { return nil }
+            switch await dies({ await self.ops.aliveOnMac(a) }) {
+            case true?: break
+            case false?: return nil
+            case nil: throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac")
             }
-            if alive == true { return nil }
-            if alive == nil { throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac") }
         }
-        return try await ops.startOnMac(a, prompt: a.stayedPrompt)
+        if back.mayWake == true, await ops.aliveOnMac(a) == true { return nil }
+        return try await ops.startOnMac(a, prompt: a.stayedPrompt, options: back.options)
     }
 
     func recoverReturn(_ record: CrossingRecord) async -> [String] {

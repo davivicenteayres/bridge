@@ -4,25 +4,21 @@ import Testing
 
 @Suite struct CrossingRecoveryTests {
     static let untilStart: [CrossingStep] = [
-        .preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation, .moveKey, .moveCursor, .startOnMac,
+        .preflight, .stopAgent, .commitWork, .bringCode, .moveConversation, .startOnMac,
     ]
 
     static func startedOnMac() -> CrossingRecord {
         var r = CrossingRecord(agent: crossingAgent, startedAt: Date(timeIntervalSince1970: 1_797_000_000))
-        r.files = FakeCrossingOps.files
+        r.files = [FakeCrossingOps.files[0]]
         r.done = untilStart
-        r.seatToken = "tok-0123456789abcdefghij"
         r.code = CodeSnapshot(branch: "t1-x", base: String(repeating: "a", count: 40), wip: String(repeating: "b", count: 40))
         r.macCheckout = MacCheckout(head: "refs/heads/main")
-        r.moved = [.conversation, .key, .cursor]
+        r.moved = [.conversation]
         r.macHandle = "block:4242"
         return r
     }
 
-    let undoAll = [
-        "stopMac:block:4242", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit",
-        "restart", "giveBack:tok-0123456789abcdefghij",
-    ]
+    let undoAll = ["pauseMac", "toWindows:conversation", "undoBring", "undoCommit", "restart"]
 
     @Test func aCrossingThatAlreadyStartedOnTheMacIsFinishedNotUndone() async throws {
         let (store, dir) = try tempCrossingStore()
@@ -31,11 +27,11 @@ import Testing
 
         let ops = FakeCrossingOps()
         let result = await engine(ops, store).recover()
-        #expect(ops.calls == ["alive?", "seat?", "release"])
+        #expect(ops.calls == ["alive?", "alive?", "release"])
         #expect(result[crossingAgent.sessionID] == [])
         let record = try #require(store.load(crossingAgent.sessionID))
         #expect(record.phase == .arrived && record.arrivedAt != nil)
-        #expect(record.done.suffix(2) == [.waitForSeat, .releaseWindows])
+        #expect(record.done.suffix(2) == [.confirmAwake, .releaseWindows])
     }
 
     @Test func aCrossingBeforeTheMacStartedIsStillUndone() async throws {
@@ -79,18 +75,6 @@ import Testing
         #expect(store.load(crossingAgent.sessionID) == Self.startedOnMac())
     }
 
-    @Test func aSeatThatNeverComesBackIsUndone() async throws {
-        let (store, dir) = try tempCrossingStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try store.save(Self.startedOnMac())
-
-        let ops = FakeCrossingOps(seatAfter: 1_000_000)
-        _ = await engine(ops, store, seatTimeout: .milliseconds(30)).recover()
-        #expect(ops.calls.first == "alive?" && ops.calls.contains("seat?"))
-        #expect(!ops.calls.contains("release"))
-        #expect(Array(ops.calls.drop { $0 != "stopMac:block:4242" }) == undoAll)
-    }
-
     @Test func anUndoThatStoppedHalfwayDoesNotRedoWhatItUndid() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -105,7 +89,7 @@ import Testing
 
         let second = FakeCrossingOps()
         let again = await engine(second, store).recover()
-        #expect(second.calls == ["undoBring"], "não religa o Windows nem devolve o assento de novo")
+        #expect(second.calls == ["undoBring"], "não religa o Windows de novo")
         #expect(again[crossingAgent.sessionID] == [])
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
@@ -128,7 +112,7 @@ import Testing
         #expect(await crossing.stuck().map(\.agent.sessionID) == [crossingAgent.sessionID])
     }
 
-    @Test func handingItBackToTheWindowsUndoesEverythingAndReturnsTheSeat() async throws {
+    @Test func handingItBackToTheWindowsUndoesEverything() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         try store.save(Self.startedOnMac())
@@ -136,7 +120,7 @@ import Testing
         let ops = FakeCrossingOps()
         let left = await engine(ops, store).leaveOnWindows(crossingAgent.sessionID)
         #expect(left.problems.isEmpty && left.kept == nil)
-        #expect(ops.calls == undoAll, "a conversa volta pro Windows, o assento é devolvido e o Windows religa")
+        #expect(ops.calls == undoAll, "a conversa volta pro Windows, e o Windows religa")
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
 
@@ -154,7 +138,7 @@ import Testing
         let ops = FakeCrossingOps()
         ops.state.withLock { $0.relation = .diverged }
         let leftovers = dir.appending(path: "sobras")
-        let crossing = CrossingEngine(ops: ops, store: store, seatPoll: .milliseconds(5), clock: .stepped, leftovers: leftovers)
+        let crossing = CrossingEngine(ops: ops, store: store, awakePoll: .milliseconds(5), clock: .stepped, leftovers: leftovers)
         let left = await crossing.leaveOnWindows(crossingAgent.sessionID)
 
         #expect(left.problems.isEmpty)
@@ -179,24 +163,6 @@ import Testing
         #expect(left.problems.isEmpty)
         #expect(left.warnings == ["O branch t1-x do Windows andou depois da travessia."])
         #expect(left.notice.hasPrefix("Pronto") && left.notice.hasSuffix("andou depois da travessia."))
-        #expect(store.load(crossingAgent.sessionID) == nil)
-    }
-
-    @Test func aSeatThatDoesNotGoBackKeepsTheRecordAndItsToken() async throws {
-        let (store, dir) = try tempCrossingStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try store.save(Self.startedOnMac())
-
-        let ops = FakeCrossingOps(failing: ["giveBack:tok-0123456789abcdefghij"])
-        let left = await engine(ops, store).leaveOnWindows(crossingAgent.sessionID)
-        #expect(left.problems.count == 1 && left.notice.hasPrefix("A travessia continua presa"))
-        let kept = try #require(store.load(crossingAgent.sessionID))
-        #expect(kept.seatToken == "tok-0123456789abcdefghij")
-        #expect(kept.undone?.contains(.holdSeat) == false && kept.undone?.contains(.stopAgent) == true)
-
-        let retry = FakeCrossingOps()
-        #expect(await engine(retry, store).leaveOnWindows(crossingAgent.sessionID).problems.isEmpty)
-        #expect(retry.calls == ["giveBack:tok-0123456789abcdefghij"])
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
 

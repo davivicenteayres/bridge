@@ -310,7 +310,7 @@ final class AppModel {
     }
 
     func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
-        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets, opened: isDemo ? [:] : OpenedPresets().load())
+        CrossingAgentBuilder.preset(for: agent, among: presets, opened: isDemo ? [:] : OpenedPresets().load())
     }
 
     func switchMode(to target: ModeTarget) {

@@ -1,9 +1,6 @@
 import Foundation
 
 public protocol NativeWindows: Sendable {
-    func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult
-    func usedKiwi() async -> Bool?
-    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem>
     func git(_ arguments: [String], in folder: String) async -> CommandResult
     func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult
     func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult
@@ -22,6 +19,10 @@ public protocol NativeWindows: Sendable {
     func isRunning(pid: Int) async -> Bool?
     func sessions() async -> BackgroundSessionList
     func stop(_ shortID: String) async -> SessionError?
+    func keptOptions(_ session: BackgroundSession) async -> [String]?
+    func worksInWorktree(_ session: BackgroundSession) async -> Bool
+    func takeOff(_ session: BackgroundSession) async -> SessionError?
+    func giveOldSeatBack(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError?
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError>
 }
 
@@ -35,16 +36,6 @@ public struct LiveNativeWindows: NativeWindows {
         commands = WindowsCommands(bridge: windows)
         files = WindowsFiles(bridge: windows)
         claude = BackgroundSessions(device: .windows, bridge: bridge, runner: runner)
-    }
-
-    public func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
-        await commands.run(.kiwi, arguments, in: folder, token: token)
-    }
-
-    public func usedKiwi() async -> Bool? { await commands.usedKiwi() }
-
-    public func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
-        await commands.alias(ofRoom: room, or: alias)
     }
 
     public func git(_ arguments: [String], in folder: String) async -> CommandResult {
@@ -85,5 +76,14 @@ public struct LiveNativeWindows: NativeWindows {
     public func isRunning(pid: Int) async -> Bool? { await commands.isRunning(pid: pid) }
     public func sessions() async -> BackgroundSessionList { await claude.list() }
     public func stop(_ shortID: String) async -> SessionError? { await claude.stop(shortID) }
+    public func keptOptions(_ session: BackgroundSession) async -> [String]? {
+        let kept = await claude.keptOptions(of: [session])
+        return session.sessionID.flatMap { kept[$0] }
+    }
+    public func worksInWorktree(_ session: BackgroundSession) async -> Bool { await claude.worksInWorktree(session) }
+    public func takeOff(_ session: BackgroundSession) async -> SessionError? { await claude.remove(session) }
+    public func giveOldSeatBack(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? {
+        await claude.bindSeat(seat, sessionID: sessionID, in: folder)
+    }
     public func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> { await claude.resume(request) }
 }

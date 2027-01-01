@@ -29,17 +29,14 @@ let returningAgent: CrossingAgent = {
     return a
 }()
 
-let backward = [
-    "versions", "backPreflight", "pauseMac", "commitMac", "send", "toWindows:conversation", "toWindows:key",
-    "toWindows:cursor", "toWindows:seen", "giveBack:token-0123456789abcdefghij", "startWin", "finish",
-]
+let backward = ["backPreflight", "pauseMac", "commitMac", "send", "toWindows:conversation", "startWin", "finish"]
 
 func backEngine(
     _ ops: FakeCrossingOps, _ store: CrossingStore, sleep: FakeSleep = FakeSleep(),
     stayHere: @escaping @Sendable () throws -> StayHereList = { StayHereList() }
 ) -> CrossingEngine {
     CrossingEngine(
-        ops: ops, store: store, seatTimeout: .seconds(5), seatPoll: .milliseconds(5), clock: .stepped, sleepGuard: SleepGuard(assertions: sleep),
+        ops: ops, store: store, awakeTimeout: .seconds(5), awakePoll: .milliseconds(5), clock: .stepped, sleepGuard: SleepGuard(assertions: sleep),
         stayHere: stayHere)
 }
 
@@ -50,7 +47,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
 }
 
 @Suite struct CrossingReturnEngineTests {
-    @Test func goesBackAndForgetsTheToken() async throws {
+    @Test func goesBackAndForgetsTheJournal() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let ops = FakeCrossingOps()
@@ -74,15 +71,8 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         ("pauseMac", ["alive?"]),
         ("commitMac", ["undoUnnotedMac", "startStayed"]),
         ("send", ["undoCommitMac", "startStayed"]),
-        ("toWindows:key", ["toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
-        (
-            "giveBack:token-0123456789abcdefghij",
-            ["toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]
-        ),
-        (
-            "startWin",
-            ["stopWin", "hold", "toMac:seen", "toMac:cursor", "toMac:key", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]
-        ),
+        ("toWindows:conversation", ["undoSend", "undoCommitMac", "startStayed"]),
+        ("startWin", ["stopWin", "toMac:conversation", "undoSend", "undoCommitMac", "startStayed"]),
     ])
     func failureUndoesTheWayBack(failing: String, undo: [String]) async throws {
         let (store, dir) = try tempCrossingStore()
@@ -104,7 +94,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         let saved = try #require(store.load(returningAgent.sessionID))
         #expect(saved.phase == .arrived)
         #expect(saved.back == nil)
-        #expect(saved.seatToken == "token-0123456789abcdefghij")
         #expect(sleep.holding)
         guard case .stayed(_, let problems) = events.all.last else { Issue.record("no stayed event"); return }
         #expect(problems.isEmpty)
@@ -147,7 +136,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         }
         let result = await task.value
         guard case .failure(.cancelled) = result else { Issue.record("\(result)"); return }
-        #expect(ops.calls == ["versions", "backPreflight"])
+        #expect(ops.calls == ["backPreflight"])
         #expect(store.load(returningAgent.sessionID)?.phase == .arrived)
     }
 
@@ -183,12 +172,6 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         store.delete(crossingAgent.sessionID)
 
         _ = try await arrived(ops, backEngine(ops, store))
-        ops.state.withLock { $0.versions = ("2026.12.8", "2026.12.20") }
-        guard case .failure(.refused(_, twin: false)) = await backEngine(ops, store).sendBack(returningAgent.sessionID) else {
-            Issue.record("not refused"); return
-        }
-        #expect(ops.calls == ["versions"])
-
         guard case .failure(.refused) = await backEngine(ops, store).cross(returningAgent) else { Issue.record("crossed twice"); return }
     }
 
@@ -200,7 +183,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         var record = try await arrived(ops, engine)
         record.phase = .returning
         record.back = WayBack()
-        record.back?.done = [.preflight, .stopOnMac, .commitWork, .sendCode, .moveConversation, .moveKey, .moveCursor, .bindSeat, .startOnWindows]
+        record.back?.done = [.preflight, .stopOnMac, .commitWork, .sendCode, .moveConversation, .startOnWindows]
         record.back?.code = CodeSnapshot(branch: "t1-x", base: String(repeating: "c", count: 40))
         try store.save(record)
 
@@ -228,11 +211,10 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(store.load(returningAgent.sessionID)?.phase == .arrived)
     }
 
-    @Test func returnPromptSaysTheSeatIsBound() {
+    @Test func returnPromptSaysWhereItIs() {
         let p = returningAgent.returnPrompt
         #expect(p.contains("~/code/side-project"))
-        #expect(p.contains("não precisa de `kiwi join`"))
-        #expect(returningAgent.stayedPrompt.contains("`kiwi join \(returningAgent.seat!.channelCode) side-project --as \(returningAgent.handle)`"))
+        #expect(!p.contains("kiwi") && !returningAgent.stayedPrompt.contains("kiwi"))
     }
 }
 
@@ -246,8 +228,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
 
     @Test func pauseWaitsForTheClaudeOnTheMacToClose() async throws {
         let gone = ScriptedCommands([("pkill", CommandResult(exitCode: 0)), ("pgrep", CommandResult(exitCode: 1))])
-        let record = CrossingRecord(agent: returningAgent)
-        try await liveOps(gone, home: "/tmp").pauseOnMac(record)
+        try await liveOps(gone, home: "/tmp").pauseOnMac(returningAgent)
         let pattern = "resum[e] \(returningAgent.sessionID)"
         #expect(gone.calls.map(\.arguments) == [["-TERM", "-f", pattern], ["-f", pattern]])
 
@@ -256,7 +237,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         ops.waitTries = 3
         ops.waitStep = .milliseconds(1)
         await #expect(throws: CrossingError.failedBack(.stopOnMac, "o Claude do b1 ainda roda no Mac: feche a aba dele e tente de novo")) {
-            try await ops.pauseOnMac(record)
+            try await ops.pauseOnMac(returningAgent)
         }
         #expect(stuck.calls.count == 4)
     }
@@ -279,7 +260,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         var ops = MacCrossingSide(runner: runner, mac: MacPaths(home: home))
         ops.waitTries = 3
         ops.waitStep = .milliseconds(1)
-        try await ops.pauseOnMac(CrossingRecord(agent: returningAgent))
+        try await ops.pauseOnMac(returningAgent)
         #expect(runner.killed == [777])
 
         let stuck = PausingMac(stopsAfterTerm: false)
@@ -287,7 +268,7 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         stuckOps.waitTries = 3
         stuckOps.waitStep = .milliseconds(1)
         await #expect(throws: CrossingError.failedBack(.stopOnMac, "o Claude do b1 ainda roda no Mac: feche a aba dele e tente de novo")) {
-            try await stuckOps.pauseOnMac(CrossingRecord(agent: returningAgent))
+            try await stuckOps.pauseOnMac(returningAgent)
         }
         #expect(stuck.killed == [777])
     }
