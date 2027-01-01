@@ -6,7 +6,7 @@ use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
-use bridge_core::tray_menu::Answering;
+use bridge_core::tray_menu::{Answering, Leaving};
 use bridge_core::{ProcessRunner, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -124,6 +124,10 @@ impl Host {
             has_accounts,
             answering,
         }
+    }
+
+    pub fn leaving(&self, was_told: bool) -> Leaving {
+        self.answering.leaving(was_told)
     }
 
     pub fn others(&self) -> Others {

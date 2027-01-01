@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
@@ -43,8 +43,30 @@ pub const fn open_text(someone_waits: bool) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    AtOnce,
+    AsksAboutTheMove,
+    TellsTheOthers,
+}
+
+impl Leaving {
+    pub const fn asks(self) -> Option<&'static str> {
+        match self {
+            Self::AtOnce => None,
+            Self::AsksAboutTheMove => Some(
+                "Um agente está mudando de computador. Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.\n\nSair mesmo assim?",
+            ),
+            Self::TellsTheOthers => Some(
+                "Os seus outros computadores deixam de ver este até a Bridge abrir de novo. Para continuar à vista, feche só a janela: a Bridge fica na bandeja.\n\nSair da Bridge?",
+            ),
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct Seen {
+    moving: BTreeSet<u64>,
     joined: Vec<String>,
     answering: BTreeMap<String, bool>,
     is_cut: bool,
@@ -80,7 +102,14 @@ impl Answering {
             Told::VouchAsked(asked) => {
                 seen.someone_waits = asked.as_array().is_some_and(|all| !all.is_empty());
             }
+            Told::Crosses { errand, .. } => {
+                seen.moving.insert(*errand);
+            }
+            Told::News { errand, what } if what.get("ended").is_some() => {
+                seen.moving.remove(errand);
+            }
             Told::Closed { .. } => {
+                seen.moving.clear();
                 seen.answering.clear();
                 seen.someone_waits = false;
             }
@@ -91,6 +120,16 @@ impl Answering {
     pub fn others(&self) -> bool {
         let seen = self.seen();
         !seen.joined.is_empty() && !seen.is_cut
+    }
+
+    pub fn leaving(&self, was_told: bool) -> Leaving {
+        if !self.seen().moving.is_empty() {
+            return Leaving::AsksAboutTheMove;
+        }
+        if self.others() && !was_told {
+            return Leaving::TellsTheOthers;
+        }
+        Leaving::AtOnce
     }
 
     pub fn someone_waits(&self) -> bool {
@@ -208,6 +247,27 @@ mod tests {
         answering.hear(&Told::VouchAsked(serde_json::json!([])));
         assert!(!answering.someone_waits());
         assert_ne!(open_text(true), open_text(false));
+    }
+
+    #[test]
+    fn leaving_asks_about_a_move_every_time_and_about_the_others_once() {
+        let answering = Answering::default();
+        assert_eq!(answering.leaving(false), Leaving::AtOnce);
+        let joined = serde_json::json!({"machine": "2", "waiting": false});
+        answering.hear(&Told::Computers(vec![joined]));
+        assert_eq!(answering.leaving(false), Leaving::TellsTheOthers);
+        assert_eq!(answering.leaving(true), Leaving::AtOnce);
+        let news = |what| Told::News { errand: 7, what };
+        answering.hear(&Told::Crosses {
+            errand: 7,
+            crossing: "a1".to_owned(),
+        });
+        answering.hear(&news(serde_json::json!({"goes": "stopping"})));
+        assert_eq!(answering.leaving(true), Leaving::AsksAboutTheMove);
+        answering.hear(&news(serde_json::json!({"ended": "noRoad"})));
+        assert_eq!(answering.leaving(true), Leaving::AtOnce);
+        assert!(Leaving::AtOnce.asks().is_none());
+        assert!(Leaving::AsksAboutTheMove.asks().is_some());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -7,7 +8,7 @@ use bridge_core::autostart::{
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level, exit_reason};
-use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks, open_text, quit_text};
+use bridge_core::tray_menu::{Leaving, TrayAsk, TrayAskMessage, TrayAsks, open_text, quit_text};
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -22,6 +23,8 @@ const OPEN: &str = "abrir";
 const MODE: &str = "modo";
 const QUIT: &str = "sair";
 const TRAY: &str = "bridge";
+
+static IS_ASKING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 pub struct Tray(AtomicBool);
@@ -186,6 +189,54 @@ fn begin_closing(app: &AppHandle) {
     }
 }
 
+fn leave(app: &AppHandle) {
+    begin_closing(app);
+    app.exit(0);
+}
+
+fn quit(app: &AppHandle) {
+    let told = app.path().data_dir().ok();
+    let told = told.map(|data| data.join("KiwiBridge").join("told-leaving"));
+    let was_told = told.as_deref().is_some_and(Path::exists);
+    let leaving = app
+        .try_state::<Host>()
+        .map_or(Leaving::AtOnce, |host| host.leaving(was_told));
+    let Some(question) = leaving.asks() else {
+        return leave(app);
+    };
+    if IS_ASKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let leaves = says_yes("Bridge", question);
+        IS_ASKING.store(false, Ordering::SeqCst);
+        if !leaves {
+            return;
+        }
+        if leaving == Leaving::TellsTheOthers
+            && let Some(Err(error)) = told.map(|told| std::fs::write(told, ""))
+        {
+            log::write(
+                Level::Error,
+                Area::App,
+                &format!("Não guardei que o aviso de sair já foi dado: {error}"),
+            );
+        }
+        leave(&app);
+    });
+}
+
+#[cfg(windows)]
+fn says_yes(title: &str, question: &str) -> bool {
+    bridge_win_sys::says_yes(title, question)
+}
+
+#[cfg(not(windows))]
+const fn says_yes(_title: &str, _question: &str) -> bool {
+    true
+}
+
 fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, Vec<MenuItem<Wry>>)> {
     let open = MenuItem::with_id(app, OPEN, open_text(false), true, None::<&str>)?;
     let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
@@ -198,10 +249,7 @@ fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, Vec<MenuItem<Wry>>)
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => show(app),
             MODE => ask_from_tray(app),
-            QUIT => {
-                begin_closing(app);
-                app.exit(0);
-            }
+            QUIT => quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {

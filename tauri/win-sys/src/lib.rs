@@ -61,7 +61,7 @@ pub use instance::{
 #[cfg(windows)]
 pub use job::Job;
 #[cfg(windows)]
-pub use message::show_message;
+pub use message::{says_yes, show_message};
 #[cfg(windows)]
 pub use page::open_page;
 #[cfg(windows)]
