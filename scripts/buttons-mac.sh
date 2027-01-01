@@ -94,6 +94,7 @@ step="parar, e cancelar"
 press click "Parar o agente $name"
 press says "Parar o agente $name?"
 press click "Cancelar"
+press gone "Parar o agente $name?"
 [ "$(field state)" != stopped ] && [ "$(count)" = 1 ] || fail "cancelar parou o agente"
 
 step="parar"
