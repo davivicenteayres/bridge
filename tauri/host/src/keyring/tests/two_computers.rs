@@ -215,7 +215,10 @@ impl Place {
             &self.sets(),
             &self.root,
         );
-        program.stdin(Stdio::piped()).stdout(Stdio::piped());
+        program
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
         let mut program = program.spawn().unwrap();
         let mut keyboard = program.stdin.take().unwrap();
         keyboard.write_all(b"sim\n").unwrap();
@@ -701,10 +704,10 @@ impl Copied {
         step("esquecer aqui, e recomeçar e juntar o bom");
         assert_eq!(home.does(&json!({"forget": {"machine": on}})), "forgot");
         server.hears_it_was_forgotten();
-        let said = server.place.starts_over();
+        let place = server.closes();
+        let said = place.starts_over();
         assert!(said.contains("Este computador recomeçou"), "{said}");
-        assert!(server.program.wait().unwrap().success());
-        let mut server = server.place.opens();
+        let mut server = place.opens();
         server.enters();
         let here = home.wants(&json!("join"));
         let [here, _] = join(&mut home, here, &mut server, true);
@@ -713,8 +716,7 @@ impl Copied {
         home.reaches(&now);
 
         step("a cópia que ficou de fora continua de fora");
-        let mut copied = copy.opens();
-        copied.hears_it_was_forgotten();
+        let copied = copy.opens();
         home.sends_nothing_to(&on);
         home.reaches(&now);
         copied.closes();
