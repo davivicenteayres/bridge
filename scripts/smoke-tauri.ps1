@@ -1079,6 +1079,8 @@ if ($Demo) {
       @{ Word = "list"; Says = "docs-b2" },
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "orders"; Says = "O que muda nas ordens do Claude" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-dark" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-light" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
@@ -1128,11 +1130,13 @@ if ($Demo) {
     $section = if ($shot.Section) { $shot.Section } else { "bridge" }
     $options = @("--demo", "--section", $section, "--demo-computer", $shot.Word)
     if ($still) { $options += @("--demo-motion", "reduzido") }
+    $side = "$($shot.Side)"
+    if ($side) { $options += "--demo$side" }
     $ponte = Open-Bridge $options
     try {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
-      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$still-$sha.png")
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$side$still-$sha.png")
       if ($shot.Never -and @($page.Texts | Where-Object { $_.Contains($shot.Never) }).Count -gt 0) { Fail-Page $page "com --demo-computer $($shot.Word), a tela n$([char]0xE3)o devia dizer '$($shot.Never)'. O que ela diz: $($page.Texts -join ' | ')" }
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }

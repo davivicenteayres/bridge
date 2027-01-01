@@ -110,6 +110,7 @@ for theme in light dark; do
 done
 for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
+  shoot bridge "$theme" "bridge-mac-computer-silent-$theme-$sha.png" --demo-computer --demo-computer-silent
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
 for form in open bring send; do

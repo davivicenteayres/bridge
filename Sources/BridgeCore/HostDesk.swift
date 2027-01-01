@@ -23,7 +23,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody }
+    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody, silent }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
@@ -51,6 +51,7 @@ public actor DemoHostDesk: HostDesk {
     private var last: UInt64 = 0
     private var going: [UInt64: Task<Void, Never>] = [:]
     private var list = DemoHostDesk.agents
+    private var hasAnswered = false
 
     public init(shows: Shows? = nil, pause: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.shows = shows
@@ -88,7 +89,11 @@ public actor DemoHostDesk: HostDesk {
     }
 
     private func play(_ request: HostRequest, _ errand: UInt64) async {
-        if case .agents = request { return end(errand, .done(shows == .noClaude ? .notDone(.noClaudeOnServer) : .agents(list))) }
+        if case .agents = request {
+            if shows == .silent, hasAnswered { return end(errand, .noRoad) }
+            hasAnswered = true
+            return end(errand, .done(shows == .noClaude ? .notDone(.noClaudeOnServer) : .agents(list)))
+        }
         if case .code = request { return end(errand, Self.code ?? .noRoad) }
         if request == .crossings { return end(errand, happens(request)) }
         await pause(.seconds(1))
@@ -110,7 +115,7 @@ public actor DemoHostDesk: HostDesk {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .stuck, .box, .noClaude, .nobody, nil: nil
+        case .stuck, .box, .noClaude, .nobody, .silent, nil: nil
         }
     }
 

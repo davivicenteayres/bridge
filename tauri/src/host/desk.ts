@@ -297,7 +297,7 @@ const demoStuck: readonly Stuck[] = (
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "box" | "orders" | "noClaude" | "nobody" | null = null,
+  shows: "stuck" | "big" | "box" | "orders" | "noClaude" | "nobody" | "silent" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -309,12 +309,15 @@ export function demoDesk(
   let last = 0;
   let known = shows === "nobody" ? { ...demoList, agents: [] } : demoList;
   const going = new Set<number>();
+  let hasAnswered = false;
   const without = (gone: string) => {
     known = { ...known, agents: known.agents.filter((agent) => agent.id !== gone) };
   };
   const happens = (request: Request): Ended => {
     switch (request.kind) {
       case "agents":
+        if (shows === "silent" && hasAnswered) return "noRoad";
+        hasAnswered = true;
         return shows === "noClaude" ? { refused: "noClaudeOnServer" } : { agents: known };
       case "stop":
         without(request.agent);

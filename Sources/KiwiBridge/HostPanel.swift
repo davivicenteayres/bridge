@@ -496,7 +496,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .opacity(isOld ? 0.55 : 1)
+        .opacity(isOld ? 0.7 : 1)
         .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 
@@ -812,12 +812,14 @@ extension HostAgentList.Shown {
 struct HostPanelDemo: View {
     @Environment(AppModel.self) private var model
     @State private var host = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder))
-        .map { HostModel(desk: DemoHostDesk(), phrases: $0) }
+        .map { HostModel(desk: DemoHostDesk(shows: isSilent ? .silent : nil), phrases: $0) }
 
     static var form: String? {
         let args = CommandLine.arguments
         return args.firstIndex(of: "--demo-computer-form").flatMap { args.dropFirst($0 + 1).first }
     }
+
+    static let isSilent = CommandLine.arguments.contains("--demo-computer-silent")
 
     static var isWanted: Bool { CommandLine.arguments.contains("--demo-computer") }
 
@@ -831,6 +833,11 @@ struct HostPanelDemo: View {
                     presetsHere: model.loadPresets().presets, projectsHere: DemoService.story.projectFolders.keys.sorted(), demoForm: Self.form)
             }
             .task { await host.follow() }
+            .task {
+                guard Self.isSilent else { return }
+                while host.lists[computer.machine] == nil, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+                host.look(at: computer)
+            }
             .task {
                 guard CommandLine.arguments.contains("--demo-computer-moving") else { return }
                 host.ask(
