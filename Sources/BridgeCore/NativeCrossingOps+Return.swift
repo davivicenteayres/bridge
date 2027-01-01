@@ -21,23 +21,27 @@ extension NativeCrossingOps {
             throw .refused("Não achei no Mac \(MacCrossingSide.what(file.kind)) do \(a.handle) (\(file.macPath)).", twin: false)
         }
         let branch = a.filesStay ? nil : try await macBranch(a)
-        for file in r.files where file.kind == .conversation {
-            switch await windows.info(file.windowsPath) {
+        let talk = r.files.first { $0.kind == .conversation }
+        async let there: Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> = if let talk { windows.info(talk.windowsPath) } else { .success(nil) }
+        async let changes = windows.git(branch == nil ? ["--version"] : ["status", "--porcelain"], in: folder)
+        async let otherRepo = branch == nil ? nil : sameRepoProblem(a, folder: folder, destination: "do Windows")
+        async let tip: CommandResult? = if let branch { windows.git(["rev-parse", "-q", "--verify", "refs/heads/\(branch)"], in: folder) } else { nil }
+        if let file = talk {
+            switch await there {
             case .failure(let problem): throw .refused("Não consegui olhar o Windows: \(problem)", twin: false)
             case .success(.some): throw .refused("O Windows já tem \(MacCrossingSide.what(file.kind)) do \(a.handle): nunca duas cópias.", twin: false)
             case .success(nil): break
             }
         }
-        let status = await windows.git(branch == nil ? ["--version"] : ["status", "--porcelain"], in: folder)
+        let status = await changes
         if status.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe mais no Windows.", twin: false) }
         guard let branch else { return }
         guard status.succeeded else { throw .refused("Não consegui olhar o Windows: \(MacCrossingSide.why(status))", twin: false) }
         guard Self.trimmed(status).isEmpty else {
             throw .refused("O repo no Windows (\(folder)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
         }
-        if let why = await sameRepoProblem(a, folder: folder, destination: "do Windows") { throw .refused(why, twin: false) }
-        let theirs = await windows.git(["rev-parse", "-q", "--verify", "refs/heads/\(branch)"], in: folder)
-        guard theirs.succeeded else { return }
+        if let why = await otherRepo { throw .refused(why, twin: false) }
+        guard let theirs = await tip, theirs.succeeded else { return }
         let sha = Self.trimmed(theirs)
         guard MacCrossingSide.isSHA(sha) else { throw .refused("Não consegui ler o branch \(branch) no Windows.", twin: false) }
         let behind = await macSide.git(a, ["merge-base", "--is-ancestor", sha, "refs/heads/\(branch)"])

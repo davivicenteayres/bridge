@@ -7,9 +7,9 @@ struct ProjectFolder: Sendable {
     let git: @Sendable ([String]) async -> CommandResult
 
     func leave(_ base: String) async -> Left {
-        _ = await git(["update-index", "-q", "--refresh"])
-        let gone = await git(["ls-files", "--deleted"])
-        if gone.succeeded, gone.stdout.isEmpty, await git(["reset", "-q", "--keep", base]).succeeded { return .asBefore }
+        let status = await git(["status", "--porcelain", "--no-renames"])
+        let gone = status.stdout.split(whereSeparator: \.isNewline).contains { $0.prefix(2).contains("D") }
+        if status.succeeded, !gone, await git(["reset", "-q", "--keep", base]).succeeded { return .asBefore }
         return await git(["reset", "-q", "--mixed", base]).succeeded ? .kept : .notDone
     }
 

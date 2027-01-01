@@ -46,7 +46,7 @@ public struct NativeCrossingOps: CrossingOps {
         return plain(x) == plain(y)
     }
 
-    enum Lookup {
+    enum Lookup: Sendable {
         case listed(BackgroundSession?)
         case failed(String)
     }
@@ -59,8 +59,14 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func preflight(_ a: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
         guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
+        let conversation = Self.conversationPath(a, folder: folder)
+        async let listed = session(a)
+        async let head = a.filesStay ? nil : windows.git(Self.askBranch, in: folder)
+        async let talk = windows.info(conversation)
+        async let otherRepo = a.filesStay ? nil : sameRepoProblem(a, folder: folder, destination: "do Mac")
+
         let found: BackgroundSession?
-        switch await session(a) {
+        switch await listed {
         case .failed(let why): throw .refused("Não consegui ver os agentes do Windows: \(why)", twin: false)
         case .listed(let s): found = s
         }
@@ -68,10 +74,9 @@ public struct NativeCrossingOps: CrossingOps {
         guard found.kind == .background else { throw .refused("O agente \(a.sessionID) não é de segundo plano (claude --bg).", twin: false) }
         guard Self.sameFolder(found.cwd, folder) else { throw .refused("O agente \(a.sessionID) roda em outra pasta no Windows.", twin: false) }
 
-        let branch = a.filesStay ? nil : try await windowsBranch(folder)
+        let branch: String? = if let head = await head { try Self.windowsBranch(head, folder) } else { nil }
 
-        let conversation = Self.conversationPath(a, folder: folder)
-        switch await windows.info(conversation) {
+        switch await talk {
         case .failure(let problem): throw .refused("Não consegui olhar a conversa no Windows: \(problem)", twin: false)
         case .success(nil) where found.state == .fresh: throw .refused(Self.nothingSaid, twin: false)
         case .success(nil): throw .refused("Não achei a conversa \(a.sessionID) no Windows.", twin: false)
@@ -81,7 +86,7 @@ public struct NativeCrossingOps: CrossingOps {
         try await macSide.macChecks(a)
         if let branch {
             try await macSide.cleanRepo(a)
-            if let why = await sameRepoProblem(a, folder: folder, destination: "do Mac") { throw .refused(why, twin: false) }
+            if let why = await otherRepo { throw .refused(why, twin: false) }
             if let why = await branchProblem(a, folder: folder, branch: branch) { throw .refused(why, twin: false) }
         } else {
             try readyStandard(a)
@@ -94,8 +99,9 @@ public struct NativeCrossingOps: CrossingOps {
         ]
     }
 
-    func windowsBranch(_ folder: String) async throws(CrossingError) -> String {
-        let head = await windows.git(["symbolic-ref", "-q", "--short", "HEAD"], in: folder)
+    static let askBranch = ["symbolic-ref", "-q", "--short", "HEAD"]
+
+    static func windowsBranch(_ head: CommandResult, _ folder: String) throws(CrossingError) -> String {
         if head.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe no Windows.", twin: false) }
         let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard head.succeeded, MacCrossingSide.isBranch(branch) else {
@@ -124,6 +130,8 @@ public struct NativeCrossingOps: CrossingOps {
     func sameRepoProblem(_ a: CrossingAgent, folder: String, destination: String) async -> String? {
         async let macShallow = macSide.git(a, ["rev-parse", "--is-shallow-repository"])
         async let windowsShallow = windows.git(["rev-parse", "--is-shallow-repository"], in: folder)
+        async let macRoots = macSide.git(a, ["rev-list", "--max-parents=0", "--all"])
+        async let windowsRoots = windows.git(["rev-list", "--max-parents=0", "--all"], in: folder)
         let (m, w) = await (macShallow, windowsShallow)
         for (r, side) in [(m, "do Mac"), (w, "do Windows")] {
             guard r.succeeded else { return "Não consegui olhar o repo \(side): \(MacCrossingSide.why(r))" }
@@ -132,8 +140,6 @@ public struct NativeCrossingOps: CrossingOps {
                     "O repo \(side) é um clone raso: não dá pra conferir que é o mesmo repo dos dois lados. Rode `git fetch --unshallow` nele antes de mover."
             }
         }
-        async let macRoots = macSide.git(a, ["rev-list", "--max-parents=0", "--all"])
-        async let windowsRoots = windows.git(["rev-list", "--max-parents=0", "--all"], in: folder)
         let (mr, wr) = await (macRoots, windowsRoots)
         guard let mine = Self.roots(mr) else { return "Não consegui ler o começo do histórico do repo do Mac: \(MacCrossingSide.why(mr))" }
         guard let theirs = Self.roots(wr) else { return "Não consegui ler o começo do histórico do repo do Windows: \(MacCrossingSide.why(wr))" }
@@ -217,11 +223,13 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func commitWork(_ a: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         let folder = try folder(a, .commitWork)
-        let head = await windows.git(["symbolic-ref", "-q", "--short", "HEAD"], in: folder)
-        let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard head.succeeded, MacCrossingSide.isBranch(branch) else { throw .failed(.commitWork, "o projeto não está num branch") }
-        let base = try await sha(["rev-parse", "HEAD"], in: folder, .commitWork)
-        let status = await windows.git(["status", "--porcelain"], in: folder)
+        async let head = windows.git(Self.askBranch, in: folder)
+        async let commit = windows.git(["rev-parse", "HEAD"], in: folder)
+        async let changes = windows.git(["status", "--porcelain"], in: folder)
+        let (on, at, status) = await (head, commit, changes)
+        let branch = on.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard on.succeeded, MacCrossingSide.isBranch(branch) else { throw .failed(.commitWork, "o projeto não está num branch") }
+        let base = try Self.sha(at, .commitWork)
         guard status.succeeded else { throw .failed(.commitWork, MacCrossingSide.why(status)) }
         guard !status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return CodeSnapshot(branch: branch, base: base) }
         let added = await windows.git(["add", "-A"], in: folder)
@@ -241,7 +249,10 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     func sha(_ arguments: [String], in folder: String, _ step: CrossingStep) async throws(CrossingError) -> String {
-        let r = await windows.git(arguments, in: folder)
+        try Self.sha(await windows.git(arguments, in: folder), step)
+    }
+
+    static func sha(_ r: CommandResult, _ step: CrossingStep) throws(CrossingError) -> String {
         let out = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard r.succeeded, MacCrossingSide.isSHA(out) else { throw .failed(step, "saída inesperada do git no Windows") }
         return out
@@ -460,6 +471,12 @@ public struct NativeCrossingOps: CrossingOps {
             return [Self.wokenAtTheEnd(on: .windows)]
         }
         if case .failed(let why) = listed { return [Self.leftAsItWas(on: .windows, why)] }
+        async let talk = releaseConversation(a, folder: folder, listed)
+        async let project = releaseProject(a, folder: folder, code)
+        return await talk + project
+    }
+
+    private func releaseConversation(_ a: CrossingAgent, folder: String, _ listed: Lookup) async -> [String] {
         var warnings: [String] = []
         let conversation = Self.conversationPath(a, folder: folder)
         if let problem = await windows.remove(conversation) {
@@ -479,17 +496,19 @@ public struct NativeCrossingOps: CrossingOps {
         case .listed(nil):
             break
         }
-        if let wip = code.wip {
-            let now = try? await sha(["rev-parse", "HEAD"], in: folder, .releaseWindows)
-            let parked = now == wip ? await windows.git(["update-ref", macSide.parkedRef(a), wip], in: folder) : CommandResult(exitCode: 1)
-            let project = ProjectFolder(place: "Windows") { await windows.git($0, in: folder) }
-            switch parked.succeeded ? await project.leave(code.base) : .notDone {
-            case .asBefore: break
-            case .kept: warnings.append(project.stayed(a.handle))
-            case .notDone where now != nil && now != wip: warnings.append(project.committed(over: wip))
-            case .notDone: warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))).")
-            }
-        }
         return warnings
+    }
+
+    private func releaseProject(_ a: CrossingAgent, folder: String, _ code: CodeSnapshot) async -> [String] {
+        guard let wip = code.wip else { return [] }
+        let now = try? await sha(["rev-parse", "HEAD"], in: folder, .releaseWindows)
+        let parked = now == wip ? await windows.git(["update-ref", macSide.parkedRef(a), wip], in: folder) : CommandResult(exitCode: 1)
+        let project = ProjectFolder(place: "Windows") { await windows.git($0, in: folder) }
+        switch parked.succeeded ? await project.leave(code.base) : .notDone {
+        case .asBefore: return []
+        case .kept: return [project.stayed(a.handle)]
+        case .notDone where now != nil && now != wip: return [project.committed(over: wip)]
+        case .notDone: return ["O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10)))."]
+        }
     }
 }
