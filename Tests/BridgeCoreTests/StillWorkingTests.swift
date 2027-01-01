@@ -150,6 +150,43 @@ import Testing
         #expect(!stopsSomeone(blind.log))
     }
 
+    @Test func aBridgeThatRestartedStillKnowsWhomThePersonSaw() async throws {
+        let suite = "kb-asked-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        AskedNames(suite: suite).remember([busy.sessionID])
+        let afterRestart = AskedNames(suite: suite).rule(now: true)
+        #expect(afterRestart == .stopAnyway(knowing: [busy.sessionID]))
+
+        let mac = MacSim(sessions: [busy, other])
+        let store = try tempParkedStore()
+        #expect(await park(mac, afterRestart, store).asked?.why == .changed)
+        #expect(!stopsSomeone(mac.log) && !store.exists)
+
+        #expect(AskedNames(suite: suite).rule(now: true) == .now)
+        AskedNames(suite: suite).remember([busy.sessionID])
+        #expect(AskedNames(suite: suite).rule(now: false) == .wait)
+        #expect(AskedNames(suite: suite).rule(now: true) == .now)
+    }
+
+    @Test func whoOpensOnTheMacWhileOthersStopIsNamed() async throws {
+        let mac = MacSim(sessions: [idle])
+        let before = await mac.agents()
+        mac.sim.set { $0.sessions.append(self.other) }
+        let opened = Mutex<[String]?>(nil)
+        var over = EloParkProgress(of: 1)
+        let events = Mutex<[ParkEvent]>([])
+        let outcomes = await mac.parker(store: try tempParkedStore(), wait: .seconds(1)).park(before, .wait) { event in
+            events.withLock { $0.append(event) }
+            if case .openedMeanwhile(let names) = event { opened.withLock { $0 = names } }
+        }
+        #expect(outcomes.count == 1 && outcomes.values.allSatisfy { $0 == .parked })
+        #expect(opened.withLock { $0 }?.count == 1)
+        for event in events.withLock({ $0 }) { _ = over.apply(event) }
+        #expect(over.moved.problems.count == 1 && over.moved.problems[0].hasSuffix("continua rodando no Mac."))
+        #expect(MacParker.openedNote(["b5"]) == "b5 abriu enquanto isso e continua ligado.")
+        #expect(MacParker.openedNote(["b5", "b6"]) == "b5 e b6 abriram enquanto isso e continuam ligados." && MacParker.openedNote([]) == nil)
+    }
+
     @Test func halfOffBringsBackOnlyWhoStopped() async throws {
         let windows = WindowsSim(sessions: [idle])
         let windowsStore = try tempParkedStore()

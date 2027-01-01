@@ -80,6 +80,7 @@ final class AppModel {
 
     init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
         isDemo = demo
+        askedNames = AskedNames(suite: demo ? "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)" : nil)
         service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
@@ -210,7 +211,7 @@ final class AppModel {
     var isParking: Bool { parkRun?.isRunning == true }
 
     private(set) var eloMove: EloMove?
-    var askedOverElo: Set<String>?
+    let askedNames: AskedNames
 
     var busy: MacBusy {
         MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true || bringAsk != nil, elo: eloMove)

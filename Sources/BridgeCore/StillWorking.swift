@@ -6,7 +6,7 @@ public struct StillWorking: Sendable, Equatable {
     public static let wait = "Esperar mais"
     public static let stop = "Parar mesmo assim"
     public static let keep = "Deixar ligado"
-    public static let cost = "\"\(stop)\" para todos já, e o que estiver a meio se perde."
+    public static let cost = "\"\(stop)\" para todos agora, e o que estiver no meio se perde."
 
     public var why: Why
     public var names: [String]
