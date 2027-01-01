@@ -22,6 +22,8 @@ use crate::launch::{
     peers_for, verdict,
 };
 use crate::link::{End, Link, ToBridge, Wish};
+use crate::login::Provider;
+use crate::logins;
 use crate::members::Book;
 use crate::names::Names;
 use crate::net::{Host, secured, with_relays_later};
@@ -58,6 +60,9 @@ pub fn run() -> ExitCode {
     if keep_stdio().is_err() {
         eprintln!("bridge-host: não consegui guardar a ligação com a Bridge só pra mim.");
         return ExitCode::FAILURE;
+    }
+    if mode == Mode::Logins {
+        return tells_the_logins();
     }
     if is_told_to_control() {
         say("versão de testes: este Linux controla os outros.");
@@ -100,6 +105,30 @@ pub fn run() -> ExitCode {
     ExitCode::from(verdict.exit_code())
 }
 
+fn tells_the_logins() -> ExitCode {
+    let verdict = verdict(Mode::Logins, &is_privileged(), 0);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    if verdict == Verdict::Open
+        && let Ok(runtime) = runtime
+    {
+        runtime.block_on(ask_the_logins(|it| {
+            drop(writeln!(std::io::stdout(), "{}", logins::line(it)));
+        }));
+    }
+    ExitCode::from(verdict.exit_code())
+}
+
+async fn ask_the_logins(says: impl Fn(&[Provider])) {
+    if let Some(place) = ACCOUNTS
+        && let Some(web) = Web::new(place)
+    {
+        let folder = list_folder().filter(|it| it.is_dir());
+        logins::ask(&web, place, folder.as_deref(), says).await;
+    }
+}
+
 fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| since.as_secs())
@@ -123,7 +152,9 @@ fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let link = link.filter(|_| role_here() == Role::Controls);
     let list = match mode {
         Mode::Join => list_or_new(&folder, link, now()).map(Some),
-        Mode::Serve | Mode::Weigh | Mode::WeighAlone => list_at(&folder, link, now()),
+        Mode::Serve | Mode::Weigh | Mode::WeighAlone | Mode::Logins => {
+            list_at(&folder, link, now())
+        }
     };
     let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
@@ -396,7 +427,7 @@ fn relays_for(mode: Mode, accounts: Option<&str>) -> Vec<RelayUrl> {
     let one = match mode {
         Mode::Serve | Mode::Join => accounts.and_then(|place| place.parse().ok()),
         Mode::Weigh => first_public_relay(),
-        Mode::WeighAlone => None,
+        Mode::WeighAlone | Mode::Logins => None,
     };
     one.into_iter().collect()
 }
@@ -513,7 +544,7 @@ use terminal::{commanded, hears_the_terminal};
 
 #[cfg(unix)]
 mod terminal {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::sync::Arc;
@@ -523,8 +554,9 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::keyring::list_or_new;
+    use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
+    use crate::login::Provider;
     use crate::readiness::{Around, NOT_JOINED, status};
     use crate::roster::has_a_list;
     use crate::service::{self, Failed};
@@ -533,7 +565,10 @@ mod terminal {
         why_not, yes,
     };
 
-    use super::{ACCOUNTS, NO_TRUST_LIST, by_the_bridge, can_ask, list_folder, now, open, say};
+    use super::{
+        ACCOUNTS, NO_TRUST_LIST, ask_the_logins, by_the_bridge, can_ask, list_folder, now, open,
+        say,
+    };
 
     const CLOSES_IN: usize = 100;
     const LOOKS_EVERY: Duration = Duration::from_millis(200);
@@ -585,6 +620,12 @@ mod terminal {
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if command == Command::Install && !is_joined {
             Out.say(NOT_JOINED);
+            return ExitCode::FAILURE;
+        }
+        if command == Command::Install
+            && let Some(why) = never_opens()
+        {
+            Out.say(&why);
             return ExitCode::FAILURE;
         }
         if command == Command::Install {
@@ -668,6 +709,7 @@ mod terminal {
             services: services.as_deref(),
             user: rustix::process::geteuid().as_raw(),
             is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+            never_opens: &never_opens,
         };
         match place() {
             Ok(place) => status(&place, around, screen).await,
@@ -739,6 +781,10 @@ mod terminal {
         }
     }
 
+    fn never_opens() -> Option<String> {
+        why_it_never_opens(&list_folder()?, now())
+    }
+
     fn has_closed() -> bool {
         (0..CLOSES_IN).any(|_| {
             let is_free = list_folder().is_some_and(|it| list_or_new(&it, None, now()).is_ok());
@@ -749,12 +795,18 @@ mod terminal {
         })
     }
 
+    async fn known() -> Vec<Provider> {
+        let known = RefCell::new(Vec::new());
+        ask_the_logins(|it| *known.borrow_mut() = it.to_vec()).await;
+        known.into_inner()
+    }
+
     async fn run(command: Command<'_>, place: &Path, screen: &Terminal) -> Ended {
         match command {
-            Command::Login(with) => login(place, with, screen).await,
+            Command::Login(with) => login(place, with, known, screen).await,
             Command::StartOver => start_over(place, screen).await,
             _ => {
-                let ended = join(place, screen).await;
+                let ended = join(place, known, screen).await;
                 if let (Ended::Joined, Some(ours)) = (ended, ours()) {
                     let _ = allow(&ours, screen).await;
                 }

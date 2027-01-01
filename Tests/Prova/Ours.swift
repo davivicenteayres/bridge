@@ -21,7 +21,10 @@ struct RealComputer: Computer {
     func open(_ request: SessionStart) async -> Result<StartedSession, SessionError> { await sessions.start(request) }
     func send(_ text: String, to sessionID: String) async -> MessageOutcome { await sessions.send(text, to: sessionID) }
     func stopAgent(_ shortID: String) async -> SessionError? { await sessions.stop(shortID) }
-    func takeOffTheList(_ shortID: String) async -> SessionError? { await sessions.remove(shortID) }
+    func takeOffTheList(_ shortID: String) async -> SessionError? {
+        guard let session = await sessions.list().sessions.first(where: { $0.shortID == shortID }) else { return .notFound(shortID) }
+        return await sessions.remove(session)
+    }
 }
 
 actor Ours {

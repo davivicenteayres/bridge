@@ -23,6 +23,8 @@ pub mod disk;
 pub mod door;
 pub mod errands;
 pub mod forgetting;
+#[cfg(test)]
+mod frozen;
 pub mod hands;
 pub mod inside;
 pub mod join;
@@ -35,6 +37,7 @@ pub mod launch;
 pub mod letter;
 pub mod link;
 pub mod login;
+pub mod logins;
 pub mod members;
 pub mod names;
 pub mod net;
@@ -56,6 +59,7 @@ pub mod signing;
 pub mod starting_again;
 #[cfg(unix)]
 pub mod terminal;
+pub mod told_names;
 pub mod touch;
 pub mod visits;
 pub mod vouching;

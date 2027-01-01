@@ -21,8 +21,10 @@ import {
 import {
   readAccountNews,
   readForgotten,
+  readToldNames,
   readGone,
-  readMachines,
+  readForgotYou,
+  type ForgotYou,
   readPath,
   readReach,
   readStanding,
@@ -35,6 +37,7 @@ import {
   type AccountNews,
   type AccountRequest,
   type Forgotten,
+  type ToldNames,
   type Gone,
   type Unopened,
   type Standing,
@@ -48,10 +51,11 @@ export type HostEvent =
   | { kind: "account"; errand: number; what: AccountNews }
   | { kind: "opens"; errand: number }
   | { kind: "pageRefused"; errand: number }
+  | { kind: "toldNames"; names: ToldNames }
   | { kind: "forgotten"; all: Forgotten[] }
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
-  | { kind: "forgotYou"; by: string[] }
+  | { kind: "forgotYou"; by: ForgotYou[] }
   | { kind: "gone"; all: Gone[] }
   | { kind: "standing"; standing: Standing }
   | { kind: "vouchAsked"; all: VouchAsked[] }
@@ -100,6 +104,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return isNumber(errand) ? { kind: "opens", errand } : null;
       case "pageRefused":
         return isNumber(errand) ? { kind: "pageRefused", errand } : null;
+      case "toldNames":
+        return { kind: "toldNames", names: readToldNames(inside) };
       case "forgotten":
         return { kind: "forgotten", all: readForgotten(inside) };
       case "vouchAsked":
@@ -109,7 +115,7 @@ export function readEvent(value: unknown): HostEvent | null {
       case "reach":
         return { kind: "reach", reach: readReach(inside) };
       case "forgotYou":
-        return { kind: "forgotYou", by: readMachines(inside) };
+        return { kind: "forgotYou", by: readForgotYou(inside) };
       case "gone":
         return { kind: "gone", all: readGone(inside) };
       case "you":
@@ -270,12 +276,6 @@ const demoOrders: OrdersAsked = {
     },
   ],
 };
-const demoSeat = {
-  channel: "docs",
-  handle: "b1",
-  release: "kiwi -c docs --as b1 seat release --stale --force",
-};
-const demoMute = { agent: "8", name: "docs-b3", channel: "docs" };
 const demoBig = 180 * 1024 * 1024;
 const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
   (may, at) => ({
@@ -289,7 +289,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "orders" | "seat" | "noClaude" | "nobody" | null = null,
+  shows: "stuck" | "big" | "orders" | "noClaude" | "nobody" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -310,7 +310,7 @@ export function demoDesk(
         return shows === "noClaude" ? { refused: "noClaudeOnServer" } : { agents: known };
       case "stop":
         without(request.agent);
-        return { stopped: { stillListed: false, seatStuck: false } };
+        return { stopped: { stillListed: false } };
       case "bringHere":
         without(request.agent);
         return { moved: { arrived: "awake" } };
@@ -329,7 +329,6 @@ export function demoDesk(
           stuck: [...stuck],
           unreadable,
           kept: [],
-          mute: shows === "stuck" ? [demoMute] : [],
         };
       case "turnOnHere":
         unstuck(request.crossing);
@@ -355,11 +354,6 @@ export function demoDesk(
     if (shows === "orders" && isMove(request) && going.has(errand)) {
       const said = new Promise<void>((go) => waits.set(errand, go));
       tell({ kind: "news", errand, what: { ordersClaude: demoOrders } });
-      await said;
-    }
-    if (shows === "seat" && isMove(request) && going.has(errand)) {
-      const said = new Promise<void>((go) => waits.set(errand, go));
-      tell({ kind: "news", errand, what: { leavesSeat: demoSeat } });
       await said;
     }
     for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {

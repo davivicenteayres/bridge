@@ -145,7 +145,7 @@ test("only a plain id names a theme; the rest falls back to the Bridge look", ()
   expect(isThemeId("Channels-Dark")).toBe(false);
   expect(isThemeId("dark;color:red")).toBe(false);
   if (book === null) throw new Error("sem o arquivo");
-  expect(chosenTheme(book, "channels-dark")?.name).toBe("Channels Dark");
+  expect(chosenTheme(book, "channels-dark")?.name).toBe("Iris Dark");
   expect(chosenTheme(book, BRIDGE_THEME)).toBeNull();
   expect(chosenTheme(book, "gone-theme")).toBeNull();
   expect(chosenTheme(book, "../x")).toBeNull();

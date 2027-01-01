@@ -10,9 +10,6 @@ final class AppModel {
     var presetEditor = PresetEditor(presets: Preset.builtIns)
 
     private(set) var status: BridgeStatus?
-    private(set) var macSeats: ChannelSeats?
-    private(set) var windowsSeatsRead: WindowsSeatsRead = .off
-    var windowsSeats: ChannelSeats? { windowsSeatsRead.seats }
     private(set) var macSessions: BackgroundSessionList?
     private(set) var windowsSessions: BackgroundSessionList?
 
@@ -75,16 +72,14 @@ final class AppModel {
     var homeNotice: String?
     private let homeChanges: AsyncStream<HostMachine?>
     let eloKeys: EloKeyStore
-    let builds: BuildApprovals?
     let pairings: EloPairings
     let pairChangesStream: AsyncStream<EloPairCard?>
     var pairCard: EloPairCard?
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, builds: BuildApprovals? = nil, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
+    init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
         isDemo = demo
-        self.builds = builds
         service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
@@ -128,16 +123,15 @@ final class AppModel {
             return
         }
         guard eloTask == nil else { return }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
+        let mac = LiveEloMac(bridgeVersion: BridgeVersion.ours, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
         let sessions = LiveEloSessions(
             renewModels: { [weak self] in await self?.refreshModels(for: .link) }, messageHold: { [weak self] in await self?.messageHold($0) })
         let (states, changed) = AsyncStream.makeStream(of: EloLink.State.self)
         let link = EloLink(
             transport: ProcessEloTransport.ssh(.live()),
-            conversation: { [keys = eloKeys, pairings, builds, homeComputer] in
-                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings, builds: builds, computer: homeComputer)
+            conversation: { [keys = eloKeys, pairings, homeComputer] in
+                EloConversation(mac: mac, moves: moves, sessions: sessions, keys: keys, pairings: pairings, computer: homeComputer)
             },
             onState: { changed.yield($0) })
         eloTask = Task { [weak self] in
@@ -190,17 +184,11 @@ final class AppModel {
         if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: Self.homeAnswered) }
         switch status.mode {
         case .code:
-            async let seats = service.windowsSeats()
-            async let sessions = freshSessions(on: .windows, kept: windowsSessions)
-            let fresh = await sessions
-            windowsSeatsRead = (await seats).live(among: fresh.sessions)
-            windowsSessions = fresh
+            windowsSessions = await freshSessions(on: .windows, kept: windowsSessions)
         case .game:
-            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         case .offline, .unknown:
-            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         }
@@ -209,10 +197,7 @@ final class AppModel {
     }
 
     private func refreshMacAgents() async {
-        async let seats = service.macSeats()
-        async let sessions = service.backgroundSessions(on: .mac)
-        let fresh = await sessions
-        macSeats = (await seats)?.live(among: fresh.sessions)
+        let fresh = await service.backgroundSessions(on: .mac)
         macSessions = fresh
         let shown = Set(SessionGroups(fresh.sessions, on: .mac).inTerminal.map(\.id))
         terminalNotices = terminalNotices.filter { shown.contains($0.key) }
@@ -225,6 +210,7 @@ final class AppModel {
     var isParking: Bool { parkRun?.isRunning == true }
 
     private(set) var eloMove: EloMove?
+    var askedOverElo: Set<String>?
 
     var busy: MacBusy {
         MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true || bringAsk != nil, elo: eloMove)
@@ -238,12 +224,12 @@ final class AppModel {
 
     func endEloMove() { eloMove = nil }
 
-    func shutdownAll(now: Bool, onlyMac: Bool) {
+    func shutdownAll(_ rule: TurnsRule, onlyMac: Bool) {
         guard busy.canPark else { return }
-        if mode == .code, !onlyMac { switchMode(to: .game(now: now)) }
+        if mode == .code, !onlyMac { switchMode(to: .game(now: rule == .now)) }
         let mac = macAgents?.agents ?? []
-        parkRun = ParkRunState(kind: .park(now: now), leftOpen: macTerminalAgents.count)
-        let stream = service.parkMac(mac, now: now)
+        parkRun = ParkRunState(kind: .park, leftOpen: macTerminalAgents.count)
+        let stream = service.parkMac(mac, rule)
         Task {
             for await event in stream { parkRun?.apply(event) }
             parkRun?.finish()
@@ -271,32 +257,6 @@ final class AppModel {
         }
     }
 
-    func seat(of agent: Agent, on computer: Computer) -> ChannelSeat? {
-        switch computer {
-        case .mac: macSeats?.seat(of: agent)
-        case .windows: windowsSeats?.seat(of: agent)
-        }
-    }
-
-    func seat(of session: BackgroundSession, on computer: Computer) -> ChannelSeat? {
-        switch computer {
-        case .mac: macSeats?.seat(of: session)
-        case .windows: windowsSeats?.seat(of: session)
-        }
-    }
-
-    var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
-
-    func openChannels(at link: ChannelsLink? = nil) {
-        guard !isDemo, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.kiwiinit.channels") else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        if let link {
-            NSWorkspace.shared.open([link.url], withApplicationAt: app, configuration: configuration)
-        } else {
-            NSWorkspace.shared.openApplication(at: app, configuration: configuration)
-        }
-    }
-
     func refreshModels(for asker: ClaudeModels.Asker = .person) async {
         guard !isDemo else { return }
         models = await ClaudeModels.shared.refresh(from: BackgroundSessions(device: .mac), for: asker)
@@ -310,7 +270,7 @@ final class AppModel {
     }
 
     func preset(of agent: Agent, on computer: Computer, among presets: [Preset]) -> Preset? {
-        CrossingAgentBuilder.preset(for: agent, seat: seat(of: agent, on: computer), among: presets, opened: isDemo ? [:] : OpenedPresets().load())
+        CrossingAgentBuilder.preset(for: agent, among: presets, opened: isDemo ? [:] : OpenedPresets().load())
     }
 
     func switchMode(to target: ModeTarget) {
@@ -491,6 +451,7 @@ struct ModeRunState: Equatable {
     var steps: [ModeStep] = []
     var states: [ModeStep: StepState] = [:]
     var output: [ModeStep: [String]] = [:]
+    var question: StillWorking?
     var result: (ok: Bool, message: String)?
     var startedAt: [ModeStep: Date] = [:]
     var durations: [ModeStep: TimeInterval] = [:]
@@ -519,6 +480,7 @@ struct ModeRunState: Equatable {
                 durations[step] = Date().timeIntervalSince(start)
             }
         case .output(let step, let line): output[step, default: []].append(line)
+        case .stillWorking(let who): question = who
         case .finished(let ok, let message):
             result = (ok, message)
             finishedAt = Date()

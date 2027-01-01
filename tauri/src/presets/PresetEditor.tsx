@@ -120,7 +120,6 @@ export function PresetEditor({
   buttons,
   problem,
   onMac,
-  channels,
 }: {
   draft: Preset;
   saved: Preset;
@@ -130,7 +129,6 @@ export function PresetEditor({
   buttons: ReactNode;
   problem: string | null;
   onMac: boolean;
-  channels: boolean;
 }) {
   const edited = hasChanges(draft, saved);
   const outside = outsideOf(draft, onMac);
@@ -285,25 +283,23 @@ export function PresetEditor({
             onChange={(event) => change({ extraInstructions: event.target.value })}
           />
         </Row>
-        {channels ? (
-          <Row title="No Channels" hint="opcional">
-            <select
-              aria-label="No Channels"
-              value={draft.channelsRole ?? ""}
-              onChange={(event) =>
-                change({ channelsRole: event.target.value === "" ? null : event.target.value })
-              }
-            >
-              <option value="">Nenhuma</option>
-              {choices.roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.label}
-                </option>
-              ))}
-            </select>
-            <small className="secondary">a personalidade com que ele entra nos canais</small>
-          </Row>
-        ) : null}
+        <Row title="Personagem" hint="opcional">
+          <select
+            aria-label="Personagem"
+            value={draft.role ?? ""}
+            onChange={(event) =>
+              change({ role: event.target.value === "" ? null : event.target.value })
+            }
+          >
+            <option value="">Nenhum</option>
+            {choices.roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.label}
+              </option>
+            ))}
+          </select>
+          <small className="secondary">o desenho que os agentes deste preset levam na tela</small>
+        </Row>
       </ul>
       <p className="secondary callout keys-note">
         <SymbolIcon name="lockFill" /> {keysNote}

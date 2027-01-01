@@ -138,8 +138,6 @@ fn null_is_false<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
     pub built_in: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channels_role: Option<String>,
     pub context_window: i64,
     pub effort: PresetEffort,
     pub extra_instructions: String,
@@ -153,6 +151,8 @@ pub struct Preset {
     pub program: String,
     #[serde(default, deserialize_with = "null_is_false")]
     pub read_outside: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
     pub shortcut: String,
     pub skip_permissions: bool,
     pub tools: PresetTools,
@@ -165,7 +165,16 @@ pub const MCP_CONFIG_PATH: &str = "$HOME/.claude/ccd-mcp.json";
 pub const WINDOW_MIN: i64 = 50_000;
 pub const WINDOW_MAX: i64 = 1_000_000;
 
+const OLD_ROLE: &str = "channelsRole";
+
 impl Preset {
+    fn with_the_role_an_older_bridge_kept(mut self) -> Self {
+        if let Some(Value::String(role)) = self.extra.remove(OLD_ROLE) {
+            self.role = Some(role);
+        }
+        self
+    }
+
     fn built_in(
         id: &str,
         name: &str,
@@ -186,7 +195,7 @@ impl Preset {
             tools: PresetTools::Lean,
             extra_instructions: String::new(),
             skip_permissions: true,
-            channels_role: Some(role.to_owned()),
+            role: Some(role.to_owned()),
             built_in: true,
             open_from_others: false,
             open_from_outside: false,
@@ -252,7 +261,7 @@ impl Preset {
             tools: PresetTools::Lean,
             extra_instructions: String::new(),
             skip_permissions: false,
-            channels_role: None,
+            role: None,
             built_in: false,
             open_from_others: false,
             open_from_outside: false,
@@ -457,7 +466,10 @@ impl PresetStore {
         };
         let saved = serde_json::from_str::<PresetFile>(&text)
             .map_err(|error| StoreError::Unreadable(error.to_string()))?
-            .presets;
+            .presets
+            .into_iter()
+            .map(Preset::with_the_role_an_older_bridge_kept);
+        let saved: Vec<Preset> = saved.collect();
         let built_ins = Preset::built_ins();
         let mut all: Vec<Preset> = built_ins
             .iter()
@@ -871,8 +883,39 @@ mod tests {
         let docs = &all[6];
         assert_eq!(docs.shortcut, "doc");
         assert_eq!(docs.tools, PresetTools::Full);
-        assert_eq!(docs.channels_role, None);
+        assert_eq!(docs.role, None);
         assert_eq!(docs.extra_instructions, "Seja breve.");
+    }
+
+    #[test]
+    fn the_role_of_an_older_bridge_is_read_and_only_the_new_name_is_written() {
+        let temp = TempStore::new();
+        fs::create_dir_all(&temp.folder).unwrap();
+        let preset = |id: &str, role: &str| {
+            format!(
+                r#"{{"builtIn":false,{role}"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"{id}","model":"opus","name":"{id}","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}}"#
+            )
+        };
+        let file = format!(
+            r#"{{"presets":[{},{},{},{}],"version":1}}"#,
+            preset("old", r#""channelsRole":"reviewer","#),
+            preset("new", r#""role":"explorer","#),
+            preset("both", r#""channelsRole":"builder","role":"lead","#),
+            preset("none", ""),
+        );
+        fs::write(temp.store.path(), file).unwrap();
+        let roles = |all: &[Preset]| -> Vec<Option<String>> {
+            all[6..].iter().map(|one| one.role.clone()).collect()
+        };
+        let expected = [Some("reviewer"), Some("explorer"), Some("builder"), None]
+            .map(|role| role.map(str::to_owned));
+        let all = temp.store.load().unwrap();
+        assert_eq!(roles(&all), expected);
+        temp.store.save(&all[6]).unwrap();
+        let text = fs::read_to_string(temp.store.path()).unwrap();
+        assert!(!text.contains("channelsRole"), "{text}");
+        let again = PresetStore::new(temp.store.path().to_path_buf());
+        assert_eq!(roles(&again.load().unwrap()), expected);
     }
 
     #[test]
@@ -886,7 +929,7 @@ mod tests {
             "\"contextWindow\"",
             "\"extraInstructions\"",
             "\"skipPermissions\"",
-            "\"channelsRole\": \"lead\"",
+            "\"role\": \"lead\"",
             "\"model\": \"opus\"",
             "\"tools\": \"lean\"",
         ] {
@@ -969,7 +1012,6 @@ mod tests {
         let text = fs::read_to_string(temp.store.path()).unwrap();
         let keys = [
             "\"builtIn\"",
-            "\"channelsRole\"",
             "\"contextWindow\"",
             "\"effort\"",
             "\"extraInstructions\"",
@@ -980,6 +1022,7 @@ mod tests {
             "\"openFromOutside\"",
             "\"program\"",
             "\"readOutside\"",
+            "\"role\"",
             "\"shortcut\"",
             "\"skipPermissions\"",
             "\"tools\"",
@@ -1096,7 +1139,7 @@ mod tests {
         assert!(!copy.skip_permissions && !copy.built_in);
         assert_eq!(copy.model, PresetModel::opus());
         assert_eq!(copy.context_window, 600_000);
-        assert_eq!(copy.channels_role.as_deref(), Some("lead"));
+        assert_eq!(copy.role.as_deref(), Some("lead"));
         assert_eq!(temp.store.duplicate("lead").unwrap().name, "Lead (cópia) 2");
     }
 
@@ -1336,5 +1379,49 @@ mod tests {
         fs::create_dir_all(&temp.folder).unwrap();
         fs::write(temp.store.path(), "not json").unwrap();
         assert!(matches!(temp.store.load(), Err(StoreError::Unreadable(_))));
+    }
+}
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_presets_kept_by_every_earlier_bridge_still_read() {
+        let now = PresetFile {
+            presets: vec![Preset {
+                built_in: false,
+                role: Some("builder".to_owned()),
+                context_window: 500_000,
+                effort: PresetEffort::Xhigh,
+                extra_instructions: "Seja breve.".to_owned(),
+                id: "docs".to_owned(),
+                model: PresetModel::opus(),
+                name: "Docs".to_owned(),
+                open_from_others: true,
+                open_from_outside: true,
+                program: "claude".to_owned(),
+                read_outside: true,
+                shortcut: "d".to_owned(),
+                skip_permissions: true,
+                tools: PresetTools::Lean,
+                extra: Map::new(),
+            }],
+            version: 1,
+            extra: Map::new(),
+        };
+        frozen::still_reads_then("presets", &now, |mut read| {
+            let all = read.presets.into_iter();
+            read.presets = all
+                .map(Preset::with_the_role_an_older_bridge_kept)
+                .collect();
+            read
+        });
+        let words = [
+            ("effort", frozen::words::<PresetEffort>()),
+            ("tools", frozen::words::<PresetTools>()),
+        ];
+        frozen::still_says("presets-words", &words);
     }
 }

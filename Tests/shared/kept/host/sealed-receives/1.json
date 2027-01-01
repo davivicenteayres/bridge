@@ -1,0 +1,11 @@
+{
+  "confirms": null,
+  "identity": "b6ded5d5bd926f49ac3aab4de9e1f88c9e388534aa74cabbb98dd4667d9b073a",
+  "orders": null,
+  "role": "receives",
+  "sealed": {
+    "body": "{\"role\":\"receives\",\"bridges\":[{\"name\":\"one\",\"session\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=\",\"isSideA\":true,\"ours\":{\"identity\":\"b6ded5d5bd926f49ac3aab4de9e1f88c9e388534aa74cabbb98dd4667d9b073a\",\"orders\":null,\"confirms\":null,\"role\":\"receives\",\"salt\":\"IGH06AWjRXvJx9II0eTMbdb/Fhbepw3B4VxjuuCHBV8=\"},\"theirs\":{\"identity\":\"f2b5fa00d12ee1149970c574dd527b6094659da20173db2fc89cf440958ef483\",\"orders\":\"BHaAg7/0/g4HXYcT4eU7p1QjuKar+pOIQfgWCHwVl/HOMKiHyDykTDkxvxcONp3TNpWUIsXNyekSKk0eH8xUJAo=\",\"confirms\":{\"enclave\":\"BOja1vYgO7x7fuhxxBdNae4gdYsElsOUakxyj+6g3opNUlM7gEIQwEkqfPpaF/eBTOeTi2xjTEPmSfews6WmxrM=\"},\"role\":\"controls\",\"salt\":\"+DoRfKRMzhYZ9pini7i8U7IFuUXrnD0OwDToe75CyoU=\"},\"signedHere\":\"gs57MLrOULptuU89eHSbLzhNwSz/1nZca3CsaX8PAd+C7GvTVp2zkEJORkxz9ebvRDxUr94lYxSgHiEJej4lBw==\",\"signedThere\":\"2be2YJSzQ9wJXnBMod0U8UjuJLBluROohZiHhYfEvMg3kUI7lzE2MVHNSFHQIg6J6qrv5FDQduwBpAcMA/d0Yg==\",\"vouched\":null,\"waitingSince\":null,\"called\":null}],\"forgotten\":{},\"forgottenBy\":{}}",
+    "counter": 2,
+    "signature": "Z1mUcN/Mn95yl6xnCAagpqc8CkmNCqvT1c4513YRVHF+gZvfZ6wG70unfx8VvQTKtAEnBtXCIpfZ3twB37qtCA=="
+  }
+}

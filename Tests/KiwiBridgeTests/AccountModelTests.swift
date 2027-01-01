@@ -59,6 +59,24 @@ struct AccountModelTests {
         try await Task.sleep(for: .milliseconds(5))
     }
 
+    @Test("só a tela de entrar pergunta que entradas há, e até lá só há o GitHub")
+    func logins() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        var times = 0
+        model.asksLogins = {
+            times += 1
+            return AsyncStream {
+                $0.yield([.github, .google]); $0.finish()
+            }
+        }
+        model.look()
+        try await asked(desk, 1)
+        #expect(times == 0 && model.offered == [.github] && model.closedLine == nil)
+        await model.seeLogins()
+        #expect(times == 1 && model.offered == [.github, .google])
+    }
+
     @Test("entrar passa pelo navegador e lê a conta")
     func entering() async throws {
         let desk = AskedDesk()
@@ -227,13 +245,18 @@ struct AccountModelTests {
         let tower = try #require(HostMachine(String(repeating: "02", count: 32)))
         let desk = AskedDesk()
         let model = model(desk)
-        model.hear(.forgotYou(by: [tower]))
+        let server = try #require(HostMachine(String(repeating: "03", count: 32)))
+        let (byServer, byTower) = (HostForgotYou(machine: server, controls: false), HostForgotYou(machine: tower, controls: true))
+        model.hear(.forgotYou(by: [byServer]))
+        #expect(model.whoForgotYou == byServer)
+        model.hear(.forgotYou(by: [byServer, byTower]))
+        #expect(model.whoForgotYou == byTower)
         model.hear(.standing(.cut))
         #expect(model.standing == .cut)
         model.act(.startAgain)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
-        #expect(model.problem == .refused(.moving) && model.forgotYou == [tower] && model.owner == AccountOwner(ana))
+        #expect(model.problem == .refused(.moving) && model.forgotYou == [byServer, byTower] && model.owner == AccountOwner(ana))
         try await asked(desk, 2)
         model.act(.startAgain)
         try await asked(desk, 3)

@@ -16,15 +16,13 @@ const nothing: PresetActions = {
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-function render(presets: PresetsState, onMac = true, channels = true): string {
-  return renderToStaticMarkup(
-    <PresetsScreen presets={presets} actions={nothing} onMac={onMac} channels={channels} />,
-  );
+function render(presets: PresetsState, onMac = true): string {
+  return renderToStaticMarkup(<PresetsScreen presets={presets} actions={nothing} onMac={onMac} />);
 }
 
 const mine = preset({
   builtIn: false,
-  channelsRole: null,
+  role: null,
   id: "docs",
   name: "Docs",
   openFromOutside: true,
@@ -183,11 +181,10 @@ test("like the Mac, the page has no line under its title, and the sentence about
   expect(failed).not.toContain("Um preset diz");
 });
 
-test("the Channels role shows only to who uses the Channels", () => {
-  const seen: PresetsState = { state: "seen", presets: [mine], choices };
-  expect(render(seen, false, true)).toContain('aria-label="No Channels"');
-  const without = plain(render(seen, false, false));
-  expect(without).not.toMatch(/channels|canais|kiwi/iu);
+test("who uses a preset chooses the character its agents wear", () => {
+  const page = render({ state: "seen", presets: [mine], choices }, false);
+  expect(page).toContain('aria-label="Personagem"');
+  expect(plain(page)).not.toMatch(/channels|canais|kiwi/iu);
 });
 
 const box = (over: Parameters<typeof preset>[0]) => {

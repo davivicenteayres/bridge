@@ -15,7 +15,7 @@ extension AppModel {
             case .success(let found)?: filesStay = found.filesStay
             case nil: break
             }
-            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot, filesStay: filesStay)
+            return PonteAgent(agent: agent, cannotMove: cannot, filesStay: filesStay)
         }
     }
 
@@ -43,7 +43,7 @@ extension AppModel {
         guard force || stale || known != now, crossing?.isRunning != true else { return }
         var resolved: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
         for agent in listed {
-            resolved[agent.id] = await windowsSeatsRead.resolve(agent, with: service.resolveCrossing)
+            resolved[agent.id] = await service.resolveCrossing(agent)
         }
         crossingAgents = resolved
         resolvedAt = Date()
@@ -98,7 +98,7 @@ extension AppModel {
                 }
                 crossing?.states[agent.id] = .crossing(CrossingStep.preflight.title)
                 let move: CrossingAgent
-                switch await windowsSeatsRead.resolve(agent.agent, with: service.resolveCrossing) {
+                switch await service.resolveCrossing(agent.agent) {
                 case .success(let fresh): move = fresh
                 case .failure(let refusal):
                     crossing?.states[agent.id] = .returned(refusal.reason)
@@ -134,7 +134,7 @@ extension AppModel {
 
     private func apply(_ event: CrossingEvent, to agent: PonteAgent, as move: CrossingAgent) {
         switch event {
-        case .step(let step): crossing?.states[agent.id] = .crossing(step.title(for: move))
+        case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
         case .stepDone: break
         case .undoing: crossing?.states[agent.id] = .returning
         case .arrived: crossing?.states[agent.id] = .arrived
@@ -146,7 +146,7 @@ extension AppModel {
 
     func sendToWindows() {
         guard busy.canCross, liveRefusal == nil else { return }
-        let going = migrated.map { (agent: PonteAgent(agent: $0.agent, seat: seat(of: $0.agent, on: .mac)), session: $0.record.agent.sessionID) }
+        let going = migrated.map { (agent: PonteAgent(agent: $0.agent), session: $0.record.agent.sessionID) }
         guard !going.isEmpty else { return }
         crossing = CrossingRun(agents: going.map(\.agent), direction: .toWindows)
         Task {

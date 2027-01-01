@@ -125,14 +125,11 @@ pub fn ask_from_tray(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn page_visibility(app: AppHandle, seen: State<'_, PageHidden>, hidden: bool) {
+pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
     if seen.hidden.swap(hidden, Ordering::Relaxed) != hidden {
         log::write(Level::Info, Area::App, page_line(hidden));
     }
     seen.report.heard();
-    if !hidden {
-        crate::build_alert::page_seen(&app);
-    }
 }
 
 pub fn show(app: &AppHandle) {
@@ -292,7 +289,6 @@ pub fn answer_second_openings(app: &AppHandle, alone: Alone) {
                 Area::App,
                 "Abriram a Bridge de novo: a janela desta voltou.",
             );
-            crate::build_alert::after_second_opening(&app);
         });
         if let Err(why) = asked {
             log::write(

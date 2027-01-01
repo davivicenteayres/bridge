@@ -14,7 +14,6 @@ struct ProofMac: EloMac {
         guard let listed = try? await ours.list(.mac) else { return BackgroundSessionList(device: .mac, problem: "não li a lista") }
         return BackgroundSessionList(device: .mac, sessions: listed.filter { $0.shortID.map(mine.contains) ?? false })
     }
-    func seats() async -> ChannelSeats? { nil }
     func history() async -> GameHistory { GameHistory(sessions: []) }
     func settings() async -> MacSettings { MacSettings(liveCrossing: false, stayHere: [], projectFolders: [:]) }
     func stuck() async -> [CrossingRecord] { [] }

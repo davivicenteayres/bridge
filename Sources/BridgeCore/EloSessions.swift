@@ -27,7 +27,7 @@ extension EloOut {
         public var model: String
         public var effort: String
         public var skipPermissions: Bool
-        public var channelsRole: String?
+        public var role: String?
         public var openFromOutside: Bool
 
         public init(_ preset: BridgeCore.Preset, models: ModelList = ClaudeModels.shared.list) {
@@ -37,7 +37,7 @@ extension EloOut {
             model = models.argument(preset.model)
             effort = preset.effort.rawValue
             skipPermissions = preset.skipPermissions
-            channelsRole = preset.channelsRole
+            role = preset.role
             openFromOutside = preset.openFromOutside
         }
     }
@@ -233,15 +233,11 @@ public enum EloSessionRules {
     static let notOpened = Elo.Failure(.failed, "O Claude Code não abriu o agente no Mac.")
 
     public static func stopNote(_ outcome: SessionEnd.Outcome, session: BackgroundSession) -> String {
-        var text =
-            switch outcome.state {
-            case .removed: "O agente \(session.label) saiu da lista do Mac."
-            case .stoppedButListed: "O agente \(session.label) parou, mas continua na lista do Mac."
-            case .failed: "Não parei o agente \(session.label) no Mac."
-            }
-        if let handle = outcome.freedSeat { text += " O assento de @\(handle) ficou livre." }
-        if outcome.seatProblem != nil { text += " O assento do Channels ficou segurado: veja na Bridge do Mac." }
-        return text
+        switch outcome.state {
+        case .removed: "O agente \(session.label) saiu da lista do Mac."
+        case .stoppedButListed: "O agente \(session.label) parou, mas continua na lista do Mac."
+        case .failed: "Não parei o agente \(session.label) no Mac."
+        }
     }
 
     static func folderGone(_ project: String) -> Elo.Failure {

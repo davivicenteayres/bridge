@@ -1,17 +1,16 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bridge_core::session_end;
-use bridge_core::sessions::{Session, SessionResume, Status, Woken};
+use bridge_core::sessions::{Kind, Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
 use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
 use super::{AgentKind, Core, Outcome, Still, Why, go, held};
-use crate::crossing::arrival::Arrivals;
+use crate::crossing::arrival::{ArrivalError, Arrivals};
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
@@ -27,6 +26,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 const LOOKS: usize = 150;
 const GIT_PATIENCE: Duration = Duration::from_secs(20);
 
+const OPEN_AGAIN: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
 type FreeBytes = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
@@ -52,8 +52,6 @@ pub struct Giving {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Wanted>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub seat_stays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,7 +126,14 @@ pub struct Mover {
 pub enum Moves {
     Off,
     Unread,
-    On(Mover),
+    On(Opening),
+}
+
+type Opens = Box<dyn Fn() -> Result<Mover, ArrivalError> + Send + Sync>;
+
+pub struct Opening {
+    mover: OnceLock<Mover>,
+    opens: Opens,
 }
 
 impl Core {
@@ -193,10 +198,43 @@ impl Core {
     }
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
-        self.stop_what_was_asked();
+        let Moves::On(opening) = &self.moves else {
+            return self.finish_what_was_left().await;
+        };
+        if let Some(mover) = opening.mover.get() {
+            stop_what_was_asked(mover);
+            return self.finish_what_was_left().await;
+        }
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(OPEN_AGAIN).await;
+                let again = Arc::clone(&core);
+                let opened = tokio::task::spawn_blocking(move || again.open_again());
+                if opened.await.is_ok_and(|is_open| is_open) {
+                    return core.finish_what_was_left().await;
+                }
+            }
+        });
+    }
+
+    fn open_again(&self) -> bool {
+        let Moves::On(opening) = &self.moves else {
+            return false;
+        };
+        let Ok(mover) = (opening.opens)() else {
+            return false;
+        };
+        stop_what_was_asked(&mover);
+        let is_open = opening.mover.set(mover).is_ok();
+        if is_open {
+            eprintln!("bridge-host: a pasta das mudanças já abriu.");
+        }
+        is_open
+    }
+
+    async fn finish_what_was_left(self: &Arc<Self>) {
         self.finish_code().await;
-        self.seats_sit().await;
-        self.seats_sit_from_now_on();
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -281,29 +319,41 @@ impl Core {
         Ok(self.all_holds()?.of(agent).keeps(is_alive))
     }
 
+    pub(super) fn on_the_way(&self) -> Vec<Crossing> {
+        let Ok(mover) = self.mover() else {
+            return Vec::new();
+        };
+        let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
+        let leaving = |one: &Crossing| matches!(one.phase, Phase::Paused | Phase::Sent);
+        all.into_iter().filter(leaving).collect()
+    }
+
     pub(super) fn all_holds(&self) -> Result<Holds, Why> {
         match &self.moves {
             Moves::Off => Ok(Holds::default()),
-            Moves::Unread => Err(Why::CrossingsUnread),
-            Moves::On(mover) => mover.arrivals.ledger().holds().map_err(refused),
+            Moves::Unread | Moves::On(_) => {
+                let ledger = self.mover()?.arrivals.ledger();
+                ledger.holds().map_err(refused)
+            }
         }
     }
 
     pub(super) fn sweep(&self) -> bool {
-        match &self.moves {
-            Moves::Off => true,
-            Moves::Unread => false,
-            Moves::On(mover) => mover.arrivals.sweep(now()).is_ok(),
-        }
+        self.is_done(|arrivals| arrivals.sweep(now()).is_ok())
     }
 
     pub(super) fn forget_crossings(&self, from: MachineId, for_good: bool) -> bool {
-        match &self.moves {
-            Moves::Off => true,
-            Moves::Unread => false,
-            Moves::On(mover) if for_good => mover.arrivals.forget(from, now()).is_ok(),
-            Moves::On(mover) => mover.arrivals.stop_receiving(from, now()).is_ok(),
-        }
+        self.is_done(|arrivals| {
+            if for_good {
+                arrivals.forget(from, now()).is_ok()
+            } else {
+                arrivals.stop_receiving(from, now()).is_ok()
+            }
+        })
+    }
+
+    fn is_done(&self, act: impl FnOnce(&Arrivals) -> bool) -> bool {
+        matches!(self.moves, Moves::Off) || self.mover().is_ok_and(|mover| act(&mover.arrivals))
     }
 
     fn have(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
@@ -318,7 +368,7 @@ impl Core {
 
     pub(super) fn mover(&self) -> Result<&Mover, Why> {
         match &self.moves {
-            Moves::On(mover) => Ok(mover),
+            Moves::On(opening) => opening.mover.get().ok_or(Why::CrossingsUnread),
             Moves::Off | Moves::Unread => Err(Why::CrossingsUnread),
         }
     }
@@ -347,10 +397,6 @@ impl Core {
             Some(Status::Waiting) => return Err(Why::NeedsAnswer),
             _ => return Err(Why::Busy),
         }
-        let seat = session_end::seat_of(&self.kiwi, &session).await;
-        if seat.map_err(|_| Why::SeatsUnread)?.is_some() && !giving.seat_stays {
-            return Err(Why::HasSeat);
-        }
         if held(&self.waiting).count(&giving.agent) > 0 {
             return Err(Why::MessagesWaiting);
         }
@@ -369,19 +415,25 @@ impl Core {
             pid,
             started: (mover.look.started)(pid),
         });
+        let options = self
+            .sessions
+            .kept_options(&session, &self.shelf.instructions());
         let stopped = Stopped {
             process,
             code,
             stood: Some(Stood {
                 folder: session.cwd.clone(),
                 name: session.name.clone(),
+                options: options.clone(),
             }),
         };
         go(still)?;
         ledger
             .paused(id, from, &giving.agent, stopped, now())
             .map_err(refused)?;
-        let packed = self.stop_and_pack(mover, giving, &session, &talk).await;
+        let packed = self
+            .stop_and_pack(mover, giving, &session, &talk, options.is_some())
+            .await;
         let left = packed.and_then(|total| {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
@@ -409,13 +461,14 @@ impl Core {
         giving: &Giving,
         session: &Session,
         talk: &Talk,
+        comes_back_whole: bool,
     ) -> Result<Total, Why> {
         let short = session.short_id.as_deref().ok_or(Why::NotFound)?;
         let pid = session.pid.ok_or(Why::NotRunning)?;
-        if giving.seat_stays {
-            self.hold_seat(session).await?;
-        }
         self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+        if comes_back_whole {
+            self.take_off(short).await;
+        }
         let mut looks = 0;
         while !(mover.look.is_gone)(pid) {
             looks += 1;
@@ -424,6 +477,7 @@ impl Core {
             }
             tokio::time::sleep(LOOK_EVERY).await;
         }
+        self.stays_stopped(&giving.agent, comes_back_whole).await?;
         let id = &giving.crossing;
         if let Some(wanted) = &giving.code {
             self.pack_code(id, &giving.agent, &session.cwd, wanted)
@@ -432,6 +486,27 @@ impl Core {
         let code = mover.code_leaving(id);
         let (talk, out) = (talk.clone(), mover.arrivals.leaving_of(id));
         blocking(move || pack(&talk.file, &talk.beside, code.as_deref(), &out)).await
+    }
+
+    async fn take_off(&self, short: &str) {
+        // Whoever stays on the list is looked at again before each step there is no way back from.
+        drop(self.sessions.remove(short).await);
+    }
+
+    async fn stays_stopped(&self, agent: &str, comes_back_whole: bool) -> Result<(), Why> {
+        let Some(woken) = self.listed(agent).await?.filter(Session::is_alive) else {
+            return Ok(());
+        };
+        let short = woken.short_id.as_deref().ok_or(Why::NotFound)?;
+        self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+        if comes_back_whole {
+            self.take_off(short).await;
+        }
+        let again = self.listed(agent).await?;
+        if again.is_some_and(|one| one.is_alive()) {
+            return Err(Why::DidNotLeave);
+        }
+        Ok(())
     }
 
     async fn release(
@@ -455,8 +530,11 @@ impl Core {
         ledger.release(id, from, total, now()).map_err(refused)?;
         mover.arrivals.drop_leaving(id);
         let listed = self.listed(&known.agent).await.ok().flatten();
-        let still_listed = match listed.and_then(|session| session.short_id) {
-            Some(short) => self.sessions.remove(&short).await.is_err(),
+        let still_listed = match listed {
+            Some(session) => match session.short_id {
+                Some(short) => self.sessions.remove(&short).await.is_err(),
+                None => true,
+            },
             None => false,
         };
         Ok(Followed::Released { still_listed })
@@ -517,7 +595,6 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             mover.arrivals.drop_leaving(&known.id);
             self.has_woken(known);
-            self.sit_again(&known.agent).await;
             let closed = ledger.back(&known.id, known.with, None, now());
             return closed.map_err(refused);
         }
@@ -544,7 +621,6 @@ impl Core {
         let turned = self.turned_on(known).await;
         if turned == Followed::Back {
             self.has_woken(known);
-            self.sit_again(&known.agent).await;
         }
         turned
     }
@@ -579,7 +655,10 @@ impl Core {
             session_id: known.agent.clone(),
             folder: stood.as_ref().map(|stood| stood.folder.clone()),
             message: None,
-            options: Vec::new(),
+            options: stood
+                .as_ref()
+                .and_then(|stood| stood.options.clone())
+                .unwrap_or_default(),
             name: stood.and_then(|stood| stood.name),
         };
         match self.sessions.wake(&request).await {
@@ -601,6 +680,22 @@ impl Core {
     }
 }
 
+pub(super) fn off_the_list(gone: Crossing) -> Option<Session> {
+    let stood = gone.stood?;
+    Some(Session {
+        short_id: None,
+        session_id: Some(gone.agent),
+        name: stood.name,
+        cwd: stood.folder,
+        kind: Kind::Background,
+        state: None,
+        pid: None,
+        status: None,
+        waiting_for: None,
+        started_at_ms: 0.0,
+    })
+}
+
 impl Look {
     fn runs(&self, process: &Process) -> bool {
         if (self.is_gone)(process.pid) {
@@ -613,19 +708,41 @@ impl Look {
 
 impl Moves {
     pub fn here(crossings: &Path, home: Option<&str>, runner: Arc<dyn CommandRunner>) -> Self {
-        let opened = projects_of(home)
-            .and_then(|projects| Arrivals::open(crossings, Home::at(projects), now()).ok());
-        opened.map_or(Self::Unread, |arrivals| {
-            Self::On(Mover {
+        let Some(projects) = projects_of(home) else {
+            return Self::Unread;
+        };
+        let crossings = crossings.to_owned();
+        Self::opening(Box::new(move || {
+            let arrivals = Arrivals::open(&crossings, Home::at(projects.clone()), now())?;
+            Ok(Mover {
                 arrivals: Arc::new(arrivals),
                 look: Look {
                     is_gone: Box::new(is_gone),
                     started: Box::new(started),
                     free_bytes: Box::new(free_bytes),
                 },
-                runner,
+                runner: runner.clone(),
             })
+        }))
+    }
+
+    #[cfg(test)]
+    pub(super) fn ready(mover: Mover) -> Self {
+        Self::On(Opening {
+            mover: OnceLock::from(mover),
+            opens: Box::new(|| Err(ArrivalError::NotReady)),
         })
+    }
+
+    pub(super) fn opening(opens: Opens) -> Self {
+        let mover = OnceLock::new();
+        match opens() {
+            Ok(opened) => drop(mover.set(opened)),
+            Err(why) => {
+                eprintln!("bridge-host: a pasta das mudanças não abriu, e tento de novo: {why:?}");
+            }
+        }
+        Self::On(Opening { mover, opens })
     }
 }
 
@@ -660,6 +777,20 @@ pub fn projects_of(home: Option<&str>) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| home.map(|home| Path::new(home).join(".claude")))
         .map(|claude| claude.join("projects"))
+}
+
+fn stop_what_was_asked(mover: &Mover) {
+    let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
+    for known in all {
+        if known.is_brought && matches!(known.phase, Phase::Asked | Phase::Receiving) {
+            let fate = mover
+                .arrivals
+                .fate(&known.id, known.with, &known.agent, now());
+            if fate.is_err() {
+                eprintln!("bridge-host: um pedido antigo ficou por fechar.");
+            }
+        }
+    }
 }
 
 const fn waits(why: &Why) -> bool {

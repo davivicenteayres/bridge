@@ -69,6 +69,18 @@ impl AgentRole {
         Self::persona(&word[..split])
     }
 
+    pub fn from_name(name: &str) -> Option<Self> {
+        let words: Vec<&str> = name.split(['-', '_', ' ']).collect();
+        let last = match words.as_slice() {
+            [.., before, number] if number.bytes().all(|byte| byte.is_ascii_digit()) => {
+                format!("{before}{number}")
+            }
+            [.., last] => (*last).to_owned(),
+            [] => return None,
+        };
+        Self::from_word(name).or_else(|| Self::from_word(&last))
+    }
+
     pub fn of(args: &str, tab: Option<&str>) -> Option<Self> {
         let mut skip = false;
         for word in args.split_whitespace() {
@@ -85,7 +97,7 @@ impl AgentRole {
                 return Some(role);
             }
         }
-        tab.and_then(Self::from_word)
+        tab.and_then(Self::from_name)
     }
 
     fn persona(word: &str) -> Option<Self> {
@@ -107,6 +119,30 @@ impl AgentRole {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_name_says_the_role_in_its_last_word() {
+        use AgentRole::{BugHunter, Builder, Explorer, Reviewer};
+        let cases = [
+            ("side-project-b1", Some(Builder)),
+            ("b-1", Some(Builder)),
+            ("web-server-rev", Some(Reviewer)),
+            ("web_server_exp", Some(Explorer)),
+            ("painel novo r2", Some(Reviewer)),
+            ("bug-hunter", Some(BugHunter)),
+            ("bug-hunter-2", Some(BugHunter)),
+            ("side-project", None),
+            ("rev-side-project", None),
+            ("notas-e", None),
+            ("v-2", None),
+            ("2", None),
+            ("", None),
+            ("-", None),
+        ];
+        for (name, role) in cases {
+            assert_eq!(AgentRole::from_name(name), role, "{name}");
+        }
+    }
 
     #[test]
     fn words_that_name_a_role() {

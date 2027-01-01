@@ -3,7 +3,6 @@
 mod accent;
 mod agents;
 mod appearance;
-mod build_alert;
 mod closing;
 mod elo;
 mod frame;
@@ -123,7 +122,7 @@ fn open_log(demo: bool) -> Arc<AppLog> {
         )
     };
     let mode = if demo { " (demonstração)" } else { "" };
-    let what = format!("Bridge {} no {place}{mode}", env!("CARGO_PKG_VERSION"));
+    let what = format!("Bridge {} no {place}{mode}", bridge_core::VERSION);
     Arc::new(AppLog::open(
         file,
         home().as_deref().unwrap_or_default(),
@@ -184,7 +183,6 @@ fn main() -> ExitCode {
     let demo_approval = bridge_core::demo::wants_demo_approval(std::env::args())
         || bridge_core::demo::wants_demo_approval_message(std::env::args())
         || bridge_core::demo::wants_demo_approval_agent(std::env::args());
-    let demo_build_alert = bridge_core::demo::wants_demo_build_alert(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
@@ -235,7 +233,6 @@ fn main() -> ExitCode {
     };
     let link = elo.clone();
     let built = tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             let started = std::time::Instant::now();
             let data = if demo {
@@ -390,11 +387,10 @@ fn main() -> ExitCode {
             let mac = mac_view::link(
                 demo,
                 bridge_core::demo::wants_demo_stuck(std::env::args()),
-                link.answered(),
                 link.link(),
             );
             app.manage(Arc::clone(&mac));
-            build_alert::start(app.handle(), &mac, demo, demo_build_alert);
+            tauri::async_runtime::spawn(async move { mac.watch_forever().await });
             if demo
                 && let Some(window) = app.get_webview_window("main")
                 && let Err(why) = window.set_focus()
@@ -474,6 +470,7 @@ fn main() -> ExitCode {
             host::host_watched,
             host::host_in_sight,
             host::host_accounts,
+            host::host_logins,
             host::come_to_front,
             host::open_provider,
             first_open,
@@ -541,7 +538,6 @@ fn main() -> ExitCode {
             mac_moves::mac_move,
             mac_moves::mac_message,
             mac_moves::mac_start,
-            build_alert::watch_build_focus,
         ])
         .build(tauri::generate_context!());
     let app = match built {

@@ -157,8 +157,13 @@ mod tests {
     use super::*;
     use crate::roster::tests::Folder;
 
+    fn only_ours(folder: &Path) {
+        fs::create_dir_all(folder).unwrap();
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     fn program(path: &Path, text: &str, mode: u32) {
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        only_ours(path.parent().unwrap());
         fs::write(path, text).unwrap();
         fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
     }
@@ -295,7 +300,7 @@ mod tests {
         let folder = Folder::new();
         let (bin, real) = (folder.0.join("bin"), folder.0.join("lib").join("cli.js"));
         program(&real, "", 0o755);
-        fs::create_dir(&bin).unwrap();
+        only_ours(&bin);
         symlink(&real, bin.join("claude")).unwrap();
         let look = || look_in(Some(bin.as_os_str()), &|_| false);
         assert_eq!(look(), Search::Found(bin.join("claude")));

@@ -1,15 +1,12 @@
 import Foundation
 
 public protocol CrossingOps: Sendable {
-    func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String)
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile]
-    func seatProblem(_ agent: CrossingAgent) async -> String?
 
-    func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String
-    func giveSeatBack(_ agent: CrossingAgent, token: String) async throws(CrossingError)
-
-    func stopAgent(_ agent: CrossingAgent) async throws(CrossingError)
-    func restartAgent(_ agent: CrossingAgent) async throws(CrossingError)
+    func keptOptions(_ agent: CrossingAgent, on device: SessionDevice) async -> [String]?
+    func stopAgent(_ agent: CrossingAgent, takesOff: Bool) async throws(CrossingError) -> Bool
+    func restartAgent(_ agent: CrossingAgent, options: [String]?) async throws(CrossingError)
+    func aliveOnWindows(_ agent: CrossingAgent) async -> Bool?
 
     func commitWork(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
     func undoCommit(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> String?
@@ -22,23 +19,17 @@ public protocol CrossingOps: Sendable {
     func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
     func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
 
-    func startOnMac(_ agent: CrossingAgent, prompt: String) async throws(CrossingError) -> String
-    func stopOnMac(_ handle: String) async
+    func startOnMac(_ agent: CrossingAgent, prompt: String, options: [String]?) async throws(CrossingError) -> String
 
-    func seatBound(_ agent: CrossingAgent) async -> Bool
     func aliveOnMac(_ agent: CrossingAgent) async -> Bool?
     func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation?
 
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
     func leaveResults(_ file: CrossingFile, onWindows: Bool) async -> String?
 
-    func freeOldSeatOnMac(_ agent: CrossingAgent) async
-    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat?
-    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool
+    func giveOldSeatBack(_ seat: ParkedSeat, _ agent: CrossingAgent, on device: SessionDevice) async -> SessionError?
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError)
-    func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
-    func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError)
-    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError)
+    func pauseOnMac(_ record: CrossingRecord, takesOff: Bool) async throws(CrossingError) -> Bool
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot
     func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
     func undoUnnotedCommitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
@@ -52,16 +43,13 @@ public protocol CrossingOps: Sendable {
 extension CrossingOps {
     public func sendToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool { try await moveToWindows(file) }
     public func leaveResults(_ file: CrossingFile, onWindows: Bool) async -> String? { nil }
-    public func freeOldSeatOnMac(_ agent: CrossingAgent) async {}
-    public func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? { nil }
-    public func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) {}
 }
 
 public actor CrossingEngine {
     let ops: any CrossingOps
     let store: CrossingStore
-    let seatTimeout: Duration
-    let seatPoll: Duration
+    let awakeTimeout: Duration
+    let awakePoll: Duration
     let clock: WaitClock
     let now: @Sendable () -> Date
     let sleepGuard: SleepGuard?
@@ -69,13 +57,11 @@ public actor CrossingEngine {
     let leftovers: URL
     var busy: Set<String> = []
 
-    public static let minimumKiwi = KiwiVersion(2026, 12, 9)
-
     public static var defaultLeftovers: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge/sobras") }
 
     public init(
         ops: any CrossingOps, store: CrossingStore = CrossingStore(),
-        seatTimeout: Duration = .seconds(180), seatPoll: Duration = .seconds(2), clock: WaitClock = .real,
+        awakeTimeout: Duration = .seconds(180), awakePoll: Duration = .seconds(2), clock: WaitClock = .real,
         now: @escaping @Sendable () -> Date = { Date() }, sleepGuard: SleepGuard? = nil,
         stayHere: @escaping @Sendable () throws -> StayHereList = { try StayHereStore().load() },
         leftovers: URL = CrossingEngine.defaultLeftovers
@@ -85,8 +71,8 @@ public actor CrossingEngine {
         self.stayHere = stayHere
         self.ops = ops
         self.store = store
-        self.seatTimeout = seatTimeout
-        self.seatPoll = seatPoll
+        self.awakeTimeout = awakeTimeout
+        self.awakePoll = awakePoll
         self.clock = clock
         self.now = now
     }
@@ -120,42 +106,46 @@ public actor CrossingEngine {
         onEvent?(.step(.preflight))
         if let problem = a.problem { throw .refused(problem, twin: false) }
         if a.neverLeaves { throw .refused("O projeto \(a.project) está marcado \"nunca sai daqui\": os agentes dele não mudam de computador.", twin: false) }
-        if a.seat != nil {
-            let versions = try await ops.kiwiVersions()
-            if let why = Self.versionProblem(windows: versions.windows, mac: versions.mac) { throw .refused(why, twin: true) }
-        }
-        try await checkSeats(a)
         r.files = try await ops.preflight(a)
-        try await checkSeats(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
 
-        try await step(.holdSeat, &r, onEvent) { r in r.seatToken = try await self.ops.holdSeat(a) }
-        try await step(.stopAgent, &r, onEvent) { _ in try await self.ops.stopAgent(a) }
+        try await step(.stopAgent, &r, onEvent) { r in
+            r.options = await self.ops.keptOptions(a, on: .windows)
+            r.stopAsked = true
+            try self.store.save(r)
+            r.mayWake = try await self.ops.stopAgent(a, takesOff: r.options != nil)
+        }
         try await step(.commitWork, &r, onEvent) { r in r.code = try await self.ops.commitWork(a) }
         try await step(.bringCode, &r, onEvent) { r in r.macCheckout = try await self.ops.bringCode(a, r.code!) }
-        for (stepName, kinds) in [
-            (CrossingStep.moveConversation, [CrossingFile.Kind.conversation]),
-            (.moveKey, [.key]), (.moveCursor, [.cursor, .seen]),
-        ] {
-            try await step(stepName, &r, onEvent) { r in
-                for file in r.files where kinds.contains(file.kind) {
-                    if try await self.ops.moveToMac(file) { r.moved.append(file.kind) }
-                    try? self.store.save(r)
-                }
+        try await step(.moveConversation, &r, onEvent) { r in
+            for file in r.files where file.kind == .conversation {
+                if try await self.ops.moveToMac(file) { r.moved.append(file.kind) }
+                try? self.store.save(r)
             }
         }
         try await step(.startOnMac, &r, onEvent) { r in
-            await self.ops.freeOldSeatOnMac(a)
-            r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt)
+            r.macHandle = try await self.ops.startOnMac(a, prompt: a.arrivalPrompt, options: nil)
         }
-        try await step(.waitForSeat, &r, onEvent) { _ in try await self.waitForSeat(a) }
+        try await step(.confirmAwake, &r, onEvent) { r in try await self.confirmAwake(r) }
         await arrive(&r, onEvent)
     }
 
-    func checkSeats(_ a: CrossingAgent) async throws(CrossingError) {
-        guard let why = await ops.seatProblem(a) else { return }
-        throw .refused(why, twin: false)
+    private func staysAsleep(_ r: CrossingRecord, _ name: CrossingStep) async throws(CrossingError) {
+        guard r.mayWake == true, name != .stopAgent else { return }
+        switch await ops.aliveOnWindows(r.agent) {
+        case false?: return
+        case true?: throw .failed(name, Self.woken(on: .windows))
+        case nil: throw .failed(name, "não consegui ver se ele continua parado no Windows")
+        }
+    }
+
+    static func notWoken(_ a: CrossingAgent, on device: SessionDevice, whileOn other: SessionDevice) -> String {
+        "Não liguei o \(a.handle) no \(device.label), pra não ficarem dois: ele ainda pode estar rodando no \(other.label). Abra a Bridge de novo pra tentar outra vez."
+    }
+
+    static func woken(on device: SessionDevice) -> String {
+        "outro programa acordou o agente no \(device.label) durante a mudança"
     }
 
     private func arrive(_ r: inout CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async {
@@ -179,9 +169,9 @@ public actor CrossingEngine {
         case false?:
             return await undo(r, onEvent)
         case true?:
-            if !r.done.contains(.waitForSeat) {
-                do { try await waitForSeat(r.agent) } catch { return await undo(r, onEvent) }
-                r.done.append(.waitForSeat)
+            if !r.done.contains(.confirmAwake) {
+                do { try await confirmAwake(r) } catch { return await undo(r, onEvent) }
+                r.done.append(.confirmAwake)
                 try? store.save(r)
             }
             await arrive(&r, onEvent)
@@ -205,6 +195,7 @@ public actor CrossingEngine {
             throw .failed(name, "não consegui guardar o diário da travessia: \(error.localizedDescription)")
         }
         do {
+            try await staysAsleep(r, name)
             try await body(&r)
         } catch let error as CrossingError {
             throw error
@@ -216,25 +207,14 @@ public actor CrossingEngine {
         onEvent?(.stepDone(name))
     }
 
-    private func waitForSeat(_ a: CrossingAgent) async throws(CrossingError) {
-        let deadline = clock.now() + seatTimeout
+    private func confirmAwake(_ r: CrossingRecord) async throws(CrossingError) {
+        let deadline = clock.now() + awakeTimeout
         while clock.now() < deadline {
-            if a.seat == nil ? await ops.aliveOnMac(a) == true : await ops.seatBound(a) { return }
+            if await ops.aliveOnMac(r.agent) == true { return try await staysAsleep(r, .confirmAwake) }
             if Task.isCancelled { throw .cancelled }
-            await clock.sleep(seatPoll)
+            await clock.sleep(awakePoll)
         }
-        guard a.seat != nil else { throw .failed(.waitForSeat, "o agente não apareceu ligado no Mac em \(Int(seatTimeout.seconds)) s") }
-        throw .failed(.waitForSeat, "o agente não voltou ao canal no Mac em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
-    }
-
-    func waitForWindowsSeat(_ a: CrossingAgent) async throws(CrossingError) {
-        let deadline = clock.now() + seatTimeout
-        while clock.now() < deadline {
-            if await ops.seatBoundOnWindows(a) { return }
-            if Task.isCancelled { throw .cancelled }
-            await clock.sleep(seatPoll)
-        }
-        throw .failedBack(.startOnWindows, "o agente não voltou ao canal no Windows em \(Int(seatTimeout.seconds)) s (o `kiwi join` não rodou?)")
+        throw .failed(.confirmAwake, "o agente não apareceu ligado no Mac em \(Int(awakeTimeout.seconds)) s")
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
@@ -251,7 +231,7 @@ public actor CrossingEngine {
         var problems: [String] = []
         let a = r.agent
         let running = CrossingStep.allCases.first { !r.done.contains($0) }
-        let started = r.done + (running.map { r.phase == .crossing && $0 != .preflight && $0 != .stopAgent ? [$0] : [] } ?? [])
+        let started = r.done + (running.map { r.phase == .crossing && $0 != .preflight && ($0 != .stopAgent || r.stopAsked == true) ? [$0] : [] } ?? [])
         let undone = Set(r.undone ?? [])
         let steps = started.reversed().filter { !undone.contains($0) }
         if !keepDiverged, steps.contains(.moveConversation), let why = await undoBlocker(r) {
@@ -262,45 +242,65 @@ public actor CrossingEngine {
             if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
                 switch name {
-                case .preflight, .waitForSeat, .releaseWindows:
+                case .preflight, .confirmAwake, .releaseWindows:
                     break
-                case .holdSeat:
-                    if let token = r.seatToken { try await ops.giveSeatBack(a, token: token) }
                 case .stopAgent:
-                    try await ops.restartAgent(a)
+                    if running == .stopAgent, try await diesOnWindows(a) == false { break }
+                    try await ops.restartAgent(a, options: r.options)
                 case .commitWork:
                     guard name.applies(to: a) else { break }
                     let warning = if let code = r.code { try await ops.undoCommit(a, code) } else { try await ops.undoUnnotedCommit(a) }
                     if let warning { warnings.append(warning) }
                 case .bringCode:
                     if let code = r.code, let was = r.macCheckout { try await ops.undoBringCode(a, code, was) }
-                case .moveConversation, .moveKey, .moveCursor:
-                    let kinds: [CrossingFile.Kind] = name == .moveConversation ? [.conversation] : name == .moveKey ? [.key] : [.cursor, .seen]
-                    for file in r.files.reversed() where kinds.contains(file.kind) && r.moved.contains(file.kind) {
-                        if keepDiverged, file.kind == .conversation, try await ops.conversationRelation(file) == .diverged {
+                case .moveConversation:
+                    for file in r.files where file.kind == .conversation && r.moved.contains(file.kind) {
+                        if keepDiverged, try await ops.conversationRelation(file) == .diverged {
                             kept = try keepLeftover(file.macPath, sessionID: a.sessionID)
                         } else {
                             _ = try await ops.moveToWindows(file)
-                            if file.kind == .conversation, let left = await ops.leaveResults(file, onWindows: false) { warnings.append(left) }
+                            if let left = await ops.leaveResults(file, onWindows: false) { warnings.append(left) }
                         }
                         r.moved.removeAll { $0 == file.kind }
                         try? store.save(r)
                     }
                 case .startOnMac:
-                    if let handle = r.macHandle { await ops.stopOnMac(handle) }
+                    _ = try await ops.pauseOnMac(r, takesOff: true)
                 }
                 r.undone = (r.undone ?? []) + [name]
                 try? store.save(r)
             } catch {
                 problems.append(error.description)
+                if name == .startOnMac {
+                    problems.append(Self.notWoken(a, on: .windows, whileOn: .mac))
+                    break
+                }
             }
         }
         if problems.isEmpty {
+            await giveOldSeatBack(r)
             store.delete(a.sessionID)
         } else {
             try? store.save(r)
         }
         return (problems, kept, warnings)
+    }
+
+    private func diesOnWindows(_ a: CrossingAgent) async throws(CrossingError) -> Bool {
+        guard let dies = await dies({ await self.ops.aliveOnWindows(a) }) else {
+            throw .failed(.stopAgent, "não consegui ver se ele ainda roda no Windows")
+        }
+        return dies
+    }
+
+    func dies(_ isAlive: @Sendable () async -> Bool?) async -> Bool? {
+        let deadline = clock.now() + Self.dyingTime
+        var alive = await isAlive()
+        while alive != false, clock.now() < deadline {
+            await clock.sleep(Self.dyingPoll)
+            alive = await isAlive()
+        }
+        return alive.map { !$0 }
     }
 
     public func recover(onEvent: (@Sendable (String, CrossingEvent) -> Void)? = nil) async -> [String: [String]] {
@@ -369,30 +369,4 @@ public actor CrossingEngine {
     func updateSleep() {
         sleepGuard?.update(migratedAgents: store.all().count { $0.phase != .crossing })
     }
-
-    static func versionProblem(windows: String, mac: String) -> String? {
-        guard let w = KiwiVersion(windows), let m = KiwiVersion(mac) else {
-            return "Não reconheci a versão do kiwi (Windows: \(windows.prefix(20)), Mac: \(mac.prefix(20)))."
-        }
-        if w < minimumKiwi || m < minimumKiwi {
-            return "O kiwi precisa ser \(minimumKiwi) ou mais novo nos dois computadores (Windows: \(w), Mac: \(m))."
-        }
-        return nil
-    }
-}
-
-public struct KiwiVersion: Sendable, Comparable, CustomStringConvertible {
-    public let parts: [Int]
-
-    public init(_ year: Int, _ month: Int, _ day: Int) { parts = [year, month, day] }
-
-    public init?(_ text: String) {
-        let word = text.split(whereSeparator: { $0.isWhitespace }).first { $0.first?.isNumber == true } ?? ""
-        let numbers = word.split(separator: ".").map { Int($0) }
-        guard numbers.count >= 3, numbers.allSatisfy({ $0 != nil }) else { return nil }
-        parts = numbers.map { $0! }
-    }
-
-    public static func < (a: Self, b: Self) -> Bool { a.parts.lexicographicallyPrecedes(b.parts) }
-    public var description: String { parts.map(String.init).joined(separator: ".") }
 }

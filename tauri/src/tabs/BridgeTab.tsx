@@ -84,7 +84,7 @@ function PlaceCard({
           <li key={agent.id ?? agent.name} className="token">
             <Character role={agent.role} mood={agent.mood} size={56} />
             <MiddleName name={agent.name} />
-            <small className="secondary">{agent.under ?? agent.task ?? "sem tarefa"}</small>
+            <small className="secondary">{agent.project}</small>
             {agent.inTerminal ? <span className="pill gray">no terminal</span> : null}
           </li>
         ))}
@@ -134,25 +134,12 @@ export const inTerminalHere = (sessions: AgentsState): number =>
   sessions.state === "seen" ? sessions.view.inTerminal.length : 0;
 
 function sessionAgent(line: AgentLine): Agent {
-  const seat = line.seat;
-  if (seat === null) {
-    return {
-      id: line.id,
-      name: line.label,
-      role: line.role,
-      project: line.folderName,
-      task: null,
-      under: line.folderName,
-      mood: moodOf(line.shown),
-    };
-  }
   return {
     id: line.id,
-    name: `@${seat.handle}`,
+    name: line.label,
     role: line.role,
     project: line.folderName,
-    task: seat.task?.title ?? null,
-    mood: seat.needsPerson ? "needsYou" : moodOf(line.shown),
+    mood: moodOf(line.shown),
   };
 }
 

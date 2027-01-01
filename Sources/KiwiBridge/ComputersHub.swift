@@ -18,6 +18,8 @@ struct HubAround {
     let host: HostModel
     let computers: [HostComputer]
     var account: [HostAccount.Computer] = []
+    var links: [HostAccount.Link] = []
+    var toldNames: [UInt64: String] = [:]
     var book = FirstOpenColors.book
     @Binding var chosen: String
     var notices: [String] = []
@@ -49,13 +51,14 @@ struct HubAround {
     }
 
     @MainActor func spokes(_ home: ComputerHub.Home, isHomeClosed: Bool = false) -> [ComputerHub.Spoke] {
-        isHomeClosed ? all(nil) : ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+        let shown = isHomeClosed ? all(nil) : ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+        return ComputerHub.withTies(shown, links: links, account: account, twin: twin)
     }
 
     @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
-            account: account, standing: standing)
+            account: account, toldNames: toldNames, standing: standing)
     }
 
     func leaves(_ one: HostComputer) -> [String] { Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) }
@@ -197,6 +200,9 @@ struct ComputersHub: View {
                 if let under = spoke.under, spoke.isWell || !(isShort || inRow) {
                     Text(under).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
+                if let tied = spoke.tied, spoke.opens != .join, inRow {
+                    Text(tied).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
+                }
                 if spoke.opens == .join {
                     Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
                 }
@@ -205,6 +211,7 @@ struct ComputersHub: View {
         }
         .buttonStyle(HubButton(isChosen: isChosen, warns: !spoke.isWell))
         .help(spoke.name)
+        .accessibilityHint(inRow || spoke.opens == .join ? "" : spoke.tied ?? "")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
@@ -292,13 +299,16 @@ struct ComputersHubDemo: View {
 
     var body: some View {
         if starts {
-            StartAgainView(name: "Servidor", isAll: demo.wasForgottenByAll, forget: { starts = false }, start: { starts = false }, close: { starts = false })
+            StartAgainView(
+                name: demo.wasForgottenByServer ? "Servidor" : "Torre", isAll: demo.wasForgottenByAll, mayStart: !demo.wasForgottenByServer,
+                forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
             JoinDemo(joins) { self.joins = nil }
         } else if let host {
             BridgeView(
                 hub: HubAround(
-                    host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
+                    host: host, computers: forgets ? [] : demo.computers, account: demo.account, links: demo.links, book: book,
+                    chosen: $chosen,
                     notices: (forgets ? notices : [])
                         + ComputerHub.pontesLines(
                             demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),

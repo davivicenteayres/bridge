@@ -5,12 +5,9 @@ import SwiftUI
 @main
 struct KiwiBridgeApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
-    @State private var model = AppModel(demo: Self.isDemo, builds: Self.builds)
-    @State private var gate = GateModel(demo: Self.isDemo, builds: Self.builds)
+    @State private var model = AppModel(demo: Self.isDemo)
 
     @State private var host = Self.isDemo ? nil : HostModel.here()
-
-    static let builds = BuildApprovals()
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
@@ -28,6 +25,7 @@ struct KiwiBridgeApp: App {
     init() {
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
+        if !Self.isDemo { OldGate.clear() }
         if let theme = DemoTheme.from(CommandLine.arguments, demo: Self.isDemo) {
             NSApplication.shared.appearance = NSAppearance(named: theme == .dark ? .darkAqua : .aqua)
         } else if !Self.isDemo {
@@ -41,11 +39,9 @@ struct KiwiBridgeApp: App {
                 .frame(minWidth: Self.leastWidth, minHeight: Self.leastHeight)
                 .buttonBorderShape(.capsule)
                 .environment(model)
-                .environment(gate)
                 .environment(host)
                 .task {
                     model.startPolling()
-                    gate.start()
                     host?.start()
                     if Self.wantsLeast, let window = NSApp.windows.first(where: { $0.title == "Bridge" }) {
                         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: Self.leastWidth, height: window.frame.height)), display: true)
@@ -82,11 +78,10 @@ struct KiwiBridgeApp: App {
                 .themed(demo: Self.demoColors)
                 .buttonBorderShape(.capsule)
                 .environment(model)
-                .environment(gate)
                 .environment(host)
                 .task { model.startPolling() }
         } label: {
-            MenuBarLabel(gate: gate) {
+            Group {
                 if let icon = Self.menuBarIcon {
                     Image(nsImage: icon)
                 } else {
@@ -128,25 +123,5 @@ struct KiwiBridgeApp: App {
         case .game: "pause.circle"
         case .offline, .unknown, nil: "point.3.connected.trianglepath.dotted"
         }
-    }
-}
-
-struct MenuBarLabel<Content: View>: View {
-    let gate: GateModel
-    @ViewBuilder var content: Content
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        content
-            .overlay(alignment: .topTrailing) {
-                if gate.current != nil {
-                    Circle().fill(.pink).frame(width: 6, height: 6).offset(x: 2, y: -1)
-                }
-            }
-            .task { gate.start() }
-            .onChange(of: gate.attention) {
-                openWindow(id: "main")
-                NSApp.activate()
-            }
     }
 }

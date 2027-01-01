@@ -46,6 +46,8 @@ impl Screen for Paper {
     }
 }
 
+const BOTH: [Provider; 2] = [Provider::GitHub, Provider::Google];
+
 struct Fake {
     joins: RefCell<VecDeque<Done>>,
     logins: RefCell<Vec<Provider>>,
@@ -125,7 +127,7 @@ async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended,
     let both = async {
         tokio::select! {
             () = door.keep(&people) => unreachable!(),
-            ended = join(&place, &paper) => ended,
+            ended = join(&place, async || BOTH.to_vec(), &paper) => ended,
         }
     };
     let ended = timeout(Duration::from_secs(5), both).await.unwrap();
@@ -166,6 +168,21 @@ async fn it_asks_for_the_account_once_and_then_says_why_not() {
 }
 
 #[tokio::test]
+async fn it_only_asks_which_login_when_the_server_has_both() {
+    let asks = "Entrar com: 1 GitHub, 2 Google.";
+    for (known, types, with, says) in [
+        (&BOTH[..], &["2"][..], Some(Provider::Google), asks),
+        (&BOTH[..], &[], None, asks),
+        (&BOTH[..1], &[], Some(Provider::GitHub), ONLY_GITHUB),
+        (&[], &[], Some(Provider::GitHub), UNTOLD),
+    ] {
+        let paper = Paper::that_types(types);
+        assert_eq!(provider(known, &paper).await, with);
+        assert_eq!(*paper.said.borrow(), [says]);
+    }
+}
+
+#[tokio::test]
 async fn a_closed_input_gives_up_and_joins_nothing() {
     let (ended, paper, people) = joining(&[joined()], &[], true).await;
     assert_eq!(ended, Ended::Not);
@@ -188,7 +205,7 @@ async fn with_nobody_at_the_door_it_says_so() {
         types: RefCell::default(),
         said: RefCell::default(),
     };
-    let ended = join(Path::new("/nowhere/door"), &paper).await;
+    let ended = join(Path::new("/nowhere/door"), async || BOTH.to_vec(), &paper).await;
     assert_eq!(ended, Ended::Not);
     assert_eq!(paper.said.borrow().len(), 1);
 }

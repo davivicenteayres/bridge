@@ -2,8 +2,8 @@ import type { TabId } from "./tabs.ts";
 
 export type Opening = { tab: TabId; start: TabId; chosen: boolean };
 
-export function opening(start: TabId, focused: boolean): Opening {
-  return focused ? { tab: "requests", start, chosen: true } : { tab: start, start, chosen: false };
+export function opening(start: TabId): Opening {
+  return { tab: start, start, chosen: false };
 }
 
 export function arrived(now: Opening, start: TabId): Opening {

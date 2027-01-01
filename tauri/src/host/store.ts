@@ -10,7 +10,6 @@ import type { Path, Reach } from "./people.ts";
 import {
   another,
   endLine,
-  freeSeatLine,
   isLook,
   changesCrossings,
   isMove,
@@ -38,8 +37,6 @@ import {
   noCodeLine,
   type HostCode,
   type KeptAside,
-  type Mute,
-  type Seat,
 } from "./words.ts";
 
 export type HostComputer = {
@@ -56,7 +53,6 @@ export type Errand = {
   step: Step;
   leftOut: LeftOut | null;
   crossing: string | null;
-  seat: Seat | null;
   ended: Ended | null;
   notAsked: Unasked | null;
 };
@@ -79,7 +75,6 @@ export type HostView = {
   stuck: readonly Stuck[];
   unreadable: number;
   kept: readonly KeptAside[];
-  mute: readonly Mute[];
 };
 
 export type CodeSeen = "looking" | HostCode | { not: string };
@@ -93,7 +88,7 @@ function movedOf(ended: Ended | null): Moved | null {
 
 function saysTwoAwake(ended: Ended | null): boolean {
   const moved = movedOf(ended);
-  if (moved === null || "arrived" in moved) return false;
+  if (moved === null || "arrived" in moved || "arrivedStillListed" in moved) return false;
   return ("stayed" in moved ? moved.stayed : moved.unsettled) === "twoAwake";
 }
 
@@ -110,7 +105,7 @@ const isHere = (here: HereNow) =>
 export function isGood({ ended }: Errand): boolean {
   if (ended === null || typeof ended === "string") return false;
   if ("moved" in ended) return "arrived" in ended.moved && ended.moved.arrived === "awake";
-  if ("stopped" in ended) return !ended.stopped.stillListed && !ended.stopped.seatStuck;
+  if ("stopped" in ended) return !ended.stopped.stillListed;
   if ("opened" in ended) return !ended.opened.withoutReading;
   if ("here" in ended) return isHere(ended.here);
   if ("said" in ended) return ended.said !== "queuedBehindPermission";
@@ -135,14 +130,11 @@ export function mayTryAgain({ ended, request }: Errand): boolean {
 }
 
 export const asksToGoOn = (step: Step): boolean =>
-  typeof step === "object" && ("big" in step || "claude" in step || "seat" in step);
+  typeof step === "object" && ("big" in step || "claude" in step);
 
 export function lineOf(errand: Errand): string {
   if (errand.notAsked !== null) return notAskedLine(errand.notAsked, errand.shown);
-  if (errand.ended !== null)
-    return (
-      endLine(errand.ended, errand.request, errand.shown) + freeSeatLine(errand.ended, errand.seat)
-    );
+  if (errand.ended !== null) return endLine(errand.ended, errand.request, errand.shown);
   return stepLine(errand.step, errand.request, errand.shown);
 }
 
@@ -225,7 +217,6 @@ const nothing: HostView = {
   stuck: [],
   unreadable: 0,
   kept: [],
-  mute: [],
   names: {},
   drafts: {},
 };
@@ -313,7 +304,6 @@ export class HostStore {
       shown,
       step: "asking",
       leftOut: null,
-      seat: null,
       crossing: null,
       ended: null,
       notAsked: null,
@@ -414,10 +404,6 @@ export class HostStore {
         if ("isBig" in event.what) {
           const step = { big: event.what.isBig };
           return this.change(event.errand, () => ({ step }));
-        }
-        if ("leavesSeat" in event.what) {
-          const seat = event.what.leavesSeat;
-          return this.change(event.errand, () => ({ step: { seat }, seat }));
         }
         if ("ordersClaude" in event.what) {
           const step = { claude: event.what.ordersClaude, since: Date.now() };
@@ -525,13 +511,12 @@ export class HostStore {
           id,
           this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
         ]);
-        const { stuck, unreadable, kept, mute } = read;
+        const { stuck, unreadable, kept } = read;
         this.put({
           names: { ...this.view.names, ...Object.fromEntries(names) },
           stuck,
           unreadable,
           kept,
-          mute,
         });
       }
       if (errand.request.kind === "crossings") {

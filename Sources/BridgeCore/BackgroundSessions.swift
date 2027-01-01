@@ -182,12 +182,13 @@ public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
 public struct BackgroundSessionsConfig: Sendable {
     public var macClaudePath: String = BackgroundSessionsConfig.findClaude()
     public var macJobs: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/jobs")
-    public var macKiwiPath: String = LocalChannels.findKiwi() ?? "kiwi"
+    public var macKiwiPath: String = OldKiwi.find() ?? "kiwi"
     public var listTimeout: Duration = .seconds(15)
     public var startTimeout: Duration = .seconds(90)
     public var stopTimeout: Duration = .seconds(30)
     public var stopAllTimeout: Duration = .seconds(60)
     public var accepts: Set<SessionLaunch.PersonStep> = AutoAccept.steps()
+    public var instructions: @Sendable () -> [String] = { ((try? PresetStore().load()) ?? []).map(\.extraInstructions) }
 
     public init() {}
 
@@ -362,7 +363,11 @@ public struct BackgroundSessions: Sendable {
 
     static let windowsCommand = PowerShell.commandLine(windowsScript)
 
-    static func windowsJob(_ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil, firsts: Bool = false) -> Data? {
+    static func windowsJob(
+        _ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil, firsts: Bool = false
+    )
+        -> Data?
+    {
         struct Job: Encodable {
             var exe: Program
             var cmdline: String
@@ -372,7 +377,8 @@ public struct BackgroundSessions: Sendable {
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken, firsts: firsts ? true : nil)) else {
+        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken, firsts: firsts ? true : nil))
+        else {
             return nil
         }
         return Data((json.base64EncodedString() + "\n").utf8)

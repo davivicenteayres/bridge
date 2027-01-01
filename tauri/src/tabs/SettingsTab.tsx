@@ -1,3 +1,4 @@
+import { ours, versionLine } from "../version.ts";
 import { homeRoad, useHomeRoad } from "../host/homeRoad.ts";
 import { HomeClosedCard } from "../ponte/HomeClosed.tsx";
 import { useEffect, useState, type ReactNode } from "react";
@@ -187,6 +188,7 @@ export function SettingsScreen({
         </Glass>
       ))}
       {appearance}
+      <p className="tertiary">{versionLine(ours)}</p>
     </Page>
   );
 }

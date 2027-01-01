@@ -9,13 +9,12 @@ Bridge shows the coding agents (Claude Code background sessions) running on each
 - **Agents:** who is running on each computer, on what, and whether it is working, resting or needs you.
 - **Bridge:** bring an agent to this computer or send it to another one. It picks up where it stopped.
 - **Presets:** the roles you use, with their model, effort, tools and permissions.
-- **Requests:** a build an agent asks for only runs after you confirm it.
 
 ## What is here
 
 | Folder | What it is |
 |---|---|
-| `Sources`, `Tests`, `Packages` | Bridge for Mac, in Swift |
+| `Sources`, `Tests` | Bridge for Mac, in Swift |
 | `tauri` | Bridge for Windows, in Rust and TypeScript |
 | `tauri/host` | `bridge-host`, which connects your computers to each other, on Linux too |
 | `tauri/fake-accounts` | A stand-in accounts server, for the tests only |
@@ -53,7 +52,7 @@ With `--demo`, Bridge opens with made-up data and touches no computer:
 open "build/app.noindex/Bridge.app" --args --demo
 ```
 
-`--section agents|bridge|presets|requests|history|settings` opens a given tab.
+`--section agents|bridge|presets|history|settings|profile` opens a given tab.
 
 ## More
 

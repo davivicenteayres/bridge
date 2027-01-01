@@ -17,7 +17,6 @@ const foot = (isAboutHome: boolean) =>
       here={{ state: "known", computer: "windows" }}
       link="nao-ligado"
       demo={false}
-      channels={false}
     />,
   );
 

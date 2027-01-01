@@ -27,13 +27,16 @@ import Observation
     private(set) var account: HostAccount?
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
+    private(set) var logins: [HostProvider]?
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
     private(set) var isInBrowser = false
     private(set) var hasRemoved = false
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
-    private(set) var forgotYou: [HostMachine] = []
+    private(set) var toldNames: [UInt64: String] = [:]
+    private(set) var forgotYou: [HostForgotYou] = []
+    var whoForgotYou: HostForgotYou? { forgotYou.first(where: \.controls) ?? forgotYou.first }
     private var gone: [HostGone] = []
     private(set) var standing = HostStanding.fine
     private(set) var vouching: Vouching?
@@ -57,6 +60,7 @@ import Observation
     private var asked: [Vouching.Asked] = []
     private var replied: Set<UInt64> = []
     private var typing: UInt64?
+    @ObservationIgnored var asksLogins: () -> AsyncStream<[HostProvider]> = { AsyncStream { $0.finish() } }
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
@@ -67,6 +71,14 @@ import Observation
 
     func look() {
         if !isGoing(.account) { ask(.account) }
+    }
+
+    var offered: [HostProvider] { logins ?? [.github] }
+
+    var closedLine: String? { owner.closedLine(logins) }
+
+    func seeLogins() async {
+        for await told in asksLogins() { logins = told }
     }
 
     func enter(_ provider: HostProvider) {
@@ -171,7 +183,7 @@ import Observation
 
     func tellGone() {
         for one in gone { tellsGone(one.machine, names[one.machine], one.isFromHere ? .us : .elsewhere) }
-        for one in forgotYou { tellsGone(one, names[one], .them) }
+        for one in forgotYou { tellsGone(one.machine, names[one.machine], .them) }
     }
 
     func change(_ request: HostRequest) {
@@ -181,6 +193,7 @@ import Observation
 
     func hear(_ event: HostEvent) {
         switch event {
+        case .toldNames(let all): toldNames = Dictionary(all.map { ($0.number, $0.name) }) { first, _ in first }
         case .forgotten(let all): forgotten = all
         case .gone(let all):
             gone = all

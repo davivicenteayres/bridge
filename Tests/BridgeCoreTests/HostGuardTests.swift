@@ -156,29 +156,6 @@ import Testing
         }
     }
 
-    @Test func aLookAtTheSeatIsSignedOnlyToBringThatAgent() throws {
-        let look = { (agent: String) in with(looking, data: #"{"seat":{"agent":"\#(agent)"}}"#) }
-        let seat = look(Self.agent)
-        let asks: [(HostRequest, HostOrder, Bool)] = [
-            (.bringHere(from: there, agent: Self.agent, Self.landing), seat, true),
-            (.bringHere(from: there, agent: Self.agent, Self.landing, code: tree), seat, true),
-            (.bringHere(from: there, agent: Self.agent, Self.landing), look("other"), false),
-            (.sendAway(to: there, agent: Self.agent, Self.landing, code: tree), seat, false),
-            (.code(on: there, agent: Self.agent), seat, false),
-        ]
-        for (at, (request, order, isSigned)) in asks.enumerated() {
-            var kept = keeping(request)
-            #expect(kept.judge(signing: order, for: 7) == (isSigned ? .sign(order.orderText) : .refuse), "\(at)")
-        }
-    }
-
-    @Test func theSeatThatStaysIsWrittenAsTheHostWritesIt() throws {
-        let crossing = String(repeating: "a", count: 32)
-        let data = #"{"give":{"kind":"claude","crossing":"\#(crossing)","agent":"\#(Self.agent)","seatStays":true}}"#
-        let invented = try JSONDecoder().decode(HostInvented.self, from: Data(data.utf8))
-        #expect(HostWords.giving(Self.agent, .claude, nil, invented) == data)
-    }
-
     @Test func theCodeAskedForIsTheCodeThatWasShown() throws {
         let another = try #require(HostTree(String(repeating: "cd", count: 20)))
         let order = try #require(orders.last)

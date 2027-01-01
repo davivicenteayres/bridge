@@ -105,7 +105,7 @@ test("only a computer that is really joined counts as back", async () => {
 
 test("without a yes from here the screen says who, until it is closed", async () => {
   const told: [HostEvent, string][] = [
-    [{ kind: "forgotYou", by: [mac] }, "“Mac” esqueceu este Windows."],
+    [{ kind: "forgotYou", by: [{ machine: mac, controls: true }] }, "“Mac” esqueceu este Windows."],
     [
       { kind: "gone", all: [{ machine: mac, isFromHere: false }] },
       "“Mac” foi esquecido em outro computador seu.",
@@ -159,17 +159,12 @@ test("what could not be ended is said, and a key left behind is another thing", 
 
 test("the sheet waits only for a change the Mac can still finish", async () => {
   const card = { session: "s", title: "t", reached: "r", since: "x", note: "n" };
-  expect(farewell({ link: "live", stuck: [], builds: null }).waits).toBeNull();
-  expect(farewell({ link: "stale", stuck: [card], builds: null }).waits).toBeNull();
-  expect(farewell({ link: "stale", stuck: [card], builds: null }).lines.at(-1)).toContain(
-    "parou no meio",
-  );
-  const held = farewell({ link: "live", stuck: [card], builds: null });
+  expect(farewell({ link: "live", stuck: [] }).waits).toBeNull();
+  expect(farewell({ link: "stale", stuck: [card] }).waits).toBeNull();
+  expect(farewell({ link: "stale", stuck: [card] }).lines.at(-1)).toContain("parou no meio");
+  const held = farewell({ link: "live", stuck: [card] });
   expect(held.waits).toBe(homeTexts.stuck);
-  expect(farewell({ link: "live", stuck: [], builds: null }).lines).toEqual([]);
-  expect(farewell({ link: "live", stuck: [], builds: [] }).lines).toEqual([
-    "Os builds pedidos por agentes do Windows deixam de funcionar.",
-  ]);
+  expect(farewell({ link: "live", stuck: [] }).lines).toEqual([]);
   const html = renderToStaticMarkup(
     <ForgetAsk name="Mac" home={held} onDone={() => {}} onForget={() => {}} />,
   );

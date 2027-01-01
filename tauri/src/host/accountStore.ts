@@ -12,6 +12,8 @@ import type {
   AccountRequest,
   AccountWhy,
   Forgotten,
+  ForgotYou,
+  ToldNames,
   Provider,
   Standing,
   You,
@@ -47,14 +49,15 @@ export type AccountView = {
   done: Done | null;
   refused: Refused | null;
   forgotten: readonly Forgotten[];
-  forgotYou: readonly string[];
+  toldNames: ToldNames;
+  forgotYou: readonly ForgotYou[];
   standing: Standing;
   vouching: Vouching | null;
   names: Readonly<Record<string, string>>;
   since: Readonly<Record<string, number>>;
 };
 
-const nobody: You = {
+export const nobody: You = {
   machine: null,
   name: "",
   provider: null,
@@ -74,6 +77,7 @@ const nothing: AccountView = {
   done: null,
   refused: null,
   forgotten: [],
+  toldNames: {},
   forgotYou: [],
   standing: "fine",
   vouching: null,
@@ -227,6 +231,8 @@ export class AccountStore {
         const seen = event.all.map((one) => [one.machine, nameOf(one)]);
         return this.put({ names: { ...this.view.names, ...Object.fromEntries(seen) } });
       }
+      case "toldNames":
+        return this.put({ toldNames: event.names });
       case "forgotten":
         return this.put({ forgotten: event.all });
       case "forgotYou":

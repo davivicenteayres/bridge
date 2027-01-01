@@ -6,7 +6,7 @@ export type Tools = "lean" | "full";
 
 export type Preset = {
   builtIn: boolean;
-  channelsRole: string | null;
+  role: string | null;
   contextWindow: number;
   effort: string;
   extraInstructions: string;
@@ -55,7 +55,7 @@ export function parsePreset(value: unknown): Preset | null {
   const flags = ["builtIn", "skipPermissions"];
   if (texts.some((key) => typeof v[key] !== "string")) return null;
   if (flags.some((key) => typeof v[key] !== "boolean")) return null;
-  const role = v["channelsRole"] ?? null;
+  const role = v["role"] ?? null;
   const outside = v["openFromOutside"] ?? false;
   const others = v["openFromOthers"] ?? false;
   const reads = v["readOutside"] ?? false;
@@ -68,7 +68,7 @@ export function parsePreset(value: unknown): Preset | null {
   if (typeof window !== "number" || !Number.isInteger(window)) return null;
   return {
     builtIn: v["builtIn"] === true,
-    channelsRole: role,
+    role,
     contextWindow: window,
     effort: String(v["effort"]),
     extraInstructions: String(v["extraInstructions"]),
@@ -132,7 +132,7 @@ export function parseChoices(value: unknown): Choices | null {
 
 const fields = [
   "builtIn",
-  "channelsRole",
+  "role",
   "contextWindow",
   "effort",
   "extraInstructions",
@@ -176,11 +176,11 @@ export function needsConfirmation(turningOn: boolean, saved: Preset): boolean {
 }
 
 export function roleOf(preset: Preset): Role | null {
-  return roles.find((role) => role === preset.channelsRole) ?? null;
+  return roles.find((role) => role === preset.role) ?? null;
 }
 
 export function summaryOf(preset: Preset, choices: Choices): string {
-  const role = choices.roles.find((choice) => choice.id === preset.channelsRole);
+  const role = choices.roles.find((choice) => choice.id === preset.role);
   return preset.builtIn && role !== undefined ? role.summary : "Criado por você";
 }
 

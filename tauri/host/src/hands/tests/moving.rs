@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use bridge_core::sessions::{AcceptFuture, PersonStep, WarningAccepter};
 
 use super::*;
@@ -10,13 +12,10 @@ pub(crate) const AGENT: &str = "7d86d518-b982-4015-a022-6f47f914e5a1";
 pub(crate) const SHORT: &str = "7d86d518";
 type Change<'a> = &'a dyn Fn(&mut Agent);
 
-const NO_SEATS: &str = r#"{"version":1,"seats":[]}"#;
-
 pub(crate) struct Agent {
     pub(crate) status: Option<&'static str>,
     pub(crate) git: Option<(&'static str, &'static str)>,
     pub(crate) runs_git: bool,
-    pub(crate) seats: String,
     pub(crate) comes_back: bool,
     pub(crate) can_stop: bool,
     pub(crate) can_remove: bool,
@@ -28,10 +27,18 @@ pub(crate) struct Agent {
     pub(crate) last_words: bool,
     pub(crate) version: &'static str,
     pub(crate) blocks: Option<PathBuf>,
-    pub(crate) no_seat: Option<&'static str>,
     pub(crate) has_claude: bool,
+    pub(crate) wakes_after: Option<usize>,
+    pub(crate) removes: Option<PathBuf>,
+    claude_calls: usize,
     pub(crate) is_folder_trusted: bool,
     pub(crate) asked_to_trust: usize,
+}
+
+impl Agent {
+    pub(crate) fn wakes(&mut self) {
+        (self.status, self.is_listed) = (Some("idle"), true);
+    }
 }
 
 struct SaysYes(Arc<StdMutex<Agent>>);
@@ -92,7 +99,6 @@ impl There {
             status: (!starts_asleep).then_some("idle"),
             git: Some(("", "")),
             runs_git: false,
-            seats: NO_SEATS.to_owned(),
             comes_back: true,
             can_stop: true,
             can_remove: true,
@@ -104,12 +110,27 @@ impl There {
             last_words: false,
             version: "2.1.358 (Claude Code)",
             blocks: None,
-            no_seat: None,
             has_claude: true,
+            wakes_after: None,
+            removes: None,
+            claude_calls: 0,
             is_folder_trusted: true,
             asked_to_trust: 0,
         }));
-        Self::with(place, agent)
+        let there = Self::with(place, agent);
+        there.saves(Some(&["--name", "x", "--model", "haiku"]), None);
+        there
+    }
+
+    pub(crate) fn saves(&self, flags: Option<&[&str]>, worktree: Option<&str>) {
+        let job = self.place.0.join(".claude/jobs").join(SHORT);
+        fs::create_dir_all(&job).unwrap();
+        let state = serde_json::json!({"respawnFlags": flags, "worktreePath": worktree});
+        fs::write(job.join("state.json"), state.to_string()).unwrap();
+    }
+
+    fn claude_calls(&self) -> usize {
+        self.agent().claude_calls
     }
 
     fn with(place: Place, agent: Arc<StdMutex<Agent>>) -> Self {
@@ -127,20 +148,9 @@ impl There {
                 });
                 return said.unwrap_or_else(|| CommandResult::failure(128, "not a repository"));
             }
-            if call.executable == "/opt/kiwi" && has("hold") {
-                return CommandResult::success("a-token-of-more-than-20-letters\n");
-            }
-            if call.executable == "/opt/kiwi" && has("release") {
-                return CommandResult::success("");
-            }
-            if call.executable == "/opt/kiwi" && has("bind") {
-                return now.no_seat.map_or_else(
-                    || CommandResult::success(""),
-                    |why| CommandResult::failure(1, why),
-                );
-            }
-            if call.executable == "/opt/kiwi" {
-                return CommandResult::success(now.seats.clone());
+            now.claude_calls += 1;
+            if now.wakes_after == Some(now.claude_calls - 1) && now.is_listed {
+                now.status = Some("idle");
             }
             if !now.has_claude {
                 return CommandResult::failure(127, "");
@@ -178,6 +188,10 @@ impl There {
                     fs::write(&talk, "a\nadeus\n").unwrap();
                 }
             } else if has("rm") {
+                if let Some(worktree) = now.removes.take() {
+                    fs::remove_dir_all(worktree).unwrap();
+                }
+                now.status = None;
                 now.is_listed = false;
             } else if has("--resume") {
                 if !now.is_folder_trusted {
@@ -223,14 +237,14 @@ impl There {
             },
             runner: runner.clone(),
         };
-        let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
+        let mut host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
+        host.home = Some(place.0.to_string_lossy().into_owned());
         let hands = CoreHands::with(
             Sessions::new(host, runner.clone()).with_accepter(Arc::new(SaysYes(agent.clone()))),
-            Kiwi::new(Some("/opt/kiwi".to_owned()), runner.clone()),
             Box::new(|| Ok(None)),
             shelf(&place),
             false,
-            Moves::On(mover),
+            Moves::ready(mover),
         );
         Self {
             place,
@@ -253,7 +267,6 @@ impl There {
             crossing,
             agent: AGENT.to_owned(),
             code: None,
-            seat_stays: false,
         });
         let data = serde_json::to_string(&giving).unwrap();
         self.hands.act(from, Action::Move, &data, &|| true).await
@@ -352,16 +365,13 @@ async fn one_that_never_arrives_comes_back_and_is_never_released() {
         total,
     };
     assert_eq!(there.follow(MAC, &release).await, not(Why::CrossingClosed));
-    assert_eq!((there.did("rm"), there.did("--resume")), (0, 1));
+    assert_eq!((there.did("rm"), there.did("--resume")), (1, 1));
     there.left('b').await;
 }
 
 #[tokio::test(start_paused = true)]
 async fn what_cannot_move_is_told_before_anything_stops() {
-    let seat = format!(
-        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
-    );
-    let cases: [(Change<'_>, Why); 7] = [
+    let cases: [(Change<'_>, Why); 5] = [
         (&|agent| agent.status = Some("busy"), Why::Busy),
         (&|agent| agent.status = Some("waiting"), Why::NeedsAnswer),
         (&|agent| agent.status = None, Why::NotRunning),
@@ -370,8 +380,6 @@ async fn what_cannot_move_is_told_before_anything_stops() {
             Why::CodeToSend,
         ),
         (&|agent| agent.git = Some(("", "abc123\n")), Why::CodeToSend),
-        (&|agent| agent.seats = "?".to_owned(), Why::SeatsUnread),
-        (&|agent| agent.seats.clone_from(&seat), Why::HasSeat),
     ];
     for (change, why) in cases {
         let there = There::new();
@@ -397,7 +405,6 @@ async fn one_forgotten_while_it_stops_is_turned_on_again_here() {
         crossing: id('a'),
         agent: AGENT.to_owned(),
         code: None,
-        seat_stays: false,
     });
     let data = serde_json::to_string(&giving).unwrap();
     let agent = there.agent.clone();
@@ -434,6 +441,76 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_folder_busy_at_first_opens_later_and_finishes_what_was_left() {
+    for (was_sent, resumes) in [(false, 1), (true, 0)] {
+        let there = There::new();
+        let ledger = there.arrivals.ledger();
+        ledger
+            .paused(&id('a'), MAC, AGENT, stopped(Code::AllSent), 100)
+            .unwrap();
+        if was_sent {
+            let total = Total {
+                bytes: 1,
+                sha256: crate::order::Base64Bytes([1; 32]),
+            };
+            ledger.weighed(&id('a'), MAC, total).unwrap();
+            ledger.sent(&id('a'), MAC, 100).unwrap();
+        }
+        there.agent().status = None;
+        let folder = ledger.folder().to_owned();
+        let There {
+            place,
+            agent,
+            runner,
+            hands,
+            arrivals,
+            ..
+        } = there;
+        let (projects, runs) = (place.0.join("projects"), runner.clone());
+        let opens = move || {
+            let arrivals = Arrivals::open(&folder, Home::at(projects.clone()), 200)?;
+            Ok(Mover {
+                arrivals: Arc::new(arrivals),
+                look: Look {
+                    is_gone: Box::new(|_| true),
+                    started: Box::new(|_| None),
+                    free_bytes: Box::new(|_| Some(u64::MAX)),
+                },
+                runner: runs.clone(),
+            })
+        };
+        let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
+        let late = CoreHands::with(
+            Sessions::new(host, runner.clone()).with_accepter(Arc::new(SaysYes(agent))),
+            Box::new(|| Ok(None)),
+            shelf(&place),
+            false,
+            Moves::opening(Box::new(opens)),
+        );
+        let resumed = || {
+            let calls = runner.calls();
+            let has = |call: &&Call| call.arguments.iter().any(|it| it == "--resume");
+            calls.iter().filter(has).count()
+        };
+        let say = async || {
+            let data = serde_json::json!({"agent": AGENT, "text": "oi"}).to_string();
+            late.act(MAC, Action::Message, &data, &|| true).await
+        };
+        late.turn_on_what_never_left().await;
+        for _ in 0..2 {
+            assert_eq!(say().await, not(Why::CrossingsUnread));
+            assert!(!late.sweep() && late.has_one_open() && resumed() == 0);
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        drop((hands, arrivals));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_ne!(say().await, not(Why::CrossingsUnread));
+        assert!(late.sweep());
+        assert_eq!((resumed(), late.has_one_open()), (resumes, was_sent));
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn one_paused_halfway_is_turned_on_by_its_card_and_by_no_other() {
     let there = There::new();
     let ledger = there.arrivals.ledger();
@@ -461,12 +538,12 @@ async fn it_is_not_let_go_while_it_runs_or_after_its_talk_changed() {
         crossing: id('a'),
         total,
     };
-    there.agent().status = Some("idle");
+    there.agent().wakes();
     assert_eq!(there.follow(MAC, &release).await, not(Why::StillRunning));
     there.agent().status = None;
     fs::write(talk_of(&there.place), "a\nmais\n").unwrap();
     assert_eq!(there.follow(MAC, &release).await, not(Why::TalkChanged));
-    assert_eq!((there.did("rm"), there.phase('a')), (0, Some(Phase::Sent)));
+    assert_eq!((there.did("rm"), there.phase('a')), (1, Some(Phase::Sent)));
 }
 
 #[tokio::test(start_paused = true)]
@@ -535,7 +612,7 @@ async fn the_last_piece_is_kept_when_the_agent_or_its_talk_moved_on() {
     assert_eq!(of_another, Err(Why::CrossingClosed));
     let past = there.hands.piece(MAC, &id('a'), total.bytes).await;
     assert_eq!(past, Err(Why::CrossingClosed));
-    there.agent().status = Some("idle");
+    there.agent().wakes();
     let awake = there.hands.piece(MAC, &id('a'), 0).await;
     assert_eq!(awake, Err(Why::StillRunning));
     there.agent().status = None;
@@ -610,114 +687,160 @@ const fn stopped(code: Code) -> Stopped {
     }
 }
 
-async fn left_its_seat() -> (There, PathBuf) {
+async fn come_back(there: &There) -> Outcome {
+    let back = Following::Back { crossing: id('a') };
+    there.follow(MAC, &back).await
+}
+
+fn resumed(there: &There) -> String {
+    let calls = there.runner.calls().into_iter();
+    let mut lines = calls.map(|call| call.arguments.join(" "));
+    lines.find(|line| line.contains("--resume")).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn whoever_moves_leaves_the_list_at_once_and_comes_back_with_its_options() {
     let there = There::new();
-    there.agent().seats = format!(
-        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
-    );
-    let giving = Moving::Give(Giving {
-        kind: AgentKind::Claude,
-        crossing: id('a'),
-        agent: AGENT.to_owned(),
-        code: None,
-        seat_stays: true,
-    });
-    let data = serde_json::to_string(&giving).unwrap();
-    let left = there.hands.act(MAC, Action::Move, &data, &|| true).await;
-    assert!(matches!(left, Outcome::Leaving(_)), "{left:?}");
-    there.agent().seats = NO_SEATS.to_owned();
-    let ledger = there.arrivals.ledger().folder().to_owned();
-    let kept = ledger.join(format!("seat-{AGENT}.json"));
-    assert!(kept.is_file());
-    let state = fs::read_to_string(ledger.join("a".repeat(32)).join("state.json"));
-    assert!(!state.unwrap().contains("a-token-of"));
-    assert_eq!((there.did("hold"), there.did("bind")), (1, 0));
-    (there, kept)
+    there.left('a').await;
+    assert!(!there.agent().is_listed);
+    assert_eq!((there.did("stop"), there.did("rm")), (1, 1));
+    assert_eq!(come_back(&there).await, Outcome::Followed(Followed::Back));
+    let line = resumed(&there);
+    assert!(line.contains("--name docs-1 --model haiku"), "{line}");
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_seat_waits_here_and_comes_back_with_the_agent() {
-    let (there, kept) = left_its_seat().await;
-    let back = Following::Back { crossing: id('a') };
-    there.follow(MAC, &back).await;
-    assert_eq!((there.did("bind"), there.did("--resume")), (1, 1));
-    assert!(!kept.exists());
+async fn a_bridge_that_closed_in_the_middle_still_knows_the_options() {
+    let there = There::new();
+    there.left('a').await;
+    let there = there.reopen();
+    assert_eq!(come_back(&there).await, Outcome::Followed(Followed::Back));
+    assert!(resumed(&there).contains("--model haiku"));
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_seat_that_does_not_come_back_is_told_and_tried_every_minute() {
-    let (there, kept) = left_its_seat().await;
-    there.agent().no_seat = Some("não deu");
-    there.hands.turn_on_what_never_left().await;
-    assert!(there.hands.mute_here().await.is_empty());
-    let back = Following::Back { crossing: id('a') };
-    there.follow(MAC, &back).await;
-    let mute = there.hands.mute_here().await;
-    assert_eq!((mute.len(), &*mute[0].channel), (1, "docs"));
-    tokio::time::sleep(std::time::Duration::from_secs(61)).await;
-    assert!(kept.is_file() && there.did("bind") >= 2);
-    there.agent().no_seat = None;
-    tokio::time::sleep(std::time::Duration::from_secs(61)).await;
-    assert!(!kept.exists());
-    assert!(there.hands.mute_here().await.is_empty());
+async fn whoever_has_options_the_bridge_does_not_know_stays_listed_until_it_arrived() {
+    for flags in [None, Some(&["--add-dir", "/x"][..])] {
+        let there = There::new();
+        there.saves(flags, None);
+        let total = there.left('a').await;
+        assert_eq!((there.agent().is_listed, there.did("rm")), (true, 0));
+        let release = Following::Release {
+            crossing: id('a'),
+            total,
+        };
+        let released = Followed::Released {
+            still_listed: false,
+        };
+        let told = there.follow(MAC, &release).await;
+        assert_eq!(told, Outcome::Followed(released));
+        assert_eq!(there.did("rm"), 1);
+    }
+}
+
+fn git(folder: &Path, words: &[&str]) -> String {
+    let who = ["-c", "user.name=b1", "-c", "user.email=b1@example.com"];
+    let mut git = std::process::Command::new("git");
+    let done = git.current_dir(folder).args(who).args(words).output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{words:?}");
+    String::from_utf8(done.stdout).unwrap()
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_kiwi_the_token_stays() {
-    let (there, kept) = left_its_seat().await;
-    let without = Kiwi::new(None, there.runner.clone());
-    let held = bridge_core::session_end::HeldSeat::kept("docs".into(), "b1".into(), "x".into());
-    assert!(without.bind(&held, AGENT, "/work/docs").await.is_some());
-    there.agent().seats = "?".to_owned();
-    there.agent().no_seat = Some("não deu");
-    let back = Following::Back { crossing: id('a') };
-    there.follow(MAC, &back).await;
-    assert!(kept.is_file());
-}
+async fn whoever_works_in_a_claude_worktree_goes_and_returns_without_losing_it() {
+    let there = There::new();
+    let repo = there.place.0.join("repo");
+    let worktree = repo.join(".claude/worktrees/b1");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    fs::write(repo.join(".gitignore"), ".env\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "a"]);
+    git(&repo, &["worktree", "add", "-q", ".claude/worktrees/b1"]);
+    fs::write(worktree.join("work.txt"), "x").unwrap();
+    git(&worktree, &["add", "work.txt"]);
+    git(&worktree, &["commit", "-qm", "not sent"]);
+    fs::write(worktree.join(".env"), "x").unwrap();
+    fs::write(worktree.join("not-saved.txt"), "x").unwrap();
+    there.place.with_choices();
+    there.saves(Some(&["--model", "haiku"]), worktree.to_str());
+    there.agent().removes = Some(worktree.clone());
 
-#[tokio::test(start_paused = true)]
-async fn while_the_agent_is_away_nothing_runs_for_its_seat() {
-    let (there, kept) = left_its_seat().await;
-    let known = there.arrivals.ledger().all_readable().unwrap();
-    let gone = Following::Release {
-        crossing: id('a'),
-        total: known[0].total.unwrap(),
+    let total = there.left('a').await;
+    assert_eq!(come_back(&there).await, Outcome::Followed(Followed::Back));
+    assert_eq!(there.left('b').await, total);
+    let release = Following::Release {
+        crossing: id('b'),
+        total,
     };
-    let released = there.follow(MAC, &gone).await;
-    assert!(
-        matches!(released, Outcome::Followed(Followed::Released { .. })),
-        "{released:?}"
-    );
-    there.hands.turn_on_what_never_left().await;
-    let before = there.runner.calls().len();
-    tokio::time::sleep(std::time::Duration::from_secs(600)).await;
-    assert!(there.hands.mute_here().await.is_empty());
-    assert_eq!(there.runner.calls().len(), before);
-    assert!(kept.is_file());
+    let released = Followed::Released { still_listed: true };
+    let told = there.follow(MAC, &release).await;
+    assert_eq!(told, Outcome::Followed(released));
+
+    let fits = Following::Fits {
+        agent: AGENT.to_owned(),
+        landing: super::receiving::landing(),
+    };
+    assert_eq!(there.follow(MAC, &fits).await, not(Why::WorktreeThere));
+    let taking = Moving::Take(Taking {
+        crossing: id('c'),
+        agent: AGENT.to_owned(),
+        total,
+        landing: super::receiving::landing(),
+    });
+    let taking = serde_json::to_string(&taking).unwrap();
+    let taken = there.hands.act(MAC, Action::Move, &taking, &|| true).await;
+    assert_eq!(taken, not(Why::WorktreeThere));
+    assert_eq!(there.phase('c'), None);
+
+    assert_eq!(there.did("rm"), 0);
+    for left in [".env", "not-saved.txt", "work.txt"] {
+        assert!(worktree.join(left).exists(), "{left}");
+    }
+    assert!(git(&worktree, &["log", "--oneline"]).contains("not sent"));
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_agent_with_a_new_seat_in_the_channel_frees_the_old_one() {
-    let (there, kept) = left_its_seat().await;
-    there.agent().no_seat = Some("não deu");
-    let back = Following::Back { crossing: id('a') };
-    there.follow(MAC, &back).await;
-    assert!(kept.is_file());
-    let binds = there.did("bind");
-    there.agent().seats = format!(
-        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b2","session":"{AGENT}","running":true}}]}}"#
-    );
-    there.hands.turn_on_what_never_left().await;
-    assert_eq!((there.did("release"), there.did("bind")), (1, binds));
-    assert!(!kept.exists());
+async fn one_that_another_program_wakes_is_stopped_again_and_never_awake_in_two_places() {
+    let quiet = There::new();
+    quiet.saves(None, None);
+    quiet.left('a').await;
+    let calls = quiet.claude_calls();
+    for leaves_the_list in [true, false] {
+        for call in 1..=calls {
+            let there = There::new();
+            if !leaves_the_list {
+                there.saves(None, None);
+            }
+            there.agent().wakes_after = Some(call);
+            let given = there.give(MAC, id('a')).await;
+            let Outcome::Leaving(leaving) = given else {
+                assert!(there.agent().status.is_some(), "{call}: {given:?}");
+                continue;
+            };
+            let release = Following::Release {
+                crossing: id('a'),
+                total: leaving.total,
+            };
+            let told = there.follow(MAC, &release).await;
+            let left = matches!(told, Outcome::Followed(Followed::Released { .. }));
+            let is_awake = there.agent().status.is_some();
+            assert!(!(left && is_awake), "{leaves_the_list} {call}: {told:?}");
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_token_the_kiwi_no_longer_knows_is_thrown_away() {
-    let (there, kept) = left_its_seat().await;
-    there.agent().no_seat = Some("kiwi: b1 in docs isn't held: kiwi seat hold first");
-    let back = Following::Back { crossing: id('a') };
-    there.follow(MAC, &back).await;
-    assert_eq!(there.did("bind"), 1);
-    assert!(!kept.exists());
+async fn one_woken_after_it_was_packed_is_not_released() {
+    let there = There::new();
+    there.saves(None, None);
+    let total = there.left('a').await;
+    there.agent().status = Some("idle");
+    let release = Following::Release {
+        crossing: id('a'),
+        total,
+    };
+    assert_eq!(there.follow(MAC, &release).await, not(Why::StillRunning));
+    assert_eq!(there.did("rm"), 0);
 }

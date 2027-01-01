@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { ProgressList } from "../bridge/ModeButtons.tsx";
+import { StillWorkingButtons } from "../bridge/StillWorking.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import {
+  answerOf,
   canTurnOff,
   confirmMessage,
   confirmTitle,
@@ -112,6 +114,15 @@ export function DayEndCard({
           <p className={dayEnd.ok ? "done-line small" : "problem small"} role="status">
             {dayEnd.message}
           </p>
+        ) : null}
+        {dayEnd.asks && dayEnd.running === null ? (
+          <StillWorkingButtons
+            disabled={busy}
+            onAnswer={(answer) => {
+              if (answer === "keep") dayEnd.forget();
+              else if (dayEnd.asks) dayEnd.run(...answerOf(dayEnd.asks, answer));
+            }}
+          />
         ) : null}
       </Glass>
       {question ? (

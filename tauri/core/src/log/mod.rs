@@ -19,7 +19,6 @@ pub enum Area {
     Ponte,
     Windows,
     Assentos,
-    Pedidos,
     App,
     Elo,
 }
@@ -31,7 +30,6 @@ impl Area {
             Self::Ponte => "ponte",
             Self::Windows => "windows",
             Self::Assentos => "assentos",
-            Self::Pedidos => "pedidos",
             Self::App => "app",
             Self::Elo => "elo",
         }
@@ -191,7 +189,7 @@ impl Ran {
         Self {
             executable: request.executable.clone(),
             arguments: request.arguments.clone(),
-            had_input: request.stdin.is_some(),
+            had_input: request.stdin.is_some() || request.stdin_file.is_some(),
             hint: request.log.clone(),
         }
     }
@@ -302,7 +300,6 @@ mod tests {
     use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
     use crate::computer::Computer;
     use crate::fake::{Call, FakeRunner};
-    use crate::seats::read_seats;
     use crate::sessions::{SessionStart, Sessions};
 
     const TOKEN: &str = "kst_9fQ2xLm7Zp4Rt8Vb3Nc6Hd1Ja5Ke0Wy";
@@ -629,12 +626,6 @@ mod tests {
         let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
         let sessions = Sessions::new(host, written.runner(|_| CommandResult::success("[]")));
         sessions.list().await;
-        read_seats(
-            written.runner(|_| CommandResult::success("{}")).as_ref(),
-            Some("/opt/homebrew/bin/kiwi"),
-            LONG,
-        )
-        .await;
         assert_eq!(written.lines(), Vec::<String>::new());
 
         let host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));

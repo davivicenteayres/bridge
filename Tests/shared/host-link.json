@@ -821,13 +821,6 @@
          "folder": "/work/docs",
          "commit": "abababababababababababababababababababab"
         }
-       ],
-       "mute": [
-        {
-         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-         "name": "docs-1",
-         "channel": "docs"
-        }
        ]
       }
      }
@@ -909,8 +902,7 @@
      "ended": {
       "done": {
        "stopped": {
-        "stillListed": false,
-        "seatStuck": true
+        "stillListed": true
        }
       }
      }
@@ -1179,6 +1171,12 @@
        },
        "notDelivered": [
         2
+       ],
+       "links": [
+        [
+         2,
+         3
+        ]
        ],
        "machines": [
         {
@@ -1540,10 +1538,10 @@
    "news": {
     "errand": 7,
     "what": {
-     "leavesSeat": {
-      "channel": "docs",
-      "handle": "b1",
-      "release": "kiwi -c docs --as b1 seat release --stale --force"
+     "ended": {
+      "moved": {
+       "arrivedStillListed": "awake"
+      }
      }
     }
    }
@@ -1757,6 +1755,14 @@
    ]
   },
   {
+   "toldNames": [
+    {
+     "number": 4,
+     "name": "Another Computer"
+    }
+   ]
+  },
+  {
    "forgotten": [
     {
      "machine": "0101010101010101010101010101010101010101010101010101010101010101",
@@ -1768,7 +1774,14 @@
   },
   {
    "forgotYou": [
-    "0202020202020202020202020202020202020202020202020202020202020202"
+    {
+     "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+     "controls": true
+    },
+    {
+     "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+     "controls": false
+    }
    ]
   },
   {

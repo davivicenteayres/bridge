@@ -14,13 +14,14 @@ use crate::called::Called;
 use crate::confirm::{Allows, Confirmation, Pass};
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
-use crate::forgetting::Notice;
+use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
 use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
 use crate::photo::{BYTES, Photo};
 use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned, UnsignedPass};
+use crate::told_names::ToldName;
 use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 const LONGEST_CONFIRMATION: usize = 1024;
@@ -146,6 +147,13 @@ impl Caller {
     pub async fn about_you(&self) -> Result<Told, CallError> {
         match self.ask(&Asked::AboutYou).await? {
             Answer::AboutYou(told) => Ok(told),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn your_names(&self) -> Result<Vec<ToldName>, CallError> {
+        match self.ask(&Asked::YourNames).await? {
+            Answer::YourNames(names) => Ok(names),
             _ => Err(CallError::NotUnderstood),
         }
     }
@@ -303,6 +311,13 @@ impl Caller {
         }
     }
 
+    pub async fn deliver(&self, order: ToDeliver) -> Result<(), CallError> {
+        match self.ask(&Asked::Stand(order)).await? {
+            Answer::Stood => Ok(()),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
     pub async fn send(&self, order: &Order) -> Result<Answer, CallError> {
         self.ask(&Asked::Order(order.clone())).await
     }
@@ -320,8 +335,10 @@ impl Caller {
             | Asked::Pass(_)
             | Asked::Piece { .. }
             | Asked::SameBridge(_)
+            | Asked::Stand(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
+            | Asked::YourNames
             | Asked::PhotoOfYou(_)
             | Asked::Petitions
             | Asked::Vouch { .. } => PATIENCE,

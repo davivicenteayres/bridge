@@ -16,10 +16,11 @@ use crate::called::Called;
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
-use crate::forgetting::Notice;
+use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::told_names::ToldName;
 use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
@@ -65,9 +66,11 @@ pub enum Answer {
     PassTaken,
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
+    Stood,
     ShownOut(OrderSignature),
     IAm(Called),
     AboutYou(Told),
+    YourNames(Vec<ToldName>),
     Petitions(Petitions),
     Vouched(Landed),
     NeedsPass,
@@ -86,8 +89,10 @@ pub enum Asked {
     Piece { crossing: CrossingId, at: u64 },
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
+    Stand(ToDeliver),
     WhoAreYou,
     AboutYou,
+    YourNames,
     PhotoOfYou(Stamp),
     Petitions,
     Vouch { of: Of, says: Verdict },

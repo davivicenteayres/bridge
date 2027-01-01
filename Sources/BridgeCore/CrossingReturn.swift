@@ -6,19 +6,12 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
     case commitWork
     case sendCode
     case moveConversation
-    case moveKey
-    case moveCursor
-    case bindSeat
     case startOnWindows
     case cleanUp
 
-    var needsSeat: Bool { [.moveKey, .moveCursor, .bindSeat].contains(self) }
-
     var needsFiles: Bool { [.commitWork, .sendCode].contains(self) }
 
-    func applies(to agent: CrossingAgent) -> Bool {
-        (agent.seat != nil || !needsSeat) && !(agent.filesStay && needsFiles) && !(self == .bindSeat && agent.joinedOnMac)
-    }
+    func applies(to agent: CrossingAgent) -> Bool { !(agent.filesStay && needsFiles) }
 
     public static func steps(of agent: CrossingAgent) -> [ReturnStep] { allCases.filter { $0.applies(to: agent) } }
 
@@ -29,38 +22,20 @@ public enum ReturnStep: String, Sendable, Codable, CaseIterable {
         case .commitWork: "Guardando o código como está"
         case .sendCode: "Levando o código"
         case .moveConversation: "Levando a conversa"
-        case .moveKey: "Levando a identidade no canal"
-        case .moveCursor: "Levando o que ele já leu"
-        case .bindSeat: "Devolvendo o assento no Windows"
         case .startOnWindows: "Retomando no Windows"
         case .cleanUp: "Arrumando o Mac"
         }
     }
-
-    var kinds: [CrossingFile.Kind] {
-        switch self {
-        case .moveConversation: [.conversation]
-        case .moveKey: [.key]
-        case .moveCursor: [.cursor, .seen]
-        default: []
-        }
-    }
 }
 
-public struct JoinedSeat: Sendable, Codable, Equatable {
-    public var handle: String
-    public var seat: CrossingSeat
-    public var files: [CrossingFile]
-
-    public init(handle: String, seat: CrossingSeat, files: [CrossingFile]) {
-        self.handle = handle
-        self.seat = seat
-        self.files = files
-    }
+struct OldJoin: Sendable, Codable, Equatable {
+    var handle: String
+    var seat: OldSeat
+    var files: [CrossingFile]
 }
 
 public struct WayBack: Sendable, Codable, Equatable {
-    public var joined: JoinedSeat?
+    var joined: OldJoin?
     public var done: [ReturnStep] = []
     public var code: CodeSnapshot?
     public var windowsCheckout: MacCheckout?
@@ -69,7 +44,24 @@ public struct WayBack: Sendable, Codable, Equatable {
     var pauseAsked: Bool?
     public var startedAt: Date
 
+    var options: [String]?
+    var mayWake: Bool?
+
     public init(startedAt: Date = Date()) { self.startedAt = startedAt }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        joined = try c.decodeIfPresent(OldJoin.self, forKey: .joined)
+        done = try c.decode([Lenient<ReturnStep>].self, forKey: .done).values()
+        code = try c.decodeIfPresent(CodeSnapshot.self, forKey: .code)
+        windowsCheckout = try c.decodeIfPresent(MacCheckout.self, forKey: .windowsCheckout)
+        moved = try c.decode([CrossingFile.Kind].self, forKey: .moved)
+        macSeatToken = try c.decodeIfPresent(String.self, forKey: .macSeatToken)
+        pauseAsked = try c.decodeIfPresent(Bool.self, forKey: .pauseAsked)
+        startedAt = try c.decode(Date.self, forKey: .startedAt)
+        options = try c.decodeIfPresent([String].self, forKey: .options)
+        mayWake = try c.decodeIfPresent(Bool.self, forKey: .mayWake)
+    }
 }
 
 public enum ReturnEvent: Sendable, Equatable {
@@ -85,13 +77,13 @@ extension CrossingAgent {
         if filesStay {
             return """
                 A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? project). Só a conversa voltou: os arquivos \
-                feitos no Mac ficaram lá, em \(macFolder), e os daqui estão como você deixou. \(seatIsBack)Continue de onde parou, e se precisar \
+                feitos no Mac ficaram lá, em \(macFolder), e os daqui estão como você deixou. Continue de onde parou, e se precisar \
                 de um arquivo de lá, avise.
                 """
         }
         return """
             A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é \(windowsFolder ?? "~/code/\(project)") (no Mac era \(macFolder)). \
-            O código chegou como estava, com as mudanças ainda sem commit. \(seatIsBack)Continue de onde parou; caminhos do Mac nas mensagens \
+            O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Mac nas mensagens \
             recentes agora ficam nesta pasta.
             """
     }
@@ -99,18 +91,7 @@ extension CrossingAgent {
     public var stayedPrompt: String {
         """
         A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em \(macFolder), \
-        com o código como estava. \(rejoinFirst)Continue de onde parou.
+        com o código como estava. Continue de onde parou.
         """
-    }
-
-    private var seatIsBack: String {
-        if joinedOnMac { return rejoinFirst(\.windowsAlias) }
-        return seat == nil ? "" : "Teu assento no canal já está ligado a este agente, como \(handle): não precisa de `kiwi join`. "
-    }
-
-    var rejoinFirst: String { rejoinFirst(\.macAlias) }
-
-    private func rejoinFirst(_ alias: KeyPath<CrossingSeat, String>) -> String {
-        rejoinCommand(alias).map { "Rode daqui `\($0)` pra retomar teu assento no canal como \(handle), exatamente assim, sem `--invite`. " } ?? ""
     }
 }

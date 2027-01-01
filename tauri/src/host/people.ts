@@ -56,6 +56,7 @@ export type Account = {
   mayCancel: boolean;
   deletion: { at: number; askedBy: number } | null;
   notDelivered: number[];
+  links: [number, number][] | null;
   machines: AccountMachine[];
 };
 
@@ -199,11 +200,30 @@ export const readVouchAsked = (value: unknown): VouchAsked[] =>
     };
   });
 
+export type ForgotYou = { machine: string; controls: boolean };
+
+export const readForgotYou = (value: unknown): ForgotYou[] =>
+  list(value).map((by) => {
+    const read = fields(by);
+    return { machine: identity(read["machine"]), controls: flag(read["controls"]) };
+  });
+
 export const readGone = (value: unknown): Gone[] =>
   list(value).map((gone) => {
     const read = fields(gone);
     return { machine: identity(read["machine"]), isFromHere: flag(read["isFromHere"]) };
   });
+
+export type ToldNames = Readonly<Record<number, string>>;
+
+export const readToldNames = (value: unknown): ToldNames =>
+  Object.fromEntries(
+    list(value).map((told) => {
+      const { number, name } = fields(told);
+      if (typeof name !== "string") throw new Error("a told name is a word");
+      return [count(number), name];
+    }),
+  );
 
 export const readForgotten = (value: unknown): Forgotten[] =>
   list(value).map((gone) => {
@@ -228,6 +248,13 @@ function machine(value: unknown): AccountMachine {
   };
 }
 
+function link(value: unknown): [number, number] {
+  const [from, to, ...more] = list(value).map(count);
+  if (from === undefined || to === undefined || more.length > 0)
+    throw new Error("a link is between two");
+  return [from, to];
+}
+
 function account(value: unknown): Account {
   const read = fields(value);
   return {
@@ -239,6 +266,7 @@ function account(value: unknown): Account {
       return { at: count(at), askedBy: count(askedBy) };
     }),
     notDelivered: list(read["notDelivered"]).map(count),
+    links: orNothing(read["links"], (links) => list(links).map(link)),
     machines: list(read["machines"]).map(machine),
   };
 }

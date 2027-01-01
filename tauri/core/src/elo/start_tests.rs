@@ -32,14 +32,13 @@ fn view() -> MacView {
             default_folder: Some("Bridge".to_owned()),
             windows_hello: None,
         }),
-        builds: None,
         starts: vec![MacPreset {
             id: "builder".to_owned(),
             name: "Builder".to_owned(),
             shortcut: "b".to_owned(),
             model: "claude-opus-5-5".to_owned(),
             effort: "high".to_owned(),
-            channels_role: Some("builder".to_owned()),
+            role: Some("builder".to_owned()),
             open_from_outside: true,
         }],
     }
@@ -245,7 +244,6 @@ fn a_message_is_planned_only_for_a_background_agent_the_mac_shows() {
         parked: None,
         running_since_ms: None,
         role: None,
-        seat: None,
     });
     let planned = plan_message(&view, &there, "Confere o teste").unwrap();
     assert!(planned.offered(&["session.message".to_owned()]));

@@ -15,7 +15,17 @@ import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { farewell } from "../host/homeRoad.ts";
 import { AlsoInTheAccount, forgetNotices, maybeHome, Notices } from "./Forget.tsx";
 import { HomeClosedCard } from "./HomeClosed.tsx";
-import { asOne, HOME, nameOf, placeOf, pontesLines, spokesOf, cutWord, enterWord } from "./hub.ts";
+import {
+  asOne,
+  HOME,
+  nameOf,
+  placeOf,
+  pontesLines,
+  spokesOf,
+  cutWord,
+  enterWord,
+  withTies,
+} from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
 
@@ -23,6 +33,8 @@ const hubWords = [
   "hub",
   "hubOther",
   "hubFull",
+  "hubThree",
+  "hubFive",
   "hubForget",
   "hubOne",
   "hubAway",
@@ -31,13 +43,13 @@ const hubWords = [
   "hubStuck",
   "hubStuckAll",
   "hubBig",
-  "hubSeat",
   "hubNoClaude",
   "hubNobody",
   "hubHomeForget",
   "hubHomeOff",
   "startAgain",
   "startAgainAll",
+  "startAgainServer",
 ] as const;
 type HubWord = (typeof hubWords)[number];
 
@@ -59,6 +71,9 @@ const more = [
   listed(4, { system: "mac" }),
   listed(5, { name: "Loja", system: "windows" }),
 ];
+
+const tower = listed(5, { name: "Torre", system: "windows" });
+const cloud = listed(4, { name: "Nuvem", system: "linux" });
 
 const loose: AccountMachine = {
   number: 3,
@@ -94,13 +109,11 @@ const shows = (word: DemoComputer) =>
     ? "stuck"
     : word === "hubBig"
       ? "big"
-      : word === "hubSeat"
-        ? "seat"
-        : word === "hubNoClaude"
-          ? "noClaude"
-          : word === "hubNobody"
-            ? "nobody"
-            : null;
+      : word === "hubNoClaude"
+        ? "noClaude"
+        : word === "hubNobody"
+          ? "nobody"
+          : null;
 
 const homeOff = {
   isClosed: true,
@@ -134,9 +147,7 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut", "hubNoClaude", "hubNobody"].includes(
-      word,
-    )
+    ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude", "hubNobody"].includes(word)
       ? server.machine
       : HOME,
   );
@@ -145,7 +156,7 @@ export function DemoHub({
     store.follow();
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
-    if (word === "hubBig" || word === "hubSeat") {
+    if (word === "hubBig") {
       const landing = {
         kind: "claude" as const,
         name: "side-project-b1",
@@ -164,7 +175,7 @@ export function DemoHub({
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store, word]);
-  const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
+  const [starts, setStarts] = useState(word.startsWith("startAgain"));
   const [forgets, setForgets] = useState(word === "hubForgot");
   const mine = hereComputer(here) ?? "windows";
   const theirs = mine === "windows" ? "mac" : "windows";
@@ -177,7 +188,15 @@ export function DemoHub({
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const rest = word === "hubFull" ? [server, ...more] : twin ? [same, server] : [server];
+  const isTied = word === "hubThree" || word === "hubFive";
+  const tied = word === "hubThree" ? [tower, server] : [tower, server, cloud];
+  const rest = isTied
+    ? tied
+    : word === "hubFull"
+      ? [server, ...more]
+      : twin
+        ? [same, server]
+        : [server];
   const computers = forgets ? [] : rest;
   const inTheAccount =
     word === "hubFull"
@@ -191,12 +210,35 @@ export function DemoHub({
             since: loose.since - 1_500_000,
           },
         ]
-      : [];
+      : isTied
+        ? [
+            ...tied.map(({ machine }, place) => ({
+              ...loose,
+              number: place + 4,
+              machine,
+              isLinkedToYou: true,
+            })),
+            ...(word === "hubFive" ? [loose] : []),
+          ]
+        : [];
+  const links: [number, number][] =
+    word === "hubThree"
+      ? [[4, 5]]
+      : [
+          [3, 4],
+          [4, 5],
+          [4, 6],
+          [5, 6],
+        ];
   const picked = computers.find(({ machine }) => machine === at);
   if (starts)
     return (
       <StartAgain
-        by={{ machine: server.machine, name: "Servidor" }}
+        by={{
+          machine: server.machine,
+          name: word === "startAgainServer" ? "Servidor" : "Torre",
+        }}
+        mayStart={word !== "startAgainServer"}
         isAll={word === "startAgainAll"}
         onForget={() => setStarts(false)}
         onStart={() => setStarts(false)}
@@ -238,14 +280,18 @@ export function DemoHub({
                 drawn: mine === "mac" ? "note" : "desk",
               }}
               hasNotices={notices.length > 0}
-              spokes={asOne(
-                spokesOf(
-                  isHomeOff ? null : isAway ? { ...home, ...away } : home,
-                  { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
-                  inTheAccount,
+              spokes={withTies(
+                asOne(
+                  spokesOf(
+                    isHomeOff || isTied ? null : isAway ? { ...home, ...away } : home,
+                    { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
+                    inTheAccount,
+                  ),
+                  twin,
+                  isAway,
                 ),
+                isTied ? { machines: inTheAccount, links } : null,
                 twin,
-                isAway,
               )}
               chosen={at}
               onChoose={setChosen}
@@ -271,7 +317,7 @@ export function DemoHub({
           name={computerName(theirs)}
           home={
             word === "hubHomeForget"
-              ? farewell({ link: "live", stuck: [], builds: [] })
+              ? farewell({ link: "live", stuck: [] })
               : maybeHome(same, mine, true)
           }
           asksToForget={word === "hubHomeForget"}

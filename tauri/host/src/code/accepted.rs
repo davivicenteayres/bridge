@@ -42,3 +42,18 @@ pub fn remember(folder: &Path, roots: &[Sha], sha256: Base64Bytes<32>) {
         eprintln!("bridge-host: não consegui guardar o que foi aceito.");
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn what_was_accepted_with_every_earlier_bridge_still_reads() {
+        let now = [Accepted {
+            repo: Sha::new(&"ab".repeat(20)).unwrap(),
+            sha256: Base64Bytes([3; 32]),
+        }];
+        frozen::still_reads("accepted-orders", &now.to_vec());
+    }
+}

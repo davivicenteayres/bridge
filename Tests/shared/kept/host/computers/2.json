@@ -1,0 +1,82 @@
+{
+  "bridges": [
+    {
+      "called": {
+        "name": "Servidor",
+        "system": "unknown"
+      },
+      "isSideA": true,
+      "name": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "ours": {
+        "confirms": {
+          "enclave": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws="
+        },
+        "identity": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "orders": "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws=",
+        "role": "controls",
+        "salt": "DAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAw="
+      },
+      "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
+      "signedHere": "Hh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4=",
+      "signedThere": "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=",
+      "stands": {
+        "gone": "3232323232323232323232323232323232323232323232323232323232323232",
+        "signature": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKg=="
+      },
+      "theirs": {
+        "confirms": {
+          "hello": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU="
+        },
+        "identity": "1414141414141414141414141414141414141414141414141414141414141414",
+        "orders": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU=",
+        "role": "controls",
+        "salt": "FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhY="
+      },
+      "vouched": {
+        "by": "2828282828282828282828282828282828282828282828282828282828282828",
+        "signature": "KSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk="
+      },
+      "waitingSince": 1000000
+    }
+  ],
+  "forgotten": {
+    "3232323232323232323232323232323232323232323232323232323232323232": {
+      "byAPerson": true,
+      "card": {
+        "confirms": null,
+        "identity": "3434343434343434343434343434343434343434343434343434343434343434",
+        "orders": null,
+        "role": "controls",
+        "salt": "NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY="
+      },
+      "signed": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ==",
+      "takenBy": [
+        "3535353535353535353535353535353535353535353535353535353535353535"
+      ],
+      "told": {
+        "3333333333333333333333333333333333333333333333333333333333333333": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQ=="
+      }
+    }
+  },
+  "forgottenBy": {
+    "3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c": {
+      "confirms": null,
+      "identity": "3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d",
+      "orders": null,
+      "role": "controls",
+      "salt": "Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8="
+    }
+  },
+  "format": 2,
+  "role": "receives",
+  "toDeliver": [
+    {
+      "at": "4646464646464646464646464646464646464646464646464646464646464646",
+      "stand": {
+        "by": "4747474747474747474747474747474747474747474747474747474747474747",
+        "gone": "3232323232323232323232323232323232323232323232323232323232323232",
+        "signature": "KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKw=="
+      }
+    }
+  ]
+}

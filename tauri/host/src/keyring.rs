@@ -56,6 +56,13 @@ pub fn list_at(
     list_or_new(folder, link, now).map(Some)
 }
 
+pub fn why_it_never_opens(folder: &Path, now: u64) -> Option<String> {
+    match list_at(folder, None, now) {
+        Ok(_) | Err(ListError::List(RosterError::AlreadyOpen)) => None,
+        Err(why) => Some(format!("A Bridge não abre neste computador: {why}.")),
+    }
+}
+
 pub fn list_or_new(
     folder: &Path,
     link: Option<Arc<Link>>,
@@ -527,6 +534,20 @@ mod tests {
         fs::write(folder.0.join("computers.json"), "{").unwrap();
         let why = list_at(&folder.0, None, 1).err();
         assert_eq!(why, Some(ListError::List(RosterError::Tampered)));
+    }
+
+    #[test]
+    fn a_list_that_never_opens_says_why_and_one_in_use_or_whole_says_nothing() {
+        let folder = Folder::new();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        let list = list_or_new(&folder.0, None, 1).unwrap();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        fs::write(folder.0.join("computers.json"), "{").unwrap();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        drop(list);
+        let why = why_it_never_opens(&folder.0, 1).unwrap();
+        assert!(why.contains("não confere"), "{why}");
+        assert_eq!(fs::read(folder.0.join("computers.json")).unwrap(), b"{");
     }
 
     #[cfg(unix)]

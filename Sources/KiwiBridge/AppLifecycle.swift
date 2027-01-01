@@ -12,7 +12,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         guard !KiwiBridgeApp.isDemo else { return }
         BridgeLog.start(BridgeLog(file: LogFile()))
         let pid = ProcessInfo.processInfo.processIdentifier
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let version = BridgeVersion.ours
         BridgeLog.write(.info, .app, "a Bridge abriu (pid \(pid), versão \(version))")
         if let previous = marker.opened(pid: pid) {
             BridgeLog.write(.error, .app, previous)

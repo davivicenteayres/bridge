@@ -8,15 +8,13 @@ final class FakeCrossingOps: CrossingOps {
         var calls: [String] = []
         var cancelledCalls: [String] = []
         var failing: Set<String> = []
-        var seatAfter = 1
-        var seatPolls = 0
-        var versions = ("2026.12.9", "2026.12.9")
         var aliveOnMac: Bool? = true
         var relation: ConversationRelation?
         var commitWarning: String?
-        var seatProblems: [String?] = []
-        var joined: [JoinedSeat?] = []
-        var seatOnWindows = true
+        var aliveOnWindows: [Bool?] = []
+        var options: [String]? = ["--model", "haiku"]
+        var resumedWith: [[String]?] = []
+        var seatsRefused = false
         var dying: [Bool?] = []
         var onPause: (@Sendable () -> Void)?
     }
@@ -24,13 +22,7 @@ final class FakeCrossingOps: CrossingOps {
     var calls: [String] { state.withLock { $0.calls } }
     var cancelledCalls: [String] { state.withLock { $0.cancelledCalls } }
 
-    init(failing: Set<String> = [], seatAfter: Int = 1, versions: (String, String) = ("2026.12.9", "2026.12.9")) {
-        state.withLock {
-            $0.failing = failing
-            $0.seatAfter = seatAfter
-            $0.versions = versions
-        }
-    }
+    init(failing: Set<String> = []) { state.withLock { $0.failing = failing } }
 
     private func call(_ name: String, _ step: CrossingStep = .preflight) throws(CrossingError) {
         let fail = state.withLock { s in
@@ -48,47 +40,29 @@ final class FakeCrossingOps: CrossingOps {
         CrossingFile(kind: .seen, windowsPath: ".kiwi/c.seen", macPath: "/m/c.seen", optional: true),
     ]
 
-    func kiwiVersions() async throws(CrossingError) -> (windows: String, mac: String) {
-        try call("versions")
-        return state.withLock { $0.versions }
-    }
     func preflight(_ agent: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
         try call("preflight")
-        return Self.files.filter { agent.seat != nil || $0.kind == .conversation }
+        return Self.files.filter { $0.kind == .conversation }
     }
-    func joinedSeat(_ agent: CrossingAgent) async throws(CrossingError) -> JoinedSeat? {
-        guard agent.seat == nil else { return nil }
-        return state.withLock { s in
-            s.calls.append("joined?")
-            return s.joined.count > 1 ? s.joined.removeFirst() : s.joined.first ?? nil
-        }
+    func giveOldSeatBack(_ seat: ParkedSeat, _ agent: CrossingAgent, on device: SessionDevice) async -> SessionError? {
+        try? call("giveBack:\(device.rawValue):\(seat.channel):\(seat.handle):\(seat.token ?? "")")
+        return state.withLock { $0.seatsRefused } ? .failed("recusado (teste)") : nil
     }
-    func seatBoundOnWindows(_ agent: CrossingAgent) async -> Bool {
+    func keptOptions(_ agent: CrossingAgent, on device: SessionDevice) async -> [String]? { state.withLock { $0.options } }
+    func stopAgent(_ agent: CrossingAgent, takesOff: Bool) async throws(CrossingError) -> Bool {
+        try call("stop", .stopAgent)
+        return !takesOff
+    }
+    func aliveOnWindows(_ agent: CrossingAgent) async -> Bool? {
         state.withLock { s in
-            s.calls.append("winSeat?")
-            return s.seatOnWindows
+            s.calls.append("aliveWin?")
+            return s.aliveOnWindows.isEmpty ? false : s.aliveOnWindows.removeFirst()
         }
     }
-    func holdSeatOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String? {
-        guard agent.joinedOnMac else { return nil }
-        try call("holdMac:\(agent.handle)")
-        return "tok-mac-0123456789abcdef"
+    func restartAgent(_ agent: CrossingAgent, options: [String]?) async throws(CrossingError) {
+        state.withLock { $0.resumedWith.append(options) }
+        try call("restart", .stopAgent)
     }
-    func bindSeatOnMac(_ agent: CrossingAgent, token: String) async throws(CrossingError) { try call("bindMac:\(token)") }
-    func seatProblem(_ agent: CrossingAgent) async -> String? {
-        guard agent.seat == nil else { return nil }
-        return state.withLock { s in
-            s.calls.append("seated?")
-            return s.seatProblems.isEmpty ? nil : s.seatProblems.removeFirst()
-        }
-    }
-    func holdSeat(_ agent: CrossingAgent) async throws(CrossingError) -> String {
-        try call("hold", .holdSeat)
-        return "token-0123456789abcdefghij"
-    }
-    func giveSeatBack(_ agent: CrossingAgent, token: String) async throws(CrossingError) { try call("giveBack:\(token)", .holdSeat) }
-    func stopAgent(_ agent: CrossingAgent) async throws(CrossingError) { try call("stop", .stopAgent) }
-    func restartAgent(_ agent: CrossingAgent) async throws(CrossingError) { try call("restart", .stopAgent) }
     func commitWork(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         try call("commit", .commitWork)
         return CodeSnapshot(branch: "t1-x", base: String(repeating: "a", count: 40), wip: String(repeating: "b", count: 40))
@@ -111,24 +85,17 @@ final class FakeCrossingOps: CrossingOps {
     }
     func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) { try call("undoBring", .bringCode) }
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool {
-        try call("toMac:\(file.kind.rawValue)", .moveKey)
+        try call("toMac:\(file.kind.rawValue)", .moveConversation)
         return file.kind != .seen
     }
     func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool {
-        try call("toWindows:\(file.kind.rawValue)", .moveKey)
+        try call("toWindows:\(file.kind.rawValue)", .moveConversation)
         return true
     }
-    func startOnMac(_ agent: CrossingAgent, prompt: String) async throws(CrossingError) -> String {
+    func startOnMac(_ agent: CrossingAgent, prompt: String, options: [String]?) async throws(CrossingError) -> String {
+        state.withLock { $0.resumedWith.append(options) }
         try call(prompt == agent.arrivalPrompt ? "start" : "startStayed", .startOnMac)
         return "block:4242"
-    }
-    func stopOnMac(_ handle: String) async { try? call("stopMac:\(handle)") }
-    func seatBound(_ agent: CrossingAgent) async -> Bool {
-        state.withLock { s in
-            s.calls.append("seat?")
-            s.seatPolls += 1
-            return s.seatPolls >= s.seatAfter
-        }
     }
     func releaseWindows(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
         try? call("release")
@@ -143,10 +110,11 @@ final class FakeCrossingOps: CrossingOps {
     func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? { state.withLock { $0.relation } }
 
     func returnPreflight(_ record: CrossingRecord) async throws(CrossingError) { try call("backPreflight") }
-    func pauseOnMac(_ record: CrossingRecord) async throws(CrossingError) {
+    func pauseOnMac(_ record: CrossingRecord, takesOff: Bool) async throws(CrossingError) -> Bool {
         state.withLock { $0.onPause }?()
         try call("pauseMac")
         if Task.isCancelled { throw .cancelled }
+        return !takesOff
     }
     func commitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         try call("commitMac")
@@ -174,7 +142,6 @@ final class Events: Sendable {
 
 let crossingAgent = CrossingAgent(
     handle: "b1",
-    seat: CrossingSeat(channelCode: "mc2-abcDEF_123-xyz", roomId: "a0b7a4006390", windowsAlias: "side-project", macAlias: "side-project"),
     sessionID: "7f3c2a10-0000-4000-8000-0000000000b1", pid: 2101, project: "side-project", macFolder: "/Users/dev/code/side-project",
     tab: "b1")
 
@@ -183,17 +150,14 @@ func tempCrossingStore() throws -> (CrossingStore, URL) {
     return (CrossingStore(folder: dir.appending(path: "crossings")), dir)
 }
 
-func engine(_ ops: FakeCrossingOps, _ store: CrossingStore, seatTimeout: Duration = .seconds(5), clock: WaitClock = .stepped) -> CrossingEngine {
-    CrossingEngine(ops: ops, store: store, seatTimeout: seatTimeout, seatPoll: .milliseconds(5), clock: clock)
+func engine(_ ops: FakeCrossingOps, _ store: CrossingStore, timeout: Duration = .seconds(5), clock: WaitClock = .stepped) -> CrossingEngine {
+    CrossingEngine(ops: ops, store: store, awakeTimeout: timeout, awakePoll: .milliseconds(5), clock: clock)
 }
 
-let forward = [
-    "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
-    "toMac:cursor", "toMac:seen", "start", "seat?", "release",
-]
+let forward = ["preflight", "stop", "commit", "bring", "toMac:conversation", "start", "alive?", "release"]
 
 @Suite struct CrossingEngineTests {
-    @Test func happyPathMovesEverythingAndKeepsTheToken() async throws {
+    @Test func happyPathMovesEverythingAndKeepsTheOptions() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let ops = FakeCrossingOps()
@@ -204,12 +168,12 @@ let forward = [
         #expect(ops.calls == forward)
         #expect(record.phase == .arrived)
         #expect(record.done == CrossingStep.allCases)
-        #expect(record.moved == [.conversation, .key, .cursor])
+        #expect(record.moved == [.conversation])
         #expect(record.macHandle == "block:4242")
         if case .arrived = events.all.last {} else { Issue.record("no arrived event") }
 
         let saved = try #require(store.load(crossingAgent.sessionID))
-        #expect(saved.seatToken == "token-0123456789abcdefghij")
+        #expect(saved.options == ["--model", "haiku"] && saved.mayWake == false && saved.seatToken == nil)
         #expect(saved.phase == .arrived)
         let file = store.folder.appending(path: "\(crossingAgent.sessionID).json").path
         #expect(try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? Int == 0o600)
@@ -217,23 +181,12 @@ let forward = [
     }
 
     @Test(arguments: [
-        ("hold", ["versions", "preflight", "hold"]),
-        ("stop", ["versions", "preflight", "hold", "stop", "giveBack:token-0123456789abcdefghij"]),
-        ("commit", ["versions", "preflight", "hold", "stop", "commit", "undoUnnoted", "restart", "giveBack:token-0123456789abcdefghij"]),
-        (
-            "toMac:key",
-            [
-                "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key",
-                "toWindows:conversation", "undoBring", "undoCommit", "restart", "giveBack:token-0123456789abcdefghij",
-            ]
-        ),
+        ("stop", ["preflight", "stop", "aliveWin?", "restart"]),
+        ("commit", ["preflight", "stop", "commit", "undoUnnoted", "restart"]),
+        ("toMac:conversation", ["preflight", "stop", "commit", "bring", "toMac:conversation", "undoBring", "undoCommit", "restart"]),
         (
             "start",
-            [
-                "versions", "preflight", "hold", "stop", "commit", "bring", "toMac:conversation", "toMac:key", "toMac:cursor", "toMac:seen",
-                "start", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit", "restart",
-                "giveBack:token-0123456789abcdefghij",
-            ]
+            ["preflight", "stop", "commit", "bring", "toMac:conversation", "start", "pauseMac", "toWindows:conversation", "undoBring", "undoCommit", "restart"]
         ),
     ])
     func failureUndoesInReverse(failing: String, expected: [String]) async throws {
@@ -244,37 +197,36 @@ let forward = [
 
         guard case .failure(.failed) = result else { Issue.record("expected a failure, got \(result)"); return }
         #expect(ops.calls == expected)
+        #expect(ops.state.withLock { $0.resumedWith.last } == ["--model", "haiku"])
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
 
-    @Test func agentThatNeverJoinsIsStoppedOnTheMacAndSentBack() async throws {
+    @Test func agentThatNeverWakesIsStoppedOnTheMacAndSentBack() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let ops = FakeCrossingOps(seatAfter: .max)
-        let result = await engine(ops, store, seatTimeout: .milliseconds(60)).cross(crossingAgent)
+        let ops = FakeCrossingOps()
+        ops.state.withLock { $0.aliveOnMac = false }
+        let result = await engine(ops, store, timeout: .milliseconds(60)).cross(crossingAgent)
 
-        guard case .failure(.failed(.waitForSeat, _)) = result else { Issue.record("expected waitForSeat, got \(result)"); return }
-        let undo = Array(ops.calls.drop { $0 != "stopMac:block:4242" })
-        #expect(
-            undo == [
-                "stopMac:block:4242", "toWindows:cursor", "toWindows:key", "toWindows:conversation", "undoBring", "undoCommit",
-                "restart", "giveBack:token-0123456789abcdefghij",
-            ])
+        guard case .failure(.failed(.confirmAwake, _)) = result else { Issue.record("expected confirmAwake, got \(result)"); return }
+        let undo = Array(ops.calls.drop { $0 != "pauseMac" })
+        #expect(undo == ["pauseMac", "toWindows:conversation", "undoBring", "undoCommit", "restart"])
     }
 
     @Test func cancelUndoesOutsideTheCancelledTask() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let ops = FakeCrossingOps(seatAfter: .max)
+        let ops = FakeCrossingOps()
+        ops.state.withLock { $0.aliveOnMac = false }
         let e = engine(ops, store, clock: .stopped)
         let task = Task { await e.cross(crossingAgent) }
-        while !ops.calls.contains("seat?") { try await Task.sleep(for: .milliseconds(5)) }
+        while !ops.calls.contains("alive?") { try await Task.sleep(for: .milliseconds(5)) }
         task.cancel()
         let result = await task.value
 
         #expect(result.failureValue == .cancelled)
-        #expect(ops.calls.last == "giveBack:token-0123456789abcdefghij")
-        #expect(ops.cancelledCalls.allSatisfy { $0 == "seat?" })
+        #expect(ops.calls.last == "restart")
+        #expect(ops.cancelledCalls.allSatisfy { $0 == "alive?" })
         #expect(store.load(crossingAgent.sessionID) == nil)
     }
 
@@ -282,46 +234,42 @@ let forward = [
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         let ops = FakeCrossingOps(failing: ["stop"])
+        ops.state.withLock { $0.aliveOnWindows = Array(repeating: true, count: 100) }
         _ = await engine(ops, store).cross(crossingAgent)
         #expect(!ops.calls.contains("restart"))
+    }
+
+    @Test func whoCannotBeStoppedOnTheMacIsNotStartedOnTheWindows() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps(failing: ["start", "pauseMac"])
+        let events = Events()
+        let mover = engine(ops, store)
+        _ = await mover.cross(crossingAgent) { events.add($0) }
+
+        guard case .returned(_, let problems) = events.all.last else { Issue.record("no returned event"); return }
+        #expect(problems.last == CrossingEngine.notWoken(crossingAgent, on: .windows, whileOn: .mac) && problems.count == 2)
+        #expect(ops.calls.last == "pauseMac")
+        #expect(store.load(crossingAgent.sessionID)?.moved == [.conversation])
+
+        ops.state.withLock { $0.failing = [] }
+        #expect(await mover.recover()[crossingAgent.sessionID] == [])
+        #expect(ops.calls.last == "restart" && store.load(crossingAgent.sessionID) == nil)
     }
 
     @Test func undoThatFailsKeepsTheJournalForAPerson() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let ops = FakeCrossingOps(failing: ["start", "toWindows:key"])
+        let ops = FakeCrossingOps(failing: ["start", "toWindows:conversation"])
         let events = Events()
         _ = await engine(ops, store).cross(crossingAgent) { events.add($0) }
 
         guard case .returned(_, let problems) = events.all.last else { Issue.record("no returned event"); return }
         #expect(problems.count == 1)
-        #expect(problems[0].contains("toWindows:key"))
-        #expect(ops.calls.suffix(3) == ["undoCommit", "restart", "giveBack:token-0123456789abcdefghij"])
+        #expect(problems[0].contains("toWindows:conversation"))
+        #expect(ops.calls.suffix(2) == ["undoCommit", "restart"])
         let kept = try #require(store.load(crossingAgent.sessionID))
-        #expect(kept.moved == [.key])
-        #expect(kept.seatToken != nil)
-    }
-
-    @Test(arguments: [
-        (("2026.12.8", "2026.12.8"), true),
-        (("2026.12.8", "2026.12.12"), true),
-        (("2026.12.10", "2026.12.12"), false),
-        (("kiwi ?", "2026.12.9"), true),
-        (("2026.12.9", "2026.12.9"), false),
-        (("2027.1.2", "2027.1.2"), false),
-    ])
-    func kiwiVersionDecidesTwin(versions: (String, String), twin: Bool) async throws {
-        let (store, dir) = try tempCrossingStore()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let ops = FakeCrossingOps(seatAfter: 1, versions: versions)
-        let result = await engine(ops, store).cross(crossingAgent)
-        if twin {
-            guard case .failure(.refused(_, twin: true)) = result else { Issue.record("expected twin, got \(result)"); return }
-            #expect(ops.calls == ["versions"])
-            #expect(store.all().isEmpty)
-        } else {
-            #expect((try? result.get()) != nil)
-        }
+        #expect(kept.moved == [.conversation])
     }
 
     @Test func neverLeavesAndBadFieldsTouchNothing() async throws {
@@ -345,30 +293,26 @@ let forward = [
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }
         var halfway = CrossingRecord(agent: crossingAgent)
-        halfway.done = [.preflight, .holdSeat, .stopAgent]
-        halfway.seatToken = "tok-halfway-0123456789"
+        halfway.done = [.preflight, .stopAgent]
         try store.save(halfway)
         var other = crossingAgent
         other.sessionID = "11111111-0000-4000-8000-000000000002"
         var arrived = CrossingRecord(agent: other)
         arrived.phase = .arrived
-        arrived.seatToken = "tok-arrived-0123456789"
         try store.save(arrived)
 
         let ops = FakeCrossingOps()
         let result = await engine(ops, store).recover()
-        #expect(ops.calls == ["undoUnnoted", "restart", "giveBack:tok-halfway-0123456789"])
+        #expect(ops.calls == ["undoUnnoted", "restart"])
         #expect(result[crossingAgent.sessionID] == [])
         #expect(store.load(crossingAgent.sessionID) == nil)
-        #expect(store.load(other.sessionID)?.seatToken == "tok-arrived-0123456789")
+        #expect(store.load(other.sessionID)?.phase == .arrived)
     }
 
-    @Test func arrivalPromptTellsTheAgentWhereItIsAndHowToRejoin() {
+    @Test func arrivalPromptTellsTheAgentWhereItIs() {
         let prompt = crossingAgent.arrivalPrompt
         #expect(prompt.contains("/Users/dev/code/side-project"))
-        #expect(prompt.contains("`kiwi join mc2-abcDEF_123-xyz side-project --as b1`"))
-        #expect(prompt.contains("sem `--invite`"))
-        #expect(prompt.contains("como b1"))
+        #expect(!prompt.contains("kiwi") && !prompt.contains("canal"))
     }
 
     @Test func noCrossingMessageAssumesATask() {
@@ -404,38 +348,10 @@ func liveOps(_ runner: ScriptedCommands, home: String) -> MacCrossingSide {
 }
 
 @Suite struct MacCrossingSideTests {
-    @Test func kiwiAndClaudeNames() {
-        #expect(MacCrossingSide.kiwiSafe("b1") == "b1")
-        #expect(MacCrossingSide.kiwiSafe("Side Project") == "~53~ide~20~~50~roject")
-        #expect(MacCrossingSide.kiwiSafe("..") == "~2e~~2e~")
+    @Test func claudeNames() {
         #expect(MacCrossingSide.claudeProjectFolder("/Users/dev/code/side-project") == "-Users-dev-code-side-project")
     }
 
-    @Test func seatIsBoundOnlyToThatSession() throws {
-        let list = """
-            {"version": 1, "seats": [{"channel": "side-project", "handle": "b1", "session": "\(crossingAgent.sessionID)", "stale": false}]}
-            """
-        #expect(MacCrossingSide.seatInList(list, crossingAgent) == true)
-        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: "\"b1\"", with: "\"b2\""), crossingAgent) == false)
-        #expect(MacCrossingSide.seatInList("{\"version\": 2, \"seats\": []}", crossingAgent) == nil)
-        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: "\"side-project\"", with: "\"team\""), crossingAgent) == true)
-        #expect(MacCrossingSide.seatInList(list.replacingOccurrences(of: crossingAgent.sessionID, with: "other"), crossingAgent) == false)
-
-        let config = """
-            {"bindings": {"/Users/dev/code/side-project": [{"alias": "side-project", "as": "b1", "session": "\(crossingAgent.sessionID)"}]}}
-            """
-        #expect(MacCrossingSide.seatInConfig(Data(config.utf8), crossingAgent))
-        #expect(
-            MacCrossingSide.seatInConfig(Data(config.replacingOccurrences(of: "\"alias\": \"side-project\"", with: "\"alias\": \"team\"").utf8), crossingAgent))
-        let held = config.replacingOccurrences(of: "\"session\"", with: "\"hold\": {\"key\": \"x\"}, \"session\"")
-        #expect(!MacCrossingSide.seatInConfig(Data(held.utf8), crossingAgent))
-    }
-
-    @Test func kiwiVersions() {
-        #expect(KiwiVersion("2026.12.9")! < KiwiVersion("2026.12.10")!)
-        #expect(KiwiVersion("kiwi 2027.1.2 (abc)")?.description == "2027.1.2")
-        #expect(KiwiVersion("dev") == nil)
-    }
 }
 
 @Suite struct MigratedTests {

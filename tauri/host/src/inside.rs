@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+use crate::account::Seen;
 use crate::client::ServerError;
 use crate::kept;
 use crate::link::ToBridge;
@@ -179,6 +180,14 @@ impl Inside {
         self.held().kept.closed == Some(Closed::OtherAccount)
     }
 
+    pub fn names_go_by(&self, seen: Option<&Seen>) {
+        let names = self.host.told_names();
+        match seen {
+            Some(seen) if self.standing() != Standing::AnotherAccount => names.account_is(seen),
+            _ => names.account_is_gone(),
+        }
+    }
+
     pub async fn heard(&self, login: u64, word: Word, account: Option<String>) {
         if word == Word::Known && account.is_some() && self.is_not_of(login, account.as_ref()) {
             let has_computers = self.host.has_computers().await;
@@ -312,5 +321,27 @@ fn enter(state: &mut State, account: Option<String>, has_computers: bool) {
         (kept.account, kept.entered, kept.closed) = (account, None, None);
     } else {
         (kept.entered, kept.closed) = (account, Some(Closed::OtherAccount));
+    }
+}
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_account_kept_by_every_earlier_bridge_still_reads() {
+        let now = Kept {
+            owner: MachineId::new([1; 32]),
+            account: Some("a1".repeat(16)),
+            entered: Some("b2".repeat(16)),
+            closed: Some(Closed::NotKnown),
+            not_known: Some(NotKnown {
+                seconds: 60,
+                last: 1_000_000,
+            }),
+        };
+        frozen::still_reads("account", &now);
+        frozen::still_says("account-words", &[("closed", frozen::words::<Closed>())]);
     }
 }

@@ -40,11 +40,6 @@ pub struct Sessions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Request {
-    pub request: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Pair {
     pub key: String,
     #[serde(rename = "publicKey")]
@@ -58,16 +53,12 @@ pub enum Command {
     MacStatus(NoArgs),
     #[serde(rename = "mac.sessions")]
     MacSessions(NoArgs),
-    #[serde(rename = "mac.seats")]
-    MacSeats(NoArgs),
     #[serde(rename = "mac.presets")]
     MacPresets(NoArgs),
     #[serde(rename = "mac.history")]
     MacHistory(NoArgs),
     #[serde(rename = "mac.settings")]
     MacSettings(NoArgs),
-    #[serde(rename = "build.pending")]
-    BuildPending(NoArgs),
     #[serde(rename = "mac.stuck")]
     MacStuck(NoArgs),
     #[serde(rename = "elo.challenge")]
@@ -94,10 +85,6 @@ pub enum Command {
     CrossingToMac(Session),
     #[serde(rename = "crossing.toWindowsBatch")]
     CrossingToWindowsBatch(Sessions),
-    #[serde(rename = "build.approve")]
-    BuildApprove(Request),
-    #[serde(rename = "build.deny")]
-    BuildDeny(Request),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,11 +114,9 @@ impl Command {
         match self {
             Self::MacStatus(_) => "mac.status",
             Self::MacSessions(_) => "mac.sessions",
-            Self::MacSeats(_) => "mac.seats",
             Self::MacPresets(_) => "mac.presets",
             Self::MacHistory(_) => "mac.history",
             Self::MacSettings(_) => "mac.settings",
-            Self::BuildPending(_) => "build.pending",
             Self::MacStuck(_) => "mac.stuck",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
@@ -145,8 +130,6 @@ impl Command {
             Self::CrossingToWindows(_) => "crossing.toWindows",
             Self::CrossingToMac(_) => "crossing.toMac",
             Self::CrossingToWindowsBatch(_) => "crossing.toWindowsBatch",
-            Self::BuildApprove(_) => "build.approve",
-            Self::BuildDeny(_) => "build.deny",
         }
     }
 
@@ -161,8 +144,6 @@ impl Command {
                 | Self::CrossingToWindows(_)
                 | Self::CrossingToMac(_)
                 | Self::CrossingToWindowsBatch(_)
-                | Self::BuildApprove(_)
-                | Self::BuildDeny(_)
         )
     }
 
@@ -192,9 +173,6 @@ impl Command {
                 ("session".to_owned(), said.session.clone()),
                 ("message.sha256".to_owned(), sha256_hex(said.message.text())),
             ],
-            Self::BuildApprove(r) | Self::BuildDeny(r) => {
-                vec![("request".to_owned(), r.request.clone())]
-            }
             Self::MacPark(Park { now: Some(now) }) => vec![("now".to_owned(), now.to_string())],
             Self::CrossingToWindowsBatch(s) => {
                 vec![("sessions".to_owned(), s.sessions.join(","))]

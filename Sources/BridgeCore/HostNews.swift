@@ -46,8 +46,8 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case notUnderstood, kindUnknown, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
-    case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
-    case codeNotThere, codeFolderTaken, codeFolderGone, seatNotHeld, olderThere, codeBelow, codeNoBranch, codeShallow, codeMidway
+    case busy, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
+    case codeNotThere, codeFolderTaken, codeFolderGone, olderThere, worktreeThere, codeBelow, codeNoBranch, codeShallow, codeMidway
     case codeFilters, codeHidden, codeInnerRepo, codeOtherRepo, codeFolderChanged, codeSomeoneThere
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
@@ -86,6 +86,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
 
 public enum HostMoved: Sendable, Equatable, Decodable {
     case arrived(HostArrival)
+    case arrivedStillListed(HostArrival)
     case stayed(HostBecause)
     case unsettled(HostBecause)
 
@@ -94,6 +95,7 @@ public enum HostMoved: Sendable, Equatable, Decodable {
         self =
             switch one.name {
             case "arrived": .arrived(try one.read())
+            case "arrivedStillListed": .arrivedStillListed(try one.read())
             case "stayed": .stayed(try one.read())
             case "unsettled": .unsettled(try one.read())
             default: throw one.unknown
@@ -214,7 +216,6 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
 public enum HostOutcome: Sendable, Equatable, Decodable {
     public struct Stopped: Sendable, Equatable, Decodable {
         public let stillListed: Bool
-        public let seatStuck: Bool
     }
 
     public struct Opened: Sendable, Equatable, Decodable {
@@ -329,11 +330,27 @@ public struct HostAccount: Sendable, Equatable, Decodable {
         public let enteredByCode: Bool
     }
 
+    public struct Link: Sendable, Equatable, Decodable {
+        public let one: UInt64
+        public let other: UInt64
+
+        public init(_ one: UInt64, _ other: UInt64) { (self.one, self.other) = (one, other) }
+
+        public init(from decoder: any Decoder) throws {
+            var ends = try decoder.unkeyedContainer()
+            self.init(try ends.decode(UInt64.self), try ends.decode(UInt64.self))
+            guard ends.isAtEnd else {
+                throw DecodingError.dataCorruptedError(in: ends, debugDescription: "a link is between two")
+            }
+        }
+    }
+
     public let hasNoOwner: Bool
     public let deletesNow: Bool
     public let mayCancel: Bool
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
+    public var links: [Link]?
     public let machines: [Computer]
 }
 
@@ -380,6 +397,16 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
     public let by: [HostMachine]
 }
 
+public struct HostForgotYou: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let controls: Bool
+
+    public init(machine: HostMachine, controls: Bool) {
+        self.machine = machine
+        self.controls = controls
+    }
+}
+
 public struct HostGone: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let isFromHere: Bool
@@ -388,6 +415,11 @@ public struct HostGone: Sendable, Equatable, Decodable {
         self.machine = machine
         self.isFromHere = isFromHere
     }
+}
+
+public struct HostToldName: Sendable, Equatable, Decodable {
+    public let number: UInt64
+    public let name: String
 }
 
 public struct HostForgotten: Sendable, Equatable, Decodable {
@@ -485,14 +517,12 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         public let unreadable: Int
         public let stuck: [HostStuck]
         public let kept: [HostKeptAside]
-        public let mute: [HostMute]
 
-        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = [], mute: [HostMute] = []) {
+        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = []) {
             self.known = known
             self.unreadable = unreadable
             self.stuck = stuck
             self.kept = kept
-            self.mute = mute
         }
     }
 
@@ -558,7 +588,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case opensWithout(HostLeftOut)
     case isBig(HostBig)
     case ordersClaude(HostOrdersAsked)
-    case leavesSeat(HostSeat)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -585,7 +614,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "isBig": self = .isBig(try one.read())
-        case "leavesSeat": self = .leavesSeat(try one.read())
         case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)

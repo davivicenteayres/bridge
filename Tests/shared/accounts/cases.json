@@ -66,9 +66,9 @@
     },
     {
       "action": "say-bridge",
-      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"}",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"otherControls\":true}",
       "nonce": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0000000000000000863bf2528927a8f4f0f334ad8b73e771f01ee045eb7f42eab0e0887de6ca6eeb",
-      "signature": "19ec01d1d89eff9e9ec16ddb55a7f6e53d681c403a485a42216ee2de8ac3952c7b3159148b9054b9c956758764c63e76898fdb6c49a329bb62a39228a4412b08"
+      "signature": "f34ab177c3b2234d1d17413d611295fcdc1e764bfc03ea97e58bdcef90b24765786ce8b333e955ef2a8b66ee1a5c63f2f0cd9a525cafdcbb3a1677f1ffe4ee06"
     },
     {
       "action": "undo-bridge",
@@ -453,11 +453,12 @@
       "actions": [
         "account"
       ],
-      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}",
+      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"links\":[[1,2],[2,3]],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}",
       "mayMiss": [
         "account",
         "slowUntil",
         "deletion",
+        "links",
         "machine"
       ]
     },
@@ -465,10 +466,11 @@
       "actions": [
         "account"
       ],
-      "body": "{\"account\":null,\"hasNoOwner\":true,\"deletesNow\":false,\"mayCancel\":false,\"deletion\":null,\"notDelivered\":[],\"machines\":[]}",
+      "body": "{\"account\":null,\"hasNoOwner\":true,\"deletesNow\":false,\"mayCancel\":false,\"deletion\":null,\"notDelivered\":[],\"links\":[],\"machines\":[]}",
       "mayMiss": [
         "account",
-        "deletion"
+        "deletion",
+        "links"
       ]
     },
     {
@@ -604,7 +606,7 @@
       "actions": [
         "account"
       ],
-      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"somethingNew\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"somethingNew\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}"
+      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"links\":[[1,2],[2,3]],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"somethingNew\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"somethingNew\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}"
     },
     {
       "actions": [
@@ -626,6 +628,43 @@
         "join-next"
       ],
       "body": "{\"state\":\"met\",\"session\":\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\",\"side\":\"a\",\"with\":{\"number\":2,\"since\":1002,\"saysItIs\":\"somethingNew\",\"enteredByCode\":true},\"message\":\"YSBtZXNzYWdl\"}"
+    }
+  ],
+  "logins": [
+    {
+      "body": "{\"logins\":[\"github\",\"google\"]}",
+      "means": [
+        "github",
+        "google"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"github\"]}",
+      "means": [
+        "github"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"github\",\"somethingNew\"]}",
+      "means": [
+        "github"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"somethingNew\"]}",
+      "means": null
+    },
+    {
+      "body": "{\"logins\":[]}",
+      "means": null
+    },
+    {
+      "body": "{}",
+      "means": null
+    },
+    {
+      "body": "{\"logins\":\"google\"}",
+      "means": null
     }
   ]
 }

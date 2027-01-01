@@ -6,8 +6,6 @@ export type Agent = {
   name: string;
   role: Role | null;
   project: string;
-  task: string | null;
-  under?: string;
   mood: Mood;
   stays?: string;
   session?: string | null;

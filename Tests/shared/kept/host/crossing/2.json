@@ -1,0 +1,49 @@
+{
+  "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+  "backBy": "thePerson",
+  "code": "goes",
+  "hasCode": true,
+  "hasWoken": true,
+  "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "isAsleep": true,
+  "isBrought": true,
+  "isTold": true,
+  "keptAside": {
+    "commit": "abababababababababababababababababababab",
+    "folder": "/Users/dev/code/side-project"
+  },
+  "landing": {
+    "creates": true,
+    "kind": "claude",
+    "name": "docs-1",
+    "preset": "docs",
+    "project": "side-project",
+    "through": "0505050505050505050505050505050505050505050505050505050505050505"
+  },
+  "leftOut": {
+    "readsOutside": true,
+    "skipsPermissions": true,
+    "why": {
+      "through": "0505050505050505050505050505050505050505050505050505050505050505"
+    }
+  },
+  "phase": "paused",
+  "process": {
+    "pid": 4242,
+    "started": "7"
+  },
+  "since": 1000000,
+  "stood": {
+    "folder": "/Users/dev/code/side-project",
+    "name": "docs-1",
+    "options": [
+      "--model",
+      "haiku"
+    ]
+  },
+  "total": {
+    "bytes": 10,
+    "sha256": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+  },
+  "with": "0202020202020202020202020202020202020202020202020202020202020202"
+}

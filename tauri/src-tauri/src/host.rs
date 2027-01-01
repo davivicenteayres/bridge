@@ -7,6 +7,7 @@ use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
 use bridge_core::tray_menu::Answering;
+use bridge_core::{ProcessRunner, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -202,6 +203,23 @@ pub fn host_in_sight(host: State<'_, Host>, is_in_sight: bool) {
 #[tauri::command]
 pub fn host_accounts(host: State<'_, Host>) -> bool {
     host.has_accounts && host.keeper.is_some()
+}
+
+#[tauri::command]
+pub async fn host_logins(
+    host: State<'_, Host>,
+    on_told: Channel<Vec<&'static str>>,
+) -> Result<(), ()> {
+    let program = std::env::current_exe().ok();
+    if let Some(folder) = program.as_deref().and_then(Path::parent)
+        && host.has_accounts
+    {
+        host_logins::ask(&ProcessRunner, folder, move |logins| {
+            drop(on_told.send(logins));
+        })
+        .await;
+    }
+    Ok(())
 }
 
 #[tauri::command]

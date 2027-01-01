@@ -98,15 +98,15 @@ import Testing
         #expect(EloApproval.sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     }
 
-    @Test func aBuildAddsTheMacLinesAfterTheArgs() {
+    @Test func theMacLinesComeAfterTheArgs() {
         let checked = Elo.Checked(
             summary: ["side-project"],
             signed: [
                 Elo.Line("repo", "dev/side-project"), Elo.Line("commit", String(repeating: "a", count: 40)), Elo.Line("command", "swift-test"),
             ])
         #expect(
-            Self.text(.buildApprove(request: "req-1"), checked)
-                == "kiwibridge-elo-action-v1\naction:build.approve\nrequest:req-1\nrepo:dev/side-project\ncommit:\(String(repeating: "a", count: 40))\ncommand:swift-test\nnonce:\(Self.nonce)\n"
+            Self.text(.sessionStop(session: "5af853de-0000-4000-8000-000000000001"), checked)
+                == "kiwibridge-elo-action-v1\naction:session.stop\nsession:5af853de-0000-4000-8000-000000000001\nrepo:dev/side-project\ncommit:\(String(repeating: "a", count: 40))\ncommand:swift-test\nnonce:\(Self.nonce)\n"
         )
     }
 

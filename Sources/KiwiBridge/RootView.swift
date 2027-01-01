@@ -2,7 +2,7 @@ import BridgeCore
 import SwiftUI
 
 enum AppTab: String, CaseIterable, Identifiable {
-    case agents, bridge, presets, requests, history, settings, profile
+    case agents, bridge, presets, history, settings, profile
     var id: Self { self }
 
     var title: String {
@@ -10,7 +10,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .agents: "Agentes"
         case .bridge: "Ponte"
         case .presets: "Presets"
-        case .requests: "Pedidos"
         case .history: "Histórico"
         case .settings: "Ajustes"
         case .profile: "Perfil"
@@ -36,7 +35,6 @@ enum AppTab: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @Environment(GateModel.self) private var gate
     @Environment(HostModel.self) private var host: HostModel?
     @State private var tab = AppTab.fromArguments
     @State private var leavingTo: AppTab?
@@ -95,7 +93,6 @@ struct RootView: View {
                             BridgeView()
                         }
                     case .presets: PresetsView(model: model)
-                    case .requests: RequestsView()
                     case .history: HistoryView()
                     case .settings: SettingsView()
                     case .profile:
@@ -172,15 +169,11 @@ struct RootView: View {
         } message: {
             Text("O que você mudou e não salvou se perde.")
         }
-        .onChange(of: gate.attention) {
-            leavingTo = nil
-            withAnimation(.smooth) { tab = .requests }
-        }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), badge: badge, owner: owner)
+                TabStrip(selection: Binding(get: { tab }, set: choose), owner: owner)
             }
             ToolbarItem {
                 Button {
@@ -226,15 +219,10 @@ struct RootView: View {
         guard let i = args.firstIndex(of: "--demo-scroll"), i + 1 < args.count, let y = Double(args[i + 1]) else { return nil }
         return CGFloat(y)
     }
-
-    private func badge(_ tab: AppTab) -> Int {
-        tab == .requests ? gate.activity.activeCount : 0
-    }
 }
 
 struct TabStrip: View {
     @Binding var selection: AppTab
-    let badge: (AppTab) -> Int
     var owner: AccountOwner?
 
     var body: some View {
@@ -251,15 +239,6 @@ struct TabStrip: View {
                             .overlay {
                                 Text(tab.title).fontWeight(selection == tab ? .semibold : .regular)
                             }
-                        if badge(tab) > 0 {
-                            Text("\(badge(tab))")
-                                .scaledFont(.caption2) { $0.bold() }
-                                .monospacedDigit()
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 1)
-                                .background(.alert, in: .capsule)
-                        }
                     }
                     .scaledFont(.callout)
                     .lineLimit(1)
@@ -272,7 +251,7 @@ struct TabStrip: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 .accessibilityAddTraits(selection == tab ? .isSelected : [])
-                .accessibilityLabel(badge(tab) > 0 ? "\(tab.title), \(badge(tab))" : tab.title)
+                .accessibilityLabel(tab.title)
             }
         }
         .padding(.horizontal, 3)
@@ -308,16 +287,6 @@ struct StatusFooter: View {
                 Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
-            if model.channelsConnected {
-                Label("Channels conectado", systemImage: "circle.fill")
-                    .scaledFont(.caption) { $0.bold() }
-                    .imageScale(.small)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(.channels)
-                    .background(.channels.opacity(0.14), in: .capsule)
-                    .help("O Kiwi Channels diz a tarefa e o estado de cada agente. Sem ele, a Bridge funciona igual, só sem essas colunas.")
-            }
         }
     }
 

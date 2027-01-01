@@ -17,11 +17,4 @@ import Testing
         #expect(LiveLeftovers.script(for: ".kiwibridge/live-x'; rm") == nil)
         #expect(LiveLeftovers.script(for: "code/live-x") == nil)
     }
-
-    @Test func theBuildGateCopyIsTheSame() throws {
-        let tests = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let here = try String(contentsOf: tests.appending(path: "BridgeCoreTests/LiveLeftovers.swift"), encoding: .utf8)
-        let there = try String(contentsOf: tests.appending(path: "BuildGateTests/LiveLeftovers.swift"), encoding: .utf8)
-        #expect(here == there)
-    }
 }

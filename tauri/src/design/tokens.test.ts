@@ -90,14 +90,14 @@ test("the Mac's titles take the matching style", () => {
 });
 
 test("the glass tints carry the Mac's opacity", () => {
-  expect(token("--glass-tint-request")).toBe("10%");
+  expect(token("--glass-tint-notice")).toBe("10%");
   expect(token("--glass-tint-success")).toBe("12%");
 });
 
-test("the orange question keeps its own tint, apart from the build request's", () => {
+test("the orange question keeps its own tint, apart from the cards'", () => {
   expect(token("--glass-tint-ask")).toBe("12%");
   expect(rule(".glass.tint-orange.ask")).toContain("var(--glass-tint-ask)");
-  expect(rule(".glass.tint-orange")).toContain("var(--glass-tint-request)");
+  expect(rule(".glass.tint-orange")).toContain("var(--glass-tint-notice)");
 });
 
 test("with the window glass on, the page lets the material through and never blurs on top of it", () => {
@@ -115,18 +115,6 @@ test("the cards in the page never blur what is behind them, and only what floats
     expect(rule(selector)).not.toContain("backdrop-filter");
   expect(rule(".over .glass,\n.ask-dialog .glass")).toContain("backdrop-filter: var(--glass-blur)");
   expect(style.match(/var\(--glass-blur\)/g)).toHaveLength(1);
-});
-
-test("the build request is the Mac's hero card: 32 corners, the system pink at the request tint, and the inset table", () => {
-  expect(token("--corner-hero")).toBe("32px");
-  expect(token("--pink")).toBe("light-dark(#ff2d55, #ff375f)");
-  expect(token("--inset")).toBe("light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35))");
-  expect(rule(".glass.tint-pink")).toContain("var(--pink) var(--glass-tint-request)");
-  expect(rule(".request-build")).toContain("border-radius: var(--corner-hero);");
-  expect(rule(".request-build")).toContain("max-width: 680px;");
-  expect(rule(".request-build .request-rows")).toContain("background: var(--inset);");
-  expect(rule(".card.request-build > .request-body")).toContain("animation: card-in");
-  expect(style).not.toContain(".card.request-build > * {");
 });
 
 test("the cards are the Mac's: almost opaque, white in light and almost black in dark, with a 1 px edge", () => {

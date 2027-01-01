@@ -318,3 +318,24 @@ mod tests {
         assert!(!road.is_open());
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_way_home_kept_by_every_earlier_bridge_still_reads() {
+        let now = HomeKept {
+            is_closed: true,
+            machine: Some("02".repeat(32)),
+            name: Some("Mac".to_owned()),
+            by: ForgottenBy::Them,
+            tells: true,
+            is_back: true,
+            is_waiting: true,
+        };
+        frozen::still_reads("home-road", &now);
+        frozen::still_says("home-road-words", &[("by", frozen::words::<ForgottenBy>())]);
+    }
+}

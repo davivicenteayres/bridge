@@ -25,8 +25,8 @@ extension WindowsBridge {
         MacPlace(state: MacHost.current())
     }
 
-    func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
-        await LiveCrossingResolver(builder: CrossingAgentBuilder(windows: self)).resolve(agent, seat: seat)
+    func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal> {
+        await LiveCrossingResolver(builder: CrossingAgentBuilder(windows: self)).resolve(agent)
     }
 
     var crossingRefusal: String? { LiveCrossingSwitch.refusal(demo: false) }
@@ -70,8 +70,9 @@ extension WindowsBridge {
         let problems = result.filter { !ids.contains($0.key) }.flatMap { session, problems in
             problems.map { "Travessia \(session.prefix(8)): \($0)" }
         }
+        let unread = [CrossingStore().unreadLine].compactMap(\.self)
         return CrossingRecovery(
-            problems: problems.sorted(), stuck: stuck.map { StuckCrossing(record: $0, problems: result[$0.agent.sessionID] ?? []) })
+            problems: problems.sorted() + unread, stuck: stuck.map { StuckCrossing(record: $0, problems: result[$0.agent.sessionID] ?? []) })
     }
 
     func stuckCrossings() async -> [CrossingRecord] { await liveEngine.stuck() }
@@ -95,14 +96,12 @@ extension DemoService {
                 memory: Memory(usedBytes: 9_500_000_000, totalBytes: 17_179_869_184), availableBytes: 8_500_000_000))
     }
 
-    func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal> {
+    func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal> {
         .success(
             CrossingAgent(
-                handle: seat?.handle ?? agent.name,
-                seat: seat.map { CrossingSeat(channelCode: "demo", roomId: "demo", windowsAlias: $0.channel, macAlias: $0.channel) },
-                sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                handle: agent.name, sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
                 macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name,
-                filesStay: seat == nil && CommandLine.arguments.contains("--demo-default-folder")))
+                filesStay: CommandLine.arguments.contains("--demo-default-folder")))
     }
 
     func cross(_ agent: CrossingAgent) -> CrossingHandle {
@@ -119,7 +118,7 @@ extension DemoService {
                 if stalls, step == .moveConversation {
                     while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
                 }
-                try? await Task.sleep(for: .milliseconds(step == .waitForSeat ? 900 : 260))
+                try? await Task.sleep(for: .milliseconds(step == .confirmAwake ? 900 : 260))
                 if Task.isCancelled { stopped = .cancelled; break }
                 if fails, step == .bringCode {
                     stopped = .failed(
@@ -211,12 +210,11 @@ extension DemoService {
         guard CommandLine.arguments.contains("--demo-stuck"), await !state.leftStuck else { return [] }
         let agent = CrossingAgent(
             handle: "b2",
-            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "kiwi-channels", macAlias: "kiwi-channels"),
-            sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "kiwi-channels", macFolder: "/Users/dev/code/kiwi-channels",
+            sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "side-project", macFolder: "/Users/dev/code/side-project",
             tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSinceNow: -600))
-        record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation, .moveKey, .moveCursor, .startOnMac]
-        record.undone = [.startOnMac, .moveCursor, .moveKey]
+        record.done = [.preflight, .stopAgent, .commitWork, .bringCode, .moveConversation, .startOnMac]
+        record.undone = [.startOnMac]
         record.moved = [.conversation]
         return [record]
     }
