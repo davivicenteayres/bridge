@@ -111,6 +111,7 @@ jobs:
           path: linux
       - name: two real programs, in two networks
         shell: pwsh
+        timeout-minutes: 35
         run: ./scripts/two-houses.ps1 -Windows tauri/target/debug -Linux linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

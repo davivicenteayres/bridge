@@ -193,7 +193,7 @@ step "a prova"
   done
 ) &
 env=(WSLENV=GITHUB_ACTIONS KB_TWO_SHELL="/mnt/c/Program Files/PowerShell/7/pwsh.exe" HOME=/home/kb KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$work/bin/fake-claude" KB_TWO_ROOT="$work/root.crt" KB_TWO_FOLDER="$work/computers" KB_TWO_WINDOWS="$place" KB_TWO_WINDOWS_SEEN='C:\kb-two' KB_TWO_RELAYED="$work/computers/relayed")
-in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" "$work/bin/host-tests" --ignored --nocapture --exact \
+in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" timeout -k 10 1500 "$work/bin/host-tests" --ignored --nocapture --exact \
   keyring::tests::two_houses::a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets | tee "$work/log/said.log" \
   || fail "a prova falhou"
 grep -q "1 passed" "$work/log/said.log" || fail "a prova não correu"

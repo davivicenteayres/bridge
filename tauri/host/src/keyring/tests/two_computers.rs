@@ -13,6 +13,7 @@ use crate::proof_folder::MADE_FOR_IT;
 
 const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
+const UNTIL_THE_WINDOW_SHOWS: Duration = Duration::from_secs(10 * 60);
 const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
 pub(super) const PROJECT: &str = "side-project";
 
@@ -559,13 +560,20 @@ impl Computer {
         let script = place
             .sees(&window)
             .replace("home\\window", "window\\ponte-windows.ps1");
+        let steps = place.root.join("../window/shots/steps.txt");
+        std::fs::create_dir_all(steps.parent().unwrap()).unwrap();
+        let writes = std::fs::File::create(&steps).unwrap();
         let mut shows = Command::new(given("KB_TWO_SHELL"))
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script])
             .args(["-Linux", name, "-Agent", agent])
+            .stdin(Stdio::null())
+            .stderr(writes.try_clone().unwrap())
+            .stdout(writes)
             .spawn()
             .unwrap();
         let mut closed = None;
-        let ended = loop {
+        let until = Instant::now() + UNTIL_THE_WINDOW_SHOWS;
+        let has_shown = loop {
             for ask in std::fs::read_dir(window.join("asks")).unwrap() {
                 let ask = ask.unwrap().path();
                 if ask.extension().is_none_or(|it| it != "ask") {
@@ -582,11 +590,17 @@ impl Computer {
                 closed = other.take().map(Self::closes);
             }
             if let Some(ended) = shows.try_wait().unwrap() {
-                break ended;
+                break ended.success();
+            }
+            if Instant::now() > until {
+                shows.kill().unwrap();
+                break false;
             }
             std::thread::sleep(Duration::from_millis(30));
         };
-        assert!(ended.success(), "the window did not show it");
+        let said = String::from_utf8_lossy(&std::fs::read(&steps).unwrap()).into_owned();
+        assert!(has_shown, "the window did not show it:\n{said}");
+        println!("{said}");
         [place.opens(), closed.unwrap().opens()]
     }
 
