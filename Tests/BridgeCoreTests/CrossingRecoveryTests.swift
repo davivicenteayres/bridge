@@ -175,6 +175,12 @@ import Testing
         #expect(ConversationRelation(mac: Data("x\n".utf8), windows: base) == .diverged)
     }
 
+    @Test func theStuckCardOnlyPromisesWhatTheUndoDoes() {
+        let note = StuckCrossing.leaveNote(leftovers: "~/sobras").lowercased()
+        #expect(note.contains("leva de volta a conversa") && note.contains("~/sobras"))
+        for gone in ["assento", "canal", "identidade", "channels"] { #expect(!note.contains(gone), "\(gone)") }
+    }
+
     @Test func theStuckCardSaysWhereItStopped() {
         var record = Self.startedOnMac()
         let card = StuckCrossing(record: record, problems: [])
