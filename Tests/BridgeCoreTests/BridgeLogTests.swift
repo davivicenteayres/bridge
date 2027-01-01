@@ -173,6 +173,43 @@ private func contents(_ folder: URL) -> String {
         #expect(try String(contentsOf: file.url, encoding: .utf8) == "hoje\n")
         #expect(try String(contentsOf: folder.appending(path: "bridge.1.log"), encoding: .utf8) == "ontem\n")
     }
+
+    private func oldLog(_ text: String, made: Date) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "bridge-log-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appending(path: "bridge.log").path
+        #expect(FileManager.default.createFile(atPath: path, contents: Data(text.utf8)))
+        try FileManager.default.setAttributes([.creationDate: made], ofItemAtPath: path)
+        return folder
+    }
+
+    @Test func anOldFileTurnsOverOnceAndTheNextLinesStayTogether() throws {
+        let folder = try oldLog("antes de ontem\n", made: Date().addingTimeInterval(-172_800))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LogFile(folder: folder)
+        for n in 1...10 { file.append("linha \(n)") }
+        #expect(file.files.map(\.lastPathComponent) == ["bridge.log", "bridge.1.log"])
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == (1...10).map { "linha \($0)\n" }.joined())
+        #expect(try String(contentsOf: folder.appending(path: "bridge.1.log"), encoding: .utf8) == "antes de ontem\n")
+    }
+
+    @Test func aFullFileFromBeforeTurnsOverOnceAndTheNextLinesStayTogether() throws {
+        let folder = try oldLog(String(repeating: "x", count: 99) + "\n", made: Date())
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LogFile(folder: folder, maxBytes: 100)
+        for n in 1...5 { file.append("linha \(n)") }
+        #expect(file.files.map(\.lastPathComponent) == ["bridge.log", "bridge.1.log"])
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == (1...5).map { "linha \($0)\n" }.joined())
+    }
+
+    @Test func aFileFromTodayGoesOnWhereItStopped() throws {
+        let folder = try oldLog("mais cedo\n", made: Date().addingTimeInterval(-3_600))
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = LogFile(folder: folder)
+        file.append("agora")
+        #expect(file.files.count == 1)
+        #expect(try String(contentsOf: file.url, encoding: .utf8) == "mais cedo\nagora\n")
+    }
 }
 
 @Suite struct TokenFilterTests {
