@@ -61,7 +61,7 @@ extension Words {
 extension Words {
     public enum MacReady {
         public static var onBattery: String {
-            Language.now == .pt ? "O Mac está na bateria. Ligue na tomada pra trazer agentes." : "Your Mac is on battery. Plug it in to bring agents here."
+            Language.now == .pt ? "O Mac está na bateria. Ligue na tomada pra trazer agentes." : "Your Mac is on battery. Plug it in to move agents here."
         }
         public static var lidSleeps: String {
             Language.now == .pt
@@ -132,7 +132,7 @@ extension Words {
         }
         public static func exited(code: String) -> String { Language.now == .pt ? "O Windows saiu com erro \(code)" : "Windows exited with error \(code)" }
         public static var homeClosed: String {
-            Language.now == .pt ? "A Bridge não usa o acesso de casa ao Windows." : "Bridge doesn't use the home access to Windows."
+            Language.now == .pt ? "A Bridge não usa o acesso de casa ao Windows." : "Bridge isn't using the SSH link to Windows."
         }
     }
 }

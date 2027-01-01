@@ -155,7 +155,7 @@ pub mod mac_ready {
     pub fn on_battery() -> &'static str {
         match language::now() {
             Language::Pt => "O Mac está na bateria. Ligue na tomada pra trazer agentes.",
-            Language::En => "Your Mac is on battery. Plug it in to bring agents here.",
+            Language::En => "Your Mac is on battery. Plug it in to move agents here.",
         }
     }
     #[must_use]
@@ -330,7 +330,7 @@ pub mod windows_files {
     pub fn home_closed() -> &'static str {
         match language::now() {
             Language::Pt => "A Bridge não usa o acesso de casa ao Windows.",
-            Language::En => "Bridge doesn't use the home access to Windows.",
+            Language::En => "Bridge isn't using the SSH link to Windows.",
         }
     }
 }
