@@ -159,6 +159,13 @@ pub struct DayEndAgain {
     with_windows: bool,
 }
 
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayEndReach {
+    with_mac: bool,
+    again: Option<DayEndAgain>,
+}
+
 #[tauri::command]
 pub async fn end_the_day_on_both(
     app: AppHandle,
@@ -166,11 +173,11 @@ pub async fn end_the_day_on_both(
     elo: State<'_, Elo>,
     moves: State<'_, Moves>,
     ask: DayEndAsk,
-    with_mac: bool,
-    again: Option<DayEndAgain>,
+    reach: DayEndReach,
     on_step: Channel<DayEndStep>,
 ) -> Result<DayEnd, String> {
     only_windows()?;
+    let DayEndReach { with_mac, again } = reach;
     let running = game.start()?;
     let Some(_turn) = moves.try_start() else {
         return Ok(untouched(MOVING));

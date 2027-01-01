@@ -41,8 +41,7 @@ export const coreDayEnd: DayEndSource = {
   run: (ask, withMac, onStep, again) =>
     invoke("end_the_day_on_both", {
       ask,
-      withMac,
-      again: again ?? null,
+      reach: { withMac, again: again ?? null },
       onStep: new Channel<unknown>(onStep),
     }),
 };
