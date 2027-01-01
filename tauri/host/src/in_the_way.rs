@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use crate::called::clean;
 use crate::crossing::home::TalkId;
 use crate::crossing::ledger::{Crossing, Phase};
+use crate::crossing::told::told;
 use crate::hands::InTheWay;
-use crate::installing::told;
 use crate::peers::MachineId;
 
 #[cfg(test)]
