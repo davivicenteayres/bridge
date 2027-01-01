@@ -42,7 +42,9 @@ impl Elo {
 
     pub fn mover(&self) -> Option<Arc<dyn MacMover>> {
         if self.demo {
-            return Some(Arc::new(DemoMover));
+            return Some(Arc::new(DemoMover {
+                fails: bridge_core::demo::wants_demo_fail(std::env::args()),
+            }));
         }
         self.link
             .client()

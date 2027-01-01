@@ -134,7 +134,7 @@ final class DemoService: BridgeService {
     ) {
         self.onMac = onMac
         self.onWindows = onWindows
-        self.stops = stops ?? (CommandLine.arguments.contains("--demo-fail") ? [2: Self.demoFailure] : [:])
+        self.stops = stops ?? (CommandLine.arguments.contains(DemoStory.failFlag) ? [2: Self.demoFailure] : [:])
         self.pace = pace
     }
 

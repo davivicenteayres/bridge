@@ -139,8 +139,12 @@ impl Drop for MoveTurn<'_> {
 
 pub const MOVING: &str = "Já tem uma ação no Mac em andamento. Espere ela terminar.";
 
-#[derive(Default)]
-pub struct DemoMover;
+const DEMO_FAILURE: &str = "A pasta docs no Windows tem mudanças sem commit.";
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DemoMover {
+    pub fails: bool,
+}
 
 impl MacMover for DemoMover {
     fn announced(&self) -> Vec<String> {
@@ -218,9 +222,15 @@ impl MacMover for DemoMover {
             serde_json::to_string(&DemoBatch {
                 agents: sessions
                     .iter()
-                    .map(|session| DemoCrossed {
+                    .enumerate()
+                    .map(|(at, session)| DemoCrossed {
                         session,
-                        outcome: "crossed",
+                        outcome: match at {
+                            1 if self.fails => "failed",
+                            2.. if self.fails => "notTried",
+                            _ => "crossed",
+                        },
+                        message: (at == 1 && self.fails).then_some(DEMO_FAILURE),
                     })
                     .collect(),
             })
@@ -236,6 +246,8 @@ impl MacMover for DemoMover {
 struct DemoCrossed<'a> {
     session: &'a str,
     outcome: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'static str>,
 }
 
 #[derive(Serialize)]

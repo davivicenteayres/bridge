@@ -13,7 +13,8 @@ import Testing
 
     @Test func theSwiftReadsTheSameStoryAsTheTauri() {
         #expect(story.windows.map(\.name) == ["side-project-b1", "side-project-b2", "web-server-rev", "web-server-exp", "docs-b3"])
-        #expect(story.mac.map(\.name) == ["web-server-exp", "notas"])
+        #expect(story.mac.map(\.name) == ["web-server-exp", "notas", "docs-b1", "docs-b2"])
+        #expect(story.told(on: .mac).map(\.name) == ["web-server-exp", "notas"])
     }
 
     @Test func theMacSettingsAreTheOnesTheTauriShowsForTheMac() {
@@ -70,6 +71,18 @@ import Testing
         let alike = story.told(by: ["KiwiBridge", "--demo", "--demo-names"])
         #expect(alike.agents(on: .windows, now: now).map(\.name) == ["1", "2", "5"].map { "loja-de-bicicletas-painel-novo-b" + $0 })
         #expect(alike.mac == story.mac)
+    }
+
+    @Test func theFailFlagBringsThreeFromWindows() {
+        let fails = story.told(by: ["KiwiBridge", "--demo", "--demo-fail"])
+        #expect(fails.agents(on: .windows, now: now).map(\.sessionName) == ["side-project-b1", "side-project-b2", "docs-b3"])
+        #expect(fails.mac == story.mac)
+    }
+
+    @Test func theSharedFolderFlagPutsTheTerminalInTheFolderOfWhoMoves() {
+        let shared = story.told(by: ["KiwiBridge", "--demo", "--demo-shared-folder"])
+        #expect(shared.told(on: .windows).map(\.project) == ["side-project", "side-project", "web-server", "side-project"])
+        #expect(shared.told(on: .mac).map(\.project) == ["web-server", "web-server"])
     }
 
     @Test func theMacSessionsShowAsTheEloSendsThem() {

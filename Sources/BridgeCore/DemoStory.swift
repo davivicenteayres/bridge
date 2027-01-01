@@ -63,6 +63,8 @@ public struct DemoStory: Sendable, Equatable, Decodable {
     public static let failedFlag = "--demo-failed"
     public static let readyFlag = "--demo-ready"
     public static let namesFlag = "--demo-names"
+    public static let failFlag = "--demo-fail"
+    public static let sharedFolderFlag = "--demo-shared-folder"
     public static let alikeName = "loja-de-bicicletas-painel-novo-b"
     static let ready = "ready"
 
@@ -76,6 +78,13 @@ public struct DemoStory: Sendable, Equatable, Decodable {
                 story.windows[index].state = Self.ready
             }
         }
+        if arguments.contains(Self.failFlag) {
+            for index in story.windows.indices { story.windows[index].more = nil }
+        }
+        if arguments.contains(Self.sharedFolderFlag) {
+            story.mac = Self.inOneFolder(story.mac)
+            story.windows = Self.inOneFolder(story.windows)
+        }
         if arguments.contains(Self.namesFlag) {
             for index in story.windows.indices {
                 story.windows[index].name = Self.alikeName + String(index + 1)
@@ -83,6 +92,15 @@ public struct DemoStory: Sendable, Equatable, Decodable {
             }
         }
         return story
+    }
+
+    private static func inOneFolder(_ sessions: [Session]) -> [Session] {
+        let moves = sessions.first { $0.kind == "background" }?.project
+        return sessions.map { session in
+            var session = session
+            if session.kind == "interactive", let moves { session.project = moves }
+            return session
+        }
     }
 
     public static let fileName = "demo-story"

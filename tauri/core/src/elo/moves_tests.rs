@@ -642,7 +642,7 @@ async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
     let approver = FakeApprover::answering(signed());
     let mut steps = Vec::new();
     let outcome = run_move(
-        &DemoMover,
+        &DemoMover::default(),
         &approver,
         "Desligar tudo no Mac".to_owned(),
         &MacMove::Park,
@@ -658,7 +658,7 @@ async fn the_demo_mac_serves_the_five_moves_and_changes_nothing() {
             .any(|line| line.contains("Demonstração"))
     );
     for kind in [bring(), MacMove::Park, MacMove::Resume] {
-        assert!(kind.offered(&DemoMover.announced()));
+        assert!(kind.offered(&DemoMover::default().announced()));
     }
 }
 
@@ -879,13 +879,31 @@ async fn sending_agents_to_the_mac_never_uses_the_batch() {
 async fn the_demo_brings_a_batch_with_a_step_for_each_agent() {
     let approver = FakeApprover::answering(signed());
     let mut agents = Vec::new();
-    let outcomes = run_moves(&DemoMover, &approver, &three(), |agent, _| {
+    let outcomes = run_moves(&DemoMover::default(), &approver, &three(), |agent, _| {
         agents.push(agent)
     })
     .await;
     assert!(outcomes.iter().all(|o| matches!(o, MoveOutcome::Done(_))));
     assert_eq!(outcomes.len(), 3);
     assert_eq!(agents, vec![0, 0, 0, 1, 1, 1, 2, 2, 2]);
+}
+
+#[tokio::test]
+async fn the_demo_that_fails_brings_the_first_and_stops_at_the_second() {
+    let approver = FakeApprover::answering(signed());
+    let mover = DemoMover { fails: true };
+    let outcomes = run_moves(&mover, &approver, &three(), |_, _| {}).await;
+    assert!(
+        matches!(
+            outcomes.as_slice(),
+            [
+                MoveOutcome::Done(_),
+                MoveOutcome::Failed(_),
+                MoveOutcome::NotTried
+            ]
+        ),
+        "{outcomes:?}"
+    );
 }
 
 #[tokio::test]
