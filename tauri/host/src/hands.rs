@@ -227,6 +227,7 @@ pub enum Why {
     WaitedTooLong,
     Busy,
     OlderThere,
+    WorktreeThere,
     MessagesWaiting,
     CodeToSend,
     CodeNotThere,

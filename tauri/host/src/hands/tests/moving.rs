@@ -25,6 +25,7 @@ pub(crate) struct Agent {
     pub(crate) blocks: Option<PathBuf>,
     pub(crate) has_claude: bool,
     pub(crate) wakes_after: Option<usize>,
+    pub(crate) removes: Option<PathBuf>,
     claude_calls: usize,
 }
 
@@ -94,6 +95,7 @@ impl There {
             blocks: None,
             has_claude: true,
             wakes_after: None,
+            removes: None,
             claude_calls: 0,
         }));
         let there = Self::with(place, agent);
@@ -167,6 +169,9 @@ impl There {
                     fs::write(&talk, "a\nadeus\n").unwrap();
                 }
             } else if has("rm") {
+                if let Some(worktree) = now.removes.take() {
+                    fs::remove_dir_all(worktree).unwrap();
+                }
                 now.status = None;
                 now.is_listed = false;
             } else if has("--resume") {
@@ -641,19 +646,67 @@ async fn whoever_has_options_the_bridge_does_not_know_stays_listed_until_it_arri
     }
 }
 
+fn git(folder: &Path, words: &[&str]) -> String {
+    let who = ["-c", "user.name=b1", "-c", "user.email=b1@example.com"];
+    let mut git = std::process::Command::new("git");
+    let done = git.current_dir(folder).args(who).args(words).output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{words:?}");
+    String::from_utf8(done.stdout).unwrap()
+}
+
 #[tokio::test(start_paused = true)]
-async fn whoever_works_in_a_claude_worktree_is_never_taken_off_the_list() {
+async fn whoever_works_in_a_claude_worktree_goes_and_returns_without_losing_it() {
     let there = There::new();
-    there.saves(Some(&["--model", "haiku"]), Some("/work/docs-b1"));
+    let repo = there.place.0.join("repo");
+    let worktree = repo.join(".claude/worktrees/b1");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init", "-q"]);
+    fs::write(repo.join(".gitignore"), ".env\n").unwrap();
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-qm", "a"]);
+    git(&repo, &["worktree", "add", "-q", ".claude/worktrees/b1"]);
+    fs::write(worktree.join("work.txt"), "x").unwrap();
+    git(&worktree, &["add", "work.txt"]);
+    git(&worktree, &["commit", "-qm", "not sent"]);
+    fs::write(worktree.join(".env"), "x").unwrap();
+    fs::write(worktree.join("not-saved.txt"), "x").unwrap();
+    there.place.with_choices();
+    there.saves(Some(&["--model", "haiku"]), worktree.to_str());
+    there.agent().removes = Some(worktree.clone());
+
     let total = there.left('a').await;
+    assert_eq!(come_back(&there).await, Outcome::Followed(Followed::Back));
+    assert_eq!(there.left('b').await, total);
     let release = Following::Release {
-        crossing: id('a'),
+        crossing: id('b'),
         total,
     };
     let released = Followed::Released { still_listed: true };
     let told = there.follow(MAC, &release).await;
     assert_eq!(told, Outcome::Followed(released));
+
+    let fits = Following::Fits {
+        agent: AGENT.to_owned(),
+        landing: super::receiving::landing(),
+    };
+    assert_eq!(there.follow(MAC, &fits).await, not(Why::WorktreeThere));
+    let taking = Moving::Take(Taking {
+        crossing: id('c'),
+        agent: AGENT.to_owned(),
+        total,
+        landing: super::receiving::landing(),
+    });
+    let taking = serde_json::to_string(&taking).unwrap();
+    let taken = there.hands.act(MAC, Action::Move, &taking, &|| true).await;
+    assert_eq!(taken, not(Why::WorktreeThere));
+    assert_eq!(there.phase('c'), None);
+
     assert_eq!(there.did("rm"), 0);
+    for left in [".env", "not-saved.txt", "work.txt"] {
+        assert!(worktree.join(left).exists(), "{left}");
+    }
+    assert!(git(&worktree, &["log", "--oneline"]).contains("not sent"));
 }
 
 #[tokio::test(start_paused = true)]

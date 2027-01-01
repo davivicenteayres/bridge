@@ -123,7 +123,7 @@ pub fn confirmation(session: &Session, computer: Computer) -> Confirmation {
         format!("O agente não está mais rodando no {here}. Ele sai da lista.")
     }];
     lines.push("A conversa fica guardada: dá pra voltar a ela com claude --resume.".to_owned());
-    lines.push("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.".to_owned());
+    lines.push("Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.".to_owned());
     let verb = action(session);
     Confirmation {
         title: format!("{verb} o agente {}?", label(session)),

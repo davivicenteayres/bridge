@@ -134,5 +134,8 @@ struct DiskWindows: NativeWindows, Computer {
 
     func send(_ text: String, to sessionID: String) async -> MessageOutcome { await claude.send(text, to: sessionID) }
     func stopAgent(_ shortID: String) async -> SessionError? { await claude.stop(shortID) }
-    func takeOffTheList(_ shortID: String) async -> SessionError? { await claude.remove(shortID) }
+    func takeOffTheList(_ shortID: String) async -> SessionError? {
+        guard let session = await sessions().sessions.first(where: { $0.shortID == shortID }) else { return .notFound(shortID) }
+        return await claude.remove(session)
+    }
 }

@@ -11,6 +11,7 @@ struct SimSession: Sendable {
     var state = "done"
     var alive = true
     var busyPolls = 0
+    var worktree: String?
     var flags: [String]? = ["--name", "x", "--model", "haiku"]
 
     struct Saved: Encodable {
@@ -18,7 +19,7 @@ struct SimSession: Sendable {
         var worktreePath: String?
     }
 
-    var state64: String { ((try? JSONEncoder().encode(Saved(respawnFlags: flags))) ?? Data()).base64EncodedString() }
+    var state64: String { ((try? JSONEncoder().encode(Saved(respawnFlags: flags, worktreePath: worktree))) ?? Data()).base64EncodedString() }
 
     var sessionID: String { "\(shortID)-1111-4222-8333-444455556666" }
 
@@ -62,6 +63,7 @@ final class WindowsSim: CommandRunner {
         var kiwiSeesRunning = true
         var otherSeats: [String] = []
         var forgotten: [SimSession] = []
+        var statesFail = false
         var wakes = Waker.nobody
         var claudeCalls = 0
         var listFailsAfterStop = false
@@ -112,6 +114,7 @@ final class WindowsSim: CommandRunner {
         if command == KeptOptions.windowsCommand, let stdin,
             let ids = Data(base64Encoded: String(decoding: stdin, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
         {
+            if state.withLock(\.statesFail) { return CommandResult(exitCode: 1, stderr: "powershell broke") }
             let asked = String(decoding: ids, as: UTF8.self).split(separator: ",").map(String.init)
             let lines = sessions.filter { asked.contains($0.shortID) }.map { "\(KeptOptions.prefix)\($0.shortID) \($0.state64)\n" }
             return CommandResult(exitCode: 0, stdout: lines.joined())

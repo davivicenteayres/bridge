@@ -23,12 +23,11 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, orders, seat, noClaude }
+    public enum Shows: Sendable { case stuck, big, orders, noClaude }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
     private static let big: UInt64 = 180 * 1024 * 1024
-    private static let seat = HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")
     public static let orders = HostOrdersAsked(
         changes: [
             HostClaudeChange(
@@ -108,7 +107,6 @@ public actor DemoHostDesk: HostDesk {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .seat: .leavesSeat(Self.seat)
         case .stuck, .noClaude, nil: nil
         }
     }
@@ -117,7 +115,7 @@ public actor DemoHostDesk: HostDesk {
         switch request {
         case .stop(_, let agent):
             list = list.without(agent)
-            return .done(.stopped(.init(stillListed: false, seatStuck: false)))
+            return .done(.stopped(.init(stillListed: false)))
         case .bringHere(_, let agent, _, _):
             list = list.without(agent)
             return .moved(.arrived(.awake))
@@ -125,8 +123,7 @@ public actor DemoHostDesk: HostDesk {
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say: return .done(.said(.delivered))
         case .crossings:
-            let mute = shows == .stuck ? [HostMute(agent: "8", name: "docs-b3", channel: "docs")] : []
-            return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck, mute: mute))
+            return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
         case .turnOnHere(let crossing, _):
             stuck.removeAll { $0.crossing == crossing }
             return .here(.back)

@@ -12,8 +12,16 @@ import Testing
             kind: kind, state: pid == nil ? .done : .working, pid: pid, status: pid == nil ? nil : .busy, startedAt: Date())
     }
 
-    func end(_ id: String, on runner: some CommandRunner, device: SessionDevice = .windows) async throws -> SessionEnd.Outcome {
-        let bg = BackgroundSessions(device: device, runner: runner)
+    func end(_ id: String, on runner: some CommandRunner, device: SessionDevice = .windows, states: [String: String] = [:]) async throws -> SessionEnd.Outcome {
+        let jobs = FileManager.default.temporaryDirectory.appending(path: "kb-jobs-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: jobs) }
+        for (shortID, state) in states {
+            try FileManager.default.createDirectory(at: jobs.appending(path: shortID), withIntermediateDirectories: true)
+            try Data(state.utf8).write(to: jobs.appending(path: "\(shortID)/state.json"))
+        }
+        var config = BackgroundSessionsConfig()
+        config.macJobs = jobs
+        let bg = BackgroundSessions(device: device, config: config, runner: runner)
         let session = try #require(await bg.list().sessions.first { $0.shortID == id })
         return await bg.end(session)
     }
@@ -45,6 +53,26 @@ import Testing
         #expect(try await end("ee55ff66", on: sim) == .failed(.failed(why)))
     }
 
+    @Test func whoeverWorksInAClaudeWorktreeNeverLeavesTheList() async throws {
+        let listed = SessionEnd.Outcome(.stoppedButListed(BackgroundSessions.inWorktree))
+        var inWorktree = b1
+        inWorktree.worktree = "/x"
+        let windows = WindowsSim(sessions: [inWorktree])
+        #expect(try await end("aa11bb22", on: windows) == listed)
+        let unread = WindowsSim(sessions: [b1])
+        unread.set { $0.statesFail = true }
+        #expect(try await end("aa11bb22", on: unread) == listed)
+        var byFolder = b1
+        byFolder.cwd = #"C:\Users\dev\app\.claude\worktrees\b1"#
+        let folder = WindowsSim(sessions: [byFolder])
+        #expect(try await end("aa11bb22", on: folder) == listed)
+        let macs = [#"{"worktreePath":"/x"}"#, "{"].map { (MacSim(sessions: [b1]), $0) }
+        for (mac, state) in macs { #expect(try await end("aa11bb22", on: mac, device: .mac, states: ["aa11bb22": state]) == listed) }
+        for log in [windows.log, unread.log, folder.log] + macs.map(\.0.log) {
+            #expect(log.contains("claude stop aa11bb22") && !log.contains { $0.hasPrefix("claude rm") })
+        }
+    }
+
     @Test func aSessionThatNoLongerRunsIsOnlyTakenOffTheList() async throws {
         let sim = WindowsSim(sessions: [sleepy])
         #expect(try await end("ee55ff66", on: sim) == .removed)
@@ -64,7 +92,7 @@ import Testing
     @Test(arguments: ["", "-h", "a b", "x;rm", "--any"])
     func badIDsAreNeverRemoved(id: String) async {
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
-        #expect(await bg.remove(id) == .invalid("Agente inválido: \(id)"))
+        #expect(await bg.remove(Self.session(shortID: id)) == .invalid("Agente inválido: \(id)"))
         #expect(runner.recorded.isEmpty)
     }
 
@@ -82,7 +110,7 @@ import Testing
         #expect(asked.title == "Parar o agente side-project-b1?")
         #expect(asked.action == "Parar")
         #expect(asked.message.contains("para no Windows"))
-        #expect(asked.message.contains("o worktree sai junto"))
+        #expect(asked.message.contains("worktree do Claude, continua na lista, parado"))
         #expect(!asked.message.contains("assento") && !asked.message.contains("canal"))
     }
 

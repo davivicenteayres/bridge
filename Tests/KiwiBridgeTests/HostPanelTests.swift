@@ -233,7 +233,7 @@ struct HostPanelTests {
         let landing = #"{"kind":"claude","name":"docs-1","preset":"builder"}"#
         let left = #"{"skipsPermissions":false,"readsOutside":false}"#
         let one = #"{"id":"x","with":"\#(computer.id)","agent":"1","phase":"paused","since":1,"landing":\#(landing),"leftOut":\#(left)}"#
-        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"kept":[],"mute":[],"stuck":[]}}"#
+        let kept = #"{"crossings":{"known":[\#(one)],"unreadable":0,"kept":[],"stuck":[]}}"#
         let ended = try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8))
         model.hear(.news(errand: 1, .ended(ended)))
         #expect(model.warnings.first?.text == "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.")
@@ -256,7 +256,7 @@ struct HostPanelTests {
             #"{"crossing":"\#(id)","with":"\#(computer.id)","agent":"\#(id)","name":"docs-1","may":"\#(may)"}"#
         }
         let all = [one("turnOn", "a"), one("turnOnAnyway", "b"), one("cancel", "c")].joined(separator: ",")
-        let kept = #"{"crossings":{"known":[],"unreadable":2,"kept":[],"mute":[],"stuck":[\#(all)]}}"#
+        let kept = #"{"crossings":{"known":[],"unreadable":2,"kept":[],"stuck":[\#(all)]}}"#
         model.hear(.news(errand: 1, .ended(try JSONDecoder().decode(HostEnded.self, from: Data(kept.utf8)))))
         #expect(model.stuck.map(\.may) == [.turnOn, .turnOnAnyway, .cancel] && model.unreadable == 2)
         #expect(
@@ -370,9 +370,8 @@ struct HostPanelTests {
             errands.hear(.news(errand: 1, .ended(ended)))
             return errands.inSight.first?.isGood == true
         }
-        #expect(isGood(.done(.stopped(.init(stillListed: false, seatStuck: false)))))
-        #expect(!isGood(.done(.stopped(.init(stillListed: true, seatStuck: false)))))
-        #expect(!isGood(.done(.stopped(.init(stillListed: false, seatStuck: true)))))
+        #expect(isGood(.done(.stopped(.init(stillListed: false)))))
+        #expect(!isGood(.done(.stopped(.init(stillListed: true)))))
         #expect(isGood(.done(.opened(.init(name: "a", withoutReading: false)))))
         #expect(!isGood(.done(.opened(.init(name: "a", withoutReading: true)))))
     }

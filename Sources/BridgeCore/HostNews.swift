@@ -46,8 +46,8 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case notUnderstood, kindUnknown, listUnread, notFound, inTerminal, notRunning, parked, presetsUnread, presetClosed
     case projectOutside, noStandardFolder, badMessage, nameTaken, needsPerson, needsAnswer, tooManyWaiting
     case tooManyOrders, orderRefused, notDelivered, unsure, stoppedNotBack, stopped, forgotten, waitedTooLong
-    case busy, hasSeat, seatsUnread, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
-    case codeNotThere, codeFolderTaken, codeFolderGone, seatNotHeld, olderThere, codeBelow, codeNoBranch, codeShallow, codeMidway
+    case busy, messagesWaiting, codeToSend, talkUnread, talkUnpackable, talkTooBig
+    case codeNotThere, codeFolderTaken, codeFolderGone, olderThere, worktreeThere, codeBelow, codeNoBranch, codeShallow, codeMidway
     case codeFilters, codeHidden, codeInnerRepo, codeOtherRepo, codeFolderChanged, codeSomeoneThere
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
@@ -214,7 +214,6 @@ public struct HostAgentList: Sendable, Equatable, Decodable {
 public enum HostOutcome: Sendable, Equatable, Decodable {
     public struct Stopped: Sendable, Equatable, Decodable {
         public let stillListed: Bool
-        public let seatStuck: Bool
     }
 
     public struct Opened: Sendable, Equatable, Decodable {
@@ -485,14 +484,12 @@ public enum HostEnded: Sendable, Equatable, Decodable {
         public let unreadable: Int
         public let stuck: [HostStuck]
         public let kept: [HostKeptAside]
-        public let mute: [HostMute]
 
-        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = [], mute: [HostMute] = []) {
+        public init(known: [HostCrossing], unreadable: Int, stuck: [HostStuck], kept: [HostKeptAside] = []) {
             self.known = known
             self.unreadable = unreadable
             self.stuck = stuck
             self.kept = kept
-            self.mute = mute
         }
     }
 
@@ -558,7 +555,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
     case opensWithout(HostLeftOut)
     case isBig(HostBig)
     case ordersClaude(HostOrdersAsked)
-    case leavesSeat(HostSeat)
     case openPage(url: String)
     case waitsForOther, waitsForTheirYes
     case met(HostMet)
@@ -585,7 +581,6 @@ public enum HostNews: Sendable, Equatable, Decodable {
             self = .goes(at: goes.at, of: goes.total.bytes)
         case "opensWithout": self = .opensWithout(try one.read())
         case "isBig": self = .isBig(try one.read())
-        case "leavesSeat": self = .leavesSeat(try one.read())
         case "ordersClaude": self = .ordersClaude(try one.read())
         case "openPage": self = .openPage(url: try one.read(Page.self).url)
         case "waitsForOther": self = try one.alone(.waitsForOther)

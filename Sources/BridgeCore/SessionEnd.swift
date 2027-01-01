@@ -38,7 +38,7 @@ public enum SessionEnd {
             lines.append("O agente não está mais rodando no \(device.label). Ele sai da lista.")
         }
         lines.append("A conversa fica guardada: dá pra voltar a ela com claude --resume.")
-        lines.append("Se ele abriu um worktree e não há nada sem push, o worktree sai junto.")
+        lines.append("Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.")
         let verb = action(for: session)
         return Confirmation(title: "\(verb) o agente \(session.label)?", action: verb, message: lines.joined(separator: " "))
     }
@@ -61,8 +61,11 @@ extension ChannelSeats {
 }
 
 extension BackgroundSessions {
-    public func remove(_ id: String) async -> SessionError? {
-        guard Self.isValidShortID(id) else { return .invalid("Agente inválido: \(id)") }
+    static let inWorktree = "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
+
+    public func remove(_ session: BackgroundSession) async -> SessionError? {
+        guard let id = session.shortID, Self.isValidShortID(id) else { return .invalid("Agente inválido: \(session.shortID ?? "sem id")") }
+        if await worksInWorktree(session) { return .failed(Self.inWorktree) }
         return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: "Tirar o agente da lista")
     }
 
@@ -71,7 +74,7 @@ extension BackgroundSessions {
             return .failed(.invalid("Esse agente não tem um id que a Bridge reconheça."))
         }
         if session.isAlive, let error = await stop(id) { return .failed(error) }
-        guard let error = await remove(id) else { return .removed }
+        guard let error = await remove(session) else { return .removed }
         return session.isAlive ? SessionEnd.Outcome(.stoppedButListed(error.description)) : .failed(error)
     }
 }

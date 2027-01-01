@@ -142,6 +142,38 @@ async fn when_the_removal_is_refused_the_stopped_session_stays_listed() {
 }
 
 #[tokio::test]
+async fn whoever_works_in_a_claude_worktree_stops_but_never_leaves_the_list() {
+    let home = std::env::temp_dir().join(format!("bridge-end-{}", std::process::id()));
+    let job = home.join(".claude/jobs/aa11bb22");
+    std::fs::create_dir_all(&job).unwrap();
+    for state in [r#"{"worktreePath":"/x"}"#, "{"] {
+        std::fs::write(job.join("state.json"), state).unwrap();
+        for alive in [true, false] {
+            let shared = world(alive, &[]);
+            let inside = Arc::clone(&shared);
+            let runner = FakeRunner::new(move |call| {
+                let mut world = inside.lock().unwrap_or_else(PoisonError::into_inner);
+                answer(&mut world, call)
+            });
+            let mut host = ClaudeHost::new(Computer::Mac, Some("/opt/claude".to_owned()));
+            host.home = Some(home.to_string_lossy().into_owned());
+            let sessions = Sessions::new(host, Arc::new(runner));
+            let session = sessions.list().await.sessions.remove(0);
+            let ended = end(&sessions, &session).await;
+            let why = crate::sessions::IN_A_WORKTREE.to_owned();
+            let expected = if alive {
+                EndState::StoppedButListed(why)
+            } else {
+                EndState::Failed(SessionError::Failed(why))
+            };
+            assert_eq!(ended.state, expected);
+            assert!(!log(&shared).iter().any(|line| line.contains("claude rm")));
+        }
+    }
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[tokio::test]
 async fn a_session_that_no_longer_runs_is_only_taken_off_the_list() {
     let shared = world(false, &[]);
     assert_eq!(end_in(&shared).await, EndState::Removed);
@@ -181,7 +213,7 @@ fn the_confirmation_says_what_stops_and_what_stays() {
         shown.message,
         "O agente para no Windows e sai da lista. \
          A conversa fica guardada: dá pra voltar a ela com claude --resume. \
-         Se ele abriu um worktree e não há nada sem push, o worktree sai junto."
+         Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá."
     );
 }
 

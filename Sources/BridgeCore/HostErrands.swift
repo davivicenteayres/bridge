@@ -7,7 +7,6 @@ public struct HostErrand: Sendable, Equatable {
         case going(at: UInt64, of: UInt64)
         case big(HostBig)
         case claude(HostOrdersAsked, since: Date)
-        case seat(HostSeat)
     }
 
     public let number: UInt64
@@ -16,7 +15,6 @@ public struct HostErrand: Sendable, Equatable {
     public internal(set) var step: Step = .asking
     public internal(set) var leftOut: HostLeftOut?
     public internal(set) var crossing: String?
-    public internal(set) var seat: HostSeat?
     public internal(set) var ended: HostEnded?
     public internal(set) var notAsked: HostUnasked?
 
@@ -29,7 +27,7 @@ public struct HostErrand: Sendable, Equatable {
 
     public var waitsForThePerson: Bool {
         switch step {
-        case .confirming, .big, .claude, .seat: true
+        case .confirming, .big, .claude: true
         case .asking, .going: false
         }
     }
@@ -38,7 +36,7 @@ public struct HostErrand: Sendable, Equatable {
 extension HostErrand.Step {
     public var asksToGoOn: Bool {
         switch self {
-        case .big, .claude, .seat: true
+        case .big, .claude: true
         case .asking, .confirming, .going: false
         }
     }
@@ -103,7 +101,6 @@ public struct HostErrands: Sendable, Equatable {
         case .answered(let number): change(number) { if $0.step == .confirming { $0.step = .asking } }
         case .news(let number, .goes(let at, let total)): change(number) { $0.step = .going(at: at, of: total) }
         case .news(let number, .isBig(let big)): change(number) { $0.step = .big(big) }
-        case .news(let number, .leavesSeat(let seat)): change(number) { ($0.step, $0.seat) = (.seat(seat), seat) }
         case .news(let number, .ordersClaude(let asked)): change(number) { $0.step = .claude(asked, since: .now) }
         case .news(let number, .opensWithout(let left)): change(number) { $0.leftOut = left }
         case .news(let number, .ended(let ended)):

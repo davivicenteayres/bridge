@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { commandIn } from "./words.ts";
 
-export function WithCommand({ line, also = null }: { line: string; also?: string | null }) {
-  const command = commandIn(line, also);
+export function WithCommand({ line }: { line: string }) {
+  const command = commandIn(line);
   if (command === null) return line;
   const at = line.lastIndexOf(command);
   return (
@@ -16,9 +16,9 @@ export function WithCommand({ line, also = null }: { line: string; also?: string
 
 const says = { ready: "Copiar", copied: "Copiado", failed: "Não consegui copiar" };
 
-export function CopyCommand({ line, also = null }: { line: string; also?: string | null }) {
+export function CopyCommand({ line }: { line: string }) {
   const [at, setAt] = useState<keyof typeof says>("ready");
-  const command = commandIn(line, also);
+  const command = commandIn(line);
   if (command === null) return null;
   return (
     <button

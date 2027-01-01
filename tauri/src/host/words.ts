@@ -56,8 +56,6 @@ export type Stuck = {
   name: string | null;
   may: "turnOn" | "turnOnAnyway" | "cancel";
 };
-export type Mute = { agent: string; name: string | null; channel: string };
-export type Seat = { channel: string; handle: string; release: string };
 export type KeptAside = {
   crossing: string;
   name: string | null;
@@ -103,13 +101,12 @@ export type Ended =
       stuck: Stuck[];
       unreadable: number;
       kept: KeptAside[];
-      mute: Mute[];
     }
   | { setAside: number }
   | { refused: Why }
   | { agents: HostList }
   | { code: HostCode }
-  | { stopped: { stillListed: boolean; seatStuck: boolean } }
+  | { stopped: { stillListed: boolean } }
   | { opened: { name: string; withoutReading: boolean } }
   | { said: "delivered" | "queued" | "queuedBehindPermission" }
   | "noRoad"
@@ -126,7 +123,6 @@ export type News =
   | { opensWithout: LeftOut }
   | { isBig: Big }
   | { ordersClaude: OrdersAsked }
-  | { leavesSeat: Seat }
   | { ended: Ended };
 
 export type Landing = {
@@ -158,8 +154,7 @@ export type Step =
   | "confirming"
   | { at: number; of: number }
   | { big: Big }
-  | { claude: OrdersAsked; since: number }
-  | { seat: Seat };
+  | { claude: OrdersAsked; since: number };
 export type HostShown = { agent: string; there: string };
 
 export function machineOf(request: Request): string | null {
@@ -339,7 +334,7 @@ function outcome(value: unknown): Ended {
     case "stopped": {
       const read = fields(inside);
       return {
-        stopped: { stillListed: flag(read["stillListed"]), seatStuck: flag(read["seatStuck"]) },
+        stopped: { stillListed: flag(read["stillListed"]) },
       };
     }
     case "opened": {
@@ -439,14 +434,6 @@ function ended(value: unknown): Ended {
         stuck: list(read["stuck"]).map(stuck),
         unreadable: count(read["unreadable"]),
         kept: list(read["kept"]).map(keptAside),
-        mute: list(read["mute"]).map((waits) => {
-          const mute = fields(waits);
-          return {
-            agent: text(mute["agent"]),
-            name: orNull(text, mute["name"]),
-            channel: text(mute["channel"]),
-          };
-        }),
       };
     }
     case "setAside":
@@ -518,16 +505,6 @@ export function readNews(value: unknown): News {
     }
     case "isBig":
       return { isBig: big(inside) };
-    case "leavesSeat": {
-      const seat = fields(inside);
-      return {
-        leavesSeat: {
-          channel: text(seat["channel"]),
-          handle: text(seat["handle"]),
-          release: text(seat["release"]),
-        },
-      };
-    }
     case "ordersClaude":
       return {
         ordersClaude: {
@@ -579,11 +556,6 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
   if ("claude" in step) return fill(steps.claude, shown);
-  if ("seat" in step) {
-    const { channel, handle } = step.seat;
-    const line = request.kind === "bringHere" ? steps.seatComes : steps.seat;
-    return fill(line, shown, { channel: clean(channel), handle: clean(handle) });
-  }
   if ("big" in step) {
     const { bytes, slowUntil } = step.big;
     const size = Math.ceil(bytes / 1048576);
@@ -675,7 +647,6 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
     return fill(ends.refused, shown, { why: words });
   }
   if ("stopped" in end) {
-    if (end.stopped.seatStuck) return fill(ends.stoppedSeat, shown);
     return fill(end.stopped.stillListed ? ends.stoppedListed : ends.stopped, shown);
   }
   if ("opened" in end) {
@@ -752,8 +723,8 @@ export const notAskedLine = (unasked: Unasked, shown: HostShown) =>
 
 const commands = ["bridge-host allow", "bridge-host find-claude", "bridge-host join"];
 
-export const commandIn = (line: string, also: string | null = null): string | null =>
-  [...commands, ...(also === null ? [] : [also])]
+export const commandIn = (line: string): string | null =>
+  commands
     .map((command) => ({ command, at: line.lastIndexOf(command) }))
     .filter(({ at }) => at >= 0)
     .toSorted((before, after) => after.at - before.at)[0]?.command ?? null;
@@ -779,21 +750,6 @@ export const unreadableLine = (howMany: number) =>
 
 export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
   fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
-
-export function freeSeatLine(end: Ended, seat: Seat | null): string {
-  const isStuck =
-    typeof end === "object" &&
-    "moved" in end &&
-    typeof end.moved === "object" &&
-    "stayed" in end.moved &&
-    typeof end.moved.stayed === "object" &&
-    end.moved.stayed.refused === "seatNotHeld";
-  if (!isStuck || seat === null) return "";
-  return ` ${fill(bundled.stuck.freeSeat, nobody, { release: seat.release })}`;
-}
-
-export const muteLine = ({ name, channel }: Mute) =>
-  fill(bundled.stuck.mute, shownAs(name ?? "um agente", ""), { channel: clean(channel) });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

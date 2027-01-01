@@ -485,7 +485,6 @@ impl Core {
         mover.arrivals.drop_leaving(id);
         let listed = self.listed(&known.agent).await.ok().flatten();
         let still_listed = match listed {
-            Some(session) if self.sessions.works_in_a_worktree(&session) => true,
             Some(session) => match session.short_id {
                 Some(short) => self.sessions.remove(&short).await.is_err(),
                 None => true,

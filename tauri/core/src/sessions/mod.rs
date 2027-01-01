@@ -35,6 +35,9 @@ pub use message::{
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
 
+pub const IN_A_WORKTREE: &str =
+    "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Interactive,
@@ -555,6 +558,9 @@ impl Sessions {
             return Err(SessionError::Invalid(format!(
                 "O agente {id} ainda está rodando: ele só sai da lista depois de parar."
             )));
+        }
+        if self.works_in_a_worktree(known) {
+            return Err(SessionError::Failed(IN_A_WORKTREE.to_owned()));
         }
         let result = self
             .claude(

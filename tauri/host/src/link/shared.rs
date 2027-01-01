@@ -440,9 +440,7 @@ fn news() -> Vec<News> {
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
         Ended::Done(Outcome::Agents(agents)),
-        Ended::Done(Outcome::Stopped(Stopped {
-            still_listed: false,
-        })),
+        Ended::Done(Outcome::Stopped(Stopped { still_listed: true })),
         Ended::Done(Outcome::Opened(Opened {
             name: "b1".to_owned(),
             without_reading: true,

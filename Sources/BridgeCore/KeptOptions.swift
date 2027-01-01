@@ -1,6 +1,12 @@
 import Foundation
 
 enum KeptOptions {
+    enum State: Equatable {
+        case missing
+        case unread
+        case saved(Data)
+    }
+
     static let prefix = "kb-kept:"
     private static let alone: Set<String> = ["--dangerously-skip-permissions", "--strict-mcp-config"]
     private static let longestWord = 80
@@ -10,6 +16,7 @@ enum KeptOptions {
         $ids = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) -split ','
         foreach ($id in $ids) {
           if ($id -cnotmatch '^[0-9a-f]{8}$') { continue }
+          if (-not (Test-Path -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json"))) { [Console]::Out.Write('\(prefix)' + $id + " none`n"); continue }
           try { $j = Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json") -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
           $o = [ordered]@{ respawnFlags = $j.respawnFlags }
           foreach ($n in $j.PSObject.Properties) { if ($n.Name -like '*worktree*') { $o[$n.Name] = $n.Value } }
@@ -23,9 +30,23 @@ enum KeptOptions {
         guard case .object(let job)? = JSONPiece(data), case .list(let pieces)? = job["respawnFlags"] else { return nil }
         let flags = pieces.compactMap(\.text)
         guard flags.count == pieces.count else { return nil }
-        let hasWorktree = job.contains { $0.key.lowercased().contains("worktree") && $0.value != .null }
-        guard !hasWorktree, !inClaudeWorktree(cwd) else { return nil }
+        guard !hasWorktree(job), !inClaudeWorktree(cwd) else { return nil }
         return known(flags, instructions: instructions, on: device)
+    }
+
+    static func hasWorktree(_ state: State, cwd: String) -> Bool {
+        if inClaudeWorktree(cwd) { return true }
+        switch state {
+        case .missing: return false
+        case .unread: return true
+        case .saved(let data):
+            guard case .object(let job)? = JSONPiece(data) else { return true }
+            return hasWorktree(job)
+        }
+    }
+
+    private static func hasWorktree(_ job: [String: JSONPiece]) -> Bool {
+        job.contains { $0.key.lowercased().contains("worktree") && $0.value != .null }
     }
 
     static func inClaudeWorktree(_ cwd: String) -> Bool {
@@ -136,18 +157,20 @@ extension BackgroundSessions {
         let states = await states(of: sessions.compactMap(\.shortID))
         var kept: [String: [String]] = [:]
         for session in sessions {
-            guard let id = session.sessionID, let state = session.shortID.flatMap({ states[$0] }) else { continue }
+            guard let id = session.sessionID, let shortID = session.shortID, case .saved(let state)? = states[shortID] else { continue }
             kept[id] = KeptOptions.read(state, cwd: session.cwd, instructions: instructions, on: device)
         }
         return kept
     }
 
-    private func states(of ids: [String]) async -> [String: Data] {
+    func worksInWorktree(_ session: BackgroundSession) async -> Bool {
+        guard let id = session.shortID, SessionAttach.isShortID(id) else { return true }
+        return KeptOptions.hasWorktree(await states(of: [id])[id] ?? .unread, cwd: session.cwd)
+    }
+
+    private func states(of ids: [String]) async -> [String: KeptOptions.State] {
         switch device {
-        case .mac:
-            return Dictionary(
-                ids.compactMap { id in (try? Data(contentsOf: config.macJobs.appending(path: "\(id)/state.json"))).map { (id, $0) } },
-                uniquingKeysWith: { first, _ in first })
+        case .mac: return Dictionary(ids.map { ($0, savedHere($0)) }, uniquingKeysWith: { first, _ in first })
         case .windows:
             let job = Data((Data(ids.joined(separator: ",").utf8).base64EncodedString() + "\n").utf8)
             let result = await BridgeLog.$hidesOutput.withValue(true) {
@@ -158,9 +181,20 @@ extension BackgroundSessions {
             return Dictionary(
                 lines.compactMap { line in
                     let words = line.dropFirst(KeptOptions.prefix.count).split(separator: " ")
-                    guard words.count == 2, let state = Data(base64Encoded: String(words[1])) else { return nil }
-                    return (String(words[0]), state)
+                    guard words.count == 2 else { return nil }
+                    if words[1] == "none" { return (String(words[0]), .missing) }
+                    return (String(words[0]), Data(base64Encoded: String(words[1])).map(KeptOptions.State.saved) ?? .unread)
                 }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+
+    private func savedHere(_ id: String) -> KeptOptions.State {
+        do {
+            return .saved(try Data(contentsOf: config.macJobs.appending(path: "\(id)/state.json")))
+        } catch CocoaError.fileReadNoSuchFile {
+            return .missing
+        } catch {
+            return .unread
         }
     }
 
@@ -189,7 +223,7 @@ extension BackgroundSessions {
                 problems[id] = error
                 continue
             }
-            if comesBackWhole.contains(id) { _ = await remove(shortID) }
+            if comesBackWhole.contains(id) { _ = await remove(session) }
         }
         return problems
     }

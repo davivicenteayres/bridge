@@ -38,7 +38,6 @@ import {
   isLook,
   keptAsideLine,
   makesLine,
-  muteLine,
   newProjectLine,
   leftLines,
   machineOf,
@@ -85,10 +84,10 @@ function ErrandCard({
     <Glass className="host-errand">
       <p role="status" className={over && !isGood(errand) ? "host-warning" : undefined}>
         {over ? (isGood(errand) ? "✓ " : "⚠ ") : ""}
-        <WithCommand line={lineOf(errand)} also={errand.seat?.release ?? null} />
+        <WithCommand line={lineOf(errand)} />
       </p>
       <div className="host-errand-acts">
-        <CopyCommand line={lineOf(errand)} also={errand.seat?.release ?? null} />
+        <CopyCommand line={lineOf(errand)} />
         {!over && typeof step === "object" && "claude" in step ? (
           <ReadOrders
             asked={step.claude}
@@ -166,10 +165,7 @@ export function HostNotices({
   const warnings = warningsOf(view);
   const stuck = stuckOf(view);
   const unreadable = unreadableOf(view);
-  if (
-    warnings.length + alone.length + stuck.length + view.kept.length + view.mute.length === 0 &&
-    unreadable === null
-  )
+  if (warnings.length + alone.length + stuck.length + view.kept.length === 0 && unreadable === null)
     return null;
   return (
     <div className={className}>
@@ -188,14 +184,6 @@ export function HostNotices({
           act={() =>
             void store.ask({ kind: "sawKeptAside", crossing: kept.crossing }, shownAs("", another))
           }
-        />
-      ))}
-      {view.mute.map((mute) => (
-        <StuckCard
-          key={mute.agent}
-          line={muteLine(mute)}
-          button="Ver de novo"
-          act={() => void store.ask({ kind: "crossings" }, shownAs("", another))}
         />
       ))}
       {stuck.length > 1 ? (

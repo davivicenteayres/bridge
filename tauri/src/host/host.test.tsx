@@ -64,7 +64,6 @@ function said(name: string, news: unknown): string[] {
   const read = readNews(news);
   if ("goes" in read) return [stepLine(read.goes, request, shown)];
   if ("isBig" in read) return [stepLine({ big: read.isBig }, request, shown)];
-  if ("leavesSeat" in read) return [stepLine({ seat: read.leavesSeat }, request, shown)];
   if ("ordersClaude" in read)
     return [stepLine({ claude: read.ordersClaude, since: 0 }, request, shown)];
   if ("opensWithout" in read) return leftLines(read.opensWithout, shown);
@@ -342,7 +341,6 @@ test("two awake warns without any computer chosen and learns the name", async ()
     stuck: [],
     unreadable: 0,
     kept: [],
-    mute: [],
   });
   expect(warningsOf(store.read()).map(({ line }) => line)).toEqual([
     "“docs-1” está ligado aqui e em outro computador. Pare um dos dois.",
@@ -388,7 +386,6 @@ test("the list of computers gives its names to the warnings", async () => {
     stuck: [],
     unreadable: 0,
     kept: [],
-    mute: [],
   });
   store.hear(event);
   expect(nameOf(store.read(), on)).toBe("Some Computer");
@@ -403,9 +400,8 @@ test("the list of computers gives its names to the warnings", async () => {
 });
 
 test("only a clean end is good", () => {
-  expect(good({ stopped: { stillListed: false, seatStuck: false } })).toBe(true);
-  expect(good({ stopped: { stillListed: true, seatStuck: false } })).toBe(false);
-  expect(good({ stopped: { stillListed: false, seatStuck: true } })).toBe(false);
+  expect(good({ stopped: { stillListed: false } })).toBe(true);
+  expect(good({ stopped: { stillListed: true } })).toBe(false);
   expect(good({ opened: { name: "a", withoutReading: true } })).toBe(false);
   expect(good({ moved: { arrived: "asleep" } })).toBe(false);
   expect(good("noRoad")).toBe(false);
@@ -515,21 +511,6 @@ test("a big talk asks, and going on or giving up is the person's", async () => {
   expect(errand()?.step).toBe("asking");
 });
 
-test("a seat that was not held says how to free it, with its names", async () => {
-  const { store, end } = fakeDesk();
-  await store.ask({ kind: "bringHere", on, agent, landing }, shown);
-  const release = "kiwi -c docs --as b1 seat release --stale --force";
-  const seat = { channel: "docs", handle: "b1", release };
-  const line = () => store.read().errands.map(lineOf).join("");
-  store.hear({ kind: "news", errand: 1, what: { leavesSeat: seat } });
-  store.goesOn(1);
-  end(1, { moved: { stayed: { refused: "seatNotHeld" } } });
-  expect(line()).toContain(`por isso não o parei. Se ele ficar mudo no canal, rode “${release}”`);
-  expect(line()).not.toContain("{");
-  expect(commandIn(line(), store.read().errands[0]?.seat?.release)).toBe(release);
-  expect(commandIn(line())).toBeNull();
-});
-
 test("a stuck agent has its button, that goes away while it is asked", async () => {
   const { asked, store, end } = fakeDesk();
   const drawn = (startsOpen: boolean) =>
@@ -549,7 +530,6 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
-  expect(cards()).toContain("o lugar dele no canal “docs” ainda não");
   expect(cards()).toContain(`terminal em /work/docs e rode: git branch recuperado ${tree}`);
   expect(drawn(false)).toContain("3 agentes pararam no meio de uma mudança.");
   expect(drawn(false)).toContain(">Ver<");
@@ -569,7 +549,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   end(2, { here: "neverArrives" });
   await settled();
   expect(asked.at(-1)).toEqual({ kind: "crossings" });
-  end(3, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
+  end(3, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   store.dismiss(2);
   expect(cards()).toBe("");
 });
@@ -583,11 +563,11 @@ test("while the window is in sight the stuck ones are asked again on their own",
   const stop = store.watchAll(page, timers);
   await settled();
   expect(asked).toEqual([{ kind: "crossings" }]);
-  end(1, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
+  end(1, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   again();
   await settled();
   expect(asked.length).toBe(2);
-  end(2, { crossings: [], stuck: [], unreadable: 0, kept: [], mute: [] });
+  end(2, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   store.hear({ kind: "closed", left: [] });
   again();
   await settled();

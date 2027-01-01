@@ -178,7 +178,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 80 && shared.others.count == 27)
+        #expect(news.count == 79 && shared.others.count == 27)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -246,7 +246,6 @@ extension HostTalk {
         let tree = try #require(HostTree(String(repeating: "ab", count: 20)))
         #expect(
             Array(news[70...]) == big + [
-                .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: "kiwi -c docs --as b1 seat release --stale --force")),
                 .ordersClaude(
                     HostOrdersAsked(
                         changes: [
@@ -298,7 +297,7 @@ extension HostTalk {
         #expect(list.agents.first?.shown == .needsYou && list.lastMessages.first?.ending == .lost(.stopped))
         #expect(
             Array(news[13..<34]) == [
-                .ended(.done(.stopped(.init(stillListed: false, seatStuck: true)))),
+                .ended(.done(.stopped(.init(stillListed: true)))),
                 .ended(.done(.opened(.init(name: "b1", withoutReading: true)))), .ended(.done(.said(.queued))),
                 .ended(.done(.said(.queuedBehindPermission))),
                 .ended(.done(.notDone(.presetClosed))), .ended(.done(.notDone(.noClaude))),

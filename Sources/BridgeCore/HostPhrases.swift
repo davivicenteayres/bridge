@@ -36,9 +36,8 @@ public enum HostCommand: String, CaseIterable, Sendable {
     case findClaude = "bridge-host find-claude"
     case join = "bridge-host join"
 
-    public static func within(_ line: String, also: String? = nil) -> String? {
-        let known = allCases.map(\.rawValue) + [also].compactMap(\.self)
-        let found = known.compactMap { one in line.range(of: one, options: .backwards).map { (one, $0.lowerBound) } }
+    public static func within(_ line: String) -> String? {
+        let found = allCases.map(\.rawValue).compactMap { one in line.range(of: one, options: .backwards).map { (one, $0.lowerBound) } }
         return found.max { $0.1 < $1.1 }?.0
     }
 }
@@ -47,10 +46,10 @@ public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
-    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude, seat, seatComes }
+    enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
-        case cancelledComing, setAside, stopped, stoppedListed, stoppedSeat, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
+        case cancelledComing, setAside, stopped, stoppedListed, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
         case notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
@@ -69,8 +68,6 @@ public struct HostPhrases: Sendable, Decodable {
     private static let unreadable = "unreadable"
     private static let many = "many"
     private static let keptAside = "keptAside"
-    private static let freeSeat = "freeSeat"
-    private static let mute = "mute"
     private static let linux = "linux"
     private static let other = "other"
 
@@ -87,7 +84,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside, Self.freeSeat, Self.mute])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside])
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && update.keys.elementsEqual(Update.allCases)
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
@@ -143,9 +140,6 @@ public struct HostPhrases: Sendable, Decodable {
                     calendar: Calendar(identifier: .gregorian)))
             return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
         case .claude: return fill(steps[Step.claude.rawValue], shown)
-        case .seat(let seat):
-            let which: Step = if case .bringHere = request { .seatComes } else { .seat }
-            return fill(steps[which.rawValue], shown, ["channel": HostShown.clean(seat.channel), "handle": HostShown.clean(seat.handle)])
         case .going(let at, let total):
             let percent = total == 0 ? 0 : Int(Double(min(at, total)) / Double(total) * 100)
             let which: Step = if case .bringHere = request { .coming } else { .going }
@@ -177,7 +171,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .unsure, .refused(.unsure), .done(.notDone(.unsure)): say(.unsure, shown)
         case .refused(let why), .done(.notDone(let why)):
             why.isNoClaude ? Self.sentence(word(why, shown)) : say(.refused, shown, ["why": word(why, shown)])
-        case .done(.stopped(let stopped)): say(stopped.seatStuck ? .stoppedSeat : stopped.stillListed ? .stoppedListed : .stopped, shown)
+        case .done(.stopped(let stopped)): say(stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
             say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
         case .done(.said(let said)): say(said == .delivered ? .delivered : said == .queued ? .queued : .queuedBehindPermission, shown)
@@ -250,13 +244,7 @@ public struct HostPhrases: Sendable, Decodable {
     }
 
     public func end(_ errand: HostErrand) -> String? {
-        guard let ended = errand.ended, let line = end(ended, of: errand.request, errand.shown) else { return nil }
-        guard case .moved(.stayed(.refused(.seatNotHeld))) = ended, let seat = errand.seat else { return line }
-        return line + " " + fill(stuck[Self.freeSeat], errand.shown, ["release": seat.release])
-    }
-
-    public func mute(_ mute: HostMute) -> String {
-        fill(stuck[Self.mute], HostShown(agent: mute.name ?? "um agente", there: ""), ["channel": HostShown.clean(mute.channel)])
+        errand.ended.flatMap { end($0, of: errand.request, errand.shown) }
     }
 
     public func noPresets(on system: HostAccount.System?, _ there: String) -> String {

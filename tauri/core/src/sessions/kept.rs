@@ -31,12 +31,14 @@ pub(super) fn read(
 }
 
 pub(super) fn works_in_a_worktree(home: Option<&Path>, short_id: &str, cwd: &str) -> bool {
-    in_claude_worktree(cwd)
-        || home
-            .and_then(|home| std::fs::read(state_of(home, short_id)).ok())
-            .is_some_and(|text| {
-                serde_json::from_slice::<Job>(&text).map_or(true, |job| has_worktree(&job))
-            })
+    if in_claude_worktree(cwd) {
+        return true;
+    }
+    let Some(home) = home else { return false };
+    match std::fs::read(state_of(home, short_id)) {
+        Ok(text) => serde_json::from_slice::<Job>(&text).map_or(true, |job| has_worktree(&job)),
+        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 fn state_of(home: &Path, short_id: &str) -> PathBuf {

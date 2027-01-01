@@ -15,8 +15,6 @@
     "cancel": "“{agent}” vinha de {there} e parou no caminho. Se você cancelar, ele volta a funcionar lá, assim que os dois computadores se falarem.",
     "many": "{count} agentes pararam no meio de uma mudança.",
     "unreadable": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado.",
-    "freeSeat": "Se ele ficar mudo no canal, rode “{release}” no computador dele e mande-o entrar outra vez.",
-    "mute": "“{agent}” voltou, mas o lugar dele no canal “{channel}” ainda não. Tento de novo a cada minuto. Se demorar, mande-o entrar no canal outra vez.",
     "keptAside": "Alguém mudou arquivos na pasta de “{agent}” durante uma mudança que não deu certo. A pasta voltou ao que era antes, e guardei essas mudanças à parte. Para as recuperar, abra um terminal em {folder} e rode: git branch recuperado {commit}"
   },
   "noPresets": {
@@ -35,8 +33,6 @@
     "going": "Levando “{agent}”: {percent}%",
     "coming": "Trazendo “{agent}”: {percent}%",
     "big": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
-    "seat": "“{agent}” está no canal “{channel}” como @{handle}. Em {there}, fica fora do canal. O lugar dele fica guardado aqui e volta com ele.",
-    "seatComes": "“{agent}” está no canal “{channel}” como @{handle}. Aqui, fica fora do canal. O lugar dele fica guardado em {there} e volta com ele.",
     "slow": "Você usou a passagem pela internet mais do que o normal este mês. Até {day}, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual.",
     "claude": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide."
   },
@@ -103,7 +99,6 @@
     "setAside": "Pronto: os agentes podem voltar a mudar de computador.",
     "stopped": "“{agent}” parou.",
     "stoppedListed": "“{agent}” parou, mas continua na lista de {there}.",
-    "stoppedSeat": "“{agent}” parou, mas o lugar dele no canal ficou ocupado.",
     "opened": "“{agent}” abriu em {there}.",
     "openedNotRead": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
     "delivered": "Mensagem entregue a “{agent}”.",
@@ -165,8 +160,6 @@
     "forgotten": "os dois computadores não estão mais ligados",
     "waitedTooLong": "o agente não ficou livre a tempo",
     "busy": "o agente está trabalhando",
-    "hasSeat": "o agente está num canal, e ainda não dá pra mover um agente com o canal",
-    "seatsUnread": "não consegui ver se o agente está num canal",
     "messagesWaiting": "há mensagens esperando esse agente",
     "codeToSend": "há código nessa pasta que ainda não foi enviado",
     "codeNotThere": "a pasta desse projeto não tem Git nesse computador",
@@ -186,7 +179,6 @@
     "codeTooBig": "o código é grande demais",
     "codeFolderTaken": "já existe um projeto ou uma pasta com esse nome no computador de destino, e não mexi neles",
     "codeFolderGone": "a pasta onde o código dele estava já não existe",
-    "seatNotHeld": "não consegui guardar o lugar dele no canal, e por isso não o parei",
     "olderThere": "o outro computador não conhece este pedido. Atualize a Bridge de lá",
     "codeLink": "a pasta .claude tem um atalho para outro lugar, e isso não sei levar",
     "codeNewFiles": "apareceram arquivos novos na pasta depois que você conferiu",
@@ -212,6 +204,7 @@
     "notYet": "a Bridge desse computador ainda não sabe fazer isso",
     "noClaude": "instale o Claude Code em “{there}” e tente de novo",
     "noClaudeOnServer": "não achei o Claude em “{there}”. Rode bridge-host find-claude no terminal dele",
-    "noClaudeHere": "instale o Claude Code neste computador e tente de novo"
+    "noClaudeHere": "instale o Claude Code neste computador e tente de novo",
+    "worktreeThere": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele"
   }
 }
