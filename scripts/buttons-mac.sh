@@ -52,7 +52,7 @@ start() {
   fail "o app não abriu"
 }
 quit() {
-  kill "$pid"
+  kill "$pid" 2>/dev/null || fail "o app fechou sozinho"
   for _ in {1..50}; do kill -0 "$pid" 2>/dev/null || { pid=; return 0; }; sleep 0.1; done
   fail "o app não fechou em 5 s"
 }

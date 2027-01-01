@@ -90,6 +90,10 @@ func seen() -> String {
     return lines.map { "  \($0.0) \($0.1.joined(separator: " | "))\($0.2 ? "" : " (apagado)")" }.joined(separator: "\n")
 }
 
+func isOpen() -> Bool {
+    kill(pid, 0) == 0 && shown().contains { role($0) == kAXWindowRole } && shown().contains { role($0) == kAXButtonRole && !words($0).isEmpty }
+}
+
 func has(_ text: String) -> Bool { shown().contains { words($0).contains { $0.contains(text) } } }
 
 switch verb {
@@ -107,7 +111,9 @@ case "click":
 case "says":
     guard wait(patience, { has(name) ? true : nil }) != nil else { stop("a janela devia dizer '\(name)'. O que se vê:\n\(seen())") }
 case "gone":
-    guard wait(patience, { has(name) ? nil : true }) != nil else { stop("'\(name)' devia ter saído da janela. O que se vê:\n\(seen())") }
+    guard wait(patience, { isOpen() && !has(name) && isOpen() ? true : nil }) != nil else {
+        stop(isOpen() ? "'\(name)' devia ter saído da janela. O que se vê:\n\(seen())" : "não há janela da Bridge para dizer se '\(name)' saiu.")
+    }
 case "type":
     guard arguments.count == 5 else { stop(usage) }
     guard let field = wait(patience, { field(name) }) else { stop("não achei o campo '\(name)'. O que se vê:\n\(seen())") }
