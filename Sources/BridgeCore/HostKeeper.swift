@@ -103,6 +103,14 @@ public actor HostKeeper {
     }
 
     public func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) {
+        do throws(HostUnasked) {
+            try await send(request, as: errand)
+        } catch {
+            throw error == .notOpen && !joins(request) && list() == nil ? .nothingKept : error
+        }
+    }
+
+    private func send(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) {
         let joins = joins(request)
         let joinedBefore = timesJoined
         var idleBefore: Int?

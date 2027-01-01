@@ -159,7 +159,7 @@ function newsOf(errand: number, what: unknown): HostEvent {
 
 const isEnd = (what: unknown) => typeof what === "object" && what !== null && "ended" in what;
 
-const unaskedWords: readonly Unasked[] = ["notOpen", "tooLong", "alreadyAsked"];
+const unaskedWords: readonly Unasked[] = ["notOpen", "nothingKept", "tooLong", "alreadyAsked"];
 
 async function askHost(what: unknown, errand: number): Promise<Unasked | null> {
   try {
@@ -383,7 +383,7 @@ export function demoDesk(
       void play(request, errand);
       return Promise.resolve(null);
     },
-    askAccount: () => Promise.resolve("notOpen"),
+    askAccount: () => Promise.resolve("nothingKept"),
     typed: () => Promise.resolve(false),
     goesOn: (errand) => {
       waits.get(errand)?.();

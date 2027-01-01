@@ -132,7 +132,7 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
       />
     );
   if (word === "profileAway")
-    return <Away owner={owner} isLooking={false} onLook={() => undefined} />;
+    return <Away owner={owner} silent="server" isLooking={false} onLook={() => undefined} />;
   return (
     <Profile
       owner={owner}

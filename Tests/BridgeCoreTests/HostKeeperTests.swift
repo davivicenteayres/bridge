@@ -252,7 +252,7 @@ extension HostKeeper {
         computer.list.withLock { $0 = nil }
         let keeper = computer.keeper()
         await keeper.start()
-        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.crossings) }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.crossings) }
         await keeper.stop()
         #expect(computer.pipes.withLock { $0.isEmpty })
     }
@@ -330,11 +330,22 @@ extension HostKeeper {
         await keeper.stop()
     }
 
+    @Test func whatIsKeptAndDoesNotOpenIsNotTheSameAsNothingKept() async {
+        let computer = Computer(closingAfter: 0)
+        computer.joiningStarts.withLock { $0 = false }
+        computer.holds.withLock { $0 = true }
+        let keeper = computer.keeper(starts: false)
+        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        computer.list.withLock { $0 = nil }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.account) }
+        await keeper.stop()
+    }
+
     @Test func lookingAtTheAccountNeverOpensItWithoutAList() async {
         let computer = Computer(closingAfter: 0)
         computer.list.withLock { $0 = nil }
         let keeper = computer.keeper()
-        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.account) }
         #expect(computer.joinings.withLock { $0.isEmpty })
         await keeper.stop()
     }
