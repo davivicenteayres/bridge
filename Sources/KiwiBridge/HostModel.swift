@@ -106,7 +106,7 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func eraseHere() async -> Erasing.Told {
-        guard let erases else { return .stayed([EraseTexts.failed]) }
+        guard let erases else { return .stayed([Words.EraseTold.notOpened]) }
         await desk.stop()
         let log = BridgeLog.stop()
         let told = await erases()

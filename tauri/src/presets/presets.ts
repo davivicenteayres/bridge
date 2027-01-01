@@ -1,6 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { roles, type Role } from "../characters/characters.ts";
+import { windowsAgentList } from "../words/agents.ts";
+import {
+  presetBits,
+  presetFields,
+  presetHints,
+  presetProblems,
+  presetRoles,
+  presetsPage,
+} from "../words/presets.ts";
 
 export type Tools = "lean" | "full";
 
@@ -181,17 +190,19 @@ export function roleOf(preset: Preset): Role | null {
 
 export function summaryOf(preset: Preset, choices: Choices): string {
   const role = choices.roles.find((choice) => choice.id === preset.role);
-  return preset.builtIn && role !== undefined ? role.summary : "Criado por você";
+  return preset.builtIn && role !== undefined ? role.summary : presetRoles.yours();
 }
 
 export function shortcutHint(shortcut: string): string {
-  if (shortcut === "") return "sem atalho";
-  if (shortcut === "lead") return "o lead é um só";
-  return `os agentes viram ${shortcut}-1, ${shortcut}-2, ${shortcut}-3…`;
+  if (shortcut === "") return presetBits.noShortcut();
+  if (shortcut === "lead") return presetsPage.oneLead();
+  return presetsPage.turnInto({ name: shortcut });
 }
 
 export function windowText(tokens: number): string {
-  return tokens >= 1_000_000 ? "1 milhão" : `${Math.floor(tokens / 1000)} mil`;
+  return tokens >= 1_000_000
+    ? presetBits.million()
+    : presetBits.thousands({ tokens: String(Math.floor(tokens / 1000)) });
 }
 
 export const windowSlider = { min: 200_000, max: 1_000_000, step: 50_000 } as const;
@@ -202,11 +213,14 @@ export type ToolChip = { text: string; on: boolean };
 
 export function toolChips(tools: Tools, leanTools: readonly string[]): ToolChip[] {
   if (tools === "full") {
-    return ["todas as ferramentas", "Skills", "todos os MCPs"].map((text) => ({ text, on: true }));
+    return [presetHints.allTools(), "Skills", presetFields.allMcps()].map((text) => ({
+      text,
+      on: true,
+    }));
   }
   return [
     ...[...leanTools, "context7"].map((text) => ({ text, on: true })),
-    ...["Skills", "Artifacts", "outros MCPs"].map((text) => ({ text, on: false })),
+    ...["Skills", "Artifacts", presetFields.otherMcps()].map((text) => ({ text, on: false })),
   ];
 }
 
@@ -226,7 +240,7 @@ export function modelLabel(choices: Choices, model: string): string {
 
 export function modelGone(choices: Choices, model: string): string | null {
   if (choices.models.some((choice) => choice.id === model)) return null;
-  return `O modelo ${modelLabel(choices, model)} não está na lista do Claude Code deste computador. Escolha outro modelo no preset.`;
+  return presetProblems.modelNotListed({ model: modelLabel(choices, model) });
 }
 
 export function effortsFor(choices: Choices, model: string, chosen: string): Choice[] {
@@ -266,11 +280,11 @@ export const coreCalls: PresetCalls = {
   remove: (id) => invoke("delete_preset", { id }),
 };
 
-export const strange = "O núcleo respondeu num formato que a tela não conhece.";
+export const strange = (): string => windowsAgentList.strangeCore();
 
 export function why(error: unknown): string {
   if (typeof error === "string" && error.trim() !== "") return error;
-  return "A Bridge não conseguiu falar com o núcleo. Feche e abra de novo.";
+  return windowsAgentList.noCore();
 }
 
 export type PresetActions = {
@@ -302,7 +316,7 @@ export async function readPresets(calls: PresetCalls): Promise<PresetsState> {
     const parsedChoices = parseChoices(choices);
     return parsedList && parsedChoices
       ? { state: "seen", presets: parsedList, choices: parsedChoices }
-      : { state: "failed", why: strange };
+      : { state: "failed", why: strange() };
   } catch (error) {
     return { state: "failed", why: why(error) };
   }
@@ -364,7 +378,7 @@ export function usePresets(calls: PresetCalls = coreCalls): {
     async (run: () => Promise<unknown>): Promise<string | null> => {
       try {
         const list = parsePresets(await run());
-        if (list === null) return strange;
+        if (list === null) return strange();
         setPresets((now) => (now.state === "seen" ? { ...now, presets: list } : now));
         return null;
       } catch (error) {
@@ -378,7 +392,7 @@ export function usePresets(calls: PresetCalls = coreCalls): {
     async (run: () => Promise<unknown>): Promise<Preset | string> => {
       try {
         const made = parsePreset(await run());
-        if (made === null) return strange;
+        if (made === null) return strange();
         await look();
         return made;
       } catch (error) {
@@ -390,7 +404,7 @@ export function usePresets(calls: PresetCalls = coreCalls): {
 
   const actions: PresetActions = {
     save: (preset) => changeList(() => calls.save(preset)),
-    create: () => makeOne(() => calls.create("Novo preset")),
+    create: () => makeOne(() => calls.create(presetsPage.newOne())),
     duplicate: (id) => makeOne(() => calls.duplicate(id)),
     reset: (id) => changeList(() => calls.reset(id)),
     remove: (id) => changeList(() => calls.remove(id)),

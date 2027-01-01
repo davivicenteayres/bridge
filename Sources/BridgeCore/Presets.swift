@@ -20,7 +20,7 @@ public struct PresetModel: Sendable, Codable, Hashable {
         let saved = try container.decode(String.self)
         let family = saved.wholeMatch(of: /claude-([a-z]+)-[0-9].*/).map { String($0.output.1) } ?? saved
         guard let model = PresetModel(family: family) else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "modelo desconhecido: \(saved)")
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: Words.PresetProblems.unknownModel(model: saved))
         }
         self = model
     }
@@ -36,22 +36,20 @@ public enum PresetEffort: String, Sendable, Codable, CaseIterable {
 
     public var label: String {
         switch self {
-        case .low: "baixo"
-        case .medium: "médio"
-        case .high: "alto"
-        case .xhigh: "extra alto"
-        case .max: "máximo"
+        case .low: Words.PresetEfforts.low
+        case .medium: Words.PresetEfforts.medium
+        case .high: Words.PresetEfforts.high
+        case .xhigh: Words.PresetEfforts.xhigh
+        case .max: Words.PresetEfforts.max
         }
     }
 }
 
 public enum ReadOutsideTexts {
-    public static let name = "Pode consultar arquivos fora da pasta"
-    public static let on =
-        "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo de fora segue o modo de permissão do Claude Code. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos. Mudar aqui vale pros agentes abertos daqui em diante."
-    public static let off =
-        "Vale o modo de permissão do Claude Code: no manual, o agente pede antes de ler algo de fora; no automático, já lê sem pedir. A resposta vale enquanto o agente estiver aberto. Para abrir arquivos sem perguntar, ligue a caixinha. Mudar aqui vale pros agentes abertos daqui em diante."
-    public static let locked = "Com \"Agir sem pedir confirmação\" ligado, o agente já lê e muda arquivos de fora sem perguntar."
+    public static var name: String { Words.PresetReads.name }
+    public static var on: String { Words.PresetReads.on }
+    public static var off: String { Words.PresetReads.off }
+    public static var locked: String { Words.PresetReads.locked }
 
     public static func says(_ preset: Preset) -> String {
         if preset.skipPermissions { return locked }
@@ -165,17 +163,17 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
             skipPermissions: true, role: "releaser", builtIn: true),
     ]
 
-    public static func blank(id: String = UUID().uuidString, name: String = "Novo preset") -> Preset {
+    public static func blank(id: String = UUID().uuidString, name: String = Words.PresetsPage.newOne) -> Preset {
         Preset(id: id, name: name, shortcut: "", model: .opus, effort: .medium, contextWindow: 200_000, skipPermissions: false)
     }
 
     public var problem: String? {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { return "O preset precisa de um nome." }
+        if name.trimmingCharacters(in: .whitespaces).isEmpty { return Words.PresetProblems.needsName }
         if !shortcut.isEmpty, !Self.isValidShortcut(shortcut) {
-            return "O atalho só pode ter letras minúsculas e hífen, sem número no fim (o número é da aba: b1, b2)."
+            return Words.PresetProblems.badShortcut
         }
-        if program != "claude" { return "Por enquanto o único programa é o claude." }
-        if !Self.windowRange.contains(contextWindow) { return "A janela vai de 50k a 1M tokens." }
+        if program != "claude" { return Words.PresetProblems.onlyClaude }
+        if !Self.windowRange.contains(contextWindow) { return Words.PresetProblems.windowSize }
         return nil
     }
 
@@ -271,11 +269,11 @@ public struct PresetStore: Sendable {
         public var description: String {
             switch self {
             case .invalid(let why): why
-            case .duplicateShortcut(let s): "O atalho \"\(s)\" já é de outro preset."
-            case .notFound(let id): "Não achei o preset \(id)."
-            case .builtInCannotBeDeleted(let name): "O \(name) vem do ccd e não pode ser apagado; dá pra voltar aos valores dele."
-            case .unreadable(let why): "Não consegui ler os presets: \(why)"
-            case .unwritable(let why): "Não consegui gravar os presets: \(why)"
+            case .duplicateShortcut(let s): Words.PresetProblems.shortcutTaken(shortcut: s)
+            case .notFound(let id): Words.PresetProblems.notFound(id: id)
+            case .builtInCannotBeDeleted(let name): Words.PresetProblems.builtIn(name: name)
+            case .unreadable(let why): Words.PresetProblems.unreadable(why: why)
+            case .unwritable(let why): Words.PresetProblems.unwritable(why: why)
             }
         }
     }
@@ -319,7 +317,7 @@ public struct PresetStore: Sendable {
         return all
     }
 
-    public func create(name: String = "Novo preset") throws(StoreError) -> Preset {
+    public func create(name: String = Words.PresetsPage.newOne) throws(StoreError) -> Preset {
         let preset = Preset.blank(name: uniqueName(name, in: try load()))
         try save(preset)
         return preset
@@ -330,7 +328,7 @@ public struct PresetStore: Sendable {
         guard let original = all.first(where: { $0.id == id }) else { throw .notFound(id) }
         var copy = original
         copy.id = UUID().uuidString
-        copy.name = uniqueName("\(original.name) (cópia)", in: all)
+        copy.name = uniqueName(Words.PresetBits.copied(name: original.name), in: all)
         copy.shortcut = ""
         copy.skipPermissions = false
         copy.openFromOutside = false

@@ -17,11 +17,15 @@ struct EloPairSheet: View {
     let request: EloPairRequest
     @State private var working = false
 
+    private var spelled: String { request.code.map(String.init).joined(separator: " ") }
+
+    private func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.wide).year().locale(Format.locale)) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(SettingsTexts.eloPairTitle, systemImage: "touchid")
+            Label(Words.SettingsMac.pairTitle, systemImage: "touchid")
                 .scaledFont(.title2) { $0.bold() }
-            Text(SettingsTexts.eloPair)
+            Text(Words.SettingsMac.pairSays)
                 .scaledFont(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -30,8 +34,8 @@ struct EloPairSheet: View {
                     .font(.system(size: 44, weight: .semibold, design: .rounded))
                     .monospacedDigit()
                     .textSelection(.enabled)
-                    .accessibilityLabel("Código \(request.code.map(String.init).joined(separator: " "))")
-                Text("chave \"\(request.key)\"")
+                    .accessibilityLabel(Words.SettingsPair.code(code: spelled))
+                Text(Words.SettingsPair.key(name: request.key))
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -40,12 +44,12 @@ struct EloPairSheet: View {
             .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 16))
             if let replaces = request.replaces {
                 Text(
-                    "Substitui a chave \"\(request.key)\" registrada em \(replaces.formatted(.dateTime.day().month(.wide).year().hour().minute().locale(Format.locale)))."
+                    Words.SettingsPair.replaces(name: request.key, day: day(replaces), clock: Language.clock(replaces))
                 )
                 .scaledFont(.callout)
                 .foregroundStyle(.secondary)
             }
-            Label(SettingsTexts.eloPairCheck, systemImage: "exclamationmark.triangle.fill")
+            Label(Words.SettingsMac.pairCheck, systemImage: "exclamationmark.triangle.fill")
                 .scaledFont(.callout)
                 .foregroundStyle(.decideText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -53,9 +57,9 @@ struct EloPairSheet: View {
                 Text(notice).scaledFont(.callout).foregroundStyle(.secondary)
             }
             HStack {
-                Text("Vale por 5 minutos.").scaledFont(.caption).foregroundStyle(.tertiary)
+                Text(Words.SettingsPair.lasts).scaledFont(.caption).foregroundStyle(.tertiary)
                 Spacer()
-                Button("Recusar") {
+                Button(Words.SettingsPair.refuse) {
                     Task { await model.declinePairing(request) }
                 }
                 .buttonStyle(.glass)
@@ -67,7 +71,7 @@ struct EloPairSheet: View {
                         working = false
                     }
                 } label: {
-                    Label("Aceitar com Touch ID", systemImage: "touchid")
+                    Label(Words.SettingsPair.accept, systemImage: "touchid")
                 }
                 .buttonStyle(.glassProminent)
             }
@@ -84,15 +88,15 @@ struct EloPairClashSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label(SettingsTexts.eloPairTitle, systemImage: "exclamationmark.triangle.fill")
+            Label(Words.SettingsMac.pairTitle, systemImage: "exclamationmark.triangle.fill")
                 .scaledFont(.title2) { $0.bold() }
                 .foregroundStyle(.decideText)
-            Text(SettingsTexts.eloPairClash)
+            Text(Words.SettingsMac.pairClash)
                 .scaledFont(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Fechar") { Task { await model.closeClash() } }
+                Button(Words.Buttons.close) { Task { await model.closeClash() } }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }

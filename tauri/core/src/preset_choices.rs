@@ -3,6 +3,7 @@ use serde::Serialize;
 use crate::models::ModelList;
 use crate::presets::{Preset, PresetEffort, PresetTools, WINDOW_MAX, WINDOW_MIN};
 use crate::roles::AgentRole;
+use crate::words::presets::{preset_efforts, preset_roles};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Choice {
@@ -36,22 +37,20 @@ pub struct PresetChoices {
     pub window_max: i64,
 }
 
-pub const CREATED_BY_YOU: &str = "Criado por você";
-
-pub const fn role_summary(role: AgentRole) -> &'static str {
+pub fn role_summary(role: AgentRole) -> &'static str {
     match role {
-        AgentRole::Lead => "Coordena a equipe e cuida do quadro",
-        AgentRole::Builder => "Escreve código e roda testes",
-        AgentRole::Reviewer => "Revisa o que os outros fizeram",
-        AgentRole::BugHunter => "Caça bugs e reproduz falhas",
-        AgentRole::Explorer => "Pesquisa e testa ideias",
-        AgentRole::Releaser => "Prepara e publica versões",
+        AgentRole::Lead => preset_roles::lead(),
+        AgentRole::Builder => preset_roles::builder(),
+        AgentRole::Reviewer => preset_roles::reviewer(),
+        AgentRole::BugHunter => preset_roles::bug_hunter(),
+        AgentRole::Explorer => preset_roles::explorer(),
+        AgentRole::Releaser => preset_roles::releaser(),
     }
 }
 
-const fn effort_short(effort: PresetEffort) -> &'static str {
+fn effort_short(effort: PresetEffort) -> &'static str {
     match effort {
-        PresetEffort::Xhigh => "extra",
+        PresetEffort::Xhigh => preset_efforts::extra(),
         other => other.label(),
     }
 }

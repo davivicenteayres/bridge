@@ -319,7 +319,7 @@ export function useNewSession(
                   presets: { state: "read", list: presets, choices: parsed },
                   presetId: firstPreset(presets),
                 }
-              : { ...now, presets: { state: "failed", why: strange } },
+              : { ...now, presets: { state: "failed", why: strange() } },
           );
         },
         (error: unknown) => {
@@ -396,7 +396,7 @@ export function useNewSession(
           (answer) => {
             const outcome = parseOutcome(answer);
             if (outcome === null) {
-              setSheet((later) => ({ ...later, opening: false, problem: strange }));
+              setSheet((later) => ({ ...later, opening: false, problem: strange() }));
               return;
             }
             setSheet((later) => afterOutcome(later, outcome));

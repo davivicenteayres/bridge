@@ -4,6 +4,7 @@ use std::time::Duration;
 use crate::command::{CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::log::{Area, text};
+use crate::words::settings::settings_windows;
 
 use tokio::sync::watch;
 
@@ -82,10 +83,10 @@ pub const fn on_window_close(computer: Computer, has_tray: bool) -> CloseAction 
 
 pub fn run_data(executable: &str) -> Result<String, String> {
     if executable.is_empty() {
-        return Err("Não achei o caminho do programa da Bridge.".to_owned());
+        return Err(settings_windows::open_no_program().to_owned());
     }
     if executable.contains('"') {
-        return Err("O caminho do programa da Bridge tem aspas: não dá pra registrar.".to_owned());
+        return Err(settings_windows::open_quotes().to_owned());
     }
     Ok(format!("\"{executable}\" {TRAY_FLAG}"))
 }
@@ -133,10 +134,9 @@ pub fn query_request(system_root: Option<&str>) -> CommandRequest {
     reg(system_root, &["query", RUN_KEY, "/v", RUN_VALUE]).expecting([1])
 }
 
-fn refusal(what: &str, result: &CommandResult) -> String {
-    let said = text::first_line(&result.stderr);
-    let said = said.as_deref().unwrap_or("sem mensagem de erro");
-    format!("{what}: {said}")
+fn reason(result: &CommandResult) -> String {
+    text::first_line(&result.stderr)
+        .unwrap_or_else(|| settings_windows::open_no_reason().to_owned())
 }
 
 pub struct Autostart {
@@ -176,7 +176,7 @@ impl Autostart {
 
     pub async fn set(&self, on: bool) -> Result<(), String> {
         if !self.available() {
-            return Err("Abrir com o sistema só existe na Bridge do Windows.".to_owned());
+            return Err(settings_windows::open_only_windows().to_owned());
         }
         let Some(runner) = &self.runner else {
             return Ok(());
@@ -187,10 +187,7 @@ impl Autostart {
             return if result.succeeded() {
                 Ok(())
             } else {
-                Err(refusal(
-                    "Não deu pra registrar a Bridge pra abrir com o Windows",
-                    &result,
-                ))
+                Err(settings_windows::open_not_set(&reason(&result)))
             };
         }
         let removed = runner.run(disable_request(root)).await;
@@ -199,10 +196,7 @@ impl Autostart {
         }
         let still = runner.run(query_request(root)).await;
         if still.succeeded() || still.timed_out || still.exit_code < 0 {
-            return Err(refusal(
-                "Não deu pra tirar a Bridge do abrir com o Windows",
-                &removed,
-            ));
+            return Err(settings_windows::open_not_unset(&reason(&removed)));
         }
         Ok(())
     }

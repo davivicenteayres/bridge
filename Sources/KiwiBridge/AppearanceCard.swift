@@ -2,14 +2,36 @@ import AppKit
 import BridgeCore
 import SwiftUI
 
-enum AppearanceTexts {
-    static let note = "Como a Bridge fica neste Mac. Cada computador guarda a sua escolha."
-    static let bridgeName = "Bridge"
-    static let bridgeCaption = "o visual de sempre"
-    static let search = "Buscar tema"
-    static let modes: [(ThemeMode, String)] = [(.system, "Sistema"), (.dark, "Escuro"), (.light, "Claro")]
-    static let motions: [(Motion, String)] = [(.completo, "Completo"), (.reduzido, "Reduzido")]
-    static let motionNote = "O Reduzir movimento do Mac vale sempre."
+extension ThemeMode {
+    fileprivate var name: String {
+        switch self {
+        case .system: Words.SettingsLook.system
+        case .dark: Words.SettingsLook.dark
+        case .light: Words.SettingsLook.light
+        }
+    }
+}
+
+extension Motion {
+    fileprivate var name: String {
+        switch self {
+        case .completo: Words.SettingsLook.full
+        case .reduzido: Words.SettingsLook.reduced
+        }
+    }
+}
+
+extension TextSizeBook.Size {
+    fileprivate var label: String {
+        switch id {
+        case "pequeno": Words.SettingsLook.small
+        case "padrao": Words.SettingsLook.normal
+        case "grande": Words.SettingsLook.large
+        case "maior": Words.SettingsLook.larger
+        case "maximo": Words.SettingsLook.largest
+        default: name
+        }
+    }
 }
 
 struct AppearanceCard: View {
@@ -22,14 +44,14 @@ struct AppearanceCard: View {
     private var demo: ThemeChoice? { KiwiBridgeApp.demoColors }
 
     var body: some View {
-        SettingsCard("Aparência", note: AppearanceTexts.note) {
+        SettingsCard(Words.SettingsLook.title, note: Words.SettingsLook.onMac) {
             LanguageRow()
             HStack {
-                Text("Modo")
+                Text(Words.SettingsLook.mode)
                 Spacer()
-                Picker("Modo", selection: demo.map { .constant($0.mode.rawValue) } ?? $mode) {
-                    ForEach(AppearanceTexts.modes, id: \.0) { item in
-                        Text(item.1).tag(item.0.rawValue)
+                Picker(Words.SettingsLook.mode, selection: demo.map { .constant($0.mode.rawValue) } ?? $mode) {
+                    ForEach([ThemeMode.system, .dark, .light], id: \.self) { item in
+                        Text(item.name).tag(item.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -38,11 +60,11 @@ struct AppearanceCard: View {
                 .themeAccent()
             }
             HStack {
-                Text("Tamanho do texto")
+                Text(Words.SettingsLook.textSize)
                 Spacer()
-                Picker("Tamanho do texto", selection: demo == nil ? $size : .constant(KiwiBridgeApp.demoText.size)) {
+                Picker(Words.SettingsLook.textSize, selection: demo == nil ? $size : .constant(KiwiBridgeApp.demoText.size)) {
                     ForEach(Themed.sizes.sizes, id: \.id) { item in
-                        Text(item.name).tag(item.id)
+                        Text(item.label).tag(item.id)
                     }
                 }
                 .labelsHidden()
@@ -51,13 +73,13 @@ struct AppearanceCard: View {
             }
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Movimento")
-                    Text(AppearanceTexts.motionNote).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(Words.SettingsLook.motion)
+                    Text(Words.SettingsLook.motionMac).scaledFont(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Picker("Movimento", selection: demo == nil ? $motion : .constant(KiwiBridgeApp.demoText.motion.rawValue)) {
-                    ForEach(AppearanceTexts.motions, id: \.0) { item in
-                        Text(item.1).tag(item.0.rawValue)
+                Picker(Words.SettingsLook.motion, selection: demo == nil ? $motion : .constant(KiwiBridgeApp.demoText.motion.rawValue)) {
+                    ForEach([Motion.completo, .reduzido], id: \.self) { item in
+                        Text(item.name).tag(item.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -65,9 +87,9 @@ struct AppearanceCard: View {
                 .fixedSize()
                 .themeAccent()
             }
-            ThemeGrid(title: "Tema escuro", side: .dark, selection: demo.map { .constant($0.dark) } ?? $dark)
+            ThemeGrid(title: Words.SettingsLook.darkTheme, side: .dark, selection: demo.map { .constant($0.dark) } ?? $dark)
                 .id(ThemeGrid.scrollID(.dark))
-            ThemeGrid(title: "Tema claro", side: .light, selection: demo.map { .constant($0.light) } ?? $light)
+            ThemeGrid(title: Words.SettingsLook.lightTheme, side: .light, selection: demo.map { .constant($0.light) } ?? $light)
                 .id(ThemeGrid.scrollID(.light))
         }
         .onChange(of: mode) {
@@ -96,14 +118,14 @@ struct ThemeGrid: View {
             HStack {
                 Text(title)
                 Spacer()
-                TextField(AppearanceTexts.search, text: $search)
+                TextField(Words.SettingsLook.search, text: $search)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 180)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 10)], alignment: .leading, spacing: 10) {
                 if search.isEmpty {
                     ThemeSwatch(
-                        name: AppearanceTexts.bridgeName, caption: AppearanceTexts.bridgeCaption, tones: nil, side: side,
+                        name: "Bridge", caption: Words.SettingsLook.usual, tones: nil, side: side,
                         chosen: selection == ThemeBook.bridgeID
                     ) { selection = ThemeBook.bridgeID }
                 }

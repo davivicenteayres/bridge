@@ -1,0 +1,480 @@
+{
+  "profilePage": {
+    "lastTime": {
+      "pt": "Da última vez você entrou com {site}, e o servidor já não o aceita. Entrar de outra forma abre outra conta.",
+      "en": "Last time you signed in with {site}, and the server no longer accepts it. Signing in another way opens a different account."
+    },
+    "thisMac": {
+      "pt": "Este Mac",
+      "en": "This Mac"
+    },
+    "thisWindows": {
+      "pt": "Este Windows",
+      "en": "This Windows computer"
+    },
+    "another": {
+      "pt": "Outro computador",
+      "en": "Another computer"
+    },
+    "saysMac": {
+      "pt": "Diz ser um Mac.",
+      "en": "Says it is a Mac."
+    },
+    "saysWindows": {
+      "pt": "Diz ser um Windows.",
+      "en": "Says it is a Windows computer."
+    },
+    "saysLinux": {
+      "pt": "Diz ser um Linux.",
+      "en": "Says it is a Linux computer."
+    },
+    "byCodeToday": {
+      "pt": "entrou por código, no terminal, hoje, {clock}",
+      "en": "joined with a code, in the terminal, today, {clock}"
+    },
+    "byCodeOn": {
+      "pt": "entrou por código, no terminal, em {day}",
+      "en": "joined with a code, in the terminal, on {day}"
+    },
+    "youAreHere": {
+      "pt": "você está aqui",
+      "en": "you are here"
+    },
+    "forgotten": {
+      "pt": "esquecido",
+      "en": "forgotten"
+    },
+    "linked": {
+      "pt": "com ponte",
+      "en": "linked"
+    },
+    "linkedToYours": {
+      "pt": "ligado a outro seu",
+      "en": "linked to another of yours"
+    },
+    "notLinked": {
+      "pt": "sem ponte",
+      "en": "not linked"
+    },
+    "forgottenByAnother": {
+      "pt": "Esquecido por outro computador",
+      "en": "Forgotten by another computer"
+    },
+    "ofSite": {
+      "pt": "do {site}",
+      "en": "on {site}"
+    },
+    "inSite": {
+      "pt": "no {site}",
+      "en": "on {site}"
+    },
+    "opening": {
+      "pt": "Abrindo o {site}…",
+      "en": "Opening {site}…"
+    },
+    "inBrowser": {
+      "pt": "Termine de entrar no navegador. Esta tela espera por você.",
+      "en": "Finish signing in in the browser. This screen waits for you."
+    },
+    "leftOld": {
+      "pt": "Este computador saiu da conta antiga",
+      "en": "This computer left the old account"
+    },
+    "stillListed": {
+      "pt": "O servidor não respondeu, e ele ainda aparece na conta antiga.",
+      "en": "The server didn't answer, and it still shows in the old account."
+    },
+    "forgetFirst": {
+      "pt": "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
+      "en": "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
+    },
+    "sameAccount": {
+      "pt": "Entre com a mesma conta em todos os seus computadores, e eles se encontram.",
+      "en": "Sign in with the same account on all your computers, and they find each other."
+    },
+    "without": {
+      "pt": "Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.",
+      "en": "Without signing in, Bridge only reaches your other computers over SSH."
+    },
+    "enterYours": {
+      "pt": "Entre na sua conta",
+      "en": "Sign in to your account"
+    },
+    "enterWith": {
+      "pt": "Entrar com {site}",
+      "en": "Sign in with {site}"
+    },
+    "change": {
+      "pt": "Trocar de conta…",
+      "en": "Switch account…"
+    },
+    "openLog": {
+      "pt": "Abrir o log",
+      "en": "Open the log"
+    },
+    "yours": {
+      "pt": "A sua conta",
+      "en": "Your account"
+    },
+    "you": {
+      "pt": "Você",
+      "en": "You"
+    },
+    "noServer": {
+      "pt": "Sem contato com o servidor. O que é deste computador continua funcionando.",
+      "en": "No connection to the server. Everything on this computer keeps working."
+    },
+    "notOpened": {
+      "pt": "Não deu para abrir a sua conta agora. A Bridge tenta de novo sozinha.",
+      "en": "Your account couldn't be opened right now. Bridge tries again on its own."
+    },
+    "talking": {
+      "pt": "Falando com o servidor…",
+      "en": "Contacting the server…"
+    },
+    "choosePhoto": {
+      "pt": "Trocar foto…",
+      "en": "Change photo…"
+    },
+    "accountPhoto": {
+      "pt": "Usar a da conta",
+      "en": "Use the account's photo"
+    },
+    "removePhoto": {
+      "pt": "Tirar a foto",
+      "en": "Remove photo"
+    },
+    "photoNotOpened": {
+      "pt": "Não consegui abrir essa imagem. Escolha outra.",
+      "en": "Bridge couldn't open that image. Choose another one."
+    },
+    "photoTooBig": {
+      "pt": "Essa imagem é grande demais.",
+      "en": "That image is too large."
+    },
+    "nickname": {
+      "pt": "Apelido",
+      "en": "Nickname"
+    },
+    "nicknameLine": {
+      "pt": "É assim que os seus computadores mostram você.",
+      "en": "This is how your computers show you."
+    },
+    "signedInWith": {
+      "pt": "Entrou com o {site}",
+      "en": "Signed in with {site}"
+    },
+    "twoSteps": {
+      "pt": "Ligue a verificação em duas etapas {sites}, se ainda não ligou.",
+      "en": "Turn on two-step verification {sites}, if you haven't yet."
+    },
+    "leave": {
+      "pt": "Sair…",
+      "en": "Sign out…"
+    },
+    "computers": {
+      "pt": "Computadores nesta conta",
+      "en": "Computers in this account"
+    },
+    "notMe": {
+      "pt": "Não fui eu",
+      "en": "This wasn't me"
+    },
+    "deleteAccount": {
+      "pt": "Apagar a conta",
+      "en": "Delete the account"
+    },
+    "deleteLine": {
+      "pt": "Tira do nosso servidor tudo o que ele guarda da sua conta. Fica só um número sem nome, por 30 dias, para avisar os seus computadores.",
+      "en": "Removes everything our server keeps about your account. Only a number with no name stays, for 30 days, to tell your computers."
+    },
+    "delete": {
+      "pt": "Apagar…",
+      "en": "Delete…"
+    },
+    "deleteIt": {
+      "pt": "Apagar a conta…",
+      "en": "Delete the account…"
+    },
+    "open": {
+      "pt": "Abrir o {site}",
+      "en": "Open {site}"
+    },
+    "blocked": {
+      "pt": "Esta conta está bloqueada",
+      "en": "This account is blocked"
+    },
+    "blockedAsk": {
+      "pt": "Dois computadores se esqueceram um ao outro. Troque a senha {sites} e peça para apagar a conta: em 7 dias ela recomeça limpa. Os que não foram esquecidos continuam ligados.",
+      "en": "Two computers forgot each other. Change your password {sites} and ask to delete the account: in 7 days it starts over clean. The ones that weren't forgotten stay linked."
+    },
+    "blockedMarked": {
+      "pt": "Dois computadores se esqueceram um ao outro. Troque a senha {sites}. Os que não foram esquecidos continuam ligados.",
+      "en": "Two computers forgot each other. Change your password {sites}. The ones that weren't forgotten stay linked."
+    }
+  },
+  "profileMarked": {
+    "title": {
+      "pt": "A conta será apagada em {day}, {clock}",
+      "en": "The account will be deleted on {day}, {clock}"
+    },
+    "byYou": {
+      "pt": "Você pediu neste computador.",
+      "en": "You asked for it on this computer."
+    },
+    "byNamed": {
+      "pt": "Quem pediu foi “{name}”.",
+      "en": "“{name}” asked for it."
+    },
+    "byEntered": {
+      "pt": "Quem pediu foi o computador que {entered}.",
+      "en": "It was asked for by the computer that {entered}."
+    },
+    "byAnother": {
+      "pt": "Quem pediu foi outro computador.",
+      "en": "Another computer asked for it."
+    },
+    "notYou": {
+      "pt": "Se não foi você, cancele e troque a senha {sites}.",
+      "en": "If it wasn't you, cancel it and change your password {sites}."
+    },
+    "cancelOn": {
+      "pt": "Para cancelar, abra a Bridge em “{name}”.",
+      "en": "To cancel, open Bridge on “{name}”."
+    },
+    "cancelEntered": {
+      "pt": "Para cancelar, abra a Bridge no computador que {entered}.",
+      "en": "To cancel, open Bridge on the computer that {entered}."
+    },
+    "cannotCancel": {
+      "pt": "Daqui não dá para cancelar.",
+      "en": "It can't be canceled from here."
+    },
+    "keep": {
+      "pt": "Não apagar",
+      "en": "Don't delete"
+    }
+  },
+  "profileAsks": {
+    "leave": {
+      "pt": "Sair da conta?",
+      "en": "Sign out?"
+    },
+    "leaveSays": {
+      "pt": "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam.",
+      "en": "Your other computers can't find this one until you sign in again. The links are kept, and running agents keep going."
+    },
+    "leaveYes": {
+      "pt": "Sair",
+      "en": "Sign out"
+    },
+    "change": {
+      "pt": "Trocar de conta?",
+      "en": "Switch account?"
+    },
+    "changeSays": {
+      "pt": "As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os agentes continuam.",
+      "en": "This computer's links are removed, and you link the others again with the new account. The agents keep running."
+    },
+    "changeAlone": {
+      "pt": "Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.",
+      "en": "This is the only computer in the old account. The account stays empty on our server."
+    },
+    "changeYes": {
+      "pt": "Trocar de conta",
+      "en": "Switch account"
+    },
+    "deleteOld": {
+      "pt": "Apagar a conta antiga…",
+      "en": "Delete the old account…"
+    },
+    "delete": {
+      "pt": "Apagar a conta?",
+      "en": "Delete the account?"
+    },
+    "deleteSays": {
+      "pt": "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela.",
+      "en": "The server deletes what it keeps about it. Without the account, your computers stop finding each other, even on the same network. The links are kept and come back when they sign in to it again."
+    },
+    "notToldOne": {
+      "pt": "{who} ainda não soube que foi esquecido. Se apagar agora, só vai saber ao entrar de novo na mesma conta.",
+      "en": "{who} hasn't heard yet that it was forgotten. If you delete now, it only finds out when it signs in to the same account again."
+    },
+    "notToldMany": {
+      "pt": "{who} ainda não souberam que foram esquecidos. Se apagar agora, só vão saber ao entrar de novo na mesma conta.",
+      "en": "{who} haven't heard yet that they were forgotten. If you delete now, they only find out when they sign in to the same account again."
+    },
+    "now": {
+      "pt": "Daqui, apaga na hora.",
+      "en": "From here, it is deleted right away."
+    },
+    "noUndo": {
+      "pt": "Não dá para desfazer.",
+      "en": "This can't be undone."
+    },
+    "nowYes": {
+      "pt": "Entrar de novo e apagar",
+      "en": "Sign in again and delete"
+    },
+    "nowYesWith": {
+      "pt": "Entrar com {site} e apagar",
+      "en": "Sign in with {site} and delete"
+    },
+    "week": {
+      "pt": "Daqui, leva 7 dias.",
+      "en": "From here, it takes 7 days."
+    },
+    "startsClean": {
+      "pt": "Depois disso, ela recomeça limpa.",
+      "en": "After that, it starts over clean."
+    },
+    "allTold": {
+      "pt": "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar.",
+      "en": "All your computers are told, and the oldest ones in the account can cancel it."
+    },
+    "weekYes": {
+      "pt": "Entrar de novo e marcar",
+      "en": "Sign in again and schedule"
+    },
+    "weekYesWith": {
+      "pt": "Entrar com {site} e marcar",
+      "en": "Sign in with {site} and schedule"
+    },
+    "removed": {
+      "pt": "O computador saiu da sua conta",
+      "en": "The computer left your account"
+    },
+    "removedSays": {
+      "pt": "Ele não tem ponte com este computador nem com os que estão ligados a este.",
+      "en": "It isn't linked to this computer or to the ones linked to this one."
+    },
+    "someone": {
+      "pt": "Alguém entrou na sua conta {sites}.",
+      "en": "Someone got into your account {sites}."
+    },
+    "someoneAgain": {
+      "pt": "Se você não trocar a senha, essa pessoa entra de novo.",
+      "en": "If you don't change the password, that person gets in again."
+    },
+    "changePassword": {
+      "pt": "Troque a senha {sites}.",
+      "en": "Change your password {sites}."
+    },
+    "dropOthers": {
+      "pt": "Lá, desconecte os aparelhos que não conhece.",
+      "en": "There, sign out everything you don't recognize."
+    },
+    "notNow": {
+      "pt": "Agora não",
+      "en": "Not now"
+    }
+  },
+  "profileRefusals": {
+    "noAccountPhoto": {
+      "pt": "A foto da sua conta não está mais guardada aqui. Escolha outra.",
+      "en": "Your account's photo is no longer saved here. Choose another one."
+    },
+    "notConfirmed": {
+      "pt": "Não foi confirmado. Ninguém foi esquecido.",
+      "en": "It wasn't confirmed. No computer was forgotten."
+    },
+    "boxFailed": {
+      "pt": "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo.",
+      "en": "The confirmation couldn't be opened, and no computer was forgotten. Try again."
+    },
+    "unsure": {
+      "pt": "Não sei se deu certo. Confira aqui como ficou.",
+      "en": "Bridge doesn't know whether it worked. Check here how it ended up."
+    },
+    "sameGroup": {
+      "pt": "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte.",
+      "en": "It is linked to a computer that is linked to this one. To remove it, forget it in Computers."
+    },
+    "notNewer": {
+      "pt": "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo.",
+      "en": "It has been in the account longer than this one. Remove it from an older computer."
+    },
+    "noPower": {
+      "pt": "Este computador não pode tirar outros: entrou por código, ou ainda não está ligado a um dos seus. Tire-o a partir de outro.",
+      "en": "This computer can't remove others: it joined with a code, or isn't linked to one of yours yet. Remove it from another one."
+    },
+    "notThere": {
+      "pt": "Ele não está mais na conta.",
+      "en": "It is no longer in the account."
+    },
+    "forgotten": {
+      "pt": "Ele já foi esquecido.",
+      "en": "It was already forgotten."
+    },
+    "needsUpdate": {
+      "pt": "Atualize a Bridge e tente de novo.",
+      "en": "Update Bridge and try again."
+    },
+    "mayNotCancel": {
+      "pt": "Só um dos computadores mais antigos da conta pode cancelar.",
+      "en": "Only one of the oldest computers in the account can cancel it."
+    },
+    "noServer": {
+      "pt": "Sem ligação com o servidor. Confira a internet e tente de novo.",
+      "en": "No connection to the server. Check the internet and try again."
+    },
+    "noAnswer": {
+      "pt": "O servidor não respondeu. Tente de novo.",
+      "en": "The server didn't answer. Try again."
+    },
+    "moving": {
+      "pt": "Há um agente mudando de computador. Espere ele chegar. Se ele parou, resolva no cartão dele. Se não há cartão, ligue o outro computador, ou esqueça-o aqui se já não o tem, e tente de novo.",
+      "en": "An agent is moving between computers. Wait for it to arrive. If it stopped, settle it on its card. If there is no card, turn on the other computer, or forget it here if you no longer have it, and try again."
+    },
+    "busy": {
+      "pt": "Outro pedido está em andamento. Espere ele acabar.",
+      "en": "Another request is in progress. Wait for it to finish."
+    },
+    "nothingChanged": {
+      "pt": "Não deu certo, e nada mudou. Tente de novo.",
+      "en": "It didn't work, and nothing changed. Try again."
+    }
+  },
+  "profileLogin": {
+    "saidNo": {
+      "pt": "O {site} não autorizou a entrada.",
+      "en": "{site} didn't authorize the sign-in."
+    },
+    "providerBusy": {
+      "pt": "O {site} não respondeu. Tente de novo daqui a pouco.",
+      "en": "{site} didn't answer. Try again in a moment."
+    },
+    "providerClosed": {
+      "pt": "A entrada com o {site} ainda não está disponível. Use a outra opção.",
+      "en": "Signing in with {site} isn't available yet. Use the other option."
+    },
+    "notOpenYet": {
+      "pt": "A Bridge ainda não está aberta a novas contas.",
+      "en": "Bridge isn't open to new accounts yet."
+    },
+    "expired": {
+      "pt": "O login passou do tempo. Tente de novo.",
+      "en": "The sign-in timed out. Try again."
+    },
+    "inAnotherAccount": {
+      "pt": "Este computador ainda está ligado a outra conta. Entre com ela, ou troque de conta.",
+      "en": "This computer is still tied to another account. Sign in with that one, or switch account."
+    },
+    "tooManyMachines": {
+      "pt": "Esta conta já tem computadores demais.",
+      "en": "This account already has too many computers."
+    },
+    "tooManyToday": {
+      "pt": "Foram muitas tentativas. Tente amanhã.",
+      "en": "There were too many attempts. Try tomorrow."
+    },
+    "notOpened": {
+      "pt": "A Bridge não conseguiu abrir o login. Tente de novo.",
+      "en": "Bridge couldn't open the sign-in page. Try again."
+    },
+    "reopen": {
+      "pt": "Se continuar, feche a Bridge e abra de novo.",
+      "en": "If it keeps happening, close Bridge and open it again."
+    }
+  }
+}

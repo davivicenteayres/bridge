@@ -11,6 +11,7 @@ use crate::claude_path::Search;
 use crate::client::System;
 use crate::door::{Knock, NoAnswer, Says, Speaks, Tells};
 use crate::login::Provider;
+use bridge_core::words::erasing::erase_terminal;
 use bridge_core::words::linux::{linux_account, linux_not, linux_start_over, linux_status};
 
 #[cfg(test)]
@@ -123,14 +124,13 @@ pub async fn agrees_to_start_over(screen: &impl Screen) -> bool {
 }
 
 pub async fn agrees_to_erase(screen: &impl Screen) -> bool {
-    screen.say(
-        "Sai deste computador: as pontes, as chaves, a conta, os ajustes e o serviço da Bridge.",
-    );
-    screen.say("Fica: os agentes, as conversas, o código e este programa.");
-    let typed = screen.ask("Para apagar, escreva sim:").await;
-    let agrees = typed.is_some_and(|typed| typed.trim().to_lowercase() == "sim");
+    screen.say(erase_terminal::goes());
+    screen.say(erase_terminal::stays());
+    let typed = screen.ask(erase_terminal::type_yes()).await;
+    let agrees =
+        typed.is_some_and(|typed| matches!(typed.trim().to_lowercase().as_str(), "sim" | "yes"));
     if !agrees {
-        screen.say("Nada mudou.");
+        screen.say(linux_start_over::nothing_changed());
     }
     agrees
 }

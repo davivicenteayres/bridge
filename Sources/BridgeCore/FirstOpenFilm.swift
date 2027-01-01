@@ -3,7 +3,8 @@ import Foundation
 extension FirstOpen.Side {
     var other: Self { self == .mac ? .windows : .mac }
     var name: String { self == .mac ? "Mac" : "Windows" }
-    var here: String { self == .mac ? "Este Mac" : "Este Windows" }
+    var place: String { self == .mac ? Words.Places.mac : Words.Places.windows }
+    var here: String { self == .mac ? Words.ProfilePage.thisMac : Words.ProfilePage.thisWindows }
     var confirm: String { self == .mac ? "Touch ID" : "Windows Hello" }
     var kind: FirstOpen.Machine { self == .mac ? .note : .desk }
     var number: String { self == .mac ? "482915" : "730264" }
@@ -48,7 +49,9 @@ extension FirstOpen {
         }
     }
 
-    static let steps = [("Achou a máquina", 1.6), ("Trocou as chaves", 2.9), ("Conferiu os números", 7.7), ("Abriu o túnel", 11.4)]
+    static var steps: [(String, Double)] {
+        [(Words.FirstFilm.found, 1.6), (Words.FirstFilm.keys, 2.9), (Words.FirstFilm.numbers, 7.7), (Words.FirstFilm.tunnel, 11.4)]
+    }
 
     static func boxes(_ x: Double, _ y: Double, _ digits: String, typed: Int, _ tint: Tint, _ alpha: Double) -> [Shape] {
         digits.enumerated().flatMap { i, digit in
@@ -61,7 +64,7 @@ extension FirstOpen {
     public static func pairing(_ t: Double, calm: Bool, here: Side) -> [Shape] {
         let panels = [(x: 90.0, side: here), (x: 690.0, side: here.other)]
         let a = panels[0].x, b = panels[1].x
-        var shapes = [text(640, 76, 24, .ink, "Como parear outra máquina", weight: 700)]
+        var shapes = [text(640, 76, 24, .ink, Words.FirstFilm.title, weight: 700)]
         for (x, side) in panels {
             shapes.append(rect(x, 118, 500, 400, 20, .panel, edge: .panelEdge))
             shapes.append(text(x + 28, 156, 17, .soft, side.name, weight: 600, centered: false))
@@ -69,12 +72,12 @@ extension FirstOpen {
         let asking = 1 - ramp(t, 2.7, 0.3), typing = ramp(t, 2.9, 0.4), confirming = ramp(t, 8, 0.35), done = ramp(t, 11.6, 0.5)
         if asking > 0 {
             shapes += [
-                text(a + 250, 290, 21, .ink, "Juntar computador", weight: 600, alpha: asking),
-                text(a + 250, 322, 16, .soft, t > 1.6 ? "Uma máquina respondeu." : "Esperando a outra máquina…", alpha: asking),
-                text(b + 250, 274, 21, .ink, "Há outra máquina na sua conta.", weight: 600, alpha: asking),
-                text(b + 250, 304, 18, .soft, "Quer parear?", alpha: asking),
+                text(a + 250, 290, 21, .ink, Words.FirstFilm.add, weight: 600, alpha: asking),
+                text(a + 250, 322, 16, .soft, t > 1.6 ? Words.FirstFilm.answered : Words.FirstFilm.waiting, alpha: asking),
+                text(b + 250, 274, 21, .ink, Words.FirstFilm.another, weight: 600, alpha: asking),
+                text(b + 250, 304, 18, .soft, Words.FirstFilm.pairAsk, alpha: asking),
                 rect(b + 170, 334, 160, 46, 12, .link, asking),
-                text(b + 250, 363, 16, .onLink, "Parear", weight: 600, alpha: asking),
+                text(b + 250, 363, 16, .onLink, Words.FirstFilm.pair, weight: 600, alpha: asking),
             ]
             if t > 2.1 { shapes.append(rect(b + 170, 334, 160, 46, 12, nil, ramp(t, 2.1, 0.2) * asking, edge: .ink, width: 3)) }
         }
@@ -82,12 +85,12 @@ extension FirstOpen {
             let alpha = typing * (1 - confirming)
             for (index, (x, side)) in panels.enumerated() {
                 let typed = Int((ramp(t, index == 0 ? 4 : 5.8, 1.7) * 6.01).rounded(.down))
-                shapes.append(text(x + 92, 212, 15, .soft, "O número deste computador", centered: false, alpha: alpha))
+                shapes.append(text(x + 92, 212, 15, .soft, Words.FirstFilm.numberHere, centered: false, alpha: alpha))
                 shapes += boxes(x + 92, 226, side.number, typed: 6, .link, alpha)
-                shapes.append(text(x + 92, 326, 15, .soft, "Digite o que aparece na outra máquina", centered: false, alpha: alpha))
+                shapes.append(text(x + 92, 326, 15, .soft, Words.FirstFilm.typeTheirs, centered: false, alpha: alpha))
                 shapes += boxes(x + 92, 340, side.other.number, typed: typed, .ink, alpha)
-                shapes.append(text(x + 92, 430, 14, .faint, "Digite só um número que você está vendo", centered: false, alpha: alpha))
-                shapes.append(text(x + 92, 450, 14, .faint, "numa máquina sua.", centered: false, alpha: alpha))
+                shapes.append(text(x + 92, 430, 14, .faint, Words.FirstFilm.onlySeen, centered: false, alpha: alpha))
+                shapes.append(text(x + 92, 450, 14, .faint, Words.FirstFilm.onYours, centered: false, alpha: alpha))
             }
         }
         if confirming > 0 {
@@ -99,7 +102,7 @@ extension FirstOpen {
                 shapes.append(Shape(form: ring, stroke: .flat(pressed > 0 ? .live : .ring, alpha), width: 5))
                 if pressed > 0.6 { shapes += tick(x + 250, 270, drawn: ramp(pressed, 0.6, 0.4), alpha: alpha) }
                 shapes.append(text(x + 250, 356, 20, .ink, side.confirm, weight: 600, alpha: alpha))
-                shapes.append(text(x + 250, 386, 16, .soft, pressed >= 1 ? "Confirmado" : "Confirme que é você", alpha: alpha))
+                shapes.append(text(x + 250, 386, 16, .soft, pressed >= 1 ? Words.FirstFilm.confirmed : Words.FirstFilm.confirm, alpha: alpha))
             }
         }
         shapes += Stage(x: 640, y: 330, zoom: 1.15, calm: calm).bridge(
@@ -107,8 +110,8 @@ extension FirstOpen {
         if done > 0 {
             for (x, side) in panels {
                 shapes += tick(x + 250, 250, drawn: ramp(t, 11.7, 0.5), alpha: done)
-                shapes.append(text(x + 250, 356, 22, .ink, "Ligado ao \(side.other.name)", weight: 700, alpha: done))
-                shapes.append(text(x + 250, 386, 16, .soft, "Pela internet, cifrado de ponta a ponta", alpha: done))
+                shapes.append(text(x + 250, 356, 22, .ink, Words.FirstFilm.linkedTo(name: side.other.place), weight: 700, alpha: done))
+                shapes.append(text(x + 250, 386, 16, .soft, Words.FirstFilm.sealed, alpha: done))
             }
         }
         for (index, (step, start)) in steps.enumerated() {
@@ -126,15 +129,15 @@ extension FirstOpen {
         let away = here.other
         let seen = ramp(t, 0.1, 0.5)
         var shapes = [
-            text(640, 70, 24, .ink, "Ponte", weight: 700),
-            text(640, 99, 15, .soft, "Esta máquina no centro. As outras em volta."),
+            text(640, 70, 24, .ink, Words.Tabs.ponte, weight: 700),
+            text(640, 99, 15, .soft, Words.FirstFilm.around),
         ]
         shapes += stage.floor(seen)
         for (x, y) in [(-285.0, -250.0), (-285, 250), (285, 250)] {
             let alpha = ramp(t, 0.5, 0.5)
             let at = stage.project(x, y)
             shapes += stage.emptyPlate(x, y, 66, alpha: alpha)
-            if alpha > 0 { shapes.append(text(at.x, at.y + 5, 15, .soft, "+ Computador", alpha: alpha)) }
+            if alpha > 0 { shapes.append(text(at.x, at.y + 5, 15, .soft, Words.FirstFilm.addOne, alpha: alpha)) }
         }
         let works = ramp(t, 2.7, 0.9), waits = 1 - ramp(t, 2.5, 0.3)
         shapes += stage.plate(far.x, far.y, 66, alpha: ramp(t, 0.8, 0.3), grown: calm ? 1 : spring(ramp(t, 0.8, 0.8)), edge: .live)
@@ -151,15 +154,15 @@ extension FirstOpen {
         let named = ramp(t, 1, 0.35), button = ramp(t, 1.2, 0.35)
         shapes += [
             text(640, low + 36, 17, .ink, here.here, weight: 700),
-            text(640, low + 58, 14, .soft, "Nenhum agente aberto."),
+            text(640, low + 58, 14, .soft, Words.FirstFilm.empty),
             text(at.x, base, 17, .ink, away.name, weight: 700, alpha: named),
-            text(at.x, base + 22, 14, .soft, "Ligada. Nenhum agente aberto.", alpha: waits * named),
-            text(at.x, base + 22, 14, .live, "b1 trabalhando", weight: 600, alpha: works),
+            text(at.x, base + 22, 14, .soft, Words.FirstFilm.linkedEmpty, alpha: waits * named),
+            text(at.x, base + 22, 14, .live, Words.FirstFilm.working, weight: 600, alpha: works),
             rect(at.x + 88, at.y - 20, 112, 38, 12, .control, button, edge: .link),
-            text(at.x + 144, at.y + 4.5, 15, .ink, "+ Agente", weight: 600, alpha: button),
+            text(at.x + 144, at.y + 4.5, 15, .ink, Words.FirstFilm.newAgent, weight: 600, alpha: button),
         ]
         if t > 1.9 { shapes.append(rect(at.x + 88, at.y - 20, 112, 38, 12, nil, between(t, 1.9, 2.7, fade: 0.2), edge: .ink, width: 3)) }
-        shapes.append(text(640, 740, 17, .soft, "Abrir um agente na outra máquina é igual a abrir nesta.", alpha: ramp(t, 3.4, 0.5)))
+        shapes.append(text(640, 740, 17, .soft, Words.FirstFilm.same, alpha: ramp(t, 3.4, 0.5)))
         return shapes
     }
 

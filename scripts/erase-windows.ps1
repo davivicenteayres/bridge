@@ -166,25 +166,25 @@ try {
   Wait-Uninstalled
   Assert-Same "os dados ficaram iguais" $kept (Get-Data)
 
-  Write-Output "marcar a caixa com trabalho da pessoa guardado"
+  Write-Output "marcar a caixa com trabalho da pessoa guardado, com o Windows em inglês"
   Install-Bridge
   $null = Start-AsPerson @("`"$place\uninstall.exe`"")
-  Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Remover dados do programa" }
-  $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Remover dados do programa") } | Select-Object -First 1
+  Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Delete the application data" }
+  $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Delete the application data") } | Select-Object -First 1
   $box.Element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
   Save-Screen "box"
-  Push-Button "Desinstalar"
-  Wait-Until "diz que os dados ficaram" { Test-Seen "Os dados da Bridge ficaram neste computador" }
+  Push-Button "Uninstall"
+  Wait-Until "diz que os dados ficaram" { Test-Seen "Bridge's data is still on this computer" }
   if (-not (Test-Seen "$data\sobras")) { throw "erase-windows: a recusa não diz onde está o trabalho." }
   Save-Screen "refused"
   Push-Button "OK"
   Wait-Uninstalled
   Assert-Same "os dados ficaram iguais" $kept (Get-Data)
-  Push-Button "Fechar"
+  Push-Button "Close"
 
-  Write-Output "marcar a caixa sem nada que prenda"
+  Write-Output "marcar a caixa sem nada que prenda, com o instalador em português"
   Install-Bridge
-  Invoke-AsPerson @("rmdir /s /q `"$data\sobras`"", "exit /b 0") "tirar o trabalho"
+  Invoke-AsPerson @("rmdir /s /q `"$data\sobras`"", "reg add HKCU\Software\kiwiinit\Bridge /v `"Installer Language`" /t REG_SZ /d 1046 /f > nul", "exit /b 0") "tirar o trabalho"
   $null = Start-AsPerson @("`"$place\uninstall.exe`"")
   Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Remover dados do programa" }
   $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Remover dados do programa") } | Select-Object -First 1

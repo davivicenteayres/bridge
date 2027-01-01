@@ -68,7 +68,7 @@ struct EraseTests {
     @Test("sem programa para apagar, nada se fecha")
     func withoutAProgram() async throws {
         let desk = StoppingDesk()
-        #expect(await (try model(desk)).eraseHere() == .stayed([EraseTexts.failed]))
+        #expect(await (try model(desk)).eraseHere() == .stayed([Words.EraseTold.notOpened]))
         #expect(await desk.did.isEmpty)
     }
 

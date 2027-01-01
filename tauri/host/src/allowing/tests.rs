@@ -166,14 +166,6 @@ async fn off_closes_the_presets_and_takes_back_the_answers_even_if_one_fails() {
     );
 }
 
-#[test]
-fn it_promises_the_same_as_the_settings_of_the_other_apps() {
-    let settings = include_str!("../../../src/settings/settings.ts");
-    for line in [explains()[0], explains()[1], accepts_alone::question()] {
-        assert!(settings.contains(line), "{line}");
-    }
-}
-
 fn asked(place: &Folder, wish: Folders<'_>) -> (bool, String) {
     let paper = Paper::that_types(&[]);
     let home = place.0.join("home").to_string_lossy().into_owned();
@@ -196,7 +188,10 @@ fn the_terminal_keeps_lists_and_forgets_the_folders_of_the_projects() {
     let add = |folder, name| Folders::Add { folder, name };
     assert!(asked(&place, add(&docs, None)).0);
     let (is_done, said) = asked(&place, add(&other, None));
-    assert!(!is_done && said.contains(bridge_core::NAME_TAKEN), "{said}");
+    assert!(
+        !is_done && said.contains(bridge_core::words::settings::settings_folder_not::name_taken()),
+        "{said}"
+    );
     assert!(asked(&place, add(&other, Some("docs-antigo"))).0);
     let (_, said) = asked(&place, Folders::List);
     for line in [format!("docs: {docs}"), format!("docs-antigo: {other}")] {

@@ -7,7 +7,8 @@ import {
   settled,
   type ProjectsState,
 } from "./ProjectFolderRows.tsx";
-import { nameOf, parseProjects, projectTexts } from "./projectFolders.ts";
+import { nameOf, parseProjects } from "./projectFolders.ts";
+import { settingsFolders } from "../words/settings.ts";
 
 const docs = { project: "docs", folder: "C:\\code\\docs", problem: null };
 const view = { kept: [docs], problem: null };
@@ -29,20 +30,20 @@ test("the project takes the folder's own name, until the person writes another",
 
 test("the list shows each folder, and forgetting asks first and says the files stay", () => {
   const shown = page({});
-  for (const text of ["docs", docs.folder, projectTexts.change, projectTexts.add]) {
+  for (const text of ["docs", docs.folder, settingsFolders.change(), settingsFolders.add()]) {
     expect(shown).toContain(text);
   }
-  expect(shown).not.toContain(projectTexts.stays);
-  expect(page({ forgetting: "docs" })).toContain(projectTexts.stays);
-  expect(page({ view: { kept: [], problem: null } })).toContain(projectTexts.none);
-  expect(page({ view: null })).toContain(projectTexts.reading);
+  expect(shown).not.toContain(settingsFolders.stays());
+  expect(page({ forgetting: "docs" })).toContain(settingsFolders.stays());
+  expect(page({ view: { kept: [], problem: null } })).toContain(settingsFolders.noProjects());
+  expect(page({ view: null })).toContain(settingsFolders.readingProjects());
 });
 
 test("a list that cannot be read says so, and offers nothing that would write over it", () => {
   const unread = page({ view: { kept: [], problem: "Não li." } });
   expect(unread).toContain("Não li.");
-  expect(unread).not.toContain(projectTexts.add);
-  expect(unread).not.toContain(projectTexts.none);
+  expect(unread).not.toContain(settingsFolders.add());
+  expect(unread).not.toContain(settingsFolders.noProjects());
 });
 
 test("a taken name keeps what was typed, next to the reason", async () => {

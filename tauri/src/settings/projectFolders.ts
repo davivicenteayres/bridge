@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { checked, isRecord, isTextOrNull } from "./defaultFolder.ts";
+import { settingsFolders } from "../words/settings.ts";
 
 export type ProjectKept = { project: string; folder: string; problem: string | null };
 
@@ -10,24 +11,6 @@ export type ProjectsSource = {
   keep: (before: string | null, project: string, folder: string) => Promise<ProjectsView>;
   forget: (project: string) => Promise<ProjectsView>;
 };
-
-export const projectTexts = {
-  about:
-    "Onde fica, neste Windows, cada projeto dos outros computadores. Sem pasta aqui, o agente desse projeto não vem.",
-  none: "Nenhuma pasta ainda.",
-  reading: "Lendo as pastas dos projetos…",
-  strange: "O núcleo mandou as pastas dos projetos numa forma que a tela não conhece.",
-  add: "Adicionar pasta…",
-  change: "Trocar…",
-  forget: "Esquecer",
-  stays: "A pasta e os arquivos continuam no computador.",
-  cancel: "Cancelar",
-  save: "Guardar",
-  saving: "Guardando…",
-  folder: "Caminho da pasta",
-  name: "Nome do projeto",
-  sameName: "Use o mesmo nome que o projeto tem no outro computador.",
-} as const;
 
 export function nameOf(folder: string): string {
   const parts = folder.trim().split(/[\\/]+/);
@@ -51,7 +34,8 @@ export function parseProjects(value: unknown): ProjectsView | null {
   return { kept, problem };
 }
 
-const seen = (answer: Promise<unknown>) => checked(answer, parseProjects, projectTexts.strange);
+const seen = (answer: Promise<unknown>) =>
+  checked(answer, parseProjects, settingsFolders.strangeProjects());
 
 export const coreProjects: ProjectsSource = {
   read: () => seen(invoke("project_folders")),
