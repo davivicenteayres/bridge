@@ -10,8 +10,7 @@ on:
       - scripts/test-host-package.sh
       - tauri/Cargo.lock
       - tauri/rust-toolchain.toml
-      - tauri/host/Cargo.toml
-      - tauri/host/size.toml
+      - tauri/host/**
   workflow_dispatch:
     inputs:
       accounts:
@@ -40,7 +39,7 @@ jobs:
           - { arch: x86_64, os: ubuntu-24.04 }
           - { arch: aarch64, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       TARGET: ${{ matrix.arch }}-unknown-linux-musl
     defaults:
@@ -57,6 +56,8 @@ jobs:
           rustup target add "$TARGET"
           sudo apt-get update -q
           sudo apt-get install -qy musl-tools
+      - name: the tests of the tunnel, built just as it ships
+        run: cargo test -p bridge-host --lib --locked --target "$TARGET"
       - name: the accounts server this program talks to, when asked for by hand
         if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''
         env:
