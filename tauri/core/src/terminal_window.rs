@@ -5,7 +5,7 @@ use crate::sessions::{Kind, Session, SessionList};
 
 pub const ONLY_ON_WINDOWS: &str = "Ir pro terminal por aqui é só no Windows.";
 pub const SESSION_GONE: &str = "Esse agente fechou.";
-pub const NOT_FOUND: &str = "Não achei a janela do terminal desse agente. Se o Windows Terminal é o terminal padrão e esse terminal foi aberto pelo Iniciar, a Bridge ainda não chega nele.";
+pub const NOT_FOUND: &str = "Não achei a janela do terminal desse agente.";
 pub const NOT_IN_FRONT: &str =
     "O Windows não deixou o terminal vir pra frente: ele está piscando na barra de tarefas.";
 
@@ -26,6 +26,10 @@ const WALKED_THROUGH: [&str; 8] = [
     WINDOWS_TERMINAL,
 ];
 const MOST_STEPS: usize = 8;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const ANSWERS_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
@@ -48,6 +52,7 @@ pub trait Desktop: Send + Sync {
     fn windows(&self) -> Result<Vec<TopWindow>, String>;
     fn started(&self, process_id: u32) -> Option<u64>;
     fn bring(&self, window: isize) -> Result<bool, String>;
+    fn console_of(&self, process_id: u32) -> Option<isize>;
 }
 
 pub struct NoDesktop;
@@ -68,10 +73,71 @@ impl Desktop for NoDesktop {
     fn bring(&self, _window: isize) -> Result<bool, String> {
         Ok(false)
     }
+
+    fn console_of(&self, _process_id: u32) -> Option<isize> {
+        None
+    }
+}
+
+pub const CONSOLE_OF: &str = "--console-of";
+
+pub fn asked_console(arguments: impl IntoIterator<Item = String>) -> Option<u32> {
+    let mut arguments = arguments.into_iter().skip(1);
+    let is_it = arguments.next().as_deref() == Some(CONSOLE_OF);
+    let process_id = is_it.then(|| arguments.next()?.parse().ok()).flatten();
+    process_id.filter(|_| arguments.next().is_none())
 }
 
 #[cfg(windows)]
-pub struct SystemDesktop;
+pub fn tell_console(process_id: u32) -> ! {
+    let window = bridge_win_sys::console_window_of(process_id).unwrap_or_default();
+    std::process::exit(window as i32)
+}
+
+#[cfg(windows)]
+pub struct SystemDesktop {
+    asker: fn(u32) -> Option<std::process::Command>,
+}
+
+#[cfg(windows)]
+impl Default for SystemDesktop {
+    fn default() -> Self {
+        Self {
+            asker: |process_id| {
+                let mut asker = std::process::Command::new(std::env::current_exe().ok()?);
+                asker.args([CONSOLE_OF, &process_id.to_string()]);
+                Some(asker)
+            },
+        }
+    }
+}
+
+#[cfg(windows)]
+fn answer_of(mut asker: std::process::Command) -> Option<isize> {
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+
+    asker
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut asking = asker.spawn().ok()?;
+    let began = std::time::Instant::now();
+    while began.elapsed() < ANSWERS_WITHIN {
+        match asking.try_wait() {
+            Ok(Some(status)) => {
+                let window = status.code().filter(|code| *code != 0)?;
+                return isize::try_from(window).ok();
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(10)),
+            Err(_) => break,
+        }
+    }
+    drop(asking.kill());
+    drop(asking.wait());
+    None
+}
 
 #[cfg(windows)]
 impl Desktop for SystemDesktop {
@@ -114,6 +180,16 @@ impl Desktop for SystemDesktop {
     fn bring(&self, window: isize) -> Result<bool, String> {
         bridge_win_sys::bring_to_front(window).map_err(|_| NOT_FOUND.to_owned())
     }
+
+    fn console_of(&self, process_id: u32) -> Option<isize> {
+        answer_of((self.asker)(process_id)?)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Opened {
+    pub process_id: u32,
+    pub started: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -211,9 +287,61 @@ impl Tree<'_> {
             _ => Found::NotFound,
         }
     }
+
+    fn climb(&self, process: &Process) -> Found {
+        let mut current = process;
+        let mut walked = Vec::new();
+        for _ in 0..MOST_STEPS {
+            if let Some(window) = self.console_window(current) {
+                return Found::Window(window);
+            }
+            if named(current, WINDOWS_TERMINAL) {
+                return self.terminal_window(current, &walked);
+            }
+            walked.extend(self.with_console_hosts(current));
+            let Some(parent) = self.process(current.parent) else {
+                return Found::NotFound;
+            };
+            if parent.id == current.id
+                || !named_any(parent, &WALKED_THROUGH)
+                || !self.born_before(parent.id, current.id)
+            {
+                return Found::NotFound;
+            }
+            current = parent;
+        }
+        Found::NotFound
+    }
+
+    fn of_the_console(&self, process_id: u32) -> Found {
+        let Some(console) = self.desktop.console_of(process_id) else {
+            return Found::NotFound;
+        };
+        let window = self.windows.iter().find(|it| it.handle == console);
+        let shown = match window {
+            Some(it) if it.class == CONSOLE_CLASS && it.visible => Some(it.handle),
+            Some(it) if it.class == PSEUDO_CONSOLE_CLASS => self
+                .windows
+                .iter()
+                .find(|one| one.handle == it.owner && one.visible && one.class == TERMINAL_CLASS)
+                .map(|one| one.handle),
+            _ => None,
+        };
+        shown.map_or(Found::NotFound, Found::Window)
+    }
 }
 
 pub fn terminal_window_of(process_id: u32, desktop: &dyn Desktop) -> Found {
+    window_of(process_id, desktop, |process| named(process, CLAUDE))
+}
+
+pub fn window_opened(opened: Opened, desktop: &dyn Desktop) -> Found {
+    window_of(opened.process_id, desktop, |process| {
+        desktop.started(process.id) == Some(opened.started)
+    })
+}
+
+fn window_of(process_id: u32, desktop: &dyn Desktop, is_it: impl Fn(&Process) -> bool) -> Found {
     let (Ok(processes), Ok(windows)) = (desktop.processes(), desktop.windows()) else {
         return Found::NotFound;
     };
@@ -222,33 +350,13 @@ pub fn terminal_window_of(process_id: u32, desktop: &dyn Desktop) -> Found {
         windows: &windows,
         desktop,
     };
-    let Some(mut current) = tree
-        .process(process_id)
-        .filter(|process| named(process, CLAUDE))
-    else {
+    let Some(process) = tree.process(process_id).filter(|it| is_it(it)) else {
         return Found::Gone;
     };
-    let mut walked = Vec::new();
-    for _ in 0..MOST_STEPS {
-        if let Some(window) = tree.console_window(current) {
-            return Found::Window(window);
-        }
-        if named(current, WINDOWS_TERMINAL) {
-            return tree.terminal_window(current, &walked);
-        }
-        walked.extend(tree.with_console_hosts(current));
-        let Some(parent) = tree.process(current.parent) else {
-            return Found::NotFound;
-        };
-        if parent.id == current.id
-            || !named_any(parent, &WALKED_THROUGH)
-            || !tree.born_before(parent.id, current.id)
-        {
-            return Found::NotFound;
-        }
-        current = parent;
+    match tree.climb(process) {
+        Found::NotFound => tree.of_the_console(process_id),
+        found => found,
     }
-    Found::NotFound
 }
 
 pub fn goes_to_terminal(session: &Session, computer: Computer) -> bool {

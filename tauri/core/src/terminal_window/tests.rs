@@ -22,6 +22,7 @@ struct FakeDesktop {
     started: Vec<(u32, u64)>,
     broken: bool,
     refused: bool,
+    console: Option<isize>,
     seen: Mutex<Vec<isize>>,
     asked: Mutex<usize>,
 }
@@ -44,6 +45,10 @@ impl Desktop for FakeDesktop {
             .iter()
             .find(|(id, _)| *id == process_id)
             .map(|(_, at)| *at)
+    }
+
+    fn console_of(&self, _process_id: u32) -> Option<isize> {
+        self.console
     }
 
     fn bring(&self, window: isize) -> Result<bool, String> {
@@ -394,4 +399,124 @@ fn only_a_live_session_open_in_a_terminal_on_windows_goes_to_its_terminal() {
     let mut odd = open;
     odd.session_id = Some("not-a-session".to_owned());
     assert!(!goes_to_terminal(&odd, Computer::Windows));
+}
+
+#[test]
+fn a_terminal_handed_to_windows_terminal_is_told_by_its_console() {
+    let handed = |console: Option<isize>| {
+        let mut desktop = FakeDesktop::default()
+            .with(BRIDGE, EXPLORER, "bridge.exe", 12)
+            .with(CLAUDE, BRIDGE, "claude.exe", 30)
+            .with(TERMINAL, 900, "WindowsTerminal.exe", 31)
+            .showing(TERMINAL_WINDOW, TERMINAL, TERMINAL_CLASS)
+            .showing(OTHER_TERMINAL_WINDOW, TERMINAL, TERMINAL_CLASS)
+            .window(7, 5000, PSEUDO_CONSOLE_CLASS, false, TERMINAL_WINDOW)
+            .window(8, CLAUDE, PSEUDO_CONSOLE_CLASS, false, 0)
+            .window(9, CLAUDE, PSEUDO_CONSOLE_CLASS, false, CONSOLE)
+            .showing(CONSOLE, EXPLORER, "Chrome_WidgetWin_1")
+            .window(10, CLAUDE, CONSOLE_CLASS, false, 0);
+        desktop.console = console;
+        desktop
+    };
+    let opened = Opened {
+        process_id: CLAUDE,
+        started: 30,
+    };
+    let found = Found::Window(TERMINAL_WINDOW);
+    assert_eq!(window_opened(opened, &handed(Some(7))), found);
+    assert_eq!(terminal_window_of(CLAUDE, &handed(Some(7))), found);
+    for console in [None, Some(8), Some(9), Some(10), Some(CONSOLE), Some(99)] {
+        let desktop = handed(console);
+        assert_eq!(window_opened(opened, &desktop), Found::NotFound);
+    }
+    let later = Opened {
+        started: 29,
+        ..opened
+    };
+    assert_eq!(window_opened(later, &handed(Some(7))), Found::Gone);
+}
+
+#[test]
+fn only_a_whole_question_about_a_console_is_answered() {
+    let asked = |words: &[&str]| {
+        let program = std::iter::once("bridge.exe").chain(words.iter().copied());
+        asked_console(program.map(str::to_owned))
+    };
+    assert_eq!(asked(&[CONSOLE_OF, "4242"]), Some(4242));
+    for words in [
+        &[][..],
+        &[CONSOLE_OF],
+        &[CONSOLE_OF, "x"],
+        &[CONSOLE_OF, "-1"],
+        &[CONSOLE_OF, "1", "2"],
+        &["--demo", CONSOLE_OF, "1"],
+    ] {
+        assert_eq!(asked(words), None);
+    }
+}
+
+#[cfg(windows)]
+const ASKED: &str = "BRIDGE_TEST_CONSOLE_OF";
+
+#[cfg(windows)]
+#[test]
+fn answers_about_a_console_when_asked() {
+    if let Ok(process_id) = std::env::var(ASKED) {
+        tell_console(process_id.parse().unwrap());
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn two_real_consoles_opened_by_the_bridge_are_told_apart() {
+    use crate::terminal::{NewConsole, TerminalLauncher};
+
+    let desktop = SystemDesktop {
+        asker: |process_id| {
+            let mut asker = std::process::Command::new(std::env::current_exe().ok()?);
+            asker.args([
+                "--exact",
+                "terminal_window::tests::answers_about_a_console_when_asked",
+            ]);
+            asker.env(ASKED, process_id.to_string());
+            Some(asker)
+        },
+    };
+    let opened = [(); 2].map(|()| {
+        let process_id = NewConsole
+            .launch("cmd.exe", &["/d", "/c", "ping -n 60 127.0.0.1"])
+            .unwrap()
+            .unwrap();
+        let started = desktop.started(process_id).unwrap();
+        Opened {
+            process_id,
+            started,
+        }
+    });
+    let mut found = [Found::NotFound; 2];
+    for _ in 0..200 {
+        found = opened.map(|one| window_opened(one, &desktop));
+        if found.iter().all(|one| matches!(one, Found::Window(_))) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let windows = desktop.windows().unwrap();
+    let seen: Vec<_> = windows
+        .iter()
+        .filter(|it| [CONSOLE_CLASS, TERMINAL_CLASS, PSEUDO_CONSOLE_CLASS].contains(&&*it.class))
+        .collect();
+    println!("opened {opened:?}, found {found:?}, among {seen:#?}");
+    for one in opened {
+        let id = one.process_id.to_string();
+        let killed = std::process::Command::new("taskkill")
+            .args(["/PID", &id, "/T", "/F"])
+            .output();
+        assert!(killed.is_ok());
+    }
+    assert!(
+        found.iter().all(|one| matches!(one, Found::Window(_))),
+        "{seen:#?}"
+    );
+    assert_ne!(found[0], found[1]);
 }
