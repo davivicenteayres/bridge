@@ -12,7 +12,7 @@ export const demoNames = {
 };
 
 export const demoSays = {
-  notNow: (): string => (now() === "pt" ? "Não responde agora" : "Not answering right now"),
+  notNow: (): string => (now() === "pt" ? "Não responde agora" : "Not responding now"),
   high: ({ model }: { model: string }): string =>
     now() === "pt" ? `${model} · esforço alto` : `${model} · high effort`,
   medium: ({ model }: { model: string }): string =>
@@ -29,7 +29,7 @@ export const demoSays = {
       : "the repo on your Mac has uncommitted changes in ~/code/side-project; the code coming from Windows needs a clean checkout",
   stillWorking: (): string =>
     now() === "pt" ? "ainda trabalhando: side-project-b1" : "still working: side-project-b1",
-  nobodyStopped: (): string => (now() === "pt" ? "Ninguém foi parado" : "No one was stopped"),
+  nobodyStopped: (): string => (now() === "pt" ? "Ninguém foi parado" : "No one was paused"),
   back: (): string =>
     now() === "pt"
       ? "O Windows voltou ao trabalho: agentes retomados"
@@ -37,22 +37,22 @@ export const demoSays = {
   free: (): string =>
     now() === "pt"
       ? "O Windows está livre · 26,6 GB livres de 31,8 GB"
-      : "Windows is free · 26.6 GB free of 31.8 GB",
+      : "Everything on Windows is paused · 26.6 GB free of 31.8 GB",
 };
 
 export const demoAsks = {
   toWindows: (): string =>
     now() === "pt"
       ? "O agente sai do Mac e abre no Windows."
-      : "The agent leaves your Mac and opens on Windows.",
+      : "The agent moves from your Mac to Windows.",
   severalToWindows: (): string =>
     now() === "pt"
       ? "Os agentes saem do Mac e abrem no Windows."
-      : "The agents leave your Mac and open on Windows.",
+      : "The agents move from your Mac to Windows.",
   toMac: (): string =>
     now() === "pt"
       ? "O agente sai do Windows e abre no Mac."
-      : "The agent leaves Windows and opens on your Mac.",
+      : "The agent moves from Windows to your Mac.",
   stops: (): string => (now() === "pt" ? "O agente para no Mac." : "The agent stops on your Mac."),
   message: (): string =>
     now() === "pt"
@@ -61,11 +61,11 @@ export const demoAsks = {
   parkNow: (): string =>
     now() === "pt"
       ? "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
-      : "The agents on your Mac stop right away, without waiting for a safe point, and are kept to resume.",
+      : "The agents on your Mac are paused right away, without waiting for a safe point, and kept to resume.",
   park: (): string =>
     now() === "pt"
       ? "Os agentes do Mac param e ficam guardados pra religar."
-      : "The agents on your Mac stop and are kept to resume.",
+      : "The agents on your Mac are paused and kept to resume.",
   start: (): string =>
     now() === "pt"
       ? "Um agente novo abre em segundo plano no Mac."
@@ -73,7 +73,7 @@ export const demoAsks = {
   resume: (): string =>
     now() === "pt"
       ? "Os agentes guardados voltam a rodar no Mac."
-      : "The kept agents resume on your Mac.",
+      : "The paused agents resume on your Mac.",
   nothingChanges: (): string =>
     now() === "pt" ? "Demonstração: nada muda no Mac." : "Demo: nothing changes on your Mac.",
 };
