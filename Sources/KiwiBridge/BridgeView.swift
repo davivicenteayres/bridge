@@ -659,6 +659,11 @@ struct BridgeColumn: View {
         } message: {
             Text(sharing.joined(separator: "\n\n"))
         }
+        .task {
+            guard model.isDemo, CommandLine.arguments.contains("--demo-send-ask") else { return }
+            for _ in 0..<200 where !model.busy.canCross { try? await Task.sleep(for: .milliseconds(150)) }
+            sharesFolder = true
+        }
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
         } else if let line = model.busy.eloLine {

@@ -101,6 +101,14 @@ shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-th
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for theme in light dark; do
+  shoot bridge "$theme" "bridge-mac-bridge-shared-folder-$theme-$sha.png" --demo-shared-folder
+done
+shoot bridge light "bridge-mac-bridge-shared-folder-touchid-$sha.png" --demo-shared-folder --demo-bring --demo-bring-ask
+SHOT_WAIT=25 shoot bridge light "bridge-mac-bridge-shared-folder-send-$sha.png" --demo-bring --demo-send-ask
+for theme in light dark; do
+  SHOT_WAIT=15 shoot bridge "$theme" "bridge-mac-bridge-some-came-$theme-$sha.png" --demo-bring --demo-fail
+done
+for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving

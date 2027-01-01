@@ -54,6 +54,26 @@ import Testing
         }
     }
 
+    @Test func whoCameIsNotAmongThoseWhoStay() async throws {
+        let story = DemoStory.load(FirstOpenViewTests.repo.appending(path: "Resources/\(DemoStory.fileName).json"))
+        let service = DemoService(
+            onMac: story.sessions(on: .mac, now: .now), onWindows: story.sessions(on: .windows, now: .now), stops: [:], pace: 0.02)
+        let model = AppModel(demo: true, demoService: service)
+        for _ in 0..<2000 where model.plan.coming.count != 3 || model.mode != .code {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        model.bringHere()
+        #expect(try await ended(model).together == nil)
+        for _ in 0..<2000 where !model.busy.canCross || model.migrated.count != 3 {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let said = model.sharingOnMac
+        #expect(said.count == 2)
+        #expect(said[0].hasPrefix("O notas também trabalha na pasta do side-project-b1 e do side-project-b2 e fica no Mac."), "\(said)")
+    }
+
     @Test(arguments: [3, 5]) func whoeverIsRefusedDoesNotHoldTheOthers(count: Int) async throws {
         let model = try await model(count, [2: .refused("ele ainda não recebeu nenhuma mensagem", twin: false)])
         model.bringHere()

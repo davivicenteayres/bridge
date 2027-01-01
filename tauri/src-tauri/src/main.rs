@@ -388,11 +388,7 @@ fn main() -> ExitCode {
                 ),
             });
             app.manage(presets::Presets::at(data));
-            let mac = mac_view::link(
-                demo,
-                bridge_core::demo::wants_demo_stuck(std::env::args()),
-                link.link(),
-            );
+            let mac = mac_view::link(demo, link.link());
             app.manage(Arc::clone(&mac));
             tauri::async_runtime::spawn(async move { mac.watch_forever().await });
             if demo

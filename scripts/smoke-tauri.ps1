@@ -1418,6 +1418,38 @@ if ($Demo) {
   finally {
     if (-not $agentCard.HasExited) { & taskkill /PID $agentCard.Id /T /F | Out-Null }
   }
+  $shared = Open-Bridge @("--demo", "--demo-shared-folder", "--section", "bridge")
+  try {
+    $bring = "Trazer o web-server-exp pra c$([char]0xE1)"
+    $page = Wait-Page $shared { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_ -like "*trabalha na pasta*" }).Count -gt 0 } "com --demo-shared-folder" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-shared-folder-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com --demo-shared-folder, a Ponte devia ter '$bring' e dizer que outro agente trabalha na mesma pasta. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $bring
+    $title = "H$([char]0xE1) outro agente na mesma pasta"
+    $page = Wait-Page $shared { param($seen) $seen -contains $title -and $seen -contains "Trazer mesmo assim" } "depois do Trazer com a pasta partilhada" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-shared-folder-ask-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "trazer com a pasta partilhada devia perguntar '$title'. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $shared.HasExited) { & taskkill /PID $shared.Id /T /F | Out-Null }
+  }
+  $some = Open-Bridge @("--demo", "--demo-fail", "--section", "bridge")
+  try {
+    $bring = "Trazer 3 pra c$([char]0xE1)"
+    $page = Wait-Page $some { param($seen) $seen -contains $bring } "com --demo-fail" -Visible
+    if (-not $page.Ready) { Fail-Page $page "com --demo-fail, a Ponte devia ter '$bring'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $bring
+    $approve = "Aprovar com o Windows Hello"
+    $page = Wait-Page $some { param($seen) $seen -contains $approve } "depois do Trazer, com --demo-fail" -Visible
+    if (-not $page.Ready) { Fail-Page $page "trazer 3 devia pedir '$approve'. O que ela diz: $($page.Texts -join ' | ')" }
+    Invoke-Named $page $approve
+    $page = Wait-Page $some { param($seen) @($seen | Where-Object { $_ -like "Chegou 1 de 3 no Windows.*docs-b2*saiu do Mac." }).Count -gt 0 } "depois de aprovar, com --demo-fail" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-some-came-$sha.png")
+    if (-not $page.Ready) { Fail-Page $page "com o segundo a falhar, a Ponte devia dizer 'Chegou 1 de 3 no Windows.', quem falhou e quem não saiu do Mac. O que ela diz: $($page.Texts -join ' | ')" }
+  }
+  finally {
+    if (-not $some.HasExited) { & taskkill /PID $some.Id /T /F | Out-Null }
+  }
   $stuck = Open-Bridge @("--demo", "--demo-stuck", "--section", "bridge")
   try {
     Start-Sleep -Seconds 6
