@@ -3,6 +3,7 @@ set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "offline-mac: põe um claude imitado na pasta da pessoa e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 half=${1:-}
+export BRIDGE_LANGUAGE=pt
 case "$half" in buttons | home) ;; *) echo "uso: scripts/offline-mac.sh buttons|home" >&2; exit 2 ;; esac
 built="$PWD/build/app.noindex/Bridge.app"
 fake="$PWD/tauri/target/debug/fake-claude"
