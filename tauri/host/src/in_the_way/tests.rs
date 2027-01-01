@@ -52,7 +52,8 @@ fn the_question_names_the_agent_the_computer_and_how_to_open_it_here() {
     );
     assert!(lines[1].ends_with(&opens), "{}", lines[1]);
     let lines = said("/home/ana/loja", 1, Phase::Paused, false);
-    assert!(lines[1].contains("volta a abrir aqui") && !lines[1].contains("claude"));
+    assert!(lines[1].contains("quando a Bridge abrir outra vez, com bridge-host join"));
+    assert!(lines[1].ends_with(&opens) && !lines[1].contains("no outro"));
 }
 
 #[test]

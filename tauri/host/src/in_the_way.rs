@@ -17,7 +17,9 @@ const LONGEST_FOLDER: usize = 300;
 const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
                         ficar parado neste computador.";
 
-const NOT_LEFT: &str = "Ele ainda não saiu: se recomeçar agora, volta a abrir aqui.";
+const NOT_LEFT: &str = "Ele ainda não saiu. Se recomeçar agora e ele estiver parado, só volta a abrir quando a Bridge \
+                        abrir outra vez, com bridge-host join.";
+const STAYS: &str = "Se recomeçar agora, ele fica parado neste computador.";
 const IN_BOTH: &str =
     "Se recomeçar agora, o outro computador fica sem saber, e ele pode acabar aberto nos dois.";
 const STOPPED_THERE: &str = "Se recomeçar agora, ele pode ficar parado no outro computador.";
@@ -53,15 +55,14 @@ pub fn asks(way: &InTheWay, names: &BTreeMap<MachineId, String>) -> Option<Asks>
 }
 
 fn what_happens(one: &Crossing) -> String {
-    match one.phase {
-        Phase::Paused => return NOT_LEFT.to_owned(),
-        Phase::Sent => {}
+    let (says, unless) = match one.phase {
+        Phase::Paused => (NOT_LEFT, "Se não vai juntar de novo"),
+        Phase::Sent => (STAYS, "Se não estiver aberto no outro"),
         Phase::Arrived | Phase::Back => return format!("{IN_BOTH} {TELLS_IT}"),
         _ => return format!("{STOPPED_THERE} {TELLS_IT}"),
-    }
-    let stays = "Se recomeçar agora, ele fica parado neste computador.";
+    };
     if TalkId::new(&one.agent).is_none() {
-        return stays.to_owned();
+        return says.to_owned();
     }
     let folder = one.stood.as_ref().map(|it| it.folder.as_str());
     let folder = folder.filter(|it| clean(it).is_some() && !it.chars().any(char::is_control));
@@ -70,7 +71,7 @@ fn what_happens(one: &Crossing) -> String {
         format!("na pasta {it}")
     });
     format!(
-        "{stays} Se não estiver aberto no outro, abra-o aqui, {place}: claude --resume {}",
+        "{says} {unless}, abra-o aqui, {place}: claude --resume {}",
         one.agent
     )
 }

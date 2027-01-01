@@ -143,10 +143,23 @@ chmod 700 "$moves"
 cat >"$moves/state.json" <<P
 {"id":"$crossing","with":"$(printf '02%.0s' {1..32})","agent":"4c86d518-b982-4015-a022-6f47f914e501","total":null,"phase":"sent","since":1000000,"stood":{"folder":"/home/dev/loja","name":"docs"}}
 P
+never=$(printf 'b%.0s' {1..32})
+stays="$work/data/KiwiBridge/crossings/$never"
+mkdir "$stays" "$work/notas"
+chmod 700 "$stays"
+cat >"$stays/state.json" <<P
+{"id":"$never","with":"$(printf '02%.0s' {1..32})","agent":"5af853de-38d0-483b-94c0-0f58eb87dc71","total":null,"phase":"paused","since":1000000,"stood":{"folder":"$work/notas","name":"notas"}}
+P
+cat >"$work/node/bin/claude" <<P
+#!/bin/sh
+echo "\$*" >>"$work/called"
+[ "\$1" != agents ] || echo '[]'
+P
 types sim
 [ "$code" = 1 ] || fail "recomeçou com um agente a meio da mudança"
 grep -q "O agente docs está mudando para: outro computador." "$work/said" || fail "start-over não diz que agente está a meio"
 grep -q "na pasta /home/dev/loja: claude --resume 4c86d518" "$work/said" || fail "start-over não diz como o abrir"
+grep -q "quando a Bridge abrir outra vez, com bridge-host join. Se não vai juntar de novo, abra-o aqui, na pasta $work/notas: claude --resume 5af853de" "$work/said" || fail "start-over não diz quando volta o que não saiu"
 grep -q "bridge-host start-over --anyway" "$work/said" || fail "sem ninguém a responder, start-over não diz a opção"
 is_open || fail "com um agente a meio, o serviço fechou"
 cmp -s "$list/identity" "$work/before" || fail "com um agente a meio, mudou a identidade"
@@ -154,13 +167,15 @@ asks "$host" start-over --anyway
 [ "$code" = 0 ] || fail "start-over deu $code"
 grep -q "ainda aparece na conta" "$work/said" || fail "start-over não diz que o servidor não respondeu"
 cmp -s "$list/identity" "$work/before" && fail "start-over deixou a mesma identidade"
-is_let_go() {
-  grep -q '"phase":"back"' "$moves/state.json" && [ ! -e "$list/let-go" ]
-}
-soon is_let_go || fail "start-over não soltou o agente que estava a meio"
+grep -q '"phase":"sent"' "$moves/state.json" && [ -e "$list/let-go" ] || fail "start-over não escreveu quem falta soltar"
+! grep -q 5af853de "$work/called" 2>/dev/null || fail "o que não saiu abriu antes de a Bridge abrir"
 asks "$host" join
 [ "$code" = 1 ] || fail "join logo depois de recomeçar deu $code"
 grep -q "servidor da Bridge não respondeu" "$work/said" || fail "logo depois de recomeçar, o join não abriu"
+grep -q '"phase":"back"' "$moves/state.json" && [ ! -e "$list/let-go" ] || fail "ao abrir, a Bridge não soltou o agente que estava a meio"
+grep -q '"phase":"back"' "$stays/state.json" || fail "ao abrir, a Bridge não deu por voltado o que não saiu"
+grep -q -- "--resume 5af853de" "$work/called" || fail "ao abrir, a Bridge não ligou o que não saiu"
+! grep -q -- "--resume 4c86d518" "$work/called" || fail "a Bridge ligou o que já tinha saído"
 cp "$list/identity" "$work/before"
 types sim
 [ "$code" = 0 ] || fail "start-over sem serviço aberto deu $code"
