@@ -60,5 +60,7 @@ pub mod terminal;
 pub mod told_names;
 pub mod touch;
 pub mod trust;
+#[cfg(unix)]
+pub mod updating;
 pub mod visits;
 pub mod vouching;
