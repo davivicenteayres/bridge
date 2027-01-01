@@ -558,6 +558,18 @@ impl Computer {
         self.closes().now_runs(host).opens()
     }
 
+    pub(super) fn spent(&self) -> Duration {
+        let said = std::fs::read_to_string(format!("/proc/{}/stat", self.program.id())).unwrap();
+        let (_, after_the_name) = said.rsplit_once(')').unwrap();
+        let ticks: u64 = after_the_name
+            .split_whitespace()
+            .skip(11)
+            .take(4)
+            .map(|it| it.parse::<u64>().unwrap())
+            .sum();
+        Duration::from_millis(ticks * 10)
+    }
+
     pub(super) fn dies(&mut self) {
         if let Some(windows) = &self.place.programs.windows {
             let mut kills = Command::new(&windows.killer);

@@ -341,12 +341,21 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     home.still_has(&on);
     server.still_has(&ours);
     assert_eq!(server.id_of("docs-1"), first);
-    let alone = home.does(&json!({"agents": {"on": on}}));
-    step(&format!(
-        "sem servidor, perguntar ao outro deu {}",
-        alone["done"]["agents"].is_object()
-    ));
-    assert_ne!(alone, "forgotten");
+    step("sem servidor nem relé, abrir no outro, mandar mensagem e parar");
+    assert!(is_listed(&home.reaches(&on), &first));
+    let opened = home.does(&open("sem-servidor"));
+    assert_eq!(opened["done"]["opened"]["name"], "sem-servidor", "{opened}");
+    let alone = server.id_of("sem-servidor");
+    let saying = json!({"agent": alone, "text": "sem ninguém no meio"});
+    let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+    assert_eq!(said["done"]["said"], "delivered", "{said}");
+    assert!(server.place.talk(&alone).contains("sem ninguém no meio"));
+    let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": alone}}}));
+    assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
+    until_true("it stopped with no server", || {
+        let left = server.agent("sem-servidor");
+        left.is_none_or(|it| it["pid"].is_null())
+    });
     router("direct");
     assert!(is_listed(&home.reaches(&on), &first));
     let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": first}}}));

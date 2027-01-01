@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -6,15 +6,33 @@ use super::two_computers::{Computer, PROJECT, Place, given, is_listed, join, ste
 use super::two_houses::{UNTIL_BACK, UNTIL_NOTICED, router};
 
 const PAST_THE_QUICK_TRIES: Duration = Duration::from_secs(140);
+const THE_SCREEN_ASKS_EVERY: Duration = Duration::from_secs(20);
+const MOST_CPU: f64 = 0.01;
+
+fn waits_with_the_screen_open(home: &mut Computer, on: &str) {
+    let (since, before) = (Instant::now(), home.spent());
+    while since.elapsed() < PAST_THE_QUICK_TRIES {
+        let next = Instant::now() + THE_SCREEN_ASKS_EVERY;
+        let asked = home.does(&json!({"agents": {"on": on}}));
+        assert!(asked["done"].is_null(), "it answered with no way: {asked}");
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    let spent = home.spent().checked_sub(before).unwrap();
+    let part = spent.as_secs_f64() / since.elapsed().as_secs_f64();
+    step(&format!(
+        "à espera do outro, gastou {spent:.2?} de CPU em {:.0?}: {:.2}%",
+        since.elapsed(),
+        part * 100.0
+    ));
+    assert!(part < MOST_CPU, "it spends too much while it waits: {part}");
+}
 
 fn is_away(home: &mut Computer, on: &str, how: &str) {
     home.forgets_what_was_said();
     router(how);
     let took = home.is_told(on, &["none"], UNTIL_NOTICED);
     step(&format!("sem caminho, soube em {took:.0?}"));
-    std::thread::sleep(PAST_THE_QUICK_TRIES);
-    let asked = home.does(&json!({"agents": {"on": on}}));
-    assert!(asked["done"].is_null(), "it answered with no way: {asked}");
+    waits_with_the_screen_open(home, on);
     home.forgets_what_was_said();
 }
 
