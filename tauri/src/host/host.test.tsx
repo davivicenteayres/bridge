@@ -579,7 +579,7 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
   expect(cards()).toContain(`terminal em /work/docs e rode: git branch recuperado ${tree}`);
-  expect(drawn(false)).toContain("5 agentes pararam no meio de uma mudança.");
+  expect(drawn(false)).toContain("5 agentes precisam de você.");
   expect(drawn(false)).toContain(">Ver<");
   expect(drawn(false)).not.toContain("Ligar aqui mesmo assim");
   expect(cards()).toContain("com 3 mensagens novas desde que se separaram.");
