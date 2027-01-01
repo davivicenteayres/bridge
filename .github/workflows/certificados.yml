@@ -1,0 +1,42 @@
+name: certificados
+on:
+  push:
+    branches: [ensaio-certificados]
+permissions:
+  contents: read
+env:
+  BEFORE: 9a6a48c75d88b5d57d25ce686fde94d3cdfc8d7b
+  AFTER: 2c5dc26577583d4b372772d32fadbe4d8a41af74
+jobs:
+  windows:
+    name: windows ${{ matrix.machine }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - shell: bash
+        run: bash scripts/montar-os-dois.sh
+      - shell: pwsh
+        run: ./scripts/certificados.ps1
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash scripts/montar-os-dois.sh
+      - run: |
+          for it in antes depois; do
+            echo "=== $it, Linux sem certificados"
+            ls -l "dois/$it"*
+            (sleep 20) | HOME=$(mktemp -d) SSL_CERT_FILE=/dev/null timeout 20 "dois/$it" --weigh || true
+          done
