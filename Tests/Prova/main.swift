@@ -95,6 +95,61 @@ func opens(_ world: World, in folder: String, on side: Side) async throws {
     try await world.ours.close(id)
 }
 
+func turnsOffAndResumes(_ world: World) async throws {
+    let folder = try DefaultFolderStore(url: world.data.appending(path: "pasta-padrao.json"), home: world.data).ready()
+    let journal = world.data.appending(path: "parados-no-mac.json")
+    func bridge() -> MacParker { world.parker(journal) }
+    func opensOne(_ name: String) async throws -> BackgroundSession {
+        let options = SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .mac)
+        let prompt = "Guarde esta palavra: KB-\(name). Responda só com ela. [kb:diz KB-\(name)]"
+        return try await world.ours.open(SessionStart(name: "kb-prova-\(name.lowercased())", folder: folder, prompt: prompt, options: options), on: .mac)
+    }
+    func look(_ one: BackgroundSession) async throws -> BackgroundSession? { try await world.ours.look(one.sessionID ?? "", on: .mac) }
+    func rests(_ one: BackgroundSession, _ what: String) async throws {
+        try await wait(world.patience, for: what) {
+            guard let now = try await look(one) else { return false }
+            return now.isAlive && now.status == .idle && now.state == .done
+        }
+    }
+    let both = [try await opensOne("QUIETO"), try await opensOne("OCUPADO")]
+    for one in both { try await rests(one, "acabar a primeira resposta") }
+    let busy = try await world.ours.say("Conte de 1 a 1000, um número por linha. [kb:ocupado]", to: both[1].sessionID ?? "", on: .mac)
+    try check(busy == .delivered || busy == .queued, "o trabalho não entrou: \(busy)")
+    try await wait(world.patience, for: "começar a trabalhar") { try await look(both[1])?.status == .busy }
+
+    let agents = both.map {
+        Agent(
+            pid: $0.pid ?? 0, block: $0.sessionID ?? "", claudeSessionID: $0.sessionID ?? "", cwd: $0.cwd ?? "", args: "", source: "mac",
+            runningSeconds: 0, sessionName: $0.name)
+    }
+    for one in both { try await world.ours.mayStop(one.sessionID ?? "") }
+    for one in both { if let short = one.shortID { await world.ours.mayBeGone(short) } }
+    var asking = bridge()
+    asking.waitLimit = .seconds(3)
+    let asked = await asking.park(agents, .wait)
+    try check(asked.count == 2 && asked.values.allSatisfy { if case .leftRunning = $0 { true } else { false } }, "parou alguém com outro a trabalhar: \(asked)")
+    for one in both { try check(try await look(one)?.isAlive == true, "um deles parou antes da resposta da pessoa") }
+    try check(!FileManager.default.fileExists(atPath: journal.path), "gravou que os parou, e não parou ninguém")
+
+    let off = await bridge().park(agents, .now)
+    try check(off.count == 2 && off.values.allSatisfy { $0 == ParkOutcome.parked }, "desligar tudo deixou alguém: \(off)")
+    for one in both { try check(try await look(one)?.isAlive != true, "um deles continuou ligado") }
+
+    let kept = try bridge().parked()
+    try check(Set(kept.map(\.sessionID)) == Set(both.compactMap(\.sessionID)), "a Bridge que abriu depois não sabe quem parou")
+    try check(kept.allSatisfy { $0.options?.contains("--model") == true }, "perderam-se as opções de quem parou")
+    let failures = await bridge().resume()
+    try check(failures.isEmpty, "Retomar falhou: \(failures)")
+    try check(!FileManager.default.fileExists(atPath: journal.path), "voltaram todos, e o registro de quem parou ficou")
+    for one in both { try await rests(one, "voltar e acabar a resposta") }
+    for (one, word) in zip(both, ["KB-QUIETO", "KB-OCUPADO"]) {
+        let outcome = try await world.ours.say("Que palavra guardou? Responda só com ela. [kb:diz \(word)]", to: one.sessionID ?? "", on: .mac)
+        try check(outcome == .delivered || outcome == .queued, "não recebeu mensagem depois de voltar: \(outcome)")
+        try await rests(one, "responder depois de voltar")
+        try await world.ours.close(one.sessionID ?? "")
+    }
+}
+
 func logIsClean(_ world: World) throws {
     let folder = world.data.appending(path: "log")
     let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
@@ -115,6 +170,9 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     }
     _ = await step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado, a trabalhar e a dormir; parar") {
         try await opensOnMac(world)
+    }
+    _ = await step("desligar tudo no Mac com um a trabalhar: pergunta antes; fechar a Bridge, abrir e Retomar os dois") {
+        try await turnsOffAndResumes(world)
     }
     let prepared = await step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
     _ = await step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar", when: prepared) {

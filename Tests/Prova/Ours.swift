@@ -83,6 +83,8 @@ actor Ours {
         sent.insert(sessionID)
     }
 
+    func mayBeGone(_ shortID: String) { sent.insert(shortID) }
+
     func look(_ sessionID: String, on side: Side) async throws -> BackgroundSession? {
         try mine(sessionID)
         return try await list(side).first { $0.sessionID == sessionID }
