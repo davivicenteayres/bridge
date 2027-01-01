@@ -229,16 +229,46 @@ struct CrossingProof {
         try check(try await world.ours.look(sessionID, on: other)?.isAlive != true, "há dois agentes vivos com a mesma conversa")
     }
 
-    func toTheMac(_ sessionID: String, round: Int) async throws {
+    func opensThere(_ word: String) async throws -> String {
+        let request = SessionStart(
+            name: name, folder: windowsFolder, prompt: "Responda só com esta palavra: \(word) [kb:diz \(word)]",
+            options: SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .windows))
+        guard let id = try await world.ours.open(request, on: .windows).sessionID else { throw ProofFailure("o agente abriu sem id") }
+        try await answers(word, id, on: .windows)
+        try await rests(id, on: .windows)
+        return id
+    }
+
+    func leavesWork(_ sessionID: String, round: Int) async throws -> Before {
         try await writeOnWindows("a.txt", (0...round).map { "\($0) no Windows\n" }.joined())
         _ = try await windowsGit("commit", "-q", "-a", "-m", "por enviar \(round)")
         try await writeOnWindows("a.txt", (0...round).map { "\($0) no Windows, sem commit\n" }.joined())
         try await writeOnWindows("novo-\(round).txt", "novo \(round)\n")
-        let before = try await photo(sessionID, on: .windows)
+        return try await photo(sessionID, on: .windows)
+    }
+
+    func toTheMac(_ sessionID: String, round: Int) async throws {
+        let before = try await leavesWork(sessionID, round: round)
         let record = try await world.engine.cross(try await agent(sessionID)).get()
         try check(record.warnings.isEmpty, "atravessou com avisos: \(record.warnings.joined(separator: "; "))")
         try await rests(sessionID, on: .mac)
         try await same(before, sessionID, on: .mac)
+    }
+
+    static func bringsAll(_ travellers: [(proof: CrossingProof, id: String)]) async throws {
+        var before: [Before] = []
+        for one in travellers { before.append(try await one.proof.leavesWork(one.id, round: 1)) }
+        for (place, one) in travellers.enumerated() {
+            let record = try await one.proof.world.engine.cross(try await one.proof.agent(one.id)).get()
+            try check(record.warnings.isEmpty, "o \(place + 1)º atravessou com avisos: \(record.warnings.joined(separator: "; "))")
+            for next in travellers.dropFirst(place + 1) {
+                try check(try await next.proof.world.ours.look(next.id, on: .windows)?.isAlive == true, "quem esperava a vez parou no Windows")
+            }
+        }
+        for (one, was) in zip(travellers, before) {
+            try await one.proof.rests(one.id, on: .mac)
+            try await one.proof.same(was, one.id, on: .mac)
+        }
     }
 
     func toWindows(_ sessionID: String, round: Int) async throws {

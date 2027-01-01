@@ -100,6 +100,10 @@ struct World {
         return BackgroundSessions(device: .mac, config: config)
     }
 
+    func parker(_ journal: URL) -> MacParker {
+        MacParker(store: ParkedSessionsStore(url: journal), pollEvery: .milliseconds(500), config: mac.config)
+    }
+
     init(_ asked: Asked) throws {
         let data = try Self.ownFolder(asked.data)
         BridgeLog.start(BridgeLog(file: LogFile(folder: data.appending(path: "log")), toSystem: false))

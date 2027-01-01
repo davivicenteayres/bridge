@@ -83,6 +83,8 @@ actor Ours {
         sent.insert(sessionID)
     }
 
+    func mayBeGone(_ shortID: String) { sent.insert(shortID) }
+
     func look(_ sessionID: String, on side: Side) async throws -> BackgroundSession? {
         try mine(sessionID)
         return try await list(side).first { $0.sessionID == sessionID }
@@ -114,6 +116,11 @@ actor Ours {
     func close(_ sessionID: String) async throws {
         try mine(sessionID)
         for agent in agents where agent.sessionID == sessionID { try await close(agent) }
+    }
+
+    func forget(_ sessionID: String) throws {
+        agents.removeAll { $0.sessionID == sessionID }
+        try keep()
     }
 
     func closeAll() async throws {
