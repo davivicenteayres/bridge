@@ -519,10 +519,16 @@ impl Computer {
         } else {
             ("curl", vec!["--cacert", root.to_str().unwrap()])
         };
+        let beside = place.programs.host.with_file_name("curl");
+        let curl = if beside.is_file() {
+            beside
+        } else {
+            PathBuf::from(curl)
+        };
         let url = page["url"].as_str().unwrap();
         let words = ["-sSfL", "--max-time", "30", "-b", "", "-c", &jar, url];
         let words = [words.as_slice(), trusts.as_slice()].concat();
-        let said = output(place.runs(Path::new(curl), &words, &[], &place.root));
+        let said = output(place.runs(&curl, &words, &[], &place.root));
         assert!(said.status.success(), "{said:?}");
         let ended = self.news(errand, "ended");
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");

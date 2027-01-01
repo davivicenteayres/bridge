@@ -59,11 +59,15 @@ done
 answers casa || fail "de casa não se chega ao servidor"
 answers away || fail "de fora não se chega ao servidor"
 
-cat >"$work/host-away" <<P
+mkdir "$work/away"
+for program in "$bin/bridge-host" "$(command -v curl)"; do
+  to="$work/away/$(basename "$program")"
+  cat >"$to" <<P
 #!/bin/sh
-exec sudo ip netns exec away setpriv --reuid $(id -u) --regid $(id -g) --init-groups env HOME="\$HOME" XDG_DATA_HOME="\$XDG_DATA_HOME" XDG_RUNTIME_DIR="\$XDG_RUNTIME_DIR" KB_FAKE_CLAUDE_HOME="\$KB_FAKE_CLAUDE_HOME" SSL_CERT_FILE="\$SSL_CERT_FILE" "$bin/bridge-host" "\$@"
+exec sudo ip netns exec away setpriv --reuid $(id -u) --regid $(id -g) --init-groups env HOME="\$HOME" XDG_DATA_HOME="\$XDG_DATA_HOME" XDG_RUNTIME_DIR="\$XDG_RUNTIME_DIR" KB_FAKE_CLAUDE_HOME="\$KB_FAKE_CLAUDE_HOME" SSL_CERT_FILE="\$SSL_CERT_FILE" "$program" "\$@"
 P
-chmod 755 "$work/host-away"
+  chmod 755 "$to"
+done
 (
   now=first
   while sleep 0.2; do
@@ -91,7 +95,7 @@ chmod 755 "$work/host-away"
   done
 ) &
 ns casa setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env HOME="$HOME" PATH="$PATH" \
-  KB_TEST_LONG_GONE=1 KB_REAL_HOST="$bin/bridge-host" KB_HOST_AWAY="$work/host-away" KB_FAKE_CLAUDE="$bin/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" \
+  KB_TEST_LONG_GONE=1 KB_REAL_HOST="$bin/bridge-host" KB_HOST_AWAY="$work/away/bridge-host" KB_FAKE_CLAUDE="$bin/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" \
   "$bin/host-tests" --ignored --nocapture --exact keyring::tests::long_away::a_computer_that_was_long_away_links_itself_again_wherever_it_opens | tee "$work/log/said.log" \
   || fail "a prova falhou"
 grep -q "1 passed" "$work/log/said.log" || fail "a prova não correu"
