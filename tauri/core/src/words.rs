@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod asking;
+pub mod demo;
 pub mod erasing;
 pub mod history;
 pub mod linux;

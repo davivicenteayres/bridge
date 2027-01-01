@@ -5,10 +5,12 @@ export const settingsPage = {
     now() === "pt"
       ? "Como a Bridge trabalha, e o que nunca sai deste Mac"
       : "How Bridge works, and what never leaves this Mac",
-  worksHere: ({ computer }: { computer: string }): string =>
+  worksOnMac: (): string =>
+    now() === "pt" ? "Como a Bridge trabalha neste Mac." : "How Bridge works on this Mac.",
+  worksOnWindows: (): string =>
     now() === "pt"
-      ? `Como a Bridge trabalha neste ${computer}.`
-      : `How Bridge works on this ${computer}.`,
+      ? "Como a Bridge trabalha neste Windows."
+      : "How Bridge works on this Windows computer.",
   works: (): string => (now() === "pt" ? "Como a Bridge trabalha." : "How Bridge works."),
   accept: (): string =>
     now() === "pt"

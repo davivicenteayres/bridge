@@ -286,7 +286,7 @@ public enum DemoProfile: String, Sendable, CaseIterable {
                 hasNoOwner: self == .profileBlocked, deletesNow: self == .profileSwitch, mayCancel: self == .profileMarked,
                 deletion: isMarked ? .init(at: today + 7 * day, askedBy: 4) : nil, notDelivered: self == .profileDelete ? [2] : [],
                 machines: self == .profileSwitch ? Array(machines.prefix(1)) : self == .profileRemoved ? Array(machines.dropLast()) : machines),
-            computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
+            computers: [(2, Words.DemoNames.tower, HostAccount.System.windows), (3, Words.DemoNames.server, .linux)].compactMap { at, name, system in
                 id(at).map { HostComputer(machine: $0, name: name, system: system, controls: system != .linux, waiting: false) }
             }, owner: owner ?? self.owner, now: now)
     }

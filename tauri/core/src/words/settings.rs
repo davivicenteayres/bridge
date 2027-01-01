@@ -9,10 +9,17 @@ pub mod settings_page {
         }
     }
     #[must_use]
-    pub fn works_here(computer: &str) -> String {
+    pub fn works_on_mac() -> &'static str {
         match language::now() {
-            Language::Pt => format!("Como a Bridge trabalha neste {computer}."),
-            Language::En => format!("How Bridge works on this {computer}."),
+            Language::Pt => "Como a Bridge trabalha neste Mac.",
+            Language::En => "How Bridge works on this Mac.",
+        }
+    }
+    #[must_use]
+    pub fn works_on_windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "Como a Bridge trabalha neste Windows.",
+            Language::En => "How Bridge works on this Windows computer.",
         }
     }
     #[must_use]

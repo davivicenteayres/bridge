@@ -5,7 +5,7 @@ import Observation
 extension HostComputer: Identifiable {
     static var another: String { Words.People.another }
     static let demo = HostMachine(String(repeating: "02", count: 32)).map {
-        HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
+        HostComputer(machine: $0, name: Words.DemoNames.server, system: .linux, controls: false, waiting: false)
     }
 
     public var id: String { machine.text }

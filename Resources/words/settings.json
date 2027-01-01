@@ -4,9 +4,13 @@
       "pt": "Como a Bridge trabalha, e o que nunca sai deste Mac",
       "en": "How Bridge works, and what never leaves this Mac"
     },
-    "worksHere": {
-      "pt": "Como a Bridge trabalha neste {computer}.",
-      "en": "How Bridge works on this {computer}."
+    "worksOnMac": {
+      "pt": "Como a Bridge trabalha neste Mac.",
+      "en": "How Bridge works on this Mac."
+    },
+    "worksOnWindows": {
+      "pt": "Como a Bridge trabalha neste Windows.",
+      "en": "How Bridge works on this Windows computer."
     },
     "works": {
       "pt": "Como a Bridge trabalha.",

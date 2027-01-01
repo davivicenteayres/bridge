@@ -240,7 +240,7 @@ export const presetBits = {
   noShortcut: (): string => (now() === "pt" ? "sem atalho" : "no shortcut"),
   others: (): string => (now() === "pt" ? "os seus outros computadores" : "your other computers"),
   fromOutside: (): string => (now() === "pt" ? "De fora" : "From outside"),
-  fromOutsideTag: (): string => (now() === "pt" ? "de fora" : "from outside"),
+  fromOutsideTag: (): string => (now() === "pt" ? "de fora" : "outside"),
   million: (): string => (now() === "pt" ? "1 milhão" : "1 million"),
   thousands: ({ tokens }: { tokens: string }): string =>
     now() === "pt" ? `${tokens} mil` : `${tokens}k`,

@@ -3,8 +3,9 @@ extension Words {
         public static var subtitle: String {
             Language.now == .pt ? "Como a Bridge trabalha, e o que nunca sai deste Mac" : "How Bridge works, and what never leaves this Mac"
         }
-        public static func worksHere(computer: String) -> String {
-            Language.now == .pt ? "Como a Bridge trabalha neste \(computer)." : "How Bridge works on this \(computer)."
+        public static var worksOnMac: String { Language.now == .pt ? "Como a Bridge trabalha neste Mac." : "How Bridge works on this Mac." }
+        public static var worksOnWindows: String {
+            Language.now == .pt ? "Como a Bridge trabalha neste Windows." : "How Bridge works on this Windows computer."
         }
         public static var works: String { Language.now == .pt ? "Como a Bridge trabalha." : "How Bridge works." }
         public static var accept: String { Language.now == .pt ? "Aceitar sozinha os avisos do Claude Code" : "Accept Claude Code's prompts automatically" }

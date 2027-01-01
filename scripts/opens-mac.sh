@@ -61,6 +61,7 @@ defaults write "$bundle" aceitaAvisos -bool true
 opened
 speaks pt || fail "com dados de antes, a Bridge não ficou em português"
 quit
+defaults delete "$bundle"
 echo "  ok  a língua: nova segue o Mac, com dados de antes fica em português"
 
 pid=$("$work/open" login "$app") || fail "o app não abriu como no arranque do Mac"

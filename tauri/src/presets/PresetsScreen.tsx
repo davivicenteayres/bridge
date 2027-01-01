@@ -97,29 +97,33 @@ function PresetList({
               aria-pressed={preset.id === chosen}
               onClick={() => pick(preset.id)}
             >
-              <Character role={roleOf(preset)} mood="working" size={34} />
-              <span>
-                <b>{preset.name}</b>
-                <small className="secondary">{lineOf(preset, choices)}</small>
+              <span className="preset-who">
+                <Character role={roleOf(preset)} mood="working" size={34} />
+                <span>
+                  <b>{preset.name}</b>
+                  <small className="secondary">{lineOf(preset, choices)}</small>
+                </span>
               </span>
-              {preset.id === chosen && edited ? (
-                <span className="dot orange" aria-label={presetsPage.unsaved()} />
-              ) : null}
-              {outsideOf(preset, onMac) !== "off" ? (
-                <span className="pill" title={presetElsewhere.name()}>
-                  {outsideOf(preset, onMac) === "on" ? presetBits.fromOutsideTag() : "Windows"}
-                </span>
-              ) : null}
-              {preset.skipPermissions ? (
-                <span
-                  className="bolt"
-                  role="img"
-                  title={presetsPage.skips()}
-                  aria-label={presetsPage.skips()}
-                >
-                  <SymbolIcon name="boltFill" />
-                </span>
-              ) : null}
+              <span className="preset-marks">
+                {preset.id === chosen && edited ? (
+                  <span className="dot orange" aria-label={presetsPage.unsaved()} />
+                ) : null}
+                {outsideOf(preset, onMac) !== "off" ? (
+                  <span className="pill" title={presetElsewhere.name()}>
+                    {outsideOf(preset, onMac) === "on" ? presetBits.fromOutsideTag() : "Windows"}
+                  </span>
+                ) : null}
+                {preset.skipPermissions ? (
+                  <span
+                    className="bolt"
+                    role="img"
+                    title={presetsPage.skips()}
+                    aria-label={presetsPage.skips()}
+                  >
+                    <SymbolIcon name="boltFill" />
+                  </span>
+                ) : null}
+              </span>
             </button>
           </li>
         ))}

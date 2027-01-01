@@ -139,7 +139,7 @@ final class DemoService: BridgeService {
     }
 
     private static let demoFailure = CrossingError.failed(
-        .bringCode, "o repo no Mac tem mudanças sem commit em ~/code/side-project; o código que vem do Windows precisa de um checkout limpo")
+        .bringCode, Words.DemoSays.dirtyRepo)
 
     let state = DemoState()
 
@@ -164,11 +164,11 @@ final class DemoService: BridgeService {
                 for step in steps {
                     continuation.yield(.step(step, .running))
                     if step == .waitTurns, target == .game(now: false) {
-                        continuation.yield(.output(step, "ainda trabalhando: side-project-b1"))
+                        continuation.yield(.output(step, Words.DemoSays.stillWorking))
                         try? await Task.sleep(for: .seconds(2))
                         if Self.stillWorks {
                             let who = StillWorking(why: .slow, names: ["side-project-b1"], sessionIDs: ["demo"], waited: "3 min")
-                            continuation.yield(.step(step, .skipped("Ninguém foi parado")))
+                            continuation.yield(.step(step, .skipped(Words.DemoSays.nobodyStopped)))
                             continuation.yield(.stillWorking(who))
                             continuation.yield(.finished(ok: false, message: who.words(on: .windows)))
                             continuation.finish()
@@ -197,7 +197,7 @@ final class DemoService: BridgeService {
                 continuation.yield(
                     .finished(
                         ok: true,
-                        message: on ? "O Windows voltou ao trabalho: agentes retomados" : "O Windows está livre · 26,6 GB livres de 31,8 GB"))
+                        message: on ? Words.DemoSays.back : Words.DemoSays.free))
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }

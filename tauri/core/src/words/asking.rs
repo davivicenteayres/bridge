@@ -681,7 +681,7 @@ pub mod mac_seen {
     pub fn home_closed() -> &'static str {
         match language::now() {
             Language::Pt => "A Bridge não usa o acesso de casa ao Mac.",
-            Language::En => "Bridge doesn't use the home access to your Mac.",
+            Language::En => "Bridge isn't using the SSH link to your Mac.",
         }
     }
     #[must_use]
@@ -880,7 +880,7 @@ pub mod paused_list {
                 "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
             ),
             Language::En => format!(
-                "{opening} You were stopped at a safe point and resumed where you were: check whether anything was left half done."
+                "{opening} You were paused at a safe point and resumed where you were: check whether anything was left half done."
             ),
         }
     }

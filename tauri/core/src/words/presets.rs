@@ -831,7 +831,7 @@ pub mod preset_bits {
     pub fn from_outside_tag() -> &'static str {
         match language::now() {
             Language::Pt => "de fora",
-            Language::En => "from outside",
+            Language::En => "outside",
         }
     }
     #[must_use]

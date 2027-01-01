@@ -74,7 +74,7 @@
   "macReady": {
     "onBattery": {
       "pt": "O Mac está na bateria. Ligue na tomada pra trazer agentes.",
-      "en": "Your Mac is on battery. Plug it in to bring agents here."
+      "en": "Your Mac is on battery. Plug it in to move agents here."
     },
     "lidSleeps": {
       "pt": "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo.",
@@ -168,7 +168,7 @@
     },
     "homeClosed": {
       "pt": "A Bridge não usa o acesso de casa ao Windows.",
-      "en": "Bridge doesn't use the home access to Windows."
+      "en": "Bridge isn't using the SSH link to Windows."
     }
   }
 }

@@ -3,6 +3,7 @@ import { hereComputer, type Here } from "../here.ts";
 import type { DemoComputer } from "../host/live.tsx";
 import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
+import { demoNames } from "../words/demo.ts";
 import { Away, Enter } from "./LiveProfile.tsx";
 import { packed, SIDE } from "./photo.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
@@ -94,8 +95,8 @@ function opening(word: ProfileWord, isMac: boolean, now: number) {
     ],
   };
   const computers = [
-    listed(2, isMac ? "Torre" : "Mac da sala", isMac ? "windows" : "mac"),
-    listed(3, "Servidor", "linux"),
+    listed(2, isMac ? demoNames.tower() : demoNames.livingRoomMac(), isMac ? "windows" : "mac"),
+    listed(3, demoNames.server(), "linux"),
   ];
   if (word === "profileSwitch") {
     account.deletesNow = true;

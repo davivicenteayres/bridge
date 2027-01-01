@@ -180,9 +180,8 @@ function logRow(log: LogView): Row {
 
 export function pageLine(here: Here): string {
   const computer = hereComputer(here);
-  return computer
-    ? settingsPage.worksHere({ computer: computerName(computer) })
-    : settingsPage.works();
+  if (computer === null) return settingsPage.works();
+  return computer === "mac" ? settingsPage.worksOnMac() : settingsPage.worksOnWindows();
 }
 
 function fromMac(mac: MacView | null | undefined): { settings: MacSettings; seen: Seen } | null {

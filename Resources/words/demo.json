@@ -1,0 +1,116 @@
+{
+  "demoNames": {
+    "server": {
+      "pt": "Servidor",
+      "en": "Server"
+    },
+    "cloud": {
+      "pt": "Nuvem",
+      "en": "Cloud"
+    },
+    "meetingRoom": {
+      "pt": "Computador da sala de reuniões",
+      "en": "Meeting room computer"
+    },
+    "shop": {
+      "pt": "Loja",
+      "en": "Shop"
+    },
+    "tower": {
+      "pt": "Torre",
+      "en": "Tower"
+    },
+    "workMac": {
+      "pt": "Mac do trabalho",
+      "en": "Work Mac"
+    },
+    "livingRoomMac": {
+      "pt": "Mac da sala",
+      "en": "Living room Mac"
+    }
+  },
+  "demoSays": {
+    "notNow": {
+      "pt": "Não responde agora",
+      "en": "Not answering right now"
+    },
+    "high": {
+      "pt": "{model} · esforço alto",
+      "en": "{model} · high effort"
+    },
+    "medium": {
+      "pt": "{model} · esforço médio",
+      "en": "{model} · medium effort"
+    },
+    "low": {
+      "pt": "{model} · esforço baixo",
+      "en": "{model} · low effort"
+    },
+    "checkTheTest": {
+      "pt": "Confere o teste e me diz se passou.",
+      "en": "Check the test and tell me if it passed."
+    },
+    "dirtyRepo": {
+      "pt": "o repo no Mac tem mudanças sem commit em ~/code/side-project; o código que vem do Windows precisa de um checkout limpo",
+      "en": "the repo on your Mac has uncommitted changes in ~/code/side-project; the code coming from Windows needs a clean checkout"
+    },
+    "stillWorking": {
+      "pt": "ainda trabalhando: side-project-b1",
+      "en": "still working: side-project-b1"
+    },
+    "nobodyStopped": {
+      "pt": "Ninguém foi parado",
+      "en": "No one was stopped"
+    },
+    "back": {
+      "pt": "O Windows voltou ao trabalho: agentes retomados",
+      "en": "Windows is back to work: agents resumed"
+    },
+    "free": {
+      "pt": "O Windows está livre · 26,6 GB livres de 31,8 GB",
+      "en": "Windows is free · 26.6 GB free of 31.8 GB"
+    }
+  },
+  "demoAsks": {
+    "toWindows": {
+      "pt": "O agente sai do Mac e abre no Windows.",
+      "en": "The agent leaves your Mac and opens on Windows."
+    },
+    "severalToWindows": {
+      "pt": "Os agentes saem do Mac e abrem no Windows.",
+      "en": "The agents leave your Mac and open on Windows."
+    },
+    "toMac": {
+      "pt": "O agente sai do Windows e abre no Mac.",
+      "en": "The agent leaves Windows and opens on your Mac."
+    },
+    "stops": {
+      "pt": "O agente para no Mac.",
+      "en": "The agent stops on your Mac."
+    },
+    "message": {
+      "pt": "O agente do Mac recebe a mensagem.",
+      "en": "The agent on your Mac gets the message."
+    },
+    "parkNow": {
+      "pt": "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar.",
+      "en": "The agents on your Mac stop right away, without waiting for a safe point, and are kept to resume."
+    },
+    "park": {
+      "pt": "Os agentes do Mac param e ficam guardados pra religar.",
+      "en": "The agents on your Mac stop and are kept to resume."
+    },
+    "start": {
+      "pt": "Um agente novo abre em segundo plano no Mac.",
+      "en": "A new agent starts in the background on your Mac."
+    },
+    "resume": {
+      "pt": "Os agentes guardados voltam a rodar no Mac.",
+      "en": "The kept agents resume on your Mac."
+    },
+    "nothingChanges": {
+      "pt": "Demonstração: nada muda no Mac.",
+      "en": "Demo: nothing changes on your Mac."
+    }
+  }
+}
