@@ -1030,9 +1030,14 @@ if ($Demo) {
     $roll = $panel.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
     $same = [System.Windows.Automation.ScrollPattern]::NoScroll
     foreach ($place in @(100, 0, 100, 50, 0, 50)) {
+      $before = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
       $roll.SetScrollPercent($same, $place)
-      Start-Sleep -Milliseconds 120
-      $first = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      $limit = [DateTime]::UtcNow.AddSeconds(5)
+      do {
+        Start-Sleep -Milliseconds 120
+        $first = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
+      } while ([math]::Abs($first - $before) -le 2 -and [DateTime]::UtcNow -lt $limit)
+      if ([math]::Abs($first - $before) -le 2) { throw "a Ajustes devia rolar a $place%, e em 5 s o campo '$path' n$([char]0xE3)o saiu de $before." }
       Start-Sleep -Milliseconds 600
       $later = (Find-Kind $folders $path $edit).Current.BoundingRectangle.Y
       Write-Host "Ajustes rolada a $place%: o campo '$path' estava em $first e ficou em $later."

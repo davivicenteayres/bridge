@@ -274,11 +274,12 @@ public final class LogFile: Sendable {
     private func open(_ s: inout (handle: FileHandle?, bytes: Int, opened: Date?), now: Date) {
         let fm = FileManager.default
         try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .creationDateKey])
-        s.bytes = values?.fileSize ?? 0
-        s.opened = values?.creationDate ?? now
         let fd = Darwin.open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
         s.handle = fd < 0 ? nil : FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var file = stat()
+        let isOld = fd >= 0 && fstat(fd, &file) == 0 && file.st_size > 0
+        s.bytes = isOld ? Int(file.st_size) : 0
+        s.opened = isOld ? Date(timeIntervalSince1970: TimeInterval(file.st_birthtimespec.tv_sec)) : now
     }
 
     private func rotate() {
