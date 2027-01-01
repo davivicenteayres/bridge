@@ -1050,7 +1050,7 @@ mod terminal {
             Refused::NotWritten => {
                 "O disco não deixou gravar. Veja se há espaço e tente outra vez."
             }
-            Refused::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+            Refused::System => "A Bridge não abriu. Veja: journalctl --user -u bridge-host",
             Refused::NewStaysClosed | Refused::Cut => {
                 "A versão nova não abriu, e já não dá para voltar à anterior. Veja: journalctl --user -u bridge-host"
             }
