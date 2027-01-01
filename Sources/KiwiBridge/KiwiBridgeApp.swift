@@ -28,6 +28,9 @@ struct KiwiBridgeApp: App {
         _model = State(initialValue: model)
         _host = State(initialValue: host)
         AppLifecycle.begins = { Self.begin(model, host) }
+        if !Self.isDemo {
+            AppLifecycle.goesOn = { (model.crossing?.isRunning == true || host?.isMoving == true, host?.answersOthers == true) }
+        }
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
         if !Self.isDemo { OldGate.clear() }

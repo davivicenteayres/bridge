@@ -287,6 +287,35 @@ struct HostNotices: View {
     }
 }
 
+struct OpensAtLoginQuestion: View {
+    static let asked = "askedToOpenAtLogin"
+    let host: HostModel
+    let opens: OpensWithMac
+    @AppStorage(Self.asked) private var wasAsked = false
+
+    var body: some View {
+        if InSight.asksToOpenAtLogin(host.computers, isOn: opens.isOn, wasAsked: wasAsked) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Abrir a Bridge quando este Mac ligar?").scaledFont(.headline)
+                    Text("Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                GrowingButton("Agora não") { wasAsked = true }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton("Abrir com o Mac") {
+                    opens.set(true)
+                    wasAsked = true
+                }
+                .buttonStyle(.glassProminent).controlSize(.small)
+            }
+            .padding(14)
+            .cardGlass(in: .rect(cornerRadius: 14))
+        }
+    }
+}
+
 struct HostStuckRow: View {
     let text: String
     let button: String

@@ -5,6 +5,7 @@ struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
     var hub: HubAround?
+    @Environment(OpensWithMac.self) private var opensWithMac: OpensWithMac?
     @State private var isHeld = false
     @State private var isAsking = false
 
@@ -24,6 +25,7 @@ struct BridgeView: View {
                 if let told = HomeClosed.told(model.homeKept) { ProblemsBox(problems: [told]) }
                 if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
             }
+            if hub == nil, let host, let opensWithMac { OpensAtLoginQuestion(host: host, opens: opensWithMac) }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let hub, !hub.notices.isEmpty {
                 HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)

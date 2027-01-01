@@ -5,6 +5,8 @@ import Darwin
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
     static var begins: (() -> Void)?
+    static var goesOn: (() -> (isMoving: Bool, answersOthers: Bool))?
+    private static let toldTheOthers = "toldLeavingStopsAnswering"
     private static let waitsForTheWindow: Duration = .seconds(3)
     private var reason: String?
     private let marker = AppRunMarker()
@@ -37,8 +39,37 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if reason == nil { reason = Self.quitRequester() }
+        let asker = reason == nil ? Self.quitAsker() : nil
+        let now = Self.goesOn?()
+        let leaving = Leaving.of(
+            byThePerson: reason == nil && asker.map(Self.isThePerson) != false, isMoving: now?.isMoving == true,
+            answersOthers: now?.answersOthers == true, wasTold: UserDefaults.standard.bool(forKey: Self.toldTheOthers))
+        guard Self.mayLeave(leaving) else { return .terminateCancel }
+        if reason == nil { reason = asker.map(Self.named) ?? "a pessoa saiu (menu da Bridge ou ⌘Q)" }
         return .terminateNow
+    }
+
+    private static func mayLeave(_ leaving: Leaving) -> Bool {
+        let alert = NSAlert()
+        switch leaving {
+        case .atOnce: return true
+        case .asksAboutTheMove:
+            alert.messageText = "Um agente está mudando de computador"
+            alert.informativeText = "Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo."
+            alert.addButton(withTitle: "Esperar")
+            alert.addButton(withTitle: "Sair mesmo assim")
+            NSApp.activate()
+            return alert.runModal() == .alertSecondButtonReturn
+        case .tellsTheOthers:
+            alert.messageText = "Os seus outros computadores deixam de ver este"
+            alert.informativeText = "Eles voltam a vê-lo quando a Bridge abrir. Para continuar à vista, feche só a janela: a Bridge fica na barra de menus."
+            alert.addButton(withTitle: "Sair")
+            alert.addButton(withTitle: "Cancelar")
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return false }
+            UserDefaults.standard.set(true, forKey: toldTheOthers)
+            return true
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -47,11 +78,19 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         marker.closed()
     }
 
-    private static func quitRequester() -> String {
+    private static func isThePerson(_ pid: Int32) -> Bool {
+        NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.dock"
+    }
+
+    private static func quitAsker() -> Int32? {
         let own = ProcessInfo.processInfo.processIdentifier
         guard let event = NSAppleEventManager.shared().currentAppleEvent,
             let pid = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value, pid > 0, pid != own
-        else { return "a pessoa saiu (menu da Bridge ou ⌘Q)" }
+        else { return nil }
+        return pid
+    }
+
+    private static func named(_ pid: Int32) -> String {
         let name = NSRunningApplication(processIdentifier: pid)?.localizedName ?? processName(pid) ?? "processo sem nome"
         return "um pedido de fechar (Apple Event) de \(name), pid \(pid)"
     }
