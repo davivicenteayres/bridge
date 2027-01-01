@@ -32,7 +32,11 @@ trap finish EXIT
 printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$fake" >"$claude"
 chmod +x "$claude"
 swiftc -O scripts/press.swift -o "$work/press"
-press() { "$work/press" "$pid" "$@" || fail "não foi possível: $*"; }
+press() {
+  "$work/press" "$pid" "$@" && return 0
+  kill -0 "$pid" 2>/dev/null || fail "o app fechou sozinho antes de: $*"
+  fail "não foi possível: $*"
+}
 agents() { "$claude" agents --json --all; }
 field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.argv[1])) for a in json.load(sys.stdin)))' "$1"; }
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
