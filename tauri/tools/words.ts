@@ -13,6 +13,7 @@ const root = new URL("../../", import.meta.url);
 
 export const targets: Record<string, Target[]> = {
   computers: ["swift", "typed"],
+  crossing: ["swift"],
   joining: ["swift", "typed"],
   notices: ["swift", "rust"],
   shared: ["swift", "typed"],

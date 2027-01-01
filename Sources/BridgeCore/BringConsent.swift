@@ -23,20 +23,20 @@ public struct BringConsent: Sendable, Equatable {
     }
 
     public var reason: String {
-        "trazer \(agents.count) \(agents.count == 1 ? "agente" : "agentes") do Windows pro Mac\(trustsFolder ? " e confiar na pasta padrão do Mac" : "")"
+        Words.Bringing.reason(count: agents.count) + (trustsFolder ? Words.Bringing.andTrust : "")
     }
 
-    public var title: String { "Confirme com o Touch ID" }
+    public var title: String { Words.Bringing.confirm }
 
     public var lead: String {
-        agents.count == 1 ? "Vem 1 agente do Windows:" : "Vêm \(agents.count) agentes do Windows:"
+        Words.Bringing.lead(count: agents.count)
     }
 
-    public var footnote: String { "Uma confirmação vale pra todos. Se cancelar, ninguém sai do Windows." }
+    public var footnote: String { Words.Bringing.footnote }
 
-    public static let trustLine = "Você também aprova: confiar na pasta padrão do Mac, daqui em diante."
-    public static let notTrusted = "O Claude não aceitou confiar na pasta padrão do Mac, pra onde ele iria."
-    public static let folderChanged = "A pasta dele no Mac mudou depois que você aprovou. Tente de novo."
+    public static var trustLine: String { Words.Bringing.trust }
+    public static var notTrusted: String { Words.Bringing.notTrusted }
+    public static var folderChanged: String { Words.Bringing.folderChanged }
 
     public static func asking(_ agents: [PonteAgent], sharing: [String] = [], trustable: () -> Bool) -> BringConsent {
         BringConsent(agents: agents, trustsFolder: agents.contains(where: \.filesStay) && trustable(), sharing: sharing)
@@ -60,9 +60,9 @@ public struct BringConsent: Sendable, Equatable {
     public static func notice(_ answer: OwnerAnswer) -> String? {
         switch answer {
         case .approved: nil
-        case .cancelled: "Cancelado. Ninguém saiu do Windows."
-        case .failed: "O Touch ID não confirmou. Ninguém saiu do Windows."
-        case .unavailable: "Este Mac não tem como confirmar quem está aqui (nem Touch ID, nem senha). Ninguém saiu do Windows."
+        case .cancelled: Words.Bringing.canceled
+        case .failed: Words.Bringing.notConfirmed
+        case .unavailable: Words.Bringing.noLock
         }
     }
 
