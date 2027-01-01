@@ -47,6 +47,45 @@ public enum Language: String, Sendable, Codable, CaseIterable {
     }
 }
 
+public enum LanguageChoice: String, Sendable, CaseIterable {
+    case system, pt, en
+
+    public static let key = "language"
+    public static let demoFlag = "--demo-language"
+    public static let toldIn = "BRIDGE_LANGUAGE"
+
+    public static func atFirst(hadBridge: Bool) -> LanguageChoice { hadBridge ? .pt : .system }
+
+    public static func hadBridge(_ defaults: UserDefaults, folder: URL) -> Bool {
+        if defaults.object(forKey: AutoAccept.key) != nil { return true }
+        let all = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        return all?.contains { $0.pathExtension == "json" } ?? false
+    }
+
+    public static func atOpening(_ defaults: UserDefaults, folder: URL) -> LanguageChoice {
+        if let kept = defaults.string(forKey: key).flatMap(LanguageChoice.init(rawValue:)) { return kept }
+        let first = atFirst(hadBridge: hadBridge(defaults, folder: folder))
+        defaults.set(first.rawValue, forKey: key)
+        return first
+    }
+
+    public static func demo(_ arguments: [String]) -> Language {
+        guard let at = arguments.lastIndex(of: demoFlag), arguments.indices.contains(at + 1) else { return .pt }
+        return Language(rawValue: arguments[at + 1]) ?? .pt
+    }
+
+    public static var folder: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge") }
+
+    public func speaks(preferred: [String] = Locale.preferredLanguages) -> Language {
+        Language.speaks(saved: rawValue, hadBridge: false, preferred: preferred)
+    }
+
+    public func choose(_ defaults: UserDefaults = .standard, preferred: [String] = Locale.preferredLanguages) {
+        Language.speak(speaks(preferred: preferred))
+        defaults.set(rawValue, forKey: Self.key)
+    }
+}
+
 public struct Said: Sendable, Equatable, Decodable {
     public let pt: String
     public let en: String

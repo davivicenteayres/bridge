@@ -298,13 +298,14 @@ struct ComputersHubDemo: View {
     private var notices: [String] {
         guard let server = demo.computers.first, let laptop = DemoHub.laptop else { return [] }
         return ComputerHub.forgottenLines(
-            [HostForgotten(machine: server.machine, notTold: [laptop])], names: [server.machine: "Servidor", laptop: "Mac do trabalho"])
+            [HostForgotten(machine: server.machine, notTold: [laptop])], names: [server.machine: Words.DemoNames.server, laptop: Words.DemoNames.workMac])
     }
 
     var body: some View {
         if starts {
             StartAgainView(
-                name: demo.wasForgottenByServer ? "Servidor" : "Torre", isAll: demo.wasForgottenByAll, mayStart: !demo.wasForgottenByServer,
+                name: demo.wasForgottenByServer ? Words.DemoNames.server : Words.DemoNames.tower, isAll: demo.wasForgottenByAll,
+                mayStart: !demo.wasForgottenByServer,
                 by: demo.wasForgottenByServer ? "Windows" : nil,
                 forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
@@ -325,14 +326,14 @@ struct ComputersHubDemo: View {
             .task { await host.follow() }
             .task {
                 guard demo.isHomeOff else { return }
-                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: "Torre", by: .them, tells: true))
+                app?.showHome(isClosed: true, kept: HomeRoad.Kept(isClosed: true, name: Words.DemoNames.tower, by: .them, tells: true))
             }
             .task {
                 for event in [.computers(demo.computers), .ready] + demo.news { host.hear(event) }
                 guard let shows = demo.shows, ![.stuck, .noClaude, .nobody].contains(shows), let server = demo.computers.first else { return }
                 host.ask(
                     .sendAway(to: server.machine, agent: "9", HostLanding(name: "side-project-b1", preset: "builder")),
-                    HostShown(agent: "side-project-b1", there: "Servidor"))
+                    HostShown(agent: "side-project-b1", there: Words.DemoNames.server))
             }
             .task { for computer in demo.computers where !computer.waiting { host.look(at: computer) } }
         }

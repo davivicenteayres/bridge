@@ -58,6 +58,7 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
+import { now as spoken, watch } from "./words/language.ts";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({
@@ -280,6 +281,7 @@ function LiveVouch({ here }: { here: Here }) {
 const readsIn = () => accountStore.read().isIn === true;
 
 export function App() {
+  useSyncExternalStore(watch, spoken, spoken);
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });

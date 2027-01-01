@@ -16,6 +16,10 @@ fail() {
 [ -x "$app/Contents/MacOS/KiwiBridge" ] || fail "falta o app. Monte antes: scripts/build-app.sh release"
 [ -x "$fake" ] || fail "falta o claude imitado: cargo build -p bridge-prova"
 [ ! -e "$claude" ] || fail "já há um claude em $claude"
+unset BRIDGE_LANGUAGE
+bundle=com.kiwiinit.kiwibridge
+log="$HOME/Library/Logs/Bridge/bridge.log"
+data="$HOME/Library/Application Support/KiwiBridge"
 work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
@@ -35,6 +39,31 @@ quit() {
   fail "o app não fechou em 5 s"
 }
 
+speaks() {
+  for _ in {1..40}; do
+    grep "a Bridge abriu (pid $pid," "$log" 2>/dev/null | grep -q "língua $1)" && return 0
+    sleep 0.25
+  done
+  return 1
+}
+opened() { pid=$("$work/open" person "$app") || fail "o app não abriu"; }
+
+case "$(defaults read -g AppleLanguages | tr -d ' \n("')" in en*) ;; *) fail "esta máquina não está em inglês: a prova da língua não valia" ;; esac
+mv "$data" "$work/data" 2>/dev/null || true
+defaults delete "$bundle" >/dev/null 2>&1 || true
+for time in primeira segunda; do
+  opened
+  speaks en || fail "nova, num Mac em inglês, a Bridge não abriu em inglês na $time vez"
+  quit
+done
+defaults delete "$bundle" language
+defaults write "$bundle" aceitaAvisos -bool true
+opened
+speaks pt || fail "com dados de antes, a Bridge não ficou em português"
+quit
+defaults delete "$bundle"
+echo "  ok  a língua: nova segue o Mac, com dados de antes fica em português"
+
 pid=$("$work/open" login "$app") || fail "o app não abriu como no arranque do Mac"
 for _ in {1..32}; do
   kill -0 "$pid" 2>/dev/null || fail "aberto pelo arranque do Mac, o app fechou sozinho"
@@ -53,4 +82,4 @@ kill -0 "$pid" 2>/dev/null || fail "fechada a janela, o app saiu"
 open "$app"
 has_window || fail "fechada a janela, abrir a Bridge outra vez não a trouxe de volta"
 quit
-echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela, também com ela já aberta na barra ou depois de fechada."
+echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela, também com ela já aberta na barra ou depois de fechada. Nova, fala a língua do Mac; com dados de antes, português."

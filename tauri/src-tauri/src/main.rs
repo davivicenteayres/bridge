@@ -190,6 +190,7 @@ fn main() -> ExitCode {
         || bridge_core::demo::wants_demo_approval_message(std::env::args())
         || bridge_core::demo::wants_demo_approval_agent(std::env::args());
     let demo_tray_ask = bridge_core::demo::wants_demo_tray_ask(std::env::args());
+    settings::speaks_before_the_window(demo);
     let alone = match bridge_core::instance::open(demo, std::env::args()) {
         Opening::First(alone) => alone,
         Opening::Second(None) => return ExitCode::SUCCESS,
@@ -261,6 +262,7 @@ fn main() -> ExitCode {
             } else {
                 settings::SettingsFile::at(data.clone())
             };
+            settings_file.speaks_at_opening(demo);
             if let Some(glass) = bridge_core::demo::demo_glass(std::env::args())
                 && let Err(why) = settings_file.set_window_glass(glass)
             {
@@ -515,6 +517,7 @@ fn main() -> ExitCode {
             presets::reset_preset,
             presets::delete_preset,
             settings::read_settings,
+            settings::choose_language,
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
             erasing::erase_here,

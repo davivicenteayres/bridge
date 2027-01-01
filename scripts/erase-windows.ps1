@@ -33,6 +33,7 @@ function Start-AsPerson([string[]]$lines) {
   Set-Content -LiteralPath $file -Encoding ascii -Value (@(
       "@echo off",
       "set USERNAME=$person",
+      "set BRIDGE_LANGUAGE=pt",
       "set USERPROFILE=$homeOf",
       "set HOMEPATH=\Users\$person",
       "set APPDATA=$homeOf\AppData\Roaming",
@@ -132,6 +133,16 @@ function Push-InApp([string]$name) {
   return $false
 }
 
+function Test-Language([string]$what, [string]$code, [string[]]$words) {
+  $null = Start-AsPerson @("set BRIDGE_LANGUAGE=", "`"$place\bridge.exe`"")
+  Wait-Until "$what, a Bridge fala $code" { @(Get-InApp | Where-Object { $words -ccontains $_.Said }).Count -gt 0 }
+  $said = Get-Content -LiteralPath "$place\Logs\bridge.log" | Where-Object { $_ -match "BRIDGE_LANGUAGE=(\w+)" } | Select-Object -Last 1
+  Assert-Same "$what, o log diz a língua" "True" "$("$said".EndsWith("BRIDGE_LANGUAGE=$code"))"
+  Save-Screen "language-$code"
+  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Until "a Bridge da prova da língua fechar" { @(Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue).Count -eq 0 }
+}
+
 function Test-OpensWithWindows {
   $asked = Start-AsPerson @("reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge > nul 2>&1", "exit /b %errorlevel%")
   if (-not $asked.WaitForExit(20000)) { throw "erase-windows: o reg não respondeu em 20 s." }
@@ -165,25 +176,25 @@ try {
   Wait-Uninstalled
   Assert-Same "os dados ficaram iguais" $kept (Get-Data)
 
-  Write-Output "marcar a caixa com trabalho da pessoa guardado"
+  Write-Output "marcar a caixa com trabalho da pessoa guardado, com o Windows em inglês"
   Install-Bridge
   $null = Start-AsPerson @("`"$place\uninstall.exe`"")
-  Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Remover dados do programa" }
-  $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Remover dados do programa") } | Select-Object -First 1
+  Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Delete the application data" }
+  $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Delete the application data") } | Select-Object -First 1
   $box.Element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
   Save-Screen "box"
-  Push-Button "Desinstalar"
-  Wait-Until "diz que os dados ficaram" { Test-Seen "Os dados da Bridge ficaram neste computador" }
+  Push-Button "Uninstall"
+  Wait-Until "diz que os dados ficaram" { Test-Seen "Bridge's data is still on this computer" }
   if (-not (Test-Seen "$data\sobras")) { throw "erase-windows: a recusa não diz onde está o trabalho." }
   Save-Screen "refused"
   Push-Button "OK"
   Wait-Uninstalled
   Assert-Same "os dados ficaram iguais" $kept (Get-Data)
-  Push-Button "Fechar"
+  Push-Button "Close"
 
-  Write-Output "marcar a caixa sem nada que prenda"
+  Write-Output "marcar a caixa sem nada que prenda, com o instalador em português"
   Install-Bridge
-  Invoke-AsPerson @("rmdir /s /q `"$data\sobras`"", "exit /b 0") "tirar o trabalho"
+  Invoke-AsPerson @("rmdir /s /q `"$data\sobras`"", "reg add HKCU\Software\kiwiinit\Bridge /v `"Installer Language`" /t REG_SZ /d 1046 /f > nul", "exit /b 0") "tirar o trabalho"
   $null = Start-AsPerson @("`"$place\uninstall.exe`"")
   Wait-Until "o desinstalador mostra a caixa" { Test-Seen "Remover dados do programa" }
   $box = Get-Seen | Where-Object { "$($_.Said)".Contains("Remover dados do programa") } | Select-Object -First 1
@@ -196,6 +207,14 @@ try {
   Push-Button "Fechar"
   Assert-Same "não ficou pasta nenhuma de dados" "" ((Get-Left) -join " ")
   Assert-Same "os registos saíram" "False" "$(Test-Path -LiteralPath "$place\Logs")"
+
+  Write-Output "a língua, sem ninguém a forçar, num Windows em inglês"
+  Install-Bridge
+  Assert-Same "começa sem dados nenhuns" "" (Get-Data)
+  foreach ($time in @("primeira", "segunda")) { Test-Language "nova, na $time vez" "en" @("Skip", "Start", "Agents") }
+  Invoke-AsPerson @("(echo {`"aceitaAvisos`":true})> `"$data\settings.json`"", "exit /b %errorlevel%") "deixar os ajustes de uma Bridge de antes"
+  Test-Language "com dados de antes" "pt" @("Pular", "Começar", "Agentes")
+  Invoke-AsPerson @("rmdir /s /q `"$data`"", "exit /b 0") "tirar os dados da prova da língua"
 
   Write-Output "apagar nos Ajustes, com a Bridge aberta"
   Install-Bridge

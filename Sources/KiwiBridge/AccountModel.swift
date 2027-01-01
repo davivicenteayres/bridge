@@ -28,8 +28,8 @@ import Observation
 
         var line: String {
             switch self {
-            case .server: "Sem contato com o servidor. O que é deste computador continua funcionando."
-            case .here: "Não deu para abrir a sua conta agora. A Bridge tenta de novo sozinha."
+            case .server: Words.ProfilePage.noServer
+            case .here: Words.ProfilePage.notOpened
             }
         }
     }
@@ -201,7 +201,7 @@ import Observation
 
     private func vouched(_ request: UInt64, _ ended: HostEnded) {
         guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
-        let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
+        let server = names[vouching.asked.on].map { "“\($0)”" } ?? Words.People.yours
         self.vouching = vouching.answered(ended, among: asked, on: server)
         if self.vouching?.hasFailed == true { replied.remove(request) }
         showAsked()

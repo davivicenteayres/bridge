@@ -1,28 +1,6 @@
 import BridgeCore
 import SwiftUI
 
-enum FirstOpenTexts {
-    static let name = "Bridge"
-    static let line = "Todos os seus agentes,\nde onde você estiver."
-    static let github = "Entrar com GitHub"
-    static let google = "Entrar com Google"
-    static let noLogin = "Entrar ainda não funciona nesta versão."
-    static let failed = "Não deu pra entrar. Tente de novo."
-    static let sealed = "Cifrado de ponta a ponta."
-    static let sealedMore = "Nem nós conseguimos ler o que passa entre as suas máquinas."
-    static let how = "Como funciona"
-    static let howMore =
-        "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte."
-    static let skip = "Pular"
-    static let welcome = "Boas-vindas à Bridge"
-    static let linked = "Suas máquinas estão ligadas. Pode começar."
-    static let notLinked = "Pode começar."
-    static let start = "Começar"
-    static let filmLabel = "Como parear outra máquina"
-    static let filmTold =
-        "Na outra máquina, abra a Bridge e entre com a mesma conta. Digite em cada uma o número que aparece na outra e confirme com o Touch ID no Mac e o Windows Hello no Windows. Depois, a outra máquina aparece na aba Ponte, e abrir um agente nela é igual a abrir nesta."
-}
-
 struct FirstOpenView: View {
     let linked: Bool
     let door: LoginDoor?
@@ -169,12 +147,12 @@ struct FirstOpenLogin: View {
         VStack(spacing: 0) {
             FirstOpenCanvas(layers: [.init(alpha: 1, shapes: FirstOpen.icon(t, calm: calm))], view: Self.icon, colors: colors)
                 .frame(width: compact ? 84 : 140, height: compact ? 54 : 90)
-            Text(FirstOpenTexts.name)
+            Text(verbatim: "Bridge")
                 .font(.system(size: (compact ? 26 : 40) * scale, weight: .heavy))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($reads)
                 .padding(.top, compact ? 0 : 22)
-            Text(FirstOpenTexts.line)
+            Text("\(Words.FirstPage.lineOne)\n\(Words.FirstPage.lineTwo)")
                 .font(.system(size: (compact ? 15 : 18.5) * scale, weight: .medium))
                 .multilineTextAlignment(.center)
                 .lineSpacing(compact ? 1 : 3)
@@ -182,8 +160,8 @@ struct FirstOpenLogin: View {
                 .padding(.top, compact ? 4 : 9)
                 .padding(.bottom, compact ? 12 : 28)
             VStack(spacing: 12) {
-                if offered.contains(.github) { Button(FirstOpenTexts.github) { enter(.github) } }
-                if offered.contains(.google) { Button(FirstOpenTexts.google) { enter(.google) } }
+                if offered.contains(.github) { Button(Words.ProfilePage.enterWith(site: HostProvider.github.site)) { enter(.github) } }
+                if offered.contains(.google) { Button(Words.ProfilePage.enterWith(site: HostProvider.google.site)) { enter(.google) } }
             }
             .buttonStyle(FirstOpenButton(colors: colors, height: compact ? 42 : 52))
             .disabled(isGoing)
@@ -218,13 +196,13 @@ struct FirstOpenLogin: View {
                 .frame(width: 16)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(FirstOpenTexts.sealed).font(.system(size: 14.5 * scale, weight: .semibold))
-                Text(FirstOpenTexts.sealedMore).foregroundStyle(colors[.soft])
-                Button(FirstOpenTexts.how) { explains.toggle() }
+                Text(Words.FirstPage.sealed).font(.system(size: 14.5 * scale, weight: .semibold))
+                Text(Words.FirstPage.sealedMore).foregroundStyle(colors[.soft])
+                Button(Words.FirstPage.how) { explains.toggle() }
                     .buttonStyle(.plain)
                     .foregroundStyle(colors[.link])
                     .padding(.top, 4)
-                if explains { Text(FirstOpenTexts.howMore).foregroundStyle(colors[.soft]) }
+                if explains { Text(Words.FirstPage.howMore).foregroundStyle(colors[.soft]) }
             }
             .lineSpacing(2)
             .fixedSize(horizontal: false, vertical: true)
@@ -240,7 +218,7 @@ struct FirstOpenLogin: View {
     private func enter(_ provider: LoginAccount) {
         if let account { return account.model.enter(provider == .github ? .github : .google) }
         guard let door else {
-            problem = FirstOpenTexts.noLogin
+            problem = Words.FirstPage.noLogin
             return
         }
         entering = true
@@ -251,7 +229,7 @@ struct FirstOpenLogin: View {
                 onEntered()
             } catch {
                 entering = false
-                problem = FirstOpenTexts.failed
+                problem = Words.FirstPage.failed
             }
         }
     }
@@ -276,9 +254,9 @@ struct FirstOpenFilm: View {
                 if t < FirstOpen.welcomeAt {
                     Color.clear
                         .accessibilityElement()
-                        .accessibilityLabel(FirstOpenTexts.filmLabel)
-                        .accessibilityValue(FirstOpenTexts.filmTold)
-                    Button(FirstOpenTexts.skip, action: onSkip)
+                        .accessibilityLabel(Words.FirstFilm.title)
+                        .accessibilityValue(Words.FirstPage.filmTold(locks: Words.FirstPage.macFirst))
+                    Button(Words.FirstPage.skip, action: onSkip)
                         .buttonStyle(.plain)
                         .font(.system(size: 14.5 * scale, weight: .semibold))
                         .frame(minWidth: 92, minHeight: 36)
@@ -309,12 +287,12 @@ struct FirstOpenWelcome: View {
             let place = FirstOpen.WelcomePlace(width: proxy.size.width, height: proxy.size.height, textScale: scale)
             ZStack {
                 VStack(spacing: FirstOpen.WelcomePlace.gap) {
-                    Text(FirstOpenTexts.welcome)
+                    Text(Words.FirstPage.welcome)
                         .font(.system(size: FirstOpen.WelcomePlace.title * place.words, weight: .heavy))
                         .opacity(words.title)
                         .offset(y: words.rise)
                         .accessibilityAddTraits(.isHeader)
-                    Text(linked ? FirstOpenTexts.linked : FirstOpenTexts.notLinked)
+                    Text(linked ? Words.FirstPage.linked : Words.FirstPage.notLinked)
                         .font(.system(size: FirstOpen.WelcomePlace.line * place.words))
                         .foregroundStyle(colors[.soft])
                         .opacity(words.line)
@@ -322,7 +300,7 @@ struct FirstOpenWelcome: View {
                 }
                 .fixedSize()
                 .position(x: proxy.size.width / 2, y: place.wordsY)
-                Button(FirstOpenTexts.start, action: onStart)
+                Button(Words.FirstPage.start, action: onStart)
                     .buttonStyle(FirstOpenButton(colors: colors, height: 50))
                     .keyboardShortcut(.defaultAction)
                     .frame(width: 190)

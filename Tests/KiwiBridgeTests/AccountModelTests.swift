@@ -241,7 +241,7 @@ struct AccountModelTests {
         try await asked(desk, 4)
         model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false, usesAccountPhoto: false)))
         model.hear(.news(errand: 4, .ended(.youChanged)))
-        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
+        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites { Words.ProfilePage.inSite(site: $0.site) } == "no GitHub ou no Google")
         #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
     }
 

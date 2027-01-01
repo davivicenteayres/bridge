@@ -30,6 +30,7 @@ import {
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
+import { demoNames, demoSays } from "../words/demo.ts";
 
 const hubWords = [
   "hub",
@@ -70,16 +71,16 @@ const listed = (at: number, rest: Partial<HostListed>): HostListed => ({
   ...rest,
 });
 
-const server = listed(2, { name: "Servidor", system: "linux" });
+const server = listed(2, { name: demoNames.server(), system: "linux" });
 const more = [
-  listed(3, { name: "Computador da sala de reuniões", system: "windows", waiting: true }),
+  listed(3, { name: demoNames.meetingRoom(), system: "windows", waiting: true }),
   listed(4, { system: "mac" }),
-  listed(5, { name: "Loja", system: "windows" }),
+  listed(5, { name: demoNames.shop(), system: "windows" }),
 ];
 
-const copied = listed(2, { name: "Servidor", system: "linux", stopped: "twoOfIt" });
+const copied = listed(2, { name: demoNames.server(), system: "linux", stopped: "twoOfIt" });
 
-const cloud = listed(8, { name: "Nuvem", system: "linux" });
+const cloud = listed(8, { name: demoNames.cloud(), system: "linux" });
 
 const loose: AccountMachine = {
   number: 3,
@@ -93,7 +94,7 @@ const loose: AccountMachine = {
   enteredByCode: false,
 };
 
-const away = { line: "Não responde agora", isWell: false, isLinked: false };
+const away = { line: demoSays.notNow(), isWell: false, isLinked: false };
 
 const lost = listed(4, {}).machine;
 const homeToo = listed(7, {}).machine;
@@ -135,7 +136,7 @@ const homeOff = {
 
 const forgot = {
   forgotten: [{ machine: server.machine, notTold: [laptop] }],
-  names: { [server.machine]: "Servidor", [laptop]: "Mac do trabalho" },
+  names: { [server.machine]: demoNames.server(), [laptop]: demoNames.workMac() },
   since: {},
   done: null,
   refused: null,
@@ -182,7 +183,7 @@ export function DemoHub({
       };
       void store.ask(
         { kind: "sendAway", on: server.machine, agent: "9", landing },
-        shownAs("side-project-b1", "Servidor"),
+        shownAs("side-project-b1", demoNames.server()),
       );
     }
     for (const one of [
@@ -255,7 +256,7 @@ export function DemoHub({
       <StartAgain
         by={{
           machine: server.machine,
-          name: word === "startAgainServer" ? "Servidor" : "Torre",
+          name: word === "startAgainServer" ? demoNames.server() : demoNames.tower(),
           asked: word === "startAgainServer" ? computerName(theirs) : null,
         }}
         here={mine}

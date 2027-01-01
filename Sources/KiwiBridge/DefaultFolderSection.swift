@@ -18,7 +18,7 @@ struct DefaultFolderSection: View {
         home: URL(fileURLWithPath: "/Users/dev"))
 
     var body: some View {
-        SettingsCard("Pasta padrão dos agentes", note: SettingsTexts.defaultFolder) {
+        SettingsCard(Words.SettingsFolders.standard, note: Words.SettingsFolders.standardMac) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.decideText)
@@ -26,15 +26,15 @@ struct DefaultFolderSection: View {
             }
             HStack(spacing: 10) {
                 Image(systemName: "folder.fill").foregroundStyle(.tint).accessibilityHidden(true)
-                Text(folder.map(shown) ?? "não sei qual é")
+                Text(folder.map(shown) ?? Words.SettingsFolders.unknown)
                     .scaledFont(.body) { $0.monospaced() }
                     .lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if working { ProgressView().controlSize(.small) }
                 if !isFactory {
-                    Button("Voltar pra \(shown(store.factory))") { save(nil) }.buttonStyle(.borderless).disabled(working)
+                    Button(Words.SettingsFolders.backTo(folder: shown(store.factory))) { save(nil) }.buttonStyle(.borderless).disabled(working)
                 }
-                Button("Trocar…", action: choose).buttonStyle(.borderless).disabled(working)
+                Button(Words.SettingsFolders.change, action: choose).buttonStyle(.borderless).disabled(working)
             }
             if let note {
                 Text(note).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -42,16 +42,16 @@ struct DefaultFolderSection: View {
         }
         .task { load() }
         .alert(
-            "Usar \(asking.map(shown) ?? "") como pasta padrão?",
+            Words.SettingsFolders.useAsk(folder: asking.map(shown) ?? ""),
             isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } })
         ) {
-            Button("Confiar e usar") {
+            Button(Words.SettingsFolders.trustAndUse) {
                 if let asking { use(asking) }
                 asking = nil
             }
-            Button("Cancelar", role: .cancel) { asking = nil }
+            Button(Words.Buttons.cancel, role: .cancel) { asking = nil }
         } message: {
-            Text(SettingsTexts.defaultFolderTrust)
+            Text(Words.SettingsFolders.trust)
         }
     }
 
@@ -75,8 +75,8 @@ struct DefaultFolderSection: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Usar"
-        panel.message = "Onde os agentes abrem quando ninguém escolhe outra pasta?"
+        panel.prompt = Words.SettingsFolders.pick
+        panel.message = Words.SettingsFolders.whereStart
         guard panel.runModal() == .OK, let url = panel.url else { return }
         if let refusal = store.refusal(url.path) {
             problem = refusal
@@ -92,7 +92,7 @@ struct DefaultFolderSection: View {
         Task {
             let trusted = await store.trustNow(path)
             working = false
-            note = trusted ? nil : SettingsTexts.defaultFolderAsksLater
+            note = trusted ? nil : Words.SettingsFolders.asksLater
         }
     }
 
@@ -102,7 +102,7 @@ struct DefaultFolderSection: View {
         do {
             try store.choose(path)
         } catch {
-            problem = "Não consegui gravar: \(error.localizedDescription)"
+            problem = Words.SettingsFolders.notSaved(why: error.localizedDescription)
             return false
         }
         load()

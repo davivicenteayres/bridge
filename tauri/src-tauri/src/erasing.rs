@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use bridge_core::ProcessRunner;
-use bridge_core::erasing::{CLOSES, NOT_OPENED, Told, erase};
+use bridge_core::erasing::{Told, erase};
+use bridge_core::words::erasing::erase_told;
 use tauri::{AppHandle, Manager, State};
 
 use crate::host::Host;
@@ -29,7 +30,7 @@ pub async fn erase_here(
     let program = std::env::current_exe().ok();
     let folder = program.as_deref().and_then(Path::parent);
     let Some(folder) = folder.filter(|_| may.0) else {
-        return Err(vec![NOT_OPENED.to_owned()]);
+        return Err(vec![erase_told::not_opened().to_owned()]);
     };
     let keeper = host.keeper();
     let closing = keeper.clone();
@@ -58,7 +59,7 @@ pub async fn erase_here(
     if let Err(why) = opens.turn_off().await {
         lines.push(why);
     }
-    lines.push(CLOSES.to_owned());
+    lines.push(erase_told::closes().to_owned());
     for window in app.webview_windows().values() {
         drop(window.clear_all_browsing_data());
     }

@@ -1,12 +1,11 @@
 import Foundation
 
 public enum EloSessionTexts {
-    public static let presetSwitch = "Pode abrir de outro computador"
-    public static let presetOn =
-        "Os seus outros computadores podem abrir um agente com este preset aqui, na pasta padrão ou numa das Pastas dos projetos, depois de você confirmar lá."
-    public static let presetOff = "Só abre por aqui."
-    public static let presetOnlyHome = "Hoje, só o Windows de casa."
-    public static let presetAlsoOthers = "Permitir também os outros computadores"
+    public static var presetSwitch: String { Words.PresetElsewhere.name }
+    public static var presetOn: String { Words.PresetElsewhere.on }
+    public static var presetOff: String { Words.PresetElsewhere.off }
+    public static var presetOnlyHome: String { Words.PresetElsewhere.onlyHome }
+    public static var presetAlsoOthers: String { Words.PresetElsewhere.alsoOthers }
 
     public static func says(_ preset: BridgeCore.Preset) -> String {
         preset.opensOnlyFromHome ? presetOnlyHome : preset.opensElsewhere ? presetOn : presetOff

@@ -444,15 +444,5 @@
       "pt": "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade.",
       "en": "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done."
     }
-  },
-  "firstAccount": {
-    "later": {
-      "pt": "Entrar depois",
-      "en": "Sign in later"
-    },
-    "stillTrying": {
-      "pt": "Sem resposta até agora. Ainda tentando…",
-      "en": "No response yet. Still trying…"
-    }
   }
 }

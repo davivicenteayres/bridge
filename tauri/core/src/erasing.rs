@@ -1,18 +1,16 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::language::{TOLD_IN, now};
 use crate::log::Area;
 use crate::tunnel::PROGRAM;
-use crate::{CommandRequest, CommandRunner};
+use crate::words::erasing::erase_told;
+use crate::{CommandRequest, CommandRunner, Secret};
 
 const LIMIT: Duration = Duration::from_secs(90);
 const WITH_A_NOTE: i32 = 6;
 const STAYED: i32 = 7;
 const REST: [&str; 2] = ["KiwiBridge.a-conferir", "KiwiBridge.apagando-"];
-pub const NOT_OPENED: &str = "Não consegui abrir o programa que apaga os dados. Nada foi apagado.";
-pub const CLOSES: &str = "A Bridge fecha agora.";
-const NOT_SURE: &str =
-    "Não sei se os dados foram todos apagados. Feche a Bridge, abra de novo e confira.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
@@ -22,7 +20,8 @@ pub enum Told {
 
 pub async fn erase(runner: &dyn CommandRunner, folder: &Path) -> Told {
     let program = folder.join(PROGRAM);
-    let request = CommandRequest::new(program.to_string_lossy(), ["erase", "--yes"], LIMIT);
+    let request = CommandRequest::new(program.to_string_lossy(), ["erase", "--yes"], LIMIT)
+        .with_env(TOLD_IN, Secret::new(now().code()));
     let result = runner.run(request.in_area(Area::App)).await;
     let lines = result.stdout.lines().map(str::trim);
     let lines: Vec<String> = lines
@@ -30,10 +29,10 @@ pub async fn erase(runner: &dyn CommandRunner, folder: &Path) -> Told {
         .map(str::to_owned)
         .collect();
     match result.exit_code {
-        _ if result.timed_out => Told::Stayed(vec![NOT_SURE.to_owned()]),
+        _ if result.timed_out => Told::Stayed(vec![erase_told::not_sure().to_owned()]),
         0 | WITH_A_NOTE if !lines.is_empty() => Told::Erased(lines),
         STAYED if !lines.is_empty() => Told::Stayed(lines),
-        _ => Told::Stayed(vec![NOT_OPENED.to_owned()]),
+        _ => Told::Stayed(vec![erase_told::not_opened().to_owned()]),
     }
 }
 
@@ -75,23 +74,25 @@ mod tests {
             (said(0, "Uma.\r\n\r\nOutra.\r\n"), Told::Erased(lines())),
             (said(6, "Uma.\nOutra.\n"), Told::Erased(lines())),
             (said(7, "Uma.\nOutra.\n"), Told::Stayed(lines())),
-            (said(0, ""), Told::Stayed(vec![NOT_OPENED.to_owned()])),
-            (said(3, ""), Told::Stayed(vec![NOT_OPENED.to_owned()])),
-            (said(-1, "Uma."), Told::Stayed(vec![NOT_OPENED.to_owned()])),
-            (late, Told::Stayed(vec![NOT_SURE.to_owned()])),
+            (
+                said(0, ""),
+                Told::Stayed(vec![erase_told::not_opened().to_owned()]),
+            ),
+            (
+                said(3, ""),
+                Told::Stayed(vec![erase_told::not_opened().to_owned()]),
+            ),
+            (
+                said(-1, "Uma."),
+                Told::Stayed(vec![erase_told::not_opened().to_owned()]),
+            ),
+            (late, Told::Stayed(vec![erase_told::not_sure().to_owned()])),
         ] {
             let runner = FakeRunner::in_order([answer.clone()]);
             assert_eq!(erase(&runner, Path::new("app")).await, told, "{answer:?}");
             assert_eq!(runner.calls()[0].arguments, ["erase", "--yes"]);
+            assert_eq!(runner.calls()[0].env[0].0, TOLD_IN);
         }
-    }
-
-    #[test]
-    fn what_it_says_is_what_the_mac_says() {
-        let shared = include_str!("../../../Tests/shared/erasing.json");
-        let shared: serde_json::Value = serde_json::from_str(shared).unwrap();
-        assert_eq!(shared["failed"], NOT_OPENED);
-        assert_eq!(shared["closes"], CLOSES);
     }
 
     #[test]

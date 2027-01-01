@@ -16,9 +16,25 @@ export function speaks(
 
 let spoken: Language = "pt";
 
+const watching = new Set<() => void>();
+
 export const now = (): Language => spoken;
 export const speak = (language: Language): void => {
+  if (language === spoken) return;
   spoken = language;
+  for (const tell of watching) tell();
+};
+
+export const watch = (tell: () => void): (() => void) => {
+  watching.add(tell);
+  return () => {
+    watching.delete(tell);
+  };
+};
+
+export const firstLanguage = (from: object): Language => {
+  const told: unknown = Reflect.get(from, "bridgeLanguage");
+  return isLanguage(told) ? told : "pt";
 };
 
 export const locale = (): string => (spoken === "pt" ? "pt-BR" : "en-US");

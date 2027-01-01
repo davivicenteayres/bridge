@@ -162,7 +162,7 @@ export function useHistory(calls: HistoryCalls = coreHistory): HistoryState {
       setHistory(
         parsed
           ? { state: "seen", history: parsed, now: new Date() }
-          : { state: "failed", why: strange },
+          : { state: "failed", why: strange() },
       );
     } catch (error) {
       setHistory({ state: "failed", why: why(error) });

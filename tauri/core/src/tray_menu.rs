@@ -7,6 +7,7 @@ use crate::host_keeper::Told;
 
 use crate::WindowsMode;
 use crate::waiting_notice::Waits;
+use crate::words::asking::tray_menu;
 use crate::words::notices::tray;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -21,7 +22,14 @@ impl TrayAsk {
         if mode.free { Self::Wake } else { Self::Free }
     }
 
-    pub const fn item_text(self) -> &'static str {
+    pub fn item_text(self) -> &'static str {
+        match self {
+            Self::Free => tray_menu::free(),
+            Self::Wake => tray_menu::wake(),
+        }
+    }
+
+    pub const fn in_the_log(self) -> &'static str {
         match self {
             Self::Free => "Liberar o Windows",
             Self::Wake => "Religar o Windows",
@@ -29,11 +37,11 @@ impl TrayAsk {
     }
 }
 
-pub const fn quit_text(answers_others: bool) -> &'static str {
+pub fn quit_text(answers_others: bool) -> &'static str {
     if answers_others {
-        "Sair (este computador deixa de responder aos outros)"
+        tray_menu::quit_answering()
     } else {
-        "Sair"
+        tray_menu::quit()
     }
 }
 
@@ -41,7 +49,7 @@ pub fn open_text(someone_waits: bool) -> &'static str {
     if someone_waits {
         tray::open_waiting()
     } else {
-        "Abrir a Bridge"
+        tray_menu::open()
     }
 }
 
@@ -53,15 +61,11 @@ pub enum Leaving {
 }
 
 impl Leaving {
-    pub const fn asks(self) -> Option<&'static str> {
+    pub fn asks(self) -> Option<&'static str> {
         match self {
             Self::AtOnce => None,
-            Self::AsksAboutTheMove => Some(
-                "Um agente está mudando de computador. Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.\n\nSair mesmo assim?",
-            ),
-            Self::TellsTheOthers => Some(
-                "Os seus outros computadores deixam de ver este até a Bridge abrir de novo. Para continuar à vista, feche só a janela: a Bridge fica na bandeja.\n\nSair da Bridge?",
-            ),
+            Self::AsksAboutTheMove => Some(tray_menu::asks_about_move()),
+            Self::TellsTheOthers => Some(tray_menu::tells_others()),
         }
     }
 }
@@ -179,9 +183,9 @@ impl Answering {
             .filter(|machine| !seen.is_cut && seen.answering.get(*machine) == Some(&true))
             .count();
         match seeing {
-            0 => "Bridge: nenhum dos seus outros computadores está vendo este".to_owned(),
-            1 => "Bridge: à vista de 1 computador".to_owned(),
-            many => format!("Bridge: à vista de {many} computadores"),
+            0 => tray_menu::unseen().to_owned(),
+            1 => tray_menu::seen_by_one().to_owned(),
+            many => tray_menu::seen_by_many(&many.to_string()),
         }
     }
 }

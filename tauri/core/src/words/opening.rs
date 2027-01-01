@@ -938,22 +938,3 @@ pub mod paused_agents {
         }
     }
 }
-
-pub mod first_account {
-    use crate::language::{self, Language};
-
-    #[must_use]
-    pub fn later() -> &'static str {
-        match language::now() {
-            Language::Pt => "Entrar depois",
-            Language::En => "Sign in later",
-        }
-    }
-    #[must_use]
-    pub fn still_trying() -> &'static str {
-        match language::now() {
-            Language::Pt => "Sem resposta até agora. Ainda tentando…",
-            Language::En => "No response yet. Still trying…",
-        }
-    }
-}

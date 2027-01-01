@@ -344,12 +344,3 @@ extension Words {
         }
     }
 }
-
-extension Words {
-    public enum FirstAccount {
-        public static var later: String { Language.now == .pt ? "Entrar depois" : "Sign in later" }
-        public static var stillTrying: String {
-            Language.now == .pt ? "Sem resposta até agora. Ainda tentando…" : "No response yet. Still trying…"
-        }
-    }
-}

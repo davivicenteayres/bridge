@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AppearanceCard, AppearanceCardView } from "./AppearanceCard.tsx";
 import {
   afterReading,
-  appearanceTexts,
   followChoice,
   keepAppearance,
   keptAppearance,
@@ -30,6 +29,7 @@ import {
   type AppearanceView,
   type ThemedRoot,
 } from "./appearance.ts";
+import { settingsLook } from "../words/settings.ts";
 
 function fakeRoot(): ThemedRoot & { values: Map<string, string> } {
   const values = new Map<string, string>([["--windows-accent-on-light", "#005fb8"]]);
@@ -160,22 +160,22 @@ test("the card says the agreed words, marks the choices and shows the Bridge loo
     />,
   );
   for (const words of [
-    appearanceTexts.title,
-    appearanceTexts.says,
-    appearanceTexts.mode,
-    appearanceTexts.dark,
-    appearanceTexts.light,
-    appearanceTexts.search,
-    appearanceTexts.bridgeSays,
-    appearanceTexts.keeps,
+    settingsLook.title(),
+    settingsLook.onWindows(),
+    settingsLook.mode(),
+    settingsLook.darkTheme(),
+    settingsLook.lightTheme(),
+    settingsLook.search(),
+    settingsLook.usual(),
+    settingsLook.keeps(),
     "Sistema",
     "Escuro",
     "Claro",
     "Nocturne Rose",
     "Sunlit Parchment",
-    appearanceTexts.textSize,
-    appearanceTexts.motion,
-    appearanceTexts.motionNote,
+    settingsLook.textSize(),
+    settingsLook.motion(),
+    settingsLook.motionWindows(),
     "Completo",
     "Reduzido",
     ...textSizes.map((size) => size.name),
@@ -217,8 +217,8 @@ test("the sizes are the five of the shared file, with the Mac's names, smallest 
     ["maior", "Maior", 1.27],
     ["maximo", "Máximo", 1.45],
   ]);
-  expect(appearanceTexts.textSize).toBe("Tamanho do texto");
-  expect(appearanceTexts.motion).toBe("Movimento");
+  expect(settingsLook.textSize()).toBe("Tamanho do texto");
+  expect(settingsLook.motion()).toBe("Movimento");
 });
 
 test("a chosen size and motion go on the page at once, and the default takes them off", () => {
@@ -344,10 +344,10 @@ test("a saved choice ends with what the core answered, and choosing the same aga
 test("an appearance already read is on the card from its first drawing", async () => {
   const source = { ...refused, read: () => Promise.resolve(view) };
   const drawn = () => renderToStaticMarkup(<AppearanceCard source={source} />);
-  expect(drawn()).toContain(appearanceTexts.reading);
+  expect(drawn()).toContain(settingsLook.reading());
   await warmAppearance(source);
-  expect(drawn()).toContain(appearanceTexts.textSize);
-  expect(drawn()).not.toContain(appearanceTexts.reading);
+  expect(drawn()).toContain(settingsLook.textSize());
+  expect(drawn()).not.toContain(settingsLook.reading());
   expect(drawn()).toContain('class="theme-choice"');
 });
 

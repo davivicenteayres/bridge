@@ -10,7 +10,8 @@ import type { Provider } from "../host/people.ts";
 import { loginDoor } from "./door.ts";
 import { liveLogin, offersLogins, oweFilm, owesFilm } from "./FirstAccount.tsx";
 import { DoorLogin, Film, Login, Welcome } from "./FirstOpen.tsx";
-import { filmTold, firstOpenTexts } from "./texts.ts";
+import { firstPage } from "../words/firstOpen.ts";
+import { filmTold } from "./texts.ts";
 
 const nothing = () => {};
 const shown = { title: 1, line: 1, button: 1, rise: 0 };
@@ -21,7 +22,7 @@ const welcomePage = (linked: boolean) =>
 test("the login reads on its own: a named region that takes the focus, then the two buttons", () => {
   const page = renderToStaticMarkup(<DoorLogin door={null} onEntered={nothing} />);
   expect(page).toContain('aria-labelledby="first-name" tabindex="-1"');
-  const order = [firstOpenTexts.name, firstOpenTexts.github, firstOpenTexts.google].map((words) =>
+  const order = ["Bridge", "Entrar com GitHub", "Entrar com Google"].map((words) =>
     page.indexOf(words),
   );
   expect(order.every((at) => at > 0)).toBe(true);
@@ -32,7 +33,7 @@ test("the login reads on its own: a named region that takes the focus, then the 
 test("the welcome only says the computers are linked when one is", () => {
   expect(welcomePage(true)).toContain("Suas máquinas estão ligadas.");
   expect(welcomePage(false)).not.toContain("ligadas");
-  expect(welcomePage(false)).toContain(firstOpenTexts.notLinked);
+  expect(welcomePage(false)).toContain(firstPage.notLinked());
 });
 
 const filmPage = (framesPerSecond?: number) =>

@@ -11,6 +11,10 @@
     "another": {
       "pt": "outro computador",
       "en": "another computer"
+    },
+    "yours": {
+      "pt": "um computador seu",
+      "en": "one of your computers"
     }
   },
   "places": {

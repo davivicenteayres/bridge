@@ -137,7 +137,7 @@ pub fn ask_from_tray(app: &AppHandle) {
     log::write(
         Level::Info,
         Area::App,
-        &format!("Pela bandeja: {}.", ask.item_text()),
+        &format!("Pela bandeja: {}.", ask.in_the_log()),
     );
     if let Some(asks) = app.try_state::<Asks>() {
         asks.0

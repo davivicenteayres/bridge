@@ -3,11 +3,12 @@ import { saidBy } from "./defaultFolder.ts";
 import {
   coreProjects,
   nameOf,
-  projectTexts,
   type ProjectKept,
   type ProjectsSource,
   type ProjectsView,
 } from "./projectFolders.ts";
+import { settingsFolders } from "../words/settings.ts";
+import { buttons } from "../words/shared.ts";
 
 export type Form = { before: string | null; folder: string; name: string | null };
 
@@ -43,7 +44,7 @@ function FormRow({ form, state, acts }: { form: Form; state: ProjectsState; acts
     <li className="folder-row">
       <div>
         <label>
-          <small className="secondary">{projectTexts.folder}</small>
+          <small className="secondary">{settingsFolders.path()}</small>
           <input
             className="mono"
             value={form.folder}
@@ -52,14 +53,14 @@ function FormRow({ form, state, acts }: { form: Form; state: ProjectsState; acts
           />
         </label>
         <label>
-          <small className="secondary">{projectTexts.name}</small>
+          <small className="secondary">{settingsFolders.projectName()}</small>
           <input
             value={name}
             disabled={state.working}
             onChange={(event) => acts.onForm({ ...form, name: event.target.value })}
           />
         </label>
-        <small className="secondary">{projectTexts.sameName}</small>
+        <small className="secondary">{settingsFolders.sameName()}</small>
         <Problem text={state.problem} />
       </div>
       <div className="folder-buttons">
@@ -69,7 +70,7 @@ function FormRow({ form, state, acts }: { form: Form; state: ProjectsState; acts
           disabled={state.working}
           onClick={() => acts.onForm(null)}
         >
-          {projectTexts.cancel}
+          {buttons.cancel()}
         </button>
         <button
           type="button"
@@ -77,7 +78,7 @@ function FormRow({ form, state, acts }: { form: Form; state: ProjectsState; acts
           disabled={state.working || !isReady}
           onClick={() => acts.onSave(form)}
         >
-          {state.working ? projectTexts.saving : projectTexts.save}
+          {state.working ? settingsFolders.keeping() : settingsFolders.keep()}
         </button>
       </div>
     </li>
@@ -101,7 +102,7 @@ function KeptRow({ one, state, acts }: { one: ProjectKept; state: ProjectsState;
         <span>{project}</span>
         <span className="mono">{folder}</span>
         <Problem text={one.problem} />
-        {isAsking ? <small className="secondary">{projectTexts.stays}</small> : null}
+        {isAsking ? <small className="secondary">{settingsFolders.stays()}</small> : null}
       </div>
       <div className="folder-buttons">
         <button
@@ -114,7 +115,7 @@ function KeptRow({ one, state, acts }: { one: ProjectKept; state: ProjectsState;
               : acts.onForm({ before: project, folder, name: project })
           }
         >
-          {isAsking ? projectTexts.cancel : projectTexts.change}
+          {isAsking ? buttons.cancel() : settingsFolders.change()}
         </button>
         <button
           type="button"
@@ -122,7 +123,7 @@ function KeptRow({ one, state, acts }: { one: ProjectKept; state: ProjectsState;
           disabled={state.working}
           onClick={() => (isAsking ? acts.onForget(project) : acts.onForgetting(project))}
         >
-          {projectTexts.forget}
+          {settingsFolders.forget()}
         </button>
       </div>
     </li>
@@ -135,7 +136,7 @@ export function ProjectFolderRowsView({ state, acts }: { state: ProjectsState; a
   return (
     <ul className="rows">
       {view === null && state.problem === null ? (
-        <li className="secondary">{projectTexts.reading}</li>
+        <li className="secondary">{settingsFolders.readingProjects()}</li>
       ) : null}
       {view?.problem ? (
         <li>
@@ -143,7 +144,7 @@ export function ProjectFolderRowsView({ state, acts }: { state: ProjectsState; a
         </li>
       ) : null}
       {canAdd && view.kept.length === 0 && form === null ? (
-        <li className="secondary">{projectTexts.none}</li>
+        <li className="secondary">{settingsFolders.noProjects()}</li>
       ) : null}
       {view?.kept.map((one) =>
         form?.before === one.project ? (
@@ -166,7 +167,7 @@ export function ProjectFolderRowsView({ state, acts }: { state: ProjectsState; a
             disabled={state.working}
             onClick={() => acts.onForm({ before: null, folder: "", name: null })}
           >
-            {projectTexts.add}
+            {settingsFolders.add()}
           </button>
         </li>
       ) : null}

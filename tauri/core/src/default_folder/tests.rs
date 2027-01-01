@@ -51,7 +51,10 @@ fn a_chosen_folder_that_is_gone_is_not_made_again() {
     let place = Place::new("gone");
     let folder = place.folder();
     let chosen = place.text("agentes");
-    assert_eq!(folder.choose(Some(&chosen)).unwrap_err(), NOT_THERE);
+    assert_eq!(
+        folder.choose(Some(&chosen)).unwrap_err(),
+        settings_folder_not::not_there()
+    );
     std::fs::create_dir(&chosen).unwrap();
     folder.choose(Some(&format!(" {chosen} "))).unwrap();
     assert_eq!(folder.ready().unwrap(), chosen);
@@ -70,10 +73,16 @@ fn the_whole_home_and_the_whole_disk_are_refused() {
     let disk = if cfg!(windows) { "C:\\" } else { "/" };
     assert_eq!(
         folder.refusal(&place.text("home")).as_deref(),
-        Some(WHOLE_HOME)
+        Some(settings_folder_not::whole_home())
     );
-    assert_eq!(folder.refusal(&place.text("")).as_deref(), Some(WHOLE_HOME));
-    assert_eq!(folder.refusal(disk).as_deref(), Some(WHOLE_DISK));
+    assert_eq!(
+        folder.refusal(&place.text("")).as_deref(),
+        Some(settings_folder_not::whole_home())
+    );
+    assert_eq!(
+        folder.refusal(disk).as_deref(),
+        Some(settings_folder_not::whole_disk())
+    );
     assert!(folder.refusal("Bridge").is_some());
 }
 
@@ -105,8 +114,11 @@ fn a_file_nobody_can_read_is_not_taken_for_the_factory_folder() {
         r#"{"folder":7}"#,
     ] {
         std::fs::write(&folder.path, text).unwrap();
-        assert_eq!(folder.ready().unwrap_err(), UNREADABLE);
-        assert_eq!(folder.view().problem.as_deref(), Some(UNREADABLE));
+        assert_eq!(folder.ready().unwrap_err(), settings_folder_not::unread());
+        assert_eq!(
+            folder.view().problem.as_deref(),
+            Some(settings_folder_not::unread())
+        );
     }
     std::fs::write(&folder.path, "{}").unwrap();
     assert_eq!(folder.folder(), folder.factory());

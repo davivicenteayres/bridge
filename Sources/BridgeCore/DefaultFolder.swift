@@ -8,12 +8,18 @@ public enum DefaultFolderProblem: Error, Sendable, Equatable, CustomStringConver
 
     public var description: String {
         switch self {
-        case .unreadable(let device): "Não consegui ler qual é a pasta padrão do \(device.label). Escolha de novo nos Ajustes de lá."
-        case .gone(let folder, let device): "A pasta padrão do \(device.label)\(folder.map { ", \($0)," } ?? "") não existe mais. Troque nos Ajustes de lá."
-        case .notMade(let folder, let device): "Não consegui criar a pasta padrão do \(device.label)\(folder.map { ", \($0)" } ?? "")."
+        case .unreadable(let device): Words.SettingsFolderNot.unreadOn(place: device.place)
+        case .gone(let folder?, let device): Words.SettingsFolderNot.goneOn(place: device.place, folder: folder)
+        case .gone(nil, let device): Words.SettingsFolderNot.goneSomewhereOn(place: device.place)
+        case .notMade(let folder?, let device): Words.SettingsFolderNot.notMadeOn(place: device.place, folder: folder)
+        case .notMade(nil, let device): Words.SettingsFolderNot.notMadeSomewhereOn(place: device.place)
         case .silent: SessionError.unreachable.description
         }
     }
+}
+
+extension SessionDevice {
+    fileprivate var place: String { self == .mac ? Words.Places.mac : Words.Places.windows }
 }
 
 public struct DefaultFolderStore: Sendable {
@@ -95,8 +101,8 @@ public struct DefaultFolderStore: Sendable {
         try write(Saved(folder: folder == factory ? nil : folder, made: made))
     }
 
-    public static let wholeHome = "Essa pasta alcança a tua pasta pessoal inteira. Escolha uma pasta de dentro dela."
-    public static let wholeDisk = "Essa pasta é o disco inteiro. Escolha uma pasta de dentro dele."
+    public static var wholeHome: String { Words.SettingsFolderNot.wholeHome }
+    public static var wholeDisk: String { Words.SettingsFolderNot.wholeDisk }
 
     public func refusal(_ folder: String) -> String? {
         if let problem = BackgroundSessions.folderProblem(folder, on: .mac) { return problem }

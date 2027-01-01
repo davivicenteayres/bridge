@@ -3,6 +3,7 @@ import type { Computer } from "../computer.ts";
 import type { DemoComputer } from "../host/live.tsx";
 import { saidOf, type Vouching } from "./vouch.ts";
 import { Vouch } from "./Vouch.tsx";
+import { demoNames } from "../words/demo.ts";
 
 const vouchWords = ["vouch", "vouchWrong"] as const;
 type VouchWord = (typeof vouchWords)[number];
@@ -31,7 +32,7 @@ export function DemoVouch({ word, here }: { word: VouchWord; here: Computer }) {
     <Vouch
       vouching={vouching}
       here={here}
-      names={{ [server]: "Servidor" }}
+      names={{ [server]: demoNames.server() }}
       acts={{
         onAnswer: (typed) =>
           setVouching(typed === null ? null : { asked: vouching.asked, at: "confirming", typed }),

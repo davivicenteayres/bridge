@@ -64,7 +64,7 @@ struct OpensWithMacTests {
         #expect(opens.turnOff().isEmpty && item.state == .off)
         item.state = .on
         item.refuses = true
-        #expect(opens.turnOff() == [EraseTexts.stillOpens])
+        #expect(opens.turnOff() == [Words.EraseTold.stillOpens])
         #expect(item.calls == ["unregister", "unregister"])
         #expect(OpensWithMac(nil).turnOff().isEmpty)
     }

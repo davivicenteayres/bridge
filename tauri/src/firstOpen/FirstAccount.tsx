@@ -1,4 +1,3 @@
-import { firstAccount } from "../words/opening.ts";
 import { useEffect } from "react";
 import type { AccountStore, AccountView, LoginFailure } from "../host/accountStore.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
@@ -7,6 +6,9 @@ import { closedLine } from "../profile/profile.ts";
 import { loginSays, mayNeedTheLog, useAccount } from "../profile/LiveProfile.tsx";
 import { FirstOpen, type LiveLogin } from "./FirstOpen.tsx";
 import type { Side } from "./film.ts";
+import { firstPage } from "../words/firstOpen.ts";
+import { profilePage } from "../words/profile.ts";
+import { buttons } from "../words/shared.ts";
 
 const OWED = "firstFilmOwed";
 type Shelf = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -52,7 +54,7 @@ export function liveLogin(
     page: {
       isGoing,
       says: isWaiting
-        ? [firstAccount.stillTrying()]
+        ? [firstPage.stillTrying()]
         : login === null
           ? closed === null
             ? []
@@ -60,19 +62,19 @@ export function liveLogin(
           : loginSays(login),
       logins: logins ?? offeredUntold,
       acts: [
-        ...(isGoing ? [{ label: "Cancelar", act: () => store.giveUp("login") }] : []),
+        ...(isGoing ? [{ label: buttons.cancel(), act: () => store.giveUp("login") }] : []),
         ...(failure?.why === "inAnotherAccount"
-          ? [{ label: "Trocar de conta…", act: onProfile }]
+          ? [{ label: profilePage.change(), act: onProfile }]
           : []),
         ...(failure !== null && mayNeedTheLog(failure)
-          ? [{ label: "Abrir o log", act: onOpenLog }]
+          ? [{ label: profilePage.openLog(), act: onOpenLog }]
           : []),
         ...((
           failure === null
             ? isWaiting || (hasGivenUp && !isGoing && isIn !== true)
             : mayEnterLater(failure)
         )
-          ? [{ label: firstAccount.later(), act: later }]
+          ? [{ label: firstPage.later(), act: later }]
           : []),
       ],
       onEnter: (provider) => store.login(provider),

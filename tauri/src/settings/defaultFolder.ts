@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { settingsFolders, settingsPage } from "../words/settings.ts";
 
 export type FolderView = {
   folder: string | null;
@@ -13,24 +14,6 @@ export type FolderSource = {
   read: () => Promise<FolderView>;
   choose: (folder: string | null) => Promise<FolderChosen>;
 };
-
-export const folderTexts = {
-  name: "Pasta padrão",
-  about:
-    "Onde um agente abre neste computador quando ninguém escolhe outra pasta. A Bridge cria a pasta na primeira vez.",
-  reading: "Lendo a pasta padrão…",
-  strange: "O núcleo mandou a pasta padrão numa forma que a tela não conhece.",
-  change: "Trocar…",
-  cancel: "Cancelar",
-  use: "Confiar e usar",
-  using: "Trocando…",
-  field: "Caminho da nova pasta padrão",
-  trust:
-    "Confiar libera, daqui em diante, as permissões e os comandos que a própria pasta traz (.claude e .mcp.json). Só confie em pasta sua.",
-  back: (factory: string) => `Voltar pra ${factory}`,
-  asksLater:
-    "A pasta mudou. Se faltar a confiança, ela é pedida quando o primeiro agente abrir nela.",
-} as const;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -58,13 +41,13 @@ export function saidBy(error: unknown): string {
     ? error
     : error instanceof Error
       ? error.message
-      : "erro sem texto";
+      : settingsPage.noText();
 }
 
 export async function checked<T>(
   answer: Promise<unknown>,
   parse: (value: unknown) => T | null,
-  strange: string = folderTexts.strange,
+  strange: string = settingsFolders.strange(),
 ) {
   const value = parse(await answer);
   if (value === null) throw new Error(strange);

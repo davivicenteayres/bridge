@@ -10,6 +10,7 @@ import { openOfAccount } from "../profile/photo.ts";
 import { homeRoad } from "./homeRoad.ts";
 import { panel } from "../words/joining.ts";
 import { tabs } from "../words/shared.ts";
+import { demoNames } from "../words/demo.ts";
 
 export const hostStore = new HostStore(coreDesk);
 export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
@@ -79,7 +80,7 @@ export type DemoComputer = (typeof words)[number];
 export const parseDemoComputer = (value: unknown): DemoComputer | null =>
   words.find((word) => word === value) ?? null;
 
-const computer: HostComputer = { machine: "02".repeat(32), name: "Servidor" };
+const computer: HostComputer = { machine: "02".repeat(32), name: demoNames.server() };
 
 export const demoHere: HostHere = {
   agents: [{ sessionId: "aa11bb22-0000-4000-8000-00000000b001", name: "side-project-b1" }],

@@ -1,4 +1,5 @@
 use crate::words::asking::asks;
+use crate::words::demo::demo_asks;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
@@ -170,24 +171,19 @@ impl MacMover for DemoMover {
 
     fn challenge<'a>(&'a self, command: &'a Command) -> MoverFuture<'a, Challenge> {
         let summary = match command {
-            Command::CrossingToWindows(_) => "O agente sai do Mac e abre no Windows.",
-            Command::CrossingToWindowsBatch(_) => "Os agentes saem do Mac e abrem no Windows.",
-            Command::CrossingToMac(_) => "O agente sai do Windows e abre no Mac.",
-            Command::SessionStop(_) => "O agente para no Mac.",
-            Command::SessionMessage(_) => "O agente do Mac recebe a mensagem.",
-            Command::MacPark(Park { now: Some(true) }) => {
-                "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
-            }
-            Command::MacPark(_) => "Os agentes do Mac param e ficam guardados pra religar.",
-            Command::SessionStart(_) => "Um agente novo abre em segundo plano no Mac.",
-            _ => "Os agentes guardados voltam a rodar no Mac.",
+            Command::CrossingToWindows(_) => demo_asks::to_windows(),
+            Command::CrossingToWindowsBatch(_) => demo_asks::several_to_windows(),
+            Command::CrossingToMac(_) => demo_asks::to_mac(),
+            Command::SessionStop(_) => demo_asks::stops(),
+            Command::SessionMessage(_) => demo_asks::message(),
+            Command::MacPark(Park { now: Some(true) }) => demo_asks::park_now(),
+            Command::MacPark(_) => demo_asks::park(),
+            Command::SessionStart(_) => demo_asks::start(),
+            _ => demo_asks::resume(),
         };
         Box::pin(std::future::ready(Ok(Challenge {
             nonce: "A".repeat(43),
-            summary: vec![
-                summary.to_owned(),
-                "Demonstração: nada muda no Mac.".to_owned(),
-            ],
+            summary: vec![summary.to_owned(), demo_asks::nothing_changes().to_owned()],
             signed: Vec::new(),
             message: message_of(command).cloned(),
         })))
