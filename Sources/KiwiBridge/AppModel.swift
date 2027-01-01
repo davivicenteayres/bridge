@@ -332,6 +332,8 @@ final class AppModel {
         openSession(session, on: computer)
     }
 
+    func forgetWindowsSessions() { sessionsRead[.windows] = nil }
+
     private func freshSessions(on computer: Computer, kept: BackgroundSessionList?) async -> BackgroundSessionList {
         if let kept, let read = sessionsRead[computer], Date().timeIntervalSince(read) < Self.sessionsEvery { return kept }
         sessionsRead[computer] = Date()

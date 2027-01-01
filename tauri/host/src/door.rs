@@ -19,6 +19,7 @@ use tokio::time::timeout;
 use crate::account::{Done, Here, Why};
 use crate::client::Short;
 use crate::errands::News;
+use crate::in_the_way::Asks;
 use crate::joins::Asked;
 use crate::login::{Code, Provider};
 use crate::readiness::Ready;
@@ -38,6 +39,7 @@ pub enum Says {
     Login { with: Provider },
     Join,
     StartOver,
+    StartOverAnyway { seen: String },
     Status,
     Updates,
     Number(String),
@@ -61,6 +63,7 @@ pub enum Tells {
     WaitsForTheirYes,
     WaitsForAVouch,
     Ended(Done),
+    AsksFirst(Asks),
     StartedOver {
         has_left: bool,
     },
@@ -73,6 +76,12 @@ pub enum Tells {
 pub enum NoPlace {
     NotSet,
     NotOnlyOurs,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Held {
+    Because(Why),
+    UntilAsked(Asks),
 }
 
 pub trait People {
@@ -89,7 +98,7 @@ pub trait People {
         is_given_up: impl Fn() -> bool,
     ) -> impl Future<Output = Done>;
 
-    fn start_over(&self) -> impl Future<Output = Result<bool, Why>>;
+    fn start_over(&self, seen: Option<String>) -> impl Future<Output = Result<bool, Held>>;
 
     fn ready(&self) -> impl Future<Output = Ready>;
 
@@ -114,8 +123,12 @@ impl People for Here {
         self.joins.join(asked, is_given_up).await
     }
 
-    async fn start_over(&self) -> Result<bool, Why> {
-        self.switch_account().await
+    async fn start_over(&self, seen: Option<String>) -> Result<bool, Held> {
+        let over = self.switch_account(seen).await;
+        over.map_err(|why| match (self.asks_first)() {
+            Some(asks) if why == Why::Moving => Held::UntilAsked(asks),
+            _ => Held::Because(why),
+        })
     }
 
     async fn ready(&self) -> Ready {
@@ -265,14 +278,24 @@ async fn serve(line: UnixStream, people: &impl People) -> bool {
                 };
                 people.join(asked, was_given_up).await
             }
-            Says::StartOver => match people.start_over().await {
-                Ok(has_left) => {
-                    is_over.set(true);
-                    drop(tells.send(Tells::StartedOver { has_left }));
-                    return;
+            again @ (Says::StartOver | Says::StartOverAnyway { .. }) => {
+                let seen = match again {
+                    Says::StartOverAnyway { seen } => Some(seen),
+                    _ => None,
+                };
+                match people.start_over(seen).await {
+                    Ok(has_left) => {
+                        is_over.set(true);
+                        drop(tells.send(Tells::StartedOver { has_left }));
+                        return;
+                    }
+                    Err(Held::UntilAsked(asks)) => {
+                        drop(tells.send(Tells::AsksFirst(asks)));
+                        return;
+                    }
+                    Err(Held::Because(why)) => Done::NotDone(why),
                 }
-                Err(why) => Done::NotDone(why),
-            },
+            }
             Says::Status => {
                 drop(tells.send(Tells::Ready(people.ready().await)));
                 return;

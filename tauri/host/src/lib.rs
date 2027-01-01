@@ -26,6 +26,8 @@ pub mod forgetting;
 #[cfg(test)]
 mod frozen;
 pub mod hands;
+#[cfg(unix)]
+pub mod in_the_way;
 pub mod inside;
 #[cfg(unix)]
 pub mod installing;

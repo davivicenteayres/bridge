@@ -18,6 +18,12 @@ pub(crate) mod tests;
 const TRIES: usize = 20;
 const TRIES_EVERY: Duration = Duration::from_millis(100);
 const DIGITS: usize = 6;
+const ASKS_AGAIN: usize = 5;
+const ANYWAY: &str = "Recomeçar mesmo assim?";
+const NOBODY_TO_ASK: &str =
+    "Nada mudou. Para recomeçar sem perguntas: bridge-host start-over --anyway";
+const KEEPS_CHANGING: &str =
+    "Nada mudou: os agentes continuam mudando de computador. Tente daqui a pouco.";
 
 pub trait Screen {
     fn say(&self, line: &str);
@@ -120,26 +126,55 @@ pub async fn agrees_to_start_over(screen: &impl Screen) -> bool {
     agrees
 }
 
-pub async fn start_over(place: &Path, screen: &impl Screen) -> Ended {
-    let has_left = match knock(place).await {
-        Err(why) => {
-            screen.say(why_not(why));
-            return Ended::Not;
-        }
-        Ok(knock) => {
-            let (mut hears, mut speaks) = knock.split();
-            speaks.say(&Says::StartOver).await;
-            match hears.next().await {
-                Some(Tells::StartedOver { has_left }) => has_left,
-                Some(Tells::Ended(done)) => return not(Some(done), screen),
-                _ => {
-                    screen.say(
-                        "O bridge-host fechou a meio e não sei se recomeçou. Corra outra vez: bridge-host start-over",
-                    );
-                    return Ended::Not;
-                }
+async fn asks_to_start_over(
+    place: &Path,
+    anyway: bool,
+    screen: &impl Screen,
+) -> Result<bool, Ended> {
+    let mut first = Says::StartOver;
+    for _ in 0..ASKS_AGAIN {
+        let knock = match knock(place).await {
+            Ok(knock) => knock,
+            Err(why) => {
+                screen.say(why_not(why));
+                return Err(Ended::Not);
+            }
+        };
+        let (mut hears, mut speaks) = knock.split();
+        speaks.say(&first).await;
+        let asks = match hears.next().await {
+            Some(Tells::StartedOver { has_left }) => return Ok(has_left),
+            Some(Tells::Ended(done)) => return Err(not(Some(done), screen)),
+            Some(Tells::AsksFirst(asks)) => asks,
+            _ => {
+                screen.say(
+                    "O bridge-host fechou a meio e não sei se recomeçou. Corra outra vez: bridge-host start-over",
+                );
+                return Err(Ended::Not);
+            }
+        };
+        asks.lines.iter().for_each(|it| screen.say(it));
+        if !anyway {
+            let says = decides(ANYWAY, screen).await;
+            if says != Some(true) {
+                screen.say(if says.is_none() {
+                    NOBODY_TO_ASK
+                } else {
+                    "Nada mudou."
+                });
+                return Err(Ended::Not);
             }
         }
+        first = Says::StartOverAnyway { seen: asks.seen };
+    }
+    screen.say(KEEPS_CHANGING);
+    Err(Ended::Not)
+}
+
+pub async fn start_over(place: &Path, anyway: bool, screen: &impl Screen) -> Ended {
+    let has_left = match asks_to_start_over(place, anyway, screen).await {
+        Ok(has_left) => has_left,
+        Err(ended) => return ended,
     };
     screen.say("Este computador recomeçou, e as pontes dele caíram.");
     if !has_left {
@@ -314,7 +349,7 @@ async fn talk(
                 "Este Servidor já tem outro computador ligado. Agora abra a Bridge nesse e digite lá o número que o computador novo mostra.",
             ),
             Tells::Ended(done) => return Some(done),
-            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::Ready(_) | Tells::Closed | Tells::Moving => {}
+            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::AsksFirst(_) | Tells::Ready(_) | Tells::Closed | Tells::Moving => {}
         }
     }
 }

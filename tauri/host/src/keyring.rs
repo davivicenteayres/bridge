@@ -14,7 +14,7 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
-use crate::starting_again::{Again, finish, start_again};
+use crate::starting_again::{Again, MayGo, finish, start_again};
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -224,7 +224,7 @@ mod here {
     };
 
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::chip::{ChipSigner, yes_here};
@@ -297,7 +297,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }
@@ -343,7 +343,7 @@ mod here {
 #[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::link::{Answer, QUICK, Question, yes_of};
@@ -449,7 +449,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }
