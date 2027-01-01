@@ -37,13 +37,26 @@ agents() { "$claude" agents --json --all; }
 field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.argv[1])) for a in json.load(sys.stdin)))' "$1"; }
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 
-open -n "$app" --args --section agents
-for _ in {1..50}; do
-  pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --section agents" || true)
-  [ -z "$pid" ] || break
-  sleep 0.1
-done
-[ -n "$pid" ] || fail "o app não abriu"
+start() {
+  open -n "$app" --args --section "$1"
+  pid=
+  for _ in {1..50}; do
+    pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --section $1" || true)
+    [ -z "$pid" ] || return 0
+    sleep 0.1
+  done
+  fail "o app não abriu"
+}
+quit() {
+  kill "$pid"
+  for _ in {1..50}; do kill -0 "$pid" 2>/dev/null || { pid=; return 0; }; sleep 0.1; done
+  fail "o app não fechou em 5 s"
+}
+saved() { grep -q "\"$1\"" "$HOME/Library/Application Support/KiwiBridge/presets.json"; }
+kept() { [ "$(defaults read "$bundle" "$1" 2>/dev/null)" = "$2" ] || fail "'$1' devia ter ficado '$2'"; }
+bundle=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
+
+start agents
 
 step="responder à pergunta da primeira vez"
 press click "Sim, pode aceitar sozinha"
@@ -86,13 +99,64 @@ press click "Cancelar"
 step="parar"
 press click "Parar o agente $name"
 press click "Parar"
-press gone "$name"
+press gone "Parar o agente $name"
 [ "$(count)" = 0 ] || fail "o agente devia ter saído da lista"
 [ -f "$talk" ] || fail "parar apagou a conversa"
 
+step="criar e salvar um preset"
+press click "Presets"
+press click "Novo preset"
+press keeps "Nome" "Novo preset"
+press type "Nome" "Ensaio"
+! saved "Ensaio" || fail "o nome foi guardado antes de Salvar"
+press click "Salvar"
+press gone "não salvo"
+saved "Ensaio" || fail "Salvar não guardou o preset"
+
+step="sair com um preset por salvar, e continuar"
+press type "Nome" "Outro nome"
+press click "Agentes"
+press says "Descartar as alterações em Ensaio?"
+press click "Continuar editando"
+press keeps "Nome" "Outro nome"
+
+step="sair com um preset por salvar, e descartar"
+press click "Agentes"
+press click "Descartar"
+press says "Novo agente no Mac"
+press click "Presets"
+press keeps "Nome" "Ensaio"
+! saved "Outro nome" || fail "descartar guardou a mudança"
+
+step="modo e movimento"
+press click "Ajustes"
+press click "Escuro"
+press chosen "Escuro"
+press click "Reduzido"
+press chosen "Reduzido"
+kept theme.mode dark
+kept appearance.motion reduzido
+
+step="fechar e abrir de novo"
+quit
+start settings
+press chosen "Escuro"
+press chosen "Reduzido"
+
+step="apagar um preset"
+press click "Presets"
+press click "Ensaio, *"
+press click "Apagar"
+press says "Apagar o preset Ensaio?"
+press click "Cancelar"
+press gone "Apagar o preset Ensaio?"
+saved "Ensaio" || fail "cancelar apagou o preset"
+press click "Apagar"
+press says "Apagar o preset Ensaio?"
+press click "Apagar"
+press gone "Ensaio"
+! saved "Ensaio" || fail "o preset continua guardado"
+
 step="fechar"
-kill "$pid"
-for _ in {1..50}; do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
-! kill -0 "$pid" 2>/dev/null || fail "o app não fechou em 5 s"
-pid=
-echo "buttons-mac: na app que vai para as pessoas, abrir, escrever e parar fazem o que dizem, e cancelar não faz nada."
+quit
+echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets e Ajustes fazem o que dizem, e cancelar não muda nada."
