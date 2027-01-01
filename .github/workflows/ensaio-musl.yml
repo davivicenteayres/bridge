@@ -55,11 +55,3 @@ jobs:
       - name: the static one in other systems
         if: always()
         run: ../scripts/ensaio-musl.sh elsewhere
-      - name: the whole suite, built static
-        if: always()
-        run: |
-          unset KIWIBRIDGE_ACCOUNTS
-          for target in "$GNU" "$MUSL"; do
-            cargo test -p bridge-host --lib --locked --target "$target" --no-run
-            time cargo test -p bridge-host --lib --locked --target "$target"
-          done

@@ -4,13 +4,15 @@ set -euo pipefail
 work=$(mktemp -d "$RUNNER_TEMP/ensaio-musl.XXXXXX")
 export XDG_DATA_HOME="$work/data"
 mkdir -p "$XDG_DATA_HOME"
+mkfifo "$work/open"
+exec 9<>"$work/open"
 case ${1:-} in
   weigh)
     bad=0
     for round in 1 2 3; do
       for target in "$GNU" "$MUSL"; do
         log="$work/$target.$round.log"
-        "$RUNNER_TEMP/$target/bridge-host" --weigh </dev/null >"$log" 2>&1 &
+        "$RUNNER_TEMP/$target/bridge-host" --weigh <&9 >"$log" 2>&1 &
         pid=$!
         sleep 30
         before=$(awk '{ print $14 + $15 }' "/proc/$pid/stat")
@@ -33,9 +35,9 @@ case ${1:-} in
     chmod 755 "$work" "$work/bridge-host"
     for image in alpine:3 debian:11-slim ubuntu:20.04 ubuntu:26.04 fedora:latest amazonlinux:2; do
       echo "== $image"
-      docker run --rm --user 1000:1000 --env HOME=/tmp --volume "$work/bridge-host:/bridge-host:ro" "$image" \
+      docker run --rm --interactive --user 1000:1000 --env HOME=/tmp --volume "$work/bridge-host:/bridge-host:ro" "$image" \
         sh -c 'ls /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt 2>/dev/null; timeout 25 /bridge-host --weigh; echo "saiu com $?"' \
-        </dev/null >"$work/said" 2>&1 || true
+        <&9 >"$work/said" 2>&1 || true
       cat "$work/said"
       grep -q "saiu com \(124\|143\)" "$work/said" || { echo "$image: não ficou aberto" >&2; bad=1; }
     done
