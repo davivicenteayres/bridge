@@ -176,6 +176,33 @@ final class Meddler: Sendable {
         scene.isWhole("\(options)")
     }
 
+    @Test func whoWakesWhileListedStopsTheMoveAtTheNextStep() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        let mover = backEngine(ops, store)
+        for calm in 0...3 {
+            ops.state.withLock {
+                $0.calls = []
+                $0.options = nil
+                $0.aliveOnWindows = Array(repeating: false, count: calm) + [true]
+            }
+            guard case .failure(.failed(let step, _)) = await mover.cross(returningAgent) else { Issue.record("devia parar"); return }
+            #expect(step == [.commitWork, .bringCode, .moveConversation, .startOnMac][calm] && !ops.calls.contains("start"))
+        }
+        ops.state.withLock { $0.options = ["--model", "haiku"] }
+        _ = try await arrived(ops, mover)
+        for calm in 0...3 {
+            ops.state.withLock {
+                $0.calls = []
+                $0.options = nil
+                $0.dying = Array(repeating: false, count: calm) + [true]
+            }
+            guard case .failure(.failedBack(let step, _)) = await mover.sendBack(returningAgent.sessionID) else { Issue.record("devia parar"); return }
+            #expect(step == [.commitWork, .sendCode, .moveConversation, .startOnWindows][calm] && !ops.calls.contains("startWin"))
+        }
+    }
+
     @Test func theUndoResumesWithTheSameOptionsOnBothSides() async throws {
         let scene = try await Scene(.known)
         defer { scene.clean() }

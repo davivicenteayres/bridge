@@ -356,13 +356,21 @@ struct NativeWorld {
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private static let template = Task {
+        let root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        _ = try await sh(root, "git init -q -b main windows-repo && cd windows-repo && echo one > a.txt && git add a.txt && git commit -qm base")
+        _ = try await sh(root, "git clone -q windows-repo mac-repo && cd windows-repo && git checkout -q -b t12-fix && echo two >> a.txt")
+        _ = try await sh("\(root)/windows-repo", "git commit -qam feito && echo three >> a.txt && echo new > b.txt")
+        return root
+    }
+
     init(named: String? = nil) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
         let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
-        for dir in [repo, disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
-        _ = try await Self.sh(repo, "git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base")
-        _ = try await Self.sh(root, "git clone -q windows-repo mac-repo")
-        _ = try await Self.sh(repo, "git checkout -q -b t12-fix && echo two >> a.txt && git commit -qam feito && echo three >> a.txt && echo new > b.txt")
+        let template = try await Self.template.value
+        try FileManager.default.copyItem(atPath: template, toPath: root)
+        for dir in [disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
         let files: [(String, Data)] =
             [
                 (nativeConversation, Self.conversationBytes), (".claude/jobs/7f3c2a10/state.json", try FakeNativeWindows.state(Self.options)),
