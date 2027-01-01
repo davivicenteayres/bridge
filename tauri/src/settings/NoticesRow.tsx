@@ -8,6 +8,11 @@ const coreNotices: NoticesSource = {
   openSettings: () => invoke("open_notice_settings"),
 };
 
+export const demoNoticesOff: NoticesSource = {
+  areOff: async () => true,
+  openSettings: async () => {},
+};
+
 export function NoticesOff({ problem, onOpen }: { problem: string | null; onOpen: () => void }) {
   return (
     <li>
@@ -30,7 +35,7 @@ export function NoticesOff({ problem, onOpen }: { problem: string | null; onOpen
   );
 }
 
-export function NoticesRow({ source = coreNotices }: { source?: NoticesSource }) {
+export function NoticesRow({ source = coreNotices }: { source?: NoticesSource | undefined }) {
   const [areOff, setOff] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {

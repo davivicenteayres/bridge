@@ -49,7 +49,7 @@ impl Notices {
         lasts: Duration,
         on_click: impl Fn() + Send + 'static,
     ) -> windows::core::Result<()> {
-        self.take_back()?;
+        drop(self.take_back());
         let page = XmlDocument::new()?;
         page.LoadXml(&HSTRING::from(SHELL))?;
         let lines = page.GetElementsByTagName(&HSTRING::from("text"))?;
@@ -71,10 +71,19 @@ impl Notices {
     }
 
     pub fn take_back(&mut self) -> windows::core::Result<()> {
-        match self.shown.take() {
-            Some(toast) => self.notifier()?.Hide(&toast),
-            None => Ok(()),
+        let Some(toast) = self.shown.take() else {
+            return Ok(());
+        };
+        let hidden = self.notifier().and_then(|notifier| notifier.Hide(&toast));
+        if self.is_kept().is_ok_and(|is_kept| !is_kept) {
+            return Ok(());
         }
+        hidden
+    }
+
+    fn is_kept(&self) -> windows::core::Result<bool> {
+        let history = ToastNotificationManager::History()?;
+        Ok(history.GetHistoryWithId(&self.app)?.Size()? > 0)
     }
 }
 
@@ -158,6 +167,10 @@ mod tests {
         tell(&mut notices, 5).unwrap();
         assert!(becomes(1), "it came again");
         assert!(becomes(0), "its time ended, and nobody took it back");
+        tell(&mut notices, 5).unwrap();
+        assert!(becomes(1), "the one that ended does not stop the next");
+        assert!(becomes(0), "which ends too");
+        notices.take_back().unwrap();
         drop(registered);
     }
 }

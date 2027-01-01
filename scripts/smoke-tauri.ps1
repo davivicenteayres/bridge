@@ -1120,10 +1120,12 @@ if ($Demo) {
       @{ Word = "enter"; Says = "Entrar com GitHub" },
       @{ Word = "enterGithub"; Says = "Entrar com GitHub"; Never = "Google" },
       @{ Word = "enterOther"; Says = "outra conta" },
-      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" },
+      @{ Word = "noticesOff"; Says = "desligadas no Windows"; Section = "settings" }
     )) {
     $still = "$($shot.Still)"
-    $options = @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    $section = if ($shot.Section) { $shot.Section } else { "bridge" }
+    $options = @("--demo", "--section", $section, "--demo-computer", $shot.Word)
     if ($still) { $options += @("--demo-motion", "reduzido") }
     $ponte = Open-Bridge $options
     try {

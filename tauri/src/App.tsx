@@ -1,5 +1,6 @@
 import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
 import { Vouch } from "./ponte/Vouch.tsx";
+import { demoNoticesOff } from "./settings/NoticesRow.tsx";
 import {
   useCallback,
   useEffect,
@@ -114,7 +115,11 @@ function Content({
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
-      return <SettingsTab here={here} link={link} answersOthers={answers} />;
+      return demoComputer === "noticesOff" ? (
+        <SettingsTab here={here} link={link} answersOthers notices={demoNoticesOff} />
+      ) : (
+        <SettingsTab here={here} link={link} answersOthers={answers} />
+      );
     case "profile":
       if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
       return hasAccounts ? (
