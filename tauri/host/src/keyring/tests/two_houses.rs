@@ -8,6 +8,8 @@ use super::two_computers::{
     seen, step, text, until_true,
 };
 
+const ENDS_KEPT: &str = "one\r\ntwo\r\n";
+const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
@@ -209,10 +211,12 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     let place = &server.place;
     place.git(&["switch", "-q", "-c", "work"]);
     place.write("b.txt", "committed\n");
+    place.write("kept.txt", ENDS_KEPT);
     place.git(&["add", "-A"]);
     place.git(&["commit", "-qm", "second"]);
     place.write("a.txt", "changed\n");
     place.write("new.txt", "new\n");
+    place.write("ends.txt", ENDS_NEW);
     let there_now = place.root.join(PROJECT);
     std::fs::write(there_now.join("big.bin"), heavy(7)).unwrap();
     let code = seen(&mut home, &json!(on), &first);
@@ -232,6 +236,10 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         ("b.txt", "committed\n"),
         ("new.txt", "new\n"),
     ] {
+        let read = std::fs::read_to_string(apart.join(path)).unwrap();
+        assert_eq!(read.replace("\r\n", "\n"), wanted, "{path}");
+    }
+    for (path, wanted) in [("kept.txt", ENDS_KEPT), ("ends.txt", ENDS_NEW)] {
         let read = std::fs::read_to_string(apart.join(path)).unwrap();
         assert_eq!(read, wanted, "{path}");
     }
@@ -254,11 +262,19 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     );
     assert_eq!(home.agent("docs-1"), None);
     assert_eq!(server.id_of("docs-1"), first);
-    let read = std::fs::read_to_string(there_now.join("a.txt")).unwrap();
-    assert_eq!(read, "changed here\n");
+    for (path, wanted) in [
+        ("a.txt", "changed here\n"),
+        ("b.txt", "committed\n"),
+        ("new.txt", "new\n"),
+        ("kept.txt", ENDS_KEPT),
+        ("ends.txt", ENDS_NEW),
+    ] {
+        let read = std::fs::read_to_string(there_now.join(path)).unwrap();
+        assert_eq!(read, wanted, "{path}");
+    }
     assert_eq!(std::fs::read(there_now.join("big.bin")).unwrap(), heavy(8));
     let changed = server.place.git(&["status", "--porcelain"]);
-    assert_eq!(changed, "M a.txt\n?? big.bin\n?? new.txt");
+    assert_eq!(changed, "M a.txt\n?? big.bin\n?? ends.txt\n?? new.txt");
 
     assert_eq!(home.was_asked("confirm"), once_a_day);
 
