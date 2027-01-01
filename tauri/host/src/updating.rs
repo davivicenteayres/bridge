@@ -150,6 +150,7 @@ fn write(place: &Path, content: &[u8], mode: u32) -> io::Result<()> {
 fn delete(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(why) if why.kind() != io::ErrorKind::NotFound => Err(why),
+        Err(_) if path.parent().is_some_and(|it| !it.exists()) => Ok(()),
         _ => sync_folder_of(path),
     }
 }
