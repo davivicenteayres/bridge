@@ -11,6 +11,7 @@ struct ParkRunState: Equatable {
         case waiting
         case working
         case parked
+        case parkedButMayWake
         case resumed
         case problem(String)
     }
@@ -36,6 +37,7 @@ struct ParkRunState: Equatable {
         case .waiting(let a): set(a.block, .waiting)
         case .turnEnded(let a), .stopping(let a): set(a.block, .working)
         case .done(let a, .parked): set(a.block, .parked)
+        case .done(let a, .parkedButMayWake): set(a.block, .parkedButMayWake)
         case .done(let a, .leftRunning(let why)): set(a.block, .problem(why))
         }
     }
@@ -56,7 +58,7 @@ struct ParkRunState: Equatable {
     var note: String? { kind == .resume || !finished ? nil : MacParker.leftOpenNote(leftOpen) }
 
     var summary: String {
-        let done = rows.filter { $0.state == .parked || $0.state == .resumed }.count
+        let done = rows.filter { [.parked, .parkedButMayWake, .resumed].contains($0.state) }.count
         let left = rows.filter { if case .problem = $0.state { true } else { false } }.count
         switch kind {
         case .park:
@@ -213,7 +215,7 @@ struct ParkRunPanel: View {
         switch state {
         case .waiting: Image(systemName: "hourglass").foregroundStyle(.yellow)
         case .working: ProgressView().controlSize(.mini)
-        case .parked: Image(systemName: "parkingsign.circle.fill").foregroundStyle(.blue)
+        case .parked, .parkedButMayWake: Image(systemName: "parkingsign.circle.fill").foregroundStyle(.blue)
         case .resumed: Image(systemName: "checkmark.circle.fill").foregroundStyle(.live)
         case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.decide)
         }
@@ -224,6 +226,7 @@ struct ParkRunPanel: View {
         case .waiting: "terminando o turno"
         case .working: run.kind == .resume ? "voltando…" : "parando…"
         case .parked: "estacionado"
+        case .parkedButMayWake: "estacionado, mas outro programa ainda pode acordar"
         case .resumed: "voltou"
         case .problem(let why): why
         }

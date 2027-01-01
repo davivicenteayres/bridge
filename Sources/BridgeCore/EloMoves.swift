@@ -346,7 +346,7 @@ public struct EloParkProgress: Sendable {
             done += 1
             let name = Self.name(agent)
             switch outcome {
-            case .parked: moved.done.append(name)
+            case .parked, .parkedButMayWake: moved.done.append(name)
             case .leftRunning: moved.problems.append("\(name) continua rodando no Mac.")
             }
             return progress("\(name) parou")

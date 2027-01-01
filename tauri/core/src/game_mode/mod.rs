@@ -254,6 +254,10 @@ fn name_of(session: &Session) -> String {
     name.unwrap_or("um agente").to_owned()
 }
 
+fn names<'a>(sessions: impl Iterator<Item = &'a Session>) -> String {
+    sessions.map(name_of).collect::<Vec<_>>().join(", ")
+}
+
 fn plural(count: usize, one: &str, many: &str) -> String {
     if count == 1 {
         format!("1 {one}")
@@ -421,12 +425,17 @@ impl GameMode {
             step: ModeStep::StopSupervisor,
             state: StepState::Done(None),
         });
-        let awake = self.awake_among(&open).await;
+        let awake = match self.listed_among(&open).await {
+            Ok(listed) => names(listed.iter().filter(|session| session.is_alive())),
+            Err(why) => {
+                let why = format!(
+                    "Parei os agentes, mas não consegui conferir se ficaram parados: {why}"
+                );
+                return (false, why);
+            }
+        };
         if !awake.is_empty() {
-            let why = format!(
-                "O Windows não ficou livre: outro programa voltou a ligar {}",
-                awake.join(", ")
-            );
+            let why = format!("O Windows não ficou livre: outro programa voltou a ligar {awake}");
             return (false, why);
         }
         (
@@ -464,20 +473,17 @@ impl GameMode {
         }
         state(StepState::Running);
         let mut problems = self.stop_and_take_off(open, parked).await;
-        let woken: Vec<Session> = self
-            .listed_among(open)
-            .await
-            .into_iter()
-            .filter(Session::is_alive)
-            .collect();
-        if !woken.is_empty() {
-            problems = self.stop_and_take_off(&woken, parked).await;
+        if let Ok(listed) = self.listed_among(open).await {
+            let woken: Vec<Session> = listed.into_iter().filter(Session::is_alive).collect();
+            if !woken.is_empty() {
+                problems = self.stop_and_take_off(&woken, parked).await;
+            }
         }
-        let may_wake: Vec<String> = self.listed_among(open).await.iter().map(name_of).collect();
-        if !may_wake.is_empty() {
+        let still_listed = self.listed_among(open).await.unwrap_or_default();
+        if !still_listed.is_empty() {
             problems.push(format!(
                 "{} na lista do Claude: outro programa ainda pode acordar",
-                may_wake.join(", ")
+                names(still_listed.iter())
             ));
         }
         state(if problems.is_empty() {
@@ -510,20 +516,15 @@ impl GameMode {
         problems
     }
 
-    async fn listed_among(&self, open: &[Session]) -> Vec<Session> {
-        let listed = self.sessions.list().await.sessions.into_iter();
-        listed
+    async fn listed_among(&self, open: &[Session]) -> Result<Vec<Session>, String> {
+        let list = self.sessions.list().await;
+        if let Some(problem) = list.problem {
+            return Err(problem);
+        }
+        let listed = list.sessions.into_iter();
+        Ok(listed
             .filter(|now| open.iter().any(|was| was.session_id == now.session_id))
-            .collect()
-    }
-
-    async fn awake_among(&self, open: &[Session]) -> Vec<String> {
-        let listed = self.listed_among(open).await;
-        listed
-            .iter()
-            .filter(|session| session.is_alive())
-            .map(name_of)
-            .collect()
+            .collect())
     }
 
     async fn wait_turns(&self, alive: &[&Session], now: bool, cancel: &AtomicBool, emit: Emit<'_>) {

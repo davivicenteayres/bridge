@@ -507,7 +507,7 @@ struct EndSessionButton: View {
     @State private var asking = false
     @State private var ending = false
 
-    private var confirmation: SessionEnd.Confirmation { SessionEnd.confirmation(session, on: computer.device, seat: seat) }
+    private var confirmation: SessionEnd.Confirmation { SessionEnd.confirmation(session, on: computer.device) }
 
     var body: some View {
         Button {

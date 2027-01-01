@@ -164,4 +164,29 @@ mod tests {
         ));
         assert!(!in_claude_worktree("/Users/dev/app-b1"));
     }
+
+    #[test]
+    fn a_state_the_claude_no_longer_writes_like_this_is_never_read_as_no_options() {
+        let home = std::env::temp_dir().join(format!("bridge-kept-{}", std::process::id()));
+        let job = home.join(".claude").join("jobs").join("4c86d518");
+        let read = || super::read(&home, "4c86d518", "/Users/dev/app", &[]);
+        assert_eq!(read(), None);
+        std::fs::create_dir_all(&job).unwrap();
+        for text in [
+            "",
+            "{",
+            "[]",
+            "{}",
+            r#"{"respawnFlags":null}"#,
+            r#"{"respawnFlags":"--model haiku"}"#,
+            r#"{"respawnFlags":[1]}"#,
+            r#"{"respawnFlags":[],"worktreePath":"/x"}"#,
+        ] {
+            std::fs::write(job.join("state.json"), text).unwrap();
+            assert_eq!(read(), None, "{text}");
+        }
+        std::fs::write(job.join("state.json"), r#"{"respawnFlags":[]}"#).unwrap();
+        assert_eq!(read(), Some(Vec::new()));
+        std::fs::remove_dir_all(home).unwrap();
+    }
 }

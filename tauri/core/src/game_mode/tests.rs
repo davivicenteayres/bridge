@@ -53,6 +53,7 @@ struct World {
     another_wakes: Waker,
     calls: usize,
     refuses_removal: bool,
+    list_dies_after_stopping: bool,
     forgotten_come_back_as_copies: bool,
 }
 
@@ -130,6 +131,11 @@ impl World {
     fn claude(&mut self, arguments: &[String]) -> CommandResult {
         let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
         match words.as_slice() {
+            ["agents", "--json", "--all"]
+                if self.list_dies_after_stopping && self.sessions.iter().all(|l| !l.alive) =>
+            {
+                CommandResult::failure(1, "supervisor did not respond")
+            }
             ["agents", "--json", "--all"] => self.list(),
             ["stop", short] => {
                 for live in &mut self.sessions {
@@ -1048,4 +1054,22 @@ async fn an_old_journal_says_who_came_back_without_its_options() {
                 .to_owned()
         ))
     );
+}
+
+#[tokio::test]
+async fn a_list_that_dies_after_the_stop_is_not_read_as_everyone_asleep() {
+    let setup = build(
+        World {
+            list_dies_after_stopping: true,
+            ..two_sessions()
+        },
+        false,
+    );
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(!ok);
+    assert!(
+        finished(&events).starts_with("Parei os agentes, mas não consegui conferir"),
+        "{events:?}"
+    );
+    assert_eq!(setup.store.load().unwrap().unwrap().sessions.len(), 2);
 }
