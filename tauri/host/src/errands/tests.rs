@@ -441,3 +441,75 @@ async fn a_name_goes_to_the_computer_the_person_chose() {
     let (_bridge, _, ended) = bridge.asks(4, names(HERE)).await;
     assert_eq!(ended, json!({"notDone": "notThere"}));
 }
+
+fn is_awake(side: &There) -> bool {
+    side.agent().status.is_some()
+}
+
+fn two_with_names((here, there): (There, There)) -> (There, There, CrossingId) {
+    here.hands.is_here(HERE);
+    there.hands.is_here(THERE);
+    let id = here.arrivals.ledger().all().unwrap().remove(0).id;
+    (here, there, id)
+}
+
+#[tokio::test]
+async fn the_person_says_who_stays_and_later_turns_the_other_on() {
+    for stays in ["here", "there"] {
+        let (here, there, crossing) = two_with_names(two_awake(false).await);
+        let bridge = Bridge::of(&here, &there);
+        let what = json!({"choose": {"crossing": crossing, "stays": stays}});
+        let (bridge, _, ended) = bridge.asks(1, what.clone()).await;
+        assert!(ended["refused"].is_null(), "{stays}: {ended}");
+        let expected = (stays == "here", stays == "there");
+        assert_eq!((is_awake(&here), is_awake(&there)), expected, "{ended}");
+        let (bridge, _, _) = bridge.asks(2, what).await;
+        assert_eq!((is_awake(&here), is_awake(&there)), expected);
+        if stays == "here" {
+            continue;
+        }
+        let back = json!({"turnOnHere": {"crossing": crossing, "may": "takeBack"}});
+        let (bridge, _, ended) = bridge.asks(3, back.clone()).await;
+        assert_eq!(ended["refused"], "stillRunning", "{ended}");
+        assert!(!is_awake(&here));
+        there.agent().status = None;
+        let (_bridge, _, ended) = bridge.asks(4, back).await;
+        assert_eq!(ended["here"], "back", "{ended}");
+        assert!(is_awake(&here) && !is_awake(&there));
+    }
+}
+
+#[tokio::test]
+async fn no_answer_turns_nobody_on_until_the_person_insists() {
+    let (here, there, crossing) = two_with_names(two_awake(false).await);
+    let bridge = Bridge::of(&here, &there);
+    let what = json!({"choose": {"crossing": crossing, "stays": "there"}});
+    let (bridge, _, _) = bridge.asks(1, what).await;
+    drop(bridge);
+    there.agent().status = None;
+    let off = OneRoad(there.hands.clone(), Some(Lost::NeverSent), None);
+    let bridge = Bridge::over(&here, off);
+    let on = |may: &str| json!({"turnOnHere": {"crossing": crossing, "may": may}});
+    let (bridge, _, ended) = bridge.asks(1, on("takeBack")).await;
+    assert_eq!(ended["moved"]["unsettled"], "lineLost", "{ended}");
+    assert!(!is_awake(&here));
+    let (_bridge, _, ended) = bridge.asks(2, on("turnOnAnyway")).await;
+    assert_eq!(ended["here"], "back", "{ended}");
+    assert!(is_awake(&here));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_other_is_asked_once_a_minute_at_most_and_only_what_changed_is_told() {
+    let (here, there, crossing) = two_with_names(two_awake(false).await);
+    let road = Direct(there.hands.clone(), None, None);
+    here.hands.settle(&road).await;
+    here.agent().status = None;
+    here.hands.settle(&road).await;
+    assert!(here.hands.asks_how_it_stands(&road).await.is_empty());
+    there.agent().status = None;
+    let news = here.hands.asks_how_it_stands(&road).await;
+    assert_eq!(news, [(crossing, Moved::Stayed(Because::LineLost))]);
+    assert!(here.hands.may_ask(THERE) && !here.hands.may_ask(THERE));
+    tokio::time::advance(Duration::from_secs(61)).await;
+    assert!(here.hands.may_ask(THERE));
+}

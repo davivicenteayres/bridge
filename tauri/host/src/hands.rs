@@ -312,6 +312,7 @@ struct Core {
     this_one: OnceLock<MachineId>,
     wanting: std::sync::Mutex<BTreeMap<String, choosing::Wanting>>,
     silent: std::sync::Mutex<BTreeSet<String>>,
+    asked_at: std::sync::Mutex<BTreeMap<MachineId, tokio::time::Instant>>,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -365,6 +366,7 @@ impl CoreHands {
             this_one: OnceLock::new(),
             wanting: std::sync::Mutex::default(),
             silent: std::sync::Mutex::default(),
+            asked_at: std::sync::Mutex::default(),
         }))
     }
 

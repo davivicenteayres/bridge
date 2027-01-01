@@ -146,7 +146,9 @@ struct HostWarning: Equatable, Identifiable {
 
     func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
 
-    func saw(_ kept: HostKeptAside) { ask(.sawKeptAside(crossing: kept.crossing, isTalk: kept.commit == nil), HostShown(agent: "", there: HostComputer.another)) }
+    func saw(_ kept: HostKeptAside) {
+        ask(.sawKeptAside(crossing: kept.crossing, isTalk: kept.commit == nil), HostShown(agent: "", there: HostComputer.another))
+    }
 
     enum Doing {
         case waits, going, over, draft

@@ -111,21 +111,26 @@ import Testing
         let photo = try #require(HostPhoto(pixels: pixels))
         let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
         let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
-        let all =
-            requests.dropLast() + [
-                .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
-                .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
-                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway),
-                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .takeBack),
-                .stays(.here, crossing: String(repeating: "a", count: 32), on: there, agent: Self.agent),
-                .stays(.there, crossing: String(repeating: "a", count: 32), on: there, agent: Self.agent),
-                .cancelComing(crossing: String(repeating: "a", count: 32)), .crossings,
-                .sawKeptAside(crossing: String(repeating: "b", count: 32), isTalk: false),
-                .sawKeptAside(crossing: String(repeating: "b", count: 32), isTalk: true), .setUnreadableAside,
-                .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
-                .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
-            ]
+        let (a, b) = (String(repeating: "a", count: 32), String(repeating: "b", count: 32))
+        let first: [HostRequest] = [
+            .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
+            .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
+        ]
+        let stuck: [HostRequest] = [
+            .turnOnHere(crossing: a, may: .turnOnAnyway),
+            .turnOnHere(crossing: a, may: .takeBack),
+            .stays(.here, crossing: a, on: there, agent: Self.agent),
+            .stays(.there, crossing: a, on: there, agent: Self.agent),
+            .cancelComing(crossing: a), .crossings,
+            .sawKeptAside(crossing: b, isTalk: false),
+            .sawKeptAside(crossing: b, isTalk: true), .setUnreadableAside,
+        ]
+        let last: [HostRequest] = [
+            .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
+            .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
+            .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
+        ]
+        let all = Array(requests.dropLast()) + first + stuck + last
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {
             #expect(try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(request)) == shared.wants.what)

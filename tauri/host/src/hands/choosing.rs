@@ -6,6 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use bridge_core::sessions::Session;
 use serde_json::Value;
+use tokio::time::Instant;
 
 use super::conducting::{Because, Far, Moved, insist};
 use super::moving::{Followed, Following, now, refused, theirs};
@@ -16,6 +17,7 @@ use crate::order::Action;
 use crate::peers::MachineId;
 
 const MOST_TO_COUNT: u64 = 64 * 1024 * 1024;
+const ASKS_AGAIN_AFTER: Duration = Duration::from_secs(60);
 const LOOKS: usize = 10;
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 
@@ -134,16 +136,43 @@ impl CoreHands {
         on.map_err(Because::Refused)
     }
 
-    pub async fn asks_how_it_stands(&self, far: &impl Far) {
+    pub async fn asks_how_it_stands(&self, far: &impl Far) -> Vec<(CrossingId, Moved)> {
+        let mut news = Vec::new();
         for known in self.0.waits_on(far.machine()) {
+            let was_silent = held(&self.0.silent).contains(known.id.as_str());
             let asked = self.0.tells_of_two(far, &known.id).await;
-            let mut silent = held(&self.0.silent);
-            if matches!(asked, Err(Because::LineLost)) {
-                silent.insert(known.id.as_str().to_owned());
+            let is_silent = matches!(asked, Err(Because::LineLost));
+            if is_silent {
+                self.has_no_answer(&known.id);
             } else {
-                silent.remove(known.id.as_str());
+                held(&self.0.silent).remove(known.id.as_str());
             }
+            let there = self.crossing(&known.id).and_then(|now| now.two);
+            let is_awake = there.map(|it| it.is_awake);
+            if is_silent == was_silent && is_awake == known.two.map(|it| it.is_awake) {
+                continue;
+            }
+            let is_twice = is_awake == Some(true) && self.stands_awake_here(&known.id).await;
+            news.push((
+                known.id,
+                if is_twice {
+                    Moved::Unsettled(Because::TwoAwake)
+                } else {
+                    Moved::Stayed(Because::LineLost)
+                },
+            ));
         }
+        news
+    }
+
+    pub fn may_ask(&self, there: MachineId) -> bool {
+        let mut asked = held(&self.0.asked_at);
+        let before = asked.get(&there);
+        if before.is_some_and(|at| at.elapsed() < ASKS_AGAIN_AFTER) {
+            return false;
+        }
+        asked.insert(there, Instant::now());
+        true
     }
 
     pub fn is_one_of_two(&self, known: &Crossing) -> bool {

@@ -237,10 +237,24 @@ pub async fn serve(
             let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
             let is_over = matches!(ended, Ended::StartAgain | Ended::SwitchedAccount { .. });
             link.ended(wish.errand, ended);
+            if matches!(wish.what, Wanted::Crossings) {
+                asks_the_others(&link, &hands, &*roads).await;
+            }
             if is_over {
                 link.closes();
             }
         });
+    }
+}
+
+async fn asks_the_others(link: &Link, hands: &CoreHands, roads: &impl Roads) {
+    for there in hands.waits_on() {
+        let road = roads.to(there, None).filter(|_| hands.may_ask(there));
+        let Some(road) = road else { continue };
+        let asked = tokio::time::timeout(ASKS_FOR, hands.asks_how_it_stands(&road));
+        for (crossing, how) in asked.await.unwrap_or_default() {
+            link.settled(crossing, how);
+        }
     }
 }
 

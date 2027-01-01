@@ -71,6 +71,7 @@ public struct HostPhrases: Sendable, Decodable {
     private static let keptTalk = "keptTalk"
     private static let talkHere = "talkHere"
     private static let talkThere = "talkThere"
+    private static let otherStuck = [unreadable, many, keptAside, keptTalk, talkHere, talkThere]
     private static let linux = "linux"
     private static let other = "other"
 
@@ -87,7 +88,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside, Self.keptTalk, Self.talkHere, Self.talkThere])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + Self.otherStuck)
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && update.keys.elementsEqual(Update.allCases)
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
