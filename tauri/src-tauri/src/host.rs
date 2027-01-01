@@ -7,6 +7,7 @@ use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
 use bridge_core::tray_menu::{Answering, Leaving, Others};
+use bridge_core::waiting_notice::Waits;
 use bridge_core::{ProcessRunner, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -132,6 +133,10 @@ impl Host {
 
     pub fn others(&self) -> Others {
         self.answering.says()
+    }
+
+    pub fn waits(&self) -> Option<Waits> {
+        self.answering.waits()
     }
 
     pub fn stop(&self) {

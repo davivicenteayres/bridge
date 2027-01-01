@@ -45,13 +45,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let asker = Self.quitAsker()
-        if Self.isTheSystem(NSAppleEventManager.shared().currentAppleEvent) { leaving.theSystemTurnsOff() }
+        let isTheSystem = Self.isTheSystem(NSAppleEventManager.shared().currentAppleEvent)
+        if isTheSystem { leaving.theSystemTurnsOff() }
+        let byThePerson = !isTheSystem && asker.map(Self.isThePerson) != false
         let now = Self.goesOn?()
         let asks = Leaving.of(
-            byThePerson: leaving.isThePerson(asked: asker.map(Self.isThePerson) != false), isMoving: now?.isMoving == true,
-            answersOthers: now?.answersOthers == true, wasTold: UserDefaults.standard.bool(forKey: Self.toldTheOthers))
+            byThePerson: byThePerson, isMoving: now?.isMoving == true, answersOthers: now?.answersOthers == true,
+            wasTold: UserDefaults.standard.bool(forKey: Self.toldTheOthers))
         guard Self.mayLeave(asks) else { return .terminateCancel }
-        leaving.leaves(asker.map(Self.named) ?? "a pessoa saiu (menu da Bridge ou ⌘Q)")
+        leaving.leaves(asker.map(Self.named) ?? "a pessoa saiu (menu da Bridge ou ⌘Q)", byThePerson: byThePerson)
         return .terminateNow
     }
 

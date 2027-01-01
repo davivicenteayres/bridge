@@ -351,6 +351,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: a Windows notice comes, is taken back, and goes when its time ends
+        run: cargo test -p bridge-win-sys --lib --locked -- --ignored --exact notice::tests::a_notice_stays_until_it_is_taken_back_or_its_time_ends
       - name: the real program, opened and closed by the keeper of the Bridge
         run: ../scripts/real-host.sh
       - name: the final proof of the Windows side, line by line

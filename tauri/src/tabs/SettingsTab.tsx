@@ -25,6 +25,7 @@ import { DefaultFolderRow } from "../settings/DefaultFolderRow.tsx";
 import { coreFolder, type FolderSource } from "../settings/defaultFolder.ts";
 import { ProjectFolderRows } from "../settings/ProjectFolderRows.tsx";
 import { coreProjects, type ProjectsSource } from "../settings/projectFolders.ts";
+import { NoticesRow } from "../settings/NoticesRow.tsx";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -288,7 +289,12 @@ export function SettingsTab({
   ) : (
     <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
   );
-  const look = onWindows ? <GlassRow source={glass} /> : undefined;
+  const look = onWindows ? (
+    <>
+      {answersOthers ? <NoticesRow /> : null}
+      <GlassRow source={glass} />
+    </>
+  ) : undefined;
   const appearance = onWindows ? <AppearanceCard source={appearanceSource} /> : undefined;
   return (
     <SettingsScreen

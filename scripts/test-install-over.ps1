@@ -22,6 +22,16 @@ function Install-Bridge([string]$what) {
   }
 }
 
+function Assert-WindowsKnowsTheApp {
+  $asks = '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("com.kiwiinit.bridge").Setting.ToString()'
+  $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($asks))
+  $listed = @(Get-StartApps | Where-Object { $_.AppID -eq "com.kiwiinit.bridge" })
+  if ($listed.Count -ne 1) { throw "instalada, a Bridge devia estar uma vez no menu Iniciar com o nome que as notificações usam, e está $($listed.Count)." }
+  $setting = (& powershell.exe -NoProfile -EncodedCommand $encoded | Out-String).Trim()
+  if ($setting -ne "Enabled") { throw "instalada, o Windows devia deixar a Bridge notificar, e diz '$setting'." }
+  Write-Output "o Windows conhece a Bridge instalada e deixa-a notificar."
+}
+
 function Open-InTheTray([string]$what) {
   $opened = Start-Process -FilePath $app -ArgumentList "--na-bandeja" -PassThru
   $null = $opened.Handle
@@ -36,6 +46,7 @@ $open = @()
 try {
   Install-Bridge "na primeira vez"
   $hashes = @($app, $besides) | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
+  Assert-WindowsKnowsTheApp
   $old = Open-InTheTray "aberta a primeira vez"
   $open += $old
   Add-Content -LiteralPath $besides -Value "velho" -Encoding ascii

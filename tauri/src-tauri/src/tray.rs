@@ -107,7 +107,7 @@ fn refresh_others(app: &AppHandle) {
     };
     let texts = [
         (QUIT, quit_text(others.answers)),
-        (OPEN, open_text(others.someone_waits)),
+        (OPEN, open_text(others.waits.is_some())),
     ];
     for (id, text) in texts {
         if let Some(item) = item(id) {
@@ -174,6 +174,11 @@ pub fn show(app: &AppHandle) {
             &format!("Não deu pra trazer a janela da Bridge pra frente: {error}"),
         );
     }
+}
+
+pub fn is_in_front(app: &AppHandle) -> bool {
+    app.get_webview_window(WINDOW)
+        .is_some_and(|window| window.is_focused().unwrap_or(false))
 }
 
 fn hide(window: &WebviewWindow) -> tauri::Result<()> {

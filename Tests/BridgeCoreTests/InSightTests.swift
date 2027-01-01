@@ -39,19 +39,17 @@ struct InSightTests {
         #expect(asks([computer(one, "Casa", waiting: true)]) == .nothing && asks([]) == .nothing)
     }
 
-    @Test func aShutdownSomeoneStoppedNoLongerCounts() {
+    @Test func aShutdownSomeoneStoppedIsNotWhyThePersonLeaves() {
         var leaving = WhyItLeaves()
-        #expect(leaving.isThePerson(asked: true) && !leaving.isThePerson(asked: false))
         leaving.theSystemTurnsOff()
-        #expect(!leaving.isThePerson(asked: true))
-        leaving.goesOn()
-        #expect(leaving.isThePerson(asked: true) && leaving.why == nil)
-        leaving.leaves("a pessoa saiu")
+        leaving.leaves("um pedido de fechar", byThePerson: false)
+        #expect(leaving.why?.hasPrefix("o sistema") == true)
+        leaving.leaves("a pessoa saiu", byThePerson: true)
         #expect(leaving.why == "a pessoa saiu")
         leaving.goesOn()
-        leaving.theSystemTurnsOff()
-        leaving.leaves("a pessoa saiu")
-        #expect(leaving.why?.hasPrefix("o sistema") == true)
+        #expect(leaving.why == nil)
+        leaving.leaves("um pedido de fechar", byThePerson: false)
+        #expect(leaving.why == "um pedido de fechar")
     }
 
     @Test func onlyAPersonIsAskedBeforeLeaving() {

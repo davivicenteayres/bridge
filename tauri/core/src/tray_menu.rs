@@ -6,6 +6,7 @@ use serde::Serialize;
 use crate::host_keeper::Told;
 
 use crate::WindowsMode;
+use crate::waiting_notice::Waits;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,13 +71,13 @@ struct Seen {
     joined: Vec<String>,
     answering: BTreeMap<String, bool>,
     is_cut: bool,
-    someone_waits: bool,
+    waits: Option<Waits>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Others {
     pub answers: bool,
-    pub someone_waits: bool,
+    pub waits: Option<Waits>,
     pub line: String,
 }
 
@@ -91,7 +92,7 @@ impl Answering {
     pub fn says(&self) -> Others {
         Others {
             answers: self.others(),
-            someone_waits: self.someone_waits(),
+            waits: self.waits(),
             line: self.line(),
         }
     }
@@ -121,7 +122,13 @@ impl Answering {
                 }
             }
             Told::VouchAsked(asked) => {
-                seen.someone_waits = asked.as_array().is_some_and(|all| !all.is_empty());
+                let mut all = asked.as_array().into_iter().flatten();
+                seen.waits = all.find(|one| one["answered"] != true).and_then(|one| {
+                    Some(Waits {
+                        request: one["request"].as_u64()?,
+                        seconds_left: one["secondsLeft"].as_u64()?,
+                    })
+                });
             }
             Told::Crosses { errand, .. } => {
                 seen.moving.insert(*errand);
@@ -132,7 +139,7 @@ impl Answering {
             Told::Closed { .. } => {
                 seen.moving.clear();
                 seen.answering.clear();
-                seen.someone_waits = false;
+                seen.waits = None;
             }
             _ => {}
         }
@@ -153,13 +160,13 @@ impl Answering {
         Leaving::AtOnce
     }
 
-    pub fn someone_waits(&self) -> bool {
-        self.seen().someone_waits
+    pub fn waits(&self) -> Option<Waits> {
+        self.seen().waits
     }
 
     pub fn line(&self) -> String {
         let seen = self.seen();
-        if seen.someone_waits {
+        if seen.waits.is_some() {
             return "Bridge: um computador espera a sua autorização".to_owned();
         }
         if seen.joined.is_empty() {
@@ -265,14 +272,16 @@ mod tests {
         assert_eq!(answering.line(), "Bridge: à vista de 1 computador");
         answering.hear(&Told::Standing("cut".into()));
         assert!(answering.line().contains("nenhum"));
-        assert!(!answering.someone_waits());
-        let asked = Told::VouchAsked(serde_json::json!([{"request": 4}]));
+        assert!(answering.waits().is_none());
+        let asked = Told::VouchAsked(
+            serde_json::json!([{"request": 4, "secondsLeft": 290, "answered": false}]),
+        );
         assert!(answering.hear(&asked), "the tray is told to change");
         assert!(!answering.hear(&asked), "and only when something changed");
-        assert!(answering.someone_waits());
+        assert!(answering.waits().is_some());
         assert!(answering.line().contains("espera a sua autorização"));
         answering.hear(&Told::VouchAsked(serde_json::json!([])));
-        assert!(!answering.someone_waits());
+        assert!(answering.waits().is_none());
         assert_ne!(open_text(true), open_text(false));
     }
 

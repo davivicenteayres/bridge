@@ -25,17 +25,14 @@ public enum InSight {
 
 public struct WhyItLeaves: Sendable, Equatable {
     public private(set) var why: String?
-    private var isTheSystem = false
 
     public init() {}
 
-    public mutating func theSystemTurnsOff() { (why, isTheSystem) = ("o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)", true) }
+    public mutating func theSystemTurnsOff() { why = "o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)" }
 
     public mutating func goesOn() { self = Self() }
 
-    public func isThePerson(asked: Bool) -> Bool { asked && !isTheSystem }
-
-    public mutating func leaves(_ said: String) { why = why ?? said }
+    public mutating func leaves(_ said: String, byThePerson: Bool) { why = byThePerson ? said : why ?? said }
 }
 
 public enum Leaving: Sendable, Equatable {
