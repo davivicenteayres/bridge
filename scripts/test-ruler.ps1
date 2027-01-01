@@ -14,7 +14,7 @@ function Write-Ruler([string]$Name, [string]$InstalledBase = "4000", [string]$Tr
 {
   "sha": "0123456789abcdef0123456789abcdef01234567",
   "fator": 1.25,
-  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase }, "anfitriao": { "picoMB": 5 } },
+  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase }, "anfitriao": { "picoMB": 5 }, "anfitriaoSemServidor": { "picoMB": 3 } },
   "tamanho": { "instaladorBytes": 1000, "pastaInstaladaBytes": $InstalledBase }
 }
 "@

@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::about_you::AboutYou;
 use crate::account::{Desk as People, Here, Signs};
-use crate::client::{Server, ServerError, Web};
+use crate::client::{Call, Line, Server, ServerError, Web};
 use crate::computers::keep_telling;
 use crate::confirm::Role;
 use crate::desk::Desk;
@@ -24,7 +24,7 @@ use crate::launch::{
 use crate::link::{End, Link, ToBridge, Wish};
 use crate::members::Book;
 use crate::names::Names;
-use crate::net::{Host, has_a_trust_list, secured, with_relays_later};
+use crate::net::{Host, secured, with_relays_later};
 use crate::peers::{MachineId, Peers};
 use crate::photo::Unopened;
 use crate::post::Post;
@@ -33,7 +33,7 @@ use crate::readiness;
 use crate::roads::{Addresses, Settler, Ways};
 use crate::roster::{Roster, has_a_list};
 use crate::starting_again::Again;
-use crate::touch::{State, Touch};
+use crate::touch::{AT_REST, State, Touch};
 use crate::visits::Visits;
 use crate::vouching::giving::{self, Vouches};
 use crate::vouching::going::GoesWith;
@@ -41,8 +41,9 @@ use iroh::{RelayUrl, SecretKey};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
-const NO_TRUST_LIST: &str = "falta a lista de certificados de confiança deste sistema. Instale o \
-                             pacote ca-certificates e tente de novo.";
+const NO_TRUST_LIST: &str = "falta a lista de certificados de confiança deste sistema, e sem ela \
+                             não chego ao servidor. Instale o pacote ca-certificates e abra \
+                             outra vez.";
 
 pub fn run() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -70,7 +71,7 @@ pub fn run() -> ExitCode {
         say("versão de testes: as chaves vêm da Bridge, e não do chip nem do Windows Hello.");
     }
     let is_privileged = is_privileged();
-    let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));
+    let may_read = !mode.weighs() && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
     let read = may_read.then(|| read_list(mode, until)).transpose();
     let (list, heard) = match read.map(Option::unwrap_or_default) {
@@ -122,7 +123,7 @@ fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let link = link.filter(|_| role_here() == Role::Controls);
     let list = match mode {
         Mode::Join => list_or_new(&folder, link, now()).map(Some),
-        Mode::Serve | Mode::Weigh => list_at(&folder, link, now()),
+        Mode::Serve | Mode::Weigh | Mode::WeighAlone => list_at(&folder, link, now()),
     };
     let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
@@ -158,17 +159,12 @@ async fn serve(
     talk: Option<Talk>,
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
-    if !has_a_trust_list() {
-        eprintln!("bridge-host: {NO_TRUST_LIST}");
-        return ExitCode::FAILURE;
+    let relays = relays_for(mode, ACCOUNTS);
+    if let Some(place) = relays.first()
+        && !can_ask(place.as_str())
+    {
+        say(NO_TRUST_LIST);
     }
-    let relays: Vec<RelayUrl> = match mode {
-        Mode::Serve | Mode::Join => ACCOUNTS
-            .and_then(|place| place.parse().ok())
-            .into_iter()
-            .collect(),
-        Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
-    };
     let Some(data) = data_folder() else {
         eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
         return ExitCode::FAILURE;
@@ -192,7 +188,7 @@ async fn serve(
     let here = MachineId::new(*identity.public().as_bytes());
     #[cfg(unix)]
     let kept_in = data.clone();
-    let hands = CoreHands::here(data, mode != Mode::Weigh);
+    let hands = CoreHands::here(data, !mode.weighs());
     hands.is_here(here);
     let list = list.map(|list| Arc::new(Mutex::new(list)));
     let book = list.clone().map(|list| {
@@ -224,7 +220,7 @@ async fn serve(
     let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));
     let build = || {
         let builder = secured(identity.clone(), &relays, host.guests());
-        if mode == Mode::Weigh || relays.is_empty() {
+        if mode.weighs() || relays.is_empty() {
             builder
         } else {
             with_relays_later(builder)
@@ -304,7 +300,7 @@ async fn serve(
             },
         })
     });
-    let is_alone = talk.is_none() && mode != Mode::Weigh;
+    let is_alone = talk.is_none() && !mode.weighs();
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
         let ways = Arc::new(Ways {
             endpoint: endpoint.clone(),
@@ -380,6 +376,11 @@ async fn serve(
         }
     };
     let hears_the_terminal = hears_the_terminal(people.filter(|_| is_alone), mode);
+    if mode == Mode::Weigh
+        && let Some(place) = first_public_relay()
+    {
+        tokio::spawn(asks_as_the_accounts_do(place.to_string()));
+    }
     say("aberto.");
     let code = tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
@@ -389,6 +390,41 @@ async fn serve(
     };
     endpoint.close().await;
     code
+}
+
+fn relays_for(mode: Mode, accounts: Option<&str>) -> Vec<RelayUrl> {
+    let one = match mode {
+        Mode::Serve | Mode::Join => accounts.and_then(|place| place.parse().ok()),
+        Mode::Weigh => first_public_relay(),
+        Mode::WeighAlone => None,
+    };
+    one.into_iter().collect()
+}
+
+fn can_ask(place: &str) -> bool {
+    Web::new(place).is_some()
+}
+
+fn first_public_relay() -> Option<RelayUrl> {
+    let all: Vec<RelayUrl> = iroh::defaults::prod::default_relay_map().urls();
+    all.into_iter().min()
+}
+
+async fn asks_as_the_accounts_do(place: String) {
+    let Some(web) = Web::new(place.trim_end_matches('/')) else {
+        return;
+    };
+    loop {
+        let call = Call {
+            path: "/ping".to_owned(),
+            signed: None,
+        };
+        say(match web.call(call).await {
+            Some(_) => "o servidor da pesagem respondeu.",
+            None => "o servidor da pesagem não respondeu.",
+        });
+        tokio::time::sleep(AT_REST).await;
+    }
 }
 
 fn list_folder() -> Option<PathBuf> {
@@ -497,7 +533,7 @@ mod terminal {
         why_not, yes,
     };
 
-    use super::{ACCOUNTS, by_the_bridge, list_folder, now, open, say};
+    use super::{ACCOUNTS, NO_TRUST_LIST, by_the_bridge, can_ask, list_folder, now, open, say};
 
     const CLOSES_IN: usize = 100;
     const LOOKS_EVERY: Duration = Duration::from_millis(200);
@@ -563,8 +599,12 @@ mod terminal {
                 ExitCode::FAILURE
             };
         }
-        if ACCOUNTS.is_none() {
+        let Some(accounts) = ACCOUNTS else {
             eprintln!("bridge-host: esta versão ainda não tem login.");
+            return ExitCode::FAILURE;
+        };
+        if command != Command::StartOver && !can_ask(accounts) {
+            eprintln!("bridge-host: {NO_TRUST_LIST}");
             return ExitCode::FAILURE;
         }
         let place = match place() {
@@ -829,5 +869,28 @@ mod terminal {
             Failed::NotWritten => "Não consegui escrever ou apagar o arquivo do serviço.",
             Failed::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, relays_for};
+
+    #[test]
+    fn without_an_accounts_server_no_relay_is_used() {
+        for mode in [Mode::Serve, Mode::Join] {
+            assert!(relays_for(mode, None).is_empty());
+            let one = relays_for(mode, Some("https://contas.example"));
+            let [only] = one.as_slice() else {
+                panic!("one server, one relay: {one:?}");
+            };
+            assert_eq!(only.host_str(), Some("contas.example"));
+        }
+    }
+
+    #[test]
+    fn the_weighing_has_one_relay_and_alone_has_none() {
+        assert_eq!(relays_for(Mode::Weigh, None).len(), 1);
+        assert!(relays_for(Mode::WeighAlone, Some("https://contas.example")).is_empty());
     }
 }
