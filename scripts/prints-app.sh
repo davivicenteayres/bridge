@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+part=${1:-all}
+only_names=${2:-}
+case $part in
+  all | pairs | rest) ;;
+  *) echo "prints-app: uso: prints-app.sh [all|pairs|rest] [names]" >&2; exit 2 ;;
+esac
 app="build/app.noindex/Bridge.app"
 bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
@@ -10,20 +16,24 @@ if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
   exit 1
 fi
 sha=${sha:0:7}
-if [ ! -x "$bin" ]; then
+if [ -z "$only_names" ] && [ ! -x "$bin" ]; then
   echo "prints-app: não achei $bin. Monte antes: scripts/build-app.sh release" >&2
   exit 1
 fi
-rm -rf "$shots"
-mkdir -p "$shots"
+in_pairs() {
+  [[ $1 =~ ^bridge-mac-((agents|bridge|presets|history|settings)-(light|dark)|agents-dark-(nocturne-rose|cathode-amber|ember-hollow)|agents-light-(sunlit-parchment|silver-point-light)|settings-dark-nocturne-rose|first-(login-light|login-dark|pairing-dark|agent-light|welcome-dark))-[0-9a-f]{7}\.png$ ]]
+}
+[ -n "$only_names" ] || { rm -rf "$shots"; mkdir -p "$shots"; }
 log=$(mktemp -t kiwibridge-prints)
 tools=$(mktemp -d -t kiwibridge-prints-tools)
 pid=
 trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
-swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
-swiftc -O scripts/open-list.swift -o "$tools/open-list"
-swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
-cp Resources/AppIcon-flat.png "$tools/photo.png"
+if [ -z "$only_names" ]; then
+  swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
+  swiftc -O scripts/open-list.swift -o "$tools/open-list"
+  swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+  cp Resources/AppIcon-flat.png "$tools/photo.png"
+fi
 list=
 photo=
 shoot() {
@@ -31,6 +41,14 @@ shoot() {
   theme=$2
   name=$3
   shift 3
+  case $part in
+    pairs) in_pairs "$name" || return 0 ;;
+    rest) ! in_pairs "$name" || return 0 ;;
+  esac
+  if [ -n "$only_names" ]; then
+    echo "$name"
+    return 0
+  fi
   extra=${*:+ $*}
   open -n --stdout "$log" --stderr "$log" "$app" --args --demo --section "$section" "--demo-$theme" "$@"
   pid=
@@ -180,4 +198,5 @@ for word in joinNumbers joinConfirm joinDone; do
   shoot bridge dark "bridge-mac-computer-$word-reduzido-$sha.png" --demo-motion reduzido --demo-computer "$word" --demo-narrow
 done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
-echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."
+[ -z "$only_names" ] || exit 0
+echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."
