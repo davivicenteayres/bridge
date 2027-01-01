@@ -2889,6 +2889,16 @@ body:has(.join-card) .footer > .secondary {
   padding-left: 1.4em;
 }
 
+.ask-head {
+  margin-bottom: 4px;
+}
+
+.glass .capsule.erase-open {
+  justify-self: start;
+  align-self: flex-start;
+  color: var(--red-text);
+}
+
 .ask-details > summary {
   cursor: pointer;
 }

@@ -49,6 +49,13 @@ public struct BridgeLog: Sendable {
         active.withLock { $0 = log }
     }
 
+    public static func stop() -> BridgeLog? {
+        active.withLock { log in
+            defer { log = nil }
+            return log
+        }
+    }
+
     public static func startForTool(_ name: String) {
         guard ProcessInfo.processInfo.environment["KIWIBRIDGE_NO_LOG"] == nil else { return }
         start(BridgeLog(file: LogFile()))
