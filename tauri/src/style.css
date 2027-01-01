@@ -1330,6 +1330,17 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
+.still-working {
+  display: grid;
+  gap: 8px;
+}
+
+.still-working-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .mode-buttons {
   display: grid;
   justify-items: center;

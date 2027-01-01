@@ -7,6 +7,7 @@ export type MoveKind = "toWindows" | "toMac" | "stop" | "message" | "park" | "pa
 
 export type MoveResult =
   | { outcome: "done" }
+  | { outcome: "asks"; text: string }
   | { outcome: "notOffered" }
   | { outcome: "refused" }
   | { outcome: "expired" }
@@ -16,7 +17,7 @@ export type MoveResult =
 
 export type MoveStep = { agent: number; agents: number; step: string; done: number; of: number };
 
-export type MoveNote = { text: string; problem: boolean };
+export type MoveNote = { text: string; problem: boolean; asks?: boolean };
 
 export const actionOf: Record<MoveKind, string> = {
   toWindows: "crossing.toWindows",
@@ -81,7 +82,7 @@ export function parkMessage(
   }
   const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;
   parts.push(
-    `Quem está no meio de um turno tem ${until} pra terminar; quem não terminar fica ligado. Com "agora", todos param na hora.`,
+    `Quem está no meio de um turno tem ${until} pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com "agora", todos param na hora.`,
   );
   return parts.join(" ");
 }
@@ -95,6 +96,8 @@ function parseResult(value: unknown): MoveResult | null {
   const outcome = value["outcome"];
   if (outcome === "done" || outcome === "notOffered" || outcome === "refused") return { outcome };
   if (outcome === "expired" || outcome === "notTried" || outcome === "unread") return { outcome };
+  const text = value["text"];
+  if (outcome === "asks") return typeof text === "string" ? { outcome, text } : null;
   const why = value["why"];
   return outcome === "failed" && typeof why === "string" ? { outcome, why } : null;
 }
@@ -125,6 +128,8 @@ function whyWords(result: MoveResult): string {
   switch (result.outcome) {
     case "done":
       return "";
+    case "asks":
+      return result.text;
     case "refused":
       return moveTexts.refused;
     case "expired":
@@ -149,6 +154,8 @@ function stayedWords(count: number): string {
 export function resultNote(kind: MoveKind, asked: number, results: MoveResult[]): MoveNote {
   if (results.some((result) => result.outcome === "unread"))
     return { text: moveTexts.unread, problem: true };
+  const question = results.find((result) => result.outcome === "asks");
+  if (question) return { text: whyWords(question), problem: true, asks: true };
   const done = results.filter((result) => result.outcome === "done").length;
   const stayed = results.filter((result) => result.outcome === "notTried").length;
   const missed = results.find(
@@ -203,6 +210,7 @@ export type Moves = {
   step: MoveStep | null;
   note: MoveNote | null;
   run: (kind: MoveKind, sessions: string[]) => void;
+  forget: () => void;
 };
 
 function textList(value: unknown): string[] {
@@ -290,7 +298,9 @@ export function useMacMoves(link: Link | null, source: MoveSource = coreMoves): 
 
   const can = useCallback((kind: MoveKind) => canMove(link, offered, kind), [link, offered]);
 
-  return { can, running, step, note, run };
+  const forget = useCallback(() => setNote(null), []);
+
+  return { can, running, step, note, run, forget };
 }
 
 export const noMoves: Moves = {
@@ -299,4 +309,5 @@ export const noMoves: Moves = {
   step: null,
   note: null,
   run: () => undefined,
+  forget: () => undefined,
 };

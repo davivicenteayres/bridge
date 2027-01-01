@@ -63,6 +63,7 @@ function controls(
       onCancelAsk={nothing}
       onWake={nothing}
       onCancelRun={nothing}
+      onAnswer={nothing}
     />,
   );
 }

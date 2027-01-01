@@ -27,7 +27,15 @@ const both: DayEndFacts = {
 
 const macDown: DayEndFacts = { ...both, mac: [], macTerminal: [], withMac: false };
 
-const idle: DayEnd = { running: null, progress: null, message: null, ok: false, run: () => {} };
+const idle: DayEnd = {
+  running: null,
+  progress: null,
+  message: null,
+  ok: false,
+  asks: null,
+  run: () => {},
+  forget: () => {},
+};
 
 function plain(html: string): string {
   return html
@@ -90,10 +98,12 @@ test("the answer from the core is read and anything else is refused", () => {
   expect(parseDayEnd({ mac: { is: "refused" }, windows: null, message: "Nada mudou." })).toEqual({
     windows: null,
     message: "Nada mudou.",
+    asks: null,
   });
   expect(parseDayEnd({ windows: true, message: "O Mac desligou." })).toEqual({
     windows: true,
     message: "O Mac desligou.",
+    asks: null,
   });
   expect(parseDayEnd({ windows: "sim", message: "x" })).toBeNull();
   expect(parseDayEnd({ windows: true })).toBeNull();

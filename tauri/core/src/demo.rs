@@ -1109,7 +1109,7 @@ mod tests {
 
     use super::*;
     use crate::agents::{Shown, listed, view};
-    use crate::game_mode::ModeTarget;
+    use crate::game_mode::{ModeTarget, TurnsRule};
     use crate::roles::AgentRole;
     use crate::session_end::{self, EndState};
     use crate::sessions::{SessionResume, SessionStart, Sessions};
@@ -1863,7 +1863,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
 
         assert!(
-            game.switch(ModeTarget::Game { now: true }, &cancel, &|_| {})
+            game.switch(ModeTarget::Game(TurnsRule::Now), &cancel, &|_| {})
                 .await
         );
         assert!(game.store().path().starts_with(&folder));

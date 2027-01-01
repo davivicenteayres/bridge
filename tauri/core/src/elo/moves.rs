@@ -667,6 +667,7 @@ impl MoveStep {
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum MoveResult {
     Done,
+    Asks { text: String },
     NotOffered,
     Refused,
     Expired,
@@ -678,7 +679,8 @@ pub enum MoveResult {
 impl From<MoveOutcome> for MoveResult {
     fn from(outcome: MoveOutcome) -> Self {
         match outcome {
-            MoveOutcome::Done(_) => Self::Done,
+            MoveOutcome::Done(answer) => crate::game_mode::still_working_in(&answer)
+                .map_or(Self::Done, |text| Self::Asks { text }),
             MoveOutcome::NotOffered => Self::NotOffered,
             MoveOutcome::Refused => Self::Refused,
             MoveOutcome::Expired => Self::Expired,

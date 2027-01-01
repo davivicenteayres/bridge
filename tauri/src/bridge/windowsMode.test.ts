@@ -99,7 +99,7 @@ test("the confirmation says the same as the Mac Bridge", () => {
     "Nenhum agente está rodando lá. A memória do Windows fica livre.",
   );
   expect(freeMessage("free", 1, 3)).toBe(
-    "1 agente fica estacionado: eles esperam terminar o que estão fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho.",
+    "1 agente fica estacionado: eles esperam terminar o que estão fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.",
   );
   expect(freeMessage("freeNow", 3, 3)).toBe(
     "3 agentes ficam estacionados agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",

@@ -4,7 +4,11 @@ import { advance, parseEvent, startProgress, type Progress } from "../bridge/win
 import { plural } from "../history/history.ts";
 import { parseStep, stepLine } from "../mac/moves.ts";
 
-export type DayEndAsk = "park" | "parkNow" | "resume";
+export type DayEndAsk = "park" | "parkNow" | "resume" | { stopAnyway: { knowing: string[] } };
+
+export type DayEndAgain = { withWindows: boolean };
+
+export type DayEndAsks = { mac: boolean; windows: string[] | null };
 
 export type DayEndFacts = {
   mac: string[];
@@ -16,17 +20,31 @@ export type DayEndFacts = {
   isMacAway?: boolean;
 };
 
-export type DayEndResult = { windows: boolean | null; message: string };
+export type DayEndResult = {
+  windows: boolean | null;
+  message: string;
+  asks: DayEndAsks | null;
+};
 
 export type DayEndProgress = { mac: string | null; windows: Progress };
 
 export type DayEndSource = {
-  run: (ask: DayEndAsk, withMac: boolean, onStep: (step: unknown) => void) => Promise<unknown>;
+  run: (
+    ask: DayEndAsk,
+    withMac: boolean,
+    onStep: (step: unknown) => void,
+    again?: DayEndAgain,
+  ) => Promise<unknown>;
 };
 
 export const coreDayEnd: DayEndSource = {
-  run: (ask, withMac, onStep) =>
-    invoke("end_the_day_on_both", { ask, withMac, onStep: new Channel<unknown>(onStep) }),
+  run: (ask, withMac, onStep, again) =>
+    invoke("end_the_day_on_both", {
+      ask,
+      withMac,
+      again: again ?? null,
+      onStep: new Channel<unknown>(onStep),
+    }),
 };
 
 export const helloLine = "Esperando o Windows Hello pro pedido ao Mac…";
@@ -134,13 +152,31 @@ export function canTurnOff(facts: DayEndFacts): boolean {
   return !facts.windowsFree && facts.mac.length + facts.windows.length > 0;
 }
 
+function parseAsks(value: unknown): DayEndAsks | null {
+  if (typeof value !== "object" || value === null) return null;
+  const mac: unknown = Reflect.get(value, "mac");
+  const windows: unknown = Reflect.get(value, "windows");
+  if (typeof mac !== "boolean") return null;
+  const ids = Array.isArray(windows) ? windows.filter((id) => typeof id === "string") : null;
+  return { mac, windows: ids };
+}
+
+export function answerOf(
+  asks: DayEndAsks,
+  answer: "wait" | "stop",
+): [ask: DayEndAsk, withMac: boolean, again: DayEndAgain] {
+  const ask: DayEndAsk =
+    answer === "wait" ? "park" : { stopAnyway: { knowing: asks.windows ?? [] } };
+  return [ask, asks.mac, { withWindows: asks.windows !== null }];
+}
+
 export function parseDayEnd(value: unknown): DayEndResult | null {
   if (typeof value !== "object" || value === null) return null;
   const message: unknown = Reflect.get(value, "message");
   const windows: unknown = Reflect.get(value, "windows");
   if (typeof message !== "string") return null;
   if (windows !== null && typeof windows !== "boolean") return null;
-  return { windows, message };
+  return { windows, message, asks: parseAsks(Reflect.get(value, "asks")) };
 }
 
 const unknownAnswer = "A Bridge respondeu num formato que a tela não conhece.";
@@ -150,27 +186,35 @@ export type DayEnd = {
   progress: DayEndProgress | null;
   message: string | null;
   ok: boolean;
-  run: (ask: DayEndAsk, withMac: boolean) => void;
+  asks: DayEndAsks | null;
+  run: (ask: DayEndAsk, withMac: boolean, again?: DayEndAgain) => void;
+  forget: () => void;
 };
 
 export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void = () => {}): DayEnd {
   const [running, setRunning] = useState<DayEndAsk | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  const [asks, setAsks] = useState<DayEndAsks | null>(null);
   const [progress, setProgress] = useState<DayEndProgress | null>(null);
   const run = useCallback(
-    (ask: DayEndAsk, withMac: boolean) => {
+    (ask: DayEndAsk, withMac: boolean, again?: DayEndAgain) => {
       setRunning(ask);
       setMessage(null);
+      setAsks(null);
       setProgress(startDayEnd(withMac));
       source
-        .run(ask, withMac, (step) =>
-          setProgress((before) => advanceDayEnd(before ?? startDayEnd(withMac), step)),
+        .run(
+          ask,
+          withMac,
+          (step) => setProgress((before) => advanceDayEnd(before ?? startDayEnd(withMac), step)),
+          again,
         )
         .then(
           (answer) => {
             const result = parseDayEnd(answer);
-            setOk(result?.windows === true);
+            setOk(result !== null && result.windows !== false && result.asks === null);
+            setAsks(result?.asks ?? null);
             setMessage(result?.message ?? unknownAnswer);
           },
           (error: unknown) => {
@@ -185,7 +229,12 @@ export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void =
     },
     [source, after],
   );
-  return { running, progress, message, ok, run };
+  const forget = useCallback(() => {
+    setAsks(null);
+    setMessage(null);
+    setProgress(null);
+  }, []);
+  return { running, progress, message, ok, asks, run, forget };
 }
 
 export function runningLine(ask: DayEndAsk, withMac = true): string {

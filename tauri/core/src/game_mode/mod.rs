@@ -1,6 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -12,31 +12,38 @@ use crate::sessions::checks::{
     first_line, folder_problem, is_valid_session_id, is_valid_short_id, kept_name_problem,
 };
 use crate::sessions::{
-    CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Status, Woken,
+    CopyStop, Kind, Session, SessionError, SessionResume, Sessions, State, Woken,
 };
 use crate::stamp::Stamp;
 
 mod day_end;
 mod old_kiwi;
+mod still_working;
 
-pub use day_end::{DayEnd, DayEndAsk, DayEndStep, MacSide, end_the_day};
+pub use day_end::{
+    Asks, DayEnd, DayEndAsk, DayEndStep, MacPart, MacSide, end_the_day, still_working_in,
+};
 pub use old_kiwi::find_kiwi;
+pub use still_working::{StillWorking, TurnsRule, Why};
+use still_working::{Turns, follow};
 
+const CANCELLED: &str = "Cancelado: nenhum agente foi parado";
 const SEAT_TOKEN: &str = "KIWI_SEAT_TOKEN";
 pub const RESUME_OPENING: &str = "O Windows voltou ao trabalho.";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModeTarget {
     Code,
-    Game { now: bool },
+    Game(TurnsRule),
 }
 
 impl ModeTarget {
-    pub fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str, knowing: Vec<String>) -> Option<Self> {
         match text {
             "code" => Some(Self::Code),
-            "free" => Some(Self::Game { now: false }),
-            "freeNow" => Some(Self::Game { now: true }),
+            "free" => Some(Self::Game(TurnsRule::Wait)),
+            "freeNow" => Some(Self::Game(TurnsRule::Now)),
+            "stopAnyway" => Some(Self::Game(TurnsRule::StopAnyway { knowing })),
             _ => None,
         }
     }
@@ -72,10 +79,10 @@ impl ModeStep {
         }
     }
 
-    pub fn plan(target: ModeTarget) -> Vec<Self> {
+    pub fn plan(target: &ModeTarget) -> Vec<Self> {
         match target {
             ModeTarget::Code => vec![Self::ResumeSessions],
-            ModeTarget::Game { .. } => vec![
+            ModeTarget::Game(_) => vec![
                 Self::ListSessions,
                 Self::WaitTurns,
                 Self::StopSessions,
@@ -98,11 +105,30 @@ pub enum StepState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum ModeEvent {
-    Plan { steps: Vec<ModeStep> },
-    Step { step: ModeStep, state: StepState },
-    Output { step: ModeStep, text: String },
-    Waiting { step: ModeStep, text: String },
-    Finished { ok: bool, message: String },
+    Plan {
+        steps: Vec<ModeStep>,
+    },
+    Step {
+        step: ModeStep,
+        state: StepState,
+    },
+    Output {
+        step: ModeStep,
+        text: String,
+    },
+    Waiting {
+        step: ModeStep,
+        text: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    StillWorking {
+        text: String,
+        session_ids: Vec<String>,
+    },
+    Finished {
+        ok: bool,
+        message: String,
+    },
 }
 
 pub fn waited_words(waited: Duration) -> String {
@@ -322,11 +348,11 @@ impl GameMode {
 
     pub async fn switch(&self, target: ModeTarget, cancel: &AtomicBool, emit: Emit<'_>) -> bool {
         emit(ModeEvent::Plan {
-            steps: ModeStep::plan(target),
+            steps: ModeStep::plan(&target),
         });
         let (ok, message) = match target {
             ModeTarget::Code => self.to_code(cancel, emit).await,
-            ModeTarget::Game { now } => self.to_game(now, cancel, emit).await,
+            ModeTarget::Game(rule) => self.to_game(&rule, cancel, emit).await,
         };
         emit(ModeEvent::Finished { ok, message });
         ok
@@ -356,7 +382,12 @@ impl GameMode {
         }
     }
 
-    async fn to_game(&self, now: bool, cancel: &AtomicBool, emit: Emit<'_>) -> (bool, String) {
+    async fn to_game(
+        &self,
+        rule: &TurnsRule,
+        cancel: &AtomicBool,
+        emit: Emit<'_>,
+    ) -> (bool, String) {
         emit(ModeEvent::Step {
             step: ModeStep::ListSessions,
             state: StepState::Running,
@@ -365,14 +396,14 @@ impl GameMode {
         if let Some(problem) = list.problem {
             return Self::fail(emit, ModeStep::ListSessions, problem);
         }
-        let open: Vec<Session> = list.sessions.into_iter().filter(is_open).collect();
-        let alive: Vec<&Session> = open.iter().filter(|s| s.is_alive()).collect();
+        let found: Vec<Session> = list.sessions.into_iter().filter(is_open).collect();
+        let alive = found.iter().filter(|s| s.is_alive()).count();
         emit(ModeEvent::Step {
             step: ModeStep::ListSessions,
             state: StepState::Done(Some(format!(
                 "{} rodando, {} dormindo",
-                alive.len(),
-                open.len() - alive.len()
+                alive,
+                found.len() - alive
             ))),
         });
 
@@ -380,9 +411,19 @@ impl GameMode {
             Ok(earlier) => earlier,
             Err(error) => return Self::fail(emit, ModeStep::ListSessions, error.to_string()),
         };
-        let mut parked = earlier
-            .clone()
-            .unwrap_or_else(|| ParkedSessions::new(Stamp::now(), Vec::new()));
+        let open = match self.wait_turns(found, rule, cancel, emit).await {
+            Turns::Over(open) => open,
+            Turns::Cancelled => return (false, CANCELLED.to_owned()),
+            Turns::Still(who) => {
+                let text = who.words(crate::Computer::Windows);
+                emit(ModeEvent::StillWorking {
+                    text: text.clone(),
+                    session_ids: who.session_ids,
+                });
+                return (false, text);
+            }
+        };
+        let mut parked = earlier.unwrap_or_else(|| ParkedSessions::new(Stamp::now(), Vec::new()));
         let instructions = self.instructions();
         for session in &open {
             let Some(session_id) = &session.session_id else {
@@ -399,11 +440,6 @@ impl GameMode {
         }
         if let Err(error) = self.store.save(&parked) {
             return Self::fail(emit, ModeStep::ListSessions, error.to_string());
-        }
-
-        self.wait_turns(&alive, now, cancel, emit).await;
-        if cancel.load(Ordering::SeqCst) {
-            return self.undo_park(earlier.as_ref());
         }
 
         self.stop_everyone(&open, &parked, emit).await;
@@ -526,92 +562,47 @@ impl GameMode {
             .collect())
     }
 
-    async fn wait_turns(&self, alive: &[&Session], now: bool, cancel: &AtomicBool, emit: Emit<'_>) {
-        if now {
+    async fn wait_turns(
+        &self,
+        open: Vec<Session>,
+        rule: &TurnsRule,
+        cancel: &AtomicBool,
+        emit: Emit<'_>,
+    ) -> Turns {
+        let state = |state| {
             emit(ModeEvent::Step {
                 step: ModeStep::WaitTurns,
-                state: StepState::Skipped("Desligando agora, sem esperar".to_owned()),
+                state,
             });
-            return;
+        };
+        let waits = *rule == TurnsRule::Wait;
+        if !waits {
+            state(StepState::Skipped(
+                "Desligando agora, sem esperar".to_owned(),
+            ));
+        } else if open.iter().any(Session::is_alive) {
+            state(StepState::Running);
+        } else {
+            state(StepState::Skipped("Nenhum agente rodando".to_owned()));
+            return Turns::Over(open);
         }
-        let watched: Vec<&str> = alive
-            .iter()
-            .filter_map(|session| session.session_id.as_deref())
-            .collect();
-        if watched.is_empty() {
-            emit(ModeEvent::Step {
-                step: ModeStep::WaitTurns,
-                state: StepState::Skipped("Nenhum agente rodando".to_owned()),
-            });
-            return;
-        }
-        emit(ModeEvent::Step {
-            step: ModeStep::WaitTurns,
-            state: StepState::Running,
-        });
-        let began = Instant::now();
-        let deadline = began + self.timing.turn_wait;
-        let mut busy: Vec<Session>;
-        loop {
-            busy = self
-                .sessions
-                .list()
-                .await
-                .sessions
-                .into_iter()
-                .filter(|session| {
-                    session.status == Some(Status::Busy)
-                        && session
-                            .session_id
-                            .as_deref()
-                            .is_some_and(|id| watched.contains(&id))
-                })
-                .collect();
-            if busy.is_empty() || cancel.load(Ordering::SeqCst) {
-                break;
-            }
-            let names: Vec<&str> = busy
-                .iter()
-                .map(|s| s.name.as_deref().or(s.short_id.as_deref()).unwrap_or("?"))
-                .collect();
+        let on_busy = |busy: &[&Session], waited: Duration| {
+            let names: Vec<String> = busy.iter().map(|one| name_of(one)).collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             emit(ModeEvent::Waiting {
                 step: ModeStep::WaitTurns,
-                text: still_working(&names, began.elapsed()),
+                text: still_working(&names, waited),
             });
-            if Instant::now() >= deadline {
-                break;
+        };
+        let turns = follow(&self.sessions, self.timing, open, rule, cancel, on_busy).await;
+        match &turns {
+            Turns::Over(_) if waits => state(StepState::Done(None)),
+            Turns::Over(_) => {}
+            Turns::Still(_) | Turns::Cancelled => {
+                state(StepState::Skipped("Ninguém foi parado".to_owned()));
             }
-            tokio::time::sleep(self.timing.poll_every).await;
-            if Instant::now() >= deadline {
-                break;
-            }
         }
-        if busy.is_empty() {
-            emit(ModeEvent::Step {
-                step: ModeStep::WaitTurns,
-                state: StepState::Done(None),
-            });
-        } else {
-            let minutes = self.timing.turn_wait_minutes();
-            emit(ModeEvent::Step {
-                step: ModeStep::WaitTurns,
-                state: StepState::Warning(format!(
-                    "{} ainda trabalhando depois de {minutes} min: parando assim mesmo",
-                    busy.len()
-                )),
-            });
-        }
-    }
-
-    fn undo_park(&self, earlier: Option<&ParkedSessions>) -> (bool, String) {
-        let saved = earlier.map_or_else(|| self.store.clear(), |earlier| self.store.save(earlier));
-        match saved {
-            Ok(()) => (false, "Cancelado: nenhum agente foi parado".to_owned()),
-            Err(error) => (
-                false,
-                format!("Cancelado, mas não regravei o diário de quem está estacionado: {error}"),
-            ),
-        }
+        turns
     }
 
     async fn give_old_seats_back(&self, back: &[ParkedSession]) -> Vec<ParkedSession> {
