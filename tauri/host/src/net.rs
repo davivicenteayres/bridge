@@ -240,7 +240,14 @@ fn provider() -> Arc<CryptoProvider> {
     })
 }
 
+pub fn tries(what: &str) -> bool {
+    std::env::var("KB_TRY").is_ok_and(|all| all.split(',').any(|one| one == what))
+}
+
 pub fn has_a_trust_list() -> bool {
+    if tries("embedded") {
+        return true;
+    }
     CaTlsConfig::system()
         .server_cert_verifier(provider())
         .is_ok()
@@ -257,7 +264,11 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
-        .ca_tls_config(CaTlsConfig::system())
+        .ca_tls_config(if tries("embedded") {
+            CaTlsConfig::default()
+        } else {
+            CaTlsConfig::system()
+        })
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

@@ -1,0 +1,21 @@
+name: memoria
+on:
+  push:
+    branches: [ensaio-memoria]
+permissions:
+  contents: read
+jobs:
+  weigh:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          cargo build --release --locked -p bridge-host --bins
+      - shell: pwsh
+        run: ./scripts/memoria.ps1

@@ -167,7 +167,28 @@ async fn serve(
             .and_then(|place| place.parse().ok())
             .into_iter()
             .collect(),
-        Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
+        Mode::Weigh => {
+            let mut all: Vec<RelayUrl> = iroh::defaults::prod::default_relay_map().urls();
+            all.sort();
+            if crate::net::tries("one") {
+                all.truncate(1);
+            }
+            if crate::net::tries("web") {
+                let place = all[0].to_string();
+                tokio::spawn(async move {
+                    let client = reqwest::Client::builder()
+                        .https_only(true)
+                        .build()
+                        .unwrap();
+                    loop {
+                        let said = client.get(format!("{place}ping")).send().await;
+                        eprintln!("web: {:?}", said.map(|it| it.status()).map_err(|_| "no"));
+                        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                    }
+                });
+            }
+            all
+        }
     };
     let Some(data) = data_folder() else {
         eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
