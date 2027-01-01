@@ -683,7 +683,7 @@ fn moves_with_its_code(
     there.write(".env", "only-there\n");
     there.write(".claude/settings.json", "{}\n");
     std::fs::write(there.root.join(".kiwi/seat"), agent).unwrap();
-    let landing = json!({"name": "docs-1", "preset": home.place.preset, "project": PROJECT});
+    let landing = json!({"kind": "claude", "name": "docs-1", "preset": home.place.preset, "project": PROJECT});
     let bring = |seen: Value| json!({"bringHere": {"from": on, "agent": agent, "landing": landing, "code": seen}});
 
     step("trazer com o código: dizer não ao lugar no canal não para nada");
@@ -770,7 +770,7 @@ fn moves_with_its_code(
     step("levar de volta com o código: o que mudou aqui chega lá, e o lugar volta");
     std::fs::write(apart.join("a.txt"), "changed here\n").unwrap();
     let sha = seen(&mut home, &Value::Null, agent);
-    let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
+    let landing = json!({"kind": "claude", "name": "docs-1", "preset": preset, "project": PROJECT});
     let send = json!({"sendAway": {"to": on, "agent": agent, "landing": landing, "code": sha}});
     let errand = home.wants(&send);
     let (word, ended) = asks_first(&mut home, errand);
@@ -844,7 +844,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     step("sem o sim da pessoa, nem ver nem abrir");
     let preset = server.place.preset.clone();
     let open = |name: &str| {
-        let opening = json!({"preset": preset, "project": PROJECT, "name": name, "message": "olá"});
+        let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": name, "message": "olá"});
         json!({"open": {"on": on, "opening": opening}})
     };
     home.is_held_until_the_person_says_yes(&on);
@@ -884,7 +884,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert!(server.place.talk(&first).contains("e um é"));
 
     step("trazer");
-    let landing = json!({"name": "docs-1", "preset": home.place.preset, "project": PROJECT});
+    let landing = json!({"kind": "claude", "name": "docs-1", "preset": home.place.preset, "project": PROJECT});
     let bring = json!({"bringHere": {"from": on, "agent": first, "landing": landing}});
     let moved = home.does(&bring);
     assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
@@ -893,7 +893,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
     assert!(home.place.talk(&first).contains("e um é"));
 
     step("levar de volta");
-    let landing = json!({"name": "docs-1", "preset": preset, "project": PROJECT});
+    let landing = json!({"kind": "claude", "name": "docs-1", "preset": preset, "project": PROJECT});
     let send = json!({"sendAway": {"to": on, "agent": first, "landing": landing}});
     let moved = home.does(&send);
     assert_eq!(moved["moved"]["arrived"], "awake", "{moved}");
@@ -942,7 +942,7 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
         presets.iter().any(|it| it["id"] == preset.as_str()),
         "{list}"
     );
-    let opening = json!({"preset": preset, "name": "novo", "message": "olá"});
+    let opening = json!({"kind": "claude", "preset": preset, "name": "novo", "message": "olá"});
     let opened = home.does(&json!({"open": {"on": by_terminal, "opening": opening}}));
     assert_eq!(opened["done"]["opened"]["name"], "novo", "{opened}");
     let agents = third.place.agents();

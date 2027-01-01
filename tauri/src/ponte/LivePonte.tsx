@@ -51,6 +51,7 @@ function useMine(): HostHere {
     presets:
       presets.state === "seen"
         ? presets.presets.map(({ id, name, skipPermissions }) => ({
+            kind: "claude",
             id,
             name,
             skipsPermissions: skipPermissions,

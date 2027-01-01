@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
-use super::{Core, Outcome, Still, Why, go, held};
+use super::{AgentKind, Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
@@ -47,6 +47,7 @@ pub enum Moving {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Giving {
+    pub kind: AgentKind,
     pub crossing: CrossingId,
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,6 +138,7 @@ impl Core {
         data: &str,
         still: Still<'_>,
     ) -> Result<Outcome, Why> {
+        AgentKind::known_in(data)?;
         let moving = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;
@@ -161,6 +163,7 @@ impl Core {
         data: &str,
         still: Still<'_>,
     ) -> Result<Outcome, Why> {
+        AgentKind::known_in(data)?;
         let following = serde_json::from_str(data).map_err(|_| Why::NotUnderstood)?;
         let _turn = self.changing.lock().await;
         go(still)?;

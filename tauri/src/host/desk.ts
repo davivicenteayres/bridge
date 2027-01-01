@@ -194,6 +194,7 @@ const agentOf = (
   shown: HostList["agents"][number]["shown"],
   inTerminal = false,
 ) => ({
+  kind: "claude" as const,
   id,
   name,
   project,
@@ -212,8 +213,8 @@ export const demoList: HostList = {
     agentOf("4", "docs-notas", "docs", "waiting", true),
   ],
   presets: [
-    { id: "builder", name: "Builder", skipsPermissions: true },
-    { id: "reviewer", name: "Reviewer", skipsPermissions: false },
+    { kind: "claude", id: "builder", name: "Builder", skipsPermissions: true },
+    { kind: "claude", id: "reviewer", name: "Reviewer", skipsPermissions: false },
   ],
   projects: ["docs", "web-server"],
 };

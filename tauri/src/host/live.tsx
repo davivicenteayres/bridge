@@ -96,7 +96,12 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
       if (store.read().lists[computer.machine]) setReady(true);
     });
     if (word === "moving" || word === "orders") {
-      const landing = { name: "web-server-rev", preset: "reviewer", project: null };
+      const landing = {
+        kind: "claude" as const,
+        name: "web-server-rev",
+        preset: "reviewer",
+        project: null,
+      };
       void store.ask(
         { kind: "bringHere", on: computer.machine, agent: "2", landing },
         shownAs("web-server-rev", computer.name),

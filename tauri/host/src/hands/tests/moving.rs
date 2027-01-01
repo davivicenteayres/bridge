@@ -229,6 +229,7 @@ impl There {
 
     pub(crate) async fn give(&self, from: MachineId, crossing: CrossingId) -> Outcome {
         let giving = Moving::Give(Giving {
+            kind: AgentKind::Claude,
             crossing,
             agent: AGENT.to_owned(),
             code: None,
@@ -372,6 +373,7 @@ async fn what_cannot_move_is_told_before_anything_stops() {
 async fn one_forgotten_while_it_stops_is_turned_on_again_here() {
     let there = There::new();
     let giving = Moving::Give(Giving {
+        kind: AgentKind::Claude,
         crossing: id('a'),
         agent: AGENT.to_owned(),
         code: None,
@@ -594,6 +596,7 @@ async fn left_its_seat() -> (There, PathBuf) {
         r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
     );
     let giving = Moving::Give(Giving {
+        kind: AgentKind::Claude,
         crossing: id('a'),
         agent: AGENT.to_owned(),
         code: None,

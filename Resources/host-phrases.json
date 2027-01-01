@@ -23,6 +23,11 @@
     "linux": "Nenhum preset pode abrir em {there}. No terminal dele, rode: bridge-host allow",
     "other": "Nenhum preset pode abrir em {there}. Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”."
   },
+  "update": {
+    "agent": "Atualize a Bridge daqui",
+    "hint": "Esta Bridge ainda não conhece este tipo de agente",
+    "presets": "{there} tem presets de agentes que esta Bridge ainda não conhece. Atualize a Bridge daqui."
+  },
   "steps": {
     "asking": "“{agent}”: falando com {there}…",
     "askingFirst": "Perguntando a {there} se “{agent}” está lá…",
@@ -136,6 +141,7 @@
   },
   "why": {
     "notUnderstood": "o outro computador não entendeu o pedido",
+    "kindUnknown": "a Bridge de {there} ainda não conhece este tipo de agente. Atualize a Bridge de lá",
     "listUnread": "não consegui ler a lista de agentes",
     "notFound": "esse agente não está mais na lista",
     "inTerminal": "o agente está aberto num terminal, e só dá pra mexer nele por lá",

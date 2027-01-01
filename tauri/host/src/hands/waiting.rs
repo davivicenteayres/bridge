@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::Duration;
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::Why;
@@ -13,10 +14,35 @@ const MOST_TRIES: u32 = 2;
 const MOST_ENDINGS: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", from = "ToldEnding")]
 pub enum Ending {
     Delivered,
     Lost(Why),
+    Unknown,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ToldEnding {
+    Known(KnownEnding),
+    Newer(IgnoredAny),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum KnownEnding {
+    Delivered,
+    Lost(Why),
+}
+
+impl From<ToldEnding> for Ending {
+    fn from(told: ToldEnding) -> Self {
+        match told {
+            ToldEnding::Known(KnownEnding::Delivered) => Self::Delivered,
+            ToldEnding::Known(KnownEnding::Lost(why)) => Self::Lost(why),
+            ToldEnding::Newer(IgnoredAny) => Self::Unknown,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
