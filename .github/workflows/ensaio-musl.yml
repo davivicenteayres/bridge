@@ -1,0 +1,65 @@
+name: ensaio-musl
+
+on:
+  push:
+    branches: [ensaio-musl]
+
+concurrency:
+  group: ensaio-musl
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: static / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-24.04 }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      KIWIBRIDGE_ACCOUNTS: https://api.github.com
+      MUSL: ${{ matrix.arch }}-unknown-linux-musl
+      GNU: ${{ matrix.arch }}-unknown-linux-gnu
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: |
+          rustup toolchain install
+          rustup target add "$MUSL"
+          sudo apt-get update -q
+          sudo apt-get install -qy musl-tools
+      - name: build both
+        run: |
+          for target in "$GNU" "$MUSL"; do
+            cargo build --release --locked -p bridge-host --bin bridge-host --target "$target"
+            mkdir -p "$RUNNER_TEMP/$target"
+            cp "target/$target/release/bridge-host" "$RUNNER_TEMP/$target/"
+            ls -l "$RUNNER_TEMP/$target/bridge-host"
+            file "$RUNNER_TEMP/$target/bridge-host"
+          done
+          file "$RUNNER_TEMP/$MUSL/bridge-host" | grep -Eq 'statically linked|static-pie linked'
+      - name: names, certificates, memory and CPU, side by side
+        run: ../scripts/ensaio-musl.sh weigh
+      - name: the static one in other systems
+        if: always()
+        run: ../scripts/ensaio-musl.sh elsewhere
+      - name: the whole suite, built static
+        if: always()
+        run: |
+          unset KIWIBRIDGE_ACCOUNTS
+          for target in "$GNU" "$MUSL"; do
+            cargo test -p bridge-host --lib --locked --target "$target" --no-run
+            time cargo test -p bridge-host --lib --locked --target "$target"
+          done
