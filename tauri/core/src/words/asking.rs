@@ -545,3 +545,97 @@ pub mod windows_run {
         }
     }
 }
+
+pub mod hello_errors {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn unsupported() -> &'static str {
+        match language::now() {
+            Language::Pt => "o Windows Hello não está configurado neste Windows",
+            Language::En => "Windows Hello isn't set up on this computer",
+        }
+    }
+    #[must_use]
+    pub fn exists() -> &'static str {
+        match language::now() {
+            Language::Pt => "a chave da Bridge já existe no Windows Hello",
+            Language::En => "Bridge's key already exists in Windows Hello",
+        }
+    }
+    #[must_use]
+    pub fn no_key() -> &'static str {
+        match language::now() {
+            Language::Pt => "a chave da Bridge não existe no Windows Hello",
+            Language::En => "Bridge's key doesn't exist in Windows Hello",
+        }
+    }
+    #[must_use]
+    pub fn canceled() -> &'static str {
+        match language::now() {
+            Language::Pt => "o pedido foi cancelado",
+            Language::En => "the request was canceled",
+        }
+    }
+    #[must_use]
+    pub fn locked() -> &'static str {
+        match language::now() {
+            Language::Pt => "o Windows Hello está bloqueado por tentativas erradas",
+            Language::En => "Windows Hello is locked after wrong attempts",
+        }
+    }
+    #[must_use]
+    pub fn failed(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("o Windows Hello falhou: {why}"),
+            Language::En => format!("Windows Hello failed: {why}"),
+        }
+    }
+}
+
+pub mod hello_went {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn unsupported() -> &'static str {
+        match language::now() {
+            Language::Pt => "não está configurado neste Windows",
+            Language::En => "isn't set up on this computer",
+        }
+    }
+    #[must_use]
+    pub fn exists() -> &'static str {
+        match language::now() {
+            Language::Pt => "já tem a chave da Bridge",
+            Language::En => "already has Bridge's key",
+        }
+    }
+    #[must_use]
+    pub fn no_key() -> &'static str {
+        match language::now() {
+            Language::Pt => "não tem a chave da Bridge",
+            Language::En => "doesn't have Bridge's key",
+        }
+    }
+    #[must_use]
+    pub fn canceled() -> &'static str {
+        match language::now() {
+            Language::Pt => "foi cancelado",
+            Language::En => "was canceled",
+        }
+    }
+    #[must_use]
+    pub fn locked() -> &'static str {
+        match language::now() {
+            Language::Pt => "está bloqueado por tentativas erradas",
+            Language::En => "is locked after wrong attempts",
+        }
+    }
+    #[must_use]
+    pub fn failed(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("falhou ({why})"),
+            Language::En => format!("failed ({why})"),
+        }
+    }
+}

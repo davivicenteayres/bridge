@@ -306,7 +306,7 @@ export const moving = {
   switchedOff: ({ why }: { why: string }): string =>
     now() === "pt"
       ? `Desligado: ${why}. Liga em Ajustes → Ponte ao vivo (em teste).`
-      : `Off: ${why}. Turn it on in Settings → Live link (in testing).`,
+      : `Off: ${why}. Turn it on in Settings → Live moves (in testing).`,
   backToWindows: (): string => (now() === "pt" ? "Devolver ao Windows" : "Move back to Windows"),
   askBack: ({ agent }: { agent: string }): string =>
     now() === "pt" ? `Devolver o ${agent} ao Windows?` : `Move ${agent} back to Windows?`,

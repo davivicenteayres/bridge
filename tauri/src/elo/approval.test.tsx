@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../App.tsx";
 import type { Here } from "../here.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
-import { approvalTexts, leftLine, parseApproval, type Approval } from "./approval.ts";
+import { leftLine, parseApproval, type Approval } from "./approval.ts";
+import { approvalCard } from "../words/hello.ts";
 
 const card: Approval = {
   id: 4,
@@ -46,8 +47,8 @@ test("the title is what Windows asked, and the Mac's words come only after it, a
   expect(
     renderToStaticMarkup(<ApprovalCard card={lying} secondsLeft={60} onAnswer={() => {}} />),
   ).toContain("<h2>Desligar tudo no Mac</h2>");
-  expect(page.indexOf("Desligar tudo no Mac")).toBeLessThan(page.indexOf(approvalTexts.macSays));
-  expect(page.indexOf(approvalTexts.macSays)).toBeLessThan(
+  expect(page.indexOf("Desligar tudo no Mac")).toBeLessThan(page.indexOf(approvalCard.macSays()));
+  expect(page.indexOf(approvalCard.macSays())).toBeLessThan(
     page.indexOf("Apaga só um arquivo de log."),
   );
   expect(page).toContain("Vence em 1:00");
@@ -83,7 +84,7 @@ test("while the Hello is open, nothing can be pressed and the card says so", () 
   const html = renderToStaticMarkup(
     <ApprovalCard card={{ ...card, signing: true }} secondsLeft={60} onAnswer={() => {}} />,
   );
-  expect(html).toContain(approvalTexts.signing);
+  expect(html).toContain(approvalCard.signing());
   expect(html.match(/disabled=""/g)?.length).toBe(2);
   expect(html).not.toContain("Vence em");
 });
@@ -108,7 +109,7 @@ test("what the Windows signs besides the action is said apart from what the Mac 
         <ApprovalCard card={{ ...card, confirms }} secondsLeft={90} onAnswer={() => {}} />,
       ),
     );
-  expect(page([trust])).toContain(`${approvalTexts.confirms} ${trust} ${approvalTexts.macSays}`);
-  expect(page([])).not.toContain(approvalTexts.confirms);
+  expect(page([trust])).toContain(`${approvalCard.confirms()} ${trust} ${approvalCard.macSays()}`);
+  expect(page([])).not.toContain(approvalCard.confirms());
   expect(parseApproval({ ...card, confirms: undefined })).toBeNull();
 });

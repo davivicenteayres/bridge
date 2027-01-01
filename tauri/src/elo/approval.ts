@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { approvalCard } from "../words/hello.ts";
 
 export type Approval = {
   id: number;
@@ -12,16 +13,10 @@ export type Approval = {
   signing: boolean;
 };
 
-export const approvalTexts = {
-  why: "Pedido pelo elo. Aprove só se foi você que pediu.",
-  confirms: "Você também aprova:",
-  macSays: "O que o Mac diz que vai acontecer:",
-  message: (action: string, characters: number) =>
-    `${action === "session.start" ? "Mensagem inicial" : "Mensagem"}, ${characters === 1 ? "1 caractere" : `${characters} caracteres`}:`,
-  signing: "Esperando o Windows Hello…",
-  approve: "Aprovar com o Windows Hello",
-  refuse: "Recusar",
-} as const;
+export const messageLine = (action: string, count: number): string =>
+  action === "session.start"
+    ? approvalCard.firstMessage({ count })
+    : approvalCard.message({ count });
 
 export function parseApproval(value: unknown): Approval | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -55,7 +50,7 @@ export function leftLine(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
   const minutes = Math.floor(whole / 60);
   const rest = String(whole % 60).padStart(2, "0");
-  return `Vence em ${minutes}:${rest}`;
+  return approvalCard.expires({ left: `${minutes}:${rest}` });
 }
 
 export type ApprovalSource = {

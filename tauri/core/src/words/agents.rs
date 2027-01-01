@@ -377,10 +377,10 @@ pub mod mac_agent_list {
     pub fn new_on_help(there: &str) -> String {
         match language::now() {
             Language::Pt => format!(
-                "Abre um agente em segundo plano neste {there}, a partir de um preset, sem janela"
+                "Abre um agente em segundo plano no {there}, a partir de um preset, sem janela"
             ),
             Language::En => format!(
-                "Starts an agent in the background on this {there}, from a preset, with no window"
+                "Starts an agent in the background on {there}, from a preset, with no window"
             ),
         }
     }
@@ -391,7 +391,7 @@ pub mod mac_agent_list {
                 "Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles."
             }
             Language::En => {
-                "Agents open in a terminal window. The terminal button takes you to their tab. \"Turn everything off\" leaves them alone."
+                "Agents open in a terminal window. The terminal button takes you to their tab. “Pause all” leaves them alone."
             }
         }
     }
@@ -592,7 +592,7 @@ pub mod windows_agent_list {
     pub fn send_to_mac(name: &str) -> String {
         match language::now() {
             Language::Pt => format!("Mandar o agente {name} pro Mac"),
-            Language::En => format!("Move agent {name} to Mac"),
+            Language::En => format!("Move agent {name} to your Mac"),
         }
     }
     #[must_use]
@@ -744,7 +744,7 @@ pub mod end_agent {
                 "Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá."
             }
             Language::En => {
-                "If it works in a Claude worktree, it stays in the list, stopped, so nothing there is lost."
+                "If it works in a Claude Code worktree, it stays in the list, stopped, so nothing there is lost."
             }
         }
     }

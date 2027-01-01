@@ -739,7 +739,7 @@ pub mod session_errors {
                 "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
             }
             Language::En => {
-                "it works in a Claude worktree, and removing it from the list could delete what is there"
+                "it works in a Claude Code worktree, and removing it from the list could delete what is there"
             }
         }
     }
@@ -752,7 +752,7 @@ pub mod session_errors_on_mac {
     pub fn unreachable() -> &'static str {
         match language::now() {
             Language::Pt => "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?",
-            Language::En => "Bridge couldn't reach Windows. Is it on and on the same home network?",
+            Language::En => "Bridge couldn't reach Windows. Is it on and on the same network?",
         }
     }
     #[must_use]

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import {
-  approvalTexts,
   coreApprovals,
   leftLine,
+  messageLine,
   type Approval,
   type ApprovalSource,
 } from "./approval.ts";
+import { approvalCard } from "../words/hello.ts";
 
 export function ApprovalCard({
   card,
@@ -20,10 +21,10 @@ export function ApprovalCard({
   return (
     <section className="approval" aria-label={card.what}>
       <h2>{card.what}</h2>
-      <p className="secondary callout">{approvalTexts.why}</p>
+      <p className="secondary callout">{approvalCard.why()}</p>
       {card.confirms.length > 0 ? (
         <div className="approval-detail">
-          <small className="secondary">{approvalTexts.confirms}</small>
+          <small className="secondary">{approvalCard.confirms()}</small>
           <ul>
             {card.confirms.map((line) => (
               <li key={line}>
@@ -35,7 +36,7 @@ export function ApprovalCard({
       ) : null}
       {card.summary.length > 0 ? (
         <div className="approval-detail">
-          <small className="secondary">{approvalTexts.macSays}</small>
+          <small className="secondary">{approvalCard.macSays()}</small>
           <ul>
             {card.summary.map((line) => (
               <li key={line}>
@@ -48,19 +49,19 @@ export function ApprovalCard({
       {card.message !== null ? (
         <div className="approval-detail">
           <small className="secondary">
-            {approvalTexts.message(card.action, Array.from(card.message).length)}
+            {messageLine(card.action, Array.from(card.message).length)}
           </small>
           <pre
             className="approval-message"
             tabIndex={0}
-            aria-label={approvalTexts.message(card.action, Array.from(card.message).length)}
+            aria-label={messageLine(card.action, Array.from(card.message).length)}
           >
             {card.message}
           </pre>
         </div>
       ) : null}
       <small className="secondary">
-        {card.signing ? approvalTexts.signing : leftLine(secondsLeft)}
+        {card.signing ? approvalCard.signing() : leftLine(secondsLeft)}
       </small>
       <div className="pair-buttons">
         <button
@@ -69,7 +70,7 @@ export function ApprovalCard({
           disabled={card.signing}
           onClick={() => onAnswer(false)}
         >
-          {approvalTexts.refuse}
+          {approvalCard.refuse()}
         </button>
         <button
           type="button"
@@ -77,7 +78,7 @@ export function ApprovalCard({
           disabled={card.signing}
           onClick={() => onAnswer(true)}
         >
-          {approvalTexts.approve}
+          {approvalCard.approve()}
         </button>
       </div>
     </section>
