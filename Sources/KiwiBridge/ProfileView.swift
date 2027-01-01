@@ -142,7 +142,9 @@ struct ProfileView: View {
             Words.ProfilePage.blocked,
             [profile.marked == nil ? Words.ProfilePage.blockedAsk(sites: sites) : Words.ProfilePage.blockedMarked(sites: sites)]
         ) {
-            ForEach(profile.owner.providers, id: \.self) { one in GrowingButton(Words.ProfilePage.open(site: one.site)) { acts.openSite(one) }.buttonStyle(.bordered) }
+            ForEach(profile.owner.providers, id: \.self) { one in
+                GrowingButton(Words.ProfilePage.open(site: one.site)) { acts.openSite(one) }.buttonStyle(.bordered)
+            }
             if profile.marked == nil { delete(Words.ProfilePage.deleteIt) }
         }
     }
@@ -294,7 +296,9 @@ struct ProfileSheet: View {
                 text(Words.ProfileAsks.removedSays)
                 text(Text("\(Text(Words.ProfileAsks.someone(sites: owner.sites())).bold()) \(Words.ProfileAsks.someoneAgain)"))
                 text("1. \(Words.ProfileAsks.changePassword(sites: owner.sites()))\n2. \(Words.ProfileAsks.dropOthers)")
-                buttons(Words.ProfileAsks.notNow) { ForEach(owner.providers, id: \.self) { one in act(Words.ProfilePage.open(site: one.site), role: nil) { acts.openSite(one) } } }
+                buttons(Words.ProfileAsks.notNow) {
+                    ForEach(owner.providers, id: \.self) { one in act(Words.ProfilePage.open(site: one.site), role: nil) { acts.openSite(one) } }
+                }
             }
         }
         .padding(24)

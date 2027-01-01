@@ -11,14 +11,16 @@ extension FirstOpen {
     }
 
     static var desk: Spoke { Spoke(kind: .desk, x: 262, y: -318, name: Words.FirstHub.desktop, agent: .builder, start: 1.3) }
-    static var spokes: [Spoke] { [
-        desk,
-        Spoke(kind: .cloud, x: 345, y: 0, name: Words.FirstHub.cloud, agent: .reviewer, start: 2.1),
-        Spoke(kind: .server, x: 262, y: 318, name: Words.FirstHub.server, agent: .bugHunter, start: 2.9),
-        Spoke(kind: .desk, x: -262, y: 318, name: Words.FirstHub.otherDesktop, agent: .builder, start: 3.7),
-        Spoke(kind: .cloud, x: -345, y: 0, name: Words.FirstHub.cloudVm, agent: .releaser, start: 4.5),
-        Spoke(kind: .note, x: -262, y: -318, name: Words.FirstHub.otherLaptop, agent: .explorer, start: 5.3),
-    ] }
+    static var spokes: [Spoke] {
+        [
+            desk,
+            Spoke(kind: .cloud, x: 345, y: 0, name: Words.FirstHub.cloud, agent: .reviewer, start: 2.1),
+            Spoke(kind: .server, x: 262, y: 318, name: Words.FirstHub.server, agent: .bugHunter, start: 2.9),
+            Spoke(kind: .desk, x: -262, y: 318, name: Words.FirstHub.otherDesktop, agent: .builder, start: 3.7),
+            Spoke(kind: .cloud, x: -345, y: 0, name: Words.FirstHub.cloudVm, agent: .releaser, start: 4.5),
+            Spoke(kind: .note, x: -262, y: -318, name: Words.FirstHub.otherLaptop, agent: .explorer, start: 5.3),
+        ]
+    }
 
     public static let loop = 12.6..<21.5
 

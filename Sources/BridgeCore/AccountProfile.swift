@@ -121,7 +121,8 @@ public struct AccountProfile: Sendable {
             let tag =
                 one.isYou
                 ? Words.ProfilePage.youAreHere
-                : one.isForgotten ? Words.ProfilePage.forgotten
+                : one.isForgotten
+                    ? Words.ProfilePage.forgotten
                     : hasBridge ? Words.ProfilePage.linked : one.isLinkedToYou ? Words.ProfilePage.linkedToYours : Words.ProfilePage.notLinked
             return Row(
                 id: one.number, name: name ?? Words.ProfilePage.another,
