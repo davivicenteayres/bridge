@@ -228,7 +228,7 @@ test("when the agents could not be seen, freeing stays on and the question says 
         onCancel={nothing}
       />,
     );
-    expect(asked).toContain(`<p class="ask-message">${unseenAgents}</p>`);
+    expect(asked).toContain(`<p class="ask-message">${unseenAgents()}</p>`);
     expect(asked).not.toMatch(/\d+ agente|Nenhum agente/);
   }
 });
