@@ -32,6 +32,9 @@ final class AppModel {
     static let sessionsEvery: TimeInterval = 60
     private(set) var history: GameHistory?
     private(set) var isRefreshing = false
+    private var readsBegun = 0
+    private var readsEnded = 0
+    private var windowsForgotten = false
     var modeRun: ModeRunState?
     var parkRun: ParkRunState?
     private(set) var parked: [ParkedSession] = []
@@ -179,7 +182,13 @@ final class AppModel {
         await settleHome()
         guard !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        readsBegun += 1
+        defer {
+            isRefreshing = false
+            readsEnded = readsBegun
+        }
+        if windowsForgotten { sessionsRead[.windows] = nil }
+        windowsForgotten = false
         async let mac: Void = refreshMacAgents()
         let status = await service.status()
         self.status = status
@@ -335,7 +344,15 @@ final class AppModel {
         openSession(session, on: computer)
     }
 
-    func forgetWindowsSessions() { sessionsRead[.windows] = nil }
+    func refreshAfterMove() async {
+        windowsForgotten = true
+        let before = readsBegun
+        while true {
+            await refresh()
+            guard readsEnded <= before else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
 
     private func freshSessions(on computer: Computer, kept: BackgroundSessionList?) async -> BackgroundSessionList {
         if let kept, let read = sessionsRead[computer], Date().timeIntervalSince(read) < Self.sessionsEvery { return kept }
