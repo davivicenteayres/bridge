@@ -8,11 +8,12 @@ case "$(uname -s)" in
     [ -x target/release/bridge-host ] || { echo "real-host: falta o programa que vai na app: cargo build --release -p bridge-host." >&2; exit 1; }
     mkdir -p "$out/home/Library/Application Support" "$out/empty/Library/Application Support"
     KB_LIST_TO="$out/home/Library/Application Support/KiwiBridge/computers" KB_KEYS_TO="$out/keys.json" \
+      KB_ENTERED_TO="$out/entered/Library/Application Support/KiwiBridge/computers" \
       cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_mac
     [ -f "$out/home/Library/Application Support/KiwiBridge/computers/computers.json" ]
     cd ..
     KB_REAL_HOST="$PWD/tauri/target/release/bridge-host" KB_REAL_HOMES="$out" swift test --filter RealHostTests | tee "$out/said.txt"
-    grep -q "2 tests" "$out/said.txt"
+    grep -q "3 tests" "$out/said.txt"
     if grep -q "skipped" "$out/said.txt"; then echo "real-host: o teste do Mac foi saltado." >&2; exit 1; fi
     ;;
   Linux)

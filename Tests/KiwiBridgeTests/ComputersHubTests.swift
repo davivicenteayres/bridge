@@ -251,6 +251,17 @@ struct ComputersHubTests {
         }
     }
 
+    @Test("com o servidor calado, o Perfil cabe na janela", arguments: [1, 1.5])
+    func theProfileWithASilentServerFits(scale: Double) async throws {
+        for isDark in [true, false] {
+            let page = ProfileDemo(demo: .profileAway).padding(.vertical, 24)
+            let view = try await laidOut(page, scale: scale, height: 400, isDark: isDark)
+            let content = try #require(scrolled(in: view)?.documentView)
+            #expect(content.frame.width <= KiwiBridgeApp.leastWidth && content.frame.height < 400 - Self.bars)
+            try save(view, "profileAway-\(scale)-\(isDark ? "escuro" : "claro")")
+        }
+    }
+
     @Test("a folha das ordens do Claude mostra cada linha que muda", arguments: [1, 1.5])
     func theOrdersFitTheSheet(scale: Double) async throws {
         let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))

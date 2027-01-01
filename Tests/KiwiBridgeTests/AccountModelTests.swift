@@ -11,12 +11,12 @@ private actor AskedDesk: HostDesk {
     private(set) var typed: [String] = []
     private(set) var cancelled: [UInt64] = []
     private(set) var opened: [UInt64: HostPhoto?] = [:]
-    private let isOpen: Bool
+    private var unasked: HostUnasked?
     private let types: Bool
     private var last: UInt64 = 0
 
-    init(isOpen: Bool = true, types: Bool = true) {
-        self.isOpen = isOpen
+    init(unasked: HostUnasked? = nil, types: Bool = true) {
+        self.unasked = unasked
         self.types = types
         (events, _) = AsyncStream.makeStream()
     }
@@ -28,8 +28,9 @@ private actor AskedDesk: HostDesk {
     }
     func ask(_ request: HostRequest, as errand: UInt64) throws(HostUnasked) {
         asked.append(request)
-        if !isOpen { throw .notOpen }
+        if let unasked { throw unasked }
     }
+    func opens() { unasked = nil }
     func cancel(_ errand: UInt64) { cancelled.append(errand) }
     func typed(_ number: String, for errand: UInt64) -> Bool {
         typed.append(number)
@@ -112,7 +113,7 @@ struct AccountModelTests {
 
     @Test("sem lista de computadores ninguém entrou, e um servidor calado não muda nada")
     func whoIsIn() async throws {
-        let closed = AskedDesk(isOpen: false)
+        let closed = AskedDesk(unasked: .nothingKept)
         let out = model(closed)
         out.look()
         try await asked(closed, 1)
@@ -127,6 +128,39 @@ struct AccountModelTests {
         try await asked(desk, 2)
         model.hear(.news(errand: 2, .ended(.notDone(.noAnswer))))
         #expect(model.isIn == true && model.account == seen)
+    }
+
+    @Test("abrir com o servidor calado não pede para entrar, e a conta volta quando ele responde")
+    func openingWithASilentServer() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        for (at, why) in [HostAccountWhy.noAnswer, .failed].enumerated() {
+            model.look()
+            try await asked(desk, at + 1)
+            #expect(model.isLooking)
+            model.hear(.news(errand: UInt64(at + 1), .ended(.notDone(why))))
+            #expect(model.isIn == nil && model.account == nil && model.silent == .server && !model.isLooking)
+            #expect(model.owner.name == "Ana")
+        }
+        model.look()
+        try await asked(desk, 3)
+        #expect(model.silent == .server && model.isLooking)
+        model.hear(.news(errand: 3, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen && model.silent == nil)
+    }
+
+    @Test("o que está guardado aqui e não abre não é razão para pedir para entrar")
+    func whatIsKeptAndDoesNotOpen() async throws {
+        let desk = AskedDesk(unasked: .notOpen)
+        let model = model(desk)
+        model.look()
+        try await asked(desk, 1)
+        #expect(model.isIn == nil && model.silent == .here && !model.isLooking)
+        await desk.opens()
+        model.look()
+        try await asked(desk, 2)
+        model.hear(.news(errand: 2, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen && model.silent == nil)
     }
 
     @Test("desistir logo depois de pedir não pede nada")
