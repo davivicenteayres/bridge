@@ -144,6 +144,7 @@ export function LivePonte({
           asked: by.by === null ? null : (people.names[by.by] ?? null),
         }}
         here={mine}
+        confirms={confirms(by, view.computers)}
         mayStart={by.controls}
         isAll={isAll}
         problem={people.refused ? refusalLine(people.refused) : null}

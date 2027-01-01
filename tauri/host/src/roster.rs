@@ -756,8 +756,8 @@ impl<K: Keys> Roster<K> {
     }
 
     pub fn to_sign(&self, gone: MachineId) -> Vec<(String, Standing)> {
-        let about = self.find(gone).and_then(|at| self.body.bridges.get(at));
-        if about.is_some_and(|it| it.theirs.role == KeptRole::Receives) {
+        let about = self.kept_card(gone);
+        if about.is_some_and(|it| it.role == KeptRole::Receives) {
             return Vec::new();
         }
         let by = self.keys.identity();

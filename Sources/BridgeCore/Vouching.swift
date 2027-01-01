@@ -121,9 +121,9 @@ public struct Vouching: Equatable, Sendable {
         return "Agora abra a Bridge \(place) e digite lá este número."
     }
 
-    public static func confirms(_ one: HostComputer, among all: [HostComputer]) -> [String] {
-        guard one.controls else { return [] }
-        return all.filter { !$0.controls && !$0.waiting && $0.machine != one.machine }.map {
+    public static func confirms(_ machine: HostMachine, controls: Bool, among all: [HostComputer]) -> [String] {
+        guard controls else { return [] }
+        return all.filter { !$0.controls && !$0.waiting && $0.machine != machine }.map {
             "Para o tirar de “\(ComputerHub.name(of: $0))”, você confirma a seguir. Saem também os que ele deixou entrar lá."
         }
     }

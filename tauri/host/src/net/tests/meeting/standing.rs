@@ -386,3 +386,25 @@ async fn one_taken_out_of_a_server_hears_from_it_who_asked_for_that() {
     let list = windows.list.lock().unwrap();
     assert_eq!(list.who_forgot_us().collect::<Vec<_>>(), [told]);
 }
+
+#[tokio::test]
+async fn one_that_forgot_us_asks_for_a_box_only_if_it_could_let_others_in() {
+    for (role, boxes) in [(Role::Receives, 0), (Role::Controls, 1)] {
+        let home = home().await;
+        let Home {
+            server, windows, ..
+        } = &home;
+        let other = computer_that(role).0;
+        let (of_other, of_windows) = joined(&windows.keys.0, &other);
+        keeps(windows, "other", &of_other, None);
+        let gone = of_other.machine();
+        let word = word(&other, of_windows.machine()).signature;
+        let list = Arc::clone(&windows.list);
+        let told = list.lock().unwrap().was_forgotten_by(gone, word, None);
+        told.unwrap();
+        let person = Person::of(windows, Ok(()));
+        assert_eq!(person.forgets(windows, gone, false).await, Ok(true));
+        assert_eq!(person.boxes(), boxes);
+        assert!(windows.has(server));
+    }
+}

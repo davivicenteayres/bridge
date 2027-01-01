@@ -36,12 +36,14 @@ test("one taken out of a server reads who asked for that, by the name it has for
       by={{ machine: "02".repeat(32), name: "Servidor", asked: "Torre" }}
       isAll={false}
       mayStart={false}
+      confirms={["Você confirma a seguir."]}
       onForget={nothing}
       onStart={nothing}
       onClose={nothing}
     />,
   );
   expect(page).toContain("“Torre” tirou este Windows de “Servidor”");
+  expect(page).toContain("Você confirma a seguir.");
 });
 
 test("one that only receives never makes this computer start again", () => {

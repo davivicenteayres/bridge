@@ -62,7 +62,7 @@ struct HubAround {
     }
 
     func leaves(_ one: HostComputer) -> [String] {
-        Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) + Vouching.confirms(one, among: computers)
+        Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) + Vouching.confirms(one.machine, controls: one.controls, among: computers)
     }
 
     var cut: String? { ComputerHub.cutWord(standing) }

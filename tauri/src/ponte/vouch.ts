@@ -137,7 +137,10 @@ export function whereToVouch(
   return `Agora abra a Bridge ${where} e digite lá este número.`;
 }
 
-export const confirms = (one: HostListed, all: readonly HostListed[]): string[] =>
+export const confirms = (
+  one: Pick<HostListed, "machine" | "controls">,
+  all: readonly HostListed[],
+): string[] =>
   one.controls
     ? all
         .filter((it) => !it.controls && !it.waiting && it.machine !== one.machine)

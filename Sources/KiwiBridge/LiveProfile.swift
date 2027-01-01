@@ -152,7 +152,8 @@ struct LivePonte: View {
             let forgot = Set(account.forgotYou.map(\.machine))
             let isAll = by.controls && host.computers.allSatisfy { forgot.contains($0.machine) }
             StartAgainView(
-                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, by: by.by.flatMap { account.names[$0] }, problem: account.problem?.line,
+                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, by: by.by.flatMap { account.names[$0] },
+                confirms: Vouching.confirms(by.machine, controls: by.controls, among: host.computers), problem: account.problem?.line ?? account.notForgotten,
                 isBusy: account.doing != nil,
                 forget: {
                     account.act(.forget(by.machine))
