@@ -131,6 +131,14 @@ test("the count sees every way of writing a phrase, and nothing else", () => {
     ["a.rs", 'fn a<\'a>() {}\nlet b = "two words";\n#[cfg(test)]\nmod tests { "Não há" }', 0],
     ["a.ts", 'const a = "no agents here"; // não há', 0],
     ["a.ts", 'const a = "computador";', 0],
+    ["a.ts", 'const a = "Esquecer…";', 1],
+    ["a.ts", 'const a = "Escuro";', 1],
+    ["a.ts", 'const a = "Entregue.";', 1],
+    ["a.ts", 'const a = "Achei o Claude em {}.";', 1],
+    ["a.ts", 'const a = "Touch ID";', 0],
+    ["a.ts", 'const a = "ArrowLeft";', 0],
+    ["a.ts", 'const a = "./Forget.tsx";', 0],
+    ["a.rs", '#[cfg(test)]\nmod tests;\nlet a = "Digite 1 ou 2.";', 1],
   ];
   for (const [file, code, count] of seen) expect(leftIn(code, file), code).toBe(count);
 });
