@@ -101,6 +101,14 @@ shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-th
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
 for theme in light dark; do
+  shoot bridge "$theme" "bridge-mac-bridge-shared-folder-$theme-$sha.png" --demo-shared-folder
+done
+shoot bridge light "bridge-mac-bridge-shared-folder-touchid-$sha.png" --demo-shared-folder --demo-bring --demo-bring-ask
+SHOT_WAIT=25 shoot bridge light "bridge-mac-bridge-shared-folder-send-$sha.png" --demo-bring --demo-send-ask
+for theme in light dark; do
+  SHOT_WAIT=15 shoot bridge "$theme" "bridge-mac-bridge-some-came-$theme-$sha.png" --demo-bring --demo-fail
+done
+for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
@@ -122,7 +130,7 @@ done
 SHOT_WAIT=1 shoot bridge dark "bridge-mac-computer-join-$sha.png" --demo-computer join --demo-narrow
 SHOT_WAIT=40 shoot bridge light "bridge-mac-computer-hub-send-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring
 SHOT_WAIT=40 shoot bridge dark "bridge-mac-computer-hub-send-maximo-$sha.png" --demo-computer hubFull --demo-narrow --demo-bring --demo-text-size maximo
-for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto profileAway enter enterOther enterSwitched; do
+for word in profile profileMarked profileElsewhere profileBlocked profileDelete profileRemoved profileSwitch profilePhoto profileAway enter enterGithub enterOther enterSwitched; do
   shoot profile dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 photo="$tools/photo.png"

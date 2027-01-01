@@ -18,6 +18,28 @@
       "state": "working",
       "pid": 5102,
       "minutes": 40
+    },
+    {
+      "short": "7a8b9c0d",
+      "session": "7a8b9c0d-0000-4000-8000-00000000a003",
+      "name": "docs-b1",
+      "project": "docs",
+      "kind": "background",
+      "state": "working",
+      "pid": 5103,
+      "minutes": 12,
+      "more": true
+    },
+    {
+      "short": "1c2d3e4f",
+      "session": "1c2d3e4f-0000-4000-8000-00000000a004",
+      "name": "docs-b2",
+      "project": "docs",
+      "kind": "background",
+      "state": "done",
+      "pid": 5104,
+      "minutes": 8,
+      "more": true
     }
   ],
   "windows": [

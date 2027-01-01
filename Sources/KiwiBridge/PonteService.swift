@@ -99,7 +99,7 @@ extension DemoService {
     func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal> {
         .success(
             CrossingAgent(
-                handle: agent.name, sessionID: "demo-\(agent.pid)", pid: agent.pid, project: agent.project,
+                handle: agent.name, sessionID: "\(agent.pid)-demo", pid: agent.pid, project: agent.project,
                 macFolder: "/Users/dev/code/\(agent.project)", tab: agent.name,
                 filesStay: CommandLine.arguments.contains("--demo-default-folder")))
     }

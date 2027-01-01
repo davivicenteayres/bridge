@@ -17,6 +17,7 @@ import { refusalLine } from "../profile/profile.ts";
 import type { HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { otherPlaces } from "../tabs/whereAgentsAre.ts";
 import { farewell, homeRoad, useHomeRoad } from "../host/homeRoad.ts";
 import { AlsoInTheAccount, forgetNotices, maybeHome, Notices, type Leaving } from "./Forget.tsx";
 import { HomeClosedCard } from "./HomeClosed.tsx";
@@ -217,6 +218,7 @@ export function LivePonte({
         isAway={showsAway}
         isHomeClosed={road.isClosed}
         keepsMine={isSame}
+        others={otherPlaces(spokes(null), view.lists, twin)}
         renderHub={(home) => (
           <>
             {road.isClosed || road.isWaiting || road.problem ? (
