@@ -1,6 +1,7 @@
 use super::moving::{AGENT, There, talk_of};
 use super::receiving::{landing, receiver};
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use super::*;
 use crate::code::guarded::Guarded;
@@ -13,6 +14,7 @@ use crate::hands::{Answers, Looking, May, WithCode};
 
 pub(super) const THERE: MachineId = OTHER;
 const BIG: u64 = 1000;
+const PATIENCE: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fault {
@@ -1127,7 +1129,7 @@ async fn with_both_stopped_either_side_turns_it_on_and_locks_the_other() {
                 } else {
                     back(&here, fault)
                 };
-                let on = wants.hands.takes_back(&far, &id).await;
+                let on = wants.hands.takes_back(&far, &id, PATIENCE).await;
                 assert_eq!(on, Ok(Followed::Back), "{case}");
                 assert!(awake(wants) && !awake(other), "{case}");
                 let to_wants = if loser_wants {
@@ -1135,7 +1137,7 @@ async fn with_both_stopped_either_side_turns_it_on_and_locks_the_other() {
                 } else {
                     Wire::new(&there, None)
                 };
-                let again = other.hands.takes_back(&to_wants, &id).await;
+                let again = other.hands.takes_back(&to_wants, &id, PATIENCE).await;
                 let refused = Err(Because::Refused(Why::StillRunning));
                 assert_eq!(again, refused, "{case}");
                 assert!(!awake(other), "{case}");
@@ -1152,8 +1154,8 @@ async fn both_pressing_at_once_never_leaves_two_and_never_stops_both() {
         sleeps(&there);
         let (forth, back) = (Wire::new(&there, None), back(&here, None));
         let (one, other) = tokio::join!(
-            here.hands.takes_back(&forth, &id),
-            there.hands.takes_back(&back, &id)
+            here.hands.takes_back(&forth, &id, PATIENCE),
+            there.hands.takes_back(&back, &id, PATIENCE)
         );
         assert!(one.is_ok() != other.is_ok(), "{brings}: {one:?} {other:?}");
         assert!(awake(&here) != awake(&there), "{brings}");
@@ -1210,7 +1212,7 @@ async fn an_ordinary_move_never_gives_way_and_has_no_card() {
         };
         let closed = Outcome::NotDone(Why::CrossingClosed);
         assert_eq!(to.follow(asks, &asked).await, closed);
-        let on = here.hands.takes_back(&wire, &id).await;
+        let on = here.hands.takes_back(&wire, &id, PATIENCE).await;
         assert_eq!(on, Err(Because::Refused(Why::CrossingClosed)));
         for side in [&here, &there] {
             assert_eq!(one_card(side).await, None);
@@ -1241,7 +1243,10 @@ async fn one_that_went_on_to_a_third_computer_is_never_turned_on_here() {
         .unwrap();
     ledger.back(&later, third, None, now() + 1).unwrap();
     sleeps(&there);
-    let on = here.hands.takes_back(&Wire::new(&there, None), &id).await;
+    let on = here
+        .hands
+        .takes_back(&Wire::new(&there, None), &id, PATIENCE)
+        .await;
     assert_eq!(on, Err(Because::Refused(Why::WentElsewhere)));
     assert!(!awake(&here));
     assert_eq!(one_card(&here).await, None);
@@ -1280,7 +1285,7 @@ async fn without_an_answer_the_person_is_warned_and_still_decides() {
         .await;
     let off = Wire::new(&there, Some((0, Fault::AllFrom)));
     assert_eq!(
-        here.hands.takes_back(&off, &id).await,
+        here.hands.takes_back(&off, &id, PATIENCE).await,
         Err(Because::LineLost)
     );
     assert!(!awake(&here));
@@ -1311,5 +1316,12 @@ async fn the_one_who_stayed_can_move_there_and_the_other_talk_is_kept() {
         assert!(folder.to_str().unwrap().contains("conversas-guardadas"));
         let words = fs::read_to_string(folder.join("talk.jsonl")).unwrap();
         assert_eq!(words, "a\nhere\n", "{brings}");
+    }
+}
+
+impl CoreHands {
+    pub(crate) async fn is_busy_for(&self, time: Duration) {
+        let _turn = self.0.changing.lock().await;
+        tokio::time::sleep(time).await;
     }
 }

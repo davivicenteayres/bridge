@@ -8,7 +8,7 @@ use bridge_core::sessions::Session;
 use serde_json::Value;
 use tokio::time::Instant;
 
-use super::conducting::{Because, Far, Moved, insist};
+use super::conducting::{Because, Far, Moved, Until, insist};
 use super::moving::{Followed, Following, now, refused, theirs};
 use super::{Core, CoreHands, Outcome, Which, Why, held};
 use crate::crossing::home::TalkId;
@@ -109,7 +109,12 @@ impl CoreHands {
         }
     }
 
-    pub async fn takes_back(&self, far: &impl Far, id: &CrossingId) -> Result<Followed, Because> {
+    pub async fn takes_back(
+        &self,
+        far: &impl Far,
+        id: &CrossingId,
+        patience: Duration,
+    ) -> Result<Followed, Because> {
         let core = &self.0;
         {
             let _turn = core.changing.lock().await;
@@ -120,6 +125,7 @@ impl CoreHands {
             let asleep = core.nobody_awake(&known.agent).await;
             asleep.map_err(Because::Refused)?;
         }
+        let far = &Until::since_the_first_question(far, patience);
         core.tells_of_two(far, id).await?;
         let claim = core.wants(id).map_err(Because::Refused)?;
         match core.asks_to_choose(far, id, false).await? {

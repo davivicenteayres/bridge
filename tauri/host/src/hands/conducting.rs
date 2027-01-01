@@ -1,5 +1,5 @@
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -70,14 +70,24 @@ pub trait Far: Sync {
     fn is_direct(&self) -> impl Future<Output = Result<bool, Lost>> + Send;
 }
 
-struct Until<'a, F> {
+pub(super) struct Until<'a, F> {
     far: &'a F,
-    end: Instant,
+    patience: Duration,
+    end: OnceLock<Instant>,
 }
 
-impl<F: Far> Until<'_, F> {
+impl<'a, F: Far> Until<'a, F> {
+    pub(super) const fn since_the_first_question(far: &'a F, patience: Duration) -> Self {
+        Self {
+            far,
+            patience,
+            end: OnceLock::new(),
+        }
+    }
+
     async fn within<T>(&self, asked: impl Future<Output = Result<T, Lost>>) -> Result<T, Lost> {
-        let answer = tokio::time::timeout_at(self.end, asked).await;
+        let end = self.end.get_or_init(|| Instant::now() + self.patience);
+        let answer = tokio::time::timeout_at(*end, asked).await;
         answer.unwrap_or(Err(Lost::NeverSent))
     }
 }
@@ -397,7 +407,8 @@ impl CoreHands {
         let _alone = alone.map_err(|_| Why::OneAtATime)?;
         let far = Until {
             far,
-            end: Instant::now() + patience,
+            patience,
+            end: OnceLock::from(Instant::now() + patience),
         };
         Ok(self.end_of(&far, id, Asked::MayBeAwake).await)
     }

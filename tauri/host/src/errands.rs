@@ -616,10 +616,7 @@ async fn takes_back(
     may: May,
 ) -> Ended {
     let said = match roads.to(known.with, Some(errand)) {
-        Some(road) => {
-            let asked = tokio::time::timeout(ASKS_FOR, hands.takes_back(&road, &known.id));
-            asked.await.unwrap_or(Err(Because::LineLost))
-        }
+        Some(road) => hands.takes_back(&road, &known.id, ASKS_FOR).await,
         None => Err(Because::LineLost),
     };
     match said {

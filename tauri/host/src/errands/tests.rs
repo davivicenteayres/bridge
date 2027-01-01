@@ -513,3 +513,47 @@ async fn the_other_is_asked_once_a_minute_at_most_and_only_what_changed_is_told(
     tokio::time::advance(Duration::from_secs(61)).await;
     assert!(here.hands.may_ask(THERE));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_start_is_never_cut_nor_begun_twice_once_the_other_gave_way() {
+    for may in [May::TakeBack, May::TurnOnAnyway] {
+        for waits_for_a_turn in [false, true] {
+            let (here, there, crossing) = two_with_names(two_awake(false).await);
+            here.hands
+                .settle(&Direct(there.hands.clone(), None, None))
+                .await;
+            here.agent().status = None;
+            there.agent().status = None;
+            here.runner.is_slow_to("--resume", ASKS_FOR * 2);
+            let before = here.did("--resume");
+            let road = OneRoad(there.hands.clone(), None, None);
+            let on = async {
+                if waits_for_a_turn {
+                    here.hands.is_busy_for(ASKS_FOR * 2).await;
+                }
+            };
+            let asked = turns_on(&here.hands, &road, 7, &crossing, may);
+            let ((), ended) = tokio::join!(on, asked);
+            assert_eq!(ended, Ended::Here(Followed::Back), "{may:?}");
+            assert_eq!(here.did("--resume"), before + 1, "{may:?}");
+            assert!(is_awake(&here) && !is_awake(&there));
+            let known = there.arrivals.ledger().get(&crossing).unwrap().unwrap();
+            assert_eq!(known.phase, Phase::GaveWay, "{may:?}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_that_is_down_is_given_up_on_in_15_seconds_by_who_takes_back() {
+    let (here, there, crossing) = two_with_names(two_awake(false).await);
+    here.hands
+        .settle(&Direct(there.hands.clone(), None, None))
+        .await;
+    here.agent().status = None;
+    let road = OneRoad(there.hands.clone(), None, Some(crossing.clone()));
+    let begun = tokio::time::Instant::now();
+    let ended = turns_on(&here.hands, &road, 7, &crossing, May::TakeBack).await;
+    assert_eq!(ended, Ended::Moved(Moved::Unsettled(Because::LineLost)));
+    assert!(begun.elapsed() <= ASKS_FOR + Duration::from_secs(1));
+    assert!(!is_awake(&here));
+}
