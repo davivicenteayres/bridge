@@ -15,7 +15,7 @@ use crate::errands;
 use crate::hands::CoreHands;
 use crate::inside::Inside;
 use crate::joins::Joins;
-use crate::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_here};
+use crate::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_here, tidied};
 use crate::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
 use crate::launch::{
     Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
@@ -30,8 +30,6 @@ use crate::net::{Host, secured, with_relays_later};
 use crate::peers::{MachineId, Peers};
 use crate::photo::Unopened;
 use crate::post::Post;
-#[cfg(unix)]
-use crate::readiness;
 use crate::roads::{Addresses, Settler, Ways};
 use crate::roster::{Roster, has_a_list};
 use crate::starting_again::Again;
@@ -39,9 +37,19 @@ use crate::touch::{AT_REST, State, Touch};
 use crate::visits::Visits;
 use crate::vouching::giving::{self, Vouches};
 use crate::vouching::going::GoesWith;
+#[cfg(unix)]
+use crate::{
+    checking::{self, NotYet},
+    door, readiness, service,
+    updating::{self, Places},
+};
 use iroh::{RelayUrl, SecretKey};
+#[cfg(unix)]
+use std::time::Duration;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
+#[cfg(unix)]
+const CLOSED_TO_UPDATE: Duration = Duration::from_secs(60);
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 pub fn run() -> ExitCode {
@@ -75,7 +83,16 @@ pub fn run() -> ExitCode {
     let is_privileged = is_privileged();
     let may_read = !mode.weighs() && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
-    let read = may_read.then(|| read_list(mode, until)).transpose();
+    #[cfg(unix)]
+    let checked = match checked_after_an_update(mode, may_read) {
+        Ok(checked) => checked,
+        Err(code) => return code,
+    };
+    #[cfg(windows)]
+    let checked = None;
+    let read = may_read
+        .then(|| read_list(mode, until, checked))
+        .transpose();
     let (list, heard) = match read.map(Option::unwrap_or_default) {
         Ok(read) => read,
         Err(why) => {
@@ -97,6 +114,7 @@ pub fn run() -> ExitCode {
             eprintln!("bridge-host: não abro como administrador nem como root.");
         }
         Verdict::NoBridge => say("sem ponte, nada a abrir."),
+        Verdict::DoesNotRead => {}
         Verdict::Open => {
             let (talk, end) = heard.unzip();
             return open(mode, peers, list, talk, told_to_close(until, end));
@@ -143,7 +161,64 @@ type Ending = oneshot::Receiver<End>;
 type Heard = (Talk, Ending);
 type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
-fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
+#[cfg(unix)]
+fn checked_after_an_update(
+    mode: Mode,
+    may_read: bool,
+) -> Result<Option<Roster<Keyring>>, ExitCode> {
+    let places = (cfg!(target_os = "linux") && mode == Mode::Serve && may_read)
+        .then(places)
+        .flatten();
+    let Some(places) = places else {
+        return Ok(None);
+    };
+    let is_halfway = std::env::current_exe().is_ok_and(|it| updating::is_halfway(&places, &it));
+    if !is_halfway {
+        return Ok(None);
+    }
+    let stays = |why: &str, verdict: ExitCode| {
+        say(&format!("a atualização ainda não está feita: {why}."));
+        verdict
+    };
+    let list = checking::reads_all(
+        &places.ours.join("computers"),
+        &places.ours.join("crossings"),
+    );
+    let list = list.map_err(|why| match why {
+        NotYet::DoesNotRead(why) => {
+            let code = ExitCode::from(Verdict::DoesNotRead.exit_code());
+            stays(&format!("{why}. Rode bridge-host install outra vez"), code)
+        }
+        NotYet::NotNow(why) => stays(why, ExitCode::FAILURE),
+    })?;
+    if door::place().is_ok_and(|it| checking::has_someone_at(&it)) {
+        return Err(stays("já há um bridge-host aberto", ExitCode::FAILURE));
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    if !runtime.is_ok_and(|it| it.block_on(checking::opens_the_network())) {
+        return Err(stays("a rede não abriu", ExitCode::FAILURE));
+    }
+    if updating::it_opened(&places).is_err() {
+        return Err(stays("o disco não deixou gravar", ExitCode::FAILURE));
+    }
+    Ok(Some(list))
+}
+
+#[cfg(unix)]
+fn places() -> Option<Places> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = home.filter(|it| it.is_absolute())?;
+    let ours = data_folder()?.join("KiwiBridge");
+    Some(Places::of(&home, &service::folder()?, &ours))
+}
+
+fn read_list(
+    mode: Mode,
+    until: Until,
+    checked: Option<Roster<Keyring>>,
+) -> Result<ListRead, String> {
     let folder = list_folder().ok_or("não achei a pasta de dados deste usuário")?;
     let talks = until == Until::Bridge
         && (mode == Mode::Join || has_a_list(&folder) || is_in_an_account(&folder));
@@ -153,9 +228,10 @@ fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let link = link.filter(|_| role_here() == Role::Controls);
     let list = match mode {
         Mode::Join => list_or_new(&folder, link, now()).map(Some),
-        Mode::Serve | Mode::Weigh | Mode::WeighAlone | Mode::Logins => {
-            list_at(&folder, link, now())
-        }
+        Mode::Serve | Mode::Weigh | Mode::WeighAlone | Mode::Logins => match checked {
+            Some(list) => tidied(list, now()).map(Some),
+            None => list_at(&folder, link, now()),
+        },
     };
     let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
@@ -290,6 +366,8 @@ async fn serve(
     let entered = Arc::new(Notify::new());
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     let (expecting, moving) = (Arc::clone(&host), hands.clone());
+    #[cfg(unix)]
+    let updated = hands.clone();
     let (starting, crossing) = (Arc::clone(&host), hands.clone());
     let people = to_server().zip(to_server()).zip(list);
     let people = people.map(|((ours, joining), list)| {
@@ -314,6 +392,8 @@ async fn serve(
                     readiness::look(&claude, &bridge_core::ProcessRunner, &ours).await
                 })
             }),
+            #[cfg(unix)]
+            closes: Box::new(move || updated.closes_to_moves(CLOSED_TO_UPDATE)),
             vouches: vouches.clone(),
             joins: Joins {
                 server: joining,
@@ -546,6 +626,7 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
+    use crate::installing::{self, Installer, forgets_the_copy, may_leave};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
@@ -556,6 +637,7 @@ mod terminal {
         Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, say_search, start_over,
         why_not, yes,
     };
+    use crate::updating::{self, Done, Refused};
 
     use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
 
@@ -565,6 +647,7 @@ mod terminal {
                         usuário? Sem isso, este computador só responde com este terminal aberto.";
     const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
                                  administrador. Se pedir, digo o comando.";
+    const OPENS_IN: Duration = Duration::from_secs(45);
     const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
                               ela continuar: sudo loginctl enable-linger \"$USER\"";
 
@@ -597,8 +680,12 @@ mod terminal {
             eprintln!("bridge-host: não abro como administrador nem como root. Tente sem sudo.");
             return ExitCode::from(Verdict::Privileged.exit_code());
         }
-        if command == Command::Uninstall {
-            return uninstall();
+        if command == Command::Version {
+            println!("{}", bridge_core::VERSION);
+            return ExitCode::SUCCESS;
+        }
+        if let Command::Uninstall { anyway } = command {
+            return uninstall(anyway);
         }
         if command == Command::FindClaude {
             return find_claude(false);
@@ -694,6 +781,7 @@ mod terminal {
             services: services.as_deref(),
             user: rustix::process::geteuid().as_raw(),
             is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+            is_halfway: super::places().is_some_and(|it| updating::is_noted(&it)),
             never_opens: &never_opens,
         };
         match place() {
@@ -850,37 +938,120 @@ mod terminal {
         code
     }
 
+    fn with_installer<T>(acts: impl FnOnce(&Installer<'_, service::Here>) -> T) -> Option<T> {
+        let places = super::places()?;
+        Some(acts(&Installer {
+            system: &service::Here,
+            places: &places,
+            door: place().ok(),
+            version: bridge_core::VERSION,
+            patience: OPENS_IN,
+        }))
+    }
+
     fn install(screen: &impl Screen) -> ExitCode {
-        let system = service::Here;
-        let place = service::folder().zip(std::env::current_exe().ok());
-        let installed = place.ok_or(Failed::NoFolder);
-        let installed =
-            installed.and_then(|(folder, program)| service::install(&system, &folder, &program));
-        if let Err(why) = installed {
-            screen.say(not_installed(why));
-            return ExitCode::FAILURE;
+        let installed = with_installer(|installer| {
+            let program = installer.places.program();
+            let text = service::text(&program).ok_or(not_installed(Failed::OddPath))?;
+            if service::is_of_another(&installer.places.unit) {
+                return Err(not_installed(Failed::NotOurs));
+            }
+            let from = std::env::current_exe().map_err(|_| refused(Refused::Unknown))?;
+            let done = updating::install(installer, installer.places, &from, &text);
+            done.map(|done| (done, program)).map_err(refused)
+        });
+        let (done, program) = match installed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
+            Ok(done) => done,
+            Err(why) => {
+                screen.say(why);
+                return ExitCode::FAILURE;
+            }
+        };
+        match done {
+            Done::Installed => {
+                screen.say("A Bridge fica aberta neste computador.");
+                let program = program.display();
+                screen.say(&format!(
+                    "O programa ficou em {program}: pode apagar o que baixou."
+                ));
+                screen.say("Para a tirar: bridge-host uninstall");
+            }
+            Done::AlreadyThere => screen.say("Esta versão já está instalada e aberta."),
+            Done::WentBack => {
+                screen
+                    .say("A versão nova não abriu, e por isso voltou a anterior, que está aberta.");
+                return ExitCode::FAILURE;
+            }
         }
-        screen.say("A Bridge fica aberta neste computador. Para a tirar: bridge-host uninstall");
-        if !service::stay_after_leaving(&system, rustix::process::geteuid().as_raw()) {
+        if !service::stay_after_leaving(&service::Here, rustix::process::geteuid().as_raw()) {
             screen.say(NEEDS_SUDO);
         }
         ExitCode::SUCCESS
     }
 
-    fn uninstall() -> ExitCode {
-        let folder = service::folder().ok_or(Failed::NoFolder);
-        let said = match folder.and_then(|it| service::uninstall(&service::Here, &it)) {
-            Ok(true) => {
-                "O serviço saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
+    const fn refused(why: Refused) -> &'static str {
+        match why {
+            Refused::Busy => "Já há outra instalação rodando neste computador.",
+            Refused::DoesNotRead => {
+                "Esta versão não lê o que está guardado neste computador. Nada mudou, e a anterior continua aberta."
             }
-            Ok(false) => "Não havia serviço para tirar.",
+            Refused::Older => "Já está instalada uma versão mais nova. Nada mudou.",
+            Refused::Crossing => {
+                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. Nada mudou."
+            }
+            Refused::NotOurs => {
+                "Já existe um bridge-host em ~/.local/bin que não fui eu que instalei. Não lhe toquei."
+            }
+            Refused::Unknown => {
+                "O programa instalado não é nenhum dos que eu conheço. Não lhe toquei."
+            }
+            Refused::NotWritten => {
+                "O disco não deixou gravar. Veja se há espaço e tente outra vez."
+            }
+            Refused::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+            Refused::NewStaysClosed | Refused::Cut => {
+                "A versão nova não abriu, e já não dá para voltar à anterior. Veja: journalctl --user -u bridge-host"
+            }
+        }
+    }
+
+    fn is_let_go(moves: installing::Moves, anyway: bool) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        runtime.is_ok_and(|it| it.block_on(may_leave(moves, anyway, &Terminal::open())))
+    }
+
+    fn uninstall(anyway: bool) -> ExitCode {
+        let removed = with_installer(|installer| {
+            if !is_let_go(installer.what_moves(), anyway) {
+                return Ok(None);
+            }
+            let folder = service::folder().ok_or(not_installed(Failed::NoFolder))?;
+            let had_service = service::uninstall(&service::Here, &folder).map_err(not_installed)?;
+            let had_program = updating::remove(installer.places).map_err(refused)?;
+            if !forgets_the_copy(installer.places) {
+                return Err(refused(Refused::NotWritten));
+            }
+            Ok(Some(had_service || had_program))
+        });
+        match removed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
+            Ok(None) => ExitCode::FAILURE,
+            Ok(Some(true)) => {
+                println!(
+                    "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
+                );
+                ExitCode::SUCCESS
+            }
+            Ok(Some(false)) => {
+                println!("Não havia nada para tirar.");
+                ExitCode::SUCCESS
+            }
             Err(why) => {
-                eprintln!("bridge-host: {}", not_installed(why));
-                return ExitCode::FAILURE;
+                eprintln!("bridge-host: {why}");
+                ExitCode::FAILURE
             }
-        };
-        println!("{said}");
-        ExitCode::SUCCESS
+        }
     }
 
     const fn no_place(why: NoPlace) -> &'static str {

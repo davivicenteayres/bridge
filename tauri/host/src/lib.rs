@@ -6,6 +6,8 @@ pub mod account;
 #[cfg(unix)]
 pub mod allowing;
 pub mod called;
+#[cfg(unix)]
+pub mod checking;
 #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 pub mod chip;
 #[cfg(unix)]
@@ -25,6 +27,8 @@ pub mod forgetting;
 mod frozen;
 pub mod hands;
 pub mod inside;
+#[cfg(unix)]
+pub mod installing;
 pub mod join;
 pub mod joining;
 pub mod joins;
@@ -61,5 +65,7 @@ pub mod terminal;
 pub mod told_names;
 pub mod touch;
 pub mod trust;
+#[cfg(unix)]
+pub mod updating;
 pub mod visits;
 pub mod vouching;

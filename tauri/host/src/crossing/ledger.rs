@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ use super::parcel::{Incoming, PieceError};
 use crate::code::repo::Sha;
 use crate::disk::lock_soon;
 use crate::hands::AgentKind;
+use crate::hands::stuck::MAY_STILL_GO;
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
@@ -276,6 +278,27 @@ impl Crossing {
             Phase::Paused | Phase::Released | Phase::GaveWay => false,
         }
     }
+
+    pub const fn is_leaving(&self) -> bool {
+        matches!(self.phase, Phase::Paused | Phase::Sent | Phase::Back)
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        let landing = self.landing.as_ref().map(|it| it.name.as_str());
+        landing.or_else(|| self.stood.as_ref()?.name.as_deref())
+    }
+
+    fn still_moves(&self, folder: &Path, now: u64) -> bool {
+        if !self.phase.is_coming() {
+            return self.is_open() || self.phase == Phase::Paused;
+        }
+        let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
+        let written = written
+            .ok()
+            .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+        let last = written.map_or(self.since, |it| self.since.max(it.as_secs()));
+        now.saturating_sub(last) < MAY_STILL_GO
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +331,7 @@ impl From<io::Error> for LedgerError {
 pub struct Ledger {
     folder: PathBuf,
     turn: Mutex<File>,
+    closed_until: Mutex<Option<Instant>>,
 }
 
 impl Ledger {
@@ -331,6 +355,7 @@ impl Ledger {
         let ledger = Self {
             folder: folder.to_owned(),
             turn: Mutex::new(lock),
+            closed_until: Mutex::default(),
         };
         for id in ledger.ids()? {
             match fs::remove_file(ledger.folder_of(&id).join(STUCK)) {
@@ -347,6 +372,72 @@ impl Ledger {
             }
         }
         Ok(ledger)
+    }
+
+    fn is_closed(&self) -> bool {
+        let until = self.closed_until.lock();
+        let until = until.unwrap_or_else(PoisonError::into_inner);
+        until.is_some_and(|it| Instant::now() < it)
+    }
+
+    pub fn closes_for(&self, time: Duration, now: u64) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let all = self.read_all()?;
+        if all
+            .iter()
+            .any(|it| it.still_moves(&self.folder_of(&it.id), now))
+        {
+            return Err(LedgerError::OneAtATime);
+        }
+        let until = self.closed_until.lock();
+        *until.unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(time);
+        Ok(())
+    }
+
+    pub fn open_at(folder: &Path, now: u64) -> Option<Vec<Crossing>> {
+        let Ok(inside) = fs::read_dir(folder) else {
+            return (!folder.exists()).then(Vec::new);
+        };
+        let mut open = Vec::new();
+        for one in inside {
+            let one = one.ok()?;
+            if one.file_name().to_str().and_then(CrossingId::new).is_none() {
+                continue;
+            }
+            match fs::read(one.path().join(STATE)) {
+                Ok(text) => {
+                    let known = serde_json::from_slice::<Crossing>(&text).ok()?;
+                    if known.still_moves(&one.path(), now) {
+                        open.push(known);
+                    }
+                }
+                Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return None,
+            }
+        }
+        Some(open)
+    }
+
+    pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
+        Self::open_at(folder, now).is_some_and(|it| it.is_empty())
+    }
+
+    pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
+        let lock = match File::open(folder.join("lock")) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(!folder.exists()),
+            lock => lock?,
+        };
+        match lock_soon(&lock) {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
+            Err(TryLockError::Error(why)) => return Err(why.into()),
+        }
+        let ledger = Self {
+            folder: folder.to_owned(),
+            turn: Mutex::new(lock),
+            closed_until: Mutex::default(),
+        };
+        ledger.read_all().map(|_| true).or(Ok(false))
     }
 
     pub fn folder(&self) -> &Path {
@@ -467,7 +558,7 @@ impl Ledger {
             }
         } else {
             let is_busy = self.read_all()?.iter().any(|other| other.phase.is_coming());
-            if is_busy {
+            if is_busy || self.is_closed() {
                 return Err(LedgerError::OneAtATime);
             }
             self.write(&Crossing {
@@ -508,7 +599,7 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| other.phase.is_coming()) {
+        if self.is_closed() || self.read_all()?.iter().any(|other| other.phase.is_coming()) {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {
@@ -726,10 +817,11 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| {
+        let is_busy = self.read_all()?.iter().any(|other| {
             matches!(other.phase, Phase::Paused | Phase::Sent)
                 && other.agent.eq_ignore_ascii_case(agent)
-        }) {
+        });
+        if is_busy || self.is_closed() {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {

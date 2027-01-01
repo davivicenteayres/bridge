@@ -47,6 +47,8 @@ pub struct Here {
     pub inside: Option<Arc<Inside>>,
     #[cfg(unix)]
     pub looks: Looks,
+    #[cfg(unix)]
+    pub closes: Box<dyn Fn() -> bool + Send + Sync>,
     pub vouches: Option<Arc<Vouches<Keyring>>>,
 }
 

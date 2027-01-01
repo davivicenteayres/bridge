@@ -108,6 +108,10 @@ impl People for Fake {
     async fn ready(&self) -> Ready {
         READY
     }
+
+    fn closes_to_moves(&self) -> bool {
+        self.over.is_ok()
+    }
 }
 
 async fn joining(joins: &[Done], types: &[&'static str], waits: bool) -> (Ended, Paper, Fake) {

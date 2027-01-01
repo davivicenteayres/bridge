@@ -314,7 +314,7 @@ async fn talk(
                 "Este Servidor já tem outro computador ligado. Agora abra a Bridge nesse e digite lá o número que o computador novo mostra.",
             ),
             Tells::Ended(done) => return Some(done),
-            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::Ready(_) => {}
+            Tells::Open { .. } | Tells::Busy | Tells::StartedOver { .. } | Tells::Ready(_) | Tells::Closed | Tells::Moving => {}
         }
     }
 }

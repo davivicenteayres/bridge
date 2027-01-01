@@ -159,5 +159,48 @@ for command in status install; do
 done
 [ ! -e "$HOME/.config/systemd/user/$unit" ] || fail "instalou com a lista estragada"
 [ "$(cat "$list/computers.json")" = '{' ] || fail "ver a lista estragada mudou-a"
+
+unset XDG_DATA_HOME
+mkdir -p "$HOME/.local/share"
+ours="$HOME/.local/share/KiwiBridge"
+KB_LIST_TO="$ours/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+there="$HOME/.local/bin/bridge-host"
+cp "$host" "$work/second"
+printf 2 >>"$work/second"
+cp "$host" "$work/third"
+printf 3 >>"$work/third"
+asks "$host" install
+[ "$code" = 0 ] || fail "install deu $code"
+cmp -s "$host" "$there" || fail "install não pôs o programa em ~/.local/bin"
+is_open || fail "install disse que sim sem a porta aberta"
+before=$(pid)
+asks "$there" install
+[ "$code" = 0 ] || fail "install outra vez deu $code"
+[ "$(pid)" = "$before" ] || fail "instalar a mesma versão parou o serviço"
+asks "$work/second" install
+[ "$code" = 0 ] || fail "atualizar deu $code"
+cmp -s "$work/second" "$there" || fail "atualizar não trocou o programa"
+is_new "$before" || fail "atualizar não abriu o programa novo"
+[ ! -e "$ours/updating.json" ] || fail "a nota da atualização ficou"
+mkdir -p "$HOME/.config/systemd/user/$unit.d"
+printf '[Service]\nExecStartPre=/bin/sh -c "! cmp -s %s %s"\n' "$work/third" "$there" >"$HOME/.config/systemd/user/$unit.d/no.conf"
+asks "$work/third" install
+[ "$code" = 1 ] || fail "uma versão que não abre deu $code"
+grep -q "voltou a anterior" "$work/said" || fail "não diz que voltou à anterior"
+cmp -s "$work/second" "$there" || fail "não voltou ao programa anterior"
+soon is_open || fail "a versão anterior não reabriu"
+rm -r "${HOME:?}/.config/systemd/user/$unit.d"
+systemctl --user daemon-reload
+broken="$ours/crossings/$(printf 'a%.0s' {1..32})"
+mkdir -p "$broken"
+printf '{' >"$broken/state.json"
+asks "$there" uninstall
+[ "$code" = 1 ] || fail "tirar sem saber se há um agente a mudar deu $code"
+[ -e "$there" ] || fail "tirou sem ninguém dizer que sim"
+grep -q -- "--anyway" "$work/said" || fail "não diz como tirar sem perguntar"
+asks "$there" uninstall --anyway
+[ "$code" = 0 ] || fail "tirar o instalado deu $code"
+[ ! -e "$there" ] || fail "tirar deixou o programa"
+[ -f "$ours/computers/computers.json" ] || fail "tirar levou a lista"
 rm -rf "${work:?}"
 echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, e outro recomeça do zero."

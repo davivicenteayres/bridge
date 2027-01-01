@@ -64,8 +64,12 @@ pub(crate) fn prepare(list: &Roster<Keyring>, next: &Path) -> Result<(), RosterE
     list.carry_to(&mut Roster::open(next, list.role(), keys)?)
 }
 
+pub fn is_halfway(folder: &Path) -> bool {
+    [NEXT, READY].iter().any(|it| folder.join(it).exists())
+}
+
 pub fn finish(folder: &Path, link: Option<&Arc<Link>>) -> Result<(), RosterError> {
-    if !folder.join(NEXT).exists() && !folder.join(READY).exists() {
+    if !is_halfway(folder) {
         return Ok(());
     }
     let _lock = lock_of(folder)?;

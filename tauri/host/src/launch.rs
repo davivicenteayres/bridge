@@ -15,9 +15,10 @@ pub enum Command<'a> {
     Join,
     StartOver,
     FindClaude,
-    Uninstall,
+    Uninstall { anyway: bool },
     Install,
     Status,
+    Version,
     Allow { off: bool },
     Folder(Folders<'a>),
 }
@@ -53,6 +54,7 @@ pub enum Verdict {
     Open,
     NoBridge,
     Privileged,
+    DoesNotRead,
 }
 
 impl Verdict {
@@ -60,6 +62,7 @@ impl Verdict {
         match self {
             Self::Open | Self::NoBridge => 0,
             Self::Privileged => 3,
+            Self::DoesNotRead => 5,
         }
     }
 }
@@ -107,9 +110,11 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
         ["join"] => Some(Command::Join),
         ["start-over"] => Some(Command::StartOver),
         ["find-claude"] => Some(Command::FindClaude),
-        ["uninstall"] => Some(Command::Uninstall),
+        ["uninstall"] => Some(Command::Uninstall { anyway: false }),
+        ["uninstall", "--anyway"] => Some(Command::Uninstall { anyway: true }),
         ["install"] => Some(Command::Install),
         ["status"] => Some(Command::Status),
+        ["version"] => Some(Command::Version),
         ["allow"] => Some(Command::Allow { off: false }),
         ["allow", "--off"] => Some(Command::Allow { off: true }),
         ["folder", "list"] => Some(Command::Folder(Folders::List)),
@@ -237,7 +242,12 @@ mod tests {
             (&["start-over"], Some(Command::StartOver)),
             (&["start-over", "now"], None),
             (&["find-claude"], Some(Command::FindClaude)),
-            (&["uninstall"], Some(Command::Uninstall)),
+            (&["uninstall"], Some(Command::Uninstall { anyway: false })),
+            (
+                &["uninstall", "--anyway"],
+                Some(Command::Uninstall { anyway: true }),
+            ),
+            (&["uninstall", "--all"], None),
             (&["install"], Some(Command::Install)),
             (&["status"], Some(Command::Status)),
             (&["allow"], Some(Command::Allow { off: false })),

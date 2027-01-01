@@ -114,6 +114,10 @@ impl People for Fake {
     async fn ready(&self) -> Ready {
         READY
     }
+
+    fn closes_to_moves(&self) -> bool {
+        !self.is_moving.get()
+    }
 }
 
 struct Room {
@@ -391,6 +395,7 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
         entered: Arc::default(),
         about: None,
         inside: None,
+        closes: Box::new(|| true),
         looks: Box::new(|| Box::pin(async { READY })),
         vouches: None,
         starts_over: Box::new(move || {
@@ -507,5 +512,28 @@ async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_accou
             joined,
             [machine, id].map(|machine| Done::Joined { machine })
         );
+    }
+}
+
+#[tokio::test]
+async fn whoever_updates_is_told_if_it_closed_or_one_is_moving() {
+    for is_moving in [false, true] {
+        let room = room();
+        room.people.is_moving.set(is_moving);
+        let asks = async {
+            let mut knock = Knock::at(&room.place).await.unwrap();
+            assert!(knock.say(&Says::Updates).await);
+            knock.hear().await
+        };
+        let told = tokio::select! {
+            told = asks => told,
+            () = room.door.keep(&room.people) => None,
+        };
+        let expected = if is_moving {
+            Tells::Moving
+        } else {
+            Tells::Closed
+        };
+        assert_eq!(told, Some(expected));
     }
 }
