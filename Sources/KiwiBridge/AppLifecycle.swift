@@ -15,6 +15,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private var signalSources: [any DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        guard KiwiBridgeApp.isDemo || !AppPlace.goesAway(Bundle.main.bundleURL) else { return Self.asksToBeMoved() }
         let openedBy = OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent)
         Self.openedBy = openedBy
         if !KiwiBridgeApp.isDemo { BridgeLog.start(BridgeLog(file: LogFile())) }
@@ -33,6 +34,16 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.leaving.theSystemTurnsOff() }
         }
         signalSources = ExitSignals.watch()
+    }
+
+    private static func asksToBeMoved() {
+        let alert = NSAlert()
+        alert.messageText = Words.Leaving.toApplications
+        alert.informativeText = Words.Leaving.toApplicationsWhy
+        alert.addButton(withTitle: Words.Buttons.close)
+        NSApp.activate()
+        alert.runModal()
+        NSApp.terminate(nil)
     }
 
     private static func opensEvenWithoutTheIcon() async {

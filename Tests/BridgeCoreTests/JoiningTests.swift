@@ -64,6 +64,36 @@ struct JoiningTests {
         for end in ends { #expect(Joining.failure(end.why) == .init(end.title, end.lines, first: end.first, second: end.second)) }
     }
 
+    private struct Steps: Decodable {
+        let stages: [String: Int]
+        let numbersFailed: [HostAccountWhy]
+    }
+
+    private static func shared<Saved: Decodable>(_ name: String, as type: Saved.Type) throws -> Saved {
+        let folder = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared")
+        return try JSONDecoder().decode(type, from: Data(contentsOf: folder.appending(path: name)))
+    }
+
+    @Test("falhe o que falhar, a animação para no passo que falhou, e nenhum depois dele parece feito")
+    func stopsWhereItFailed() throws {
+        let steps = try Self.shared("join-steps.json", as: Steps.self)
+        let whys = try Self.shared("join-ends.json", as: [End].self).filter { $0.here == "mac" }.map(\.why)
+        let vouch = confirming.hearing(.waitsForAVouch(HostVouchWait(secondsLeft: 240, by: [])), now: Self.start)
+        let stages: [String: Joining] = [
+            "calling": .calling, "waiting": .waiting, "numbers": numbers, "confirming": confirming, "theirs": confirming.hearing(.waitsForTheirYes),
+            "vouch": vouch,
+        ]
+        #expect(Set(stages.keys) == Set(steps.stages.keys) && whys.count == 19)
+        for (at, joining) in stages {
+            let reached = try #require(steps.stages[at])
+            #expect(joining.step == reached, "\(at)")
+            for why in whys {
+                let over = joining.hearing(.ended(.notDone(why)))
+                #expect(over.isBad && over.step == (steps.numbersFailed.contains(why) ? min(2, reached) : reached), "\(at) \(why)")
+            }
+        }
+    }
+
     @Test("o tempo conta até à hora em que acaba, e para no zero")
     func theTimeLeftIsReal() throws {
         let end = try #require(numbers.meeting?.endsAt)

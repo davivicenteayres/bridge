@@ -1110,7 +1110,10 @@ if ($Demo) {
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
       @{ Word = "joinNumbers"; Says = "no outro"; Still = "-reduzido" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas"; Still = "-reduzido" },
+      @{ Word = "joinTheirs"; Says = "Falta confirmar no outro computador" },
+      @{ Word = "joinDone"; Says = "ligados" },
       @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "joinUnsure"; Says = "se o outro terminou" },
       @{ Word = "joinVouch"; Says = "Falta o sim de um computador seu" },
       @{ Word = "vouch"; Says = "Autorizar mais um computador" },
       @{ Word = "vouchWrong"; Says = "pode estar no meio" },
@@ -1280,7 +1283,7 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 6, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
     $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]

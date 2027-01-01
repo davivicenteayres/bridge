@@ -140,11 +140,13 @@ export function hear(joining: Joining, news: AccountNews, now: number): Joining 
   }
   if (isUnsure(ended)) return { at: "unsure" };
   const isWrong =
-    typeof ended === "object" && "notDone" in ended && ended.notDone === "wrongNumber";
+    typeof ended === "object" &&
+    "notDone" in ended &&
+    (ended.notDone === "wrongNumber" || ended.notDone === "wrongNumberThere");
   return {
     at: "failed",
     ended,
-    step: isWrong ? 2 : stepOf(joining),
+    step: isWrong ? Math.min(reached.numbers, stepOf(joining)) : stepOf(joining),
   };
 }
 

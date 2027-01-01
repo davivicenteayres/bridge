@@ -172,6 +172,9 @@ jobs:
         id: app_packed
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: scripts/pack-mac-app.sh build/to-print
+      - name: app / the fake claude, for the first agent on a clean Mac
+        if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
+        run: cp tauri/target/debug/fake-claude build/to-print/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: app_kept
         if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
@@ -236,6 +239,9 @@ jobs:
       - name: every other picture, on the oldest macOS the app runs on
         id: prints_rest
         run: scripts/prints-app.sh rest
+      - name: from the disk image a person downloads to the first agent, on a clean Mac
+        timeout-minutes: 4
+        run: scripts/disk-mac.sh build/to-print
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
         with:
@@ -587,6 +593,12 @@ jobs:
           path: tauri/target/login
           if-no-files-found: ignore
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fake-claude-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/debug/fake-claude.exe
+          if-no-files-found: error
+          retention-days: 1
 
   tauri-smoke:
     name: tauri / smoke
@@ -733,6 +745,23 @@ jobs:
         with:
           name: tauri-windows-uninstall-${{ env.SMOKE_SHA }}
           path: tauri/target/erase
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: fake-claude-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/fake
+      - name: from the installer to the first agent, on a clean Windows
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: first-agent-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/first-agent
           if-no-files-found: ignore
           retention-days: 7
 
