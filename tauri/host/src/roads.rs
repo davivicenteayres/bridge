@@ -277,7 +277,7 @@ impl Roads for Ways {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use std::sync::Arc;
 
@@ -290,7 +290,7 @@ mod here {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 mod here {
     use std::sync::Arc;
 

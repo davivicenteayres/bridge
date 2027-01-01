@@ -304,6 +304,8 @@ if ($Only -contains "tunel") {
     $hostId = [int]$hosts[0].ProcessId
     if (-not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: aberto." -Quiet)) { throw "o que o túnel diz devia chegar ao log da Bridge ($tunnelLog), e não chegou." }
     Write-Output "o que o túnel diz chegou ao log da Bridge."
+    for ($i = 0; $i -lt 30 -and -not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: o servidor da pesagem respondeu." -Quiet); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: o servidor da pesagem respondeu." -Quiet)) { throw "o túnel só pesa o uso real com um relé e um servidor por HTTPS, e o servidor não respondeu: a medida não valia." }
     Test-Weight "o túnel sozinho" $hostId $false $capHost $MaxCpu
     Test-Weight "a Bridge com o túnel, 0 agentes" $app.Id $true $capBoth $MaxCpu
     & taskkill /PID $app.Id /F | Out-Null
@@ -311,6 +313,19 @@ if ($Only -contains "tunel") {
     for ($i = 0; $i -lt 20 -and (Get-Process -Id $hostId -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     if (Get-Process -Id $hostId -ErrorAction SilentlyContinue) { throw "a Bridge morreu e o bridge-host.exe (pid $hostId) continuou aberto 10 s depois." }
     Write-Output "a Bridge morreu à força, e o túnel saiu sozinho."
+    $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path (Split-Path $exe -Parent) "bridge-host.exe"), "--weigh-alone")
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $alone = [System.Diagnostics.Process]::Start($start)
+    try {
+      Start-Sleep -Seconds $Settle
+      if ($alone.HasExited) { throw "o túnel sem servidor fechou sozinho (saída $($alone.ExitCode))." }
+      Test-Weight "o túnel sem servidor nem relé" $alone.Id $false (Get-MemoryCap "anfitriaoSemServidor" 0) $MaxCpu
+    }
+    finally {
+      if (-not $alone.HasExited) { $alone.Kill() }
+      $alone.WaitForExit(10000) | Out-Null
+    }
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }

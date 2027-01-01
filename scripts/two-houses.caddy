@@ -1,0 +1,24 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+https://bridge.internal:8443 {
+	bind 10.88.0.1
+	log {
+		format filter {
+			request>headers delete
+			resp_headers delete
+			request>tls delete
+		}
+	}
+	tls internal
+	@relay path /relay /ping
+	reverse_proxy @relay 127.0.0.1:8701 {
+		transport http {
+			keepalive off
+		}
+	}
+	reverse_proxy 127.0.0.1:8700
+}

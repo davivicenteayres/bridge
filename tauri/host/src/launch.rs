@@ -5,6 +5,7 @@ use crate::login::Provider;
 use crate::peers::Peers;
 
 pub const WEIGH: &str = "--weigh";
+pub const WEIGH_ALONE: &str = "--weigh-alone";
 pub const JOIN: &str = "--join";
 pub const LOGINS: &str = "--logins";
 
@@ -37,7 +38,14 @@ pub enum Mode {
     Serve,
     Join,
     Weigh,
+    WeighAlone,
     Logins,
+}
+
+impl Mode {
+    pub const fn weighs(self) -> bool {
+        matches!(self, Self::Weigh | Self::WeighAlone)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +81,7 @@ pub enum Until {
 
 pub const fn open_until(mode: Mode, is_linux: bool) -> Until {
     match mode {
-        Mode::Weigh | Mode::Logins => Until::Parent,
+        Mode::Weigh | Mode::WeighAlone | Mode::Logins => Until::Parent,
         Mode::Serve if is_linux => Until::System,
         Mode::Serve | Mode::Join => Until::Bridge,
     }
@@ -84,6 +92,7 @@ pub fn mode_of<'a>(arguments: impl IntoIterator<Item = &'a str>) -> Option<Mode>
     match (arguments.next(), arguments.next()) {
         (None, _) => Some(Mode::Serve),
         (Some(WEIGH), None) => Some(Mode::Weigh),
+        (Some(WEIGH_ALONE), None) => Some(Mode::WeighAlone),
         (Some(JOIN), None) => Some(Mode::Join),
         (Some(LOGINS), None) => Some(Mode::Logins),
         _ => None,
@@ -118,13 +127,13 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
 pub fn peers_for(mode: Mode, read: impl FnOnce() -> Peers) -> Peers {
     match mode {
         Mode::Serve | Mode::Join => read(),
-        Mode::Weigh | Mode::Logins => Peers::default(),
+        Mode::Weigh | Mode::WeighAlone | Mode::Logins => Peers::default(),
     }
 }
 
 pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, bridges: usize) -> Verdict {
     match (mode, is_privileged) {
-        (Mode::Weigh, _) => Verdict::Open,
+        (Mode::Weigh | Mode::WeighAlone, _) => Verdict::Open,
         (Mode::Serve, Ok(false)) if bridges == 0 => Verdict::NoBridge,
         (Mode::Serve | Mode::Join | Mode::Logins, Ok(false)) => Verdict::Open,
         (Mode::Serve | Mode::Join | Mode::Logins, _) => Verdict::Privileged,
@@ -183,7 +192,9 @@ mod tests {
             read.set(true);
             Peers::default()
         };
-        assert_eq!(peers_for(Mode::Weigh, listed).machines().count(), 0);
+        for mode in [Mode::Weigh, Mode::WeighAlone] {
+            assert_eq!(peers_for(mode, listed).machines().count(), 0);
+        }
         assert!(!read.get());
         peers_for(Mode::Serve, listed);
         assert!(read.get());
@@ -197,6 +208,7 @@ mod tests {
         assert_eq!(verdict(Mode::Logins, &Ok(true), 0), Verdict::Privileged);
         for is_linux in [true, false] {
             assert_eq!(open_until(Mode::Weigh, is_linux), Until::Parent);
+            assert_eq!(open_until(Mode::WeighAlone, is_linux), Until::Parent);
             assert_eq!(open_until(Mode::Join, is_linux), Until::Bridge);
         }
     }
@@ -205,6 +217,7 @@ mod tests {
     fn an_argument_it_does_not_know_is_refused() {
         assert_eq!(mode_of([]), Some(Mode::Serve));
         assert_eq!(mode_of([WEIGH]), Some(Mode::Weigh));
+        assert_eq!(mode_of([WEIGH_ALONE]), Some(Mode::WeighAlone));
         assert_eq!(mode_of([JOIN]), Some(Mode::Join));
         assert_eq!(mode_of([LOGINS]), Some(Mode::Logins));
         assert_eq!(mode_of([JOIN, WEIGH]), None);

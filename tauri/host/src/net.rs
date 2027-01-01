@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, Side, presets};
+use iroh::tls::CaTlsConfig;
 use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use noq::crypto::rustls::HandshakeData;
 use rustls::NamedGroup;
@@ -237,21 +238,32 @@ pub fn machine_of(endpoint: &Endpoint) -> MachineId {
     MachineId::new(*endpoint.id().as_bytes())
 }
 
-pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
-    let provider = CryptoProvider {
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
         kx_groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
         ..aws_lc_rs::default_provider()
-    };
+    })
+}
+
+fn relay_authorities() -> CaTlsConfig {
+    #[cfg(feature = "relay-trusts-the-system")]
+    return CaTlsConfig::system();
+    #[cfg(not(feature = "relay-trusts-the-system"))]
+    CaTlsConfig::embedded()
+}
+
+pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
     } else {
         RelayMode::Custom(RelayMap::from_iter(relays.iter().map(relay_config)))
     };
     Endpoint::builder(presets::Empty)
-        .crypto_provider(Arc::new(provider))
+        .crypto_provider(provider())
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
+        .ca_tls_config(relay_authorities())
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

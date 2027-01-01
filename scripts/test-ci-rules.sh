@@ -199,7 +199,8 @@ done
 in_job mac "run: scripts/real-host.sh"
 in_job mac "run: scripts/pack-mac-app.sh build/handed"
 engine_on_mac=$(job host-mac)
-in_job host-mac "run: cargo test -p bridge-host -p bridge-core --locked"
+grep -qx '        run: cargo test -p bridge-host -p bridge-core --locked' <<<"$engine_on_mac" || broken "o host / mac corre os testes do motor, e nada depois deles esconde a falha (T17159)"
+grep -qE '^      (- |  )if:' <<<"$engine_on_mac" && broken "nenhum passo do host / mac se pode pular (T17159)"
 grep -q '^    runs-on: macos-26$' <<<"$engine_on_mac" && grep -q '^    timeout-minutes: 20$' <<<"$engine_on_mac" || broken "o motor que fala com os outros computadores também é testado num Mac, na macos-26 comum, que é grátis, e em 20 min no máximo (T17159)"
 grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$engine_on_mac" || broken "o host / mac só é pulado quando o PR não mexe no tauri (T17159)"
 grep -q 'continue-on-error' <<<"$engine_on_mac" && broken "nenhum passo do host / mac esconde a falha com continue-on-error"
@@ -225,6 +226,20 @@ for crate in tauri/*/Cargo.toml; do
   [ "$crate" = tauri/fake-accounts/Cargo.toml ] && continue
   awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /fake-accounts/ { found = 1 } END { exit !found }' "$crate" && broken "só os testes usam o servidor imitado: $crate (T16592)"
 done
+grep -lE 'keys-from-the-bridge|relay-trusts-the-system|all-features' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/Cargo.toml tauri/prova/Cargo.toml && broken "só a prova das duas casas monta o programa com chaves de fora do chip ou com a lista do sistema no relé (T17135)"
+for it in core fake-accounts host prova win-sys; do
+  grep -qxF "      - tauri/$it/**" .github/workflows/two-houses.yml || broken "a prova das duas casas corre quando muda o tauri/$it (T17135)"
+done
+for it in Cargo.lock Cargo.toml rust-toolchain.toml; do
+  grep -qxF "      - tauri/$it" .github/workflows/two-houses.yml || broken "a prova das duas casas corre quando muda o tauri/$it (T17135)"
+done
+grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
+grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
+awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"
+scripts/two-houses.sh >/dev/null 2>&1
+[ $? = 2 ] || broken "a prova das duas casas recusa correr fora do Windows do CI (T17135)"
+[ "$(grep -E '^[[:space:]]*bind ' scripts/two-houses.caddy | tr -s '\t ' ' ')" = " bind 10.88.0.1" ] || broken "o servidor da prova só escuta na rede de mentira (T17135)"
+grep -nEi 'NetFirewall|advfirewall|netsh' scripts/two-houses.* .github/workflows/two-houses.yml && broken "a prova das duas casas não mexe na firewall do Windows (T17135)"
 in_job tauri-build "if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''"
 [ "$(scripts/ci-accounts.sh https://bridge.exemplo.com 2>/dev/null)" = "KIWIBRIDGE_ACCOUNTS=https://bridge.exemplo.com" ] || broken "o endereço do servidor entra no instalador do Windows (T15123)"
 for wrong in '' http://bridge.exemplo.com https://bridge.exemplo.com/a $'https://bridge.exemplo.com\nPATH=/x' 'https://a b.com'; do
