@@ -497,7 +497,7 @@
       [1.2, 7, "Notebook, desktop, servidor ou nuvem: cada um ligado por uma ponte."],
       [7, TV - 0.1, "Você está no centro."],
       [TV - 0.1, TR, "Um agente atravessa a ponte e continua de onde estava."],
-      [TR, TR + 3.2, "Trocou de máquina? O centro vai com você."],
+      [TR, TR + 3.2, "Trocou de computador? O centro vai com você."],
       [TR + 3.2, TR + 7.4, "Agora o desktop controla, e o notebook é uma das pontas."],
     ];
     if (!PARADO && LEG)
@@ -543,7 +543,7 @@
     return `<g transform="translate(220 0)">${h}</g>` + pular();
   }
   function passos(t, m, erro) {
-    const N = ["Achou a máquina", "Trocou as chaves", "Conferiu os números", "Abriu o túnel"];
+    const N = ["Achou o computador", "Trocou as chaves", "Conferiu os números", "Abriu o túnel"];
     let g = "";
     N.forEach((n, i) => {
       const x = 205 + i * 250,
@@ -586,7 +586,9 @@
       a = 90,
       b = 690;
     let g =
-      T(640, 76, 24, W, erro ? "E se algo não bater?" : "Como parear outra máquina", { w: 700 }) +
+      T(640, 76, 24, W, erro ? "E se algo não bater?" : "Como juntar outro computador", {
+        w: 700,
+      }) +
       (erro ? "" : pular()) +
       painel(a, "Mac") +
       painel(b, "Windows");
@@ -598,11 +600,17 @@
       g +=
         `<g opacity="${o1}">` +
         T(a + 250, 290, 21, W, "Juntar computador", { w: 600 }) +
-        T(a + 250, 322, 16, D, t > 1.6 ? "Uma máquina respondeu." : "Esperando a outra máquina…") +
-        T(b + 250, 274, 21, W, "Há outra máquina na sua conta.", { w: 600 }) +
-        T(b + 250, 304, 18, D, "Quer parear?") +
+        T(
+          a + 250,
+          322,
+          16,
+          D,
+          t > 1.6 ? "Um computador respondeu." : "Esperando o outro computador…",
+        ) +
+        T(b + 250, 274, 21, W, "Há outro computador na sua conta.", { w: 600 }) +
+        T(b + 250, 304, 18, D, "Quer juntar os dois?") +
         B(b + 170, 334, 160, 46, 12, RX) +
-        T(b + 250, 363, 16, "#15122a", "Parear", { w: 600 }) +
+        T(b + 250, 363, 16, "#15122a", "Juntar", { w: 600 }) +
         (t > 2.1 ? B(b + 170, 334, 160, 46, 12, "none", { s: W, sw: 3, o: p(t, 2.1, 0.2) }) : "") +
         "</g>";
     if (o2 > 0) {
@@ -616,10 +624,10 @@
           `<g opacity="${o}">` +
           T(x + 92, 212, 15, D, "O número deste computador", { a: "start" }) +
           caixas(x + 92, 226, meu, 6, RX) +
-          T(x + 92, 326, 15, D, "Digite o que aparece na outra máquina", { a: "start" }) +
+          T(x + 92, 326, 15, D, "Digite o que aparece no outro computador", { a: "start" }) +
           caixas(x + 92, 340, outro, k, erro && x == b && t > 1 ? V : W) +
           T(x + 92, 430, 14, "#8a83ad", "Digite só um número que você está vendo", { a: "start" }) +
-          T(x + 92, 450, 14, "#8a83ad", "numa máquina sua.", { a: "start" }) +
+          T(x + 92, 450, 14, "#8a83ad", "num computador seu.", { a: "start" }) +
           "</g>";
       });
     }
@@ -686,7 +694,7 @@
   function aba(t) {
     let g =
       T(640, 70, 24, W, "Ponte", { w: 700 }) +
-      T(640, 99, 15, D, "Esta máquina no centro. As outras em volta.") +
+      T(640, 99, 15, D, "Este computador no centro. Os outros em volta.") +
       pular();
     TH = 0;
     OX = 640;
@@ -726,7 +734,7 @@
       T(640, OY + 96 * SY * ZO + 36, 17, W, "Este Mac", { w: 700 }) +
       T(640, OY + 96 * SY * ZO + 58, 14, D, "Nenhum agente aberto.") +
       T(a, Y, 17, W, "Windows", { w: 700, o: p(t, 1, 0.35) }) +
-      T(a, Y + 22, 14, D, "Ligada. Nenhum agente aberto.", { o: v * p(t, 1, 0.35) }) +
+      T(a, Y + 22, 14, D, "Ligado. Nenhum agente aberto.", { o: v * p(t, 1, 0.35) }) +
       T(a, Y + 22, 14, G, "b1 trabalhando", { o: k, w: 600 }) +
       `<g opacity="${p(t, 1.2, 0.35)}">` +
       B(a + 88, b - 20, 112, 38, 12, "#332c5c", { s: RX }) +
@@ -739,7 +747,7 @@
     ZO = 1;
     return (
       g +
-      T(640, 740, 17, D, "Abrir um agente na outra máquina é igual a abrir nesta.", {
+      T(640, 740, 17, D, "Abrir um agente no outro computador é igual a abrir neste.", {
         o: p(t, 3.4, 0.5),
       })
     );
@@ -750,7 +758,9 @@
       sob = R ? 0 : 14 * (1 - out(q));
     g +=
       T(640, 410 + sob, 46, W, "Boas-vindas à Bridge", { w: 800, o: q }) +
-      T(640, 452 + sob, 20, D, "Suas máquinas estão ligadas. Pode começar.", { o: p(t, 1.5, 0.6) });
+      T(640, 452 + sob, 20, D, "Seus computadores estão ligados. Pode começar.", {
+        o: p(t, 1.5, 0.6),
+      });
     ["lead", "builder", "reviewer", "bug-hunter", "explorer", "releaser"].forEach((b, i) => {
       const t0 = 1.9 + i * 0.13,
         k = p(t, t0, 0.8),

@@ -11,20 +11,20 @@ extension Words {
         public static var how: String { Language.now == .pt ? "Como funciona" : "How it works" }
         public static var howMore: String {
             Language.now == .pt
-                ? "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte."
+                ? "Ao juntar dois computadores, eles trocam chaves, e você digita em cada um o número que aparece no outro. Depois disso, só eles abrem o que passa pela ponte."
                 : "When you link two computers, they exchange keys, and you type on each one the number shown on the other. From then on, only they can open what passes between them."
         }
         public static var skip: String { Language.now == .pt ? "Pular" : "Skip" }
         public static var welcome: String { Language.now == .pt ? "Boas-vindas à Bridge" : "Welcome to Bridge" }
         public static var linked: String {
-            Language.now == .pt ? "Suas máquinas estão ligadas. Pode começar." : "Your computers are linked. You're ready to start."
+            Language.now == .pt ? "Seus computadores estão ligados. Pode começar." : "Your computers are linked. You're ready to start."
         }
         public static var notLinked: String { Language.now == .pt ? "Pode começar." : "You're ready to start." }
         public static var start: String { Language.now == .pt ? "Começar" : "Start" }
         public static var later: String { Language.now == .pt ? "Entrar depois" : "Sign in later" }
         public static func filmTold(locks: String) -> String {
             Language.now == .pt
-                ? "Na outra máquina, abra a Bridge e entre com a mesma conta. Digite em cada uma o número que aparece na outra e confirme com \(locks). Depois, a outra máquina aparece na aba Ponte, e abrir um agente nela é igual a abrir nesta."
+                ? "No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com \(locks). Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste."
                 : "On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with \(locks). Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here."
         }
         public static var macFirst: String {
@@ -38,36 +38,36 @@ extension Words {
 
 extension Words {
     public enum FirstFilm {
-        public static var title: String { Language.now == .pt ? "Como parear outra máquina" : "How to link another computer" }
-        public static var found: String { Language.now == .pt ? "Achou a máquina" : "Found the computer" }
+        public static var title: String { Language.now == .pt ? "Como juntar outro computador" : "How to link another computer" }
+        public static var found: String { Language.now == .pt ? "Achou o computador" : "Found the computer" }
         public static var keys: String { Language.now == .pt ? "Trocou as chaves" : "Exchanged keys" }
         public static var numbers: String { Language.now == .pt ? "Conferiu os números" : "Checked the numbers" }
         public static var tunnel: String { Language.now == .pt ? "Abriu o túnel" : "Opened the tunnel" }
         public static var add: String { Language.now == .pt ? "Juntar computador" : "Add computer" }
-        public static var answered: String { Language.now == .pt ? "Uma máquina respondeu." : "A computer answered." }
-        public static var waiting: String { Language.now == .pt ? "Esperando a outra máquina…" : "Waiting for the other computer…" }
-        public static var another: String { Language.now == .pt ? "Há outra máquina na sua conta." : "Another computer is in your account." }
-        public static var pairAsk: String { Language.now == .pt ? "Quer parear?" : "Link the two?" }
-        public static var pair: String { Language.now == .pt ? "Parear" : "Link" }
+        public static var answered: String { Language.now == .pt ? "Um computador respondeu." : "A computer answered." }
+        public static var waiting: String { Language.now == .pt ? "Esperando o outro computador…" : "Waiting for the other computer…" }
+        public static var another: String { Language.now == .pt ? "Há outro computador na sua conta." : "Another computer is in your account." }
+        public static var pairAsk: String { Language.now == .pt ? "Quer juntar os dois?" : "Link the two?" }
+        public static var pair: String { Language.now == .pt ? "Juntar" : "Link" }
         public static var numberHere: String { Language.now == .pt ? "O número deste computador" : "This computer's number" }
-        public static var typeTheirs: String { Language.now == .pt ? "Digite o que aparece na outra máquina" : "Type the number shown on the other one" }
+        public static var typeTheirs: String { Language.now == .pt ? "Digite o que aparece no outro computador" : "Type the number shown on the other one" }
         public static var onlySeen: String { Language.now == .pt ? "Digite só um número que você está vendo" : "Only type a number you can see" }
-        public static var onYours: String { Language.now == .pt ? "numa máquina sua." : "on a computer of yours." }
+        public static var onYours: String { Language.now == .pt ? "num computador seu." : "on a computer of yours." }
         public static var confirmed: String { Language.now == .pt ? "Confirmado" : "Confirmed" }
         public static var confirm: String { Language.now == .pt ? "Confirme que é você" : "Confirm it's you" }
         public static func linkedTo(name: String) -> String { Language.now == .pt ? "Ligado ao \(name)" : "Linked to \(name)" }
         public static var sealed: String { Language.now == .pt ? "Pela internet, cifrado de ponta a ponta" : "Over the internet, end-to-end encrypted" }
         public static var around: String {
-            Language.now == .pt ? "Esta máquina no centro. As outras em volta." : "This computer in the center. The others around it."
+            Language.now == .pt ? "Este computador no centro. Os outros em volta." : "This computer in the center. The others around it."
         }
         public static var addOne: String { Language.now == .pt ? "+ Computador" : "+ Computer" }
         public static var empty: String { Language.now == .pt ? "Nenhum agente aberto." : "No agents running." }
-        public static var linkedEmpty: String { Language.now == .pt ? "Ligada. Nenhum agente aberto." : "Linked. No agents running." }
+        public static var linkedEmpty: String { Language.now == .pt ? "Ligado. Nenhum agente aberto." : "Linked. No agents running." }
         public static var working: String { Language.now == .pt ? "b1 trabalhando" : "b1 working" }
         public static var newAgent: String { Language.now == .pt ? "+ Agente" : "+ Agent" }
         public static var same: String {
             Language.now == .pt
-                ? "Abrir um agente na outra máquina é igual a abrir nesta." : "Starting an agent on the other computer is just like starting one here."
+                ? "Abrir um agente no outro computador é igual a abrir neste." : "Starting an agent on the other computer is just like starting one here."
         }
     }
 }

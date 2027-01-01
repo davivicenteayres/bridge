@@ -20,20 +20,20 @@ export const firstPage = {
   how: (): string => (now() === "pt" ? "Como funciona" : "How it works"),
   howMore: (): string =>
     now() === "pt"
-      ? "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte."
+      ? "Ao juntar dois computadores, eles trocam chaves, e você digita em cada um o número que aparece no outro. Depois disso, só eles abrem o que passa pela ponte."
       : "When you link two computers, they exchange keys, and you type on each one the number shown on the other. From then on, only they can open what passes between them.",
   skip: (): string => (now() === "pt" ? "Pular" : "Skip"),
   welcome: (): string => (now() === "pt" ? "Boas-vindas à Bridge" : "Welcome to Bridge"),
   linked: (): string =>
     now() === "pt"
-      ? "Suas máquinas estão ligadas. Pode começar."
+      ? "Seus computadores estão ligados. Pode começar."
       : "Your computers are linked. You're ready to start.",
   notLinked: (): string => (now() === "pt" ? "Pode começar." : "You're ready to start."),
   start: (): string => (now() === "pt" ? "Começar" : "Start"),
   later: (): string => (now() === "pt" ? "Entrar depois" : "Sign in later"),
   filmTold: ({ locks }: { locks: string }): string =>
     now() === "pt"
-      ? `Na outra máquina, abra a Bridge e entre com a mesma conta. Digite em cada uma o número que aparece na outra e confirme com ${locks}. Depois, a outra máquina aparece na aba Ponte, e abrir um agente nela é igual a abrir nesta.`
+      ? `No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com ${locks}. Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste.`
       : `On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with ${locks}. Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here.`,
   macFirst: (): string =>
     now() === "pt"
@@ -47,28 +47,28 @@ export const firstPage = {
 
 export const firstFilm = {
   title: (): string =>
-    now() === "pt" ? "Como parear outra máquina" : "How to link another computer",
-  found: (): string => (now() === "pt" ? "Achou a máquina" : "Found the computer"),
+    now() === "pt" ? "Como juntar outro computador" : "How to link another computer",
+  found: (): string => (now() === "pt" ? "Achou o computador" : "Found the computer"),
   keys: (): string => (now() === "pt" ? "Trocou as chaves" : "Exchanged keys"),
   numbers: (): string => (now() === "pt" ? "Conferiu os números" : "Checked the numbers"),
   tunnel: (): string => (now() === "pt" ? "Abriu o túnel" : "Opened the tunnel"),
   add: (): string => (now() === "pt" ? "Juntar computador" : "Add computer"),
-  answered: (): string => (now() === "pt" ? "Uma máquina respondeu." : "A computer answered."),
+  answered: (): string => (now() === "pt" ? "Um computador respondeu." : "A computer answered."),
   waiting: (): string =>
-    now() === "pt" ? "Esperando a outra máquina…" : "Waiting for the other computer…",
+    now() === "pt" ? "Esperando o outro computador…" : "Waiting for the other computer…",
   another: (): string =>
-    now() === "pt" ? "Há outra máquina na sua conta." : "Another computer is in your account.",
-  pairAsk: (): string => (now() === "pt" ? "Quer parear?" : "Link the two?"),
-  pair: (): string => (now() === "pt" ? "Parear" : "Link"),
+    now() === "pt" ? "Há outro computador na sua conta." : "Another computer is in your account.",
+  pairAsk: (): string => (now() === "pt" ? "Quer juntar os dois?" : "Link the two?"),
+  pair: (): string => (now() === "pt" ? "Juntar" : "Link"),
   numberHere: (): string =>
     now() === "pt" ? "O número deste computador" : "This computer's number",
   typeTheirs: (): string =>
     now() === "pt"
-      ? "Digite o que aparece na outra máquina"
+      ? "Digite o que aparece no outro computador"
       : "Type the number shown on the other one",
   onlySeen: (): string =>
     now() === "pt" ? "Digite só um número que você está vendo" : "Only type a number you can see",
-  onYours: (): string => (now() === "pt" ? "numa máquina sua." : "on a computer of yours."),
+  onYours: (): string => (now() === "pt" ? "num computador seu." : "on a computer of yours."),
   confirmed: (): string => (now() === "pt" ? "Confirmado" : "Confirmed"),
   confirm: (): string => (now() === "pt" ? "Confirme que é você" : "Confirm it's you"),
   linkedTo: ({ name }: { name: string }): string =>
@@ -79,17 +79,17 @@ export const firstFilm = {
       : "Over the internet, end-to-end encrypted",
   around: (): string =>
     now() === "pt"
-      ? "Esta máquina no centro. As outras em volta."
+      ? "Este computador no centro. Os outros em volta."
       : "This computer in the center. The others around it.",
   addOne: (): string => (now() === "pt" ? "+ Computador" : "+ Computer"),
   empty: (): string => (now() === "pt" ? "Nenhum agente aberto." : "No agents running."),
   linkedEmpty: (): string =>
-    now() === "pt" ? "Ligada. Nenhum agente aberto." : "Linked. No agents running.",
+    now() === "pt" ? "Ligado. Nenhum agente aberto." : "Linked. No agents running.",
   working: (): string => (now() === "pt" ? "b1 trabalhando" : "b1 working"),
   newAgent: (): string => (now() === "pt" ? "+ Agente" : "+ Agent"),
   same: (): string =>
     now() === "pt"
-      ? "Abrir um agente na outra máquina é igual a abrir nesta."
+      ? "Abrir um agente no outro computador é igual a abrir neste."
       : "Starting an agent on the other computer is just like starting one here.",
 };
 

@@ -152,7 +152,7 @@ extension Words {
                 : "Your other computers can start an agent with this preset here, in the default folder or one of the Project folders, after you confirm there."
         }
         public static var off: String { Language.now == .pt ? "Só abre por aqui." : "Starts only from here." }
-        public static var onlyHome: String { Language.now == .pt ? "Hoje, só o Windows de casa." : "Today, only the Windows computer at home." }
+        public static var onlyHome: String { Language.now == .pt ? "Hoje, só o Windows de casa." : "Today, only the Windows computer linked over SSH." }
         public static var alsoOthers: String { Language.now == .pt ? "Permitir também os outros computadores" : "Allow the other computers too" }
     }
 }
