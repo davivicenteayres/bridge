@@ -13,6 +13,8 @@ const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
+const UNTIL_NOTICED: Duration = Duration::from_mins(3);
+const UNTIL_BACK: Duration = Duration::from_mins(12);
 const STAYS_RELAYED: Duration = Duration::from_secs(20);
 
 fn relayed() -> u64 {
@@ -106,6 +108,24 @@ fn router(wanted: &str) {
         let now = std::fs::read_to_string(folder.join("road-now"));
         now.is_ok_and(|now| now.trim() == wanted)
     });
+}
+
+fn changes_network(home: &mut Computer, on: &str, to: &str, seen_from: &str) {
+    home.forgets_what_was_said();
+    router("away");
+    let took = home.is_told(on, &["none"], UNTIL_NOTICED);
+    step(&format!("sem rede, a tela soube em {took:.0?}"));
+    let asked = home.does(&json!({"agents": {"on": on}}));
+    assert!(
+        asked["done"].is_null(),
+        "it answered with no network: {asked}"
+    );
+    home.forgets_what_was_said();
+    router(to);
+    let seen = std::fs::read_to_string(given("KB_TWO_FOLDER").join("road-seen")).unwrap();
+    assert_eq!(seen.trim(), format!("heard {seen_from}"));
+    let took = home.is_told(on, &["direct", "internet"], UNTIL_BACK);
+    step(&format!("na outra rede, religou sozinho em {took:.0?}"));
 }
 
 fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
@@ -281,6 +301,16 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     step("o roteador volta ao que era: a ligação volta a ser direta");
     router("direct");
     becomes_direct(&mut home, &on);
+
+    step("o Linux muda de rede com tudo aberto, e volta à de antes");
+    for (to, seen_from) in [("second", "10.88.0.3"), ("first", "10.88.0.2")] {
+        changes_network(&mut home, &on, to, seen_from);
+        assert!(is_listed(&home.reaches(&on), &first));
+        let saying = json!({"agent": first, "text": format!("olá de {to}")});
+        let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+        assert_eq!(said["done"]["said"], "delivered", "{said}");
+        assert!(server.place.talk(&first).contains(&format!("olá de {to}")));
+    }
 
     step("fechar e reabrir os dois, e parar");
     let (mut home, server) = (home.reopens(), server.reopens());

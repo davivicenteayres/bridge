@@ -619,6 +619,21 @@ impl Computer {
         });
     }
 
+    pub(super) fn forgets_what_was_said(&mut self) {
+        while self.heard.try_recv().is_ok() {}
+        self.unread.clear();
+    }
+
+    pub(super) fn is_told(&mut self, other: &str, hows: &[&str], within: Duration) -> Duration {
+        let since = Instant::now();
+        self.until_within(within, &format!("the road is {hows:?}"), |line| {
+            let path = &line["path"];
+            let is_it = path["machine"] == other && hows.iter().any(|how| path["how"] == *how);
+            is_it.then_some(Value::Null)
+        });
+        since.elapsed()
+    }
+
     pub(super) fn reaches(&mut self, other: &str) -> Value {
         let until = Instant::now() + PATIENCE;
         loop {
