@@ -154,6 +154,7 @@ impl Place {
         vec![
             ("HOME", root.clone()),
             ("XDG_DATA_HOME", self.sees(&self.root.join("data"))),
+            ("XDG_RUNTIME_DIR", self.sees(&session_folder(&self.root))),
             ("KB_FAKE_CLAUDE_HOME", root),
         ]
     }
@@ -315,11 +316,9 @@ impl Place {
 
 impl Typed {
     fn at(place: Place, words: &[&str]) -> Self {
-        let session = session_folder(&place.root);
         let host = &place.programs.host;
         let mut program = place.runs(host, words, &place.sets(), &place.root);
         program
-            .env("XDG_RUNTIME_DIR", session)
             .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
             .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
             .stdin(Stdio::piped())
