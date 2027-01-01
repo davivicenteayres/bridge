@@ -83,11 +83,14 @@ async fn in_its_account(claude: &ClaudeHost, runner: &dyn CommandRunner) -> Know
     }
 }
 
+const HALFWAY: &str = "Uma instalação ficou a meio. Para a terminar, rode outra vez, no programa que baixou: bridge-host install";
+
 pub struct Around<'a, S> {
     pub system: &'a S,
     pub services: Option<&'a Path>,
     pub user: u32,
     pub is_joined: bool,
+    pub is_halfway: bool,
     pub never_opens: &'a dyn Fn() -> Option<String>,
 }
 
@@ -105,6 +108,10 @@ pub async fn status(place: &Path, around: Around<'_, impl System>, screen: &impl
     let lingers = service::lingers(around.system, around.user);
     if is_open == Known::No && !around.is_joined {
         screen.say(NOT_JOINED);
+        return false;
+    }
+    if around.is_halfway {
+        screen.say(HALFWAY);
         return false;
     }
     if is_open == Known::No

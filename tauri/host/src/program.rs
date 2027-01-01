@@ -781,6 +781,7 @@ mod terminal {
             services: services.as_deref(),
             user: rustix::process::geteuid().as_raw(),
             is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+            is_halfway: super::places().is_some_and(|it| updating::is_noted(&it)),
             never_opens: &never_opens,
         };
         match place() {
