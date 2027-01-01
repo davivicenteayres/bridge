@@ -198,6 +198,7 @@ for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+in_job mac "run: scripts/pack-mac-app.sh build/handed"
 engine_on_mac=$(job host-mac)
 in_job host-mac "run: cargo test -p bridge-host -p bridge-core --locked"
 grep -q '^    runs-on: macos-26$' <<<"$engine_on_mac" && grep -q '^    timeout-minutes: 20$' <<<"$engine_on_mac" || broken "o motor que fala com os outros computadores também é testado num Mac, na macos-26 comum, que é grátis, e em 20 min no máximo (T17159)"
