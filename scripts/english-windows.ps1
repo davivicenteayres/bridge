@@ -12,7 +12,7 @@ $env:PYTHONUTF8 = "1"
 
 $screens = [ordered]@{}
 foreach ($section in @("agents", "bridge", "presets", "history", "settings")) { $screens[$section] = @("--section", $section) }
-foreach ($place in @("appearance", "erase")) { $screens["settings-$place"] = @("--section", "settings", "--demo-scroll-to", $place) }
+foreach ($place in @("appearance-light", "erase")) { $screens["settings-$place"] = @("--section", "settings", "--demo-scroll-to", $place) }
 foreach ($match in [regex]::Matches($smoke, '@\{ Word = "(\w+)"([^}]*)\}')) {
   $word = $match.Groups[1].Value
   $section = if ($match.Groups[2].Value -match 'Section = "(\w+)"') { $Matches[1] } else { "bridge" }
