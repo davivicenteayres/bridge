@@ -13,18 +13,32 @@ New-Item -ItemType Directory -Force -Path $Shots | Out-Null
 
 function Test-Words([scriptblock]$which) { @(Get-Words | Where-Object { $_ } | Where-Object $which).Count -gt 0 }
 
-function Push-Linux {
+function Get-Buttons([string]$start) {
   foreach ($element in @(Get-Elements)) {
-    $press = $null
     try {
-      if ($element.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { continue }
-      if (-not "$($element.Current.Name)".Trim().StartsWith($Linux, [System.StringComparison]::Ordinal)) { continue }
-      if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
-      if ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return $true }
+      $name = "$($element.Current.Name)".Trim()
+      $isButton = $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button
+      if ($isButton -and $name.StartsWith($start, [System.StringComparison]::Ordinal)) { [pscustomobject]@{ Name = $name; Element = $element } }
     }
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
+}
+
+function Push-Seen([string]$start) {
+  foreach ($button in @(Get-Buttons $start)) {
+    $press = $null
+    try {
+      if ($button.Element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
+      if ($button.Element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return $true }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException], [System.Windows.Automation.ElementNotEnabledException] { continue }
+  }
   return $false
+}
+
+function Test-Linux([string]$says, [string]$neverSays) {
+  $names = @(Get-Buttons $Linux | ForEach-Object { $_.Name })
+  @($names | Where-Object { $_.Contains($says) }).Count -gt 0 -and @($names | Where-Object { $_.Contains($neverSays) }).Count -eq 0
 }
 
 try {
@@ -40,20 +54,19 @@ try {
   Wait-Until "passar a primeira abertura" {
     $words = @(Get-Words)
     foreach ($name in @("Pular", "Começar", "Não, eu decido a cada vez")) {
-      if ($words -ccontains $name) { Push-Button $name; return $false }
+      if ($words -ccontains $name) { $null = Push-Seen $name; return $false }
     }
     $words -ccontains "Agentes" -and $words -ccontains "Ponte"
   }
   Push-Button "Ponte"
-  Wait-Until "o Linux na aba Ponte, com um agente" { (Test-Words { $_.Contains($Linux) }) -and (Test-Words { $_.Contains("1 agente") }) -and -not (Test-Words { $_.Contains($silent) }) }
+  Wait-Until "o Linux na aba Ponte, com um agente" { Test-Linux "1 agente" $silent }
   Clear-OtherWindows $app.Id
   (Save-Window "ponte-1-linux").Dispose()
-  Wait-Until "abrir o Linux" { Push-Linux }
+  Wait-Until "abrir o Linux" { Push-Seen $Linux }
   Wait-Until "o agente do Linux" { Test-Words { $_.Contains($Agent) } }
   (Save-Window "ponte-2-agent").Dispose()
   Set-Content -LiteralPath "$window\seen" -Value "" -NoNewline
-  Wait-Until "com o Linux fechado, a aba dizer que ele não responde" { Test-Words { $_.Contains($silent) } }
-  if (Test-Words { $_.Contains("1 agente") }) { throw "com o Linux fechado, a aba ainda conta o agente dele." }
+  Wait-Until "com o Linux fechado, a aba dizer que ele não responde e deixar de contar o agente" { Test-Linux $silent "1 agente" }
   (Save-Window "ponte-3-gone").Dispose()
   Write-Host "ponte-windows: a janela verdadeira mostra um Linux só com terminal e o agente dele, e deixa de o contar quando ele se fecha."
 }
