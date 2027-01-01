@@ -61,6 +61,14 @@ pub fn run() -> ExitCode {
     if is_told_to_control() {
         say("versão de testes: este Linux controla os outros.");
     }
+    #[cfg(feature = "keys-from-the-bridge")]
+    {
+        if !data_folder().is_some_and(|data| crate::proof_folder::is_one(&data)) {
+            eprintln!("bridge-host: versão de testes: só abro numa pasta feita para a prova.");
+            return ExitCode::FAILURE;
+        }
+        say("versão de testes: as chaves vêm da Bridge, e não do chip nem do Windows Hello.");
+    }
     let is_privileged = is_privileged();
     let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));

@@ -1,9 +1,12 @@
+#[cfg(all(feature = "keys-from-the-bridge", not(debug_assertions)))]
+compile_error!("keys from the bridge are only for the proof and never ship");
+
 pub mod about_you;
 pub mod account;
 #[cfg(unix)]
 pub mod allowing;
 pub mod called;
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 pub mod chip;
 #[cfg(unix)]
 pub mod claude_path;
@@ -39,6 +42,8 @@ pub mod photo;
 pub mod post;
 pub mod process;
 pub mod program;
+#[cfg(any(test, feature = "keys-from-the-bridge"))]
+mod proof_folder;
 #[cfg(unix)]
 pub mod readiness;
 pub mod roads;

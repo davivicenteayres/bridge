@@ -9,6 +9,7 @@ use bridge_core::Preset;
 use serde_json::{Value, json};
 
 use super::bridge::Bridge;
+use crate::proof_folder::MADE_FOR_IT;
 
 const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
@@ -119,6 +120,7 @@ impl Place {
             place.makes(&ours);
             let projects = json!({PROJECT: place.sees(&project)}).to_string();
             std::fs::write(ours.join("project-folders.json"), projects).unwrap();
+            std::fs::write(ours.join(MADE_FOR_IT), "").unwrap();
         } else {
             std::fs::copy(&place.programs.claude, &claude).unwrap();
             let said = place.types(&["folder", "add", &place.sees(&project)], "");
@@ -543,6 +545,11 @@ impl Computer {
         let agent = self.agent(name);
         let agent = agent.unwrap_or_else(|| panic!("no {name} in {:?}", self.place.agents()));
         agent["sessionId"].as_str().unwrap().to_owned()
+    }
+
+    pub(super) fn was_asked(&self, what: &str) -> usize {
+        let chip = self.place.bridge.chip.lock().unwrap();
+        chip.asked.get(what).copied().unwrap_or_default()
     }
 
     pub(super) fn declines(&self, does: bool) {

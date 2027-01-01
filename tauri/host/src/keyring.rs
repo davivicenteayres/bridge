@@ -93,7 +93,7 @@ pub struct Keyring {
     secret: SecretKey,
     link: Option<Arc<Link>>,
     errand: Option<u64>,
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
     making: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
 }
 
@@ -103,7 +103,7 @@ impl Keyring {
             secret: identity_at(folder)?,
             link: None,
             errand: None,
-            #[cfg(windows)]
+            #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
             making: Arc::default(),
         })
     }
@@ -129,18 +129,18 @@ impl Keyring {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 pub(crate) fn delete_orders(_link: Option<&Arc<Link>>, of: MachineId) -> bool {
     crate::chip::ChipSigner::delete(of)
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, feature = "keys-from-the-bridge"))]
 pub(crate) fn delete_orders(link: Option<&Arc<Link>>, of: MachineId) -> bool {
     use crate::link::{Answer, QUICK, Question};
     let asked = Question::DeleteOrderKey { of };
     match link {
         Some(link) => link.ask_now(asked, QUICK) == Ok(Answer::Done),
-        None => !cfg!(target_os = "macos"),
+        None => !cfg!(any(windows, target_os = "macos")),
     }
 }
 
@@ -192,7 +192,7 @@ pub(crate) fn read_identity(file: fs::File) -> io::Result<SecretKey> {
     Ok(SecretKey::from_bytes(&bytes))
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 mod here {
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -318,7 +318,7 @@ mod here {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use super::{
         Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
@@ -335,7 +335,7 @@ mod here {
         }
 
         fn asks_the_bridge(&self) -> bool {
-            cfg!(target_os = "macos") || self.link.is_some()
+            cfg!(any(windows, target_os = "macos")) || self.link.is_some()
         }
 
         fn ask_now(&self, what: Question) -> Result<Answer, CouldNotAsk> {
