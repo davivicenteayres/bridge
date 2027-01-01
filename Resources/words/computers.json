@@ -198,6 +198,18 @@
       "pt": "na tomada",
       "en": "plugged in"
     },
+    "lidOpen": {
+      "pt": "tampa aberta",
+      "en": "lid open"
+    },
+    "lidClosed": {
+      "pt": "tampa fechada",
+      "en": "lid closed"
+    },
+    "seen": {
+      "pt": "visto {when}",
+      "en": "last seen {when}"
+    },
     "staysAwake": {
       "pt": "não dorme sozinho",
       "en": "won't sleep by itself"

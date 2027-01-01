@@ -32,7 +32,7 @@ extension BackgroundSession {
 
     public var label: String {
         if let name, !name.isEmpty { return name }
-        return shortID ?? "agente"
+        return shortID ?? Words.OpeningRefused.nameless
     }
 
     public var folderName: String {
