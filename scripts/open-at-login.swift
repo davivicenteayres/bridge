@@ -13,6 +13,16 @@ if words.count == 3, words[1] == "windows", let pid = pid_t(words[2]) {
     print(windows(of: pid))
     exit(0)
 }
+if words.count == 3, words[1] == "close", let pid = pid_t(words[2]) {
+    var all: CFTypeRef?
+    AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &all)
+    for window in all as? [AXUIElement] ?? [] {
+        var button: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &button) == .success, let button else { continue }
+        if AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString) == .success { exit(0) }
+    }
+    exit(1)
+}
 guard words.count == 3, ["login", "person"].contains(words[1]) else { exit(64) }
 let setup = NSWorkspace.OpenConfiguration()
 if words[1] == "login" {

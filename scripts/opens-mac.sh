@@ -28,6 +28,7 @@ chmod +x "$claude"
 swiftc -O scripts/open-at-login.swift -o "$work/open"
 windows() { "$work/open" windows "$pid"; }
 has_window() { for _ in {1..40}; do [ "$(windows)" = 0 ] || return 0; sleep 0.25; done; return 1; }
+has_none() { for _ in {1..40}; do [ "$(windows)" != 0 ] || return 0; sleep 0.25; done; return 1; }
 quit() {
   kill "$pid"
   for _ in {1..50}; do kill -0 "$pid" 2>/dev/null || { pid=; return 0; }; sleep 0.1; done
@@ -46,5 +47,10 @@ has_window || fail "já aberta na barra, a Bridge não mostrou a janela quando a
 quit
 pid=$("$work/open" person "$app") || fail "o app não abriu"
 has_window || fail "aberto pela pessoa, o app não mostrou a janela"
+"$work/open" close "$pid" || fail "não deu para fechar a janela"
+has_none || fail "fechada, a janela continuou à vista"
+kill -0 "$pid" 2>/dev/null || fail "fechada a janela, o app saiu"
+open "$app"
+has_window || fail "fechada a janela, abrir a Bridge outra vez não a trouxe de volta"
 quit
-echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela."
+echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela, também com ela já aberta na barra ou depois de fechada."
