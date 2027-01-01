@@ -19,6 +19,7 @@ use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::told_names::ToldName;
 use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
@@ -68,6 +69,7 @@ pub enum Answer {
     ShownOut(OrderSignature),
     IAm(Called),
     AboutYou(Told),
+    YourNames(Vec<ToldName>),
     Petitions(Petitions),
     Vouched(Landed),
     NeedsPass,
@@ -89,6 +91,7 @@ pub enum Asked {
     Stand(ToDeliver),
     WhoAreYou,
     AboutYou,
+    YourNames,
     PhotoOfYou(Stamp),
     Petitions,
     Vouch { of: Of, says: Verdict },

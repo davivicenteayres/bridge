@@ -330,11 +330,27 @@ public struct HostAccount: Sendable, Equatable, Decodable {
         public let enteredByCode: Bool
     }
 
+    public struct Link: Sendable, Equatable, Decodable {
+        public let one: UInt64
+        public let other: UInt64
+
+        public init(_ one: UInt64, _ other: UInt64) { (self.one, self.other) = (one, other) }
+
+        public init(from decoder: any Decoder) throws {
+            var ends = try decoder.unkeyedContainer()
+            self.init(try ends.decode(UInt64.self), try ends.decode(UInt64.self))
+            guard ends.isAtEnd else {
+                throw DecodingError.dataCorruptedError(in: ends, debugDescription: "a link is between two")
+            }
+        }
+    }
+
     public let hasNoOwner: Bool
     public let deletesNow: Bool
     public let mayCancel: Bool
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
+    public var links: [Link]?
     public let machines: [Computer]
 }
 
@@ -389,6 +405,11 @@ public struct HostGone: Sendable, Equatable, Decodable {
         self.machine = machine
         self.isFromHere = isFromHere
     }
+}
+
+public struct HostToldName: Sendable, Equatable, Decodable {
+    public let number: UInt64
+    public let name: String
 }
 
 public struct HostForgotten: Sendable, Equatable, Decodable {

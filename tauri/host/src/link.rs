@@ -17,6 +17,7 @@ use crate::inside::Standing;
 use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::signing::{Confirmer, Joining, NoYes, OrderSigner, ToConfirm, Unsigned};
+use crate::told_names::ToldName;
 use crate::touch::Reach;
 use crate::visits::Path;
 use crate::vouching::VouchAsked;
@@ -62,6 +63,7 @@ pub enum ToBridge {
         is_open: bool,
     },
     Computers(Vec<Listed>),
+    ToldNames(Vec<ToldName>),
     Forgotten(Vec<Forgotten>),
     ForgotYou(Vec<MachineId>),
     Gone(Vec<Gone>),

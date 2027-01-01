@@ -245,6 +245,52 @@ fn two_say_their_bridge_and_forgetting_cuts_it() {
     assert_eq!(linux.ask(&fake, "account", &json!({})), Err("accountEnded"));
 }
 
+#[test]
+fn the_links_of_all_are_seen_by_their_group_and_by_nobody_else() {
+    let fake = Fake::new(NAME).unwrap();
+    let [mac, tower, note, thief, accomplice, loose, server] =
+        [1, 2, 3, 4, 5, 6, 7].map(Computer::new);
+    for one in [&mac, &tower, &note, &thief, &accomplice, &loose] {
+        fake.enter(100, one.id());
+    }
+    server
+        .ask(&fake, "code", &json!({"provider": "github"}))
+        .unwrap();
+    server
+        .ask(&fake, "code-ask", &json!({"system": "linux"}))
+        .unwrap();
+    let to = |it: &Computer| json!({"machine": HEXLOWER.encode(&it.id())});
+    let say = |one: &Computer, other: &Computer| {
+        one.ask(&fake, "say-bridge", &to(other)).unwrap();
+    };
+    for (one, other) in [
+        (&mac, &tower),
+        (&tower, &note),
+        (&tower, &server),
+        (&mac, &server),
+        (&thief, &accomplice),
+    ] {
+        say(one, other);
+        say(other, one);
+    }
+    say(&thief, &mac);
+    let links = |it: &Computer| it.ask(&fake, "account", &json!({})).unwrap()["links"].clone();
+    let whole = json!([[1, 2], [1, 7], [2, 3], [2, 7]]);
+    for one in [&mac, &tower, &note] {
+        assert_eq!(links(one), whole);
+    }
+    assert_eq!(links(&server), json!([[1, 7], [2, 7]]));
+    assert_eq!(links(&thief), json!([[4, 5]]));
+    assert_eq!(links(&loose), json!([]));
+    note.ask(&fake, "leave", &json!({})).unwrap();
+    assert_eq!(links(&mac), whole, "one that left still has its bridge");
+    fake.enter(100, note.id());
+    mac.ask(&fake, "forget", &to(&tower)).unwrap();
+    assert_eq!(links(&mac), json!([[1, 7]]));
+    assert_eq!(links(&tower), json!([]));
+    assert_eq!(links(&note), json!([]));
+}
+
 #[tokio::test]
 async fn it_opens_only_here_and_says_the_no_it_is_told_to() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

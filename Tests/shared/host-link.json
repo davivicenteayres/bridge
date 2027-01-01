@@ -1172,6 +1172,12 @@
        "notDelivered": [
         2
        ],
+       "links": [
+        [
+         2,
+         3
+        ]
+       ],
        "machines": [
         {
          "number": 1,
@@ -1745,6 +1751,14 @@
      "controls": true,
      "waiting": true,
      "vouched": []
+    }
+   ]
+  },
+  {
+   "toldNames": [
+    {
+     "number": 4,
+     "name": "Another Computer"
     }
    ]
   },

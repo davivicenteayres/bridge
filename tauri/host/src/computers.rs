@@ -48,6 +48,7 @@ pub async fn keep_telling(
     let mut going = host.goes_with().map(|it| it.seen());
     let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
     let mut last_all = Vec::new();
+    let (mut told, mut last_told) = (Some(host.told_names().seen()), Vec::new());
     loop {
         seen.mark_unchanged();
         if let Some(named) = &mut named {
@@ -56,11 +57,22 @@ pub async fn keep_telling(
         if let Some(going) = &mut going {
             going.mark_unchanged();
         }
+        if let Some(told) = &mut told {
+            told.mark_unchanged();
+        }
         let now = host.listed().await;
+        let controlling = now.iter().filter(|it| it.controls && !it.waiting);
+        let names = host
+            .told_names()
+            .shown(&controlling.map(|it| it.machine).collect());
         let one_waits = now.iter().any(|it| it.waiting);
         if last.as_ref() != Some(&now) {
             tells(ToBridge::Computers(now.clone()));
             last = Some(now);
+        }
+        if last_told != names {
+            tells(ToBridge::ToldNames(names.clone()));
+            last_told = names;
         }
         let gone = host.not_told().await;
         if last_gone != gone {
@@ -85,6 +97,7 @@ pub async fn keep_telling(
             }
             () = renamed(&mut named) => {}
             () = renamed(&mut going) => {}
+            () = renamed(&mut told) => {}
             () = sleep(WHILE_ONE_WAITS), if one_waits => {}
         }
     }

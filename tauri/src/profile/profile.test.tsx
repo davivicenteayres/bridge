@@ -45,6 +45,7 @@ const account = (rest: Partial<Account> = {}): Account => ({
   mayCancel: false,
   deletion: null,
   notDelivered: [],
+  links: [],
   machines: [you, machine(2, { isLinkedToYou: true }), stranger],
   ...rest,
 });

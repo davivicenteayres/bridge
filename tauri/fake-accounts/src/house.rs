@@ -657,6 +657,29 @@ impl Account {
         Ok(gone)
     }
 
+    fn is_linked(&self, one: Id, other: Id) -> bool {
+        let has_said = self.said.contains(&(one, other)) && self.said.contains(&(other, one));
+        has_said && !self.is_forgotten(one) && !self.is_forgotten(other)
+    }
+
+    fn links_seen_by(&self, from: Id) -> BTreeSet<[u64; 2]> {
+        let number = |it: Id| self.machines.get(&it).map_or(0, |it| it.number);
+        let only_receives = self.machines.get(&from).is_none_or(|it| it.by_code);
+        let (mut group, mut to_see) = (BTreeSet::from([from]), vec![from]);
+        let mut links = BTreeSet::new();
+        while let Some(one) = to_see.pop() {
+            let others = self.machines.keys().copied();
+            for other in others.filter(|it| self.is_linked(one, *it)) {
+                let (one, two) = (number(one), number(other));
+                links.insert([one.min(two), one.max(two)]);
+                if !only_receives && group.insert(other) {
+                    to_see.push(other);
+                }
+            }
+        }
+        links
+    }
+
     fn seen_by(&self, from: Id, home: u8) -> Value {
         let is_seen =
             |it: Id| it == from || !self.is_forgotten(from) || self.forgot.contains(&(it, from));
@@ -690,6 +713,7 @@ impl Account {
             "mayCancel": self.is_first(from),
             "deletion": deletion.map(|(at, by)| json!({"at": at, "askedBy": by})),
             "notDelivered": waiting.map(|it| it.number).collect::<Vec<_>>(),
+            "links": self.links_seen_by(from),
             "machines": shown.collect::<Vec<_>>(),
         })
     }

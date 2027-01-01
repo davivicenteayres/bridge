@@ -12,6 +12,7 @@ import type {
   AccountRequest,
   AccountWhy,
   Forgotten,
+  ToldNames,
   Provider,
   Standing,
   You,
@@ -47,6 +48,7 @@ export type AccountView = {
   done: Done | null;
   refused: Refused | null;
   forgotten: readonly Forgotten[];
+  toldNames: ToldNames;
   forgotYou: readonly string[];
   standing: Standing;
   vouching: Vouching | null;
@@ -74,6 +76,7 @@ const nothing: AccountView = {
   done: null,
   refused: null,
   forgotten: [],
+  toldNames: {},
   forgotYou: [],
   standing: "fine",
   vouching: null,
@@ -227,6 +230,8 @@ export class AccountStore {
         const seen = event.all.map((one) => [one.machine, nameOf(one)]);
         return this.put({ names: { ...this.view.names, ...Object.fromEntries(seen) } });
       }
+      case "toldNames":
+        return this.put({ toldNames: event.names });
       case "forgotten":
         return this.put({ forgotten: event.all });
       case "forgotYou":

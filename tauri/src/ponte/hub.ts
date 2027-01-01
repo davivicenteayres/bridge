@@ -1,6 +1,13 @@
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
-import type { AccountMachine, Reach, System, Standing } from "../host/people.ts";
+import type {
+  Account,
+  AccountMachine,
+  Reach,
+  System,
+  Standing,
+  ToldNames,
+} from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -15,6 +22,8 @@ export type Spoke = {
   drawn: Machine;
   isLinked: boolean;
   opens: "home" | "panel" | "join";
+  tiedTo?: readonly string[];
+  tied?: string | null;
 };
 
 export type Home = {
@@ -200,9 +209,9 @@ function joined(
   };
 }
 
-const alone = (machine: AccountMachine, now: Date): Spoke => ({
+const alone = (machine: AccountMachine, now: Date, told: string | undefined): Spoke => ({
   key: `account:${machine.number}`,
-  name: aSystem[machine.saysItIs],
+  name: clean(told ?? "") === NAMELESS ? aSystem[machine.saysItIs] : clean(told ?? ""),
   line: "Sem ponte",
   under: enteredAt(machine.since, now),
   isWell: true,
@@ -250,6 +259,7 @@ export function spokesOf(
     },
   inTheAccount: readonly AccountMachine[] = [],
   now = new Date(),
+  toldNames: ToldNames = {},
 ): Spoke[] {
   const mine: Spoke[] = home
     ? [
@@ -274,8 +284,47 @@ export function spokesOf(
     ...inTheAccount
       .filter((one) => !one.isYou && !one.isForgotten)
       .filter((one) => !view.computers.some(({ machine }) => machine === one.machine))
-      .map((one) => alone(one, now)),
+      .map((one) => alone(one, now, toldNames[one.number])),
   ];
+}
+
+const MOST_NAMED = 3;
+
+export function tiedLine(names: readonly string[]): string | null {
+  const [first, ...others] = names.map((name) =>
+    unnamed.includes(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name,
+  );
+  if (first === undefined) return null;
+  const last = others.pop();
+  if (last === undefined) return `Ligado a ${first}`;
+  const all = [first, ...others];
+  return names.length > MOST_NAMED
+    ? `Ligado a ${all.slice(0, MOST_NAMED - 1).join(", ")} e mais ${names.length - MOST_NAMED + 1}`
+    : `Ligado a ${all.join(", ")} e ${last}`;
+}
+
+export function withTies(
+  spokes: readonly Spoke[],
+  account: Pick<Account, "links" | "machines"> | null,
+  twin: string | null,
+): Spoke[] {
+  const named = new Map(spokes.map(({ key, name }) => [key, name]));
+  const keys = new Map(
+    (account?.machines ?? []).map(({ number, machine }) => {
+      const key = machine !== null && !named.has(machine) && machine === twin ? HOME : machine;
+      return [number, key ?? `account:${number}`];
+    }),
+  );
+  const pairs = (account?.links ?? []).map((link) => link.map((number) => keys.get(number)));
+  return spokes.map((spoke) => {
+    const tiedTo = pairs.flatMap(([from, to]) => {
+      const other = from === spoke.key ? to : to === spoke.key ? from : undefined;
+      return other !== undefined && other !== spoke.key && named.has(other) ? [other] : [];
+    });
+    const tied = tiedLine(tiedTo.map((key) => named.get(key) ?? ""));
+    const line = spoke.opens === "join" && tied !== null ? tied : spoke.line;
+    return { ...spoke, tiedTo, tied, line };
+  });
 }
 
 export function around(spokes: readonly Spoke[]): { seen: Spoke[]; rest: Spoke[]; places: number } {

@@ -21,6 +21,7 @@ import {
 import {
   readAccountNews,
   readForgotten,
+  readToldNames,
   readGone,
   readMachines,
   readPath,
@@ -35,6 +36,7 @@ import {
   type AccountNews,
   type AccountRequest,
   type Forgotten,
+  type ToldNames,
   type Gone,
   type Unopened,
   type Standing,
@@ -48,6 +50,7 @@ export type HostEvent =
   | { kind: "account"; errand: number; what: AccountNews }
   | { kind: "opens"; errand: number }
   | { kind: "pageRefused"; errand: number }
+  | { kind: "toldNames"; names: ToldNames }
   | { kind: "forgotten"; all: Forgotten[] }
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
@@ -100,6 +103,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return isNumber(errand) ? { kind: "opens", errand } : null;
       case "pageRefused":
         return isNumber(errand) ? { kind: "pageRefused", errand } : null;
+      case "toldNames":
+        return { kind: "toldNames", names: readToldNames(inside) };
       case "forgotten":
         return { kind: "forgotten", all: readForgotten(inside) };
       case "vouchAsked":
