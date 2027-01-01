@@ -9,6 +9,7 @@ use super::accept::{Outcome, PromptTerminal, Timing, answer_prompt};
 use super::{AcceptFuture, PersonStep, WarningAccepter, checks};
 use crate::claude::ClaudeHost;
 use crate::command::{CommandRequest, tie_to_bridge};
+use crate::words::opening::session_errors_on_windows;
 
 const ROWS: NonZeroU16 = NonZeroU16::MIN.saturating_add(39);
 const COLUMNS: NonZeroU16 = NonZeroU16::MIN.saturating_add(119);
@@ -36,17 +37,16 @@ impl PtyTerminal {
                 pixel_width: 0,
                 pixel_height: 0,
             })
-            .map_err(|error| format!("não consegui abrir um terminal: {error}"))?;
+            .map_err(|error| session_errors_on_windows::no_terminal(&error.to_string()))?;
         let mut command = CommandBuilder::new(&request.executable);
         command.args(&request.arguments);
         command.env("TERM", "xterm-256color");
         if let Some(folder) = &request.folder {
             command.cwd(folder);
         }
-        let child = pair
-            .slave
-            .spawn_command(command)
-            .map_err(|error| format!("não consegui rodar {}: {error}", request.executable))?;
+        let child = pair.slave.spawn_command(command).map_err(|error| {
+            session_errors_on_windows::not_run(&request.executable, &error.to_string())
+        })?;
         drop(pair.slave);
         if request.dies_with_bridge {
             tie_to_bridge(child.process_id());
@@ -54,11 +54,11 @@ impl PtyTerminal {
         let mut reader = pair
             .master
             .try_clone_reader()
-            .map_err(|error| format!("não consegui ler o terminal: {error}"))?;
+            .map_err(|error| session_errors_on_windows::terminal_unread(&error.to_string()))?;
         let writer = pair
             .master
             .take_writer()
-            .map_err(|error| format!("não consegui escrever no terminal: {error}"))?;
+            .map_err(|error| session_errors_on_windows::terminal_unwritten(&error.to_string()))?;
         let writer: SharedWriter = Arc::new(Mutex::new(writer));
         let screen = Arc::new(Mutex::new(vt100::Parser::new(ROWS, COLUMNS, 0)));
         let shared = Arc::clone(&screen);

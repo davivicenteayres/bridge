@@ -159,7 +159,7 @@ async fn whoever_works_in_a_claude_worktree_stops_but_never_leaves_the_list() {
             let sessions = Sessions::new(host, Arc::new(runner));
             let session = sessions.list().await.sessions.remove(0);
             let ended = end(&sessions, &session).await;
-            let why = crate::sessions::IN_A_WORKTREE.to_owned();
+            let why = crate::words::opening::session_errors::in_worktree().to_owned();
             let expected = if alive {
                 EndState::StoppedButListed(why)
             } else {

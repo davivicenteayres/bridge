@@ -418,14 +418,6 @@
     }
   },
   "endAgentOnMac": {
-    "inWorktree": {
-      "pt": "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá",
-      "en": "it works in a Claude worktree, and removing it from the list could delete what is there"
-    },
-    "badId": {
-      "pt": "Agente inválido: {id}",
-      "en": "Invalid agent: {id}"
-    },
     "noId": {
       "pt": "sem id",
       "en": "no ID"

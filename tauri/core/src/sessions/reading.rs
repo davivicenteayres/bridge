@@ -2,6 +2,7 @@ use crate::command::CommandResult;
 use crate::computer::Computer;
 use crate::log::{self, Area, Level};
 use crate::presets::READ_HOOK;
+use crate::words::opening::session_errors_on_windows;
 
 use super::{Lifetime, Sessions};
 
@@ -39,18 +40,11 @@ fn version_in(output: &str) -> Option<Version> {
 fn problem(version: Option<Version>, computer: Computer) -> Option<String> {
     let name = computer.name();
     let Some(version) = version else {
-        return Some(format!(
-            "Não deu pra saber a versão do Claude Code do {name}, então ele abriu sem poder consultar arquivos fora da pasta."
-        ));
+        return Some(session_errors_on_windows::version_unknown(name));
     };
     let says = |(major, minor, patch): Version| format!("{major}.{minor}.{patch}");
-    (version < OLDEST).then(|| {
-        format!(
-            "Ele abriu sem poder consultar arquivos fora da pasta: isso pede o Claude Code {} ou mais novo, e o do {name} é o {}.",
-            says(OLDEST),
-            says(version)
-        )
-    })
+    (version < OLDEST)
+        .then(|| session_errors_on_windows::version_old(&says(OLDEST), name, &says(version)))
 }
 
 impl Sessions {

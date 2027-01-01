@@ -782,24 +782,6 @@ pub mod end_agent_on_mac {
     use crate::language::{Language, now};
 
     #[must_use]
-    pub fn in_worktree() -> &'static str {
-        match now() {
-            Language::Pt => {
-                "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
-            }
-            Language::En => {
-                "it works in a Claude worktree, and removing it from the list could delete what is there"
-            }
-        }
-    }
-    #[must_use]
-    pub fn bad_id(id: &str) -> String {
-        match now() {
-            Language::Pt => format!("Agente inválido: {id}"),
-            Language::En => format!("Invalid agent: {id}"),
-        }
-    }
-    #[must_use]
     pub fn no_id() -> &'static str {
         match now() {
             Language::Pt => "sem id",

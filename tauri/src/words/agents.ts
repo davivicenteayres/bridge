@@ -272,12 +272,6 @@ export const endAgent = {
 };
 
 export const endAgentOnMac = {
-  inWorktree: (): string =>
-    now() === "pt"
-      ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
-      : "it works in a Claude worktree, and removing it from the list could delete what is there",
-  badId: ({ id }: { id: string }): string =>
-    now() === "pt" ? `Agente inválido: ${id}` : `Invalid agent: ${id}`,
   noId: (): string => (now() === "pt" ? "sem id" : "no ID"),
   removing: (): string =>
     now() === "pt" ? "Tirar o agente da lista" : "Removing the agent from the list",

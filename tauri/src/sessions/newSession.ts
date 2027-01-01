@@ -14,6 +14,8 @@ import {
   type Choices,
   type Preset,
 } from "../presets/presets.ts";
+import { agentList } from "../words/agents.ts";
+import { claudeAsks, newAgent, newAgentOnWindows } from "../words/opening.ts";
 
 export type PersonStep = "trustFolder" | "acceptBypass";
 
@@ -57,74 +59,110 @@ export function parseOutcome(value: unknown): OpenOutcome | null {
 }
 
 export const sheetTexts = {
-  title: (computer: Computer) => `Novo agente no ${computerName(computer)}`,
-  subtitle: "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.",
-  preset: "Preset",
-  startsWith: "Começa com",
-  noConfirmation: "Age sem pedir confirmação",
-  folder: "Pasta",
-  standard: (path: string | null) => (path === null ? "Pasta padrão" : `Pasta padrão (${path})`),
-  used: (computer: Computer) => `Já usadas no ${computerName(computer)}`,
-  other: "Outra pasta…",
-  path: "Caminho da pasta",
-  noFolder: "Escolha uma pasta.",
+  get subtitle() {
+    return newAgent.about();
+  },
+  get preset() {
+    return newAgent.preset();
+  },
+  get startsWith() {
+    return newAgent.startsWith();
+  },
+  get noConfirmation() {
+    return newAgent.noConfirmation();
+  },
+  get folder() {
+    return newAgent.folder();
+  },
+  get other() {
+    return newAgent.other();
+  },
+  get path() {
+    return newAgent.path();
+  },
+  get noFolder() {
+    return newAgent.noFolder();
+  },
+  get name() {
+    return newAgent.name();
+  },
+  get message() {
+    return newAgent.message();
+  },
+  get messageNote() {
+    return newAgent.messageNote();
+  },
+  get cancel() {
+    return agentList.cancel();
+  },
+  get open() {
+    return newAgent.open();
+  },
+  get again() {
+    return newAgent.again();
+  },
+  get opening() {
+    return newAgentOnWindows.opening();
+  },
+  get loading() {
+    return newAgentOnWindows.loading();
+  },
+  get copy() {
+    return newAgentOnWindows.copy();
+  },
+  title: (computer: Computer) => newAgent.title({ there: computerName(computer) }),
+  standard: (path: string | null) =>
+    path === null ? newAgent.standard() : newAgent.standardAt({ path }),
+  used: (computer: Computer) => newAgent.used({ there: computerName(computer) }),
   folderHint: (computer: Computer) =>
-    computer === "mac" ? "/caminho/do/projeto" : "C:\\caminho\\do\\projeto",
-  name: "Nome",
-  nameHint: (suggested: string) => (suggested === "" ? "automático" : `automático (${suggested})`),
-  message: "Mensagem inicial",
-  messageNote: "Opcional. Vazia, o agente abre e espera.",
-  cancel: "Cancelar",
-  open: "Abrir",
-  again: "Tentar de novo",
-  opening: "Abrindo…",
-  loading: "Lendo os presets…",
-  copy: "Copiar o comando",
-  opened: (name: string, computer: Computer, note: string | null = null) =>
-    `O agente ${name} abriu em segundo plano no ${computerName(computer)}.${note === null ? "" : ` ${note}`}`,
-} as const;
+    computer === "mac" ? newAgent.pathOnMac() : newAgent.pathOnWindows(),
+  nameHint: (suggested: string) =>
+    suggested === "" ? newAgent.automatic() : newAgent.automaticAs({ name: suggested }),
+  opened: (name: string, computer: Computer, note: string | null = null) => {
+    const opened = newAgentOnWindows.opened({ name, there: computerName(computer) });
+    return note === null ? opened : `${opened} ${note}`;
+  },
+};
 
 export function acceptWhy(step: PersonStep, computer: Computer): string {
-  const name = computerName(computer);
-  return step === "trustFolder"
-    ? `O Claude Code ainda não conhece essa pasta no ${name}. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+  const there = computerName(computer);
+  return step === "trustFolder" ? claudeAsks.trustWhy({ there }) : claudeAsks.bypassWhy({ there });
 }
 
 export function acceptButton(step: PersonStep): string {
-  return step === "trustFolder"
-    ? "Confiar na pasta e abrir"
-    : "Aceitar o modo sem confirmação e abrir";
+  return step === "trustFolder" ? claudeAsks.trustButton() : claudeAsks.bypassButton();
 }
 
 export function acceptFailed(step: PersonStep, computer: Computer): string {
-  const name = computerName(computer);
-  const what = step === "trustFolder" ? "a pasta" : "o aviso";
-  return `A Bridge tentou aceitar ${what} por você no ${name} e não conseguiu.`;
+  const there = computerName(computer);
+  return step === "trustFolder"
+    ? claudeAsks.trustFailed({ there })
+    : claudeAsks.bypassFailed({ there });
 }
 
 export function stepWhy(step: PersonStep, computer: Computer): string {
-  const name = computerName(computer);
+  const there = computerName(computer);
   return step === "trustFolder"
-    ? `O Claude Code ainda não conhece essa pasta no ${name}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez.`
-    : `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${name} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`;
+    ? claudeAsks.trustByHand({ there })
+    : claudeAsks.bypassByHand({ there });
 }
 
 export function copied(step: PersonStep): string {
   return step === "trustFolder"
-    ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
-    : "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente.";
+    ? newAgentOnWindows.trustCopied()
+    : newAgentOnWindows.bypassCopied();
 }
-
-export const notCopied =
-  "Não consegui copiar. Selecione o comando acima, copie e cole no PowerShell.";
 
 export function presetLabel(preset: Preset): string {
   return preset.skipPermissions ? `${preset.name}  ⚡` : preset.name;
 }
 
 export function startsWith(preset: Preset, choices: Choices): string {
-  return `${modelLabel(choices, preset.model)} · esforço ${labelOf(choices.efforts, preset.effort)} · janela ${windowText(preset.contextWindow)}`;
+  return newAgent.startsWithLine({
+    model: modelLabel(choices, preset.model),
+    effort: labelOf(choices.efforts, preset.effort),
+    window: windowText(preset.contextWindow),
+  });
 }
 
 export function firstPreset(presets: Preset[]): string {
@@ -384,7 +422,7 @@ export function useNewSession(
       if (!command || !step) return;
       calls.copy(command).then(
         () => setSheet((now) => ({ ...now, note: copied(step) })),
-        () => setSheet((now) => ({ ...now, note: notCopied })),
+        () => setSheet((now) => ({ ...now, note: newAgentOnWindows.notCopied() })),
       );
     },
   };

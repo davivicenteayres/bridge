@@ -265,11 +265,11 @@ mod tests {
             ),
             (
                 ask(&list, &parked, "4c86d518"),
-                crate::agents::PARKED_NOTE.to_owned(),
+                crate::words::opening::paused_agents::note().to_owned(),
             ),
             (
                 ask(&list, &unknown, "4c86d518"),
-                crate::agents::PARKED_UNKNOWN.to_owned(),
+                crate::words::opening::paused_agents::unknown().to_owned(),
             ),
             (without, NO_CLAUDE.to_owned()),
         ];

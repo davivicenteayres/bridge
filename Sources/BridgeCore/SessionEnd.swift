@@ -57,11 +57,11 @@ public enum SessionEnd {
 }
 
 extension BackgroundSessions {
-    static var inWorktree: String { Words.EndAgentOnMac.inWorktree }
+    static var inWorktree: String { Words.SessionErrors.inWorktree }
 
     public func remove(_ session: BackgroundSession) async -> SessionError? {
         guard let id = session.shortID, Self.isValidShortID(id) else {
-            return .invalid(Words.EndAgentOnMac.badId(id: session.shortID ?? Words.EndAgentOnMac.noId))
+            return .invalid(Words.SessionErrors.invalidAgent(id: session.shortID ?? Words.EndAgentOnMac.noId))
         }
         if await worksInWorktree(session) { return .failed(Self.inWorktree) }
         return Self.error(await claude(["rm", id], in: nil, timeout: config.stopTimeout), doing: Words.EndAgentOnMac.removing)

@@ -241,12 +241,6 @@ extension Words {
 
 extension Words {
     public enum EndAgentOnMac {
-        public static var inWorktree: String {
-            Language.now == .pt
-                ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
-                : "it works in a Claude worktree, and removing it from the list could delete what is there"
-        }
-        public static func badId(id: String) -> String { Language.now == .pt ? "Agente inválido: \(id)" : "Invalid agent: \(id)" }
         public static var noId: String { Language.now == .pt ? "sem id" : "no ID" }
         public static var removing: String { Language.now == .pt ? "Tirar o agente da lista" : "Removing the agent from the list" }
     }

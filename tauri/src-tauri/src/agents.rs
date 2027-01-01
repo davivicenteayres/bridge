@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
+use bridge_core::agents::{self, AgentsView, ShellStatus};
 use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice};
@@ -13,6 +13,7 @@ use bridge_core::terminal::{
     self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
 };
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
+use bridge_core::words::opening::{paused_agents, session_errors, session_errors_on_windows};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
     DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
@@ -83,7 +84,7 @@ impl Agents {
 
     async fn session(&self, game: &WindowsGameMode, short_id: &str) -> Result<Session, String> {
         if !agents::is_attach_id(short_id) {
-            return Err(format!("Agente inválido: {short_id}"));
+            return Err(session_errors::invalid_agent(short_id));
         }
         let listed = self.sessions.list().await;
         if let Some(problem) = listed.problem {
@@ -92,7 +93,7 @@ impl Agents {
         let session = session_end::find(&listed, short_id)
             .filter(|session| session_end::can_end(session))
             .cloned()
-            .ok_or_else(|| format!("Não achei o agente {short_id} na lista."))?;
+            .ok_or_else(|| session_errors_on_windows::not_in_list(short_id))?;
         refuse_parked(game, session.session_id.as_deref())?;
         Ok(session)
     }
@@ -222,7 +223,7 @@ pub async fn resume_agent(
     let request = SessionResume {
         session_id,
         folder: None,
-        message: Some(RESUME_MESSAGE.to_owned()),
+        message: Some(paused_agents::resume_message().to_owned()),
         options: Vec::new(),
         name: None,
     };
@@ -230,8 +231,9 @@ pub async fn resume_agent(
         Ok(Woken::AlreadyRunning(Some(CopyStop {
             short_id,
             problem: Some(error),
-        }))) => Err(format!(
-            "O agente já estava rodando, e a cópia {short_id} que abriu não parou: {error}"
+        }))) => Err(session_errors_on_windows::copy_not_stopped(
+            &short_id,
+            &error.to_string(),
         )),
         Ok(_) => Ok(()),
         Err(error) => Err(error.to_string()),

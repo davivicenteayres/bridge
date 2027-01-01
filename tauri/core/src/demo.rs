@@ -1874,7 +1874,7 @@ mod tests {
         let request = SessionResume {
             session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
             folder: None,
-            message: Some(crate::agents::RESUME_MESSAGE.to_owned()),
+            message: Some(crate::words::opening::paused_agents::resume_message().to_owned()),
             options: Vec::new(),
             name: None,
         };

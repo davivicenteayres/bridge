@@ -17,9 +17,9 @@ struct AutoAcceptSheet: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Não, eu decido a cada vez") { answer(false) }
+                Button(Words.AcceptsAlone.no) { answer(false) }
                     .buttonStyle(.glass)
-                Button("Sim, pode aceitar sozinha") { answer(true) }
+                Button(Words.AcceptsAlone.yes) { answer(true) }
                     .buttonStyle(.glassProminent)
             }
         }
