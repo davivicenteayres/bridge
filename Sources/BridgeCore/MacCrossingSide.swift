@@ -3,13 +3,11 @@ import Foundation
 
 public struct MacPaths: Sendable {
     public var home: String
-    public var kiwi: String
     public var git = "/usr/bin/git"
     public var claude = "claude"
 
     public init(home: String = FileManager.default.homeDirectoryForCurrentUser.path) {
         self.home = home
-        self.kiwi = "\(home)/.kiwi/bin/kiwi"
     }
 }
 
@@ -24,22 +22,10 @@ public struct MacCrossingSide: Sendable {
         self.mac = mac
     }
 
-    static func kiwiSafe(_ s: String) -> String {
-        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789_.-")
-        let out = s.unicodeScalars.map { c -> String in
-            allowed.contains(Character(c)) ? String(c) : "~\(String(c.value, radix: 16))~"
-        }.joined()
-        if out == "." { return "~2e~" }
-        if out == ".." { return "~2e~~2e~" }
-        return out
-    }
-
     static func claudeProjectFolder(_ cwd: String) -> String {
         String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
     }
 
-    func keyPath(_ a: CrossingAgent, _ seat: CrossingSeat) -> String { ".kiwi/identities/\(Self.kiwiSafe(seat.roomId))/\(Self.kiwiSafe(a.handle)).json" }
-    func cursorPath(_ alias: String, _ a: CrossingAgent) -> String { ".kiwi/cursors/\(Self.kiwiSafe(alias))/\(Self.kiwiSafe(a.handle))" }
     func onMac(_ relative: String) -> String { "\(mac.home)/\(relative)" }
 
     func local(_ program: String, _ arguments: [String], environment: [String: String]? = nil, timeout: Duration = .seconds(30)) async -> CommandResult {
@@ -52,6 +38,11 @@ public struct MacCrossingSide: Sendable {
 
     func git(_ a: CrossingAgent, _ arguments: [String], timeout: Duration = .seconds(60)) async -> CommandResult {
         await local(mac.git, ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null"] + arguments, timeout: timeout)
+    }
+
+    func git(_ a: CrossingAgent, _ arguments: [String], reading input: Data) async -> CommandResult {
+        let words = ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null"] + arguments
+        return await runner.run(mac.git, words, stdin: input, timeout: .seconds(120), onLine: nil)
     }
 
     static func why(_ r: CommandResult) -> String {
@@ -80,9 +71,6 @@ public struct MacCrossingSide: Sendable {
 
     func macChecks(_ a: CrossingAgent) async throws(CrossingError) {
         let fm = FileManager.default
-        if let seat = a.seat, fm.fileExists(atPath: onMac(keyPath(a, seat))) {
-            throw .refused("O Mac já tem uma chave de \(a.handle) nesse canal: um agente com esse nome já mora aqui.", twin: false)
-        }
         let projects = onMac(".claude/projects")
         let existing = ((try? fm.contentsOfDirectory(atPath: projects)) ?? []).filter { fm.fileExists(atPath: "\(projects)/\($0)/\(a.sessionID).jsonl") }
         if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
@@ -174,63 +162,4 @@ public struct MacCrossingSide: Sendable {
     }
 
     static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-
-    static func step(_ kind: CrossingFile.Kind) -> CrossingStep {
-        switch kind {
-        case .conversation: .moveConversation
-        case .key: .moveKey
-        case .cursor, .seen: .moveCursor
-        }
-    }
-
-    func seatBound(_ a: CrossingAgent) async -> Bool {
-        let list = await local(mac.kiwi, ["seat", "list", "--json"], timeout: .seconds(15))
-        if list.succeeded, let bound = Self.seatInList(list.stdout, a) { return bound }
-        guard let data = FileManager.default.contents(atPath: onMac(".kiwi/config.json")) else { return false }
-        return Self.seatInConfig(data, a)
-    }
-
-    static func seatInList(_ json: String, _ a: CrossingAgent) -> Bool? {
-        struct List: Decodable {
-            struct Seat: Decodable { var channel: String?; var handle: String?; var session: String?; var stale: Bool? }
-            var version: Int
-            var seats: [Seat]
-        }
-        guard let list = try? JSONDecoder().decode(List.self, from: Data(json.utf8)), list.version == 1 else { return nil }
-        return list.seats.contains { $0.handle == a.handle && $0.session == a.sessionID && $0.stale != true }
-    }
-
-    static func seatInConfig(_ data: Data, _ a: CrossingAgent) -> Bool {
-        struct Binding: Decodable {
-            let handle: String?
-            let session: String?
-            let held: Bool
-            enum CodingKeys: String, CodingKey {
-                case handle = "as"
-                case session
-                case hold
-            }
-            init(from decoder: any Decoder) throws {
-                let c = try decoder.container(keyedBy: CodingKeys.self)
-                handle = try? c.decodeIfPresent(String.self, forKey: .handle)
-                session = try? c.decodeIfPresent(String.self, forKey: .session)
-                held = c.contains(.hold)
-            }
-        }
-        struct Bindings: Decodable {
-            let records: [Binding]
-            init(from decoder: any Decoder) throws {
-                if let one = try? Binding(from: decoder) {
-                    records = [one]
-                } else {
-                    records = (try? [Lenient<Binding>](from: decoder))?.values() ?? []
-                }
-            }
-        }
-        struct Root: Decodable { let bindings: [String: Bindings] }
-        guard let root = JSONDecoder.lenient(Root.self, from: data) else { return false }
-        return root.bindings.values.flatMap(\.records).contains {
-            $0.handle == a.handle && $0.session == a.sessionID && !$0.held
-        }
-    }
 }

@@ -1,14 +1,6 @@
 import Foundation
 
 public struct DemoStory: Sendable, Equatable, Decodable {
-    public struct Seat: Sendable, Equatable, Decodable {
-        public var handle: String
-        public var role: String?
-        public var state: ChannelSeat.State?
-        public var task: ChannelSeat.Task?
-        public var gate: ChannelSeat.Gate?
-    }
-
     public struct Session: Sendable, Equatable, Decodable {
         public var short: String?
         public var session: String
@@ -18,7 +10,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         public var state: String
         public var pid: Int?
         public var minutes: Double
-        public var seat: Seat?
         public var more: Bool?
     }
 
@@ -37,50 +28,23 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         public var agents: [Return]
     }
 
-    public struct Build: Sendable, Equatable, Decodable {
-        public var request: String?
-        public var seq: Int
-        public var from: String
-        public var repo: String
-        public var command: String
-        public var task: String
-        public var commit: String
-        public var branch: String?
-        public var subject: String?
-        public var argv: [String]?
-        public var waitSeconds: Double?
-        public var minutesAgo: Double?
-        public var exitCode: Int32?
-        public var seconds: Double?
-        public var log: [String]?
-        public var refused: String?
-    }
-
     public struct Settings: Sendable, Equatable, Decodable {
         public var liveCrossing: Bool
         public var stayHere: [String]
         public var projectFolders: [String: String]
     }
 
-    public struct Requests: Sendable, Equatable, Decodable {
-        public var serving: [String]
-        public var pending: Build
-        public var done: [Build]
-    }
-
     public var mac: [Session]
     public var windows: [Session]
     public var history: [Freeing]?
-    public var requests: Requests?
     public var macSettings: Settings?
 
     public init(
-        mac: [Session] = [], windows: [Session] = [], history: [Freeing]? = nil, requests: Requests? = nil, macSettings: Settings? = nil
+        mac: [Session] = [], windows: [Session] = [], history: [Freeing]? = nil, macSettings: Settings? = nil
     ) {
         self.mac = mac
         self.windows = windows
         self.history = history
-        self.requests = requests
         self.macSettings = macSettings
     }
 
@@ -110,7 +74,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         if arguments.contains(Self.readyFlag) {
             for index in story.windows.indices where story.windows[index].state == "blocked" {
                 story.windows[index].state = Self.ready
-                story.windows[index].seat = nil
             }
         }
         if arguments.contains(Self.namesFlag) {
@@ -154,15 +117,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
                 shortID: told.short, sessionID: told.session, name: told.name, cwd: Self.folder(told.project, on: device),
                 kind: BackgroundSession.Kind(told.kind), state: state, pid: told.pid, status: status,
                 startedAt: now.addingTimeInterval(-told.minutes * 60))
-        }
-    }
-
-    public func seats(on device: SessionDevice) -> [ChannelSeat] {
-        told(on: device).compactMap { told in
-            guard let seat = told.seat, let pid = told.pid else { return nil }
-            return ChannelSeat(
-                channel: told.project, handle: seat.handle, folder: Self.folder(told.project, on: device), pid: pid,
-                session: told.session, role: seat.role, state: seat.state, task: seat.task, gate: seat.gate)
         }
     }
 

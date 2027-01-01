@@ -141,11 +141,10 @@ public enum HostRequest: Sendable, Equatable {
             let looked = try? JSONDecoder().decode(HostLooked.self, from: Data(order.data.utf8))
         else { return false }
         return switch self {
-        case .code(_, let agent): looked.there?.agent == agent && looked.room == nil && looked.seat == nil
+        case .code(_, let agent): looked.there?.agent == agent && looked.room == nil
         case .bringHere(_, let agent, _, let code):
-            looked.room == nil
-                && (looked.there == nil ? looked.seat?.agent == agent : code != nil && looked.there?.agent == agent && looked.seat == nil)
-        case .sendAway(_, let agent, _, .some): looked.room?.agent == agent && looked.there == nil && looked.seat == nil
+            looked.room == nil && code != nil && looked.there?.agent == agent
+        case .sendAway(_, let agent, _, .some): looked.room?.agent == agent && looked.there == nil
         default: false
         }
     }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const NEWER_THAN_IT: [&str; 3] = ["home-road", "home-road-words", "project-folders"];
-const RENAMED: [(&str, &str); 0] = [];
+const RENAMED: [(&str, &str); 1] = [("channelsRole", "role")];
 
 pub(crate) struct Names<'a>(pub(crate) &'a mut BTreeSet<&'static str>);
 
@@ -131,6 +131,14 @@ fn is_last(name: &str, now: &Value) -> u32 {
 }
 
 pub(crate) fn still_reads<T: Serialize + DeserializeOwned>(name: &str, now: &T) -> u32 {
+    still_reads_then(name, now, |read| read)
+}
+
+pub(crate) fn still_reads_then<T: Serialize + DeserializeOwned>(
+    name: &str,
+    now: &T,
+    opens: impl Fn(T) -> T,
+) -> u32 {
     let number = is_last(name, &serde_json::to_value(now).unwrap());
     for (number, old) in kept(name).into_iter().chain(by_the_one_people_use(name)) {
         let read = serde_json::from_value::<T>(old.clone());
@@ -139,7 +147,7 @@ pub(crate) fn still_reads<T: Serialize + DeserializeOwned>(name: &str, now: &T) 
             "{name} {number} no longer reads: {:?}",
             read.err()
         );
-        let read = serde_json::to_value(read.unwrap()).unwrap();
+        let read = serde_json::to_value(opens(read.unwrap())).unwrap();
         assert_eq!(lost(&old, &read, name), [""; 0], "{number}: lost");
         let known = fields(&serde_json::to_value(now).unwrap(), name);
         let unknown: Vec<_> = fields(&read, name).difference(&known).cloned().collect();

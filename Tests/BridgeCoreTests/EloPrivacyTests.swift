@@ -25,14 +25,6 @@ struct PathyMac: EloMac {
             problem: "claude agents falhou em \(Self.folder)/.claude")
     }
 
-    func seats() async -> ChannelSeats? {
-        ChannelSeats(seats: [
-            ChannelSeat(
-                channel: "hidden-project", handle: "warm-koala", folder: Self.folder, pid: 4242, session: Self.sessionID, role: "builder",
-                state: .waiting, task: .init(id: "T7", title: "Exportar em PDF"))
-        ])
-    }
-
     func settings() async -> MacSettings {
         MacSettings(liveCrossing: true, stayHere: [Self.folder + "/secret"], projectFolders: ["hidden-project": Self.folder])
     }
@@ -50,10 +42,9 @@ struct PathyMac: EloMac {
     func stuck() async -> [CrossingRecord] {
         let agent = CrossingAgent(
             handle: "b2",
-            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "hidden-project", macAlias: "hidden-project"),
             sessionID: Self.sessionID, pid: 4242, project: "hidden-project", macFolder: Self.folder, tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSince1970: 1_797_268_000))
-        record.done = [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation]
+        record.done = [.preflight, .stopAgent, .commitWork, .bringCode, .moveConversation]
         record.undone = [.moveConversation]
         record.files = [CrossingFile(kind: .conversation, windowsPath: #"C:\Users\dev\.claude\c.jsonl"#, macPath: Self.folder + "/.claude/c.jsonl")]
         record.warnings = ["O código ficou em \(Self.folder)/wip"]
@@ -70,17 +61,17 @@ struct PathyMac: EloMac {
         let talk = EloConversation(mac: PathyMac())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history", "mac.settings", "mac.stuck"] {
+        for action in ["mac.status", "mac.sessions", "mac.history", "mac.settings", "mac.stuck"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
-        #expect(lines.count == 6)
+        #expect(lines.count == 5)
         for line in lines { #expect(Self.clean(line), "\(line)") }
         #expect(lines[1].contains(#""folder":"hidden-project""#), "\(lines[1])")
         #expect(lines[1].contains(#""problem":"\#(Elo.sessionsUnread)""#), "\(lines[1])")
-        #expect(lines[3].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[3])")
-        #expect(lines[3].contains(#""project":"hidden-project""#), "\(lines[3])")
-        #expect(lines[4].contains(#""folder":"hidden-project""#) && lines[4].contains(#""secret""#), "\(lines[4])")
-        #expect(lines[5].contains(#""lastStep":"Trazendo a conversa""#) && !lines[5].contains("hidden-project"), "\(lines[5])")
+        #expect(lines[2].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[2])")
+        #expect(lines[2].contains(#""project":"hidden-project""#), "\(lines[2])")
+        #expect(lines[3].contains(#""folder":"hidden-project""#) && lines[3].contains(#""secret""#), "\(lines[3])")
+        #expect(lines[4].contains(#""lastStep":"Trazendo a conversa""#) && !lines[4].contains("hidden-project"), "\(lines[4])")
     }
 
     @Test func theFolderNameIsTheLastPieceOfAnyPath() {
@@ -104,16 +95,16 @@ struct PathyMac: EloMac {
         let (session, checked) = try EloSessionRules.stop(session: PathyMac.sessionID, facts: Self.facts()).get()
         #expect(checked.summary == ["Parar o agente hidden-project-b1 no Mac", "Pasta: hidden-project"])
         let outcomes: [SessionEnd.Outcome] = [
-            .init(.removed, freedSeat: "warm-koala"),
+            .init(.removed),
             .init(.stoppedButListed("o claude rm falhou em \(Self.folder)")),
-            .init(.failed(.failed("fatal: \(Self.folder)/.git is locked")), seatProblem: "rode /Users/dev/.kiwi/bin/kiwi seat release"),
+            .init(.failed(.failed("fatal: \(Self.folder)/.git is locked"))),
             .init(.failed(.folderMissing(Self.folder))),
         ]
         let notes = outcomes.map { EloSessionRules.stopNote($0, session: session) }
         for note in notes { #expect(Self.clean(note), "\(note)") }
-        #expect(notes[0] == "O agente hidden-project-b1 saiu da lista do Mac. O assento de @warm-koala ficou livre.")
+        #expect(notes[0] == "O agente hidden-project-b1 saiu da lista do Mac.")
         #expect(notes[1] == "O agente hidden-project-b1 parou, mas continua na lista do Mac.")
-        #expect(notes[2] == "Não parei o agente hidden-project-b1 no Mac. O assento do Channels ficou segurado: veja na Bridge do Mac.")
+        #expect(notes[2] == "Não parei o agente hidden-project-b1 no Mac.")
     }
 
     @Test func sessionErrorsAreFixedPhrases() {

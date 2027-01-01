@@ -6,7 +6,7 @@ import Testing
 private enum Kept: Decodable, Equatable {
     case fields([String: Kept]), list([Kept]), text(String), number(Double), flag(Bool), nothing
 
-    static let renamed: [String: String] = [:]
+    static let renamed = ["channelsRole": "role"]
 
     init(from decoder: any Decoder) throws {
         let one = try decoder.singleValueContainer()
@@ -84,21 +84,21 @@ struct KeptByEarlierTests {
         }
     }
 
-    private func stillSays<E: CaseIterable & RawRepresentable<String>>(_ name: String, _: E.Type) throws {
+    private func stillSays<E: CaseIterable & RawRepresentable<String>>(_ name: String, _: E.Type, gone: Set<String> = []) throws {
         let now = Set(E.allCases.map(\.rawValue))
         try stillReads(name, now.sorted())
         let ours = (1...).lazy.map { Self.place.appending(path: "\(name)/\($0).json") }
         let all = ours.prefix { FileManager.default.fileExists(atPath: $0.path) } + Self.fromTheOnePeopleUse(name)
         for old in all {
             let words = try JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: old))
-            #expect(words.isSubset(of: now), "\(old.path)")
+            #expect(words.subtracting(gone).isSubset(of: now), "\(old.path)")
         }
     }
 
     private var preset: Preset {
         Preset(
             id: "docs", name: "Docs", shortcut: "d", model: .opus, effort: .xhigh, contextWindow: 500_000, tools: .lean,
-            extraInstructions: "Seja breve.", skipPermissions: true, channelsRole: "builder", builtIn: false, openFromOutside: true,
+            extraInstructions: "Seja breve.", skipPermissions: true, role: "builder", builtIn: false, openFromOutside: true,
             openFromOthers: true, readOutside: true)
     }
 
@@ -110,26 +110,29 @@ struct KeptByEarlierTests {
     }
 
     @Test func aMoveHalfway() throws {
-        let seat = CrossingSeat(channelCode: "abc", roomId: "sala-1", windowsAlias: "docs", macAlias: "docs")
-        let agent = CrossingAgent(
-            handle: "b1", seat: seat, sessionID: session, pid: 4242, project: "side-project", macFolder: folder, tab: "docs-1", preset: preset,
+        let seat = OldSeat(channelCode: "abc", roomId: "sala-1", windowsAlias: "docs", macAlias: "docs")
+        var agent = CrossingAgent(
+            handle: "b1", sessionID: session, pid: 4242, project: "side-project", macFolder: folder, tab: "docs-1", preset: preset,
             neverLeaves: true, windowsFolder: "C:\\Users\\dev\\code\\side-project", filesStay: true)
+        agent.oldSeat = seat
+        let options = ["--model", "haiku"]
         let code = CodeSnapshot(branch: "main", base: String(repeating: "ab", count: 20), wip: String(repeating: "cd", count: 20))
         let checkout = MacCheckout(head: "main", branchWas: String(repeating: "ab", count: 20))
         let file = CrossingFile(kind: .conversation, windowsPath: ".claude/a.jsonl", macPath: "/Users/dev/.claude/a.jsonl", optional: true)
         var back = WayBack(startedAt: when)
-        back.joined = JoinedSeat(handle: "b1", seat: seat, files: [file])
+        back.joined = OldJoin(handle: "b1", seat: seat, files: [file])
         (back.done, back.code, back.windowsCheckout, back.moved) = ([.preflight], code, checkout, [.conversation])
-        (back.macSeatToken, back.pauseAsked) = ("token-inventado", true)
+        (back.macSeatToken, back.pauseAsked, back.options, back.mayWake) = ("token-inventado", true, options, true)
         var record = CrossingRecord(agent: agent, startedAt: when)
         (record.phase, record.done, record.undone) = (.returning, [.preflight, .stopAgent], [.stopAgent])
         (record.seatToken, record.code, record.macCheckout) = ("token-inventado", code, checkout)
         (record.files, record.moved, record.macHandle) = ([file], [.conversation], "4c86d518")
         (record.arrivedAt, record.warnings, record.back) = (when, ["aviso"], back)
+        (record.options, record.stopAsked, record.mayWake) = (options, true, true)
         try stillReads("crossing", record)
         try stillSays("crossing-phase", CrossingRecord.Phase.self)
-        try stillSays("crossing-step", CrossingStep.self)
-        try stillSays("crossing-return", ReturnStep.self)
+        try stillSays("crossing-step", CrossingStep.self, gone: ["holdSeat", "moveKey", "moveCursor"])
+        try stillSays("crossing-return", ReturnStep.self, gone: ["bindSeat", "moveKey", "moveCursor"])
         try stillSays("crossing-kind", CrossingFile.Kind.self)
     }
 
@@ -149,9 +152,9 @@ struct KeptByEarlierTests {
 
     @Test func whoWasParked() throws {
         let one = ParkedSession(
-            sessionID: session, shortID: "4c86d518", name: "docs-1", cwd: folder, seat: ParkedSeat(channel: "docs", handle: "b1", token: "token-inventado"))
+            sessionID: session, shortID: "4c86d518", name: "docs-1", cwd: folder, seat: ParkedSeat(channel: "docs", handle: "b1", token: "token-inventado"),
+            options: ["--model", "haiku"])
         try stillReads("parked", ParkedSessions(parkedAt: when, sessions: [one]))
-        #expect(!FileManager.default.fileExists(atPath: Self.place.appending(path: "parked/\(ParkedSessions.currentVersion + 1).json").path))
     }
 
     @Test func settingsOfThisMac() throws {

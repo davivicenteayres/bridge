@@ -186,6 +186,7 @@ mod tests {
                 name: None,
                 cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
                 seat: None,
+                options: None,
             }],
         )));
         let unknown: ParkedRead = Err(crate::parked::ParkedError::Unreadable(

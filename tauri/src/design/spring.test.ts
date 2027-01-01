@@ -37,17 +37,11 @@ test("the velocity is the slope of the position, also when the spring starts alr
   }
 });
 
-test("the bounce is light: a panel passes by at most 3%, the mark by less, the press by 10% of a small move", () => {
-  expect(peak(springs.panel)).toBeGreaterThan(1.01);
-  expect(peak(springs.panel)).toBeLessThanOrEqual(1.03);
+test("the bounce is light: the mark passes by at most 3%, the press by 10% of a small move", () => {
   expect(peak(springs.mark)).toBeGreaterThan(1.005);
   expect(peak(springs.mark)).toBeLessThanOrEqual(1.03);
   expect(peak(springs.press)).toBeGreaterThan(1.05);
   expect(peak(springs.press)).toBeLessThanOrEqual(1.1);
-});
-
-test("nothing bounces on its way out", () => {
-  expect(peak(springs.out)).toBeLessThanOrEqual(1);
 });
 
 test("every spring is still within its time, and no time passes 500 ms", () => {
@@ -66,13 +60,4 @@ test("the tokens are the springs: the same curve and the same time", () => {
     const time = new RegExp(`--spring-${name}-time:\\s*([\\d.]+)s;`).exec(tokens)?.[1];
     expect(Number(time) * 1000).toBeCloseTo(spring.ms, 6);
   }
-});
-
-test("what leaves the page runs on the out spring, the one that never passes its end", () => {
-  const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
-  const leaving = [...style.matchAll(/\n\s+animation: ([a-z]+-out) ([^;]*);/g)].map(
-    (match) => match[2],
-  );
-  expect(leaving).toEqual(["var(--spring-out-time) var(--spring-out) forwards"]);
-  expect(Math.max(...curveOf(springs.out))).toBe(1);
 });

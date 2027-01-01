@@ -3,16 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRefresh, type Refresh } from "../shell/refresh.ts";
 import type { Link } from "./macView.ts";
 
-export type MoveKind =
-  | "toWindows"
-  | "toMac"
-  | "stop"
-  | "message"
-  | "park"
-  | "parkNow"
-  | "resume"
-  | "approveBuild"
-  | "denyBuild";
+export type MoveKind = "toWindows" | "toMac" | "stop" | "message" | "park" | "parkNow" | "resume";
 
 export type MoveResult =
   | { outcome: "done" }
@@ -35,8 +26,6 @@ export const actionOf: Record<MoveKind, string> = {
   park: "mac.park",
   parkNow: "mac.park",
   resume: "mac.resume",
-  approveBuild: "build.approve",
-  denyBuild: "build.deny",
 };
 
 export const moveTexts = {
@@ -64,8 +53,6 @@ const doneWords: Record<MoveKind, (count: number) => string> = {
   park: () => "O Mac desligou tudo.",
   parkNow: () => "O Mac desligou tudo, sem esperar.",
   resume: () => "O Mac religou.",
-  approveBuild: () => "Aprovado: o build roda no Mac, e o resultado sai no canal.",
-  denyBuild: () => "Negado: o build não roda no Mac.",
 };
 
 export function waitWords(seconds: number): string {

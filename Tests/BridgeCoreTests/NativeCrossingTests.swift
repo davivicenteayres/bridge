@@ -6,8 +6,6 @@ import Testing
 
 let nativeFolder = "C:\\Users\\dev\\code\\side-project"
 let nativeConversation = ".claude/projects/C--Users-dev-code-side-project/\(crossingAgent.sessionID).jsonl"
-let nativeKey = ".kiwi/identities/a0b7a4006390/b1.json"
-let nativeCursor = ".kiwi/cursors/side-project/b1"
 
 func gitEnv(_ args: [String]) -> [String] {
     [
@@ -48,12 +46,9 @@ final class FakeNativeWindows: NativeWindows {
         var copyWontStop = false
         var watched: String?
         var resumedWith: [String] = []
-        var bindRefusal: String?
-        var seatList: String?
-        var hasKiwi = true
-        var usedKiwi: Bool? = false
-        var rooms: [String: String] = [:]
-        var joinsOnResume = false
+        var refusesToLeave = false
+        var isDead = false
+        var pulse: (@Sendable (String) -> Bool)?
         var cut = CutAfterCommit()
     }
 
@@ -67,28 +62,49 @@ final class FakeNativeWindows: NativeWindows {
         state = Mutex(State(session: session))
     }
 
+    static func state(_ options: [String], worktree: String? = nil) throws -> Data {
+        struct Saved: Encodable {
+            var respawnFlags: [String]
+            var worktreePath: String?
+        }
+        return try JSONEncoder().encode(Saved(respawnFlags: options, worktreePath: worktree))
+    }
+
     var log: [String] { state.withLock { $0.log } }
     func note(_ line: String) { state.withLock { $0.log.append(line) } }
     func path(_ relative: String) -> String { "\(disk)/\(relative)" }
 
-    func kiwi(_ arguments: [String], in folder: String?, token: String?) async -> CommandResult {
-        note("kiwi " + arguments.prefix(2).joined(separator: " ") + (token == nil ? "" : " +token"))
-        guard state.withLock({ $0.hasKiwi }) else { return CommandResult(exitCode: 127, stderr: "kiwi.exe não encontrado") }
-        switch Array(arguments.prefix(2)) {
-        case ["--version"]: return CommandResult(exitCode: 0, stdout: "2026.12.10\n")
-        case ["seat", "hold"]: return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_abcdefghijklmnopqrstuvwxyz\n")
-        case ["seat", "bind"]:
-            return state.withLock { $0.bindRefusal }.map { CommandResult(exitCode: 1, stderr: $0) } ?? CommandResult(exitCode: 0)
-        case ["seat", "list"]:
-            return state.withLock { $0.seatList }.map { CommandResult(exitCode: 0, stdout: $0) } ?? CommandResult(exitCode: 1)
-        default: return CommandResult(exitCode: 0)
-        }
+    var isDead: Bool { state.withLock { $0.isDead } }
+    func goes(_ step: String) -> Bool { !isDead && state.withLock { $0.pulse }?("windows \(step)") ?? true }
+    var isAwake: Bool { FileManager.default.fileExists(atPath: jobFolder) && state.withLock { $0.session.isAlive } }
+
+    func giveOldSeatBack(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? {
+        note("seat \(seat.channel) \(seat.handle) \(seat.token ?? "")")
+        return nil
     }
 
-    func usedKiwi() async -> Bool? { state.withLock { $0.usedKiwi } }
+    private var saved: Data? { FileManager.default.contents(atPath: "\(jobFolder)/state.json") }
 
-    func alias(ofRoom room: String, or alias: String) async -> Result<String, CrossingAgentProblem> {
-        .success(CrossingSeat.alias(of: room, or: alias, among: state.withLock { $0.rooms }))
+    func keptOptions(_ session: BackgroundSession) async -> [String]? {
+        guard goes("options"), let saved else { return nil }
+        return KeptOptions.read(saved, cwd: session.cwd, instructions: [], on: .windows)
+    }
+
+    func worksInWorktree(_ session: BackgroundSession) async -> Bool {
+        KeptOptions.hasWorktree(saved.map(KeptOptions.State.saved) ?? .missing, cwd: session.cwd)
+    }
+
+    func takeOff(_ session: BackgroundSession) async -> SessionError? {
+        guard goes("rm") else { return .failed("o Windows não respondeu") }
+        if await worksInWorktree(session) { return .failed(BackgroundSessions.inWorktree) }
+        note("rm \(session.shortID ?? "")")
+        guard !state.withLock({ $0.refusesToLeave }) else { return .failed("recusado") }
+        try? FileManager.default.removeItem(atPath: jobFolder)
+        state.withLock {
+            $0.session.pid = nil
+            $0.running = []
+        }
+        return nil
     }
 
     func realGit(_ arguments: [String]) async -> CommandResult {
@@ -96,6 +112,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func git(_ arguments: [String], in folder: String) async -> CommandResult {
+        guard !isDead else { return CommandResult(exitCode: 255, stderr: "a Bridge fechou") }
         guard folder == nativeFolder else { return CommandResult(exitCode: WindowsCommands.folderMissing) }
         if ["commit", "reset", "update-ref"].contains(where: arguments.contains) {
             note("git " + (arguments.first { !$0.hasPrefix("-") && !$0.contains("=") } ?? ""))
@@ -104,6 +121,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func bundle(folder: String, branch: String, haves: [String], to path: String) async -> CommandResult {
+        guard !isDead else { return CommandResult(exitCode: 255, stderr: "a Bridge fechou") }
         note("bundle")
         var not: [String] = []
         for have in haves where await realGit(["cat-file", "-e", "\(have)^{commit}"]).succeeded { not.append("^\(have)") }
@@ -116,6 +134,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func fetchBundle(folder: String, bundle path: String, branch: String, into ref: String) async -> CommandResult {
+        guard !isDead else { return CommandResult(exitCode: 255, stderr: "a Bridge fechou") }
         note("fetch")
         guard folder == nativeFolder else { return CommandResult(exitCode: WindowsCommands.folderMissing) }
         let r = await realGit(["-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", self.path(path), "+refs/heads/\(branch):\(ref)"])
@@ -129,9 +148,12 @@ final class FakeNativeWindows: NativeWindows {
         return WindowsFiles.RemoteFile(sha256: sha, size: data.count)
     }
 
-    func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> { .success(remote(path)) }
+    func info(_ path: String) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> {
+        isDead ? .failure(.failed("a Bridge fechou")) : .success(remote(path))
+    }
 
     func download(_ path: String, to local: String, replace: Bool) async -> Result<WindowsFiles.RemoteFile?, WindowsFiles.Problem> {
+        guard !isDead else { return .failure(.failed("a Bridge fechou")) }
         note("download \(path)")
         guard let file = remote(path) else { return .success(nil) }
         let fm = FileManager.default
@@ -145,6 +167,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func upload(_ local: String, to path: String, replace: Bool) async -> WindowsFiles.Problem? {
+        guard !isDead else { return .failed("a Bridge fechou") }
         note("upload \(path)")
         let fm = FileManager.default
         if fm.fileExists(atPath: self.path(path)) {
@@ -157,6 +180,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func remove(_ path: String) async -> WindowsFiles.Problem? {
+        guard !isDead else { return .failed("a Bridge fechou") }
         note("remove \(path)")
         if state.withLock({ $0.failsRemove.contains(path) }) { return .failed("o Windows não apagou") }
         try? FileManager.default.removeItem(atPath: self.path(path))
@@ -194,11 +218,13 @@ final class FakeNativeWindows: NativeWindows {
     func isRunning(pid: Int) async -> Bool? { state.withLock { $0.running.contains(pid) } }
 
     func sessions() async -> BackgroundSessionList {
-        BackgroundSessionList(
+        guard goes("list") else { return BackgroundSessionList(device: .windows, sessions: [], problem: "o Windows não respondeu") }
+        return BackgroundSessionList(
             device: .windows, sessions: FileManager.default.fileExists(atPath: jobFolder) ? [state.withLock { $0.session }] : [])
     }
 
     func stop(_ shortID: String) async -> SessionError? {
+        guard goes("stop") else { return .failed("o Windows não respondeu") }
         note("stop \(shortID)")
         if shortID == copyShortID { return state.withLock { $0.copyWontStop } ? .failed("a cópia não parou") : nil }
         state.withLock { s in
@@ -210,6 +236,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        guard goes("resume") else { return .failure(.failed("o Windows não respondeu")) }
         let job = FileManager.default.fileExists(atPath: jobFolder)
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
         note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs\(watched)")
@@ -219,10 +246,8 @@ final class FakeNativeWindows: NativeWindows {
             if s.copiesOnResume { return .success(StartedSession(shortID: copyShortID, copyOf: request.sessionID)) }
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
             try? FileManager.default.createDirectory(atPath: jobFolder, withIntermediateDirectories: true)
+            if !job { try? Self.state(request.options).write(to: URL(filePath: "\(jobFolder)/state.json")) }
             s.session.pid = 5151
-            if s.joinsOnResume {
-                s.seatList = #"{"version":1,"seats":[{"channel":"team","handle":"b7","folder":"x","session":"\#(request.sessionID)","running":true}]}"#
-            }
             s.running = [5151]
             return .success(StartedSession(shortID: "7f3c2a10"))
         }
@@ -233,6 +258,7 @@ let copyShortID = "c0c0c0c0"
 
 final class FakeMac: CommandRunner {
     struct State {
+        var gits: [String] = []
         var log: [String] = []
         var alive = false
         var listed = false
@@ -240,9 +266,11 @@ final class FakeMac: CommandRunner {
         var ignoresStop = false
         var resumedWith: [String] = []
         var resumes = 0
-        var hasKiwi = true
-        var seats: String?
+        var saves = ["--model", "opus"]
+        var worktree: String?
         var cut = CutAfterCommit()
+        var pulse: (@Sendable (String) -> Bool)?
+        var isDead = false
     }
 
     let home: String
@@ -251,39 +279,22 @@ final class FakeMac: CommandRunner {
     var log: [String] { state.withLock { $0.log } }
 
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
+        guard !state.withLock({ $0.isDead }) else { return CommandResult(exitCode: 255, stderr: "a Bridge fechou") }
         if executable == "/usr/bin/git" {
+            if arguments.count > 4 { state.withLock { $0.gits.append(arguments[4]) } }
             return await state.withLock { $0.cut }.through(arguments, { cut in state.withLock { $0.cut = cut } }) {
-                await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout)
+                await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), stdin: stdin, timeout: timeout, onLine: nil)
             }
         }
         if ["/usr/bin/pkill", "/usr/bin/pgrep"].contains(executable) { return CommandResult(exitCode: 1) }
         if executable == "/bin/ps" { return CommandResult(exitCode: state.withLock { $0.alive } ? 0 : 1, stdout: "claude") }
-        if !state.withLock({ $0.hasKiwi }), (["\(executable)"] + arguments).contains("\(home)/.kiwi/bin/kiwi") {
+        if executable.hasSuffix("kiwi") || arguments.contains(where: { $0.hasSuffix("kiwi") }) {
             state.withLock { $0.log.append("mac kiwi") }
             return CommandResult(exitCode: 127)
         }
-        if executable == "\(home)/.kiwi/bin/kiwi" {
-            if arguments == ["--version"] { return CommandResult(exitCode: 0, stdout: "2026.12.10\n") }
-            if arguments.starts(with: ["seat", "hold"]) {
-                state.withLock { $0.log.append("mac seat hold") }
-                return CommandResult(exitCode: 0, stdout: "assento segurado\ntok_macmacmacmacmacmacmacmac\n")
-            }
-            if arguments.contains("release") {
-                state.withLock { $0.log.append("mac seat release") }
-                return CommandResult(exitCode: 0)
-            }
-            let bound = state.withLock { $0.alive }
-            if let seats = state.withLock({ $0.seats }) { return CommandResult(exitCode: 0, stdout: seats) }
-            let seat = #"{"channel":"side-project","handle":"b1","session":"\#(crossingAgent.sessionID)"}"#
-            return CommandResult(exitCode: 0, stdout: #"{"version":1,"seats":[\#(bound ? seat : "")]}"#)
-        }
-        if executable == "/bin/sh", arguments.count > 4, arguments[2] == "\(home)/.kiwi/bin/kiwi", arguments[3] == "seat" {
-            let token = stdin.flatMap { String(data: $0, encoding: .utf8) } == "tok_macmacmacmacmacmacmacmac\n"
-            state.withLock { $0.log.append("mac seat \(arguments[4])\(token ? " +token" : "")") }
-            return CommandResult(exitCode: 0)
-        }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = arguments.dropFirst(6).map(plainWord)
+        guard state.withLock({ $0.pulse })?("mac \(claude.first ?? "")") ?? true else { return CommandResult(exitCode: 1, stderr: "a Bridge fechou") }
         switch claude.first {
         case "agents":
             let line =
@@ -300,8 +311,18 @@ final class FakeMac: CommandRunner {
                 guard !s.failsResume else { return CommandResult(exitCode: 1, stderr: "o Claude não abriu") }
                 s.alive = true
                 s.listed = true
-                try? FileManager.default.createDirectory(atPath: "\(home)/.claude/jobs/7f3c2a10", withIntermediateDirectories: true)
+                let job = "\(home)/.claude/jobs/7f3c2a10"
+                try? FileManager.default.createDirectory(atPath: job, withIntermediateDirectories: true)
+                try? FakeNativeWindows.state(s.saves, worktree: s.worktree).write(to: URL(filePath: "\(job)/state.json"))
                 return CommandResult(exitCode: 0, stdout: "backgrounded · 7f3c2a10 · b1\n")
+            }
+        case "rm":
+            return state.withLock { s in
+                s.log.append("mac rm")
+                s.alive = false
+                s.listed = false
+                try? FileManager.default.removeItem(atPath: "\(home)/.claude/jobs/7f3c2a10")
+                return CommandResult(exitCode: 0)
             }
         case "stop":
             return state.withLock { s in
@@ -322,6 +343,7 @@ struct NativeWorld {
     let agent: CrossingAgent
     let ops: NativeCrossingOps
 
+    static let options = ["--model", "haiku", "--permission-mode", "plan"]
     static let conversationBytes = Data("{\"type\":\"user\"}\r\n{\"text\":\"olá\"}\r\n".utf8) + Data((0...255).map { UInt8($0) })
 
     static func sh(_ dir: String, _ script: String) async throws -> String {
@@ -336,17 +358,25 @@ struct NativeWorld {
         return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    init(hasKiwi: Bool = true) async throws {
+    private static let template = Task {
+        let root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        _ = try await sh(root, "git init -q -b main windows-repo && cd windows-repo && echo one > a.txt && git add a.txt && git commit -qm base")
+        _ = try await sh(root, "git clone -q windows-repo mac-repo && cd windows-repo && git checkout -q -b t12-fix && echo two >> a.txt")
+        _ = try await sh("\(root)/windows-repo", "git commit -qam feito && echo three >> a.txt && echo new > b.txt")
+        return root
+    }
+
+    init(named: String? = nil) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
         let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
-        for dir in [repo, disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
-        _ = try await Self.sh(repo, "git init -q -b main && echo one > a.txt && git add a.txt && git commit -qm base")
-        _ = try await Self.sh(root, "git clone -q windows-repo mac-repo")
-        _ = try await Self.sh(repo, "git checkout -q -b t12-fix && echo two >> a.txt && git commit -qam feito && echo three >> a.txt && echo new > b.txt")
+        let template = try await Self.template.value
+        try FileManager.default.copyItem(atPath: template, toPath: root)
+        for dir in [disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
         let files: [(String, Data)] =
             [
-                (nativeConversation, Self.conversationBytes), (".claude/jobs/7f3c2a10/state.json", Data("{}".utf8)),
-            ] + (hasKiwi ? [(nativeKey, Data(#"{"key":"secreta"}"#.utf8)), (nativeCursor, Data("41".utf8))] : [])
+                (nativeConversation, Self.conversationBytes), (".claude/jobs/7f3c2a10/state.json", try FakeNativeWindows.state(Self.options)),
+            ]
         for (path, data) in files {
             let full = "\(disk)/\(path)"
             try FileManager.default.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -361,23 +391,16 @@ struct NativeWorld {
         agent.macFolder = "\(root)/mac-repo"
         agent.windowsFolder = nativeFolder
         agent.preset = Preset.builtIns.first
-        if hasKiwi {
-            windows.state.withLock {
-                $0.seatList = CrossingJoinedOnMacTests.seats(crossingAgent.sessionID, ["side-project"], handle: "b1")
-            }
-        }
-        if !hasKiwi {
-            agent.seat = nil
-            agent.tab = "revisão de textos"
-            agent.handle = agent.tab
-            windows.state.withLock { $0.hasKiwi = false }
-            mac.state.withLock { $0.hasKiwi = false }
+        if let named {
+            agent.tab = named
+            agent.handle = named
         }
         self.agent = agent
         var config = BridgeConfig()
         config.historyStore = nil
         var sessions = BackgroundSessionsConfig()
         sessions.macClaudePath = "/fake/claude"
+        sessions.macJobs = URL(filePath: home).appending(path: ".claude/jobs")
         var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
         ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
@@ -388,7 +411,7 @@ struct NativeWorld {
     func engine() throws -> (CrossingEngine, URL) {
         let (store, dir) = try tempCrossingStore()
         return (
-            CrossingEngine(ops: ops, store: store, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() }), dir
+            CrossingEngine(ops: ops, store: store, awakeTimeout: .seconds(2), awakePoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() }), dir
         )
     }
 
@@ -414,16 +437,15 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         let order = indexes(
             world.windows.log,
-            ["kiwi seat hold", "stop 7f3c2a10", "git commit", "bundle", "download \(nativeConversation)", "download \(nativeKey)", "remove \(nativeKey)"])
+            ["stop 7f3c2a10", "rm 7f3c2a10", "git commit", "bundle", "download \(nativeConversation)"])
         #expect(!order.contains(-1), "\(world.windows.log)")
         #expect(order == order.sorted(), "\(world.windows.log)")
-        let release = indexes(world.windows.log, ["remove \(nativeConversation)", "removeJob 7f3c2a10", "git update-ref"])
+        let release = indexes(world.windows.log, ["remove \(nativeConversation)", "git update-ref"])
         #expect(!release.contains(-1) && release.allSatisfy { $0 > order.last ?? 0 }, "\(world.windows.log)")
-        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
 
         #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
-        #expect(FileManager.default.contents(atPath: "\(world.mac.home)/\(nativeKey)") == Data(#"{"key":"secreta"}"#.utf8))
-        #expect(!world.onWindows(nativeConversation) && !world.onWindows(nativeKey) && !world.onWindows(nativeCursor))
+        #expect(!world.onWindows(nativeConversation))
         #expect(!world.onWindows(".claude/jobs/7f3c2a10") && !world.onWindows(".kiwibridge/\(world.agent.sessionID).bundle"))
 
         let resumed = world.mac.state.withLock { $0.resumedWith }
@@ -454,6 +476,32 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(try await world.ops.undoCommit(world.agent, code) == nil)
     }
 
+    @Test(arguments: [".", "..", ".git", ".GIT", "git~1", "a/b", ".claude/settings.json"])
+    func codeWithANameGitWouldNotMakeNeverEntersTheMac(_ name: String) async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let blob = try await world.windowsGit("git rev-parse HEAD:a.txt")
+        let bytes = stride(from: 0, to: 40, by: 2).compactMap { UInt8(blob.dropFirst($0).prefix(2), radix: 16) }
+        try (Data("100644 \(name)\0".utf8) + Data(bytes)).write(to: URL(filePath: "\(world.root)/raw"))
+        let tip = try await world.windowsGit(
+            "c=$(git commit-tree $(git hash-object -t tree -w --literally ../raw) -p main -m bad) && git update-ref refs/heads/t12-fix $c && echo $c")
+        let code = CodeSnapshot(branch: "t12-fix", base: tip)
+
+        #expect(try await !world.ops.fetchBundle(world.agent, code, folder: nativeFolder).succeeded)
+        #expect(world.mac.state.withLock { $0.gits }.suffix(1) == ["index-pack"])
+        #expect(try await world.git("git cat-file -e \(tip) 2>/dev/null || echo fora") == "fora")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: world.root).allSatisfy { !$0.contains(".bundle") })
+    }
+
+    @Test func onlyABundleTheBridgeMakesIsRead() {
+        let head = "# v2 git bundle\n-\(String(repeating: "a", count: 40)) antes\n\(String(repeating: "b", count: 40)) refs/heads/x\n"
+        #expect(CodeBundle.pack(in: Data("\(head)\nPACK…".utf8)) == Data("PACK…".utf8))
+        let v3 = head.replacing("v2", with: "v3")
+        for torn in ["", head, "\(head)PACK", "\(head)\n", "\(head)\nPAC", "\(v3)\nPACK", "\nPACK", "PACK"] {
+            #expect(CodeBundle.pack(in: Data(torn.utf8)) == nil, "\(torn)")
+        }
+    }
+
     @Test func whenTheMacCannotResumeTheWindowsGetsItAllBack() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
@@ -469,14 +517,16 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         let log = world.windows.log
         #expect(!log.contains("remove \(nativeConversation)"), "a conversa nunca sai do Windows antes do --resume no Mac")
         #expect(!log.contains { $0.hasPrefix("removeJob") })
-        #expect(log.contains("upload \(nativeKey)"))
-        let back = indexes(log, ["upload \(nativeKey)", "git reset", "resume windows sem opções com jobs", "kiwi seat bind +token"])
+        let back = indexes(log, ["git reset", "resume windows com opções sem jobs"])
         #expect(!back.contains(-1) && back == back.sorted(), "\(log)")
 
-        #expect(world.onWindows(nativeConversation) && world.onWindows(nativeKey) && world.onWindows(nativeCursor))
+        #expect(world.onWindows(nativeConversation))
         #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
         #expect(!FileManager.default.fileExists(atPath: world.macConversation))
-        #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
+        #expect(
+            world.windows.state.withLock { $0.resumedWith } == ["--name", world.agent.tab] + NativeWorld.options + [
+                NativeCrossingOps.stayedMessage(world.agent)
+            ])
         #expect(try await world.git("git symbolic-ref --short HEAD") == "main")
         #expect(try await world.git("git status --porcelain").isEmpty)
         #expect(try await world.windowsGit("git status --porcelain") == "M a.txt\n?? b.txt")
@@ -516,7 +566,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         }
         #expect(why.contains("4242"))
         #expect(!world.windows.log.contains { $0.hasPrefix("download") || $0 == "bundle" })
-        #expect(world.windows.log.last == "kiwi seat bind +token")
+        #expect(world.windows.isAwake && !world.windows.log.contains { $0.hasPrefix("resume") || $0.hasPrefix("rm") })
         #expect(world.mac.log.isEmpty)
     }
 
@@ -527,7 +577,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
             $0.session.pid = nil
             $0.running = []
         }
-        try await world.ops.stopAgent(world.agent)
+        #expect(try await world.ops.stopAgent(world.agent, takesOff: false))
         #expect(world.windows.log.isEmpty)
 
         var elsewhere = world.agent
@@ -551,7 +601,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
 
         let result = await engine.cross(world.agent)
         #expect(result.failureValue == .refused("O Mac já tem uma cópia da conversa \(crossingAgent.sessionID): nunca duas cópias.", twin: false))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("stop") || $0.hasPrefix("git") })
         #expect(FileManager.default.contents(atPath: other) == Data("antiga".utf8))
     }
 
@@ -561,12 +611,12 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         defer { try? FileManager.default.removeItem(atPath: world.root) }
         var agent = world.agent
         agent.preset = lean
-        _ = try await world.ops.startOnMac(agent, prompt: "chegou")
+        _ = try await world.ops.startOnMac(agent, prompt: "chegou", options: nil)
         let resumed = world.mac.state.withLock { $0.resumedWith }
         #expect(!resumed.contains("--mcp-config") && resumed.contains("--strict-mcp-config"))
     }
 
-    @Test func aMacFolderFromAnotherRepoIsRefusedBeforeTheSeat() async throws {
+    @Test func aMacFolderFromAnotherRepoIsRefusedBeforeAnythingStops() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }
         _ = try await world.git("rm -rf .git && git init -q -b main && git add -A && git commit -qm 'outro repo'")
@@ -579,7 +629,7 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
             return
         }
         #expect(why.hasPrefix("A pasta do Mac é de outro repo"))
-        #expect(!world.windows.log.contains { $0.hasPrefix("kiwi seat hold") || $0.hasPrefix("stop") || $0.hasPrefix("git") })
+        #expect(!world.windows.log.contains { $0.hasPrefix("stop") || $0.hasPrefix("git") })
     }
 
     @Test func aShallowCloneIsRefusedWithItsReason() async throws {
@@ -625,6 +675,22 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         let record = try await engine.cross(world.agent).get()
         #expect(record.warnings.contains { $0.contains("A conversa ficou também no Windows") })
         #expect(world.mac.state.withLock { $0.alive })
+    }
+
+    @Test func aListThatCannotBeReadAtTheEndErasesNothing() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.pulse = { $0 != "windows list" } }
+        let there = await world.ops.releaseWindows(world.agent, CodeSnapshot(branch: "", base: ""))
+        #expect(there == [NativeCrossingOps.leftAsItWas(on: .windows, "o Windows não respondeu")])
+        #expect(world.onWindows(nativeConversation) && FileManager.default.fileExists(atPath: world.windows.jobFolder))
+
+        let file = CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: world.macConversation)
+        #expect(try await world.ops.moveToMac(file))
+        world.mac.state.withLock { $0.pulse = { $0 != "mac agents" } }
+        let here = await world.ops.finishReturn(world.agent, CodeSnapshot(branch: "", base: ""))
+        #expect(here.count == 1 && here[0].hasPrefix("Não consegui ver os agentes do Mac"))
+        #expect(FileManager.default.fileExists(atPath: world.macConversation))
     }
 
     @Test func theUndoOfAConversationThatNeverLeftOnlyDropsTheMacCopy() async throws {

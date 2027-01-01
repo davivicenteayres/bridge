@@ -84,7 +84,7 @@ pub fn signed_text(command: &Command, mac_lines: &[String], nonce: &str) -> Opti
 
 #[cfg(test)]
 mod tests {
-    use super::super::command::{NoArgs, Park, Request, Said, Session, Sessions, Start};
+    use super::super::command::{NoArgs, Park, Said, Session, Sessions, Start};
     use super::super::message::Message;
 
     use super::*;
@@ -223,7 +223,7 @@ mod tests {
     }
 
     #[test]
-    fn a_build_adds_the_mac_lines_after_the_args_as_they_came() {
+    fn the_mac_lines_come_after_the_args_as_they_came() {
         let commit = "a".repeat(40);
         let lines = vec![
             "repo:dev/side-project".to_owned(),
@@ -231,16 +231,9 @@ mod tests {
             "command:swift-test".to_owned(),
         ];
         assert_eq!(
-            signed_text(
-                &Command::BuildApprove(Request {
-                    request: "req-1".to_owned()
-                }),
-                &lines,
-                NONCE
-            )
-            .unwrap(),
+            signed_text(&stop(), &lines, NONCE).unwrap(),
             format!(
-                "kiwibridge-elo-action-v1\naction:build.approve\nrequest:req-1\nrepo:dev/side-project\ncommit:{commit}\ncommand:swift-test\nnonce:{NONCE}\n"
+                "kiwibridge-elo-action-v1\naction:session.stop\nsession:{SESSION}\nrepo:dev/side-project\ncommit:{commit}\ncommand:swift-test\nnonce:{NONCE}\n"
             )
         );
     }

@@ -26,7 +26,6 @@ import Testing
     static func record(done: [CrossingStep], undone: [CrossingStep]? = nil) -> CrossingRecord {
         let agent = CrossingAgent(
             handle: "b2",
-            seat: CrossingSeat(channelCode: "mc2-demo", roomId: "demo0room", windowsAlias: "side-project", macAlias: "side-project"),
             sessionID: session, pid: 2290, project: "side-project", macFolder: "/Users/dev/code/side-project", tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: start)
         record.done = done
@@ -39,8 +38,8 @@ import Testing
         .appending(path: "tauri/core/src/mac_view/swift-stuck.jsonl")
 
     static let reachedStartOnMac = record(
-        done: [.preflight, .holdSeat, .stopAgent, .commitWork, .bringCode, .moveConversation, .moveKey, .moveCursor, .startOnMac],
-        undone: [.startOnMac, .moveCursor, .moveKey])
+        done: [.preflight, .stopAgent, .commitWork, .bringCode, .moveConversation, .startOnMac],
+        undone: [.startOnMac])
 
     static func line(_ records: [CrossingRecord], at now: Date) async throws -> String {
         var mac = FakeEloMac()
@@ -79,16 +78,16 @@ import Testing
 
     @Test func theCheckIsNotAStepAndNothingDoneHasNoLastStep() async throws {
         let answer = try await Self.answer(
-            [Self.record(done: [.preflight]), Self.record(done: [.preflight, .holdSeat], undone: [.preflight])], at: Self.start.addingTimeInterval(90.9))
+            [Self.record(done: [.preflight]), Self.record(done: [.preflight, .stopAgent], undone: [.preflight])], at: Self.start.addingTimeInterval(90.9))
         #expect(
             answer.result.crossings == [
                 .init(agent: "b2", session: Self.session, lastStep: nil, partlyUndone: false, seconds: 90),
-                .init(agent: "b2", session: Self.session, lastStep: "Segurando o assento no canal", partlyUndone: false, seconds: 90),
+                .init(agent: "b2", session: Self.session, lastStep: "Pausando o agente no Windows", partlyUndone: false, seconds: 90),
             ])
     }
 
     @Test func aMacClockThatWentBackNeverGivesANegativeAge() async throws {
-        let answer = try await Self.answer([Self.record(done: [.holdSeat])], at: Self.start.addingTimeInterval(-3_600))
+        let answer = try await Self.answer([Self.record(done: [.stopAgent])], at: Self.start.addingTimeInterval(-3_600))
         #expect(answer.result.crossings.map(\.seconds) == [0])
     }
 
@@ -116,7 +115,7 @@ import Testing
     }
 
     @Test func theMacCardAndTheEloReadTheSameSteps() {
-        let record = Self.record(done: [.preflight, .holdSeat, .stopAgent], undone: [.stopAgent])
+        let record = Self.record(done: [.preflight, .stopAgent], undone: [.stopAgent])
         let card = StuckCrossing(record: record, problems: [])
         let sent = EloOut.Stuck(record, now: Self.start)
         #expect(card.reached == "O último passo feito foi \"\(sent.lastStep ?? "")\". A Bridge já desfez parte dela.")

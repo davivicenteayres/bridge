@@ -19,6 +19,19 @@ import Testing
         #expect(AgentRole(word: word) == nil)
     }
 
+    @Test(arguments: [
+        ("side-project-b1", AgentRole.builder), ("b-1", .builder), ("web-server-rev", .reviewer), ("web_server_exp", .explorer),
+        ("painel novo r2", .reviewer), ("bug-hunter", .bugHunter), ("bug-hunter-2", .bugHunter),
+    ])
+    func aSessionNameSaysTheRoleInItsLastWord(name: String, role: AgentRole) {
+        #expect(AgentRole(name: name) == role)
+    }
+
+    @Test(arguments: ["side-project", "rev-side-project", "notas-e", "v-2", "2", "", "-"])
+    func aNameWithoutARoleHasNone(name: String) {
+        #expect(AgentRole(name: name) == nil)
+    }
+
     @Test func theWordsAfterCcdWinOverTheTab() {
         #expect(AgentRole.of(args: "rev --model opus", tab: "rev") == .reviewer)
         #expect(AgentRole.of(args: "builder -n dudu", tab: "dudu") == .builder)

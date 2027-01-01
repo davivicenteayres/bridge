@@ -45,35 +45,35 @@ function bench() {
 
 test("after a move that worked, the page looks at the Mac at once, and the buttons stay off until the look comes back", async () => {
   const { answers, looks, state, run } = bench();
-  void run("approveBuild", ["demo-build-1"]);
+  void run("stop", ["agent-1"]);
   expect(state.running).toBe(true);
   answers[0]?.open([{ outcome: "done" }]);
   await settle();
   expect(looks.length).toBe(1);
   expect(state.note).toEqual({
-    text: "Aprovado: o build roda no Mac, e o resultado sai no canal.",
+    text: "Parou no Mac.",
     problem: false,
   });
   expect(state.running).toBe(true);
-  void run("approveBuild", ["demo-build-1"]);
+  void run("stop", ["agent-1"]);
   expect(answers.length).toBe(1);
   looks[0]?.open();
   await settle();
   expect(state.running).toBe(false);
-  void run("denyBuild", ["demo-build-2"]);
+  void run("toWindows", ["agent-2"]);
   expect(answers.length).toBe(2);
 });
 
 test("two clicks in the same frame send the answer once", () => {
   const { answers, run } = bench();
-  void run("denyBuild", ["demo-build-1"]);
-  void run("denyBuild", ["demo-build-1"]);
+  void run("toWindows", ["agent-1"]);
+  void run("toWindows", ["agent-1"]);
   expect(answers.length).toBe(1);
 });
 
 test("a move that failed does not look at the Mac, says why and turns the buttons back on", async () => {
   const { answers, looks, state, run } = bench();
-  void run("approveBuild", ["demo-build-1"]);
+  void run("stop", ["agent-1"]);
   answers[0]?.fail("o elo caiu");
   await settle();
   expect(looks.length).toBe(0);

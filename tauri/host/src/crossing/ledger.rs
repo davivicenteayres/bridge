@@ -144,6 +144,8 @@ pub enum WhyLeftOut {
 pub struct Stood {
     pub folder: String,
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
 }
 
 pub struct Stopped {
@@ -1047,6 +1049,7 @@ mod kept_by_earlier {
             stood: Some(Stood {
                 folder: "/Users/dev/code/side-project".to_owned(),
                 name: Some("docs-1".to_owned()),
+                options: Some(vec!["--model".to_owned(), "haiku".to_owned()]),
             }),
             left_out: LeftOut {
                 why: Some(WhyLeftOut::Through(MachineId::new([5; 32]))),

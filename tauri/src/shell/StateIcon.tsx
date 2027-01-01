@@ -61,10 +61,6 @@ export function ShownIcon({ shown }: { shown: Shown }) {
   return <Icon name={name}>{shape}</Icon>;
 }
 
-export function NeedsYouIcon() {
-  return <Icon name="exclamation">{exclamation}</Icon>;
-}
-
 export function TerminalIcon() {
   return (
     <Icon name="terminal">

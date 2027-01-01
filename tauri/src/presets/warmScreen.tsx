@@ -64,7 +64,6 @@ export const hiddenMount: Mount = (presets, onMac, committed) =>
       presets={presets}
       actions={restingActions}
       onMac={onMac}
-      channels={true}
       keeper={draftKeeper()}
     />,
     committed,

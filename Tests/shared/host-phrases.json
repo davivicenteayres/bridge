@@ -549,13 +549,6 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
-     ],
-     "mute": [
-      {
-       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-       "name": "docs-1",
-       "channel": "docs"
-      }
      ]
     }
    }
@@ -624,13 +617,6 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
-     ],
-     "mute": [
-      {
-       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-       "name": "docs-1",
-       "channel": "docs"
-      }
      ]
     }
    }
@@ -699,13 +685,6 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
-     ],
-     "mute": [
-      {
-       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-       "name": "docs-1",
-       "channel": "docs"
-      }
      ]
     }
    }
@@ -774,13 +753,6 @@
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
       }
-     ],
-     "mute": [
-      {
-       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-       "name": "docs-1",
-       "channel": "docs"
-      }
      ]
     }
    }
@@ -1069,14 +1041,13 @@
    "ended": {
     "done": {
      "stopped": {
-      "stillListed": false,
-      "seatStuck": true
+      "stillListed": true
      }
     }
    }
   },
   "says": [
-   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+   "“docs-1” parou, mas continua na lista de Servidor."
   ]
  },
  {
@@ -1085,14 +1056,13 @@
    "ended": {
     "done": {
      "stopped": {
-      "stillListed": false,
-      "seatStuck": true
+      "stillListed": true
      }
     }
    }
   },
   "says": [
-   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+   "“docs-1” parou, mas continua na lista de Servidor."
   ]
  },
  {
@@ -1101,14 +1071,13 @@
    "ended": {
     "done": {
      "stopped": {
-      "stillListed": false,
-      "seatStuck": true
+      "stillListed": true
      }
     }
    }
   },
   "says": [
-   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+   "“docs-1” parou, mas continua na lista de Servidor."
   ]
  },
  {
@@ -1117,14 +1086,13 @@
    "ended": {
     "done": {
      "stopped": {
-      "stillListed": false,
-      "seatStuck": true
+      "stillListed": true
      }
     }
    }
   },
   "says": [
-   "“docs-1” parou, mas o lugar dele no canal ficou ocupado."
+   "“docs-1” parou, mas continua na lista de Servidor."
   ]
  },
  {
@@ -1922,53 +1890,53 @@
  {
   "request": "agents",
   "news": {
-   "leavesSeat": {
-    "channel": "docs",
-    "handle": "b1",
-    "release": "kiwi -c docs --as b1 seat release --stale --force"
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
    }
   },
   "says": [
-   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
   ]
  },
  {
   "request": "stop",
   "news": {
-   "leavesSeat": {
-    "channel": "docs",
-    "handle": "b1",
-    "release": "kiwi -c docs --as b1 seat release --stale --force"
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
    }
   },
   "says": [
-   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
   ]
  },
  {
   "request": "sendAway",
   "news": {
-   "leavesSeat": {
-    "channel": "docs",
-    "handle": "b1",
-    "release": "kiwi -c docs --as b1 seat release --stale --force"
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
    }
   },
   "says": [
-   "“docs-1” está no canal “docs” como @b1. Em Servidor, fica fora do canal. O lugar dele fica guardado aqui e volta com ele."
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
   ]
  },
  {
   "request": "bringHere",
   "news": {
-   "leavesSeat": {
-    "channel": "docs",
-    "handle": "b1",
-    "release": "kiwi -c docs --as b1 seat release --stale --force"
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
    }
   },
   "says": [
-   "“docs-1” está no canal “docs” como @b1. Aqui, fica fora do canal. O lugar dele fica guardado em Servidor e volta com ele."
+   "“docs-1” chegou aqui e já está ligado. Ele continua na lista do Claude em Servidor, parado: outro programa ainda pode acordá-lo."
   ]
  },
  {

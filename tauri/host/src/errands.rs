@@ -13,8 +13,7 @@ use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
     Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
-    Lost, May, Moved, MuteHere, Opening, Orders, Outcome, Saying, SeatLeft, Stuck, Which, Why,
-    WithCode,
+    Lost, May, Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
@@ -142,7 +141,6 @@ pub enum News {
         #[serde(rename = "slowUntil")]
         slow_until: Option<u64>,
     },
-    LeavesSeat(SeatLeft),
     OrdersClaude {
         changes: Vec<Change>,
         seconds_left: u64,
@@ -174,7 +172,6 @@ pub enum Ended {
         unreadable: usize,
         stuck: Vec<Stuck>,
         kept: Vec<KeptHere>,
-        mute: Vec<MuteHere>,
     },
     SetAside(usize),
     NoRoad,
@@ -276,10 +273,6 @@ async fn done(
                 news(News::IsBig { bytes, slow_until });
                 wish.is_told_to_go_on().await
             })
-        },
-        leaves_seat: &|seat| {
-            news(News::LeavesSeat(seat));
-            Box::pin(wish.is_told_to_go_on())
         },
         code: match &wish.what {
             Wanted::SendAway { code, .. } | Wanted::BringHere { code, .. } => {
@@ -393,7 +386,6 @@ async fn crossings(hands: &CoreHands) -> Ended {
             unreadable,
             stuck: hands.stuck().await.unwrap_or_default(),
             kept: hands.kept_aside().unwrap_or_default(),
-            mute: hands.mute_here().await,
         },
         Err(why) => Ended::Refused(why),
     }
@@ -565,6 +557,7 @@ async fn told_first(
 const fn closed_as(said: Moved) -> Option<Ended> {
     match said {
         Moved::Arrived(_)
+        | Moved::ArrivedStillListed(_)
         | Moved::Stayed(Because::Refused(Why::StoppedNotBack) | Because::TwoAwake) => {
             Some(Ended::Moved(said))
         }

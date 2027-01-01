@@ -70,7 +70,7 @@ export type Farewell = {
   waits: string | null;
 };
 
-export function farewell(mac: Pick<MacView, "link" | "stuck" | "builds"> | null): Farewell {
+export function farewell(mac: Pick<MacView, "link" | "stuck"> | null): Farewell {
   const isStuck = (mac?.stuck.length ?? 0) > 0;
   const answers = mac?.link === "live";
   return {
@@ -80,16 +80,12 @@ export function farewell(mac: Pick<MacView, "link" | "stuck" | "builds"> | null)
       "A chave do Windows Hello que aprova os pedidos ao Mac é apagada.",
       "O acesso por ssh que você configurou neste Windows continua. A Bridge não o apaga.",
     ],
-    lines: [
-      ...((mac?.builds ?? null) === null
-        ? []
-        : ["Os builds pedidos por agentes do Windows deixam de funcionar."]),
-      ...(isStuck && !answers
+    lines:
+      isStuck && !answers
         ? [
             "Uma mudança parou no meio, e não se sabe em que computador o agente ficou. O que estava guardado continua guardado.",
           ]
-        : []),
-    ],
+        : [],
     waits: isStuck && answers ? homeTexts.stuck : null,
   };
 }

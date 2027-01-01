@@ -4,8 +4,6 @@ import Synchronization
 
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
-    func macSeats() async -> ChannelSeats?
-    func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
@@ -26,7 +24,7 @@ protocol BridgeService: Sendable {
     func resumeMac() async -> [String: String]
 
     func macPlace() async -> MacPlace
-    func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal>
     var crossingRefusal: String? { get }
     func cross(_ agent: CrossingAgent) -> CrossingHandle
     func sendBack(_ sessionID: String) -> ReturnHandle
@@ -50,12 +48,6 @@ extension BridgeService {
 
 extension WindowsBridge: BridgeService {
     func history() async -> GameHistory { await gameHistory() }
-
-    func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        .from(await BackgroundSessions(device: .windows, bridge: config).seats())
-    }
 
     var presetStore: PresetStore { PresetStore() }
 
@@ -171,7 +163,6 @@ final class DemoService: BridgeService {
                     let state: StepState =
                         switch step {
                         case .listSessions: .done("4 rodando, 1 dormindo")
-                        case .holdSeats: .done("5 segurados")
                         case .stopSessions: .done("4 parados")
                         case .resumeSessions: .done("5 de 5")
                         default: .done(nil)
@@ -217,20 +208,6 @@ final class DemoService: BridgeService {
         try? await Task.sleep(for: .milliseconds(1200))
         await state.unparkAll()
         return [:]
-    }
-
-    static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
-
-    func macSeats() async -> ChannelSeats? {
-        guard Self.hasChannels else { return nil }
-        let gone = await state.crossedPIDs
-        return ChannelSeats(seats: Self.sampleMacSeats + Self.sampleSeats.filter { gone.contains($0.pid ?? 0) })
-    }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        guard Self.hasChannels, await state.working else { return .off }
-        let gone = await state.crossedPIDs
-        return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
 
     var presetStore: PresetStore { Self.demoPresets }
@@ -302,8 +279,6 @@ final class DemoService: BridgeService {
 }
 
 extension DemoService {
-    static let sampleSeats: [ChannelSeat] = story.seats(on: .windows)
-
     static let sampleMacSessions: [BackgroundSession] = story.sessions(on: .mac, now: Date())
 
     static func macSession(_ agent: Agent) -> BackgroundSession {
@@ -313,8 +288,6 @@ extension DemoService {
     }
 
     static let sampleWindowsSessions: [BackgroundSession] = story.sessions(on: .windows, now: Date())
-
-    static let sampleMacSeats: [ChannelSeat] = story.seats(on: .mac)
 }
 
 actor DemoState {

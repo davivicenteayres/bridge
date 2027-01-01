@@ -7,11 +7,11 @@ final class MacSim: CommandRunner {
     let sim: WindowsSim
     let onHold: (@Sendable () async -> Void)?
 
-    init(sessions: [SimSession], seats: [String: String] = [:], onHold: (@Sendable () async -> Void)? = nil) {
+    init(sessions: [SimSession], onHold: (@Sendable () async -> Void)? = nil) {
         sim = WindowsSim(
             sessions: sessions.map {
                 var s = $0; s.cwd = "/Users/dev/code/\(s.name)"; return s
-            }, seats: seats)
+            })
         self.onHold = onHold
     }
 
@@ -49,7 +49,14 @@ final class MacSim: CommandRunner {
     }
 
     func parker(store: ParkedSessionsStore, wait: Duration = .seconds(5)) -> MacParker {
-        MacParker(store: store, waitLimit: wait, pollEvery: .milliseconds(5), clock: .stepped, runner: self)
+        var config = BackgroundSessionsConfig()
+        config.macJobs = store.url.deletingLastPathComponent().appending(path: "jobs")
+        for session in sim.sessions {
+            let job = config.macJobs.appending(path: session.shortID)
+            try? FileManager.default.createDirectory(at: job, withIntermediateDirectories: true)
+            try? Data(base64Encoded: session.state64)?.write(to: job.appending(path: "state.json"))
+        }
+        return MacParker(store: store, waitLimit: wait, pollEvery: .milliseconds(5), clock: .stepped, config: config, runner: self)
     }
 
     func agents() async -> [Agent] {
@@ -62,33 +69,73 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
 }
 
 @Suite struct MacParkerTests {
-    @Test func theSeatIsHeldAndWrittenDownBeforeTheSessionStops() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+    @Test func theSessionIsWrittenDownThenStoppedAndTakenOffTheList() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let agents = await mac.agents()
 
         let result = await outcomes(mac.parker(store: store), agents)
 
         #expect(result == ["mac-bg:aa11aa11": .parked])
-        let hold = try #require(mac.log.firstIndex { $0.hasSuffix("seat hold") })
         let stop = try #require(mac.log.firstIndex { $0 == "claude stop aa11aa11" })
-        #expect(hold < stop)
-        #expect(mac.log[hold] == "kiwi -c side-project --as gentle-otter seat hold")
+        let gone = try #require(mac.log.firstIndex { $0 == "claude rm aa11aa11" })
+        #expect(stop < gone)
         let parked = try #require(try store.load()).sessions
         #expect(parked.map(\.sessionID) == [agents[0].claudeSessionID])
-        #expect(parked[0].cwd == "/Users/dev/code/b1-web-server" && parked[0].seat?.token == "tok-gentle-otter-0123456789abcdef")
-        #expect(!mac.log.contains { $0.contains("daemon") })
+        #expect(parked[0].cwd == "/Users/dev/code/b1-web-server" && parked[0].options == ["--model", "haiku"])
+        #expect(!mac.log.contains { $0.contains("daemon") || $0.hasPrefix("kiwi") })
     }
 
-    @Test func aSessionWithoutASeatIsStoppedWithoutAskingKiwi() async throws {
-        let mac = MacSim(sessions: [.alive("bb22bb22", "rev-side-project")])
+    @Test func parkingAgainReadsTheOptionsOfWhoIsBackOnTheList() async throws {
+        var agent = SimSession.alive("aa11aa11", "b1-web-server")
+        agent.flags = nil
+        let mac = MacSim(sessions: [agent])
         let store = try tempParkedStore()
+        try store.save(ParkedSessions(sessions: [ParkedSession(sessionID: agent.sessionID, cwd: "/Users/dev", options: ["--model", "haiku"])]))
+        _ = await outcomes(mac.parker(store: store), await mac.agents())
+        let parked = try #require(try store.load()).sessions
+        #expect(parked.count == 1 && parked[0].options == nil && parked[0].cwd == "/Users/dev/code/b1-web-server")
+        #expect(!mac.log.contains("claude rm aa11aa11"))
+    }
 
-        let result = await outcomes(mac.parker(store: store), await mac.agents())
+    @Test func nobodyIsAwakeAfterParkingWheneverAnotherProgramWakesThem() async throws {
+        let sessions = [SimSession.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")]
+        let quiet = MacSim(sessions: sessions)
+        let agents = await quiet.agents()
+        _ = await outcomes(quiet.parker(store: try tempParkedStore()), agents, now: true)
+        for call in 1...quiet.sim.state.withLock(\.claudeCalls) {
+            let mac = MacSim(sessions: sessions)
+            mac.sim.set { $0.wakes = .once(after: call) }
+            let store = try tempParkedStore()
+            let parker = mac.parker(store: store)
+            let result = await outcomes(parker, agents, now: true)
+            #expect(result.values.allSatisfy { $0 == .parked }, "chamada \(call): \(result)")
+            #expect(mac.sim.sessions.filter(\.alive).isEmpty, "chamada \(call)")
+            #expect(await parker.resume().isEmpty)
+            #expect(mac.sim.sessions.filter(\.alive).count == 2, "chamada \(call)")
+        }
+    }
 
-        #expect(result == ["mac-bg:bb22bb22": .parked])
-        #expect(!mac.log.contains { $0.contains("hold") })
-        #expect(try store.load()?.sessions.first?.seat == nil)
+    @Test func whoeverKeepsWakingIsSaidToBeOnAndLeavesTheJournal() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a")])
+        let agents = await mac.agents()
+        mac.sim.set {
+            $0.wakes = .always
+            $0.refuseRm = true
+        }
+        let store = try tempParkedStore()
+        let result = await outcomes(mac.parker(store: store), agents, now: true)
+        #expect(result == ["mac-bg:aa11aa11": .leftRunning("Outro programa voltou a ligar. Ficou ligado.")])
+        #expect(try store.load() == nil)
+    }
+
+    @Test func whoeverCannotLeaveTheListIsParkedButMayWake() async throws {
+        var odd = SimSession.alive("aa11aa11", "b1-a")
+        odd.flags = ["--add-dir", "/x"]
+        let mac = MacSim(sessions: [odd])
+        let result = await outcomes(mac.parker(store: try tempParkedStore()), await mac.agents(), now: true)
+        #expect(result == ["mac-bg:aa11aa11": .parkedButMayWake])
+        #expect(!mac.log.contains { $0.hasPrefix("claude rm") })
     }
 
     @Test func aTurnThatEndsIsAwaitedThenStopped() async throws {
@@ -133,22 +180,20 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(mac.log.contains("claude stop dd44dd44"))
     }
 
-    @Test func aSeatThatCannotBeHeldKeepsTheSessionOn() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+    @Test func aListThatDiesAfterTheStopKeepsTheSessionInTheJournal() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let agents = await mac.agents()
-        mac.sim.set { $0.seats = [:] }
-        mac.sim.set { $0.kiwi = CommandResult(exitCode: 1, stderr: "server down") }
+        mac.sim.set { $0.listFailsAfterStop = true }
 
         let result = await outcomes(mac.parker(store: store), agents)
 
         guard case .leftRunning(let why)? = result["mac-bg:aa11aa11"] else {
-            Issue.record("deveria ter ficado ligado: \(result)")
+            Issue.record("não pode dizer que parou: \(result)")
             return
         }
-        #expect(why.contains("assentos"))
-        #expect(!mac.log.contains { $0.hasPrefix("claude stop") })
-        #expect(try store.load()?.sessions.isEmpty ?? true)
+        #expect(why.hasPrefix("Parei, mas não consegui conferir"))
+        #expect(try store.load()?.sessions.count == 1)
     }
 
     @Test func anAgentWithoutItsSessionIsLeftAlone() async throws {
@@ -164,67 +209,42 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try store.load() == nil)
     }
 
-    @Test func cancellingWhileHoldingGivesTheSeatsBackAndStopsNobody() async throws {
-        let entered = AsyncStream<Void>.makeStream()
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"]) {
-            entered.continuation.yield()
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        let store = try tempParkedStore()
-        let agents = await mac.agents()
-        let parker = mac.parker(store: store)
-
-        let run = Task { await parker.park(agents, now: true) }
-        for await _ in entered.stream { break }
-        run.cancel()
-        let result = await run.value
-
-        guard case .leftRunning? = result["mac-bg:aa11aa11"] else {
-            Issue.record("deveria ter ficado ligado: \(result)")
-            return
-        }
-        #expect(!mac.log.contains { $0.hasPrefix("claude stop") })
-        #expect(mac.log.contains { $0.contains("seat bind") && $0.contains("[token tok-gentle-otter-0123456789abcdef]") })
-        #expect(try store.load() == nil)
-    }
 }
 
 @Suite struct MacResumeTests {
-    @Test func theSessionComesBackAndOnlyThenGetsItsSeat() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+    @Test func theSessionComesBackWithItsOptionsAndItsId() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), now: false)
 
-        let failures = await parker.resume()
+        #expect(await parker.resume().isEmpty)
 
-        #expect(failures.isEmpty)
-        let resume = try #require(mac.log.firstIndex { $0.hasPrefix("claude --resume") })
-        let bind = try #require(mac.log.firstIndex { $0.contains("seat bind") })
-        #expect(resume < bind)
-        #expect(mac.log[resume].contains("--bg O Mac voltou do \"Desligar tudo\". O seu assento no canal volta em instantes"))
+        let resume = try #require(mac.log.first { $0.hasPrefix("claude --resume") })
+        #expect(resume.contains("--name b1-web-server --model haiku "))
         #expect(mac.sim.sessions.map(\.shortID) == ["aa11aa11"])
-        #expect(mac.log[bind].hasSuffix("--session aa11aa11-1111-4222-8333-444455556666 [token tok-gentle-otter-0123456789abcdef]"))
         #expect(try store.load() == nil)
     }
 
-    @Test func aSessionAlreadyRunningIsNotResumedTwiceButGetsItsSeat() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+    @Test func aSessionAlreadyRunningIsNotResumedTwice() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), now: false)
-        mac.sim.set { $0.sessions[0].alive = true }
+        mac.sim.set {
+            $0.sessions = $0.forgotten
+            $0.sessions[0].alive = true
+        }
 
         let failures = await parker.resume()
 
         #expect(failures.isEmpty)
         #expect(!mac.log.contains { $0.hasPrefix("claude --resume") })
-        #expect(mac.log.last?.contains("seat bind") == true)
         #expect(try store.load() == nil)
     }
 
-    @Test func aSessionThatWokeUpMeanwhileHasItsCopyStoppedAndKeepsItsSeat() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+    @Test func aSessionThatWokeUpMeanwhileHasItsCopyStopped() async throws {
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), now: false)
@@ -236,13 +256,11 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let resume = try #require(mac.log.firstIndex { $0.hasPrefix("claude --resume") })
         #expect(mac.log[resume...].filter { $0.hasPrefix("claude stop ") } == ["claude stop c011aa11"])
         #expect(mac.sim.sessions.map(\.alive) == [true, false])
-        let binds = mac.log.filter { $0.contains("seat bind") }
-        #expect(binds.count == 1 && binds[0].contains("--session aa11aa11-1111-4222-8333-444455556666"))
         #expect(try store.load() == nil)
     }
 
     @Test func aCopyThatWillNotStopIsAFailureAndTheSessionStaysInTheJournal() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")], seats: ["aa11aa11": "gentle-otter"])
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), now: false)
@@ -255,23 +273,20 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
 
         let why = try #require(failures["aa11aa11-1111-4222-8333-444455556666"])
         #expect(why.contains("cópia (c011aa11)") && why.contains("não parou"))
-        #expect(!mac.log.contains { $0.contains("seat bind") })
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 
     @Test func whatDidNotComeBackStaysInTheJournal() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")], seats: ["bb22bb22": "gentle-otter"])
+        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
         _ = await parker.park(await mac.agents(), now: false)
-        mac.sim.set {
-            $0.failResume = ["aa11aa11"]; $0.failBind = true
-        }
+        mac.sim.set { $0.failResume = ["aa11aa11"] }
 
         let failures = await parker.resume()
 
-        #expect(Set(failures.keys) == ["aa11aa11-1111-4222-8333-444455556666", "bb22bb22-1111-4222-8333-444455556666"])
-        #expect(try store.load()?.sessions.compactMap(\.shortID).sorted() == ["aa11aa11", "bb22bb22"])
+        #expect(Array(failures.keys) == ["aa11aa11-1111-4222-8333-444455556666"])
+        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 }
 
@@ -303,13 +318,14 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "tok-side-project-0123456789abcdef")
         #expect(try String(contentsOf: dir.appending(path: "cwd"), encoding: .utf8).hasSuffix("/\(dir.lastPathComponent)/side project\n"))
 
-        let list = await mac.run(.kiwi, ["seat", "list", "--json"], in: nil, timeout: .seconds(10))
+        let list = await mac.run(.kiwi, ["version"], in: nil, timeout: .seconds(10))
         #expect(list.succeeded)
         #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "unset")
 
         config.macKiwiPath = dir.appending(path: "nao-existe").path
-        let missing = await BackgroundSessions(device: .mac, config: config, runner: LimitedRunner()).seats()
-        #expect(missing == .failure(.claudeMissing))
+        let missing = await BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
+            .bindSeat(seat, sessionID: "aa11aa11-1111-4222-8333-444455556666", in: project.path)
+        #expect(missing == .claudeMissing)
     }
 }
 

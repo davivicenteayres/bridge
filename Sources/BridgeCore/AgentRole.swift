@@ -30,6 +30,15 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
         self = role
     }
 
+    public init?(name: String) {
+        let words = name.split(omittingEmptySubsequences: false) { "-_ ".contains($0) }.map(String.init)
+        guard let last = words.last else { return nil }
+        let isNumber = words.count > 1 && last.allSatisfy { $0.isASCII && $0.isNumber }
+        let word = isNumber ? words[words.count - 2] + last : last
+        guard let role = AgentRole(word: name) ?? AgentRole(word: word) else { return nil }
+        self = role
+    }
+
     public static func of(args: String, tab: String?) -> AgentRole? {
         var skip = false
         for word in args.split(whereSeparator: \.isWhitespace) {
@@ -38,7 +47,7 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
             if ["n", "name", "nome"].contains(bare) { skip = true; continue }
             if let role = AgentRole(word: String(bare)) { return role }
         }
-        return tab.flatMap { AgentRole(word: $0) }
+        return tab.flatMap { AgentRole(name: $0) }
     }
 
     private static func persona(_ word: String) -> AgentRole? {
@@ -55,6 +64,15 @@ public enum AgentRole: String, Sendable, Codable, CaseIterable {
 
 extension Agent {
     public var role: AgentRole? { AgentRole.of(args: args, tab: sessionName) }
+
+    public var needsPerson: Bool { shown == .needsYou }
+
+    public var isResting: Bool {
+        switch shown {
+        case .ready, .asleep, .stopped, .failed: true
+        case .working, .waiting, .needsYou, .unknown, nil: false
+        }
+    }
 
     public var name: String {
         if let tab = sessionName, !tab.isEmpty { return tab }

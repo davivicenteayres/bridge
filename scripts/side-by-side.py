@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PIL import Image, ImageCms, ImageDraw, ImageFont, ImageStat
 
-SECTIONS = ["agents", "bridge", "presets", "requests", "history", "settings"]
+SECTIONS = ["agents", "bridge", "presets", "history", "settings"]
 THEMES = ["light", "dark"]
 GLASSES = {"mica": "Mica", "acrylic": "Acrylic"}
 GLASS_SECTIONS = ["agents", "settings"]

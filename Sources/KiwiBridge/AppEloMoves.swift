@@ -65,7 +65,7 @@ final class AppEloMoves: EloMoveTarget {
         guard let model, case .toMac(let session) = move,
             let agent = model.windowsCrossable.first(where: { $0.claudeSessionID == session })
         else { return .gone }
-        switch await model.windowsSeatsRead.resolve(agent, with: model.service.resolveCrossing) {
+        switch await model.service.resolveCrossing(agent) {
         case .success(let found): return .found(found)
         case .failure(let refusal): return .refused(agent, refusal.reason)
         }
@@ -73,7 +73,7 @@ final class AppEloMoves: EloMoveTarget {
 
     private func show(_ agent: Agent?, _ direction: CrossingRun.Direction, on model: AppModel) -> String? {
         guard let agent else { return nil }
-        let shown = PonteAgent(agent: agent, seat: model.seat(of: agent, on: direction == .toMac ? .windows : .mac))
+        let shown = PonteAgent(agent: agent)
         guard let run = CrossingRun.showing(shown, direction, over: model.crossing) else { return nil }
         model.crossing = run
         return shown.id
@@ -128,11 +128,11 @@ final class AppEloMoves: EloMoveTarget {
         for await event in model.service.cross(agent).events {
             switch event {
             case .step(let step):
-                progress(EloProgress(step: step.title(for: agent), done: done, of: total))
-                mark(shown, .crossing(step.title(for: agent)), on: model)
+                progress(EloProgress(step: step.title, done: done, of: total))
+                mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title(for: agent))", done: done, of: total))
+                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
                 mark(shown, .returning, on: model)
             case .arrived(let record):
                 mark(shown, .arrived, problems: record.warnings, on: model)

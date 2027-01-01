@@ -1,6 +1,7 @@
 mod accept;
 pub(crate) mod checks;
 mod fresh;
+mod kept;
 mod launch;
 mod message;
 mod pty;
@@ -33,6 +34,9 @@ pub use message::{
     MessageAnswer, MessageOutcome, MessageTyper, PtyTyper, SaysSent, Tone, TypeFuture,
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
+
+pub const IN_A_WORKTREE: &str =
+    "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
@@ -518,6 +522,23 @@ impl Sessions {
         error_of(&result, "Parar o agente", None).map_or(Ok(()), Err)
     }
 
+    pub fn kept_options(&self, session: &Session, instructions: &[String]) -> Option<Vec<String>> {
+        let home = self.host.home.as_deref().map(std::path::Path::new)?;
+        let short_id = session
+            .short_id
+            .as_deref()
+            .filter(|id| crate::agents::is_attach_id(id))?;
+        kept::read(home, short_id, &session.cwd, instructions)
+    }
+
+    pub fn works_in_a_worktree(&self, session: &Session) -> bool {
+        let home = self.host.home.as_deref().map(std::path::Path::new);
+        let short_id = session.short_id.as_deref();
+        short_id
+            .filter(|id| crate::agents::is_attach_id(id))
+            .is_none_or(|id| kept::works_in_a_worktree(home, id, &session.cwd))
+    }
+
     pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
             return Err(SessionError::Invalid(format!("Agente inválido: {id}")));
@@ -537,6 +558,9 @@ impl Sessions {
             return Err(SessionError::Invalid(format!(
                 "O agente {id} ainda está rodando: ele só sai da lista depois de parar."
             )));
+        }
+        if self.works_in_a_worktree(known) {
+            return Err(SessionError::Failed(IN_A_WORKTREE.to_owned()));
         }
         let result = self
             .claude(

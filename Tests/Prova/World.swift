@@ -157,9 +157,7 @@ struct World {
         }
         windowsRelative = windowsFolder.split(separator: "\\").dropFirst(3).joined(separator: "/")
         ours = try Ours(mac: RealComputer(sessions: mac), windows: windowsComputer, file: data.appending(path: "agentes.json"))
-        var paths = MacPaths(home: macHome)
-        if !isReal { paths.kiwi = mac.config.macKiwiPath }
-        var ops = NativeCrossingOps(windows: windows, bridge: bridge, mac: paths, sessions: mac.config, scratch: data.path)
+        var ops = NativeCrossingOps(windows: windows, bridge: bridge, mac: MacPaths(home: macHome), sessions: mac.config, scratch: data.path)
         ops.standard = DefaultFolderStore(url: data.appending(path: "pasta-padrao.json"), home: data)
         ops.trust = ClaudeTrust(url: data.appending(path: "confianca.json"))
         ops.opened = OpenedPresets(url: data.appending(path: "presets-abertos.json"))
