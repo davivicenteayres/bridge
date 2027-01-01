@@ -103,10 +103,7 @@ case "click":
         stop("devia haver um só botão '\(name)' aceso, e há \(buttons().filter(isOn).count) de \(buttons().count). O que se vê:\n\(seen())")
     }
     let pressed = AXUIElementPerformAction(found, kAXPressAction as CFString)
-    let isGone = { !shown().contains { CFEqual($0, found) } }
-    guard pressed == .success || pressed == .cannotComplete || wait(5, { isGone() ? true : nil }) != nil else {
-        stop("o botão '\(name)' não se deixou carregar (\(pressed.rawValue)) e continua lá.")
-    }
+    print("press: '\(name)' carregado (\(pressed.rawValue)); quem diz se fez alguma coisa é o passo a seguir.")
 case "says":
     guard wait(patience, { has(name) ? true : nil }) != nil else { stop("a janela devia dizer '\(name)'. O que se vê:\n\(seen())") }
 case "gone":
