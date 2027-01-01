@@ -169,8 +169,16 @@ pub fn say_search(search: &Search, joins: bool, screen: &impl Screen) {
     }
 }
 
+const ONLY_GITHUB: &str = "Entrar com o GitHub, a única entrada que o servidor tem. Se nos outros computadores você entrou com o Google, esta é outra conta.";
+const UNTOLD: &str = "Não consegui saber que entradas o servidor tem. Vou pelo GitHub; para entrar com o Google: bridge-host login google";
+
 async fn provider(known: &[Provider], screen: &impl Screen) -> Option<Provider> {
     if !known.contains(&Provider::Google) {
+        screen.say(if known.is_empty() {
+            UNTOLD
+        } else {
+            ONLY_GITHUB
+        });
         return Some(Provider::GitHub);
     }
     loop {

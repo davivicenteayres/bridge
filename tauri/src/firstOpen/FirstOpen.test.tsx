@@ -5,9 +5,10 @@ import { themeBook } from "../settings/appearance.ts";
 import { parseAsked } from "./asked.ts";
 import { colorsOf, cssColors } from "./colors.ts";
 import { nobody, type AccountView, type LoginFailure } from "../host/accountStore.ts";
+import { askLogins } from "../host/logins.ts";
 import type { Provider } from "../host/people.ts";
 import { loginDoor } from "./door.ts";
-import { liveLogin, oweFilm, owesFilm } from "./FirstAccount.tsx";
+import { liveLogin, offersLogins, oweFilm, owesFilm } from "./FirstAccount.tsx";
 import { DoorLogin, Film, Login, Welcome } from "./FirstOpen.tsx";
 import { filmTold, firstOpenTexts } from "./texts.ts";
 
@@ -210,4 +211,15 @@ test("only the logins the server has are offered, and GitHub until it answers", 
   const closed = loginOf(null, false, ["github"], "google").page;
   expect(closed).toContain("Da última vez você entrou com Google, e o servidor já não o aceita.");
   expect(loginOf(null, false, null, "google").page).not.toContain("já não o aceita");
+});
+
+test("whoever is already in the account, and only owes the film, asks the server nothing", () => {
+  const asked: (boolean | null)[] = [];
+  for (const isIn of [true, false, null])
+    askLogins(
+      offersLogins({ isIn }),
+      () => Promise.resolve(asked.push(isIn)),
+      () => {},
+    );
+  expect(asked).toEqual([false, null]);
 });

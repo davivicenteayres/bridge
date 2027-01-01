@@ -22,6 +22,8 @@ export const mayEnterLater = (failure: LoginFailure): boolean =>
     failure.why,
   ) || mayNeedTheLog(failure);
 
+export const offersLogins = ({ isIn }: Pick<AccountView, "isIn">): boolean => isIn !== true;
+
 export function liveLogin(
   { isIn, login, you }: Pick<AccountView, "isIn" | "login" | "you">,
   logins: readonly Provider[] | null,
@@ -74,7 +76,7 @@ export function FirstAccount({
   onDone: () => void;
 }) {
   const view = useAccount(store);
-  const logins = useLogins();
+  const logins = useLogins(offersLogins(view));
   useEffect(() => store.look(), [store]);
   return (
     <FirstOpen

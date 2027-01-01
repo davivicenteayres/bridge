@@ -169,16 +169,16 @@ async fn it_asks_for_the_account_once_and_then_says_why_not() {
 
 #[tokio::test]
 async fn it_only_asks_which_login_when_the_server_has_both() {
-    for (known, types, with) in [
-        (&BOTH[..], &["2"][..], Some(Provider::Google)),
-        (&BOTH[..], &[], None),
-        (&BOTH[..1], &[], Some(Provider::GitHub)),
-        (&[], &[], Some(Provider::GitHub)),
+    let asks = "Entrar com: 1 GitHub, 2 Google.";
+    for (known, types, with, says) in [
+        (&BOTH[..], &["2"][..], Some(Provider::Google), asks),
+        (&BOTH[..], &[], None, asks),
+        (&BOTH[..1], &[], Some(Provider::GitHub), ONLY_GITHUB),
+        (&[], &[], Some(Provider::GitHub), UNTOLD),
     ] {
         let paper = Paper::that_types(types);
         assert_eq!(provider(known, &paper).await, with);
-        let asks = paper.said.borrow().join("\n").contains("2 Google");
-        assert_eq!(asks, known.len() == 2);
+        assert_eq!(*paper.said.borrow(), [says]);
     }
 }
 

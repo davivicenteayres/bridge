@@ -127,7 +127,7 @@ function LiveEnter({
   entered,
   ...rest
 }: Omit<EnterProps, "logins" | "closed"> & { entered: Provider | null }) {
-  const logins = useLogins();
+  const logins = useLogins(true);
   return <Enter {...rest} logins={logins ?? offeredUntold} closed={closedLine(entered, logins)} />;
 }
 

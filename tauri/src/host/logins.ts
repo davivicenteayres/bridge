@@ -15,7 +15,12 @@ export function parseLogins(told: unknown): readonly Provider[] | null {
   return known.length > 0 ? known : null;
 }
 
-export function askLogins(ask: AskLogins, put: (logins: readonly Provider[]) => void): () => void {
+export function askLogins(
+  isOffering: boolean,
+  ask: AskLogins,
+  put: (logins: readonly Provider[]) => void,
+): () => void {
+  if (!isOffering) return () => {};
   let isCurrent = true;
   ask((told) => {
     const logins = parseLogins(told);
@@ -26,8 +31,11 @@ export function askLogins(ask: AskLogins, put: (logins: readonly Provider[]) => 
   };
 }
 
-export function useLogins(ask: AskLogins = coreLogins): readonly Provider[] | null {
+export function useLogins(
+  isOffering: boolean,
+  ask: AskLogins = coreLogins,
+): readonly Provider[] | null {
   const [logins, setLogins] = useState<readonly Provider[] | null>(null);
-  useEffect(() => askLogins(ask, setLogins), [ask]);
+  useEffect(() => askLogins(isOffering, ask, setLogins), [isOffering, ask]);
   return logins;
 }

@@ -18,6 +18,7 @@ test("the kept answer shows first, then the new one, and nothing after the scree
   const seen: (readonly Provider[])[] = [];
   let tell = untold;
   const leave = askLogins(
+    true,
     (onTold) => {
       tell = onTold;
       return Promise.reject(new Error("old core"));
