@@ -33,6 +33,13 @@ pub struct Forgotten {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ForgotYou {
+    pub machine: MachineId,
+    pub controls: bool,
+    pub by: Option<MachineId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gone {
     pub machine: MachineId,
@@ -48,6 +55,7 @@ pub async fn keep_telling(
     let mut going = host.goes_with().map(|it| it.seen());
     let (mut last, mut last_gone, mut last_by) = (None, Vec::new(), Vec::new());
     let mut last_all = Vec::new();
+    let (mut told, mut last_told) = (Some(host.told_names().seen()), Vec::new());
     loop {
         seen.mark_unchanged();
         if let Some(named) = &mut named {
@@ -56,11 +64,22 @@ pub async fn keep_telling(
         if let Some(going) = &mut going {
             going.mark_unchanged();
         }
+        if let Some(told) = &mut told {
+            told.mark_unchanged();
+        }
         let now = host.listed().await;
+        let controlling = now.iter().filter(|it| it.controls && !it.waiting);
+        let names = host
+            .told_names()
+            .shown(&controlling.map(|it| it.machine).collect());
         let one_waits = now.iter().any(|it| it.waiting);
         if last.as_ref() != Some(&now) {
             tells(ToBridge::Computers(now.clone()));
             last = Some(now);
+        }
+        if last_told != names {
+            tells(ToBridge::ToldNames(names.clone()));
+            last_told = names;
         }
         let gone = host.not_told().await;
         if last_gone != gone {
@@ -72,7 +91,7 @@ pub async fn keep_telling(
             tells(ToBridge::Gone(all.clone()));
             last_all = all;
         }
-        let by = host.forgotten_by().await;
+        let by = host.who_forgot_us().await;
         if last_by != by {
             tells(ToBridge::ForgotYou(by.clone()));
             last_by = by;
@@ -85,6 +104,7 @@ pub async fn keep_telling(
             }
             () = renamed(&mut named) => {}
             () = renamed(&mut going) => {}
+            () = renamed(&mut told) => {}
             () = sleep(WHILE_ONE_WAITS), if one_waits => {}
         }
     }

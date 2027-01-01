@@ -195,7 +195,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 45] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "list",
     "moving",
     "orders",
@@ -205,6 +205,8 @@ pub const DEMO_COMPUTER_WORDS: [&str; 45] = [
     "hub",
     "hubOther",
     "hubFull",
+    "hubThree",
+    "hubFive",
     "hubForget",
     "hubOne",
     "hubAway",
@@ -213,13 +215,14 @@ pub const DEMO_COMPUTER_WORDS: [&str; 45] = [
     "hubStuck",
     "hubStuckAll",
     "hubBig",
-    "hubSeat",
+    "hubBox",
     "hubNoClaude",
     "hubNobody",
     "hubHomeForget",
     "hubHomeOff",
     "startAgain",
     "startAgainAll",
+    "startAgainServer",
     "join",
     "joinNumbers",
     "joinConfirm",
@@ -1096,6 +1099,10 @@ impl Desktop for DemoDesktop {
 
     fn started(&self, process_id: u32) -> Option<u64> {
         Some(u64::from(process_id))
+    }
+
+    fn console_of(&self, _process_id: u32) -> Option<isize> {
+        None
     }
 
     fn bring(&self, _window: isize) -> Result<bool, String> {

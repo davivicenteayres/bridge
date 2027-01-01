@@ -388,15 +388,11 @@ jobs:
           rustup toolchain install
           rustc --version
       - name: clippy
-        run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
+        run: cargo clippy -p bridge-host -p fake-accounts --all-targets --locked -- -D warnings
       - name: test
-        run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
+        run: cargo test -p bridge-host -p fake-accounts --locked
       - name: the code that arrives, checked with the git of Ubuntu 24.04
         run: ../scripts/test-old-git.sh
-      - name: fifty connections, weighed
-        run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
-      - name: the accounts server and its front door keep nobody in the log
-        run: ../scripts/test-accounts-log.sh
       - name: the test order key never builds in release
         run: ../scripts/check-test-key.sh
       - name: without a bridge it opens nothing, and it never opens as root
@@ -503,13 +499,16 @@ jobs:
         run: rustup toolchain install
       - name: packages
         run: bun install --frozen-lockfile
-      - name: the app, the host and the accounts server, for a server of this machine
+      - name: a server that is not the real one, on this machine
         run: |
           mkdir -p target/debug
           ../scripts/get-caddy.sh target/debug
-          cargo build --locked -p bridge-host --bin bridge-host -p bridge-accounts --bin bridge-accounts
+          cargo build --locked -p fake-accounts --bin fake-accounts
+      - name: the app and the host, for a server of this machine
+        run: |
+          cargo build --locked -p bridge-host --bin bridge-host
           bun run tauri build --debug --no-bundle
-      - name: a person enters with a GitHub that is not the real one, and sees the name and the photo
+      - name: a person enters with a server that is not the real one, and sees the name and the photo
         shell: pwsh
         working-directory: .
         run: ./scripts/login-windows.ps1 -Bin tauri/target/debug -Shots tauri/target/login
@@ -547,6 +546,11 @@ jobs:
       - name: leave a print from an old build, for the smoke to clear
         working-directory: .
         run: mkdir -p tauri/target/smoke && echo old > tauri/target/smoke/bridge-old-build.png
+      - name: the app tells which window a console is in
+        shell: pwsh
+        working-directory: .
+        timeout-minutes: 5
+        run: ./scripts/test-console-of.ps1
       - name: open the app on Windows, read the window and close it
         id: smoke_windows
         shell: pwsh
@@ -714,17 +718,9 @@ jobs:
             echo "Cada aba no claro e no escuro, a Bridge do Mac à esquerda e a do Windows à direita: [prints-pairs-${SMOKE_SHA}](${PAIRS_URL})"
           } >>"$GITHUB_STEP_SUMMARY"
 
-  server:
-    name: server
-    needs: changes
-    if: needs.changes.outputs.tauri == 'true'
-    uses: ./.github/workflows/server.yml
-    with:
-      cache: true
-
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, host-mac, server]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

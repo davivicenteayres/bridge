@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import drawings from "../../docs/design/bridge2/personagens.json";
+import drawings from "../src/characters/personagens.json";
 import { joined, lineOf, MOMENTS, nameOf, type Moment, type Row } from "./first-open-rows.ts";
 
 type Matrix = { x: number; y: number; sx: number; sy: number };
@@ -7,7 +7,7 @@ type Point = [number, number];
 type Context = { at: Matrix; alpha: number; paint: Record<string, string> };
 
 const root = new URL("../../", import.meta.url);
-const page = readFileSync(new URL("docs/design/primeira-abertura/cena.html", root), "utf8");
+const page = readFileSync(new URL("tauri/tools/cena.html", root), "utf8");
 const script = page
   .slice(page.indexOf("<script>") + 8, page.indexOf("</script>"))
   .replace("quadro(+new", "window.quadro(+new");

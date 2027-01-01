@@ -14,7 +14,7 @@ function Write-Ruler([string]$Name, [string]$InstalledBase = "4000", [string]$Tr
 {
   "sha": "0123456789abcdef0123456789abcdef01234567",
   "fator": 1.25,
-  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase }, "anfitriao": { "picoMB": 5 } },
+  "pesagem": { "0": { "picoMB": 70 }, "5": { "picoMB": 80 }, "bandeja": { "picoMB": $TrayBase }, "anfitriao": { "picoMB": 5 }, "anfitriaoSemServidor": { "picoMB": 3 } },
   "tamanho": { "instaladorBytes": 1000, "pastaInstaladaBytes": $InstalledBase }
 }
 "@
@@ -50,7 +50,7 @@ try {
   $nullRuler = Write-Ruler "sem-base.json" "null"
   $noTray = Write-Ruler "sem-bandeja.json" "4000" "null"
 
-  $real = Read-Ruler (Join-Path $root "docs\regua-windows.json")
+  $real = Read-Ruler (Join-Path $root "scripts\regua-windows.json")
   if ([double]$real.fator -ne 1.25) {
     Write-Output "  - a régua do repo devia ter o fator 1.25 do pedido (+25%), e tem $($real.fator)"
     $failed++
@@ -115,7 +115,7 @@ finally {
 }
 
 if ($failed -gt 0) {
-  Write-Output "test-ruler: $failed caso(s) da régua não se comportam como o docs/codigo.md diz."
+  Write-Output "test-ruler: $failed caso(s) da régua não se comportam como deviam: a memória e o tamanho ficam dentro de scripts/regua-windows.json."
   exit 1
 }
 Write-Output "test-ruler: a memória e o tamanho vão até a base ×1,25 da régua (ou o teto atual, se for menor), na bandeja também, quem passa diz qual e por quanto, sem base não passa, e a CPU fica fora da régua."

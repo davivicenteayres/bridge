@@ -151,10 +151,18 @@ public struct CodeSnapshot: Sendable, Codable, Equatable {
 public struct MacCheckout: Sendable, Codable, Equatable {
     public var head: String
     public var branchWas: String?
+    public var isUntouched: Bool?
 
     public init(head: String, branchWas: String? = nil) {
         self.head = head
         self.branchWas = branchWas
+    }
+
+    func untouched(by code: CodeSnapshot) -> Self? {
+        guard code.wip == nil, head == "refs/heads/\(code.branch)", branchWas == code.base else { return nil }
+        var same = self
+        same.isUntouched = true
+        return same
     }
 }
 

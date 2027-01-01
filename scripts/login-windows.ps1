@@ -9,7 +9,7 @@ Add-Type -Namespace Login -Name Front -MemberDefinition @'
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $origin = "https://localhost:8443"
-$github = "127.0.0.2"
+$photos = "127.0.0.2"
 $person = "kb-person"
 $shownName = "Pessoa de Teste"
 $colors = @([System.Drawing.Color]::FromArgb(255, 122, 0), [System.Drawing.Color]::FromArgb(0, 90, 255))
@@ -21,7 +21,7 @@ $started = @()
 $trusted = $null
 $app = $null
 
-New-Item -ItemType Directory -Force -Path $work, $Shots, "$work\secrets", "$work\photo", "$work\app" | Out-Null
+New-Item -ItemType Directory -Force -Path $work, $Shots, "$work\photo", "$work\app" | Out-Null
 $Bin = (Resolve-Path -LiteralPath $Bin).Path
 $Shots = (Resolve-Path -LiteralPath $Shots).Path
 
@@ -123,66 +123,36 @@ try {
   $picture.Save("$work\photo\photo.png", [System.Drawing.Imaging.ImageFormat]::Png)
   $picture.Dispose()
 
-  [System.IO.File]::WriteAllText("$work\secrets\account-key", "2a" * 32)
-  [System.IO.File]::WriteAllText("$work\secrets\relay-key", "3b" * 32)
-  [System.IO.File]::WriteAllText("$work\secrets\place", "KB_PORT=8700`n")
-  foreach ($name in "github", "google", "google-codes") { [System.IO.File]::WriteAllText("$work\secrets\$name", "id-$name`nSECRETAPP`n") }
   $env:KB_ORIGIN = $origin
   $env:KB_PORT = "8700"
-  $env:KB_RELAY_PORT = "8701"
-  $env:KB_RELAY_TOTAL_KB = "7500"
-  $env:KB_RELAY_SLOW_KB = "256"
-  $env:KB_ACCOUNT_MONTH_GB = "200"
-  $env:KB_MONTH_GB = "20000"
-  $env:KB_HTTP_PORT = "8080"
-  $env:KB_FOLDER = "$work\accounts"
-  $env:KB_PLACE = "$work\secrets"
-  $env:CREDENTIALS_DIRECTORY = "$work\secrets"
   $env:XDG_DATA_HOME = "$work\caddy"
   $env:XDG_CONFIG_HOME = "$work\caddy"
 
-  $user = '{"id":1,"login":"pessoa","name":"' + $shownName + '","avatar_url":"https://avatars.githubusercontent.com/u/1?v=4"}'
-  $fake = @"
-
-github.com {
-	bind $github
-	tls internal
-	redir /login/oauth/authorize "$origin/back/github?code=one&state={query.state}"
-	respond /login/oauth/access_token ``{"access_token":"one","token_type":"bearer"}`` 200
-}
-
-api.github.com {
-	bind $github
-	tls internal
-	respond /user ``$user`` 200
-	respond /applications/* 204
-}
+  $avatars = @"
 
 avatars.githubusercontent.com {
-	bind $github
+	bind $photos
 	tls internal
 	root * $($work.Replace('\', '/'))/photo
 	rewrite * /photo.png
 	file_server
 }
 "@
-  $front = [System.IO.File]::ReadAllText((Join-Path $root "tauri\accounts\front\Caddyfile"))
-  [System.IO.File]::WriteAllText("$work\Caddyfile", ($front + $fake).Replace("`r`n", "`n"))
+  $front = [System.IO.File]::ReadAllText((Join-Path $root "tauri\fake-accounts\Caddyfile"))
+  [System.IO.File]::WriteAllText("$work\Caddyfile", ($front + $avatars).Replace("`r`n", "`n"))
   $door = Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
   $started += $door
   $certificate = "$work\caddy\caddy\pki\authorities\local\root.crt"
   Wait-Until "o certificado de teste" { if ($door.HasExited) { throw "o Caddy saiu com $($door.ExitCode)." }; Test-Path -LiteralPath $certificate }
   $trusted = Import-Certificate -FilePath $certificate -CertStoreLocation Cert:\LocalMachine\Root
-  [System.IO.File]::AppendAllText($hosts, "`r`n$github github.com api.github.com avatars.githubusercontent.com`r`n")
+  [System.IO.File]::AppendAllText($hosts, "`r`n$photos avatars.githubusercontent.com`r`n")
   & ipconfig /flushdns | Out-Null
-  Wait-Until "o GitHub falso" { Test-Answer "https://api.github.com/user" 200 }
-  Wait-Until "a foto do GitHub falso" { Test-Answer "https://avatars.githubusercontent.com/u/1?s=128" 200 }
+  Wait-Until "a foto da conta" { Test-Answer "https://avatars.githubusercontent.com/u/1?s=128" 200 }
 
-  $server = Start-Process -FilePath (Join-Path $Bin "bridge-accounts.exe") -PassThru -RedirectStandardError "$work\server.log" -RedirectStandardOutput "$work\server-out.log"
+  $asks = "$origin 8700 `"$shownName`" https://avatars.githubusercontent.com/u/1?v=4"
+  $server = Start-Process -FilePath (Join-Path $Bin "fake-accounts.exe") -ArgumentList $asks -PassThru -RedirectStandardError "$work\server.log" -RedirectStandardOutput "$work\server-out.log"
   $started += $server
-  Wait-Until "o servidor de contas" { if ($server.HasExited) { throw "o servidor de contas saiu com $($server.ExitCode)." }; Test-Answer "$origin/go/x" 400 }
-  & (Join-Path $Bin "bridge-accounts.exe") allow-next
-  if ($LASTEXITCODE -ne 0) { throw "o servidor não deixou entrar a conta de teste." }
+  Wait-Until "o servidor imitado" { if ($server.HasExited) { throw "o servidor imitado saiu com $($server.ExitCode)." }; Test-Answer "$origin/go/x" 400 }
 
   New-Item -Path $edge -Force | Out-Null
   New-ItemProperty -Path $edge -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
@@ -204,7 +174,7 @@ avatars.githubusercontent.com {
     "set LOCALAPPDATA=$profileFolder\AppData\Local",
     "set TEMP=$profileFolder\AppData\Local\Temp",
     "set TMP=$profileFolder\AppData\Local\Temp",
-    "for %%v in (CREDENTIALS_DIRECTORY KB_PLACE KB_FOLDER KB_ORIGIN KB_PORT KB_RELAY_PORT KB_RELAY_TOTAL_KB KB_RELAY_SLOW_KB KB_ACCOUNT_MONTH_GB KB_MONTH_GB KB_HTTP_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
+    "for %%v in (KB_ORIGIN KB_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
     "`"$work\app\bridge.exe`" 2> `"$work\app\bridge-stderr.txt`""
   )
   $who = [pscredential]::new("$env:COMPUTERNAME\$person", $secret)
@@ -240,7 +210,7 @@ avatars.githubusercontent.com {
     $script:counts[0] -ge 40 -and $script:counts[1] -ge 40
   }
   Write-Host "a foto: $($script:counts[0]) e $($script:counts[1]) pontos das duas cores."
-  Write-Host "login-windows: a Bridge verdadeira entra com o servidor verdadeiro, e o Perfil mostra o nome e a foto da conta."
+  Write-Host "login-windows: a Bridge verdadeira entra com um servidor imitado, e o Perfil mostra o nome e a foto da conta."
 }
 catch {
   $why = $_

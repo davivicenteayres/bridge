@@ -12,6 +12,8 @@ import type {
   AccountRequest,
   AccountWhy,
   Forgotten,
+  ForgotYou,
+  ToldNames,
   Provider,
   Standing,
   You,
@@ -34,7 +36,10 @@ export type Done =
   | { kind: "startedAgain" }
   | { kind: "switched"; hasLeft: boolean };
 
-export type Refused = { kind: AccountRequest["kind"]; why: AccountWhy | "unsure" };
+export type Refused = {
+  kind: AccountRequest["kind"];
+  why: AccountWhy | "unsure" | "notConfirmed" | "boxFailed";
+};
 
 export type AccountView = {
   isIn: boolean | null;
@@ -47,14 +52,15 @@ export type AccountView = {
   done: Done | null;
   refused: Refused | null;
   forgotten: readonly Forgotten[];
-  forgotYou: readonly string[];
+  toldNames: ToldNames;
+  forgotYou: readonly ForgotYou[];
   standing: Standing;
   vouching: Vouching | null;
   names: Readonly<Record<string, string>>;
   since: Readonly<Record<string, number>>;
 };
 
-const nobody: You = {
+export const nobody: You = {
   machine: null,
   name: "",
   provider: null,
@@ -74,6 +80,7 @@ const nothing: AccountView = {
   done: null,
   refused: null,
   forgotten: [],
+  toldNames: {},
   forgotYou: [],
   standing: "fine",
   vouching: null,
@@ -227,6 +234,8 @@ export class AccountStore {
         const seen = event.all.map((one) => [one.machine, nameOf(one)]);
         return this.put({ names: { ...this.view.names, ...Object.fromEntries(seen) } });
       }
+      case "toldNames":
+        return this.put({ toldNames: event.names });
       case "forgotten":
         return this.put({ forgotten: event.all });
       case "forgotYou":
@@ -261,7 +270,12 @@ export class AccountStore {
       case "news":
         if ("ended" in event.what && this.going.has(event.errand)) {
           const { ended } = event.what;
-          if (ended === "cancelled" || ended === "unsure")
+          if (
+            ended === "cancelled" ||
+            ended === "unsure" ||
+            ended === "notConfirmed" ||
+            ended === "boxFailed"
+          )
             return this.news(event.errand, { ended });
         }
         return;
@@ -427,7 +441,7 @@ export class AccountStore {
       const isGivenUp = ended === "cancelled" || ended === "givenUp";
       const refused: Refused | null = isGivenUp
         ? null
-        : { kind: request.kind, why: whyOf(ended) ?? "unsure" };
+        : { kind: request.kind, why: unconfirmed(ended) ?? whyOf(ended) ?? "unsure" };
       this.put({ doing: null, isInBrowser: false, refused });
       return this.look();
     }
@@ -476,6 +490,9 @@ export class AccountStore {
     }
   }
 }
+
+const unconfirmed = (ended: AccountEnded) =>
+  ended === "notConfirmed" || ended === "boxFailed" ? ended : null;
 
 function doneOf(request: AccountRequest, ended: AccountEnded): Done | null {
   if (ended === "leftAccount") return { kind: "left" };

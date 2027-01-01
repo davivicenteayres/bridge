@@ -172,6 +172,11 @@ struct ComputersHubTests {
         for scale in [1, 1.5] { try save(try await shown("hubOther", scale: scale, isDark: isDark), "outro-\(scale)-\(isDark ? "escuro" : "claro")") }
     }
 
+    @Test("os agentes parados no meio de uma mudança desenham-se, cada um com os seus botões")
+    func theStuckOnes() async throws {
+        for scale in [1, 1.5] { try save(try await shown("hubStuckAll", scale: scale, height: 900), "hubStuckAll-\(scale)") }
+    }
+
     @Test("o Windows de casa que também está na conta é um só na roda", arguments: ["hubOne", "hubAway", "hubCut", "hubHomeOff"])
     func homeIsAlsoInTheAccount(word: String) async throws {
         for scale in [1, 1.5] { try save(try await shown(word, scale: scale, height: 900), "\(word)-\(scale)") }
@@ -191,7 +196,7 @@ struct ComputersHubTests {
 
     @Test(
         "um agente parado, uma conversa grande a falta do Claude e ninguém aberto cabem na janela",
-        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)

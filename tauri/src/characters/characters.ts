@@ -1,4 +1,4 @@
-import drawings from "../../../docs/design/bridge2/personagens.json";
+import drawings from "./personagens.json";
 
 export const roles = ["lead", "builder", "reviewer", "bug-hunter", "explorer", "releaser"] as const;
 

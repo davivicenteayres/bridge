@@ -15,6 +15,7 @@ public struct BridgeName: Sendable, Equatable {
 public struct ConfirmChipKey: Sendable {
     public static let headers = [
         "kiwibridge-host-confirm-v1\n", "kiwibridge-host-pass-v1\n", "kiwibridge-host-join-v1\n",
+        "kiwibridge-host-stand-v1\n",
     ]
 
     private let stored: Data

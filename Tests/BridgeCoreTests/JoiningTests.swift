@@ -60,7 +60,7 @@ struct JoiningTests {
     func sameWordsInBothApps() throws {
         let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/join-ends.json")
         let ends = try JSONDecoder().decode([End].self, from: Data(contentsOf: file)).filter { $0.here == "mac" }
-        #expect(ends.count == 18)
+        #expect(ends.count == 19)
         for end in ends { #expect(Joining.failure(end.why) == .init(end.title, end.lines, first: end.first, second: end.second)) }
     }
 
@@ -126,5 +126,18 @@ struct JoiningTests {
             let said = Vouching.said(end.ended, on: "“Servidor”")
             #expect(said?.title == end.title && said?.lines ?? [] == end.lines && said?.isGood ?? false == end.isGood)
         }
+    }
+
+    @Test func forgettingOneThatControlsSaysTheYesThatComesNext() throws {
+        let machines = try ["05", "02", "04", "06"].map { try #require(HostMachine(String(repeating: $0, count: 32))) }
+        func one(_ at: Int, _ name: String, controls: Bool, waiting: Bool = false) -> HostComputer {
+            HostComputer(machine: machines[at], name: name, system: nil, controls: controls, waiting: waiting)
+        }
+        let all = [
+            one(0, "Torre", controls: true), one(1, "Servidor", controls: false), one(2, "Novo", controls: false, waiting: true), one(3, "Mac", controls: true),
+        ]
+        let line = "Para o tirar de “Servidor”, você confirma a seguir. Saem também os que ele deixou entrar lá."
+        #expect(Vouching.confirms(machines[0], controls: true, among: all) == [line])
+        #expect(Vouching.confirms(machines[0], controls: false, among: all).isEmpty)
     }
 }

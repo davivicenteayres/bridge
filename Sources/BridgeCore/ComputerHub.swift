@@ -43,13 +43,15 @@ public enum ComputerHub {
     public struct Spoke: Equatable, Sendable, Identifiable {
         public let id: String
         public let name: String
-        public let line: String
+        public var line: String
         public let under: String?
         public var entered: String?
         public let isWell: Bool
         public let isLinked: Bool
         public let opens: Opens
         let drawn: Machine
+        public var tiedTo: [String] = []
+        public var tied: String?
     }
 
     public struct Around: Equatable, Sendable {
@@ -87,13 +89,13 @@ public enum ComputerHub {
         case .mac: "Um Mac"
         case .windows: "Um Windows"
         case .linux: "Um Linux"
-        case nil: "Outro computador"
+        case .unknown, nil: "Outro computador"
         }
     }
 
     private static func drawn(_ system: HostAccount.System?) -> Machine {
         switch system {
-        case .mac, nil: .note
+        case .mac, .unknown, nil: .note
         case .windows: .desk
         case .linux: .server
         }
@@ -104,7 +106,8 @@ public enum ComputerHub {
     public static func spokes(
         home: Home?, computers: [HostComputer], lists: [HostMachine: HostAgentList], problems: Set<HostMachine>,
         withoutClaude: Set<HostMachine> = [],
-        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], standing: HostStanding = .fine, now: Date = .now,
+        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], toldNames: [UInt64: String] = [:],
+        standing: HostStanding = .fine, now: Date = .now,
         calendar: Calendar = .current
     ) -> [Spoke] {
         func joined(_ one: HostComputer) -> Spoke {
@@ -135,7 +138,8 @@ public enum ComputerHub {
         }
         func alone(_ one: HostAccount.Computer) -> Spoke {
             Spoke(
-                id: "account:\(one.number)", name: called(one.saysItIs), line: "Sem ponte", under: entered(one.since, now: now, calendar: calendar),
+                id: "account:\(one.number)", name: called(toldNames[one.number]) ?? called(one.saysItIs), line: "Sem ponte",
+                under: entered(one.since, now: now, calendar: calendar),
                 isWell: true, isLinked: false, opens: .join, drawn: drawn(one.saysItIs))
         }
         let mine = home.map { home in
@@ -146,6 +150,40 @@ public enum ComputerHub {
         }
         return (mine.map { [$0] } ?? []) + computers.map(joined)
             + account.filter { one in !one.isYou && !one.isForgotten && !computers.contains { $0.machine == one.machine } }.map(alone)
+    }
+
+    private static let mostNamed = 3
+
+    static func tiedLine(_ names: [String]) -> String? {
+        let names = names.map { isUnnamed($0) ? $0.prefix(1).lowercased() + $0.dropFirst() : $0 }
+        guard let last = names.last else { return nil }
+        guard names.count > 1 else { return "Ligado a \(last)" }
+        guard names.count <= mostNamed else {
+            return "Ligado a \(names.prefix(mostNamed - 1).joined(separator: ", ")) e mais \(names.count - mostNamed + 1)"
+        }
+        return "Ligado a \(names.dropLast().joined(separator: ", ")) e \(last)"
+    }
+
+    public static func withTies(
+        _ spokes: [Spoke], links: [HostAccount.Link], account: [HostAccount.Computer], twin: HostMachine? = nil
+    ) -> [Spoke] {
+        let named = Dictionary(spokes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let ids = Dictionary(
+            account.map { one in
+                let id = one.machine.map { named[$0.text] == nil && $0 == twin ? home : $0.text }
+                return (one.number, id ?? "account:\(one.number)")
+            }, uniquingKeysWith: { first, _ in first })
+        let pairs = links.map { (ids[$0.one], ids[$0.other]) }
+        return spokes.map { spoke in
+            var spoke = spoke
+            spoke.tiedTo = pairs.compactMap { from, to in
+                let other = from == spoke.id ? to : to == spoke.id ? from : nil
+                return other.flatMap { $0 != spoke.id && named[$0] != nil ? $0 : nil }
+            }
+            spoke.tied = tiedLine(spoke.tiedTo.compactMap { named[$0] })
+            if spoke.opens == .join, let tied = spoke.tied { spoke.line = tied }
+            return spoke
+        }
     }
 
     public static func entered(_ name: String, since: UInt64?, now: Date = .now) -> String? {
@@ -267,10 +305,33 @@ public enum ComputerHub {
     public static let view = CGRect(x: 0, y: 0, width: 1180, height: 340)
     static let places: [(x: Double, y: Double)] = [(-285, -122), (285, -122), (-285, 122), (285, 122)]
 
+    private static func tie(_ stage: FirstOpen.Stage, _ from: (x: Double, y: Double), _ to: (x: Double, y: Double), clear: Double) -> FirstOpen.Shape {
+        let isBeside = from.y == to.y
+        let out = isBeside ? (from.y < 0 ? -230.0 : 70) : from.x == to.x ? 0 : 230
+        let bend = (x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + out)
+        let steps = 40
+        let points = (0...steps).compactMap { step -> SVGPoint? in
+            let u = Double(step) / Double(steps)
+            func at(_ a: Double, _ b: Double, _ c: Double) -> Double { (1 - u) * (1 - u) * a + 2 * u * (1 - u) * b + u * u * c }
+            let here = (x: at(from.x, bend.x, to.x), y: at(from.y, bend.y, to.y))
+            let isClear = [from, to].allSatisfy { hypot(here.x - $0.x, here.y - $0.y) >= clear }
+            return isClear ? stage.project(here.x, here.y) : nil
+        }
+        return FirstOpen.Shape(form: .poly(points, closed: false), stroke: .flat(.link, 0.9), width: 2.5, dash: [1, 7])
+    }
+
+    private static func ties(_ stage: FirstOpen.Stage, _ seen: [Spoke], clear: Double) -> [FirstOpen.Shape] {
+        seen.indices.flatMap { from in
+            seen.indices.dropFirst(from + 1).filter { seen[from].tiedTo.contains(seen[$0].id) }.map {
+                tie(stage, places[from], places[$0], clear: clear)
+            }
+        }
+    }
+
     public static func layers(here: Machine, _ around: Around, chosen: String) -> [FirstOpen.Layer] {
         let stage = FirstOpen.Stage(x: 590, y: 178, zoom: 1, calm: true)
         let centre = 78.0, far = 50.0
-        var lit = stage.floor(1)
+        var lit = stage.floor(1) + ties(stage, around.seen, clear: far + 6)
         var faded: [FirstOpen.Shape] = []
         var gray: [FirstOpen.Shape] = []
         var live: [FirstOpen.Shape] = []
@@ -303,12 +364,14 @@ public enum ComputerHub {
 public struct DemoHub: Sendable {
     public let computers: [HostComputer]
     public let account: [HostAccount.Computer]
+    public let links: [HostAccount.Link]
     public let choosesAnother: Bool
     public let asksToForget: Bool
     public let forgets: Bool
     public let isHomeOff: Bool
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
+    public let wasForgottenByServer: Bool
     public let news: [HostEvent]
     public let shows: DemoHostDesk.Shows?
     public let showsAllStuck: Bool
@@ -320,8 +383,9 @@ public struct DemoHub: Sendable {
     public init?(word: String, now: Date = .now) {
         guard
             [
-                "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubOrders",
-                "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll",
+                "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
+                "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain",
+                "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -330,32 +394,44 @@ public struct DemoHub: Sendable {
                 HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
             }
         }
+        func entered(_ number: UInt64, _ since: UInt64, _ machine: HostMachine?) -> HostAccount.Computer {
+            HostAccount.Computer(
+                number: number, since: since, saysItIs: .mac, machine: machine, isYou: false, isLinkedToYou: machine != nil, isLoose: false,
+                isForgotten: false, enteredByCode: false)
+        }
         shows =
             switch word {
             case "hubStuck", "hubStuckAll": .stuck
             case "hubBig": .big
+            case "hubBox": .box
             case "hubOrders": .orders
             case "hubNoClaude": .noClaude
             case "hubNobody": .nobody
             default: nil
             }
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubOrders", "hubCut", "hubNoClaude", "hubNobody"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
+        wasForgottenByServer = word == "startAgainServer"
         isAway = word == "hubAway"
-        let same = isAway || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
+        let isTied = word == "hubThree" || word == "hubFive"
+        let same = isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
         twin = same?.machine
         let server = one(2, "Servidor", .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
         guard word == "hubFull" else {
             news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
-            computers = [same, server].compactMap(\.self)
-            account = []
+            let cloud = word == "hubFive" ? one(8, "Nuvem", .linux) : nil
+            computers = [same, server, cloud].compactMap(\.self)
+            let since = UInt64(now.timeIntervalSince1970) - 600
+            let loose = word == "hubFive" ? [entered(9, since, nil)] : []
+            account = isTied ? zip([7, 2, 8], computers).map { entered($0, since, $1.machine) } + loose : []
+            links = isTied ? [.init(2, 7), .init(2, 8), .init(7, 8), .init(7, 9)] : []
             return
         }
         let unnamed = one(4, nil, .mac)
@@ -370,11 +446,7 @@ public struct DemoHub: Sendable {
             } ?? [])
         computers = [server, one(3, "Computador da sala de reuniões", .windows, waiting: true), unnamed, one(5, "Loja", .windows)].compactMap(\.self)
         let since = UInt64(now.timeIntervalSince1970) - 600
-        func entered(_ number: UInt64, _ since: UInt64, _ machine: HostMachine?) -> HostAccount.Computer {
-            HostAccount.Computer(
-                number: number, since: since, saysItIs: .mac, machine: machine, isYou: false, isLinkedToYou: machine != nil, isLoose: false,
-                isForgotten: false, enteredByCode: false)
-        }
+        links = []
         account = [entered(3, since, nil), entered(4, since - 1_500_000, unnamed?.machine)]
     }
 }

@@ -15,10 +15,12 @@ use crate::called::Called;
 use crate::confirm::Pass;
 use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
-use crate::forgetting::Notice;
+use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
+use crate::told_names::ToldName;
+use crate::trust::authorities;
 use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
@@ -30,7 +32,7 @@ mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use caller::{CallError, Caller, NoPiece};
+pub use caller::{CallError, Caller, NoPiece, ShownOut};
 pub use host::{Host, Journal};
 pub use road::Road;
 pub use tally::{Refused, TELL_EVERY, Tally};
@@ -64,9 +66,14 @@ pub enum Answer {
     PassTaken,
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
-    ShownOut(OrderSignature),
+    Stood,
+    ShownOut {
+        signature: OrderSignature,
+        by: Option<MachineId>,
+    },
     IAm(Called),
     AboutYou(Told),
+    YourNames(Vec<ToldName>),
     Petitions(Petitions),
     Vouched(Landed),
     NeedsPass,
@@ -85,8 +92,10 @@ pub enum Asked {
     Piece { crossing: CrossingId, at: u64 },
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
+    Stand(ToDeliver),
     WhoAreYou,
     AboutYou,
+    YourNames,
     PhotoOfYou(Stamp),
     Petitions,
     Vouch { of: Of, says: Verdict },
@@ -232,21 +241,25 @@ pub fn machine_of(endpoint: &Endpoint) -> MachineId {
     MachineId::new(*endpoint.id().as_bytes())
 }
 
-pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
-    let provider = CryptoProvider {
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
         kx_groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
         ..aws_lc_rs::default_provider()
-    };
+    })
+}
+
+pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
     } else {
         RelayMode::Custom(RelayMap::from_iter(relays.iter().map(relay_config)))
     };
     Endpoint::builder(presets::Empty)
-        .crypto_provider(Arc::new(provider))
+        .crypto_provider(provider())
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
+        .ca_tls_config(authorities())
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

@@ -1,7 +1,8 @@
 import Foundation
 
 extension MacCrossingSide {
-    func parkedRef(_ a: CrossingAgent) -> String { "refs/kiwibridge/travessia/\(a.sessionID)" }
+    func parkedRef(_ a: CrossingAgent) -> String { Self.parkedRefs + a.sessionID }
+    static let parkedRefs = "refs/kiwibridge/travessia/"
 
     static func resumePattern(_ a: CrossingAgent) -> String { "resum[e] \(a.sessionID)" }
 

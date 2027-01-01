@@ -1,0 +1,42 @@
+[
+ {
+  "names": [],
+  "says": null
+ },
+ {
+  "names": [
+   "Torre"
+  ],
+  "says": "Ligado a Torre"
+ },
+ {
+  "names": [
+   "Um Windows"
+  ],
+  "says": "Ligado a um Windows"
+ },
+ {
+  "names": [
+   "Torre",
+   "Outro computador"
+  ],
+  "says": "Ligado a Torre e outro computador"
+ },
+ {
+  "names": [
+   "A",
+   "B",
+   "C"
+  ],
+  "says": "Ligado a A, B e C"
+ },
+ {
+  "names": [
+   "A",
+   "B",
+   "C",
+   "D"
+  ],
+  "says": "Ligado a A, B e mais 2"
+ }
+]

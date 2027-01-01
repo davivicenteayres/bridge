@@ -3,12 +3,13 @@ use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use reqwest::Url;
 use reqwest::redirect::Policy;
-use reqwest::{Client, Url};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::order::encoded;
+use crate::trust;
 
 pub(crate) const BYTES: usize = 128 * 128 * 3;
 const MOST_BYTES: usize = 128 * 1024;
@@ -61,7 +62,7 @@ impl Photo {
 
 impl Unopened {
     pub async fn fetch(place: &str) -> Option<Self> {
-        Self::checked(fetch(small(place)?).await?)
+        Self::checked(trust::apart(fetch(small(place)?)).await??)
     }
 
     pub fn checked(bytes: Vec<u8>) -> Option<Self> {
@@ -128,7 +129,8 @@ fn small(place: &str) -> Option<Url> {
 }
 
 async fn fetch(place: Url) -> Option<Vec<u8>> {
-    let client = Client::builder().redirect(Policy::none()).timeout(PATIENCE);
+    let client = trust::client().ok()?;
+    let client = client.redirect(Policy::none()).timeout(PATIENCE);
     let mut answer = client.build().ok()?.get(place).send().await.ok()?;
     if !answer.status().is_success() {
         return None;

@@ -60,10 +60,15 @@ pub enum Ended {
     Not,
 }
 
-pub async fn login(place: &Path, with: Option<Provider>, screen: &impl Screen) -> Ended {
+pub async fn login(
+    place: &Path,
+    with: Option<Provider>,
+    known: impl AsyncFn() -> Vec<Provider>,
+    screen: &impl Screen,
+) -> Ended {
     let with = match with {
         Some(with) => with,
-        None => match provider(screen).await {
+        None => match provider(&known().await, screen).await {
             Some(with) => with,
             None => return Ended::Not,
         },
@@ -80,7 +85,11 @@ pub async fn login(place: &Path, with: Option<Provider>, screen: &impl Screen) -
     }
 }
 
-pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
+pub async fn join(
+    place: &Path,
+    known: impl AsyncFn() -> Vec<Provider>,
+    screen: &impl Screen,
+) -> Ended {
     let mut has_entered = false;
     loop {
         match one(place, Says::Join, screen).await {
@@ -91,7 +100,7 @@ pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
             Some(Done::NotDone(Why::NotInAnAccount)) if !has_entered => {
                 has_entered = true;
                 screen.say("Primeiro, este computador entra na sua conta.");
-                if login(place, None, screen).await != Ended::Entered {
+                if login(place, None, &known, screen).await != Ended::Entered {
                     return Ended::Not;
                 }
             }
@@ -160,7 +169,18 @@ pub fn say_search(search: &Search, joins: bool, screen: &impl Screen) {
     }
 }
 
-async fn provider(screen: &impl Screen) -> Option<Provider> {
+const ONLY_GITHUB: &str = "Entrar com o GitHub, a única entrada que o servidor tem. Se nos outros computadores você entrou com o Google, esta é outra conta.";
+const UNTOLD: &str = "Não consegui saber que entradas o servidor tem. Vou pelo GitHub; para entrar com o Google: bridge-host login google";
+
+async fn provider(known: &[Provider], screen: &impl Screen) -> Option<Provider> {
+    if !known.contains(&Provider::Google) {
+        screen.say(if known.is_empty() {
+            UNTOLD
+        } else {
+            ONLY_GITHUB
+        });
+        return Some(Provider::GitHub);
+    }
     loop {
         let typed = screen.ask("Entrar com: 1 GitHub, 2 Google.").await?;
         match typed.trim().to_lowercase().as_str() {
@@ -282,6 +302,7 @@ async fn talk(
                     System::Mac => "um Mac",
                     System::Windows => "um Windows",
                     System::Linux => "um Linux",
+                    System::Unknown => "um computador",
                 };
                 screen.say(&format!("Encontrei {system} da sua conta."));
                 screen.say(&format!("Digite no outro computador este número: {number}"));

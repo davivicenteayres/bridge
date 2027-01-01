@@ -17,7 +17,7 @@ use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
-const AT_REST: Duration = Duration::from_secs(60);
+pub(crate) const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const QUICK_FOR: Duration = Duration::from_mins(2);
 const MOST_HURRIES: u32 = 6;
@@ -264,8 +264,13 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         if bridges.is_empty() && out.is_empty() && mail.is_empty() {
             return None;
         }
-        let mail = &mail;
-        let with = With { bridges, out, mail };
+        let who_controls = self.host.who_controls().await;
+        let with = With {
+            bridges,
+            who_controls: &who_controls,
+            out,
+            mail: &mail,
+        };
         let mut round = self.post.round(&with, &self.endpoint.addr(), now).await;
         for (from, text) in std::mem::take(&mut round.mail) {
             if self.host.reads_mail(from, &text).await {

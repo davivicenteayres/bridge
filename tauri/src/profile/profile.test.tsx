@@ -3,7 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
-import { deletingWords, markedOf, notToldLine, rowsOf } from "./profile.ts";
+import {
+  deletingWords,
+  loginLines,
+  markedOf,
+  notToldLine,
+  refusalLine,
+  rowsOf,
+} from "./profile.ts";
 
 const now = new Date(2026, 11, 30, 15, 0);
 const at = (...when: [number, number, number, number]) => new Date(2026, ...when).getTime() / 1000;
@@ -28,7 +35,7 @@ const listed = (number: number, name: string | null): HostListed => ({
   machine: id(number),
   name,
   system: "mac",
-  controls: false,
+  controls: true,
   waiting: false,
 });
 
@@ -38,6 +45,7 @@ const account = (rest: Partial<Account> = {}): Account => ({
   mayCancel: false,
   deletion: null,
   notDelivered: [],
+  links: [],
   machines: [you, machine(2, { isLinkedToYou: true }), stranger],
   ...rest,
 });
@@ -87,6 +95,19 @@ test("each computer says how it stands, and only a stranger can be taken out", (
   expect(rows[2]?.line).toBe("Diz ser um Mac. Entrou hoje, 14:20");
 });
 
+test("a kind of computer we do not know yet is shown and can be taken out", () => {
+  const newer = machine(9, { machine: null, saysItIs: "unknown", since: at(11, 30, 14, 20) });
+  const [row] = rowsOf(account({ machines: [newer, you] }), known, "windows", now);
+  expect([row?.name, row?.line]).toEqual(["Outro computador", "Entrou hoje, 14:20"]);
+  expect(row?.mayRemove).toBe(true);
+});
+
+test("a no this Bridge does not know asks for a newer one", () => {
+  const update = "Atualize a Bridge e tente de novo.";
+  expect(refusalLine({ kind: "wasNotMe", why: "needsUpdate" })).toBe(update);
+  expect(loginLines({ why: "needsUpdate", times: 2 }, "github")).toEqual([update]);
+});
+
 test("one linked only through another computer never says it has a bridge, and is not taken out", () => {
   const through = machine(3, { machine: null, isLinkedToYou: true, saysItIs: "linux" });
   const [row] = rowsOf(account({ machines: [through] }), known, "mac", now);
@@ -115,6 +136,20 @@ test("a marked account says who asked and where to cancel", () => {
   expect(marked({ deletion: { at: 0, askedBy: 1 } })?.who).toBe("Você pediu neste computador.");
   expect(marked({ hasNoOwner: true })?.who).not.toContain("cancele");
   expect(marked({ deletion: null })).toBeNull();
+});
+
+test("one that only receives, or came by code, is never where to cancel", () => {
+  const deletion = { at: at(12, 6, 14, 32), askedBy: 9 };
+  const linux = machine(2, { isLinkedToYou: true, since: at(11, 1, 9, 0) });
+  const where = (machines: AccountMachine[], controls: boolean) => {
+    const torre = { ...listed(2, "Torre"), controls };
+    return markedOf(account({ deletion, machines }), [torre], "windows", "github", now)?.cancel;
+  };
+  const byCode = { ...linux, enteredByCode: true };
+  expect(where([you, linux], true)).toBe("Para cancelar, abra a Bridge em “Torre”.");
+  expect(where([you, linux, stranger], false)).toContain("que entrou hoje");
+  expect(where([you, linux], false)).toBe("Daqui não dá para cancelar.");
+  expect(where([you, byCode], true)).toBe("Daqui não dá para cancelar.");
 });
 
 test("deleting says who was forgotten without knowing it, and how long it takes from here", () => {

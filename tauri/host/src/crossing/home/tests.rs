@@ -49,9 +49,13 @@ impl Place {
     }
 
     fn place(&self, folder: &str) -> Result<Talk, HomeError> {
-        let crossing = self.at("crossing");
+        self.place_keeping(folder, None).map(|placing| placing.new)
+    }
+
+    fn place_keeping(&self, folder: &str, aside: Option<&Path>) -> Result<Placing, HomeError> {
+        let (new, crossing) = (self.at("new"), self.at("crossing"));
         self.home()
-            .place(&id(), &self.at(folder), &self.at("new"), &crossing)
+            .place(&id(), &self.at(folder), &new, &crossing, aside)
     }
 
     fn says(&self, folder: &str) -> Option<(String, String)> {
@@ -131,6 +135,37 @@ fn a_talk_that_is_not_the_same_changes_nothing() {
 }
 
 #[test]
+fn one_that_went_another_way_is_kept_whole_or_put_back() {
+    for settles in [false, true] {
+        let place = Place::new();
+        place.lives("code/docs", "a\nb\n", "xy");
+        place.comes("a\nc\n", "xz");
+        let kept = place.at("kept");
+        let placed = place.place_keeping("code/docs", Some(&kept)).unwrap();
+        let aside = placed.aside.unwrap();
+        assert_eq!(place.says("code/docs"), said("a\nc\n", "xz"));
+        if !settles {
+            place.home().put_back(&place.at("crossing")).unwrap();
+            assert_eq!(place.says("code/docs"), said("a\nb\n", "xy"));
+            assert!(!kept.exists());
+            continue;
+        }
+        for _ in 0..2 {
+            place.home().settle(&place.at("crossing")).unwrap();
+        }
+        let talk = Talk::unpacked(&aside);
+        assert_eq!(fs::read_to_string(talk.file).unwrap(), "a\nb\n");
+        let beside = fs::read_to_string(talk.beside.join("sub/a.txt"));
+        assert_eq!(beside.unwrap(), "xy");
+        assert_eq!(place.says("code/docs"), said("a\nc\n", "xz"));
+        assert!(place.is_clean());
+        place.comes("a\nc\nd\n", "xz");
+        let again = place.place_keeping("code/docs", Some(&kept)).unwrap();
+        assert!(again.aside.is_none());
+    }
+}
+
+#[test]
 fn a_talk_kept_twice_or_in_the_way_is_refused() {
     let place = Place::new();
     place.lives("code/docs", "a\n", "x");
@@ -159,6 +194,7 @@ fn closing_at_any_step_never_loses_what_was_there() {
                     stage: Stage::Placing,
                     new: new.clone(),
                     before: Some(before.clone()),
+                    aside: None,
                 };
                 write_record(&crossing, &record).unwrap();
                 let moves = [

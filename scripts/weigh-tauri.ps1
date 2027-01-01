@@ -17,7 +17,7 @@ param(
   [int[]]$FirstOpen = @(),
   [ValidateSet("0", "5", "bandeja", "tunel")]
   [string[]]$Only = @("0", "5", "bandeja"),
-  [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "docs\regua-windows.json"),
+  [string]$Ruler = (Join-Path (Split-Path $PSScriptRoot -Parent) "scripts\regua-windows.json"),
   [string]$RulerKey = ""
 )
 $ErrorActionPreference = "Stop"
@@ -304,6 +304,8 @@ if ($Only -contains "tunel") {
     $hostId = [int]$hosts[0].ProcessId
     if (-not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: aberto." -Quiet)) { throw "o que o túnel diz devia chegar ao log da Bridge ($tunnelLog), e não chegou." }
     Write-Output "o que o túnel diz chegou ao log da Bridge."
+    for ($i = 0; $i -lt 30 -and -not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: o servidor da pesagem respondeu." -Quiet); $i++) { Start-Sleep -Seconds 1 }
+    if (-not (Select-String -LiteralPath $tunnelLog -SimpleMatch "bridge-host: o servidor da pesagem respondeu." -Quiet)) { throw "o túnel só pesa o uso real com um relé e um servidor por HTTPS, e o servidor não respondeu: a medida não valia." }
     Test-Weight "o túnel sozinho" $hostId $false $capHost $MaxCpu
     Test-Weight "a Bridge com o túnel, 0 agentes" $app.Id $true $capBoth $MaxCpu
     & taskkill /PID $app.Id /F | Out-Null
@@ -311,6 +313,19 @@ if ($Only -contains "tunel") {
     for ($i = 0; $i -lt 20 -and (Get-Process -Id $hostId -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
     if (Get-Process -Id $hostId -ErrorAction SilentlyContinue) { throw "a Bridge morreu e o bridge-host.exe (pid $hostId) continuou aberto 10 s depois." }
     Write-Output "a Bridge morreu à força, e o túnel saiu sozinho."
+    $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path (Split-Path $exe -Parent) "bridge-host.exe"), "--weigh-alone")
+    $start.UseShellExecute = $false
+    $start.RedirectStandardInput = $true
+    $alone = [System.Diagnostics.Process]::Start($start)
+    try {
+      Start-Sleep -Seconds $Settle
+      if ($alone.HasExited) { throw "o túnel sem servidor fechou sozinho (saída $($alone.ExitCode))." }
+      Test-Weight "o túnel sem servidor nem relé" $alone.Id $false (Get-MemoryCap "anfitriaoSemServidor" 0) $MaxCpu
+    }
+    finally {
+      if (-not $alone.HasExited) { $alone.Kill() }
+      $alone.WaitForExit(10000) | Out-Null
+    }
   }
   finally {
     if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
@@ -324,7 +339,7 @@ $rule = Read-Ruler $Ruler
 $cap0 = Format-Number (Get-MemoryCap "0" $MaxMB)
 $cap5 = Format-Number (Get-MemoryCap "5" $MaxMB)
 $capTray = Format-Number (Get-MemoryCap "bandeja" $TrayMaxMB)
-Write-Output "a régua (docs/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 agentes, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
+Write-Output "a régua (scripts/regua-windows.json, medida no main $($rule.sha.Substring(0, 7))): o pico de memória vai até a base ×$(Format-Number ([double]$rule.fator)), ou $MaxMB MB se for menos ($cap0 MB com 0 agentes, $cap5 MB com 5), e na bandeja ou $TrayMaxMB MB se for menos ($capTray MB). A CPU fica fora da régua do CI, porque a mediana do mesmo código varia de 0,14% a 0,60% no runner: o teto dela segue $MaxCpu%, e o +25% dela se confere no Windows de verdade (W10)."
 foreach ($sessions in @("0", "5" | Where-Object { $Only -contains $_ })) {
   $app = Start-Process -FilePath $exe -ArgumentList "--demo", "--demo-sessions", $sessions, "--demo-glass", "nenhum" -PassThru
   try {

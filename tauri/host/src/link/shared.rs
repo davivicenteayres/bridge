@@ -1,7 +1,7 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
-use crate::crossing::ledger::KeptAside;
 use crate::hands::KeptHere;
 use crate::photo::{Kind, Photo, Unopened};
+use crate::told_names::ToldName;
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
@@ -12,13 +12,15 @@ use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
 use crate::code::guarded::{self, Change, Line, Sign};
 use crate::code::repo::Sha;
-use crate::computers::{Forgotten, Gone, Listed};
+use crate::computers::{ForgotYou, Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
-use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
+use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, Stands, WhyLeftOut};
+use crate::errands::Stays;
+use crate::forgetting;
 use crate::frozen::Names;
 use crate::hands::{
-    Agent, AgentKind, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving,
+    Agent, AgentKind, AgentList, Arrival, Because, BothStand, CodeThere, Ending, Followed, Giving,
     LastMessage, Looking, May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying,
     Stopped, Stuck, Taking, Which, Why,
 };
@@ -172,6 +174,12 @@ fn both_sides_read_and_sign_the_same_words() {
             nonce: Base64Bytes([3; 32]),
         })));
     }
+    asked.push(confirms(ToConfirm::Forget(forgetting::Standing {
+        at: TO,
+        by: FROM,
+        gone: MachineId::new([5; 32]),
+        bridge: [7; 32],
+    })));
     let shared = shared("asks");
     assert_eq!(shared.len(), asked.len());
     for (shared, (what, text)) in shared.iter().zip(asked) {
@@ -280,12 +288,29 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
             may: May::TurnOnAnyway,
         },
+        Wanted::TurnOnHere {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            may: May::TakeBack,
+        },
+        Wanted::Choose {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            stays: Stays::Here,
+        },
+        Wanted::Choose {
+            crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
+            stays: Stays::There,
+        },
         Wanted::CancelComing {
             crossing: CrossingId::new(&"a".repeat(32)).unwrap(),
         },
         Wanted::Crossings,
         Wanted::SawKeptAside {
             crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+            is_talk: false,
+        },
+        Wanted::SawKeptAside {
+            crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+            is_talk: true,
         },
         Wanted::SetUnreadableAside,
         Wanted::Login {
@@ -364,6 +389,8 @@ fn news() -> Vec<News> {
         left_out: left_out(Some(WhyLeftOut::ClaudeCodeWontRead), false, true),
         kept_aside: None,
         has_code: false,
+        two: None,
+        kept_talk: None,
     };
     let agents = AgentList {
         agents: vec![Agent {
@@ -401,17 +428,23 @@ fn news() -> Vec<News> {
         Ended::Crossings {
             known: vec![known],
             unreadable: 1,
-            stuck: [May::TurnOn, May::TurnOnAnyway, May::Cancel]
-                .map(stuck)
+            stuck: [
+                May::TurnOn,
+                May::TurnOnAnyway,
+                May::Cancel,
+                May::TakeBack,
+                May::Choose,
+            ]
+            .map(stuck)
+            .to_vec(),
+            kept: [("/work/docs", Some(tree())), ("/work/kept", None)]
+                .map(|(folder, commit)| KeptHere {
+                    crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+                    name: Some("docs-1".to_owned()),
+                    folder: folder.to_owned(),
+                    commit,
+                })
                 .to_vec(),
-            kept: vec![KeptHere {
-                crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
-                name: Some("docs-1".to_owned()),
-                kept: KeptAside {
-                    folder: "/work/docs".to_owned(),
-                    commit: tree(),
-                },
-            }],
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
@@ -512,6 +545,18 @@ fn news() -> Vec<News> {
     news.push(News::Ended(Ended::BoxFailed));
     let unknown = Outcome::NotDone(Why::KindUnknown);
     news.push(News::Ended(Ended::Done(unknown)));
+    let old = Done::NotDone(account::Why::NeedsUpdate);
+    news.push(News::Ended(Ended::OfAccount(old)));
+    news.push(News::Met {
+        number: "042917".to_owned(),
+        seconds_left: 300,
+        with: Short {
+            number: 2,
+            since: 5,
+            says_it_is: System::Unknown,
+            entered_by_code: true,
+        },
+    });
     news
 }
 
@@ -657,6 +702,7 @@ fn of_account() -> [Done; 11] {
             slow_until: None,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
+            links: Some(Box::new([[2, 3]].into())),
             machines: vec![mac, linux],
         }),
         Done::AccountChanged,
@@ -716,11 +762,26 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 vouched: BTreeSet::new(),
             },
         ]),
+        ToBridge::ToldNames(vec![ToldName {
+            number: 4,
+            name: "Another Computer".to_owned(),
+        }]),
         ToBridge::Forgotten(vec![Forgotten {
             machine: FROM,
             not_told: BTreeSet::from([TO]),
         }]),
-        ToBridge::ForgotYou(vec![TO]),
+        ToBridge::ForgotYou(vec![
+            ForgotYou {
+                machine: TO,
+                controls: true,
+                by: None,
+            },
+            ForgotYou {
+                machine: FROM,
+                controls: false,
+                by: Some(MachineId::new([5; 32])),
+            },
+        ]),
         ToBridge::Gone(vec![
             Gone {
                 machine: FROM,
@@ -833,5 +894,16 @@ fn stuck(may: May) -> Stuck {
         agent: AGENT.to_owned(),
         name: (may != May::Cancel).then(|| "docs-1".to_owned()),
         may,
+        two: matches!(may, May::TakeBack | May::Choose).then(|| {
+            let stands = |changed, messages| Stands {
+                is_awake: may == May::Choose,
+                changed: Some(changed),
+                messages,
+            };
+            BothStand {
+                here: stands(1_700_000_000, Some(3)),
+                there: stands(1_700_000_600, None),
+            }
+        }),
     }
 }

@@ -4,6 +4,7 @@ public struct HostBox: Sendable, Equatable {
     public enum Shows: Sendable, Equatable {
         case request
         case pass(HostAllows)
+        case leaves(HostMachine)
     }
 
     public let errand: UInt64
@@ -33,6 +34,8 @@ public struct HostGuard: Sendable {
         var confirmed: HostOrder?
         var hasAskedForPass = false
         var isSigned = false
+        var stands: [HostStandOrder] = []
+        var stoodWith: [BridgeName] = []
         var typed: String?
         var join: Join?
     }
@@ -119,9 +122,16 @@ public struct HostGuard: Sendable {
             kept[errand]?.confirmed = order
             return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: what.text))
         case .pass(let pass):
-            guard !known.hasAskedForPass, known.confirmed == nil, pass.to == known.request.machine else { return .refuse }
+            guard !known.hasAskedForPass, known.confirmed == nil, pass.to == known.request.ordered else { return .refuse }
             kept[errand]?.hasAskedForPass = true
             return .ask(HostBox(errand: errand, request: known.request, shows: .pass(pass.allows), bridge: bridge, text: what.text))
+        case .forget(let standing):
+            guard known.request == .forget(standing.gone), Set([standing.at, standing.by, standing.gone]).count == 3, !known.stoodWith.contains(bridge),
+                known.stands.allSatisfy({ $0.at != standing.at && $0.by == standing.by })
+            else { return .refuse }
+            kept[errand]?.stands.append(standing)
+            kept[errand]?.stoodWith.append(bridge)
+            return .ask(HostBox(errand: errand, request: known.request, shows: .leaves(standing.at), bridge: bridge, text: what.text))
         }
     }
 }

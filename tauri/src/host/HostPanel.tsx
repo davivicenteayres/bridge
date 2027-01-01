@@ -135,15 +135,34 @@ const stuckButtons = {
   turnOn: "Ligar",
   turnOnAnyway: "Ligar aqui mesmo assim",
   cancel: "Cancelar a mudança",
+  takeBack: "Ligar aqui",
+  choose: "Ficar com o daqui",
 };
 
-function StuckCard({ line, button, act }: { line: string; button: string; act: () => void }) {
+function StuckCard({
+  line,
+  button,
+  act,
+  other = null,
+}: {
+  line: string;
+  button: string;
+  act: () => void;
+  other?: { button: string; act: () => void } | null;
+}) {
   return (
     <Glass className="host-errand">
       <p role="status">{line}</p>
-      <button type="button" className="capsule" onClick={act}>
-        {button}
-      </button>
+      <div className="host-choices">
+        <button type="button" className="capsule" onClick={act}>
+          {button}
+        </button>
+        {other === null ? null : (
+          <button type="button" className="capsule" onClick={other.act}>
+            {other.button}
+          </button>
+        )}
+      </div>
     </Glass>
   );
 }
@@ -178,11 +197,14 @@ export function HostNotices({
       ))}
       {view.kept.map((kept) => (
         <StuckCard
-          key={kept.crossing}
+          key={`${kept.crossing} ${kept.commit}`}
           line={keptAsideLine(kept)}
           button="Já vi"
           act={() =>
-            void store.ask({ kind: "sawKeptAside", crossing: kept.crossing }, shownAs("", another))
+            void store.ask(
+              { kind: "sawKeptAside", crossing: kept.crossing, isTalk: kept.commit === null },
+              shownAs("", another),
+            )
           }
         />
       ))}
@@ -199,6 +221,14 @@ export function HostNotices({
           line={line}
           button={stuckButtons[one.may]}
           act={() => void store.ask(unstick(one), shownOf(view, one))}
+          other={
+            one.may === "choose"
+              ? {
+                  button: "Ficar com o de lá",
+                  act: () => void store.ask(unstick(one, "there"), shownOf(view, one)),
+                }
+              : null
+          }
         />
       ))}
       {unreadable === null ? null : (

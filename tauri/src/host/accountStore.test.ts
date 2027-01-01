@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
 import { AccountStore } from "./accountStore.ts";
+import { refusalLine } from "../profile/profile.ts";
 import { readEvent, type HostDesk } from "./desk.ts";
 import type { Account, AccountEnded, AccountRequest, Met, You } from "./people.ts";
 import type { Unasked } from "./words.ts";
@@ -11,6 +12,7 @@ const account: Account = {
   mayCancel: false,
   deletion: null,
   notDelivered: [],
+  links: [],
   machines: [],
 };
 const met: Met = {
@@ -202,6 +204,22 @@ test("a program that closes while joining is unsure only after the number was se
   }
 });
 
+test("forgetting without the yes, or with a box that did not open, ends and forgets nobody", async () => {
+  const machine = "02".repeat(32);
+  for (const [ended, line] of [
+    ["notConfirmed", "Não foi confirmado. Ninguém foi esquecido."],
+    ["boxFailed", "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."],
+  ] as const) {
+    const { store, asked } = fake();
+    store.do({ kind: "forget", machine });
+    await settle();
+    const event = readEvent({ news: { errand: asked.length, what: { ended } } });
+    if (event) store.hear(event);
+    const { doing, refused, done } = store.read();
+    expect([doing, done, refused && refusalLine(refused)]).toEqual([null, null, line]);
+  }
+});
+
 test("only starting over forgets the person here; a refusal keeps everything", async () => {
   for (const ended of [
     { switchedAccount: { hasLeft: false } },
@@ -242,10 +260,12 @@ test("taking a computer out is done only when the server says so", async () => {
 test("the news of the account come through the same line as the others", () => {
   const read = [
     ...link.news.map(({ news }) => ({ news })),
-    ...link.others.filter((one) => "forgotten" in one || "forgotYou" in one || "gone" in one),
+    ...link.others.filter(
+      (one) => "forgotten" in one || "forgotYou" in one || "gone" in one || "toldNames" in one,
+    ),
   ].map(readEvent);
   const kinds = new Set(read.map((event) => event?.kind));
-  for (const kind of ["news", "account", "forgotten", "forgotYou", "gone"] as const)
+  for (const kind of ["news", "account", "forgotten", "forgotYou", "gone", "toldNames"] as const)
     expect(kinds.has(kind)).toBe(true);
   expect(readEvent({ opens: { errand: 3, url: "https://ours.example/go/1" } })).toEqual({
     kind: "opens",

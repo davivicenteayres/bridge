@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::about_you::AboutYou;
 use crate::account::{Desk as People, Here, Signs};
-use crate::client::{Server, ServerError, Web};
+use crate::client::{Call, Line, Server, ServerError, Web};
 use crate::computers::keep_telling;
 use crate::confirm::Role;
 use crate::desk::Desk;
@@ -22,6 +22,8 @@ use crate::launch::{
     peers_for, verdict,
 };
 use crate::link::{End, Link, ToBridge, Wish};
+use crate::login::Provider;
+use crate::logins;
 use crate::members::Book;
 use crate::names::Names;
 use crate::net::{Host, secured, with_relays_later};
@@ -33,7 +35,7 @@ use crate::readiness;
 use crate::roads::{Addresses, Settler, Ways};
 use crate::roster::{Roster, has_a_list};
 use crate::starting_again::Again;
-use crate::touch::{State, Touch};
+use crate::touch::{AT_REST, State, Touch};
 use crate::visits::Visits;
 use crate::vouching::giving::{self, Vouches};
 use crate::vouching::going::GoesWith;
@@ -56,11 +58,22 @@ pub fn run() -> ExitCode {
         eprintln!("bridge-host: não consegui guardar a ligação com a Bridge só pra mim.");
         return ExitCode::FAILURE;
     }
+    if mode == Mode::Logins {
+        return tells_the_logins();
+    }
     if is_told_to_control() {
         say("versão de testes: este Linux controla os outros.");
     }
+    #[cfg(feature = "keys-from-the-bridge")]
+    {
+        if !data_folder().is_some_and(|data| crate::proof_folder::is_one(&data)) {
+            eprintln!("bridge-host: versão de testes: só abro numa pasta feita para a prova.");
+            return ExitCode::FAILURE;
+        }
+        say("versão de testes: as chaves vêm da Bridge, e não do chip nem do Windows Hello.");
+    }
     let is_privileged = is_privileged();
-    let may_read = mode != Mode::Weigh && matches!(is_privileged, Ok(false));
+    let may_read = !mode.weighs() && matches!(is_privileged, Ok(false));
     let until = open_until(mode, cfg!(target_os = "linux"));
     let read = may_read.then(|| read_list(mode, until)).transpose();
     let (list, heard) = match read.map(Option::unwrap_or_default) {
@@ -89,6 +102,30 @@ pub fn run() -> ExitCode {
     ExitCode::from(verdict.exit_code())
 }
 
+fn tells_the_logins() -> ExitCode {
+    let verdict = verdict(Mode::Logins, &is_privileged(), 0);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    if verdict == Verdict::Open
+        && let Ok(runtime) = runtime
+    {
+        runtime.block_on(ask_the_logins(|it| {
+            drop(writeln!(std::io::stdout(), "{}", logins::line(it)));
+        }));
+    }
+    ExitCode::from(verdict.exit_code())
+}
+
+async fn ask_the_logins(says: impl Fn(&[Provider])) {
+    if let Some(place) = ACCOUNTS
+        && let Some(web) = Web::new(place)
+    {
+        let folder = list_folder().filter(|it| it.is_dir());
+        logins::ask(&web, place, folder.as_deref(), says).await;
+    }
+}
+
 fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |since| since.as_secs())
@@ -112,7 +149,9 @@ fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let link = link.filter(|_| role_here() == Role::Controls);
     let list = match mode {
         Mode::Join => list_or_new(&folder, link, now()).map(Some),
-        Mode::Serve | Mode::Weigh => list_at(&folder, link, now()),
+        Mode::Serve | Mode::Weigh | Mode::WeighAlone | Mode::Logins => {
+            list_at(&folder, link, now())
+        }
     };
     let list = list.map_err(|why| why.to_string())?;
     Ok((list, heard))
@@ -148,13 +187,7 @@ async fn serve(
     talk: Option<Talk>,
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
-    let relays: Vec<RelayUrl> = match mode {
-        Mode::Serve | Mode::Join => ACCOUNTS
-            .and_then(|place| place.parse().ok())
-            .into_iter()
-            .collect(),
-        Mode::Weigh => iroh::defaults::prod::default_relay_map().urls(),
-    };
+    let relays = relays_for(mode, ACCOUNTS);
     let Some(data) = data_folder() else {
         eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
         return ExitCode::FAILURE;
@@ -178,7 +211,7 @@ async fn serve(
     let here = MachineId::new(*identity.public().as_bytes());
     #[cfg(unix)]
     let kept_in = data.clone();
-    let hands = CoreHands::here(data, mode != Mode::Weigh);
+    let hands = CoreHands::here(data, !mode.weighs());
     hands.is_here(here);
     let list = list.map(|list| Arc::new(Mutex::new(list)));
     let book = list.clone().map(|list| {
@@ -210,7 +243,7 @@ async fn serve(
     let last_seen = folder.map(|folder| LastSeenAt::read(&folder, here));
     let build = || {
         let builder = secured(identity.clone(), &relays, host.guests());
-        if mode == Mode::Weigh || relays.is_empty() {
+        if mode.weighs() || relays.is_empty() {
             builder
         } else {
             with_relays_later(builder)
@@ -290,7 +323,7 @@ async fn serve(
             },
         })
     });
-    let is_alone = talk.is_none() && mode != Mode::Weigh;
+    let is_alone = talk.is_none() && !mode.weighs();
     if let (Some(Talk { link, wishes }), Some(bridges)) = (talk, bridges.clone()) {
         let ways = Arc::new(Ways {
             endpoint: endpoint.clone(),
@@ -366,6 +399,11 @@ async fn serve(
         }
     };
     let hears_the_terminal = hears_the_terminal(people.filter(|_| is_alone), mode);
+    if mode == Mode::Weigh
+        && let Some(place) = first_public_relay()
+    {
+        tokio::spawn(asks_as_the_accounts_do(place.to_string()));
+    }
     say("aberto.");
     let code = tokio::select! {
         () = Arc::clone(&host).serve(endpoint.clone()) => ExitCode::FAILURE,
@@ -375,6 +413,37 @@ async fn serve(
     };
     endpoint.close().await;
     code
+}
+
+fn relays_for(mode: Mode, accounts: Option<&str>) -> Vec<RelayUrl> {
+    let one = match mode {
+        Mode::Serve | Mode::Join => accounts.and_then(|place| place.parse().ok()),
+        Mode::Weigh => first_public_relay(),
+        Mode::WeighAlone | Mode::Logins => None,
+    };
+    one.into_iter().collect()
+}
+
+fn first_public_relay() -> Option<RelayUrl> {
+    let all: Vec<RelayUrl> = iroh::defaults::prod::default_relay_map().urls();
+    all.into_iter().min()
+}
+
+async fn asks_as_the_accounts_do(place: String) {
+    let Some(web) = Web::new(place.trim_end_matches('/')) else {
+        return;
+    };
+    loop {
+        let call = Call {
+            path: "/ping".to_owned(),
+            signed: None,
+        };
+        say(match web.call(call).await {
+            Some(_) => "o servidor da pesagem respondeu.",
+            None => "o servidor da pesagem não respondeu.",
+        });
+        tokio::time::sleep(AT_REST).await;
+    }
 }
 
 fn list_folder() -> Option<PathBuf> {
@@ -463,7 +532,7 @@ use terminal::{commanded, hears_the_terminal};
 
 #[cfg(unix)]
 mod terminal {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::sync::Arc;
@@ -473,8 +542,9 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::keyring::list_or_new;
+    use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
+    use crate::login::Provider;
     use crate::readiness::{Around, NOT_JOINED, status};
     use crate::roster::has_a_list;
     use crate::service::{self, Failed};
@@ -483,7 +553,7 @@ mod terminal {
         why_not, yes,
     };
 
-    use super::{ACCOUNTS, by_the_bridge, list_folder, now, open, say};
+    use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
 
     const CLOSES_IN: usize = 100;
     const LOOKS_EVERY: Duration = Duration::from_millis(200);
@@ -535,6 +605,12 @@ mod terminal {
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if command == Command::Install && !is_joined {
             Out.say(NOT_JOINED);
+            return ExitCode::FAILURE;
+        }
+        if command == Command::Install
+            && let Some(why) = never_opens()
+        {
+            Out.say(&why);
             return ExitCode::FAILURE;
         }
         if command == Command::Install {
@@ -614,6 +690,7 @@ mod terminal {
             services: services.as_deref(),
             user: rustix::process::geteuid().as_raw(),
             is_joined: list_folder().is_some_and(|folder| has_a_list(&folder)),
+            never_opens: &never_opens,
         };
         match place() {
             Ok(place) => status(&place, around, screen).await,
@@ -685,6 +762,10 @@ mod terminal {
         }
     }
 
+    fn never_opens() -> Option<String> {
+        why_it_never_opens(&list_folder()?, now())
+    }
+
     fn has_closed() -> bool {
         (0..CLOSES_IN).any(|_| {
             let is_free = list_folder().is_some_and(|it| list_or_new(&it, None, now()).is_ok());
@@ -695,12 +776,18 @@ mod terminal {
         })
     }
 
+    async fn known() -> Vec<Provider> {
+        let known = RefCell::new(Vec::new());
+        ask_the_logins(|it| *known.borrow_mut() = it.to_vec()).await;
+        known.into_inner()
+    }
+
     async fn run(command: Command<'_>, place: &Path, screen: &Terminal) -> Ended {
         match command {
-            Command::Login(with) => login(place, with, screen).await,
+            Command::Login(with) => login(place, with, known, screen).await,
             Command::StartOver => start_over(place, screen).await,
             _ => {
-                let ended = join(place, screen).await;
+                let ended = join(place, known, screen).await;
                 if let (Ended::Joined, Some(ours)) = (ended, ours()) {
                     let _ = allow(&ours, screen).await;
                 }
@@ -815,5 +902,28 @@ mod terminal {
             Failed::NotWritten => "Não consegui escrever ou apagar o arquivo do serviço.",
             Failed::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, relays_for};
+
+    #[test]
+    fn without_an_accounts_server_no_relay_is_used() {
+        for mode in [Mode::Serve, Mode::Join] {
+            assert!(relays_for(mode, None).is_empty());
+            let one = relays_for(mode, Some("https://contas.example"));
+            let [only] = one.as_slice() else {
+                panic!("one server, one relay: {one:?}");
+            };
+            assert_eq!(only.host_str(), Some("contas.example"));
+        }
+    }
+
+    #[test]
+    fn the_weighing_has_one_relay_and_alone_has_none() {
+        assert_eq!(relays_for(Mode::Weigh, None).len(), 1);
+        assert!(relays_for(Mode::WeighAlone, Some("https://contas.example")).is_empty());
     }
 }

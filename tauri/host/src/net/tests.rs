@@ -833,6 +833,8 @@ async fn a_piece_nobody_expects_or_too_big_closes_the_line_and_keeps_nothing() {
 
 mod far;
 mod meeting;
+mod relay;
 mod road;
+mod trust;
 #[cfg(unix)]
 mod ways;

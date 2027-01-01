@@ -6,7 +6,7 @@ import { AccountStore } from "../host/accountStore.ts";
 import { demoDesk, readEvent } from "../host/desk.ts";
 import { readAccountNews, type AccountEnded, type AccountRequest } from "../host/people.ts";
 import { hear, send, waiting } from "./join.ts";
-import { leavesToo, saidOf, whereToVouch } from "./vouch.ts";
+import { confirms, leavesToo, saidOf, whereToVouch } from "./vouch.ts";
 import { Vouch } from "./Vouch.tsx";
 
 const server = "02".repeat(32);
@@ -223,4 +223,26 @@ test("once the failed request is gone, the box can only be closed", async () => 
   expect(over).not.toHaveProperty("mayRetry");
   store.retryVouch();
   expect(store.read().vouching).toBe(over);
+});
+
+const listed = (at: string, name: string, controls: boolean, isWaiting = false) => ({
+  machine: at.repeat(32),
+  name,
+  system: null,
+  controls,
+  waiting: isWaiting,
+});
+
+test("forgetting one that controls says, for each that only receives, that a yes comes next", () => {
+  const torre = listed("05", "Torre", true);
+  const all = [
+    torre,
+    listed("02", "Servidor", false),
+    listed("04", "Novo", false, true),
+    listed("06", "Mac", true),
+  ];
+  const line =
+    "Para o tirar de “Servidor”, você confirma a seguir. Saem também os que ele deixou entrar lá.";
+  expect(confirms(torre, all)).toEqual([line]);
+  expect(confirms({ machine: "05".repeat(32), controls: false }, all)).toEqual([]);
 });

@@ -22,6 +22,7 @@ use crate::order::Action;
 use crate::peers::MachineId;
 
 mod carrying;
+mod choosing;
 mod conducting;
 mod moving;
 mod receiving;
@@ -30,13 +31,14 @@ mod stuck;
 mod waiting;
 
 pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};
+pub use choosing::Claim;
 pub use conducting::{
     BIG, Because, Cancelled, Errand, Far, KeptHere, Lost, Moved, OpensWithout, Orders, Told,
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
-pub use stuck::{May, Stuck};
+pub use stuck::{BothStand, May, Stuck};
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
 
@@ -266,6 +268,7 @@ pub enum Why {
     Moving,
     OneAtATime,
     CrossingClosed,
+    WentElsewhere,
     CrossingsUnread,
     NotYet,
     NoClaude,
@@ -307,6 +310,9 @@ struct Core {
     advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
     this_one: OnceLock<MachineId>,
+    wanting: std::sync::Mutex<BTreeMap<String, choosing::Wanting>>,
+    silent: std::sync::Mutex<BTreeSet<String>>,
+    asked_at: std::sync::Mutex<BTreeMap<MachineId, tokio::time::Instant>>,
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -358,6 +364,9 @@ impl CoreHands {
             advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
             this_one: OnceLock::new(),
+            wanting: std::sync::Mutex::default(),
+            silent: std::sync::Mutex::default(),
+            asked_at: std::sync::Mutex::default(),
         }))
     }
 
@@ -441,6 +450,14 @@ impl Core {
         go(still)?;
         let session = self.running(&which.agent).await?;
         go(still)?;
+        if let Some(known) = self.one_of_two(&which.agent)
+            && !self.comes_back_whole(&known, &session)
+        {
+            let short = session.short_id.as_deref().ok_or(Why::NotFound)?;
+            self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+            held(&self.waiting).lose_all(&which.agent, Why::Stopped);
+            return Ok(Outcome::Stopped(Stopped { still_listed: true }));
+        }
         let ended = session_end::end(&self.sessions, &session).await;
         let still_listed = match ended.state {
             EndState::Removed => false,
@@ -638,7 +655,8 @@ impl Core {
 
     fn why_not_listed(&self, agent: &str) -> Why {
         let on_the_way = self.on_the_way();
-        if on_the_way.iter().any(|one| one.agent == agent) {
+        let is_locked = self.one_of_two(agent).is_some() && self.holds(agent, false) == Ok(true);
+        if is_locked || on_the_way.iter().any(|one| one.agent == agent) {
             Why::Moving
         } else {
             Why::NotFound

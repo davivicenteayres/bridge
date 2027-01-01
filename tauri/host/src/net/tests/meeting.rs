@@ -102,6 +102,7 @@ impl OrderSigner for Locker {
 }
 
 mod leaving;
+mod standing;
 mod touching;
 mod visiting;
 mod vouching;
@@ -605,11 +606,10 @@ async fn a_disk_that_refuses_the_notice_still_cuts_the_forgotten_one() {
     assert!(a.host.not_told().await.is_empty());
 }
 
-fn word(by: &Computer, gone: MachineId) -> Notice {
+fn word(by: &Arc<Computer>, gone: MachineId) -> Notice {
     let text = notice_text(by.card().identity, gone);
-    let signed = by.orders.sign(&SystemRandom::new(), text.as_bytes());
-    let signed = signed.unwrap().as_ref().try_into().unwrap();
-    let signature = Base64Bytes(signed);
+    let signed = Locker(Arc::clone(by)).sign_list(&text).unwrap();
+    let signature = Base64Bytes(signed.try_into().unwrap());
     Notice { gone, signature }
 }
 

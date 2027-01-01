@@ -60,6 +60,10 @@ if [ -d tauri ]; then
         report "$token" < <(screen -F -e "$token")
     done
 fi
+if [ -e .git ]; then
+    private=$(git ls-files -- ':(glob,icase)**/AGENTS.local.md') || { echo "check-forbidden: o git não respondeu; nada foi conferido." >&2; exit 2; }
+    report "o AGENTS.local.md é só deste computador e nunca entra no git" <<< "$private"
+fi
 if [ "$found" -gt 0 ]; then
     echo "check-forbidden: $found uso(s) do que o AGENTS.md proíbe. JSON vira struct Decodable; estado entre threads vai num Mutex." >&2
     exit 1

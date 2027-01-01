@@ -1,8 +1,9 @@
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
+use crate::confirm::{Confirmation, Role};
 use crate::join::Card;
-use crate::order::{Base64Bytes, FORGET_HEADER, OrderSignature};
+use crate::order::{Base64Bytes, FORGET_HEADER, OrderSignature, STAND_HEADER};
 use crate::peers::MachineId;
 
 pub const MOST_AT_ONCE: usize = 64;
@@ -14,6 +15,68 @@ const ONE: usize = 32 + 64;
 pub struct Notice {
     pub gone: MachineId,
     pub signature: OrderSignature,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Stand {
+    pub by: MachineId,
+    pub gone: MachineId,
+    pub signature: Confirmation,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ToDeliver {
+    pub at: MachineId,
+    pub stand: Stand,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Standing {
+    pub at: MachineId,
+    pub by: MachineId,
+    pub gone: MachineId,
+    #[serde(serialize_with = "in_hex")]
+    pub bridge: [u8; 32],
+}
+
+fn in_hex<S: Serializer>(bytes: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&hex(bytes))
+}
+
+fn hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl Standing {
+    pub fn text(&self) -> String {
+        let Self {
+            at,
+            by,
+            gone,
+            bridge,
+        } = self;
+        let bridge = hex(bridge);
+        format!("{STAND_HEADER}\nat:{at}\nby:{by}\ngone:{gone}\nbridge:{bridge}\n")
+    }
+
+    pub const fn signed(self, signature: Vec<u8>) -> ToDeliver {
+        let Self { at, by, gone, .. } = self;
+        let signature = Confirmation(signature);
+        let stand = Stand {
+            by,
+            gone,
+            signature,
+        };
+        ToDeliver { at, stand }
+    }
+
+    pub fn is_by(&self, card: &Card, signature: &Confirmation) -> bool {
+        let is_theirs = card.identity == self.by && card.role == Role::Controls;
+        let key = card.confirms.as_ref().filter(|_| is_theirs);
+        key.is_some_and(|key| key.verifies(&self.text(), &signature.0))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,7 +122,7 @@ pub fn opened(mail: &[u8]) -> Vec<Notice> {
 
 #[cfg(test)]
 mod tests {
-    use bridge_accounts::book::LONGEST_NOTICE;
+    use fake_accounts::LONGEST_NOTICE;
 
     use super::*;
 

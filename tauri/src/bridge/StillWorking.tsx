@@ -2,7 +2,7 @@ export const stillWorkingTexts = {
   wait: "Esperar mais",
   stop: "Parar mesmo assim",
   keep: "Deixar ligado",
-  cost: '"Parar mesmo assim" para todos já, e o que estiver a meio se perde.',
+  cost: '"Parar mesmo assim" para todos agora, e o que estiver no meio se perde.',
 };
 
 export type StillWorkingAnswer = "wait" | "stop" | "keep";

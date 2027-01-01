@@ -23,7 +23,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, orders, noClaude, nobody }
+    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
@@ -96,7 +96,7 @@ public actor DemoHostDesk: HostDesk {
             told.yield(.news(errand: errand, asks))
             await withCheckedContinuation { waits[errand] = $0 }
         }
-        if request.isMove {
+        if request.isMove, shows != .box {
             for step in 1...10 where !Task.isCancelled {
                 told.yield(.news(errand: errand, .goes(at: UInt64(step), of: 10)))
                 await pause(.milliseconds(600))
@@ -110,7 +110,7 @@ public actor DemoHostDesk: HostDesk {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .stuck, .noClaude, .nobody, nil: nil
+        case .stuck, .box, .noClaude, .nobody, nil: nil
         }
     }
 
@@ -122,12 +122,12 @@ public actor DemoHostDesk: HostDesk {
         case .bringHere(_, let agent, _, _):
             list = list.without(agent)
             return .moved(.arrived(.awake))
-        case .sendAway: return .moved(.arrived(.awake))
+        case .sendAway: return .moved(shows == .box ? .stayed(.boxFailed) : .arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say: return .done(.said(.delivered))
         case .crossings:
             return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
-        case .turnOnHere(let crossing, _):
+        case .turnOnHere(let crossing, _), .stays(_, let crossing, _, _):
             stuck.removeAll { $0.crossing == crossing }
             return .here(.back)
         case .cancelComing(let crossing):
@@ -147,9 +147,19 @@ public actor DemoHostDesk: HostDesk {
 
     private static let stuckOnes: [HostStuck] = {
         guard let server = HostMachine(String(repeating: "02", count: 32)) else { return [] }
-        let names = ["docs-1", "web-server-b1", "side-project-b1"]
-        return zip(names, HostStuck.May.allCases).enumerated().map { at, one in
-            HostStuck(crossing: String(repeating: "\(at + 1)", count: 32), with: server, agent: "\(at + 1)", name: one.0, may: one.1)
+        func two(_ here: Double, _ there: Double) -> HostStuck.BothStand {
+            func stands(_ minutes: Double, _ messages: UInt64) -> HostStuck.Stands {
+                .init(changed: UInt64(Date.now.addingTimeInterval(-60 * minutes).timeIntervalSince1970), messages: messages)
+            }
+            return .init(here: stands(here, 3), there: stands(there, 1))
+        }
+        let ones: [(String, HostStuck.May, HostStuck.BothStand?)] = [
+            ("docs-1", .turnOn, nil), ("web-server-b1", .turnOnAnyway, nil), ("side-project-b1", .cancel, nil),
+            ("docs-b2", .choose, two(12, 95)), ("docs-3", .takeBack, two(200, 130)),
+        ]
+        return ones.enumerated().map { at, one in
+            HostStuck(
+                crossing: String(repeating: "\(at + 1)", count: 32), with: server, agent: "\(at + 1)", name: one.0, may: one.1, two: one.2)
         }
     }()
 

@@ -2,8 +2,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use reqwest::Client;
 use reqwest::redirect::Policy;
+use reqwest::{Client, RequestBuilder};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tokio::time::{sleep, timeout};
@@ -13,6 +13,10 @@ use crate::join::{LASTS_SECONDS, Session, Side};
 use crate::joining::{MAX_MESSAGE_BYTES, Wire};
 use crate::order::encoded;
 use crate::peers::MachineId;
+use crate::trust;
+
+#[cfg(test)]
+pub(crate) mod tests;
 
 pub const HEADER: &str = "kiwibridge-accounts-v1";
 const ANSWER_LIFE: Duration = Duration::from_secs(10);
@@ -83,6 +87,8 @@ pub enum System {
     Mac,
     Windows,
     Linux,
+    #[serde(other)]
+    Unknown,
 }
 
 impl System {
@@ -157,7 +163,8 @@ struct Error {
 
 impl Web {
     pub fn new(place: &str) -> Option<Self> {
-        let client = Client::builder()
+        let client = trust::client()
+            .ok()?
             .https_only(true)
             .redirect(Policy::none())
             .timeout(ANSWER_LIFE)
@@ -183,20 +190,24 @@ impl Line for Web {
                 .header("x-bridge-signature", signed.signature)
                 .body(signed.body),
         };
-        let mut answer = request.send().await.ok()?;
-        if answer.status().is_server_error() {
+        trust::apart(answered(request)).await?
+    }
+}
+
+async fn answered(request: RequestBuilder) -> Option<Said> {
+    let mut answer = request.send().await.ok()?;
+    if answer.status().is_server_error() {
+        return None;
+    }
+    let is_good = answer.status().is_success();
+    let mut body = Vec::new();
+    while let Some(chunk) = answer.chunk().await.ok()? {
+        if body.len() + chunk.len() > LONGEST_ANSWER {
             return None;
         }
-        let is_good = answer.status().is_success();
-        let mut body = Vec::new();
-        while let Some(chunk) = answer.chunk().await.ok()? {
-            if body.len() + chunk.len() > LONGEST_ANSWER {
-                return None;
-            }
-            body.extend_from_slice(&chunk);
-        }
-        Some(Said { is_good, body })
+        body.extend_from_slice(&chunk);
     }
+    Some(Said { is_good, body })
 }
 
 impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
@@ -260,7 +271,11 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Server<L, S> {
             return serde_json::from_slice(&said.body).map_err(|_| ServerError::Strange);
         }
         let error = serde_json::from_slice::<Error>(&said.body);
-        Err(error.map_or(ServerError::Strange, |it| ServerError::Refused(it.error)))
+        Err(match error {
+            Ok(it) if it.error == "usedNonce" => ServerError::NoAnswer,
+            Ok(it) => ServerError::Refused(it.error),
+            Err(_) => ServerError::Strange,
+        })
     }
 
     pub fn name(&self) -> &str {

@@ -85,6 +85,15 @@ struct Record {
     stage: Stage,
     new: Talk,
     before: Option<Talk>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    aside: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Placing {
+    pub new: Talk,
+    before: Option<Talk>,
+    pub aside: Option<PathBuf>,
 }
 
 pub struct Home {
@@ -129,12 +138,19 @@ impl Home {
         id: &TalkId,
         folder: &Path,
         unpacked: &Path,
-    ) -> Result<(Talk, Option<Talk>), HomeError> {
+        aside: Option<&Path>,
+    ) -> Result<Placing, HomeError> {
         let new = Talk::within(&self.projects.join(folder_name(folder)?), id);
         let before = self.find(id)?;
+        let mut goes_aside = None;
         match &before {
             Some(before) => {
-                goes_on(before, &Talk::unpacked(unpacked))?;
+                match (goes_on(before, &Talk::unpacked(unpacked)), aside) {
+                    (Err(HomeError::NotTheSameTalk), Some(aside)) => {
+                        goes_aside = Some(aside.join(&id.0));
+                    }
+                    (told, _) => told?,
+                }
                 if *before != new && !new.is_free()? {
                     return Err(HomeError::Changed);
                 }
@@ -142,7 +158,11 @@ impl Home {
             None if !new.is_free()? => return Err(HomeError::Changed),
             None => {}
         }
-        Ok((new, before))
+        Ok(Placing {
+            new,
+            before,
+            aside: goes_aside,
+        })
     }
 
     pub fn place(
@@ -151,10 +171,12 @@ impl Home {
         folder: &Path,
         unpacked: &Path,
         crossing: &Path,
-    ) -> Result<Talk, HomeError> {
+        aside: Option<&Path>,
+    ) -> Result<Placing, HomeError> {
         self.put_back(crossing)?;
         let coming = Talk::unpacked(unpacked);
-        let (new, before) = self.fits(id, folder, unpacked)?;
+        let placing = self.fits(id, folder, unpacked, aside)?;
+        let Placing { new, before, aside } = placing.clone();
         let within = new.file.parent().ok_or(HomeError::FolderName)?.to_owned();
         fs::create_dir_all(&self.projects)?;
         if !is_there(&within)? {
@@ -165,6 +187,7 @@ impl Home {
             stage: Stage::Placing,
             new,
             before,
+            aside,
         };
         write_record(crossing, &record)?;
         let moved = move_in(&record, &coming, crossing);
@@ -172,7 +195,7 @@ impl Home {
             self.put_back(crossing)?;
             return Err(why.into());
         }
-        Ok(record.new)
+        Ok(placing)
     }
 
     pub fn put_back(&self, crossing: &Path) -> Result<(), HomeError> {
@@ -196,6 +219,16 @@ impl Home {
     }
 
     pub fn settle(&self, crossing: &Path) -> Result<(), HomeError> {
+        if let Some(Record {
+            before: Some(_),
+            aside: Some(aside),
+            ..
+        }) = read_record(crossing)?
+        {
+            fs::create_dir_all(&aside)?;
+            back(&crossing.join(BEFORE_BESIDE), &aside.join("beside"))?;
+            back(&crossing.join(BEFORE_TALK), &aside.join("talk.jsonl"))?;
+        }
         gone(fs::remove_file(crossing.join(RECORD)))?;
         sync_folder(crossing)?;
         gone(fs::remove_file(crossing.join(BEFORE_TALK)))?;
@@ -355,6 +388,7 @@ mod kept_by_earlier {
             stage: Stage::PuttingBack,
             new: talk("new"),
             before: Some(talk("before")),
+            aside: Some("/Users/dev/conversas-guardadas/docs-1".into()),
         };
         frozen::still_reads("placing", &now);
         frozen::still_says("placing-words", &[("stage", frozen::words::<Stage>())]);

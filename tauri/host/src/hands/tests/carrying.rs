@@ -3,6 +3,9 @@ use std::io::Write;
 use std::pin::pin;
 use std::process::{Command, Stdio};
 use std::task::Poll;
+use std::time::Duration;
+
+use tokio::time::timeout;
 
 use super::conducting::{
     Fault, THERE, Wire, both_control, check, go_with, lands_with, opened_with, pair, powers,
@@ -221,6 +224,35 @@ async fn one_that_closed_with_the_code_in_place_tidies_it_up_alone_when_it_opens
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn tidying_up_waits_its_turn_and_leaves_the_code_that_arrived_meanwhile() {
+    let steps = {
+        let (here, there) = with_code(false);
+        let seen = seen(&here).await;
+        let wire = Wire::new(&there, None);
+        go_with(&here, &wire, false, Some((&seen, true))).await;
+        wire.steps()
+    };
+    let (here, there) = with_code(false);
+    let sha = seen(&here).await;
+    let wire = Wire::new(&there, Some((steps - 1, Fault::AllFrom)));
+    go_with(&here, &wire, false, Some((&sha, true))).await;
+    let known = there.arrivals.ledger().all().unwrap().remove(0);
+    assert_eq!(known.phase, Phase::Receiving);
+    let core = &there.hands.0;
+    let turn = core.changing.lock().await;
+    let mut tidies = pin!(core.finish_code());
+    let soon = Duration::from_secs(1);
+    assert!(timeout(soon, &mut tidies).await.is_err());
+    let landed = core.land(MAC, &known.id, None).await;
+    assert!(landed.is_ok(), "{landed:?}");
+    has_all_of_it(&there, "landed");
+    assert!(timeout(soon, &mut tidies).await.is_err());
+    drop(turn);
+    tidies.await;
+    has_all_of_it(&there, "tidied");
+}
+
 async fn until_it_closes<T>(work: impl Future<Output = T>, rests: usize) -> Option<T> {
     let (mut work, mut left) = (pin!(work), rests);
     std::future::poll_fn(|context| {
@@ -293,8 +325,12 @@ async fn what_the_person_changed_meanwhile_is_told_until_it_is_seen() {
     let there = there.reopen();
     let told = there.hands.kept_aside().unwrap();
     assert_eq!(told.len(), 1);
-    assert_eq!((&told[0].crossing, &told[0].kept), (&known.id, &kept));
-    there.hands.saw_kept_aside(&known.id).await.unwrap();
+    let (folder, commit) = (&told[0].folder, told[0].commit.as_ref());
+    assert_eq!(&told[0].crossing, &known.id);
+    assert_eq!((folder, commit), (&kept.folder, Some(&kept.commit)));
+    there.hands.saw_kept_aside(&known.id, true).await.unwrap();
+    assert_eq!(there.hands.kept_aside().unwrap().len(), 1);
+    there.hands.saw_kept_aside(&known.id, false).await.unwrap();
     assert!(there.hands.kept_aside().unwrap().is_empty());
 }
 

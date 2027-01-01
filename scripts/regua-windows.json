@@ -1,0 +1,34 @@
+{
+  "sha": "3d43bd13de199847e2a80c21d09645e86d046c09",
+  "medidaEm": "2026-12-17",
+  "fator": 1.25,
+  "runs": [50211221893, 50209060941, 50206829081, 50203623945, 50203368583],
+  "pesagem": {
+    "0": { "picoMB": 82.1 },
+    "5": { "picoMB": 81.6 },
+    "anfitriao": {
+      "picoMB": 6.1,
+      "medidaEm": { "sha": "e5680b5a5c85715f0107f6affc1bb34834066fb2", "runs": [53125726564] },
+      "motivo": "O uso real: um relé e o servidor por HTTPS ao mesmo endereço. É o main só com a pesagem nova (ramo ensaio-peso-base, 9e21dbf1), e o maior pico de 3 máquinas. A base de antes, 3,8 MB, media os relés públicos sem servidor (T17135)."
+    },
+    "anfitriaoSemServidor": {
+      "picoMB": 1.9,
+      "medidaEm": { "sha": "e5680b5a5c85715f0107f6affc1bb34834066fb2", "runs": [53125726564] },
+      "motivo": "Um programa sem servidor de contas, que não usa relé nenhum (T17135)."
+    },
+    "bandeja": {
+      "picoMB": 66.3,
+      "medidaEm": {
+        "sha": "dd18dec6338ac31fd56d698e41cefe75dccbb4e1",
+        "runs": [50246114424, 50243108590, 50240072299, 50235950432, 50232971058]
+      }
+    }
+  },
+  "tamanho": {
+    "instaladorBytes": 3464914,
+    "pastaInstaladaBytes": 9691218,
+    "medidoEm": { "sha": "55e8ea02254926525fc55cfb9b1a369ce7912671", "run": 52644477989 },
+    "motivo": "O instalador passou a levar o bridge-host.exe, o túnel entre computadores (T13437). Antes, a base era de 1642379 e 4458594 bytes."
+  },
+  "cpuAoVivo": { "sha": "4464d1c3a5dc79f9a5aab3d24d7b298efc0926ff", "passo": "W10", "mensagem": 6901, "paradaPorcento": 0.07 }
+}

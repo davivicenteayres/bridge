@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 
@@ -28,13 +29,19 @@ fn post(scene: &Scene, at: usize) -> Post<Loses, impl Fn(&str) -> Vec<u8>> {
 struct Two {
     scene: Scene,
     ids: [MachineId; 2],
+    who_controls: BTreeMap<MachineId, bool>,
 }
 
 impl Two {
     async fn new() -> Self {
         let scene = scene([Role::Controls, Role::Receives]).await;
         let ids = [0, 1].map(|at| scene.safes[at].identity());
-        Self { scene, ids }
+        let who_controls = BTreeMap::from([(ids[0], true), (ids[1], false)]);
+        Self {
+            scene,
+            ids,
+            who_controls,
+        }
     }
 
     async fn round<L: Line, S: Fn(&str) -> Vec<u8>>(
@@ -47,6 +54,7 @@ impl Two {
         let ours = address_of(self.ids[at], 5000);
         let with = With {
             bridges: &bridges,
+            who_controls: &self.who_controls,
             out: &BTreeSet::new(),
             mail: &BTreeMap::new(),
         };
@@ -262,7 +270,7 @@ async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other(
         has[1] |= !two.round(1, &mut linux, NOW).await.arrived.is_empty();
     }
     assert_eq!(has, [true, true]);
-    let (place, _folder) = accounts_with(two.ids).await;
+    let (place, _fake) = accounts_with(two.ids).await;
     *mac.server.line_mut() = line_to(&place, None);
     *linux.server.line_mut() = line_to(&place, None);
     let mut has = [false, false];
@@ -272,4 +280,86 @@ async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other(
         has[1] |= !two.round(1, &mut linux, later).await.arrived.is_empty();
     }
     assert_eq!(has, [true, true], "nobody joined them again");
+}
+
+#[tokio::test]
+async fn the_server_hears_who_only_receives() {
+    let two = Two::new().await;
+    let (place, fake) = accounts_with(two.ids).await;
+    let (mut mac, mut linux) = (post(&two.scene, 0), post(&two.scene, 1));
+    *mac.server.line_mut() = line_to(&place, None);
+    *linux.server.line_mut() = line_to(&place, None);
+    for _ in 0..2 {
+        two.round(0, &mut mac, NOW).await;
+        two.round(1, &mut linux, NOW).await;
+    }
+    let machine = two.ids[0];
+    let forgets = linux.server.ask("forget", &Other { machine }).await;
+    assert_eq!(is_done(forgets), Ok(true));
+    let seen = mac.server.ask("account", &Nothing {}).await;
+    let seen: serde_json::Value = seen.unwrap();
+    assert_eq!(seen["machines"][0]["isForgotten"], false, "{seen}");
+    assert_eq!(seen["mayCancel"], true);
+    drop(fake);
+}
+
+#[tokio::test]
+async fn a_bridge_whose_role_is_not_known_is_not_said() {
+    let mut two = Two::new().await;
+    let known = std::mem::take(&mut two.who_controls);
+    let (place, _fake) = accounts_with(two.ids).await;
+    let mut mac = post(&two.scene, 0);
+    *mac.server.line_mut() = line_to(&place, None);
+    let heard = Rc::clone(&mac.server.line().heard);
+    let has_said = || heard.borrow().iter().any(|it| it == "/v1/say-bridge");
+    two.round(0, &mut mac, NOW).await;
+    assert!(!has_said());
+    two.who_controls = known;
+    two.round(0, &mut mac, NOW).await;
+    assert!(has_said(), "said as soon as it is known");
+}
+
+#[test]
+fn the_post_is_as_the_contract_says() {
+    use crate::client::tests::{contract, reads, writes};
+    let contract = contract();
+    let mut requests = contract["requests"].as_array().unwrap().iter();
+    let forget = requests.find(|it| it["action"] == "forget").unwrap();
+    let forget: serde_json::Value = serde_json::from_str(forget["body"].as_str().unwrap()).unwrap();
+    let machine: MachineId = serde_json::from_value(forget["machine"].clone()).unwrap();
+    let bytes = |text: &str| Bytes(text.as_bytes().to_vec());
+    let notice = || bytes("a notice");
+    let bridged = Bridged {
+        machine,
+        other_controls: true,
+    };
+    writes("say-bridge", &bridged);
+    for action in ["undo-bridge", "forget"] {
+        writes(action, &Other { machine });
+    }
+    for action in ["notice", "notices-read"] {
+        let notice = notice();
+        writes(action, &Leave { machine, notice });
+    }
+    writes(
+        "address-key",
+        &AddressKey {
+            key: bytes("a key"),
+        },
+    );
+    let letter = bytes("a letter");
+    writes("address-put", &AddressPut { machine, letter });
+    reads::<Addresses>("addresses");
+    reads::<Notices>("notices");
+    for action in [
+        "say-bridge",
+        "undo-bridge",
+        "forget",
+        "notice",
+        "notices-read",
+        "address-key",
+        "address-put",
+    ] {
+        reads::<Nothing>(action);
+    }
 }

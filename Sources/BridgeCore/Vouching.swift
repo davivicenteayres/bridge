@@ -111,7 +111,7 @@ public struct Vouching: Equatable, Sendable {
                     case .mac: "no Mac"
                     case .windows: "no Windows"
                     case .linux: "no Linux"
-                    case nil: "em outro computador seu"
+                    case .unknown, nil: "em outro computador seu"
                     }
                 }
             if !places.contains(place) { places.append(place) }
@@ -119,6 +119,13 @@ public struct Vouching: Equatable, Sendable {
         let last = places.popLast() ?? "em outro computador seu"
         let place = places.isEmpty ? last : "\(places.joined(separator: ", ")) ou \(last)"
         return "Agora abra a Bridge \(place) e digite lá este número."
+    }
+
+    public static func confirms(_ machine: HostMachine, controls: Bool, among all: [HostComputer]) -> [String] {
+        guard controls else { return [] }
+        return all.filter { !$0.controls && !$0.waiting && $0.machine != machine }.map {
+            "Para o tirar de “\(ComputerHub.name(of: $0))”, você confirma a seguir. Saem também os que ele deixou entrar lá."
+        }
     }
 
     public static func leavesToo(_ vouched: [HostMachine], names: [HostMachine: String], on server: String) -> [String] {

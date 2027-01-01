@@ -1,7 +1,11 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+
 use crate::agents::{ParkedRead, is_attach_id, label, refuse_parked};
 use crate::computer::Computer;
 use crate::session_end::find;
 use crate::sessions::{Kind, SessionList};
+use crate::terminal_window::{Desktop, Found, NOT_IN_FRONT, Opened, window_opened};
 
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
@@ -9,15 +13,19 @@ const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
 pub const ONLY_ON_WINDOWS: &str =
     "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando.";
 pub const NO_CLAUDE: &str = "Não achei o Claude Code neste computador.";
+pub const ALREADY_OPEN: &str = "O terminal desse agente já está aberto, mas não achei a janela dele. Se acabou de abrir, espere um instante.";
+
+#[derive(Default)]
+pub struct OpenTerminals(Mutex<HashMap<String, Opened>>);
 
 pub trait TerminalLauncher: Send + Sync {
-    fn launch(&self, executable: &str, arguments: &[&str]) -> Result<(), String>;
+    fn launch(&self, executable: &str, arguments: &[&str]) -> Result<Option<u32>, String>;
 }
 
 pub struct NewConsole;
 
 impl TerminalLauncher for NewConsole {
-    fn launch(&self, executable: &str, arguments: &[&str]) -> Result<(), String> {
+    fn launch(&self, executable: &str, arguments: &[&str]) -> Result<Option<u32>, String> {
         let mut command = std::process::Command::new(executable);
         command.args(arguments);
         #[cfg(windows)]
@@ -27,7 +35,7 @@ impl TerminalLauncher for NewConsole {
         }
         command
             .spawn()
-            .map(drop)
+            .map(|opened| Some(opened.id()))
             .map_err(|error| format!("Não consegui abrir o terminal: {error}"))
     }
 }
@@ -35,8 +43,8 @@ impl TerminalLauncher for NewConsole {
 pub struct NoTerminal;
 
 impl TerminalLauncher for NoTerminal {
-    fn launch(&self, _executable: &str, _arguments: &[&str]) -> Result<(), String> {
-        Ok(())
+    fn launch(&self, _executable: &str, _arguments: &[&str]) -> Result<Option<u32>, String> {
+        Ok(None)
     }
 }
 
@@ -51,6 +59,8 @@ pub struct TerminalAsk<'a> {
 pub fn open_attach(
     ask: &TerminalAsk<'_>,
     launcher: &dyn TerminalLauncher,
+    desktop: &dyn Desktop,
+    terminals: &OpenTerminals,
 ) -> Result<String, String> {
     if ask.computer != Computer::Windows {
         return Err(ONLY_ON_WINDOWS.to_owned());
@@ -66,7 +76,32 @@ pub fn open_attach(
         .ok_or_else(|| format!("Não achei o agente {} na lista.", ask.short_id))?;
     refuse_parked(ask.parked, session.session_id.as_deref()).map_err(str::to_owned)?;
     let claude = ask.claude.ok_or_else(|| NO_CLAUDE.to_owned())?;
-    launcher.launch(claude, &["attach", ask.short_id])?;
+    let mut terminals = terminals.0.lock().unwrap_or_else(PoisonError::into_inner);
+    let found = terminals
+        .get(ask.short_id)
+        .map_or(Found::Gone, |opened| window_opened(*opened, desktop));
+    match found {
+        Found::Window(window) => match desktop.bring(window) {
+            Ok(true) => return Ok(format!("Trouxe o terminal de {}.", label(session))),
+            Ok(false) => return Err(NOT_IN_FRONT.to_owned()),
+            Err(_) => {}
+        },
+        Found::NotFound => return Err(ALREADY_OPEN.to_owned()),
+        Found::Gone => {}
+    }
+    terminals.remove(ask.short_id);
+    let process_id = launcher.launch(claude, &["attach", ask.short_id])?;
+    let opened = process_id.and_then(|process_id| {
+        let started = desktop.started(process_id)?;
+        Some(Opened {
+            process_id,
+            started,
+        })
+    });
+    if let Some(opened) = opened {
+        terminals.insert(ask.short_id.to_owned(), opened);
+    }
+    drop(terminals);
     Ok(format!(
         "Abri o agente {} no terminal do Windows.",
         label(session)
@@ -75,11 +110,12 @@ pub fn open_attach(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use super::*;
     use crate::parked::ParkedSessions;
     use crate::sessions::{Session, State};
+    use crate::terminal_window::{NoDesktop, Process, TopWindow};
+
+    const OPENED: u32 = 4242;
 
     #[derive(Default)]
     struct Launches {
@@ -88,10 +124,10 @@ mod tests {
     }
 
     impl TerminalLauncher for Launches {
-        fn launch(&self, executable: &str, arguments: &[&str]) -> Result<(), String> {
+        fn launch(&self, executable: &str, arguments: &[&str]) -> Result<Option<u32>, String> {
             self.seen
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .unwrap_or_else(PoisonError::into_inner)
                 .push((
                     executable.to_owned(),
                     arguments.iter().map(|word| (*word).to_owned()).collect(),
@@ -99,7 +135,7 @@ mod tests {
             if self.fails {
                 Err("Não consegui abrir o terminal: no".to_owned())
             } else {
-                Ok(())
+                Ok(Some(OPENED))
             }
         }
     }
@@ -108,7 +144,7 @@ mod tests {
         fn seen(&self) -> Vec<(String, Vec<String>)> {
             self.seen
                 .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .unwrap_or_else(PoisonError::into_inner)
                 .clone()
         }
     }
@@ -161,7 +197,12 @@ mod tests {
         let list = list();
         let parked: ParkedRead = Ok(None);
         assert_eq!(
-            open_attach(&ask(&list, &parked, "4c86d518"), &launches),
+            open_attach(
+                &ask(&list, &parked, "4c86d518"),
+                &launches,
+                &NoDesktop,
+                &OpenTerminals::default()
+            ),
             Ok("Abri o agente side-project-b1 no terminal do Windows.".to_owned())
         );
         assert_eq!(
@@ -233,7 +274,10 @@ mod tests {
             (without, NO_CLAUDE.to_owned()),
         ];
         for (asked, why) in cases {
-            assert_eq!(open_attach(&asked, &launches), Err(why));
+            assert_eq!(
+                open_attach(&asked, &launches, &NoDesktop, &OpenTerminals::default()),
+                Err(why)
+            );
         }
         assert_eq!(launches.seen(), []);
     }
@@ -247,8 +291,124 @@ mod tests {
         let list = list();
         let parked: ParkedRead = Ok(None);
         assert_eq!(
-            open_attach(&ask(&list, &parked, "4c86d518"), &launches),
+            open_attach(
+                &ask(&list, &parked, "4c86d518"),
+                &launches,
+                &NoDesktop,
+                &OpenTerminals::default()
+            ),
             Err("Não consegui abrir o terminal: no".to_owned())
         );
+    }
+
+    struct Screen {
+        started: Mutex<Option<u64>>,
+        window: Mutex<Option<isize>>,
+        brings: Result<bool, String>,
+        brought: Mutex<Vec<isize>>,
+    }
+
+    impl Screen {
+        fn with(window: Option<isize>, brings: Result<bool, String>) -> Self {
+            Self {
+                started: Mutex::new(Some(30)),
+                window: Mutex::new(window),
+                brings,
+                brought: Mutex::default(),
+            }
+        }
+    }
+
+    impl Desktop for Screen {
+        fn processes(&self) -> Result<Vec<Process>, String> {
+            let alive = self.started.lock().unwrap().is_some();
+            let it = Process {
+                id: OPENED,
+                parent: 2200,
+                name: "claude.exe".to_owned(),
+            };
+            Ok(alive.then_some(it).into_iter().collect())
+        }
+
+        fn windows(&self) -> Result<Vec<TopWindow>, String> {
+            let window = self.window.lock().unwrap().map(|handle| TopWindow {
+                handle,
+                process_id: OPENED,
+                class: "ConsoleWindowClass".to_owned(),
+                visible: true,
+                owner: 0,
+            });
+            Ok(window.into_iter().collect())
+        }
+
+        fn started(&self, process_id: u32) -> Option<u64> {
+            (process_id == OPENED)
+                .then(|| *self.started.lock().unwrap())
+                .flatten()
+        }
+
+        fn console_of(&self, _process_id: u32) -> Option<isize> {
+            None
+        }
+
+        fn bring(&self, window: isize) -> Result<bool, String> {
+            self.brought.lock().unwrap().push(window);
+            self.brings.clone()
+        }
+    }
+
+    fn twice(screen: &Screen, between: impl FnOnce()) -> (Result<String, String>, usize) {
+        let launches = Launches::default();
+        let (list, parked, terminals) = (list(), Ok(None), OpenTerminals::default());
+        let asked = ask(&list, &parked, "4c86d518");
+        let first = open_attach(&asked, &launches, screen, &terminals);
+        assert!(first.is_ok_and(|said| said.starts_with("Abri o agente")));
+        between();
+        let second = open_attach(&asked, &launches, screen, &terminals);
+        (second, launches.seen().len())
+    }
+
+    #[test]
+    fn the_second_click_brings_the_terminal_instead_of_opening_another() {
+        let screen = Screen::with(Some(9), Ok(true));
+        let said = Ok("Trouxe o terminal de side-project-b1.".to_owned());
+        assert_eq!(twice(&screen, || {}), (said, 1));
+        assert_eq!(*screen.brought.lock().unwrap(), [9]);
+        let held_back = Screen::with(Some(9), Ok(false));
+        assert_eq!(twice(&held_back, || {}), (Err(NOT_IN_FRONT.to_owned()), 1));
+        let not_shown_yet = Screen::with(None, Ok(true));
+        assert_eq!(
+            twice(&not_shown_yet, || {}),
+            (Err(ALREADY_OPEN.to_owned()), 1)
+        );
+    }
+
+    #[test]
+    fn a_terminal_that_closed_is_opened_again() {
+        let closed = Screen::with(Some(9), Ok(true));
+        let (said, opened) = twice(&closed, || *closed.started.lock().unwrap() = None);
+        assert!(said.is_ok_and(|said| said.starts_with("Abri")) && opened == 2);
+        let reused = Screen::with(Some(9), Ok(true));
+        let (said, opened) = twice(&reused, || *reused.started.lock().unwrap() = Some(90));
+        assert!(said.is_ok_and(|said| said.starts_with("Abri")) && opened == 2);
+        assert!(reused.brought.lock().unwrap().is_empty());
+        let closing = Screen::with(Some(9), Err("gone".to_owned()));
+        let (said, opened) = twice(&closing, || {});
+        assert!(said.is_ok_and(|said| said.starts_with("Abri")) && opened == 2);
+    }
+
+    #[test]
+    fn each_agent_has_its_own_terminal() {
+        let launches = Launches::default();
+        let mut list = list();
+        list.sessions.push(session("0a1b2c3d", Kind::Background));
+        let (parked, terminals) = (Ok(None), OpenTerminals::default());
+        let screen = Screen::with(Some(9), Ok(true));
+        for short_id in ["4c86d518", "0a1b2c3d"] {
+            let asked = ask(&list, &parked, short_id);
+            let said = open_attach(&asked, &launches, &screen, &terminals);
+            assert!(said.is_ok_and(|said| said.starts_with("Abri")));
+        }
+        assert_eq!(launches.seen().len(), 2);
     }
 }

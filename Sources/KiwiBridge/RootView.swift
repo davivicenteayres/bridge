@@ -282,13 +282,15 @@ struct StatusFooter: View {
             if model.isDemo {
                 Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
             }
-            if !isQuiet { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
-            if !isQuiet, let status = model.status {
+            if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
+            if showsWindows, let status = model.status {
                 Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
         }
     }
+
+    private var showsWindows: Bool { !isQuiet && !model.isHomeClosed }
 
     private var line: String {
         switch model.status?.windows {

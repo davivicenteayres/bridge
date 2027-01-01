@@ -15,7 +15,7 @@ extension HostComputer: Identifiable {
         case .mac: "laptopcomputer"
         case .windows: "pc"
         case .linux: "server.rack"
-        case nil: "desktopcomputer"
+        case .unknown, nil: "desktopcomputer"
         }
     }
 }
@@ -87,6 +87,7 @@ struct HostWarning: Equatable, Identifiable {
         asker.model = model
         if accounts != nil {
             model.hasAccounts()
+            model.account?.asksLogins = { HostLogins.ask(program) }
             model.account?.openPage = { NSWorkspace.shared.open($0) }
             model.account?.comeToFront = { NSApp.activate() }
         }
@@ -123,14 +124,15 @@ struct HostWarning: Equatable, Identifiable {
     var withoutComputer: [HostErrand] { errands.inSight.filter { $0.request.machine == nil && !$0.request.isLook } }
 
     var warnings: [HostWarning] {
-        errands.warnings.map {
+        let asked = Set(kept.filter { $0.may == .choose }.map(\.crossing))
+        return errands.warnings.filter { !asked.contains($0.crossing) }.map {
             HostWarning(id: $0.crossing, text: phrases.twoAwake(shown($0.who)))
         }
     }
 
     var stuck: [HostStuck] {
         let going = errands.inSight.filter { !$0.isOver }.map(\.request)
-        return kept.filter { !going.contains($0.request) }
+        return kept.filter { one in !going.contains { $0 == one.request || $0 == one.staysThere } }
     }
 
     var unreadable: Int { errands.inSight.contains { !$0.isOver && $0.request == .setUnreadableAside } ? 0 : keptUnreadable }
@@ -141,9 +143,13 @@ struct HostWarning: Equatable, Identifiable {
 
     func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
 
+    func staysThere(_ stuck: HostStuck) { if let request = stuck.staysThere { ask(request, shown(stuck)) } }
+
     func setUnreadableAside() { ask(.setUnreadableAside, HostShown(agent: "", there: HostComputer.another)) }
 
-    func saw(_ kept: HostKeptAside) { ask(.sawKeptAside(crossing: kept.crossing), HostShown(agent: "", there: HostComputer.another)) }
+    func saw(_ kept: HostKeptAside) {
+        ask(.sawKeptAside(crossing: kept.crossing, isTalk: kept.commit == nil), HostShown(agent: "", there: HostComputer.another))
+    }
 
     enum Doing {
         case waits, going, over, draft

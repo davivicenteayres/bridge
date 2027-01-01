@@ -5,6 +5,8 @@ struct EnterView: View {
     static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
 
     let login: AccountModel.Login?
+    var logins: [HostProvider] = [.github, .google]
+    var closedLine: String?
     var hasLeftOld: Bool?
     var standing: String?
     let enter: (HostProvider) -> Void
@@ -43,11 +45,11 @@ struct EnterView: View {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
                 if let standing { Text(standing) }
                 Text("Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.")
+                if let closedLine { Text(closedLine) }
                 ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {
-                        GrowingButton("Entrar com GitHub") { enter(.github) }
-                        GrowingButton("Entrar com Google") { enter(.google) }
+                        ForEach(logins, id: \.self) { provider in GrowingButton("Entrar com \(provider.site)") { enter(provider) } }
                     } else {
                         GrowingButton("Cancelar", action: giveUp)
                     }
@@ -105,8 +107,11 @@ struct LiveProfile: View {
             ProfileView(profile: profile(seen), acts: acts, problem: problem ?? standing, busy: busy)
         } else if account.isIn == false {
             EnterView(
-                login: account.login, hasLeftOld: account.hasLeftOld, standing: standing, enter: account.enter, giveUp: account.giveUpLogin,
-                change: { account.act(.switchAccount) }, openLog: { LogFile().show() })
+                login: account.login, logins: account.offered, closedLine: account.closedLine, hasLeftOld: account.hasLeftOld, standing: standing,
+                enter: account.enter, giveUp: account.giveUpLogin,
+                change: { account.act(.switchAccount) }, openLog: { LogFile().show() }
+            )
+            .task { await account.seeLogins() }
         } else {
             PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
         }
@@ -143,12 +148,15 @@ struct LivePonte: View {
     private var known: [HostComputer] { host.computers.filter { !$0.waiting } }
 
     var body: some View {
-        if let by = account.forgotYou.first, isAsking || account.joining?.wasForgotten == true {
-            let isAll = host.computers.allSatisfy { account.forgotYou.contains($0.machine) }
+        if let by = account.whoForgotYou, isAsking || account.joining?.wasForgotten == true {
+            let forgot = Set(account.forgotYou.map(\.machine))
+            let isAll = by.controls && host.computers.allSatisfy { forgot.contains($0.machine) }
             StartAgainView(
-                name: account.names[by], isAll: isAll, problem: account.problem?.line, isBusy: account.doing != nil,
+                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, by: by.by.flatMap { account.names[$0] },
+                confirms: Vouching.confirms(by.machine, controls: by.controls, among: host.computers), problem: account.problem?.line ?? account.notForgotten,
+                isBusy: account.doing != nil,
                 forget: {
-                    account.act(.forget(by))
+                    account.act(.forget(by.machine))
                     if !isAll { leave() }
                 }, start: { account.act(.startAgain) }, close: leave)
         } else if let joining = account.joining {
@@ -158,7 +166,8 @@ struct LivePonte: View {
         } else {
             BridgeView(
                 hub: HubAround(
-                    host: host, computers: host.computers, account: account.account?.machines ?? [], chosen: $chosen,
+                    host: host, computers: host.computers, account: account.account?.machines ?? [], links: account.account?.links ?? [],
+                    toldNames: account.toldNames, chosen: $chosen,
                     notices: account.forgottenLines
                         + ComputerHub.pontesLines(
                             account.standing, host.reach, among: host.computers, since: account.since),

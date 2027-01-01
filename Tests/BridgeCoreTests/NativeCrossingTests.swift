@@ -49,7 +49,10 @@ final class FakeNativeWindows: NativeWindows {
         var refusesToLeave = false
         var isDead = false
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
+        var onStop: (@Sendable () async -> Void)?
         var cut = CutAfterCommit()
+        var neighbour: FakeNativeWindows?
     }
 
     let disk: String
@@ -219,12 +222,14 @@ final class FakeNativeWindows: NativeWindows {
 
     func sessions() async -> BackgroundSessionList {
         guard goes("list") else { return BackgroundSessionList(device: .windows, sessions: [], problem: "o Windows não respondeu") }
-        return BackgroundSessionList(
-            device: .windows, sessions: FileManager.default.fileExists(atPath: jobFolder) ? [state.withLock { $0.session }] : [])
+        return BackgroundSessionList(device: .windows, sessions: own + (state.withLock { $0.neighbour }?.own ?? []))
     }
+
+    var own: [BackgroundSession] { FileManager.default.fileExists(atPath: jobFolder) ? [state.withLock { $0.session }] : [] }
 
     func stop(_ shortID: String) async -> SessionError? {
         guard goes("stop") else { return .failed("o Windows não respondeu") }
+        await state.withLock { $0.onStop }?()
         note("stop \(shortID)")
         if shortID == copyShortID { return state.withLock { $0.copyWontStop } ? .failed("a cópia não parou") : nil }
         state.withLock { s in
@@ -236,6 +241,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        await state.withLock { $0.meanwhile }?()
         guard goes("resume") else { return .failure(.failed("o Windows não respondeu")) }
         let job = FileManager.default.fileExists(atPath: jobFolder)
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
@@ -270,12 +276,28 @@ final class FakeMac: CommandRunner {
         var worktree: String?
         var cut = CutAfterCommit()
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
+        var onStop: (@Sendable () async -> Void)?
         var isDead = false
+        var neighbour: FakeMac?
     }
 
     let home: String
+    let sessionID: String
+    let folder: String
     let state = Mutex(State())
-    init(home: String) { self.home = home }
+    init(home: String, sessionID: String = crossingAgent.sessionID, folder: String = "/x") {
+        (self.home, self.sessionID, self.folder) = (home, sessionID, folder)
+    }
+
+    var own: [String] {
+        state.withLock { s in
+            let pid = s.alive ? #""pid":7070,"# : ""
+            let line =
+                #"{\#(pid)"id":"7f3c2a10","cwd":"\#(folder)","kind":"background","startedAt":1797268338669,"sessionId":"\#(sessionID)","name":"b1","status":"busy","state":"working"}"#
+            return s.listed ? [line] : []
+        }
+    }
     var log: [String] { state.withLock { $0.log } }
 
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
@@ -294,15 +316,12 @@ final class FakeMac: CommandRunner {
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = arguments.dropFirst(6).map(plainWord)
+        if claude.first == "--resume" { await state.withLock { $0.meanwhile }?() }
+        if claude.first == "stop" { await state.withLock { $0.onStop }?() }
         guard state.withLock({ $0.pulse })?("mac \(claude.first ?? "")") ?? true else { return CommandResult(exitCode: 1, stderr: "a Bridge fechou") }
         switch claude.first {
         case "agents":
-            let line =
-                #"{"pid":7070,"id":"7f3c2a10","cwd":"/x","kind":"background","startedAt":1797268338669,"sessionId":"\#(crossingAgent.sessionID)","name":"b1","status":"busy","state":"working"}"#
-            return state.withLock { s in
-                let text = s.alive ? line : line.replacingOccurrences(of: #""pid":7070,"#, with: "")
-                return CommandResult(exitCode: 0, stdout: s.listed ? "[\(text)]" : "[]")
-            }
+            return CommandResult(exitCode: 0, stdout: "[\((own + (state.withLock { $0.neighbour }?.own ?? [])).joined(separator: ","))]")
         case "--resume":
             return state.withLock { s in
                 s.log.append("mac resume \(arguments[4])")
@@ -367,7 +386,10 @@ struct NativeWorld {
         return root
     }
 
-    init(named: String? = nil) async throws {
+    init(
+        named: String? = nil, sessionID: String = crossingAgent.sessionID, macFolder: String? = nil,
+        through wire: (FakeNativeWindows) -> any NativeWindows = { $0 }
+    ) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
         let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
         let template = try await Self.template.value
@@ -375,7 +397,8 @@ struct NativeWorld {
         for dir in [disk, home] { try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
         let files: [(String, Data)] =
             [
-                (nativeConversation, Self.conversationBytes), (".claude/jobs/7f3c2a10/state.json", try FakeNativeWindows.state(Self.options)),
+                (nativeConversation.replacingOccurrences(of: crossingAgent.sessionID, with: sessionID), Self.conversationBytes),
+                (".claude/jobs/7f3c2a10/state.json", try FakeNativeWindows.state(Self.options)),
             ]
         for (path, data) in files {
             let full = "\(disk)/\(path)"
@@ -383,12 +406,14 @@ struct NativeWorld {
             #expect(FileManager.default.createFile(atPath: full, contents: data))
         }
         let line =
-            #"{"pid":4242,"id":"7f3c2a10","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261269617,"sessionId":"\#(crossingAgent.sessionID)","name":"b1","status":"idle","state":"done"}"#
+            #"{"pid":4242,"id":"7f3c2a10","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261269617,"sessionId":"\#(sessionID)","name":"b1","status":"idle","state":"done"}"#
         let session = try #require(BackgroundSessions.parseList("[\(line)]")?.first)
         windows = FakeNativeWindows(disk: disk, repo: repo, session: session)
-        mac = FakeMac(home: home)
+        let folder = macFolder ?? "\(root)/mac-repo"
+        mac = FakeMac(home: home, sessionID: sessionID, folder: folder)
         var agent = crossingAgent
-        agent.macFolder = "\(root)/mac-repo"
+        agent.sessionID = sessionID
+        agent.macFolder = folder
         agent.windowsFolder = nativeFolder
         agent.preset = Preset.builtIns.first
         if let named {
@@ -396,16 +421,22 @@ struct NativeWorld {
             agent.handle = named
         }
         self.agent = agent
+        ops = Self.ops(wire(windows), root: root, mac: mac)
+    }
+
+    func ops(through windows: any NativeWindows) -> NativeCrossingOps { Self.ops(windows, root: root, mac: mac) }
+
+    private static func ops(_ windows: any NativeWindows, root: String, mac: FakeMac) -> NativeCrossingOps {
         var config = BridgeConfig()
         config.historyStore = nil
         var sessions = BackgroundSessionsConfig()
         sessions.macClaudePath = "/fake/claude"
-        sessions.macJobs = URL(filePath: home).appending(path: ".claude/jobs")
-        var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
+        sessions.macJobs = URL(filePath: mac.home).appending(path: ".claude/jobs")
+        var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: mac.home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
         ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
         ops.carried = URL(filePath: root).appending(path: "resultados")
-        self.ops = ops
+        return ops
     }
 
     func engine() throws -> (CrossingEngine, URL) {

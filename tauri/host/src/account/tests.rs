@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -233,7 +233,7 @@ async fn only_the_reasons_we_know_are_said() {
         ("saidNo", Why::SaidNo),
         ("providerBusy", Why::ProviderBusy),
         ("providerClosed", Why::ProviderClosed),
-        ("somethingNew", Why::Failed),
+        ("somethingNew", Why::NeedsUpdate),
     ] {
         let desk = desk(Box::new(|_, _| Some(Ok(json!({})))));
         let with = format!("failed={word}");
@@ -259,7 +259,7 @@ fn safe_id(scene: &Scene, at: usize) -> MachineId {
 }
 
 #[tokio::test]
-async fn the_real_server_is_understood() {
+async fn the_server_is_understood() {
     let scene = scene([Role::Controls, Role::Receives]).await;
     let (mac, linux) = (real(&scene, 0, None), real(&scene, 1, None));
     let Done::Account(seen) = mac.see().await else {
@@ -385,6 +385,34 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
     }
 }
 
+#[tokio::test]
+async fn only_links_between_two_others_we_see_are_told() {
+    let row = |number: u64| {
+        json!({
+            "number": number, "since": 1, "saysItIs": "linux", "isYou": number == 1, "isLinkedToYou": true,
+            "isLoose": false, "isForgotten": number == 4, "enteredByCode": false,
+        })
+    };
+    let machines: Vec<_> = (1..=4).map(row).collect();
+    let told = async |links: Value| {
+        let account = json!({
+            "hasNoOwner": false, "deletesNow": true, "mayCancel": true, "deletion": null, "notDelivered": [],
+            "links": links, "machines": machines,
+        });
+        match desk(Box::new(move |_, _| Some(Ok(account.clone()))))
+            .see()
+            .await
+        {
+            Done::Account(seen) => seen.links,
+            other => unreachable!("{other:?}"),
+        }
+    };
+    let lies = json!([[3, 2], [2, 3], [1, 2], [2, 2], [2, 4], [3, 9]]);
+    assert_eq!(told(lies).await, Some(Box::new([[2, 3]].into())));
+    assert_eq!(told(json!([])).await, Some(Box::default()));
+    assert_eq!(told(Value::Null).await, None);
+}
+
 type Answered = Option<Result<Value, &'static str>>;
 
 fn by_code(says: Vec<Answered>, account: Answered) -> Desk<Fake> {
@@ -424,11 +452,12 @@ async fn a_code_is_shown_and_asked_about_until_the_person_enters() {
             vec![
                 Some(Err("tooSoon")),
                 Some(Err("providerNoAnswer")),
+                Some(Err("providerStrange")),
                 Some(Ok(entered)),
             ],
             None,
             all,
-            25,
+            35,
         ),
         (vec![Some(Err("saidNo"))], None, no(Why::SaidNo), 5),
         (vec![Some(Err("expired"))], None, no(Why::Expired), 5),
@@ -469,6 +498,14 @@ async fn a_code_given_up_is_given_back_and_one_nobody_types_runs_out() {
     assert_eq!(asked, ["code", "code-ask", "code-ask", "login-give-up"]);
     let done = desk.enter_by_code(Provider::GitHub, |_| (), || false).await;
     assert_eq!(done, Done::NotDone(Why::Expired));
+}
+
+#[test]
+fn a_provider_that_answers_nonsense_is_told_as_one_that_did_not_answer() {
+    for word in ["providerNoAnswer", "providerStrange"] {
+        let refused = ServerError::Refused(word.to_owned());
+        assert_eq!(not_done(refused), Done::NotDone(Why::ProviderNoAnswer));
+    }
 }
 
 #[test]
@@ -562,4 +599,35 @@ fn lost_login() -> Desk<Fake> {
         }
         _ => None,
     }))
+}
+
+#[test]
+fn the_account_is_as_the_contract_says() {
+    use crate::client::tests::{newer, reads, writes};
+    let system = System::Linux;
+    let proof = || Proof {
+        pass: "08".repeat(32),
+        secret: "07".repeat(32),
+    };
+    let finish = |system| Finish {
+        proof: proof(),
+        system,
+    };
+    writes("login-finish", &finish(Some(system)));
+    writes("delete", &finish(None));
+    let provider = Provider::GitHub;
+    writes("code", &Asking { provider });
+    writes("code-ask", &Entering { system });
+    writes("was-not-me", &Numbered { number: 2 });
+    reads::<Code>("code");
+    for action in ["login-finish", "code-ask", "delete", "code-delete"] {
+        reads::<Ended>(action);
+    }
+    reads::<Seen>("account");
+    let [seen] = newer::<Seen>("account").try_into().unwrap();
+    let says: Vec<System> = seen.machines.iter().map(|it| it.says_it_is).collect();
+    assert_eq!(says, [System::Mac, System::Unknown, System::Unknown]);
+    for action in ["login-give-up", "leave", "delete-cancel", "was-not-me"] {
+        reads::<Nothing>(action);
+    }
 }

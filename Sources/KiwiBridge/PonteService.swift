@@ -110,7 +110,8 @@ extension DemoService {
         let task = Task {
             let n = await state.nextCrossing()
             let stalls = n == 3 && CommandLine.arguments.contains("--demo-stall")
-            let fails = n == 2 && CommandLine.arguments.contains("--demo-fail")
+            let stop = self.stops[n]
+            let stopsAt: CrossingStep = if case .refused? = stop { .preflight } else { .bringCode }
             var done: [CrossingStep] = []
             var stopped: CrossingError?
             for step in CrossingStep.steps(of: agent) {
@@ -118,20 +119,16 @@ extension DemoService {
                 if stalls, step == .moveConversation {
                     while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
                 }
-                try? await Task.sleep(for: .milliseconds(step == .confirmAwake ? 900 : 260))
+                try? await Task.sleep(for: .milliseconds(step == .confirmAwake ? 900 : 260) * self.pace)
                 if Task.isCancelled { stopped = .cancelled; break }
-                if fails, step == .bringCode {
-                    stopped = .failed(
-                        step, "o repo no Mac tem mudanças sem commit em ~/code/\(agent.project); o código que vem do Windows precisa de um checkout limpo")
-                    break
-                }
+                if let stop, step == stopsAt { stopped = stop; break }
                 done.append(step)
                 continuation.yield(.stepDone(step))
             }
             if let stopped {
                 for step in done.reversed() where step != .preflight {
                     continuation.yield(.undoing(step))
-                    try? await Task.sleep(for: .milliseconds(180))
+                    try? await Task.sleep(for: .milliseconds(180) * self.pace)
                 }
                 continuation.yield(.returned(stopped, undoProblems: []))
             } else {
@@ -163,12 +160,12 @@ extension DemoService {
         let state = state
         let task = Task {
             let n = await state.nextCrossing()
-            let fails = n == 2 && CommandLine.arguments.contains("--demo-fail")
+            let fails = self.stops[n] != nil
             var done: [ReturnStep] = []
             var stopped: CrossingError?
             for step in ReturnStep.allCases {
                 continuation.yield(.step(step))
-                try? await Task.sleep(for: .milliseconds(step == .startOnWindows ? 800 : 260))
+                try? await Task.sleep(for: .milliseconds(step == .startOnWindows ? 800 : 260) * self.pace)
                 if Task.isCancelled { stopped = .cancelled; break }
                 if fails, step == .sendCode {
                     stopped = .failedBack(step, "o branch no Windows tem commits que o do Mac não tem")
@@ -180,7 +177,7 @@ extension DemoService {
             if let stopped {
                 for step in done.reversed() where step != .preflight {
                     continuation.yield(.undoing(step))
-                    try? await Task.sleep(for: .milliseconds(180))
+                    try? await Task.sleep(for: .milliseconds(180) * self.pace)
                 }
                 continuation.yield(.stayed(stopped, undoProblems: []))
             } else if let record = await state.leave(sessionID) {

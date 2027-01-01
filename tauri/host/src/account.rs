@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -5,7 +6,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tokio::sync::Mutex as Turn;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
@@ -106,6 +106,7 @@ pub enum Why {
     TooManyTries,
     NoKey,
     NotOpenYet,
+    NeedsUpdate,
     Failed,
 }
 
@@ -113,7 +114,7 @@ pub enum Why {
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
     #[serde(default, skip_serializing)]
-    pub account: Option<String>,
+    pub account: Option<Box<str>>,
     pub has_no_owner: bool,
     pub deletes_now: bool,
     pub may_cancel: bool,
@@ -121,7 +122,22 @@ pub struct Seen {
     pub slow_until: Option<u64>,
     pub deletion: Option<Waiting>,
     pub not_delivered: Vec<u64>,
+    pub links: Option<Box<BTreeSet<[u64; 2]>>>,
     pub machines: Vec<Computer>,
+}
+
+impl Seen {
+    fn with_the_links_of_others(mut self) -> Self {
+        let others = self.machines.iter();
+        let others = others.filter(|it| !it.is_you && !it.is_forgotten);
+        let others: BTreeSet<u64> = others.map(|it| it.number).collect();
+        self.links = self.links.map(|links| {
+            let links = links.into_iter().map(|[a, b]| [a.min(b), a.max(b)]);
+            let links = links.filter(|[a, b]| a != b && others.contains(a) && others.contains(b));
+            Box::new(links.collect())
+        });
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -300,9 +316,9 @@ impl<L: Line> Desk<L> {
             };
             match why.as_str() {
                 "tooSoon" => wait += SLOWER_BY,
-                "busy" | "providerBusy" | "providerNoAnswer" => {}
+                "busy" | "providerBusy" | "providerNoAnswer" | "providerStrange" => {}
                 "unknownLogin" if is_lost => return Err(Fell::Lost),
-                _ => return Err(Fell::Ended(Done::NotDone(why_of(why)))),
+                _ => return Err(Fell::Ended(Done::NotDone(why_of(&why)))),
             }
         }
         Err(Fell::Ended(Done::NotDone(Why::Expired)))
@@ -334,7 +350,7 @@ impl<L: Line> Desk<L> {
                     ..
                 }) => {
                     if let Some(inside) = &self.inside {
-                        inside.entered(Some(account)).await;
+                        inside.entered(Some(account.into())).await;
                     }
                     Done::Unknown
                 }
@@ -449,10 +465,12 @@ impl<L: Line> Desk<L> {
             about.account_is_gone(login);
         }
         if let (Some(word), Some(inside), Some(turn)) = (word, &self.inside, turn) {
-            let account = seen.as_ref().ok().and_then(|it| it.account.clone());
+            let account = seen.as_ref().ok().and_then(|it| it.account.as_deref());
+            let account = account.map(str::to_owned);
             inside.heard(turn, word, account).await;
+            inside.names_go_by(seen.as_ref().ok());
         }
-        seen
+        seen.map(Seen::with_the_links_of_others)
     }
 
     async fn changes(
@@ -522,7 +540,7 @@ impl<L: Line> Desk<L> {
             LoginError::NoPort => Why::NoPort,
             LoginError::StrangePage => Why::Failed,
             LoginError::Expired => Why::Expired,
-            LoginError::Failed(word) => why_of(word),
+            LoginError::Failed(word) => why_of(&word),
             LoginError::Server(why) => return not_done(why),
         })
     }
@@ -552,15 +570,39 @@ pub(crate) fn not_done(why: ServerError) -> Done {
     Done::NotDone(match why {
         ServerError::NoAnswer => Why::NoAnswer,
         ServerError::Strange => Why::Failed,
-        ServerError::Refused(word) => why_of(word),
+        ServerError::Refused(word) => why_of(&word),
     })
 }
 
-fn why_of(word: String) -> Why {
-    if matches!(word.as_str(), "accountEnded" | "leftTheAccount") {
-        return Why::NotInAnAccount;
+fn why_of(word: &str) -> Why {
+    match word {
+        "notInAnAccount" | "accountEnded" | "leftTheAccount" => Why::NotInAnAccount,
+        "providerNoAnswer" | "providerStrange" => Why::ProviderNoAnswer,
+        "providerBusy" => Why::ProviderBusy,
+        "providerClosed" => Why::ProviderClosed,
+        "expired" => Why::Expired,
+        "saidNo" => Why::SaidNo,
+        "notAllowed" => Why::NotAllowed,
+        "busy" => Why::Busy,
+        "inAnotherAccount" => Why::InAnotherAccount,
+        "anotherAccount" => Why::AnotherAccount,
+        "tooManyMachines" => Why::TooManyMachines,
+        "tooManyToday" => Why::TooManyToday,
+        "mayNotCancel" => Why::MayNotCancel,
+        "notThere" => Why::NotThere,
+        "forgotten" => Why::Forgotten,
+        "noPower" => Why::NoPower,
+        "sameGroup" => Why::SameGroup,
+        "notNewer" => Why::NotNewer,
+        "twoOthers" => Why::TwoOthers,
+        "onlyReceives" => Why::OnlyReceives,
+        "notOpenYet" => Why::NotOpenYet,
+        "badBody" | "badPort" | "badNonce" | "badSignature" | "broken" | "disk" | "joinNotOpen"
+        | "neverHadABridge" | "noAddress" | "noBridge" | "noRandom" | "notSigned"
+        | "notWhatWasSaid" | "oldNonce" | "outOfTurn" | "tooManyNotices" | "tooSoon"
+        | "unknownAction" | "unknownLogin" | "unreadable" | "usedNonce" => Why::Failed,
+        _ => Why::NeedsUpdate,
     }
-    serde_json::from_value(Value::String(word)).unwrap_or(Why::Failed)
 }
 
 fn clean_name(name: &str) -> Option<String> {

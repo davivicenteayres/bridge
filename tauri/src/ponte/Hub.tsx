@@ -13,7 +13,8 @@ const sides = [
 
 export type HubHere = { name: string; line: string; drawn: Machine };
 
-function Words({ spoke }: { spoke: Spoke }) {
+function Words({ spoke, isInRow }: { spoke: Spoke; isInRow: boolean }) {
+  const tied = spoke.opens === "join" ? null : spoke.tied;
   return (
     <>
       <MiddleName name={spoke.name} />
@@ -28,6 +29,7 @@ function Words({ spoke }: { spoke: Spoke }) {
           {spoke.under}
         </span>
       ) : null}
+      {tied ? <span className={isInRow ? "secondary" : "hidden-text"}>{tied}</span> : null}
     </>
   );
 }
@@ -60,7 +62,7 @@ export function Hub({
       aria-pressed={spoke.opens === "join" ? undefined : spoke.key === chosen}
       onClick={() => press(spoke)}
     >
-      <Words spoke={spoke} />
+      <Words spoke={spoke} isInRow={className.includes("in-row")} />
       {spoke.opens === "join" ? <span className="spoke-join">Juntar</span> : null}
     </button>
   );

@@ -53,7 +53,7 @@ struct HostBoxTests {
 
     private func opened(by request: HostRequest) -> Opened? {
         switch request {
-        case .agents, .stop, .code: Self.watches
+        case .agents, .stop, .code, .stays(.here, _, _, _): Self.watches
         case .open: Opened("abrir o agente “docs” no computador “Servidor”")
         case .say: Opened("mandar a sua mensagem ao agente “docs” no computador “Servidor”")
         case .sendAway: Opened("levar o agente “docs” para o computador “Servidor”")
@@ -61,7 +61,8 @@ struct HostBoxTests {
         case .join: Opened("juntar este computador ao que mostra o número 042 917", typed: "042917")
         case .vouch(_, let typed):
             typed.map { Opened("autorizar em “Servidor” o computador que mostra o número 042 917", typed: $0) }
-        case .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+        case .stays(.there, _, _, _), .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+            .deleteAccount,
             .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto, .nameComputer:
             nil
         }

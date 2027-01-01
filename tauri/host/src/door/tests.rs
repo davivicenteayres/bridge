@@ -461,7 +461,7 @@ async fn joins_through_the_door(linux: &Here, place: &str, safe: &Rc<Safe>) -> [
 )]
 async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_account() {
     for was_forgotten in [true, false] {
-        let (folder, accounts) = (Folder::new(), Folder::new());
+        let (folder, accounts) = (Folder::new(), fake_accounts::Fake::new(SERVER).unwrap());
         let safes = [Safe::new(Role::Controls), Safe::new(Role::Controls)];
         let first = list_or_new(&folder.0, None, NOW).unwrap().keys().identity();
         let mac = safes[0].identity();
@@ -477,7 +477,7 @@ async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_accou
             list.met(mac, &said, NOW).unwrap();
             let signed = safes[0].sign_list(&notice_text(mac, old)).unwrap();
             let signature = Base64Bytes(signed.try_into().unwrap());
-            list.was_forgotten_by(mac, signature).unwrap();
+            list.was_forgotten_by(mac, signature, None).unwrap();
         }
         let room = room();
         let person = async {

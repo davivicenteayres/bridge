@@ -302,6 +302,28 @@
     }
    },
    "text": "kiwibridge-host-pass-v1\nfrom:0101010101010101010101010101010101010101010101010101010101010101\nto:0202020202020202020202020202020202020202020202020202020202020202\nallows:everything\nnonce:AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\n"
+  },
+  {
+   "line": {
+    "asks": {
+     "number": 1,
+     "errand": 7,
+     "what": {
+      "confirm": {
+       "bridge": "abababababababababababababababab",
+       "what": {
+        "forget": {
+         "at": "0202020202020202020202020202020202020202020202020202020202020202",
+         "by": "0101010101010101010101010101010101010101010101010101010101010101",
+         "gone": "0505050505050505050505050505050505050505050505050505050505050505",
+         "bridge": "0707070707070707070707070707070707070707070707070707070707070707"
+        }
+       }
+      }
+     }
+    }
+   },
+   "text": "kiwibridge-host-stand-v1\nat:0202020202020202020202020202020202020202020202020202020202020202\nby:0101010101010101010101010101010101010101010101010101010101010101\ngone:0505050505050505050505050505050505050505050505050505050505050505\nbridge:0707070707070707070707070707070707070707070707070707070707070707\n"
   }
  ],
  "wants": [
@@ -465,6 +487,39 @@
    "wants": {
     "errand": 7,
     "what": {
+     "turnOnHere": {
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "may": "takeBack"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "choose": {
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "stays": "here"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "choose": {
+      "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "stays": "there"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
      "cancelComing": {
       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
      }
@@ -483,6 +538,17 @@
     "what": {
      "sawKeptAside": {
       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     }
+    }
+   }
+  },
+  {
+   "wants": {
+    "errand": 7,
+    "what": {
+     "sawKeptAside": {
+      "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "isTalk": true
      }
     }
    }
@@ -812,6 +878,44 @@
          "agent": "4c86d518-b982-4015-a022-6f47f914e501",
          "name": null,
          "may": "cancel"
+        },
+        {
+         "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "name": "docs-1",
+         "may": "takeBack",
+         "two": {
+          "here": {
+           "isAwake": false,
+           "changed": 1700000000,
+           "messages": 3
+          },
+          "there": {
+           "isAwake": false,
+           "changed": 1700000600,
+           "messages": null
+          }
+         }
+        },
+        {
+         "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "with": "0202020202020202020202020202020202020202020202020202020202020202",
+         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+         "name": "docs-1",
+         "may": "choose",
+         "two": {
+          "here": {
+           "isAwake": true,
+           "changed": 1700000000,
+           "messages": 3
+          },
+          "there": {
+           "isAwake": true,
+           "changed": 1700000600,
+           "messages": null
+          }
+         }
         }
        ],
        "kept": [
@@ -820,6 +924,11 @@
          "name": "docs-1",
          "folder": "/work/docs",
          "commit": "abababababababababababababababababababab"
+        },
+        {
+         "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+         "name": "docs-1",
+         "folder": "/work/kept"
         }
        ]
       }
@@ -1171,6 +1280,12 @@
        },
        "notDelivered": [
         2
+       ],
+       "links": [
+        [
+         2,
+         3
+        ]
        ],
        "machines": [
         {
@@ -1678,6 +1793,33 @@
      }
     }
    }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "notDone": "needsUpdate"
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "met": {
+      "number": "042917",
+      "secondsLeft": 300,
+      "with": {
+       "number": 2,
+       "since": 5,
+       "saysItIs": "unknown",
+       "enteredByCode": true
+      }
+     }
+    }
+   }
   }
  ],
  "others": [
@@ -1722,6 +1864,14 @@
    ]
   },
   {
+   "toldNames": [
+    {
+     "number": 4,
+     "name": "Another Computer"
+    }
+   ]
+  },
+  {
    "forgotten": [
     {
      "machine": "0101010101010101010101010101010101010101010101010101010101010101",
@@ -1733,7 +1883,16 @@
   },
   {
    "forgotYou": [
-    "0202020202020202020202020202020202020202020202020202020202020202"
+    {
+     "machine": "0202020202020202020202020202020202020202020202020202020202020202",
+     "controls": true,
+     "by": null
+    },
+    {
+     "machine": "0101010101010101010101010101010101010101010101010101010101010101",
+     "controls": false,
+     "by": "0505050505050505050505050505050505050505050505050505050505050505"
+    }
    ]
   },
   {

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::guarded::{blob, guarded};
 use super::packing::{arrived_ref, left_ref};
 use super::repo::{CodeWhy, Repo, Sha, folded, said};
-use super::snapshot::{Shape, Snapshot, committed, copy_index, shape, take, tree_of};
+use super::snapshot::{Shape, Snapshot, committed, copy_index, shape, take, tree_of, tree_with};
 use crate::crossing::home::TalkId;
 
 pub const MAX_OPENED: u64 = 4 * 1024 * 1024 * 1024;
@@ -336,9 +336,14 @@ async fn undone(
     before: &Before,
 ) -> Result<Option<Sha>, CodeWhy> {
     let mut aside = None;
-    let found = tree_of(repo, &crossing.join(SCRATCH)).await?;
-    if found != before.tree && found != before.comes {
-        let base = repo.sha("HEAD^{commit}").await?;
+    let written_over = written_over(repo, before).await?;
+    let found = tree_with(repo, &crossing.join(SCRATCH), &written_over).await?;
+    let made = made_meanwhile(repo, agent, before).await?;
+    if made.is_some() || (found != before.tree && found != before.comes) {
+        let base = match made {
+            Some(made) => made,
+            None => repo.sha("HEAD^{commit}").await?,
+        };
         let kept = committed(repo, &found, &base, &before.branch).await?;
         let name = format!("refs/kiwibridge/aside/{}/{}", agent.as_str(), kept.as_str());
         said(repo.git(&["update-ref", &name, kept.as_str()]).await)?;
@@ -365,6 +370,45 @@ async fn undone(
     }
     refresh(repo).await?;
     Ok(aside)
+}
+
+async fn written_over(repo: &Repo, before: &Before) -> Result<Vec<String>, CodeWhy> {
+    let mut paths = BTreeSet::new();
+    for tree in [&before.tree, &before.comes] {
+        let entries = repo.entries(tree).await?.into_iter();
+        paths.extend(entries.map(|entry| entry.path));
+    }
+    paths.retain(|path| is_in_the_folder(repo.folder(), path));
+    Ok(paths.into_iter().collect())
+}
+
+fn is_in_the_folder(folder: &Path, path: &str) -> bool {
+    let mut place = folder.to_owned();
+    let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
+    for part in above.split('/').filter(|part| !part.is_empty()) {
+        place.push(part);
+        if !fs::symlink_metadata(&place).is_ok_and(|it| it.is_dir()) {
+            return false;
+        }
+    }
+    fs::symlink_metadata(place.join(name)).is_ok()
+}
+
+async fn made_meanwhile(
+    repo: &Repo,
+    agent: &TalkId,
+    before: &Before,
+) -> Result<Option<Sha>, CodeWhy> {
+    let Some(tip) = branch_of(repo, &before.branch).await? else {
+        return Ok(None);
+    };
+    let arrived = repo.known(&arrived_ref(agent)).await?;
+    for known in before.branch_was.iter().chain(&arrived) {
+        if repo.is_before(&tip, known).await? {
+            return Ok(None);
+        }
+    }
+    Ok(Some(tip))
 }
 
 fn write_down(crossing: &Path, before: &Before) -> Result<(), CodeWhy> {

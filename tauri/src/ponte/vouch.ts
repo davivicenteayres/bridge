@@ -1,6 +1,7 @@
 import type { Computer } from "../computer.ts";
 import type { AccountEnded, AccountMachine, VouchAsked } from "../host/people.ts";
-import { aSystem } from "./hub.ts";
+import type { HostListed } from "../host/words.ts";
+import { aSystem, nameOf } from "./hub.ts";
 
 export type Asked = VouchAsked & { endsAt: number };
 
@@ -112,7 +113,12 @@ export function nextOf(
 }
 
 const either = new Intl.ListFormat("pt-BR", { type: "disjunction" });
-const systems = { mac: "no Mac", windows: "no Windows", linux: "no Linux" } as const;
+const systems = {
+  mac: "no Mac",
+  windows: "no Windows",
+  linux: "no Linux",
+  unknown: "em outro computador seu",
+} as const;
 
 export function whereToVouch(
   by: readonly string[],
@@ -130,6 +136,19 @@ export function whereToVouch(
   const where = all.length === 0 ? "em outro computador seu" : either.format(all);
   return `Agora abra a Bridge ${where} e digite lá este número.`;
 }
+
+export const confirms = (
+  one: Pick<HostListed, "machine" | "controls">,
+  all: readonly HostListed[],
+): string[] =>
+  one.controls
+    ? all
+        .filter((it) => !it.controls && !it.waiting && it.machine !== one.machine)
+        .map(
+          (it) =>
+            `Para o tirar de “${nameOf(it)}”, você confirma a seguir. Saem também os que ele deixou entrar lá.`,
+        )
+    : [];
 
 export function leavesToo(
   vouched: readonly string[],

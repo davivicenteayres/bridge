@@ -2,6 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRefresh, type Refresh } from "../shell/refresh.ts";
 import type { Link } from "./macView.ts";
+import { togetherWords } from "./movedTogether.ts";
 
 export type MoveKind = "toWindows" | "toMac" | "stop" | "message" | "park" | "parkNow" | "resume";
 
@@ -151,7 +152,12 @@ function stayedWords(count: number): string {
     : `${count} não foram tentados e continuam no Mac.`;
 }
 
-export function resultNote(kind: MoveKind, asked: number, results: MoveResult[]): MoveNote {
+export function resultNote(
+  kind: MoveKind,
+  asked: number,
+  results: MoveResult[],
+  names: string[] = [],
+): MoveNote {
   if (results.some((result) => result.outcome === "unread"))
     return { text: moveTexts.unread, problem: true };
   const question = results.find((result) => result.outcome === "asks");
@@ -163,6 +169,11 @@ export function resultNote(kind: MoveKind, asked: number, results: MoveResult[])
   );
   if (!missed && stayed === 0 && done === asked)
     return { text: doneWords[kind](done), problem: false };
+  if (kind === "toWindows" && asked > 1 && names.length === asked && results.length === asked) {
+    const agents = results.map((result, at) => ({ name: names[at] ?? "", result }));
+    const { title, lines } = togetherWords(agents, "Windows", "Mac", whyWords);
+    return { text: [title, ...lines].join(" "), problem: true };
+  }
   const why = missed ? whyWords(missed) : moveTexts.failed;
   const still = stayed === 0 ? "" : ` ${stayedWords(stayed)}`;
   if (asked > 1)
@@ -175,9 +186,16 @@ export function stepLine(step: MoveStep): string {
   return `${where}${step.step} (${step.done}/${step.of})`;
 }
 
-export function noteOf(kind: MoveKind, asked: number, answer: unknown): MoveNote {
+export function noteOf(
+  kind: MoveKind,
+  asked: number,
+  answer: unknown,
+  names: string[] = [],
+): MoveNote {
   const results = parseResults(answer);
-  return results ? resultNote(kind, asked, results) : { text: moveTexts.unknown, problem: true };
+  return results
+    ? resultNote(kind, asked, results, names)
+    : { text: moveTexts.unknown, problem: true };
 }
 
 export function canMove(link: Link | null, offered: readonly string[], kind: MoveKind): boolean {
@@ -209,7 +227,7 @@ export type Moves = {
   running: boolean;
   step: MoveStep | null;
   note: MoveNote | null;
-  run: (kind: MoveKind, sessions: string[]) => void;
+  run: (kind: MoveKind, sessions: string[], names?: string[]) => void;
   forget: () => void;
 };
 
@@ -233,9 +251,9 @@ export function moveRunner(
   source: MoveSource,
   look: () => Promise<void>,
   show: MoveShow,
-): (kind: MoveKind, sessions: string[]) => Promise<void> {
+): (kind: MoveKind, sessions: string[], names?: string[]) => Promise<void> {
   let busy = false;
-  return async (kind, sessions) => {
+  return async (kind, sessions, names = []) => {
     if (busy) return;
     busy = true;
     show.running(true);
@@ -244,7 +262,7 @@ export function moveRunner(
     const asked = Math.max(sessions.length, 1);
     const answered = await source.run(kind, sessions, show.step).then(
       (answer) => {
-        show.note(noteOf(kind, asked, answer));
+        show.note(noteOf(kind, asked, answer, names));
         return true;
       },
       (error: unknown) => {
@@ -292,7 +310,7 @@ export function useMacMoves(link: Link | null, source: MoveSource = coreMoves): 
     [source, refresh],
   );
   const run = useCallback(
-    (kind: MoveKind, sessions: string[]) => void runner(kind, sessions),
+    (kind: MoveKind, sessions: string[], names?: string[]) => void runner(kind, sessions, names),
     [runner],
   );
 

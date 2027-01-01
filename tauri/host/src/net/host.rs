@@ -12,24 +12,26 @@ use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT, NOT_AN_ORDER,
-    PATIENCE, PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
+    PATIENCE, PIECE_PATIENCE, Seen, ShownOut, TELL_EVERY, held, machine_of_address, peer_of,
 };
 use crate::about_you::AboutYou;
 use crate::account;
 use crate::called::Called;
-use crate::computers::{Forgotten, Gone, Listed};
+use crate::computers::{ForgotYou, Forgotten, Gone, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
 use crate::errands::IsFree;
-use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, opened};
+use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, ToDeliver, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
 use crate::members::{Leaving, Members};
 use crate::names::Names;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
-use crate::roster::RosterError;
+use crate::roster::{RosterError, is_of_the_disk};
+use crate::signing::{Confirmer, NoYes, ToConfirm};
 use crate::starting_again::Again;
+use crate::told_names::ToldNames;
 use crate::vouching::going::GoesWith;
 use crate::vouching::{Doorbell, Landed, Petitions};
 
@@ -61,19 +63,13 @@ pub struct Host {
     members: OnceLock<Box<dyn Members>>,
     about_you: OnceLock<Arc<AboutYou>>,
     names: OnceLock<Arc<Names>>,
+    told_names: ToldNames,
     bell: Doorbell,
     goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
     #[cfg(test)]
     pub(super) knows_no_code: std::sync::atomic::AtomicBool,
-}
-
-const fn is_of_the_disk(why: RosterError) -> bool {
-    matches!(
-        why,
-        RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign
-    )
 }
 
 impl Host {
@@ -109,6 +105,7 @@ impl Host {
             members: OnceLock::new(),
             about_you: OnceLock::new(),
             names: OnceLock::new(),
+            told_names: ToldNames::default(),
             bell: Doorbell::default(),
             goes_with: OnceLock::new(),
             door: Mutex::default(),
@@ -219,6 +216,15 @@ impl Host {
         waiting.await.unwrap_or_default().into_iter().collect()
     }
 
+    async fn listed_as_they_say(self: &Arc<Self>) -> Vec<Listed> {
+        let host = Arc::clone(self);
+        let listed = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(Vec::new, |it| it.listed(host.now()))
+        });
+        listed.await.unwrap_or_default()
+    }
+
     pub async fn listed(self: &Arc<Self>) -> Vec<Listed> {
         let host = Arc::clone(self);
         let listed = tokio::task::spawn_blocking(move || {
@@ -297,7 +303,10 @@ impl Host {
 
     pub fn has_to_tell(&self, machine: MachineId) -> bool {
         let members = self.members.get();
-        members.is_some_and(|members| !members.to_tell(machine).is_empty())
+        members.is_some_and(|members| {
+            let orders = members.to_deliver(machine);
+            !members.to_tell(machine).is_empty() || orders.iter().any(|it| it.at == machine)
+        })
     }
 
     pub async fn go_tell(
@@ -310,13 +319,19 @@ impl Host {
         let host = Arc::clone(self);
         let known = tokio::task::spawn_blocking(move || {
             let members = host.members.get()?;
-            Some((members.transcript_of(machine), members.to_tell(machine)))
+            let (orders, notices) = (members.to_deliver(machine), members.to_tell(machine));
+            Some((members.transcript_of(machine), orders, notices))
         });
         let known = known.await.ok().flatten();
-        let (ours, notices) = known.ok_or(CallError::NotTheSame)?;
-        let line = Caller::knock(endpoint, address, relays).await?;
+        let (ours, orders, notices) = known.ok_or(CallError::NotTheSame)?;
+        let mut line = Caller::knock(endpoint, address.clone(), relays).await?;
         if line.shown_out().is_none() {
-            line.is_the_same(ours.ok_or(CallError::NotTheSame)?).await?;
+            let ours = ours.ok_or(CallError::NotTheSame)?;
+            line.is_the_same(ours).await?;
+            if !self.deliver(&line, machine, orders).await? {
+                line = Caller::knock(endpoint, address, relays).await?;
+                line.is_the_same(ours).await?;
+            }
         }
         for some in notices.chunks(MOST_AT_ONCE) {
             let said = line.tell(some.to_vec()).await?;
@@ -329,11 +344,12 @@ impl Host {
                 return Err(CallError::NotUnderstood);
             }
         }
-        let Some(signature) = line.shown_out() else {
+        let Some(ShownOut { signature, by }) = line.shown_out() else {
             return Ok(());
         };
         let host = Arc::clone(self);
-        let kept = tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature));
+        let kept =
+            tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature, by));
         let is_kept = matches!(kept.await, Ok(Ok(())));
         is_kept.then_some(()).ok_or(CallError::NotUnderstood)
     }
@@ -342,10 +358,11 @@ impl Host {
         &self,
         by: MachineId,
         signature: OrderSignature,
+        ordered_by: Option<MachineId>,
     ) -> Result<(), RosterError> {
         let _one_at_a_time = held(&self.door);
         let members = self.members.get().ok_or(RosterError::NotThere)?;
-        for machine in members.was_forgotten_by(by, signature)? {
+        for machine in members.was_forgotten_by(by, signature, ordered_by)? {
             self.forget(machine);
         }
         self.see_who_is_out();
@@ -375,7 +392,7 @@ impl Host {
 
     fn reads_one(&self, from: MachineId, notice: &Notice) -> Result<(), RosterError> {
         if notice.gone == self.here {
-            return self.was_forgotten_by(from, notice.signature);
+            return self.was_forgotten_by(from, notice.signature, None);
         }
         let members = self.members.get().ok_or(RosterError::NotThere)?;
         if members.forgotten_by().contains(&from) {
@@ -391,6 +408,88 @@ impl Host {
             members.map_or_else(Vec::new, |members| members.forgotten_by())
         });
         by.await.unwrap_or_default()
+    }
+
+    pub(super) async fn deliver(
+        self: &Arc<Self>,
+        line: &Caller,
+        to: MachineId,
+        orders: Vec<ToDeliver>,
+    ) -> Result<bool, CallError> {
+        for order in orders {
+            let said = line.deliver(order.clone()).await;
+            if order.at != to {
+                if said.is_err() {
+                    return Ok(false);
+                }
+                continue;
+            }
+            said?;
+            let host = Arc::clone(self);
+            let kept = tokio::task::spawn_blocking(move || {
+                let members = host.members.get();
+                members.is_some_and(|members| members.was_delivered(&order).is_ok())
+            });
+            if !kept.await.unwrap_or(false) {
+                (self.journal)("não gravei que uma ordem foi entregue; volta a ir.");
+            }
+        }
+        Ok(true)
+    }
+
+    async fn is_ordered(self: &Arc<Self>, from: MachineId, order: ToDeliver) -> Answer {
+        let Some(_place) = Place::take(self, from) else {
+            return Answer::Refused;
+        };
+        let host = Arc::clone(self);
+        let kept = tokio::task::spawn_blocking(move || host.stands(from, &order));
+        match kept.await {
+            Ok(Err(why)) if is_of_the_disk(why) => Answer::Refused,
+            Ok(_) => Answer::Stood,
+            Err(_) => Answer::Refused,
+        }
+    }
+
+    fn stands(&self, from: MachineId, order: &ToDeliver) -> Result<(), RosterError> {
+        let _one_at_a_time = held(&self.door);
+        let members = self.members.get().ok_or(RosterError::NotThere)?;
+        if !self.guests.has(from) || !members.controls(from) {
+            return Err(RosterError::NotThere);
+        }
+        if order.at != self.here {
+            return members.keep_to_deliver(from, order);
+        }
+        let gone = members.obey(&order.stand).inspect_err(|why| {
+            if is_of_the_disk(*why) {
+                (self.journal)("não gravei a ordem de esquecer um computador; fica cortado.");
+                self.forget(order.stand.gone);
+            }
+        })?;
+        for machine in gone {
+            self.forget(machine);
+        }
+        self.see_who_is_out();
+        Ok(())
+    }
+
+    pub async fn who_forgot_us(self: &Arc<Self>) -> Vec<ForgotYou> {
+        self.of_members(|members| members.who_forgot_us()).await
+    }
+
+    pub async fn who_controls(self: &Arc<Self>) -> BTreeMap<MachineId, bool> {
+        self.of_members(|members| members.who_controls()).await
+    }
+
+    async fn of_members<T: Default + Send + 'static>(
+        self: &Arc<Self>,
+        asks: impl FnOnce(&dyn Members) -> T + Send + 'static,
+    ) -> T {
+        let host = Arc::clone(self);
+        let said = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(T::default, |it| asks(&**it))
+        });
+        said.await.unwrap_or_default()
     }
 
     async fn hear(self: &Arc<Self>, from: MachineId, notices: Vec<Notice>) -> Answer {
@@ -488,12 +587,16 @@ impl Host {
 
     pub async fn about_you_with(self: &Arc<Self>, machine: MachineId) -> Option<Arc<AboutYou>> {
         let about = Arc::clone(self.about_you.get()?);
+        self.is_controlled_by(machine).await.then_some(about)
+    }
+
+    pub async fn is_controlled_by(self: &Arc<Self>, machine: MachineId) -> bool {
         let host = Arc::clone(self);
         let controls = tokio::task::spawn_blocking(move || {
             let members = host.members.get();
             members.is_some_and(|it| it.controls(machine))
         });
-        controls.await.unwrap_or(false).then_some(about)
+        controls.await.unwrap_or(false)
     }
 
     pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
@@ -533,13 +636,48 @@ impl Host {
         left.await.unwrap_or(false)
     }
 
+    pub async fn forget_confirmed<C: Confirmer>(
+        self: &Arc<Self>,
+        gone: MachineId,
+        confirmer: impl Fn(&str) -> C,
+        is_cancelled: impl Fn() -> bool,
+    ) -> Result<bool, NoYes> {
+        let asked = self.of_members(move |members| members.to_sign(gone)).await;
+        let mut orders = Vec::new();
+        for (bridge, standing) in asked {
+            let what = ToConfirm::Forget(standing);
+            let signature = confirmer(&bridge).confirm(&what).await?;
+            if is_cancelled() {
+                return Err(NoYes::SaidNo);
+            }
+            orders.push(standing.signed(signature));
+        }
+        Ok(self.forget_with(gone, orders).await)
+    }
+
+    pub async fn forget_with(self: &Arc<Self>, peer: MachineId, orders: Vec<ToDeliver>) -> bool {
+        let host = Arc::clone(self);
+        let left = tokio::task::spawn_blocking(move || {
+            host.shows_out(peer, |members| members.forget_with(peer, &orders))
+        });
+        left.await.unwrap_or(false)
+    }
+
     pub(super) fn show_out(&self, peer: MachineId, how: Leaving) -> bool {
+        self.shows_out(peer, |members| members.leave(peer, how))
+    }
+
+    fn shows_out(
+        &self,
+        peer: MachineId,
+        leave: impl FnOnce(&dyn Members) -> Result<Vec<MachineId>, RosterError>,
+    ) -> bool {
         let _one_at_a_time = held(&self.door);
         self.hang_up(peer);
         let Some(members) = self.members.get() else {
             return false;
         };
-        let Ok(gone) = members.leave(peer, how) else {
+        let Ok(gone) = leave(members.as_ref()) else {
             (self.journal)("não gravei a saída de um computador da lista.");
             return false;
         };
@@ -688,10 +826,16 @@ impl Host {
 
     async fn show_the_door(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         let (host, gone) = (Arc::clone(self), line.peer);
-        let ours = tokio::task::spawn_blocking(move || host.members.get()?.notice_of(gone));
-        let ours = ours.await.ok()??;
+        let ours = tokio::task::spawn_blocking(move || {
+            let members = host.members.get()?;
+            Some((members.notice_of(gone)?, members.who_ordered(gone)))
+        });
+        let (ours, by) = ours.await.ok()??;
         let mut greeting = connection.open_uni().await.ok()?;
-        let said = words(&Answer::ShownOut(ours.signature))?;
+        let said = words(&Answer::ShownOut {
+            signature: ours.signature,
+            by,
+        })?;
         greeting.write_all(&said).await.ok()?;
         greeting.finish().ok()?;
         for _ in 0..MOST_TALKS_AT_THE_DOOR {
@@ -828,11 +972,18 @@ impl Host {
         if matches!(asked, Asked::AboutYou | Asked::PhotoOfYou(_)) {
             return Some(self.about_the_person(asked, line.peer).await);
         }
+        if asked == Asked::YourNames {
+            return Some(Reply::Words(self.names_for(line.peer).await));
+        }
         if matches!(asked, Asked::Petitions | Asked::Vouch { .. }) {
             return Some(Reply::Words(self.about_a_vouch(asked, line.peer).await));
         }
         if let Asked::Forgot(notices) = asked {
             let answer = self.hear(line.peer, notices).await;
+            return Some(Reply::Words(answer));
+        }
+        if let Asked::Stand(order) = asked {
+            let answer = self.is_ordered(line.peer, order).await;
             return Some(Reply::Words(answer));
         }
         Some(Reply::Words(match self.check(&asked, line) {
@@ -850,6 +1001,18 @@ impl Host {
                 }
             }
         }))
+    }
+
+    async fn names_for(self: &Arc<Self>, from: MachineId) -> Answer {
+        if !self.is_controlled_by(from).await {
+            return Answer::Refused;
+        }
+        let listed = self.listed_as_they_say().await;
+        Answer::YourNames(self.told_names.to_tell(&listed, from))
+    }
+
+    pub const fn told_names(&self) -> &ToldNames {
+        &self.told_names
     }
 
     async fn about_a_vouch(self: &Arc<Self>, asked: Asked, from: MachineId) -> Answer {
@@ -892,8 +1055,10 @@ impl Host {
             Asked::Piece { .. }
             | Asked::SameBridge(_)
             | Asked::Forgot(_)
+            | Asked::Stand(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
+            | Asked::YourNames
             | Asked::PhotoOfYou(_)
             | Asked::Petitions
             | Asked::Vouch { .. } => Err(Refusal::NotAPeer),

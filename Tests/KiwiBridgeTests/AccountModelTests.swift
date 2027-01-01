@@ -59,6 +59,24 @@ struct AccountModelTests {
         try await Task.sleep(for: .milliseconds(5))
     }
 
+    @Test("só a tela de entrar pergunta que entradas há, e até lá só há o GitHub")
+    func logins() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        var times = 0
+        model.asksLogins = {
+            times += 1
+            return AsyncStream {
+                $0.yield([.github, .google]); $0.finish()
+            }
+        }
+        model.look()
+        try await asked(desk, 1)
+        #expect(times == 0 && model.offered == [.github] && model.closedLine == nil)
+        await model.seeLogins()
+        #expect(times == 1 && model.offered == [.github, .google])
+    }
+
     @Test("entrar passa pelo navegador e lê a conta")
     func entering() async throws {
         let desk = AskedDesk()
@@ -222,18 +240,48 @@ struct AccountModelTests {
         #expect(model.forgottenLines == ["“Torre” foi esquecido."])
     }
 
+    @Test("esquecer sem a confirmação não esquece ninguém, e a caixa diz quem sai e de onde")
+    func forgettingWithoutConfirming() async throws {
+        let machines = try ["02", "03", "01"].map { try #require(HostMachine(String(repeating: $0, count: 32))) }
+        let bridge = try #require(BridgeName(String(repeating: "ab", count: 16)))
+        let desk = AskedDesk()
+        let model = model(desk)
+        let request = HostRequest.forget(machines[0])
+        model.hear(
+            .computers(
+                [(machines[0], "Torre"), (machines[1], "Servidor")].map {
+                    HostComputer(machine: $0.0, name: $0.1, system: nil, controls: $0.1 == "Torre", waiting: false)
+                }))
+        model.act(request)
+        try await asked(desk, 1)
+        let box = HostBox(errand: 1, request: request, shows: .leaves(machines[1]), bridge: bridge, text: "")
+        #expect(model.shown(box) == HostShown(agent: "Torre", there: "Servidor"))
+        model.hear(.news(errand: 1, .ended(.notConfirmed)))
+        #expect(model.forgottenLines == ["Não foi confirmado. Ninguém foi esquecido."] && model.problem == nil)
+        try await asked(desk, 2)
+        model.act(request)
+        try await asked(desk, 3)
+        model.hear(.news(errand: 3, .ended(.boxFailed)))
+        #expect(model.forgottenLines == ["Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."])
+    }
+
     @Test("começar do zero esquece o dono e quem nos esqueceu; com um agente a mudar, nada muda")
     func startingAgain() async throws {
         let tower = try #require(HostMachine(String(repeating: "02", count: 32)))
         let desk = AskedDesk()
         let model = model(desk)
-        model.hear(.forgotYou(by: [tower]))
+        let server = try #require(HostMachine(String(repeating: "03", count: 32)))
+        let (byServer, byTower) = (HostForgotYou(machine: server, controls: false), HostForgotYou(machine: tower, controls: true))
+        model.hear(.forgotYou(by: [byServer]))
+        #expect(model.whoForgotYou == byServer)
+        model.hear(.forgotYou(by: [byServer, byTower]))
+        #expect(model.whoForgotYou == byTower)
         model.hear(.standing(.cut))
         #expect(model.standing == .cut)
         model.act(.startAgain)
         try await asked(desk, 1)
         model.hear(.news(errand: 1, .ended(.notDone(.moving))))
-        #expect(model.problem == .refused(.moving) && model.forgotYou == [tower] && model.owner == AccountOwner(ana))
+        #expect(model.problem == .refused(.moving) && model.forgotYou == [byServer, byTower] && model.owner == AccountOwner(ana))
         try await asked(desk, 2)
         model.act(.startAgain)
         try await asked(desk, 3)

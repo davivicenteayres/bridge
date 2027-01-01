@@ -88,6 +88,9 @@ import Testing
         #expect(reason(bring) == "trazer o agente “docs-1” do computador “escritório” para cá")
         #expect(reason(.say(on: there, agent: "a", text: "segredo")) == "mandar a sua mensagem ao agente “docs-1” no computador “escritório”")
         #expect(reason(stop) == nil)
+        #expect(
+            reason(.forget(there), .leaves(there))
+                == "tirar “docs-1” do computador “escritório”, e com ele os que ele deixou entrar lá. Este continua")
         for allows in [HostAllows.lookAndStop, .everything] { #expect(reason(stop, .pass(allows))?.contains("24 horas") == true) }
     }
 
@@ -222,5 +225,16 @@ import Testing
         #expect(errands.warnings.map(\.crossing) == ["x"])
         errands.hear(.settled(crossing: "y", .arrived(.awake)))
         #expect(errands.inSight[1].ended == .moved(.arrived(.awake)))
+    }
+
+    @Test func eachTalkSaysWhenItChangedAndHowMuchMoreItHas() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 15)))
+        let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
+            let date = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+            return HostPhrases.when(Calendar.current.date(from: date) ?? now, now: now)
+        }
+        #expect(at(2026, 3, 1, 10, 12) == "hoje às 10:12")
+        #expect(at(2026, 2, 28, 23, 59) == "ontem às 23:59")
+        #expect(at(2025, 12, 30, 8, 5) == "em 30 de dezembro às 08:05")
     }
 }

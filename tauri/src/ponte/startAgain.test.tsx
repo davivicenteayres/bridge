@@ -4,11 +4,12 @@ import { failureOf, waiting, wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
 
 const nothing = () => undefined;
-const shown = (name: string | null, isAll: boolean) =>
+const shown = (name: string | null, isAll: boolean, mayStart = true) =>
   renderToStaticMarkup(
     <StartAgain
       by={{ machine: "02".repeat(32), name }}
       isAll={isAll}
+      mayStart={mayStart}
       onForget={nothing}
       onStart={nothing}
       onClose={nothing}
@@ -27,6 +28,31 @@ test("who forgot this computer is named, and the bridges that stay are said", ()
 test("neither button stands out, for starting again drops every bridge", () => {
   expect(shown("Torre", false)).not.toContain("primary");
   expect(shown("Torre", true)).not.toContain("primary");
+});
+
+test("one taken out of a server reads who asked for that, by the name it has for them", () => {
+  const page = renderToStaticMarkup(
+    <StartAgain
+      by={{ machine: "02".repeat(32), name: "Servidor", asked: "Torre" }}
+      isAll={false}
+      mayStart={false}
+      confirms={["Você confirma a seguir."]}
+      onForget={nothing}
+      onStart={nothing}
+      onClose={nothing}
+    />,
+  );
+  expect(page).toContain("“Torre” tirou este Windows de “Servidor”");
+  expect(page).toContain("Você confirma a seguir.");
+});
+
+test("one that only receives never makes this computer start again", () => {
+  const page = shown("Servidor", false, false);
+  expect(page).toContain("“Servidor” esqueceu este computador");
+  expect(page).toContain("este computador continua na sua conta");
+  expect(page).toContain("Esquecer “Servidor”");
+  expect(page).toContain("bridge-host start-over");
+  expect(page).not.toContain("do zero");
 });
 
 const failed = (notDone: "forgottenHere" | "wrongNumber") => ({

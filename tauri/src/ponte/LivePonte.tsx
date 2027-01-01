@@ -32,13 +32,14 @@ import {
   pontesLines,
   spokesOf,
   twinOf,
+  withTies,
   type Home,
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
-import { leavesToo, whereToVouch } from "./vouch.ts";
+import { confirms, leavesToo, whereToVouch } from "./vouch.ts";
 
 function useMine(): HostHere {
   const { agents } = useAgents();
@@ -105,7 +106,13 @@ export function LivePonte({
       ? { ...farewell(mac), check: homeRoad.mayEnd }
       : maybeHome(one, mine, hasHome);
   const spokes = (home: Home | null) =>
-    spokesOf(home, { ...view, standing: people.standing }, account?.machines ?? []);
+    spokesOf(
+      home,
+      { ...view, standing: people.standing },
+      account?.machines ?? [],
+      undefined,
+      people.toldNames,
+    );
   const isAway = opensInstead(
     macState(mac, 0),
     spokes(null).find(({ key }) => key === twin),
@@ -120,22 +127,30 @@ export function LivePonte({
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
   const cut = cutWord(people.standing);
   const close = () => accounts.closeJoining();
-  const [by] = people.forgotYou;
+  const by = people.forgotYou.find(({ controls }) => controls) ?? people.forgotYou[0];
   const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
   if (by !== undefined && isForgotten) {
-    const isAll = view.computers.every(({ machine }) => people.forgotYou.includes(machine));
+    const forgot = people.forgotYou.map(({ machine }) => machine);
+    const isAll = by.controls && view.computers.every(({ machine }) => forgot.includes(machine));
     const leave = () => {
       setAsking(false);
       close();
     };
     return (
       <StartAgain
-        by={{ machine: by, name: people.names[by] ?? null }}
+        by={{
+          machine: by.machine,
+          name: people.names[by.machine] ?? null,
+          asked: by.by === null ? null : (people.names[by.by] ?? null),
+        }}
+        here={mine}
+        confirms={confirms(by, view.computers)}
+        mayStart={by.controls}
         isAll={isAll}
         problem={people.refused ? refusalLine(people.refused) : null}
         isBusy={people.doing !== null}
         onForget={() => {
-          accounts.do({ kind: "forget", machine: by });
+          accounts.do({ kind: "forget", machine: by.machine });
           if (!isAll) leave();
         }}
         onStart={() => accounts.do({ kind: "startAgain" })}
@@ -174,6 +189,10 @@ export function LivePonte({
       />
     );
   }
+  const leaves = (one: HostListed) => [
+    ...leavesToo(one.vouched ?? [], people.names, nameOf(one)),
+    ...confirms(one, view.computers),
+  ];
   const notices = [
     ...forgetNotices(people),
     ...pontesLines(people.standing, view.reach, view.computers, people.since),
@@ -209,7 +228,11 @@ export function LivePonte({
                 line: "você está aqui",
                 drawn: drawnAs(mine),
               }}
-              spokes={asOne(spokes(road.isClosed ? null : home), twin, isAway)}
+              spokes={withTies(
+                asOne(spokes(road.isClosed ? null : home), twin, isAway),
+                account,
+                twin,
+              )}
               chosen={known.some(({ machine }) => machine === at) ? at : HOME}
               hasNotices={notices.length > 0}
               onChoose={(key) => {
@@ -235,7 +258,7 @@ export function LivePonte({
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
               cut={cut}
-              leaves={leavesToo(picked.vouched ?? [], people.names, nameOf(picked))}
+              leaves={leaves(picked)}
             />
           ) : null
         }
@@ -247,7 +270,7 @@ export function LivePonte({
           onForget={() => accounts.do({ kind: "forget", machine: same.machine })}
           doing={doing}
           isCut={cut !== null}
-          leaves={leavesToo(same.vouched ?? [], people.names, nameOf(same))}
+          leaves={leaves(same)}
           onShow={showAgain}
         />
       ) : null}

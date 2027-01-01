@@ -78,9 +78,10 @@ final class AppModel {
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
+    init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions, demoService: DemoService? = nil) {
         isDemo = demo
-        service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
+        askedNames = AskedNames(suite: demo ? "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)" : nil)
+        service = demo ? demoService ?? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
@@ -210,7 +211,7 @@ final class AppModel {
     var isParking: Bool { parkRun?.isRunning == true }
 
     private(set) var eloMove: EloMove?
-    var askedOverElo: Set<String>?
+    let askedNames: AskedNames
 
     var busy: MacBusy {
         MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true || bringAsk != nil, elo: eloMove)

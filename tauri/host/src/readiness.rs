@@ -88,6 +88,7 @@ pub struct Around<'a, S> {
     pub services: Option<&'a Path>,
     pub user: u32,
     pub is_joined: bool,
+    pub never_opens: &'a dyn Fn() -> Option<String>,
 }
 
 pub async fn status(place: &Path, around: Around<'_, impl System>, screen: &impl Screen) -> bool {
@@ -104,6 +105,12 @@ pub async fn status(place: &Path, around: Around<'_, impl System>, screen: &impl
     let lingers = service::lingers(around.system, around.user);
     if is_open == Known::No && !around.is_joined {
         screen.say(NOT_JOINED);
+        return false;
+    }
+    if is_open == Known::No
+        && let Some(why) = (around.never_opens)()
+    {
+        screen.say(&why);
         return false;
     }
     screen.say("O que falta para os seus outros computadores abrirem um agente aqui:");

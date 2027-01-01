@@ -13,6 +13,7 @@ public enum ParkEvent: Sendable, Equatable {
     case stillWorking(StillWorking)
     case stopping(Agent)
     case done(Agent, ParkOutcome)
+    case openedMeanwhile([String])
 }
 
 public struct MacParker: Sendable {
@@ -61,6 +62,14 @@ public struct MacParker: Sendable {
         case ...0: nil
         case 1: "1 agente aberto num terminal ficou ligado."
         default: "\(inTerminal) agentes abertos num terminal ficaram ligados."
+        }
+    }
+
+    public static func openedNote(_ names: [String]) -> String? {
+        switch names.count {
+        case 0: nil
+        case 1: "\(names[0]) abriu enquanto isso e continua ligado."
+        default: "\(StillWorking.list(names)) abriram enquanto isso e continuam ligados."
         }
     }
 
@@ -149,6 +158,9 @@ public struct MacParker: Sendable {
         for item in toStop { onEvent(.stopping(item.agent)) }
         let stopped = await Task { await stop(toStop, journal: stopJournal) }.value
         for (item, outcome) in stopped { finish(item.agent, outcome) }
+        let asked = Set(agents.map(\.claudeSessionID))
+        let opened = await sessions.list().sessions.filter { $0.kind == .background && $0.isAlive && $0.sessionID.map(asked.contains) == false }
+        if !opened.isEmpty { onEvent(.openedMeanwhile(opened.map { $0.name ?? $0.shortID ?? "um agente" })) }
         return outcomes
     }
 

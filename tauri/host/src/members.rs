@@ -2,13 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::called::Called;
-use crate::computers::Listed;
-use crate::forgetting::{Mail, Notice};
+use crate::computers::{ForgotYou, Listed};
+use crate::forgetting::{Mail, Notice, Stand, Standing, ToDeliver};
 use crate::joining::{JoinKeys, delete_left_keys};
 use crate::order::OrderSignature;
 use crate::peers::{MachineId, Peer};
 use crate::roads::Bridges;
-use crate::roster::{Roster, RosterError};
+use crate::roster::{Roster, RosterError, is_of_the_disk};
 use crate::starting_again::Again;
 
 pub type Transcript = [u8; 32];
@@ -33,6 +33,28 @@ pub trait Members: Send + Sync {
     fn heard(&self, _from: MachineId, _said: &[Notice]) -> Result<(), RosterError> {
         Err(RosterError::NotThere)
     }
+    fn forget_with(
+        &self,
+        _machine: MachineId,
+        _orders: &[ToDeliver],
+    ) -> Result<Vec<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
+    }
+    fn to_sign(&self, _gone: MachineId) -> Vec<(String, Standing)> {
+        Vec::new()
+    }
+    fn obey(&self, _order: &Stand) -> Result<Vec<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
+    }
+    fn keep_to_deliver(&self, _from: MachineId, _order: &ToDeliver) -> Result<(), RosterError> {
+        Err(RosterError::NotThere)
+    }
+    fn to_deliver(&self, _machine: MachineId) -> Vec<ToDeliver> {
+        Vec::new()
+    }
+    fn was_delivered(&self, _order: &ToDeliver) -> Result<(), RosterError> {
+        Err(RosterError::NotThere)
+    }
     fn not_told(&self) -> BTreeMap<MachineId, BTreeSet<MachineId>> {
         BTreeMap::new()
     }
@@ -42,6 +64,9 @@ pub trait Members: Send + Sync {
     fn shown_out(&self) -> Vec<MachineId> {
         Vec::new()
     }
+    fn who_ordered(&self, _gone: MachineId) -> Option<MachineId> {
+        None
+    }
     fn notice_of(&self, _gone: MachineId) -> Option<Notice> {
         None
     }
@@ -49,11 +74,18 @@ pub trait Members: Send + Sync {
         &self,
         _by: MachineId,
         _signature: OrderSignature,
+        _ordered_by: Option<MachineId>,
     ) -> Result<Vec<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
     fn forgotten_by(&self) -> Vec<MachineId> {
         Vec::new()
+    }
+    fn who_forgot_us(&self) -> Vec<ForgotYou> {
+        Vec::new()
+    }
+    fn who_controls(&self) -> BTreeMap<MachineId, bool> {
+        BTreeMap::new()
     }
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         BTreeMap::new()
@@ -116,6 +148,23 @@ impl<K: JoinKeys + Send> Book<K> {
         (self.tell)(list.controllers().difference(&cut).copied().collect());
     }
 
+    fn cuts(
+        &self,
+        machine: MachineId,
+        leave: impl FnOnce(&mut Roster<K>) -> Result<Vec<String>, RosterError>,
+    ) -> Result<Vec<MachineId>, RosterError> {
+        self.cut().insert(machine);
+        self.bridges.cut(machine);
+        let mut list = self.list();
+        let before = list.machines();
+        let left = leave(&mut list);
+        self.publish(&list);
+        left?;
+        let after = list.machines();
+        let _ = delete_left_keys(&mut list);
+        Ok(before.difference(&after).copied().collect())
+    }
+
     fn cut(&self) -> MutexGuard<'_, BTreeSet<MachineId>> {
         self.cut.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -143,19 +192,48 @@ impl<K: JoinKeys + Send> Members for Book<K> {
     }
 
     fn leave(&self, machine: MachineId, how: Leaving) -> Result<Vec<MachineId>, RosterError> {
-        self.cut().insert(machine);
-        self.bridges.cut(machine);
-        let mut list = self.list();
-        let before = list.machines();
-        let left = match how {
+        self.cuts(machine, |list| match how {
             Leaving::Forgotten => list.forget(machine),
             Leaving::TakenOut => list.take_out(machine),
-        };
+        })
+    }
+
+    fn forget_with(
+        &self,
+        machine: MachineId,
+        orders: &[ToDeliver],
+    ) -> Result<Vec<MachineId>, RosterError> {
+        self.cuts(machine, |list| list.forget_with(machine, orders))
+    }
+
+    fn to_sign(&self, gone: MachineId) -> Vec<(String, Standing)> {
+        self.list().to_sign(gone)
+    }
+
+    fn obey(&self, order: &Stand) -> Result<Vec<MachineId>, RosterError> {
+        let mut list = self.list();
+        let before = list.machines();
+        let obeyed = list.obey(order);
+        if obeyed.as_ref().is_err_and(|why| is_of_the_disk(*why)) {
+            self.cut().insert(order.gone);
+        }
         self.publish(&list);
-        left?;
+        obeyed?;
         let after = list.machines();
         let _ = delete_left_keys(&mut list);
         Ok(before.difference(&after).copied().collect())
+    }
+
+    fn keep_to_deliver(&self, from: MachineId, order: &ToDeliver) -> Result<(), RosterError> {
+        self.list().keep_to_deliver(from, order)
+    }
+
+    fn to_deliver(&self, machine: MachineId) -> Vec<ToDeliver> {
+        self.list().to_deliver(machine)
+    }
+
+    fn was_delivered(&self, order: &ToDeliver) -> Result<(), RosterError> {
+        self.list().was_delivered(order)
     }
 
     fn look_again(&self) {
@@ -174,8 +252,7 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         let mut list = self.list();
         let before = list.machines();
         let heard = list.hear(from, notice);
-        if let Err(RosterError::Disk | RosterError::CouldNotAsk | RosterError::CouldNotSign) = heard
-        {
+        if heard.as_ref().is_err_and(|why| is_of_the_disk(*why)) {
             self.cut().insert(notice.gone);
         }
         self.publish(&list);
@@ -204,6 +281,10 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.list().shown_out().collect()
     }
 
+    fn who_ordered(&self, gone: MachineId) -> Option<MachineId> {
+        self.list().who_ordered(gone)
+    }
+
     fn notice_of(&self, gone: MachineId) -> Option<Notice> {
         self.list().notice_of(gone)
     }
@@ -212,10 +293,11 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         &self,
         by: MachineId,
         signature: OrderSignature,
+        ordered_by: Option<MachineId>,
     ) -> Result<Vec<MachineId>, RosterError> {
         let mut list = self.list();
         let before = list.machines();
-        list.was_forgotten_by(by, signature)?;
+        list.was_forgotten_by(by, signature, ordered_by)?;
         self.publish(&list);
         let after = list.machines();
         let _ = delete_left_keys(&mut list);
@@ -224,6 +306,14 @@ impl<K: JoinKeys + Send> Members for Book<K> {
 
     fn forgotten_by(&self) -> Vec<MachineId> {
         self.list().forgotten_by().collect()
+    }
+
+    fn who_forgot_us(&self) -> Vec<ForgotYou> {
+        self.list().who_forgot_us().collect()
+    }
+
+    fn who_controls(&self) -> BTreeMap<MachineId, bool> {
+        self.list().who_controls()
     }
 
     fn mail(&self) -> BTreeMap<MachineId, Mail> {

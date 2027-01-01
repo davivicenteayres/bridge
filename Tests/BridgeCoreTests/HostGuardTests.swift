@@ -32,6 +32,7 @@ import Testing
         case text(String)
         case number(UInt64)
         case object([String: JSON])
+        case flag(Bool)
         case nothing
 
         init(from decoder: any Decoder) throws {
@@ -40,6 +41,8 @@ import Testing
                 self = .nothing
             } else if let text = try? container.decode(String.self) {
                 self = .text(text)
+            } else if let flag = try? container.decode(Bool.self) {
+                self = .flag(flag)
             } else if let number = try? container.decode(UInt64.self) {
                 self = .number(number)
             } else {
@@ -98,7 +101,7 @@ import Testing
 
     @Test func bothSidesReadAndSignTheSameWords() throws {
         let asks = try JSONDecoder().decode(Shared.self, from: Data(contentsOf: Self.file)).asks
-        #expect(asks.count == 15)
+        #expect(asks.count == 16)
         for ask in asks {
             let what = ask.line.asks.what
             #expect((what.signOrder?.orderText ?? what.confirm?.what.text) == ask.text)
@@ -111,19 +114,42 @@ import Testing
         let photo = try #require(HostPhoto(pixels: pixels))
         let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
         let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
-        let all =
-            requests.dropLast() + [
-                .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
-                .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
-                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway), .cancelComing(crossing: String(repeating: "a", count: 32)),
-                .crossings, .sawKeptAside(crossing: String(repeating: "b", count: 32)), .setUnreadableAside,
-                .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
-                .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
-            ]
+        let (a, b) = (String(repeating: "a", count: 32), String(repeating: "b", count: 32))
+        let first: [HostRequest] = [
+            .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
+            .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
+        ]
+        let stuck: [HostRequest] = [
+            .turnOnHere(crossing: a, may: .turnOnAnyway),
+            .turnOnHere(crossing: a, may: .takeBack),
+            .stays(.here, crossing: a, on: there, agent: Self.agent),
+            .stays(.there, crossing: a, on: there, agent: Self.agent),
+            .cancelComing(crossing: a), .crossings,
+            .sawKeptAside(crossing: b, isTalk: false),
+            .sawKeptAside(crossing: b, isTalk: true), .setUnreadableAside,
+        ]
+        let last: [HostRequest] = [
+            .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
+            .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
+            .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
+        ]
+        let all = Array(requests.dropLast()) + first + stuck + last
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {
             #expect(try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(request)) == shared.wants.what)
+        }
+    }
+
+    @Test func choosingWhoStaysOnlySignsTheStopOfTheOneThere() {
+        for (side, agent, signs) in [(HostStays.here, Self.agent, true), (.there, Self.agent, false), (.here, "other", false)] {
+            let request = HostRequest.stays(side, crossing: String(repeating: "a", count: 32), on: there, agent: agent)
+            for (asked, order) in zip(requests, orders) {
+                var kept = keeping(request)
+                guard order.action != .agents else { continue }
+                let isTheStop = if case .stop = asked { true } else { false }
+                #expect((kept.judge(signing: order, for: 7) != .refuse) == (signs && isTheStop))
+                #expect(kept.judge(signing: order, for: 7) == .refuse)
+            }
         }
     }
 
@@ -194,6 +220,34 @@ import Testing
             var other = keeping(.stop(on: elsewhere, agent: Self.agent))
             #expect(other.judge(confirming: .pass(pass), with: bridge, for: 7) == .refuse)
             #expect(other.judge(signing: orders[1], for: 7) == .refuse)
+        }
+    }
+
+    @Test func forgettingAsksOnceForEachServerAndOnlyAboutTheComputerAskedFor() throws {
+        let machines = try (1...6).map { try #require(HostMachine(String(repeating: "0\($0)", count: 32))) }
+        let (here, server, gone, second) = (machines[0], machines[1], machines[4], machines[5])
+        let other = try #require(BridgeName(String(repeating: "cd", count: 16)))
+        let order = { (at: HostMachine, by: HostMachine, out: HostMachine) in
+            HostToConfirm.forget(HostStandOrder(at: at, by: by, gone: out, bridge: machines[2]))
+        }
+        let request = HostRequest.forget(gone)
+        var kept = keeping(request)
+        for wrong in [order(server, here, second), order(gone, here, gone), order(server, gone, gone), order(here, here, gone)] {
+            #expect(kept.judge(confirming: wrong, with: bridge, for: 7) == .refuse)
+        }
+        let first = order(server, here, gone)
+        let box = HostBox(errand: 7, request: request, shows: .leaves(server), bridge: bridge, text: first.text)
+        #expect(kept.judge(confirming: first, with: bridge, for: 7) == .ask(box))
+        for wrong in [(first, other), (order(second, here, gone), bridge), (order(second, machines[3], gone), other)] {
+            #expect(kept.judge(confirming: wrong.0, with: wrong.1, for: 7) == .refuse)
+        }
+        guard case .ask = kept.judge(confirming: order(second, here, gone), with: other, for: 7) else {
+            Issue.record("no box for the second")
+            return
+        }
+        for asked in requests + [.forget(server)] {
+            var another = keeping(asked)
+            #expect(another.judge(confirming: first, with: bridge, for: 7) == .refuse)
         }
     }
 

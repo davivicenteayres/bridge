@@ -1332,12 +1332,16 @@ dialog > .window-buttons {
 
 .still-working {
   display: grid;
+  justify-items: center;
   gap: 8px;
+  padding-bottom: 6px;
+  text-align: center;
 }
 
 .still-working-buttons {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
@@ -2081,6 +2085,11 @@ dialog > .window-buttons {
 .host-command {
   font-family: var(--font-mono);
   white-space: nowrap;
+}
+
+.host-choices {
+  display: grid;
+  gap: 8px;
 }
 
 .host-notices {

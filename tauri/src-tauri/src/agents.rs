@@ -9,7 +9,9 @@ use bridge_core::sessions::{
     self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
     Session, SessionResume, Sessions, Woken,
 };
-use bridge_core::terminal::{self, NewConsole, NoTerminal, TerminalAsk, TerminalLauncher};
+use bridge_core::terminal::{
+    self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
+};
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
@@ -27,12 +29,13 @@ pub struct Agents {
     demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
     desktop: Arc<dyn Desktop>,
+    terminals: OpenTerminals,
     mcp_config: Option<String>,
 }
 
 #[cfg(windows)]
 fn system_desktop() -> Arc<dyn Desktop> {
-    Arc::new(terminal_window::SystemDesktop)
+    Arc::new(terminal_window::SystemDesktop::default())
 }
 
 #[cfg(not(windows))]
@@ -56,6 +59,7 @@ impl Agents {
             demo: false,
             launcher: Arc::new(NewConsole),
             desktop: system_desktop(),
+            terminals: OpenTerminals::default(),
             mcp_config,
         }
     }
@@ -68,6 +72,7 @@ impl Agents {
             demo: true,
             launcher: Arc::new(NoTerminal),
             desktop: Arc::new(demo::DemoDesktop),
+            terminals: OpenTerminals::default(),
             mcp_config: None,
         }
     }
@@ -144,6 +149,8 @@ pub async fn open_in_terminal(
             short_id: &short_id,
         },
         agents.launcher.as_ref(),
+        agents.desktop.as_ref(),
+        &agents.terminals,
     )
 }
 

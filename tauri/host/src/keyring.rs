@@ -56,6 +56,13 @@ pub fn list_at(
     list_or_new(folder, link, now).map(Some)
 }
 
+pub fn why_it_never_opens(folder: &Path, now: u64) -> Option<String> {
+    match list_at(folder, None, now) {
+        Ok(_) | Err(ListError::List(RosterError::AlreadyOpen)) => None,
+        Err(why) => Some(format!("A Bridge não abre neste computador: {why}.")),
+    }
+}
+
 pub fn list_or_new(
     folder: &Path,
     link: Option<Arc<Link>>,
@@ -93,7 +100,7 @@ pub struct Keyring {
     secret: SecretKey,
     link: Option<Arc<Link>>,
     errand: Option<u64>,
-    #[cfg(windows)]
+    #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
     making: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
 }
 
@@ -103,7 +110,7 @@ impl Keyring {
             secret: identity_at(folder)?,
             link: None,
             errand: None,
-            #[cfg(windows)]
+            #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
             making: Arc::default(),
         })
     }
@@ -129,18 +136,18 @@ impl Keyring {
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 pub(crate) fn delete_orders(_link: Option<&Arc<Link>>, of: MachineId) -> bool {
     crate::chip::ChipSigner::delete(of)
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, feature = "keys-from-the-bridge"))]
 pub(crate) fn delete_orders(link: Option<&Arc<Link>>, of: MachineId) -> bool {
     use crate::link::{Answer, QUICK, Question};
     let asked = Question::DeleteOrderKey { of };
     match link {
         Some(link) => link.ask_now(asked, QUICK) == Ok(Answer::Done),
-        None => !cfg!(target_os = "macos"),
+        None => !cfg!(any(windows, target_os = "macos")),
     }
 }
 
@@ -192,7 +199,7 @@ pub(crate) fn read_identity(file: fs::File) -> io::Result<SecretKey> {
     Ok(SecretKey::from_bytes(&bytes))
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 mod here {
     use std::collections::BTreeSet;
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -318,7 +325,7 @@ mod here {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use super::{
         Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
@@ -335,7 +342,7 @@ mod here {
         }
 
         fn asks_the_bridge(&self) -> bool {
-            cfg!(target_os = "macos") || self.link.is_some()
+            cfg!(any(windows, target_os = "macos")) || self.link.is_some()
         }
 
         fn ask_now(&self, what: Question) -> Result<Answer, CouldNotAsk> {
@@ -491,6 +498,8 @@ mod tests {
     mod bridge;
     #[cfg(target_os = "linux")]
     mod two_computers;
+    #[cfg(target_os = "linux")]
+    mod two_houses;
 
     #[test]
     fn the_identity_is_made_once_and_signs_as_the_card_says() {
@@ -525,6 +534,20 @@ mod tests {
         fs::write(folder.0.join("computers.json"), "{").unwrap();
         let why = list_at(&folder.0, None, 1).err();
         assert_eq!(why, Some(ListError::List(RosterError::Tampered)));
+    }
+
+    #[test]
+    fn a_list_that_never_opens_says_why_and_one_in_use_or_whole_says_nothing() {
+        let folder = Folder::new();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        let list = list_or_new(&folder.0, None, 1).unwrap();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        fs::write(folder.0.join("computers.json"), "{").unwrap();
+        assert_eq!(why_it_never_opens(&folder.0, 1), None);
+        drop(list);
+        let why = why_it_never_opens(&folder.0, 1).unwrap();
+        assert!(why.contains("não confere"), "{why}");
+        assert_eq!(fs::read(folder.0.join("computers.json")).unwrap(), b"{");
     }
 
     #[cfg(unix)]

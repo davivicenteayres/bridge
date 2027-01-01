@@ -80,6 +80,13 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
         "Você não confirmou",
         `O ${here === "mac" ? "Touch ID" : "Windows Hello"} foi cancelado. ${inBoth}`,
       );
+    case "needsUpdate":
+      return {
+        title: "A Bridge daqui é antiga",
+        lines: ["Nada foi ligado. Atualize a Bridge e tente de novo."],
+        first: "close",
+        second: null,
+      };
     case "twoOthers":
       return account(
         "Há outros dois se juntando agora",
