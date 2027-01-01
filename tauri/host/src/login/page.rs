@@ -1,6 +1,7 @@
 use aws_lc_rs::digest::{SHA256, digest};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use bridge_core::words::login::login_page;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Words {
@@ -9,34 +10,30 @@ pub struct Words {
     pub unsure: [&'static str; 2],
 }
 
-pub const LOGIN: Words = Words {
-    done: ["Pronto, você entrou.", "Já pode fechar esta página."],
-    not_done: ["O login não terminou.", "Volte à Bridge e tente de novo."],
-    unsure: [
-        "Volte à Bridge para ver se o login terminou.",
-        "Já pode fechar esta página.",
-    ],
-};
+#[must_use]
+pub fn after_login() -> Words {
+    Words {
+        done: [login_page::done(), login_page::may_close()],
+        not_done: [login_page::not_done(), login_page::try_again()],
+        unsure: [login_page::unsure(), login_page::may_close()],
+    }
+}
 
-pub const DELETE: Words = Words {
-    done: [
-        "Pronto, a conta foi apagada.",
-        "Já pode fechar esta página.",
-    ],
-    not_done: [
-        "A conta não foi apagada.",
-        "Volte à Bridge e tente de novo.",
-    ],
-    unsure: [
-        "Volte à Bridge para ver se a conta foi apagada.",
-        "Já pode fechar esta página.",
-    ],
-};
+#[must_use]
+pub fn after_deleting() -> Words {
+    Words {
+        done: [login_page::deleted(), login_page::may_close()],
+        not_done: [login_page::not_deleted(), login_page::try_again()],
+        unsure: [login_page::unsure_deleted(), login_page::may_close()],
+    }
+}
 
 const PAGE: &str = include_str!("page.html");
 
 pub fn page([title, line]: [&str; 2]) -> String {
-    PAGE.replace("{title}", title).replace("{line}", line)
+    PAGE.replace("{language}", login_page::language())
+        .replace("{title}", title)
+        .replace("{line}", line)
 }
 
 pub fn only_itself() -> String {

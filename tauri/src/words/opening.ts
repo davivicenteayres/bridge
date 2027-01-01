@@ -6,7 +6,7 @@ export const newAgent = {
   about: (): string =>
     now() === "pt"
       ? "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista."
-      : "Opens in the background, with no window. You can see it in the terminal later, from the list.",
+      : "Starts in the background, with no window. You can see it in the terminal later, from the list.",
   preset: (): string => (now() === "pt" ? "Preset" : "Preset"),
   startsWith: (): string => (now() === "pt" ? "Começa com" : "Starts with"),
   startsWithLine: ({
@@ -42,8 +42,8 @@ export const newAgent = {
   messageNote: (): string =>
     now() === "pt"
       ? "Opcional. Vazia, o agente abre e espera."
-      : "Optional. If empty, the agent opens and waits.",
-  open: (): string => (now() === "pt" ? "Abrir" : "Open"),
+      : "Optional. If empty, the agent starts and waits.",
+  open: (): string => (now() === "pt" ? "Abrir" : "Start"),
   again: (): string => (now() === "pt" ? "Tentar de novo" : "Try again"),
   noFolder: (): string => (now() === "pt" ? "Escolha uma pasta." : "Choose a folder."),
 };
@@ -54,7 +54,7 @@ export const newAgentOnMac = {
   messageOptional: (): string =>
     now() === "pt" ? "Mensagem inicial, opcional" : "First message, optional",
   openTerminal: (): string =>
-    now() === "pt" ? "Abrir no terminal pra aceitar" : "Open in terminal to accept",
+    now() === "pt" ? "Abrir no terminal pra aceitar" : "Open the terminal to accept",
   copyForWindows: (): string =>
     now() === "pt"
       ? "Copiar o comando pra colar no PowerShell do Windows"
@@ -62,19 +62,19 @@ export const newAgentOnMac = {
   trustCopied: (): string =>
     now() === "pt"
       ? "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
-      : "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to open the agent.",
+      : "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to start the agent.",
   bypassCopied: (): string =>
     now() === "pt"
       ? "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-      : "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent.",
+      : "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent.",
   trustOpened: (): string =>
     now() === "pt"
       ? "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir o agente."
-      : "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to open the agent.",
+      : "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to start the agent.",
   bypassOpened: (): string =>
     now() === "pt"
       ? "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-      : "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to open the agent.",
+      : "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to start the agent.",
   badFolder: (): string =>
     now() === "pt"
       ? "Essa pasta tem um caractere que a Bridge não põe num comando. Confira o caminho."
@@ -82,21 +82,21 @@ export const newAgentOnMac = {
 };
 
 export const newAgentOnWindows = {
-  opening: (): string => (now() === "pt" ? "Abrindo…" : "Opening…"),
+  opening: (): string => (now() === "pt" ? "Abrindo…" : "Starting…"),
   loading: (): string => (now() === "pt" ? "Lendo os presets…" : "Reading the presets…"),
   copy: (): string => (now() === "pt" ? "Copiar o comando" : "Copy the command"),
   opened: ({ name, there }: { name: string; there: string }): string =>
     now() === "pt"
       ? `O agente ${name} abriu em segundo plano no ${there}.`
-      : `Agent ${name} opened in the background on ${there}.`,
+      : `Agent ${name} started in the background on ${there}.`,
   trustCopied: (): string =>
     now() === "pt"
       ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
-      : "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to open the agent.",
+      : "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to start the agent.",
   bypassCopied: (): string =>
     now() === "pt"
       ? "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-      : "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent.",
+      : "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent.",
   notCopied: (): string =>
     now() === "pt"
       ? "Não consegui copiar. Selecione o comando acima, copie e cole no PowerShell."
@@ -113,11 +113,11 @@ export const claudeAsks = {
       ? `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${there} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`
       : `This preset acts without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on ${there} yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
   trustButton: (): string =>
-    now() === "pt" ? "Confiar na pasta e abrir" : "Trust the folder and open",
+    now() === "pt" ? "Confiar na pasta e abrir" : "Trust the folder and start",
   bypassButton: (): string =>
     now() === "pt"
       ? "Aceitar o modo sem confirmação e abrir"
-      : "Accept the mode without confirmation and open",
+      : "Accept the mode without confirmation and start",
   trustFailed: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `A Bridge tentou aceitar a pasta por você no ${there} e não conseguiu.`
@@ -129,15 +129,15 @@ export const claudeAsks = {
   trustByHand: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `O Claude Code ainda não conhece essa pasta no ${there}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez.`
-      : `Claude Code doesn't know this folder on ${there} yet. It only opens in the background after you accept the folder once.`,
+      : `Claude Code doesn't know this folder on ${there} yet. It only starts agents in the background there after you accept the folder once.`,
   bypassByHand: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${there} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`
-      : `This preset acts without asking for confirmation (⚡), and Claude Code on ${there} only opens that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
+      : `This preset acts without asking for confirmation (⚡), and Claude Code on ${there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
   homeFolder: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `O Claude Code não guarda confiança pra pasta pessoal do ${there}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto.`
-      : `Claude Code doesn't remember trust for the home folder on ${there}, so it doesn't open background agents in it. Choose a project folder.`,
+      : `Claude Code doesn't remember trust for the home folder on ${there}, so it doesn't start background agents in it. Choose a project folder.`,
 };
 
 export const acceptsAlone = {
@@ -148,7 +148,7 @@ export const acceptsAlone = {
   twoQuestions: (): string =>
     now() === "pt"
       ? "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você."
-      : "Claude Code asks two questions before opening some agents in the background, and Bridge can answer yes for you.",
+      : "Claude Code asks two questions before starting some agents in the background, and Bridge can answer yes for you.",
   newFolder: (): string =>
     now() === "pt"
       ? "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json)."
@@ -171,7 +171,7 @@ export const openingRefused = {
   listUnread: ({ why }: { why: string }): string =>
     now() === "pt"
       ? `Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: ${why}`
-      : `Bridge couldn't check the agents already running on that computer, so it opened nothing: ${why}`,
+      : `Bridge couldn't check the agents already running on that computer, so it started nothing: ${why}`,
   nameTaken: ({ name }: { name: string }): string =>
     now() === "pt"
       ? `Já existe um agente rodando com o nome ${name} nesse computador. Escolha outro nome.`
@@ -181,7 +181,7 @@ export const openingRefused = {
 
 export const sessionSteps = {
   listing: (): string => (now() === "pt" ? "A lista de agentes" : "Listing the agents"),
-  opening: (): string => (now() === "pt" ? "Abrir o agente" : "Opening the agent"),
+  opening: (): string => (now() === "pt" ? "Abrir o agente" : "Starting the agent"),
   resuming: (): string => (now() === "pt" ? "Retomar o agente" : "Resuming the agent"),
   stopping: (): string => (now() === "pt" ? "Parar o agente" : "Stopping the agent"),
   turningOff: (): string => (now() === "pt" ? "Desligar os agentes" : "Turning the agents off"),
@@ -194,7 +194,7 @@ export const sessionSteps = {
   whichOpened: ({ what }: { what: string }): string =>
     now() === "pt"
       ? `${what}: o Claude Code não disse qual agente abriu.`
-      : `${what}: Claude Code didn't say which agent it opened.`,
+      : `${what}: Claude Code didn't say which agent it started.`,
   failed: ({ what, code }: { what: string; code: string }): string =>
     now() === "pt" ? `${what} saiu com erro ${code}` : `${what} ended with error ${code}`,
   strangeList: ({ there }: { there: string }): string =>
@@ -323,11 +323,11 @@ export const sessionErrorsOnWindows = {
   versionUnknown: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `Não deu pra saber a versão do Claude Code do ${there}, então ele abriu sem poder consultar arquivos fora da pasta.`
-      : `Bridge couldn't tell the version of Claude Code on ${there}, so the agent opened without being able to read files outside the folder.`,
+      : `Bridge couldn't tell the version of Claude Code on ${there}, so the agent started without being able to read files outside the folder.`,
   versionOld: ({ needs, there, has }: { needs: string; there: string; has: string }): string =>
     now() === "pt"
       ? `Ele abriu sem poder consultar arquivos fora da pasta: isso pede o Claude Code ${needs} ou mais novo, e o do ${there} é o ${has}.`
-      : `The agent opened without being able to read files outside the folder: that needs Claude Code ${needs} or newer, and the one on ${there} is ${has}.`,
+      : `The agent started without being able to read files outside the folder: that needs Claude Code ${needs} or newer, and the one on ${there} is ${has}.`,
 };
 
 export const pausedAgents = {

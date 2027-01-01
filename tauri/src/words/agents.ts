@@ -134,7 +134,7 @@ export const macAgentList = {
   newOnHelp: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `Abre um agente em segundo plano neste ${there}, a partir de um preset, sem janela`
-      : `Opens an agent in the background on this ${there}, from a preset, with no window`,
+      : `Starts an agent in the background on this ${there}, from a preset, with no window`,
   inTerminalHelp: (): string =>
     now() === "pt"
       ? 'Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O "Desligar tudo" não mexe neles.'

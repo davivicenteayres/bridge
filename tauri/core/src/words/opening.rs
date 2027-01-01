@@ -15,7 +15,7 @@ pub mod new_agent {
                 "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista."
             }
             Language::En => {
-                "Opens in the background, with no window. You can see it in the terminal later, from the list."
+                "Starts in the background, with no window. You can see it in the terminal later, from the list."
             }
         }
     }
@@ -135,14 +135,14 @@ pub mod new_agent {
     pub fn message_note() -> &'static str {
         match now() {
             Language::Pt => "Opcional. Vazia, o agente abre e espera.",
-            Language::En => "Optional. If empty, the agent opens and waits.",
+            Language::En => "Optional. If empty, the agent starts and waits.",
         }
     }
     #[must_use]
     pub fn open() -> &'static str {
         match now() {
             Language::Pt => "Abrir",
-            Language::En => "Open",
+            Language::En => "Start",
         }
     }
     #[must_use]
@@ -189,7 +189,7 @@ pub mod new_agent_on_mac {
     pub fn open_terminal() -> &'static str {
         match now() {
             Language::Pt => "Abrir no terminal pra aceitar",
-            Language::En => "Open in terminal to accept",
+            Language::En => "Open the terminal to accept",
         }
     }
     #[must_use]
@@ -206,7 +206,7 @@ pub mod new_agent_on_mac {
                 "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to open the agent."
+                "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to start the agent."
             }
         }
     }
@@ -217,7 +217,7 @@ pub mod new_agent_on_mac {
                 "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent."
             }
         }
     }
@@ -228,7 +228,7 @@ pub mod new_agent_on_mac {
                 "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to open the agent."
+                "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to start the agent."
             }
         }
     }
@@ -239,7 +239,7 @@ pub mod new_agent_on_mac {
                 "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to start the agent."
             }
         }
     }
@@ -263,7 +263,7 @@ pub mod new_agent_on_windows {
     pub fn opening() -> &'static str {
         match now() {
             Language::Pt => "Abrindo…",
-            Language::En => "Opening…",
+            Language::En => "Starting…",
         }
     }
     #[must_use]
@@ -284,7 +284,7 @@ pub mod new_agent_on_windows {
     pub fn opened(name: &str, there: &str) -> String {
         match now() {
             Language::Pt => format!("O agente {name} abriu em segundo plano no {there}."),
-            Language::En => format!("Agent {name} opened in the background on {there}."),
+            Language::En => format!("Agent {name} started in the background on {there}."),
         }
     }
     #[must_use]
@@ -294,7 +294,7 @@ pub mod new_agent_on_windows {
                 "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to open the agent."
+                "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to start the agent."
             }
         }
     }
@@ -305,7 +305,7 @@ pub mod new_agent_on_windows {
                 "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
             }
             Language::En => {
-                "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent."
             }
         }
     }
@@ -351,14 +351,14 @@ pub mod claude_asks {
     pub fn trust_button() -> &'static str {
         match now() {
             Language::Pt => "Confiar na pasta e abrir",
-            Language::En => "Trust the folder and open",
+            Language::En => "Trust the folder and start",
         }
     }
     #[must_use]
     pub fn bypass_button() -> &'static str {
         match now() {
             Language::Pt => "Aceitar o modo sem confirmação e abrir",
-            Language::En => "Accept the mode without confirmation and open",
+            Language::En => "Accept the mode without confirmation and start",
         }
     }
     #[must_use]
@@ -390,7 +390,7 @@ pub mod claude_asks {
                 "O Claude Code ainda não conhece essa pasta no {there}. Ele só abre em segundo plano depois que você aceitar a pasta uma vez."
             ),
             Language::En => format!(
-                "Claude Code doesn't know this folder on {there} yet. It only opens in the background after you accept the folder once."
+                "Claude Code doesn't know this folder on {there} yet. It only starts agents in the background there after you accept the folder once."
             ),
         }
     }
@@ -401,7 +401,7 @@ pub mod claude_asks {
                 "Esse preset age sem pedir confirmação (⚡), e o Claude Code do {there} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
             ),
             Language::En => format!(
-                "This preset acts without asking for confirmation (⚡), and Claude Code on {there} only opens that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
+                "This preset acts without asking for confirmation (⚡), and Claude Code on {there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
             ),
         }
     }
@@ -412,7 +412,7 @@ pub mod claude_asks {
                 "O Claude Code não guarda confiança pra pasta pessoal do {there}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto."
             ),
             Language::En => format!(
-                "Claude Code doesn't remember trust for the home folder on {there}, so it doesn't open background agents in it. Choose a project folder."
+                "Claude Code doesn't remember trust for the home folder on {there}, so it doesn't start background agents in it. Choose a project folder."
             ),
         }
     }
@@ -435,7 +435,7 @@ pub mod accepts_alone {
                 "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você."
             }
             Language::En => {
-                "Claude Code asks two questions before opening some agents in the background, and Bridge can answer yes for you."
+                "Claude Code asks two questions before starting some agents in the background, and Bridge can answer yes for you."
             }
         }
     }
@@ -505,7 +505,7 @@ pub mod opening_refused {
                 "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: {why}"
             ),
             Language::En => format!(
-                "Bridge couldn't check the agents already running on that computer, so it opened nothing: {why}"
+                "Bridge couldn't check the agents already running on that computer, so it started nothing: {why}"
             ),
         }
     }
@@ -543,7 +543,7 @@ pub mod session_steps {
     pub fn opening() -> &'static str {
         match now() {
             Language::Pt => "Abrir o agente",
-            Language::En => "Opening the agent",
+            Language::En => "Starting the agent",
         }
     }
     #[must_use]
@@ -589,7 +589,7 @@ pub mod session_steps {
     pub fn which_opened(what: &str) -> String {
         match now() {
             Language::Pt => format!("{what}: o Claude Code não disse qual agente abriu."),
-            Language::En => format!("{what}: Claude Code didn't say which agent it opened."),
+            Language::En => format!("{what}: Claude Code didn't say which agent it started."),
         }
     }
     #[must_use]
@@ -884,7 +884,7 @@ pub mod session_errors_on_windows {
                 "Não deu pra saber a versão do Claude Code do {there}, então ele abriu sem poder consultar arquivos fora da pasta."
             ),
             Language::En => format!(
-                "Bridge couldn't tell the version of Claude Code on {there}, so the agent opened without being able to read files outside the folder."
+                "Bridge couldn't tell the version of Claude Code on {there}, so the agent started without being able to read files outside the folder."
             ),
         }
     }
@@ -895,7 +895,7 @@ pub mod session_errors_on_windows {
                 "Ele abriu sem poder consultar arquivos fora da pasta: isso pede o Claude Code {needs} ou mais novo, e o do {there} é o {has}."
             ),
             Language::En => format!(
-                "The agent opened without being able to read files outside the folder: that needs Claude Code {needs} or newer, and the one on {there} is {has}."
+                "The agent started without being able to read files outside the folder: that needs Claude Code {needs} or newer, and the one on {there} is {has}."
             ),
         }
     }

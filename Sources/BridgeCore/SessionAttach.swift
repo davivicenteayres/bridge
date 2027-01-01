@@ -57,8 +57,8 @@ public enum SessionAttach {
 
         public var description: String {
             switch self {
-            case .notASession: "Esse agente não tem um id que a Bridge reconheça, então não dá pra abrir."
-            case .notWritten(let why): "Não consegui gravar o arquivo que abre o terminal: \(why)"
+            case .notASession: Words.ToTerminalOnMac.notASession
+            case .notWritten(let why): Words.ToTerminalOnMac.notWritten(why: why)
             }
         }
     }

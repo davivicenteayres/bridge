@@ -217,6 +217,10 @@ public actor EloConversation {
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
+        await Language.answering(in: .pt) { await hear(line, emit: emit) }
+    }
+
+    private func hear(_ line: String, emit: (@Sendable (String) -> Void)?) async -> Reply {
         switch Elo.parse(line) {
         case .otherVersion:
             return Reply([EloOut.line(EloOut.Bye(reason: "version"))], close: true)

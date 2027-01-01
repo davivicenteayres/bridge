@@ -15,9 +15,11 @@ export const targets: Record<string, Target[]> = {
   agents: ["swift", "rust", "typed"],
   computers: ["swift", "typed"],
   history: ["swift", "rust", "typed"],
+  login: ["rust"],
   notices: ["swift", "rust"],
   opening: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
+  terminal: ["swift", "rust"],
 };
 
 export const text = (path: string): string => readFileSync(new URL(path, root), "utf8");

@@ -4,7 +4,7 @@ extension Words {
         public static var about: String {
             Language.now == .pt
                 ? "Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista."
-                : "Opens in the background, with no window. You can see it in the terminal later, from the list."
+                : "Starts in the background, with no window. You can see it in the terminal later, from the list."
         }
         public static var preset: String { Language.now == .pt ? "Preset" : "Preset" }
         public static var startsWith: String { Language.now == .pt ? "Começa com" : "Starts with" }
@@ -25,9 +25,9 @@ extension Words {
         public static func automaticAs(name: String) -> String { Language.now == .pt ? "automático (\(name))" : "automatic (\(name))" }
         public static var message: String { Language.now == .pt ? "Mensagem inicial" : "First message" }
         public static var messageNote: String {
-            Language.now == .pt ? "Opcional. Vazia, o agente abre e espera." : "Optional. If empty, the agent opens and waits."
+            Language.now == .pt ? "Opcional. Vazia, o agente abre e espera." : "Optional. If empty, the agent starts and waits."
         }
-        public static var open: String { Language.now == .pt ? "Abrir" : "Open" }
+        public static var open: String { Language.now == .pt ? "Abrir" : "Start" }
         public static var again: String { Language.now == .pt ? "Tentar de novo" : "Try again" }
         public static var noFolder: String { Language.now == .pt ? "Escolha uma pasta." : "Choose a folder." }
     }
@@ -38,29 +38,29 @@ extension Words {
         public static var choose: String { Language.now == .pt ? "Escolher…" : "Choose…" }
         public static var chooseThis: String { Language.now == .pt ? "Escolher" : "Choose" }
         public static var messageOptional: String { Language.now == .pt ? "Mensagem inicial, opcional" : "First message, optional" }
-        public static var openTerminal: String { Language.now == .pt ? "Abrir no terminal pra aceitar" : "Open in terminal to accept" }
+        public static var openTerminal: String { Language.now == .pt ? "Abrir no terminal pra aceitar" : "Open the terminal to accept" }
         public static var copyForWindows: String {
             Language.now == .pt ? "Copiar o comando pra colar no PowerShell do Windows" : "Copy the command to paste in PowerShell on Windows"
         }
         public static var trustCopied: String {
             Language.now == .pt
                 ? "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
-                : "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to open the agent."
+                : "Command copied. Paste it in PowerShell on Windows, accept the folder in Claude Code and come back here to start the agent."
         }
         public static var bypassCopied: String {
             Language.now == .pt
                 ? "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-                : "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                : "Command copied. Paste it in PowerShell on Windows, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent."
         }
         public static var trustOpened: String {
             Language.now == .pt
                 ? "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir o agente."
-                : "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to open the agent."
+                : "Claude Code is open in this folder in the terminal. Accept the folder there, close the window and come back here to start the agent."
         }
         public static var bypassOpened: String {
             Language.now == .pt
                 ? "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-                : "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                : "Claude Code is open in the terminal. Accept the warning there (and the folder, if it asks), leave with /exit and come back here to start the agent."
         }
         public static var badFolder: String {
             Language.now == .pt
@@ -72,21 +72,21 @@ extension Words {
 
 extension Words {
     public enum NewAgentOnWindows {
-        public static var opening: String { Language.now == .pt ? "Abrindo…" : "Opening…" }
+        public static var opening: String { Language.now == .pt ? "Abrindo…" : "Starting…" }
         public static var loading: String { Language.now == .pt ? "Lendo os presets…" : "Reading the presets…" }
         public static var copy: String { Language.now == .pt ? "Copiar o comando" : "Copy the command" }
         public static func opened(name: String, there: String) -> String {
-            Language.now == .pt ? "O agente \(name) abriu em segundo plano no \(there)." : "Agent \(name) opened in the background on \(there)."
+            Language.now == .pt ? "O agente \(name) abriu em segundo plano no \(there)." : "Agent \(name) started in the background on \(there)."
         }
         public static var trustCopied: String {
             Language.now == .pt
                 ? "Copiei o comando. Cole no PowerShell, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
-                : "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to open the agent."
+                : "Command copied. Paste it in PowerShell, accept the folder in Claude Code and come back here to start the agent."
         }
         public static var bypassCopied: String {
             Language.now == .pt
                 ? "Copiei o comando. Cole no PowerShell, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
-                : "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to open the agent."
+                : "Command copied. Paste it in PowerShell, accept Claude Code's warning (and the folder, if it asks), leave with /exit and come back here to start the agent."
         }
         public static var notCopied: String {
             Language.now == .pt
@@ -108,9 +108,9 @@ extension Words {
                 ? "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(there) ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
                 : "This preset acts without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on \(there) yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
         }
-        public static var trustButton: String { Language.now == .pt ? "Confiar na pasta e abrir" : "Trust the folder and open" }
+        public static var trustButton: String { Language.now == .pt ? "Confiar na pasta e abrir" : "Trust the folder and start" }
         public static var bypassButton: String {
-            Language.now == .pt ? "Aceitar o modo sem confirmação e abrir" : "Accept the mode without confirmation and open"
+            Language.now == .pt ? "Aceitar o modo sem confirmação e abrir" : "Accept the mode without confirmation and start"
         }
         public static func trustFailed(there: String) -> String {
             Language.now == .pt
@@ -125,17 +125,17 @@ extension Words {
         public static func trustByHand(there: String) -> String {
             Language.now == .pt
                 ? "O Claude Code ainda não conhece essa pasta no \(there). Ele só abre em segundo plano depois que você aceitar a pasta uma vez."
-                : "Claude Code doesn't know this folder on \(there) yet. It only opens in the background after you accept the folder once."
+                : "Claude Code doesn't know this folder on \(there) yet. It only starts agents in the background there after you accept the folder once."
         }
         public static func bypassByHand(there: String) -> String {
             Language.now == .pt
                 ? "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(there) só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
-                : "This preset acts without asking for confirmation (⚡), and Claude Code on \(there) only opens that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
+                : "This preset acts without asking for confirmation (⚡), and Claude Code on \(there) only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
         }
         public static func homeFolder(there: String) -> String {
             Language.now == .pt
                 ? "O Claude Code não guarda confiança pra pasta pessoal do \(there), então não abre agente em segundo plano nela. Escolha a pasta de um projeto."
-                : "Claude Code doesn't remember trust for the home folder on \(there), so it doesn't open background agents in it. Choose a project folder."
+                : "Claude Code doesn't remember trust for the home folder on \(there), so it doesn't start background agents in it. Choose a project folder."
         }
     }
 }
@@ -148,7 +148,7 @@ extension Words {
         public static var twoQuestions: String {
             Language.now == .pt
                 ? "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você."
-                : "Claude Code asks two questions before opening some agents in the background, and Bridge can answer yes for you."
+                : "Claude Code asks two questions before starting some agents in the background, and Bridge can answer yes for you."
         }
         public static var newFolder: String {
             Language.now == .pt
@@ -176,7 +176,7 @@ extension Words {
         public static func listUnread(why: String) -> String {
             Language.now == .pt
                 ? "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: \(why)"
-                : "Bridge couldn't check the agents already running on that computer, so it opened nothing: \(why)"
+                : "Bridge couldn't check the agents already running on that computer, so it started nothing: \(why)"
         }
         public static func nameTaken(name: String) -> String {
             Language.now == .pt
@@ -190,7 +190,7 @@ extension Words {
 extension Words {
     public enum SessionSteps {
         public static var listing: String { Language.now == .pt ? "A lista de agentes" : "Listing the agents" }
-        public static var opening: String { Language.now == .pt ? "Abrir o agente" : "Opening the agent" }
+        public static var opening: String { Language.now == .pt ? "Abrir o agente" : "Starting the agent" }
         public static var resuming: String { Language.now == .pt ? "Retomar o agente" : "Resuming the agent" }
         public static var stopping: String { Language.now == .pt ? "Parar o agente" : "Stopping the agent" }
         public static var turningOff: String { Language.now == .pt ? "Desligar os agentes" : "Turning the agents off" }
@@ -201,7 +201,7 @@ extension Words {
                 : "\(what) timed out and the agent didn't show in the list. Check the list before trying again."
         }
         public static func whichOpened(what: String) -> String {
-            Language.now == .pt ? "\(what): o Claude Code não disse qual agente abriu." : "\(what): Claude Code didn't say which agent it opened."
+            Language.now == .pt ? "\(what): o Claude Code não disse qual agente abriu." : "\(what): Claude Code didn't say which agent it started."
         }
         public static func failed(what: String, code: String) -> String {
             Language.now == .pt ? "\(what) saiu com erro \(code)" : "\(what) ended with error \(code)"
@@ -315,12 +315,12 @@ extension Words {
         public static func versionUnknown(there: String) -> String {
             Language.now == .pt
                 ? "Não deu pra saber a versão do Claude Code do \(there), então ele abriu sem poder consultar arquivos fora da pasta."
-                : "Bridge couldn't tell the version of Claude Code on \(there), so the agent opened without being able to read files outside the folder."
+                : "Bridge couldn't tell the version of Claude Code on \(there), so the agent started without being able to read files outside the folder."
         }
         public static func versionOld(needs: String, there: String, has: String) -> String {
             Language.now == .pt
                 ? "Ele abriu sem poder consultar arquivos fora da pasta: isso pede o Claude Code \(needs) ou mais novo, e o do \(there) é o \(has)."
-                : "The agent opened without being able to read files outside the folder: that needs Claude Code \(needs) or newer, and the one on \(there) is \(has)."
+                : "The agent started without being able to read files outside the folder: that needs Claude Code \(needs) or newer, and the one on \(there) is \(has)."
         }
     }
 }

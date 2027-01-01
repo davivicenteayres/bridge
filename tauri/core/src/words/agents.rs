@@ -380,7 +380,7 @@ pub mod mac_agent_list {
                 "Abre um agente em segundo plano neste {there}, a partir de um preset, sem janela"
             ),
             Language::En => format!(
-                "Opens an agent in the background on this {there}, from a preset, with no window"
+                "Starts an agent in the background on this {there}, from a preset, with no window"
             ),
         }
     }
