@@ -15,6 +15,7 @@ import {
   type PairView,
 } from "./pairing.ts";
 import { helloKey } from "../words/hello.ts";
+import { settingsPair } from "../words/settings.ts";
 
 export function PairCard({
   model,
@@ -27,7 +28,7 @@ export function PairCard({
     <section className="pair" aria-label={helloKey.title()}>
       <h3>{helloKey.title()}</h3>
       {model.code === null ? null : (
-        <p className="pair-code" aria-label={`Código ${formatCode(model.code)}`}>
+        <p className="pair-code" aria-label={settingsPair.code({ code: formatCode(model.code) })}>
           {formatCode(model.code)}
         </p>
       )}

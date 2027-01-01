@@ -188,7 +188,7 @@ import Observation
 
     private func vouched(_ request: UInt64, _ ended: HostEnded) {
         guard let vouching, case .confirming = vouching.step, vouching.asked.request == request else { return }
-        let server = names[vouching.asked.on].map { "“\($0)”" } ?? "um computador seu"
+        let server = names[vouching.asked.on].map { "“\($0)”" } ?? Words.People.yours
         self.vouching = vouching.answered(ended, among: asked, on: server)
         if self.vouching?.hasFailed == true { replied.remove(request) }
         showAsked()

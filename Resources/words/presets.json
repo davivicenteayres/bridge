@@ -445,6 +445,10 @@
     "thousands": {
       "pt": "{tokens} mil",
       "en": "{tokens}k"
+    },
+    "copied": {
+      "pt": "{name} (cópia)",
+      "en": "{name} (copy)"
     }
   }
 }

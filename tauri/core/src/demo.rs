@@ -184,6 +184,14 @@ pub fn demo_motion<S: AsRef<str>>(
         .and_then(|word| crate::text_size::Motion::from_word(&word))
 }
 
+pub const DEMO_LANGUAGE_FLAG: &str = "--demo-language";
+
+pub fn demo_language<S: AsRef<str>>(
+    arguments: impl IntoIterator<Item = S>,
+) -> Option<crate::language::Language> {
+    demo_word(arguments, DEMO_LANGUAGE_FLAG).and_then(|word| crate::language::Language::of(&word))
+}
+
 pub const DEMO_SCROLL_TO_FLAG: &str = "--demo-scroll-to";
 
 pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {

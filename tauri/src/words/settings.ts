@@ -47,10 +47,6 @@ export const settingsPage = {
     now() === "pt"
       ? "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
       : "What Bridge did, command by command: every step of a move, the errors and why it closed.",
-  version: ({ version }: { version: string }): string =>
-    now() === "pt" ? `Versão ${version}` : `Version ${version}`,
-  versionOf: ({ day, version }: { day: string; version: string }): string =>
-    now() === "pt" ? `Versão de ${day} (${version})` : `Version from ${day} (${version})`,
   noText: (): string => (now() === "pt" ? "erro sem texto" : "error with no text"),
   strange: (): string =>
     now() === "pt"
@@ -200,6 +196,33 @@ export const settingsWindows = {
     now() === "pt"
       ? "Não deu pra abrir as Configurações do Windows."
       : "Windows Settings couldn't be opened.",
+  openNotSet: ({ why }: { why: string }): string =>
+    now() === "pt"
+      ? `Não deu pra registrar a Bridge pra abrir com o Windows: ${why}`
+      : `Bridge couldn't be set to open with Windows: ${why}`,
+  openNotUnset: ({ why }: { why: string }): string =>
+    now() === "pt"
+      ? `Não deu pra tirar a Bridge do abrir com o Windows: ${why}`
+      : `Bridge couldn't be stopped from opening with Windows: ${why}`,
+  openNoReason: (): string => (now() === "pt" ? "sem mensagem de erro" : "no error message"),
+  openOnlyWindows: (): string =>
+    now() === "pt"
+      ? "Abrir com o sistema só existe na Bridge do Windows."
+      : "Opening with the system only exists in Bridge for Windows.",
+  openNoProgram: (): string =>
+    now() === "pt"
+      ? "Não achei o caminho do programa da Bridge."
+      : "Bridge couldn't find where its own program is.",
+  openQuotes: (): string =>
+    now() === "pt"
+      ? "O caminho do programa da Bridge tem aspas: não dá pra registrar."
+      : "The path to Bridge's program has quotation marks, so it can't be set to open with Windows.",
+  noticesNotOpened: ({ why }: { why: string }): string =>
+    now() === "pt"
+      ? `Não deu pra abrir as Configurações do Windows: ${why}`
+      : `Windows Settings couldn't be opened: ${why}`,
+  noticesOnlyWindows: (): string =>
+    now() === "pt" ? "Isto é das Configurações do Windows." : "This is in Windows Settings.",
 };
 
 export const settingsFolders = {

@@ -328,7 +328,7 @@ public struct PresetStore: Sendable {
         guard let original = all.first(where: { $0.id == id }) else { throw .notFound(id) }
         var copy = original
         copy.id = UUID().uuidString
-        copy.name = uniqueName("\(original.name) (cópia)", in: all)
+        copy.name = uniqueName(Words.PresetBits.copied(name: original.name), in: all)
         copy.shortcut = ""
         copy.skipPermissions = false
         copy.openFromOutside = false

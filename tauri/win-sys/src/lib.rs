@@ -18,6 +18,8 @@ mod instance;
 #[cfg(windows)]
 mod job;
 #[cfg(windows)]
+mod languages;
+#[cfg(windows)]
 mod message;
 #[cfg(windows)]
 mod notice;
@@ -63,6 +65,8 @@ pub use instance::{
 };
 #[cfg(windows)]
 pub use job::Job;
+#[cfg(windows)]
+pub use languages::preferred_languages;
 #[cfg(windows)]
 pub use message::{says_yes, show_message};
 #[cfg(windows)]

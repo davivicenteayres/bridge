@@ -848,4 +848,11 @@ pub mod preset_bits {
             Language::En => format!("{tokens}k"),
         }
     }
+    #[must_use]
+    pub fn copied(name: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("{name} (cópia)"),
+            Language::En => format!("{name} (copy)"),
+        }
+    }
 }

@@ -244,4 +244,6 @@ export const presetBits = {
   million: (): string => (now() === "pt" ? "1 milhão" : "1 million"),
   thousands: ({ tokens }: { tokens: string }): string =>
     now() === "pt" ? `${tokens} mil` : `${tokens}k`,
+  copied: ({ name }: { name: string }): string =>
+    now() === "pt" ? `${name} (cópia)` : `${name} (copy)`,
 };

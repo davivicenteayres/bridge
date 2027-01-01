@@ -185,10 +185,10 @@ struct HostWarning: Equatable, Identifiable {
 
         var line: String {
             switch self {
-            case .waits: "Um pedido no Windows espera a sua resposta."
-            case .going: "Um pedido no Windows ainda está em andamento."
-            case .over: "Um pedido no Windows terminou. Veja o resultado."
-            case .draft: "Você começou uma mensagem para um agente do Windows."
+            case .waits: Words.DoingElsewhere.waits
+            case .going: Words.DoingElsewhere.going
+            case .over: Words.DoingElsewhere.over
+            case .draft: Words.DoingElsewhere.draft
             }
         }
     }

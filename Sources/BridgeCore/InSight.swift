@@ -4,12 +4,12 @@ public enum InSight {
     public static func line(_ computers: [HostComputer], paths: [HostMachine: HostPath], standing: HostStanding) -> String? {
         let joined = computers.filter { !$0.waiting }
         guard !joined.isEmpty else { return nil }
-        if ComputerHub.cutWord(standing) != nil { return "Os seus outros computadores não veem este. Confira a conta no Perfil." }
+        if ComputerHub.cutWord(standing) != nil { return Words.InSight.cut }
         let seeing = joined.filter { one in paths[one.machine].map { $0.how != .noAnswer } == true }
         switch seeing.count {
-        case 0: return "Nenhum dos seus outros computadores está vendo este agora."
-        case 1: return "À vista de “\(ComputerHub.name(of: seeing[0]))”"
-        default: return "À vista de \(seeing.count) computadores"
+        case 0: return Words.InSight.noOne
+        case 1: return Words.InSight.byOne(name: ComputerHub.name(of: seeing[0]))
+        default: return Words.InSight.bySeveral(seeing: "\(seeing.count)")
         }
     }
 

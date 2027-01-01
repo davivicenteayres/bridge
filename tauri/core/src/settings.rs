@@ -69,6 +69,13 @@ pub struct Settings {
         deserialize_with = "crate::themes::lenient_theme_id"
     )]
     pub light_theme: Option<String>,
+    #[serde(
+        rename = "lingua",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::language::lenient_language"
+    )]
+    pub language: Option<crate::language::LanguageChoice>,
 }
 
 impl Settings {
@@ -150,6 +157,26 @@ impl SettingsStore {
         settings.opens_with_windows = Some(on);
         self.write(&settings)?;
         Ok(settings)
+    }
+
+    pub fn set_language(
+        &self,
+        language: crate::language::LanguageChoice,
+    ) -> Result<Settings, SettingsError> {
+        let mut settings = self.load()?;
+        settings.language = Some(language);
+        self.write(&settings)?;
+        Ok(settings)
+    }
+
+    pub fn language_at_opening(&self) -> crate::language::LanguageChoice {
+        let had = self.path.parent().is_some_and(crate::language::had_bridge);
+        let first = crate::language::LanguageChoice::at_first(had);
+        match self.load().map(|settings| settings.language) {
+            Ok(Some(chosen)) => chosen,
+            Ok(None) => self.set_language(first).map_or(first, |_| first),
+            Err(_) => first,
+        }
     }
 
     pub fn set_window_glass(&self, glass: crate::glass::Glass) -> Result<Settings, SettingsError> {
@@ -242,6 +269,40 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_new_bridge_follows_the_system_and_an_old_one_stays_in_portuguese()
+    -> Result<(), SettingsError> {
+        use crate::language::LanguageChoice;
+        let folders = (Folder::new("language-new"), Folder::new("language-old"));
+        let (new, old) = (folders.0.store(), folders.1.store());
+        old.set_accepts_warnings(true)?;
+        for _ in 0..2 {
+            assert_eq!(new.language_at_opening(), LanguageChoice::System);
+            assert_eq!(old.language_at_opening(), LanguageChoice::Pt);
+        }
+        assert_eq!(old.load()?.accepts_warnings, Some(true));
+        old.set_language(LanguageChoice::En)?;
+        assert_eq!(old.language_at_opening(), LanguageChoice::En);
+        Ok(())
+    }
+
+    #[test]
+    fn an_odd_language_is_none() -> Result<(), serde_json::Error> {
+        for odd in [
+            r#"{"lingua":"fr"}"#,
+            r#"{"lingua":3}"#,
+            r#"{"lingua":null}"#,
+        ] {
+            assert_eq!(serde_json::from_str::<Settings>(odd)?.language, None);
+        }
+        let text = r#"{"lingua":"system"}"#;
+        assert_eq!(
+            serde_json::to_string(&serde_json::from_str::<Settings>(text)?)?,
+            text
+        );
+        Ok(())
     }
 
     #[test]
@@ -482,6 +543,7 @@ mod kept_by_earlier {
             appearance_mode: serde_json::from_value("sistema".into()).unwrap(),
             dark_theme: Some("nocturne-rose".to_owned()),
             light_theme: Some("sunlit-parchment".to_owned()),
+            language: None,
         };
         frozen::still_reads("settings", &now);
         let words = [

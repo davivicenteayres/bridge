@@ -148,20 +148,6 @@ pub mod settings_page {
         }
     }
     #[must_use]
-    pub fn version(version: &str) -> String {
-        match language::now() {
-            Language::Pt => format!("Versão {version}"),
-            Language::En => format!("Version {version}"),
-        }
-    }
-    #[must_use]
-    pub fn version_of(day: &str, version: &str) -> String {
-        match language::now() {
-            Language::Pt => format!("Versão de {day} ({version})"),
-            Language::En => format!("Version from {day} ({version})"),
-        }
-    }
-    #[must_use]
     pub fn no_text() -> &'static str {
         match language::now() {
             Language::Pt => "erro sem texto",
@@ -565,6 +551,66 @@ pub mod settings_windows {
         match language::now() {
             Language::Pt => "Não deu pra abrir as Configurações do Windows.",
             Language::En => "Windows Settings couldn't be opened.",
+        }
+    }
+    #[must_use]
+    pub fn open_not_set(why: &str) -> String {
+        match language::now() {
+            Language::Pt => {
+                format!("Não deu pra registrar a Bridge pra abrir com o Windows: {why}")
+            }
+            Language::En => format!("Bridge couldn't be set to open with Windows: {why}"),
+        }
+    }
+    #[must_use]
+    pub fn open_not_unset(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Não deu pra tirar a Bridge do abrir com o Windows: {why}"),
+            Language::En => format!("Bridge couldn't be stopped from opening with Windows: {why}"),
+        }
+    }
+    #[must_use]
+    pub fn open_no_reason() -> &'static str {
+        match language::now() {
+            Language::Pt => "sem mensagem de erro",
+            Language::En => "no error message",
+        }
+    }
+    #[must_use]
+    pub fn open_only_windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "Abrir com o sistema só existe na Bridge do Windows.",
+            Language::En => "Opening with the system only exists in Bridge for Windows.",
+        }
+    }
+    #[must_use]
+    pub fn open_no_program() -> &'static str {
+        match language::now() {
+            Language::Pt => "Não achei o caminho do programa da Bridge.",
+            Language::En => "Bridge couldn't find where its own program is.",
+        }
+    }
+    #[must_use]
+    pub fn open_quotes() -> &'static str {
+        match language::now() {
+            Language::Pt => "O caminho do programa da Bridge tem aspas: não dá pra registrar.",
+            Language::En => {
+                "The path to Bridge's program has quotation marks, so it can't be set to open with Windows."
+            }
+        }
+    }
+    #[must_use]
+    pub fn notices_not_opened(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Não deu pra abrir as Configurações do Windows: {why}"),
+            Language::En => format!("Windows Settings couldn't be opened: {why}"),
+        }
+    }
+    #[must_use]
+    pub fn notices_only_windows() -> &'static str {
+        match language::now() {
+            Language::Pt => "Isto é das Configurações do Windows.",
+            Language::En => "This is in Windows Settings.",
         }
     }
 }

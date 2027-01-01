@@ -45,10 +45,6 @@ extension Words {
                 ? "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou."
                 : "What Bridge did, command by command: every step of a move, the errors and why it closed."
         }
-        public static func version(version: String) -> String { Language.now == .pt ? "Versão \(version)" : "Version \(version)" }
-        public static func versionOf(day: String, version: String) -> String {
-            Language.now == .pt ? "Versão de \(day) (\(version))" : "Version from \(day) (\(version))"
-        }
         public static var noText: String { Language.now == .pt ? "erro sem texto" : "error with no text" }
         public static var strange: String {
             Language.now == .pt
@@ -199,6 +195,28 @@ extension Words {
         public static var noticesFailed: String {
             Language.now == .pt ? "Não deu pra abrir as Configurações do Windows." : "Windows Settings couldn't be opened."
         }
+        public static func openNotSet(why: String) -> String {
+            Language.now == .pt ? "Não deu pra registrar a Bridge pra abrir com o Windows: \(why)" : "Bridge couldn't be set to open with Windows: \(why)"
+        }
+        public static func openNotUnset(why: String) -> String {
+            Language.now == .pt ? "Não deu pra tirar a Bridge do abrir com o Windows: \(why)" : "Bridge couldn't be stopped from opening with Windows: \(why)"
+        }
+        public static var openNoReason: String { Language.now == .pt ? "sem mensagem de erro" : "no error message" }
+        public static var openOnlyWindows: String {
+            Language.now == .pt ? "Abrir com o sistema só existe na Bridge do Windows." : "Opening with the system only exists in Bridge for Windows."
+        }
+        public static var openNoProgram: String {
+            Language.now == .pt ? "Não achei o caminho do programa da Bridge." : "Bridge couldn't find where its own program is."
+        }
+        public static var openQuotes: String {
+            Language.now == .pt
+                ? "O caminho do programa da Bridge tem aspas: não dá pra registrar."
+                : "The path to Bridge's program has quotation marks, so it can't be set to open with Windows."
+        }
+        public static func noticesNotOpened(why: String) -> String {
+            Language.now == .pt ? "Não deu pra abrir as Configurações do Windows: \(why)" : "Windows Settings couldn't be opened: \(why)"
+        }
+        public static var noticesOnlyWindows: String { Language.now == .pt ? "Isto é das Configurações do Windows." : "This is in Windows Settings." }
     }
 }
 

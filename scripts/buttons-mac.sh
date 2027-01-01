@@ -42,7 +42,7 @@ field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.a
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 
 start() {
-  open -n "$app" --args --section "$1"
+  open -n --env BRIDGE_LANGUAGE=pt "$app" --args --section "$1"
   pid=
   for _ in {1..50}; do
     pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --section $1" || true)

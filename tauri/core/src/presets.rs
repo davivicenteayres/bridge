@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::models::ModelList;
-use crate::words::presets::{preset_efforts, preset_problems};
+use crate::words::presets::{preset_bits, preset_efforts, preset_problems};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]
@@ -534,7 +534,7 @@ impl PresetStore {
             .ok_or_else(|| StoreError::NotFound(id.to_owned()))?;
         let copy = Preset {
             id: new_id(),
-            name: unique_name(&format!("{} (cópia)", original.name), &all),
+            name: unique_name(&preset_bits::copied(&original.name), &all),
             shortcut: String::new(),
             skip_permissions: false,
             open_from_others: false,

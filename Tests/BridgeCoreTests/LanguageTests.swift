@@ -25,6 +25,38 @@ import Testing
         }
     }
 
+    @Test func aNewBridgeFollowsTheSystemAndAnOldOneStaysInPortuguese() throws {
+        let name = "language-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let folder = URL.temporaryDirectory.appending(path: name)
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        #expect(LanguageChoice.atOpening(defaults, folder: folder) == .system)
+        defaults.set(true, forKey: AutoAccept.key)
+        #expect(LanguageChoice.atOpening(defaults, folder: folder) == .system)
+
+        defaults.set("fr", forKey: LanguageChoice.key)
+        #expect(LanguageChoice.atOpening(defaults, folder: folder) == .pt)
+        #expect(defaults.string(forKey: LanguageChoice.key) == "pt")
+
+        defaults.removePersistentDomain(forName: name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("[]".utf8).write(to: folder.appending(path: "presets.json"))
+        #expect(LanguageChoice.atOpening(defaults, folder: folder) == .pt)
+        defaults.set(LanguageChoice.en.rawValue, forKey: LanguageChoice.key)
+        #expect(LanguageChoice.atOpening(defaults, folder: folder) == .en)
+    }
+
+    @Test func theSystemChoiceAsksTheSystemAndTheDemoAsksItsArguments() {
+        #expect(LanguageChoice.system.speaks(preferred: ["fr-FR", "pt-PT"]) == .pt)
+        #expect(LanguageChoice.system.speaks(preferred: ["en-GB", "pt-BR"]) == .en)
+        #expect(LanguageChoice.pt.speaks(preferred: ["en-GB"]) == .pt)
+        #expect(LanguageChoice.demo(["Bridge", "--demo", "--demo-language", "en"]) == .en)
+        for odd in [["--demo"], ["--demo-language"], ["--demo-language", "fr"]] { #expect(LanguageChoice.demo(odd) == .pt) }
+    }
+
     @Test func anAnswerToAnotherComputerCanBeInItsLanguage() async {
         func said() -> String { Words.WhereAgentsAre.many(count: 3) }
         #expect(said() == "Seus agentes estão em 3 computadores")

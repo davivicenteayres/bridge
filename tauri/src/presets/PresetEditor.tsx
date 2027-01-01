@@ -239,7 +239,7 @@ export function PresetEditor({
             locked={draft.skipPermissions}
           />
         </Row>
-        <Row title="De fora" hint="os seus outros computadores">
+        <Row title={presetBits.fromOutside()} hint={presetBits.others()}>
           <Switch
             name={presetElsewhere.name()}
             on={outside !== "off"}

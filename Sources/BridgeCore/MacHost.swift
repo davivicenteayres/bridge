@@ -22,13 +22,13 @@ public struct MacHostState: Sendable, Equatable {
     }
 
     public var notReady: String? {
-        if onPower == false { return "O Mac está na bateria. Ligue na tomada pra trazer agentes." }
+        if onPower == false { return Words.MacReady.onBattery }
         return nil
     }
 
     public var lidWarning: String? {
         guard lidOpen == true, externalDisplay == false else { return nil }
-        return "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo."
+        return Words.MacReady.lidSleeps
     }
 }
 

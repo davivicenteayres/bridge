@@ -45,6 +45,7 @@ struct AppearanceCard: View {
 
     var body: some View {
         SettingsCard(Words.SettingsLook.title, note: Words.SettingsLook.onMac) {
+            LanguageRow()
             HStack {
                 Text(Words.SettingsLook.mode)
                 Spacer()

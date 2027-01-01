@@ -234,5 +234,6 @@ extension Words {
         public static var fromOutsideTag: String { Language.now == .pt ? "de fora" : "from outside" }
         public static var million: String { Language.now == .pt ? "1 milhão" : "1 million" }
         public static func thousands(tokens: String) -> String { Language.now == .pt ? "\(tokens) mil" : "\(tokens)k" }
+        public static func copied(name: String) -> String { Language.now == .pt ? "\(name) (cópia)" : "\(name) (copy)" }
     }
 }

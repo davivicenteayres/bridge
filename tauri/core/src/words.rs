@@ -9,4 +9,5 @@ pub mod opening;
 pub mod pausing;
 pub mod presets;
 pub mod settings;
+pub mod speaking;
 pub mod terminal;

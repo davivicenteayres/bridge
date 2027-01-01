@@ -72,14 +72,6 @@
       "pt": "O que a Bridge fez, comando a comando: cada passo da Ponte, os erros e por que ela fechou.",
       "en": "What Bridge did, command by command: every step of a move, the errors and why it closed."
     },
-    "version": {
-      "pt": "Versão {version}",
-      "en": "Version {version}"
-    },
-    "versionOf": {
-      "pt": "Versão de {day} ({version})",
-      "en": "Version from {day} ({version})"
-    },
     "noText": {
       "pt": "erro sem texto",
       "en": "error with no text"
@@ -275,6 +267,38 @@
     "noticesFailed": {
       "pt": "Não deu pra abrir as Configurações do Windows.",
       "en": "Windows Settings couldn't be opened."
+    },
+    "openNotSet": {
+      "pt": "Não deu pra registrar a Bridge pra abrir com o Windows: {why}",
+      "en": "Bridge couldn't be set to open with Windows: {why}"
+    },
+    "openNotUnset": {
+      "pt": "Não deu pra tirar a Bridge do abrir com o Windows: {why}",
+      "en": "Bridge couldn't be stopped from opening with Windows: {why}"
+    },
+    "openNoReason": {
+      "pt": "sem mensagem de erro",
+      "en": "no error message"
+    },
+    "openOnlyWindows": {
+      "pt": "Abrir com o sistema só existe na Bridge do Windows.",
+      "en": "Opening with the system only exists in Bridge for Windows."
+    },
+    "openNoProgram": {
+      "pt": "Não achei o caminho do programa da Bridge.",
+      "en": "Bridge couldn't find where its own program is."
+    },
+    "openQuotes": {
+      "pt": "O caminho do programa da Bridge tem aspas: não dá pra registrar.",
+      "en": "The path to Bridge's program has quotation marks, so it can't be set to open with Windows."
+    },
+    "noticesNotOpened": {
+      "pt": "Não deu pra abrir as Configurações do Windows: {why}",
+      "en": "Windows Settings couldn't be opened: {why}"
+    },
+    "noticesOnlyWindows": {
+      "pt": "Isto é das Configurações do Windows.",
+      "en": "This is in Windows Settings."
     }
   },
   "settingsFolders": {

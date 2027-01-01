@@ -31,6 +31,7 @@ export const targets: Record<string, Target[]> = {
   profile: ["swift", "typed"],
   settings: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
+  speaking: ["swift", "rust", "typed"],
   terminal: ["swift", "rust"],
 };
 
