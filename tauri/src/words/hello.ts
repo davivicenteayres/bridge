@@ -21,7 +21,7 @@ export const helloKey = {
   noLink: (): string =>
     now() === "pt"
       ? "Ligue o elo nos Ajustes da Bridge do Mac pra registrar."
-      : "To register, turn on Live link in Bridge's Settings on your Mac.",
+      : "To register, turn on Link with Windows in Bridge's Settings on your Mac.",
   noHello: (): string =>
     now() === "pt"
       ? "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows."
@@ -30,7 +30,7 @@ export const helloKey = {
   unreadable: (): string =>
     now() === "pt"
       ? "A Bridge não conseguiu olhar o Windows Hello. Feche e abra de novo."
-      : "Bridge couldn't check Windows Hello. Close it and open it again.",
+      : "Bridge couldn't check Windows Hello. Close Bridge and open it again.",
   working: (): string =>
     now() === "pt"
       ? "Registrando… se o Windows Hello pedir, confirme com o PIN ou a biometria."
@@ -57,13 +57,13 @@ export const helloKey = {
   confirmRemoveSays: (): string =>
     now() === "pt"
       ? "A chave sai do Windows Hello deste Windows, e ele deixa de aprovar coisas no Mac até registrar uma chave de novo. O Mac guarda só a parte pública da chave, que sozinha não aprova nada. Pra limpar lá também, tire a chave “windows-hello” nos Ajustes da Bridge do Mac, em Elo com o Windows."
-      : "The key is removed from Windows Hello on this computer, and it can't approve anything on your Mac until you register a key again. Your Mac keeps only the public part of the key, which approves nothing by itself. To clear it there too, remove the “windows-hello” key in Bridge's Settings on your Mac, under Live link.",
+      : "The key is removed from Windows Hello on this computer, and it can't approve anything on your Mac until you register a key again. Your Mac keeps only the public part of the key, which approves nothing by itself. To clear it there too, remove the “windows-hello” key in Bridge's Settings on your Mac, under Link with Windows.",
   removing: (): string =>
     now() === "pt" ? "Tirando a chave do Windows Hello…" : "Removing the key from Windows Hello…",
   removed: (): string =>
     now() === "pt"
       ? "A chave saiu deste Windows. No Mac ela ainda aparece em Elo com o Windows, nos Ajustes da Bridge: tire lá também."
-      : "The key is gone from this computer. On your Mac it still shows under Live link, in Bridge's Settings: remove it there too.",
+      : "The key is gone from this computer. On your Mac it still shows under Link with Windows, in Bridge's Settings: remove it there too.",
   removeFailed: (): string =>
     now() === "pt"
       ? "A chave não saiu do Windows Hello."
