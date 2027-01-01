@@ -158,6 +158,7 @@ async fn a_server_that_does_not_answer_is_said_once() {
 async fn a_network_that_comes_back_starts_the_wait_over() {
     let Pair { sides: [a, _b], .. } = pair(true).await;
     let line = line_to("http://127.0.0.1:9", None);
+    line.is_down.set(true);
     let heard = Rc::clone(&line.heard);
     let of_a: Touch<_, _, Settler> = touch_by(&a, line);
     let asked_after_it_came_back = async {
