@@ -11,6 +11,7 @@ use super::two_computers::{
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
+const STAYS_RELAYED: Duration = Duration::from_secs(20);
 
 fn relayed() -> u64 {
     let said = std::fs::read_to_string(given("KB_TWO_RELAYED")).unwrap();
@@ -93,6 +94,26 @@ fn becomes_direct(home: &mut Computer, on: &str) {
         }
         assert!(Instant::now() < until, "it never left the relay");
         std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+fn router(wanted: &str) {
+    let folder = given("KB_TWO_FOLDER");
+    std::fs::write(folder.join("road"), wanted).unwrap();
+    until_true("the router changed", || {
+        let now = std::fs::read_to_string(folder.join("road-now"));
+        now.is_ok_and(|now| now.trim() == wanted)
+    });
+}
+
+fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
+    home.reaches(on);
+    let until = Instant::now() + STAYS_RELAYED;
+    while Instant::now() < until {
+        let before = relayed();
+        home.reaches(on);
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(relayed() > before, "it left the relay, and no road is open");
     }
 }
 
@@ -193,14 +214,21 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     }
     assert_eq!(std::fs::read(apart.join("big.bin")).unwrap(), heavy(7));
 
-    step("levar de volta com o código: o que mudou no Windows chega ao Linux");
+    step(
+        "o roteador dá uma porta nova a cada destino: só se passa pelo relé, e por lá vai o código",
+    );
+    router("relay");
+    only_goes_by_the_relay(&mut home, &on);
     std::fs::write(apart.join("a.txt"), "changed here\n").unwrap();
     std::fs::write(apart.join("big.bin"), heavy(8)).unwrap();
     let code = seen(&mut home, &Value::Null, &first);
     let send = json!({"sendAway": {"to": on, "agent": first, "landing": there, "code": code}});
     let by_relay = moves(&mut home, &send);
     step(&format!("3 MB de volta, {by_relay} bytes pelo relé"));
-    assert!(by_relay < LITTLE, "the code went by the relay: {by_relay}");
+    assert!(
+        by_relay >= BIG as u64,
+        "the code found another road: {by_relay}"
+    );
     assert_eq!(home.agent("docs-1"), None);
     assert_eq!(server.id_of("docs-1"), first);
     let read = std::fs::read_to_string(there_now.join("a.txt")).unwrap();
@@ -209,8 +237,29 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     let changed = server.place.git(&["status", "--porcelain"]);
     assert_eq!(changed, "M a.txt\n?? big.bin\n?? new.txt");
 
+    step("o roteador volta ao que era: a ligação volta a ser direta");
+    router("direct");
+    becomes_direct(&mut home, &on);
+
     step("fechar e reabrir os dois, e parar");
+    let (mut home, server) = (home.reopens(), server.reopens());
+    assert!(is_listed(&home.reaches(&on), &first));
+
+    step(
+        "sem servidor nem relé: os dois abrem, com os agentes deles, e nenhum tira o outro da lista",
+    );
+    router("alone");
     let (mut home, mut server) = (home.reopens(), server.reopens());
+    home.still_has(&on);
+    server.still_has(&ours);
+    assert_eq!(server.id_of("docs-1"), first);
+    let alone = home.does(&json!({"agents": {"on": on}}));
+    step(&format!(
+        "sem servidor, perguntar ao outro deu {}",
+        alone["done"]["agents"].is_object()
+    ));
+    assert_ne!(alone, "forgotten");
+    router("direct");
     assert!(is_listed(&home.reaches(&on), &first));
     let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": first}}}));
     assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
