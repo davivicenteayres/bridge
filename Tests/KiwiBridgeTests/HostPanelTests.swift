@@ -144,6 +144,22 @@ struct HostPanelTests {
         _ = try await looked(desk, 3)
     }
 
+    @Test("quem foi esquecido deixa de ser destino, mesmo que estivesse escolhido")
+    func aForgottenOneIsNoDestination() throws {
+        let model = HostModel(desk: QuietDesk(), phrases: phrases)
+        let machine = try #require(HostMachine(String(repeating: "09", count: 32)))
+        let gone = HostComputer(machine: machine, name: "Loja", system: .windows, controls: false, waiting: false)
+        func seen() -> (shown: [String], other: HostMachine?) {
+            let hub = HubAround(host: model, computers: model.computers, chosen: .constant(machine.text), join: {})
+            let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .silent)
+            return (hub.spokes(home).map(\.id), hub.other(home)?.machine)
+        }
+        model.hear(.computers([computer, gone]))
+        #expect(seen().shown == [ComputerHub.home, computer.machine.text, machine.text] && seen().other == machine)
+        model.hear(.computers([computer]))
+        #expect(seen().shown == [ComputerHub.home, computer.machine.text] && seen().other == nil)
+    }
+
     @Test("o caminho de cada um fica guardado até o anfitrião cair, e o anfitrião sabe, por ordem, se a Ponte está à vista")
     func theWayIsKept() async throws {
         let desk = CountingDesk()
@@ -203,6 +219,13 @@ struct HostPanelTests {
         try await asked(desk, 3)
         model.hear(.news(errand: 3, .ended(.done(.agents(list)))))
         #expect(model.lookProblems[computer.machine] == nil && height() == before)
+    }
+
+    @Test("sem agentes, só diz que está ligada quando o outro respondeu")
+    func aQuietComputerSaysItIsOn() {
+        #expect(HostPanel.nobody(isListed: true, answers: true) == "Ligada. Nenhum agente aberto.")
+        #expect(HostPanel.nobody(isListed: true, answers: false) == "Nenhum agente aberto.")
+        #expect(HostPanel.nobody(isListed: false, answers: true) == "Procurando os agentes…")
     }
 
     @Test("sem o Claude no outro, não se abre nem se leva nada, mesmo com a lista antiga à vista")

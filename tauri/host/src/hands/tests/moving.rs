@@ -1,3 +1,5 @@
+use bridge_core::sessions::{AcceptFuture, PersonStep, WarningAccepter};
+
 use super::*;
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{Total, total_of};
@@ -27,11 +29,24 @@ pub(crate) struct Agent {
     pub(crate) wakes_after: Option<usize>,
     pub(crate) removes: Option<PathBuf>,
     claude_calls: usize,
+    pub(crate) is_folder_trusted: bool,
+    pub(crate) asked_to_trust: usize,
 }
 
 impl Agent {
     pub(crate) fn wakes(&mut self) {
         (self.status, self.is_listed) = (Some("idle"), true);
+    }
+}
+
+struct SaysYes(Arc<StdMutex<Agent>>);
+
+impl WarningAccepter for SaysYes {
+    fn accept<'a>(&'a self, _step: PersonStep, _folder: &'a str) -> AcceptFuture<'a> {
+        let mut now = self.0.lock().unwrap();
+        now.asked_to_trust += 1;
+        now.is_folder_trusted = true;
+        Box::pin(std::future::ready(true))
     }
 }
 
@@ -97,6 +112,8 @@ impl There {
             wakes_after: None,
             removes: None,
             claude_calls: 0,
+            is_folder_trusted: true,
+            asked_to_trust: 0,
         }));
         let there = Self::with(place, agent);
         there.saves(Some(&["--name", "x", "--model", "haiku"]), None);
@@ -175,6 +192,9 @@ impl There {
                 now.status = None;
                 now.is_listed = false;
             } else if has("--resume") {
+                if !now.is_folder_trusted {
+                    return CommandResult::failure(1, "Workspace not trusted");
+                }
                 if !now.comes_back {
                     return CommandResult::failure(1, "não deu");
                 }
@@ -218,7 +238,7 @@ impl There {
         let mut host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
         host.home = Some(place.0.to_string_lossy().into_owned());
         let hands = CoreHands::with(
-            Sessions::new(host, runner.clone()),
+            Sessions::new(host, runner.clone()).with_accepter(Arc::new(SaysYes(agent.clone()))),
             Box::new(|| Ok(None)),
             shelf(&place),
             false,

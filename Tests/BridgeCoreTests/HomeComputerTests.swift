@@ -113,6 +113,15 @@ import Testing
         #expect(ComputerHub.opensInstead(looking.all, twin: looking.twin, home: .looking))
     }
 
+    @Test(arguments: [HostPath.How.noAnswer, .direct])
+    func withTheServerDownHomeIsStillTheOneShown(how: HostPath.How) throws {
+        let (all, twin) = try spokes(.answers(agents: 2), how: how)
+        #expect(!ComputerHub.opensInstead(all, twin: twin, home: .answers(agents: 2)))
+        let shown = ComputerHub.asOne(all, twin: twin, isAway: false)
+        #expect(shown.map(\.id) == [ComputerHub.home])
+        #expect(shown.first?.isLinked == true && shown.first?.line == "2 agentes")
+    }
+
     @Test func neitherAnsweringKeepsHome() throws {
         let none = try spokes(.silent, how: .noAnswer)
         #expect(!ComputerHub.opensInstead(none.all, twin: none.twin, home: .silent))

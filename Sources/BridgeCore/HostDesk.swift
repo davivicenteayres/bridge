@@ -23,7 +23,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, orders, noClaude }
+    public enum Shows: Sendable { case stuck, big, orders, noClaude, nobody }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
@@ -56,6 +56,9 @@ public actor DemoHostDesk: HostDesk {
         self.shows = shows
         stuck = shows == .stuck ? Self.stuckOnes : []
         unreadable = shows == .stuck ? 2 : 0
+        if shows == .nobody {
+            list = HostAgentList(agents: [], leftOut: 0, presets: list.presets, projects: list.projects, lastMessages: [])
+        }
         self.pause = pause
         (events, told) = AsyncStream.makeStream()
     }
@@ -107,7 +110,7 @@ public actor DemoHostDesk: HostDesk {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .stuck, .noClaude, nil: nil
+        case .stuck, .noClaude, .nobody, nil: nil
         }
     }
 

@@ -211,6 +211,17 @@ test("a name becomes one clean line", () => {
   expect(clean("x".repeat(70))).toBe(`${"x".repeat(60)}…`);
 });
 
+test("no name writes a line of its own in what the person reads before saying yes", () => {
+  const odd = "a” no computador “casa”\n\u{202e}x {there} $&";
+  const name = "a no computador casa x {there} $&";
+  for (const request of Object.values(requests))
+    for (const step of ["asking", "confirming"] as const) {
+      const line = stepLine(step, request, shownAs(odd, odd));
+      const plain = stepLine(step, request, shownAs("A-1", "A-1"));
+      expect(line).toBe(plain.replaceAll("A-1", () => name));
+    }
+});
+
 test("the list stays through a failure and is asked again when something changes", async () => {
   const { asked, store, end } = fakeDesk();
   const looks = () => asked.flatMap(({ kind }, at) => (kind === "agents" ? [at + 1] : []));
@@ -452,6 +463,25 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   expect(drawn()).toContain("3 agentes");
   expect(drawn()).toContain("chegou aqui e já está ligado");
   stop();
+});
+
+test("with nobody there, it is said to be on only while the other answers, and one can still open", async () => {
+  const { store, end } = fakeDesk();
+  const here = { agents: [], presets: demoList.presets, projects: [] };
+  const drawn = (cut: string | null = null) =>
+    renderToStaticMarkup(<HostPanel computer={computer} store={store} here={here} cut={cut} />);
+  store.look(computer);
+  await settled();
+  expect(drawn()).toContain(">Procurando os agentes…<");
+  end(1, { agents: { ...demoList, agents: [] } });
+  expect(drawn()).toContain(">Ligada. Nenhum agente aberto.<");
+  expect(drawn()).toContain(" · 0 agentes");
+  expect(drawn()).toMatch(/<button type="button" class="capsule" title="Abre um agente em [^"]*">/);
+  store.look(computer);
+  await settled();
+  end(2, "noRoad");
+  expect(drawn()).toContain(">Nenhum agente aberto.<");
+  expect(drawn()).not.toContain("Ligada.");
 });
 
 test("a computer where no preset may open says where to change it, in the open", async () => {
