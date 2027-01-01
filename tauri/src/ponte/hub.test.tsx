@@ -20,7 +20,8 @@ import {
   type Home,
   type Spoke,
 } from "./hub.ts";
-import type { Doing } from "../host/store.ts";
+import { demoDesk } from "../host/desk.ts";
+import { HostStore, type Doing } from "../host/store.ts";
 import { AlsoInTheAccount } from "./Forget.tsx";
 import { Hub } from "./Hub.tsx";
 
@@ -289,6 +290,15 @@ const withoutServer = (how: "none" | "direct") =>
       [one(2).machine]: { machine: one(2).machine, how: "direct", lastSeen: null },
     },
   });
+
+test("a forgotten computer is no longer a place to send to or open in", () => {
+  const store = new HostStore(demoDesk());
+  const shown = () => spokesOf(home, store.read()).map(({ key }) => key);
+  store.hear({ kind: "computers", all: [one(1), one(2)] });
+  expect(shown()).toEqual([HOME, one(1).machine, one(2).machine]);
+  store.hear({ kind: "computers", all: [one(1)] });
+  expect(shown()).toEqual([HOME, one(1).machine]);
+});
 
 test("with the server down, home and who is on the same network still work", () => {
   for (const how of ["none", "direct"] as const) {
