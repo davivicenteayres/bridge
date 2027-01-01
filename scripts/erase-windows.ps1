@@ -135,7 +135,7 @@ try {
   $box.Element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
   Save-Screen "box"
   Push-Button "Desinstalar"
-  Wait-Until "diz que nada foi apagado" { Test-Seen "Nada foi apagado." }
+  Wait-Until "diz que os dados ficaram" { Test-Seen "Os dados da Bridge ficaram neste computador" }
   if (-not (Test-Seen "$data\sobras")) { throw "erase-windows: a recusa não diz onde está o trabalho." }
   Save-Screen "refused"
   Push-Button "OK"

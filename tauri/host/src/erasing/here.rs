@@ -18,8 +18,8 @@ const ANSWERS_IN: Duration = Duration::from_secs(20);
 const WITH_A_NOTE: u8 = 6;
 const STAYED: u8 = 7;
 const TITLE: &str = "Bridge";
-const LATER: &str = "O programa sai mesmo assim. Para apagar os dados depois, instale a Bridge de novo e \
-                     abra os Ajustes.";
+const KEPT: &str = "Os dados da Bridge ficaram neste computador";
+const LATER: &str = "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo e abra os Ajustes.";
 
 pub struct Real {
     pub accounts: Option<&'static str>,
@@ -109,10 +109,11 @@ pub fn erases(ground: &Ground, outside: &Real, now: u64) -> Result<Erased, Stays
 pub fn says(told: &Result<Erased, Stays>, ground: &Ground, in_a_box: bool) -> ExitCode {
     let lines = match told {
         Ok(done) => done.lines(ground.log.as_deref()),
+        Err(why) if in_a_box => why.as_the_program_leaves(),
         Err(why) => why.lines(),
     };
     if in_a_box {
-        in_the_box(lines, told.is_err());
+        shows(&lines.join("\n\n"));
     } else {
         lines.iter().for_each(|it| println!("{it}"));
     }
@@ -124,19 +125,13 @@ pub fn says(told: &Result<Erased, Stays>, ground: &Ground, in_a_box: bool) -> Ex
 }
 
 pub fn refuses_an_administrator(in_a_box: bool) {
-    let why = "A Bridge não apaga os dados como administrador. Nada foi apagado.";
     if in_a_box {
-        in_the_box(vec![why.to_owned()], true);
+        shows(&format!(
+            "{KEPT}: ela não os apaga como administrador.\n\n{LATER}"
+        ));
     } else {
-        eprintln!("bridge-host: {why}");
+        eprintln!("bridge-host: A Bridge não apaga os dados como administrador. Nada foi apagado.");
     }
-}
-
-fn in_the_box(mut lines: Vec<String>, has_stayed: bool) {
-    if has_stayed {
-        lines.push(LATER.to_owned());
-    }
-    shows(&lines.join("\n\n"));
 }
 
 #[cfg(windows)]
@@ -189,6 +184,36 @@ const fn here_or(linux: &'static str, app: &'static str) -> &'static str {
 }
 
 impl Stays {
+    fn as_the_program_leaves(&self) -> Vec<String> {
+        let (why, then) = match self {
+            Self::Link(to) => (
+                format!(
+                    "{KEPT}, porque a pasta deles é um atalho para outro lugar:\n{}",
+                    to.display()
+                ),
+                LATER,
+            ),
+            Self::Open => (
+                format!("{KEPT}, porque a Bridge ou outro programa ainda usa os arquivos dela."),
+                LATER,
+            ),
+            Self::Updating => (
+                format!("{KEPT}, porque uma atualização ficou pela metade."),
+                LATER,
+            ),
+            Self::Held(held) => return held.as_the_program_leaves(),
+            Self::Disk => (
+                format!("{KEPT}, porque o disco não deixou mexer neles."),
+                LATER,
+            ),
+            Self::Halfway | Self::Cut => (
+                "Comecei a apagar os dados da Bridge e não acabei.".to_owned(),
+                "O programa sai agora. Para acabar, instale a Bridge de novo e abra-a: ela acaba sozinha.",
+            ),
+        };
+        vec![why, then.to_owned()]
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = match self {
             Self::Link(to) => vec![format!(
@@ -219,6 +244,52 @@ impl Stays {
 }
 
 impl super::Held {
+    fn as_the_program_leaves(&self) -> Vec<String> {
+        let all = |places: &[PathBuf]| {
+            let names: Vec<_> = places.iter().map(|it| it.display().to_string()).collect();
+            names.join("\n")
+        };
+        let mut reasons = self.moves.clone();
+        if self.is_one_unread {
+            reasons.push("Não consigo ler o registro de uma mudança de agente.".to_owned());
+        }
+        if self.from_windows.is_some() {
+            reasons.push("Há agentes que vieram do Windows e não voltaram.".to_owned());
+        }
+        if self.parked.is_some() {
+            reasons.push("Há agentes parados à espera de voltar.".to_owned());
+        }
+        if reasons.is_empty() {
+            let (folders, them) = if self.work.len() == 1 {
+                ("aqui", "essa pasta")
+            } else {
+                ("nestas pastas", "essas pastas")
+            };
+            return vec![
+                format!(
+                    "{KEPT}, porque há trabalho seu guardado {folders}:\n{}",
+                    all(&self.work)
+                ),
+                format!(
+                    "O programa sai agora. Para apagar os dados depois, mude {them} de lugar, instale a Bridge de novo e abra os Ajustes."
+                ),
+            ];
+        }
+        if !self.work.is_empty() {
+            reasons.push(format!(
+                "Há trabalho seu guardado aqui:\n{}",
+                all(&self.work)
+            ));
+        }
+        let mut lines = vec![format!("{KEPT}.")];
+        lines.append(&mut reasons);
+        lines.push(
+            "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo, resolva isto e abra os Ajustes."
+                .to_owned(),
+        );
+        lines
+    }
+
     fn lines(&self) -> Vec<String> {
         let mut lines = self.moves.clone();
         if !self.moves.is_empty() {
@@ -290,6 +361,45 @@ mod tests {
         }
         let cut = Stays::Halfway.lines();
         assert!(!cut.iter().any(|it| it == "Nada foi apagado."));
+    }
+
+    #[test]
+    fn as_the_program_leaves_nobody_is_told_to_try_again() {
+        let work = |places: &[&str]| Held {
+            work: places.iter().map(PathBuf::from).collect(),
+            ..Held::default()
+        };
+        assert_eq!(
+            Stays::Held(work(&["sobras"])).as_the_program_leaves(),
+            [
+                "Os dados da Bridge ficaram neste computador, porque há trabalho seu guardado aqui:\nsobras",
+                "O programa sai agora. Para apagar os dados depois, mude essa pasta de lugar, instale a Bridge de novo e abra os Ajustes.",
+            ]
+        );
+        let many = Held {
+            moves: vec!["O agente docs está mudando para: Mac.".to_owned()],
+            is_one_unread: true,
+            from_windows: Some("moves".into()),
+            parked: Some("parked".into()),
+            ..work(&["sobras", "resultados"])
+        };
+        assert_eq!(Stays::Held(many).as_the_program_leaves().len(), 7);
+        for why in [
+            Stays::Held(work(&["sobras", "resultados"])),
+            Stays::Link("there".into()),
+            Stays::Open,
+            Stays::Updating,
+            Stays::Disk,
+            Stays::Halfway,
+            Stays::Cut,
+        ] {
+            let lines = why.as_the_program_leaves();
+            assert!(
+                !lines.iter().any(|it| it.contains("ente de novo")),
+                "{lines:?}"
+            );
+            assert!(lines.last().unwrap().starts_with("O programa sai agora."));
+        }
     }
 
     #[test]
