@@ -350,5 +350,5 @@ export const firstAccount = {
   stillTrying: (): string =>
     now() === "pt"
       ? "Sem resposta da internet. Ainda tentando…"
-      : "No answer from the internet. Still trying…",
+      : "No response from the internet. Still trying…",
 };
