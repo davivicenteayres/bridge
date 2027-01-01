@@ -1111,11 +1111,14 @@ if ($Demo) {
       @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "hubSeat"; Says = "fica fora do canal" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
+      @{ Word = "hubNobody"; Says = "Ligada. Nenhum agente aberto." },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
+      @{ Word = "joinNumbers"; Says = "no outro"; Still = "-reduzido" },
+      @{ Word = "joinConfirm"; Says = "duas vezes seguidas"; Still = "-reduzido" },
       @{ Word = "joinWrong"; Says = "pode estar no meio" },
       @{ Word = "joinVouch"; Says = "Falta o sim de um computador seu" },
       @{ Word = "vouch"; Says = "Autorizar mais um computador" },
@@ -1129,11 +1132,14 @@ if ($Demo) {
       @{ Word = "enterOther"; Says = "outra conta" },
       @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
     )) {
-    $ponte = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    $still = "$($shot.Still)"
+    $options = @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    if ($still) { $options += @("--demo-motion", "reduzido") }
+    $ponte = Open-Bridge $options
     try {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
-      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)-$sha.png")
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$still-$sha.png")
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }
     finally {
@@ -1255,20 +1261,22 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"))) {
+  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 6, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
     $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
     $large = "$($sample[4])"
     $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
     if ($large) { $options += @("--demo-text-size", "maximo") }
+    $still = "$($sample[5])"
+    if ($still) { $options += @("--demo-motion", "reduzido") }
     $width = if ($large) { 900 } else { 1120 }
     $height = if ($large) { 600 } else { 760 }
     $first = Open-Bridge $options
     try {
       $page = Wait-Page $first { param($seen) @($seen | Where-Object { $_ -like "*$want*" }).Count -gt 0 } "na primeira abertura ($scene, $side)"
       $box = if ($page.Ready) { Set-ShotFrame $first "na primeira abertura ($scene, $side$large)" $width $height } else { $null }
-      Save-Screen (Join-Path $shots "bridge-windows-first-$scene-$side$large-$sha.png") $box
+      Save-Screen (Join-Path $shots "bridge-windows-first-$scene-$side$large$still-$sha.png") $box
       if (-not $page.Ready) { Fail-Page $page "a primeira abertura ($scene, $side) devia mostrar '$want'. O que ela diz: $($page.Texts -join ' | ')" }
       $first.Refresh()
       foreach ($name in @("Minimizar a janela", "Maximizar a janela", "Fechar a janela")) {

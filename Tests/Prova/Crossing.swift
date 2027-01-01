@@ -23,6 +23,8 @@ struct CrossingProof {
 
     static func bigFile(_ round: Int, _ side: Side) -> String { "grande-\(round)-\(side.rawValue.lowercased()).txt" }
 
+    static func word(_ round: Int, _ side: Side) -> String { "KB-\(side == .mac ? "M" : "W")\(round)" }
+
     func macGit(_ arguments: String...) async throws -> String {
         let ran = await ProcessRunner().run("/usr/bin/git", ["-C", macFolder] + arguments, timeout: .seconds(60))
         try check(ran.succeeded, "git \(arguments.first ?? "") no Mac: \(ran.stderr)")
@@ -159,7 +161,7 @@ struct CrossingProof {
     }
 
     func work(_ round: Int, _ sessionID: String, on side: Side) async throws {
-        let word = "KB-\(side == .mac ? "M" : "W")\(round)"
+        let word = Self.word(round, side)
         let file = Self.bigFile(round, side)
         let text = """
             Faça três coisas, por esta ordem: 1) peça a um subagente que responda só "pronto"; 2) mostre o arquivo \(file) inteiro \
@@ -173,6 +175,20 @@ struct CrossingProof {
         let new = Set(try await quiet(sessionID, on: side).saved.keys).subtracting(before.keys)
         try check(new.contains { $0.hasPrefix("subagents/") }, "o subagente não ficou guardado no \(side.rawValue)")
         try check(new.contains { $0.hasPrefix("tool-results/") }, "o resultado grande não ficou guardado no \(side.rawValue)")
+    }
+
+    func remembers(_ round: Int, _ sessionID: String, cameFrom: Side, on side: Side) async throws {
+        let before = try await quiet(sessionID, on: side).conversation
+        let text = """
+            Sem abrir nenhum arquivo nem usar o terminal: qual arquivo você mostrou inteiro na última tarefa, e com que palavra a \
+            acabou? Responda só com as duas coisas. [kb:lembra]
+            """
+        let outcome = try await world.ours.say(text, to: sessionID, on: side)
+        try check(outcome == .delivered || outcome == .queued, "a primeira mensagem não entrou no \(side.rawValue): \(outcome)")
+        let said = Data(try await quiet(sessionID, on: side).conversation.dropFirst(before.count))
+        for what in [Self.bigFile(round, cameFrom), Self.word(round, cameFrom)] {
+            try check(Self.answered(said, what), "a primeira resposta no \(side.rawValue) não citou \(what), da tarefa que vinha do \(cameFrom.rawValue)")
+        }
     }
 
     func agent(_ sessionID: String) async throws -> CrossingAgent {

@@ -205,6 +205,13 @@ struct HostPanelTests {
         #expect(model.lookProblems[computer.machine] == nil && height() == before)
     }
 
+    @Test("sem agentes, só diz que está ligada quando o outro respondeu")
+    func aQuietComputerSaysItIsOn() {
+        #expect(HostPanel.nobody(isListed: true, answers: true) == "Ligada. Nenhum agente aberto.")
+        #expect(HostPanel.nobody(isListed: true, answers: false) == "Nenhum agente aberto.")
+        #expect(HostPanel.nobody(isListed: false, answers: true) == "Procurando os agentes…")
+    }
+
     @Test("sem o Claude no outro, não se abre nem se leva nada, mesmo com a lista antiga à vista")
     func nothingOpensWithoutClaude() async throws {
         let desk = CountingDesk()

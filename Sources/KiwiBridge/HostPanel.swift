@@ -72,7 +72,7 @@ struct HostPanel: View {
                         HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
                     }
                 } else if list != nil || problem == nil {
-                    Text(list == nil ? "Procurando os agentes…" : "Nenhum agente aberto.").foregroundStyle(.secondary).padding(16)
+                    Text(Self.nobody(isListed: list != nil, answers: problem == nil)).foregroundStyle(.secondary).padding(16)
                 }
             }
             .cardGlass(in: .rect(cornerRadius: 18))
@@ -95,6 +95,11 @@ struct HostPanel: View {
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
                 chosen: demoForm == "send" ? "builder" : nil)
         }
+    }
+
+    static func nobody(isListed: Bool, answers: Bool) -> String {
+        guard isListed else { return "Procurando os agentes…" }
+        return answers ? "Ligada. Nenhum agente aberto." : "Nenhum agente aberto."
     }
 
     static func form(named name: String, theirs: [HostAgentList.Agent], mine: [BackgroundSession]) -> HostForm? {
