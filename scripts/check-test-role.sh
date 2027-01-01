@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../tauri"
 mark="KB_TEST_THIS_LINUX_CONTROLS"
 keys="versão de testes: as chaves vêm da Bridge"
-always="bridge-host: argumento desconhecido."
+always="argumento desconhecido."
 fail() {
   echo "check-test-role: $1" >&2
   exit 1
