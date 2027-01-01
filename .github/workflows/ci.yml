@@ -149,6 +149,10 @@ jobs:
       - name: test / the real program, opened and closed by the keeper of the Bridge
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.toolchain.outcome == 'success' }}
         run: scripts/real-host.sh
+      - name: test / the engine that talks to the other computers, on a Mac too
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        working-directory: tauri
+        run: cargo test -p bridge-host -p bridge-core --locked
       - name: test / the final proof, with a fake claude and a Windows made of folders
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: scripts/prova-mac.sh

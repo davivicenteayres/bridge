@@ -194,6 +194,7 @@ for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+in_job mac "run: cargo test -p bridge-host -p bridge-core --locked"
 in_job host "run: ../scripts/two-computers.sh"
 in_job tauri-build "if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''"
 [ "$(scripts/ci-accounts.sh https://bridge.exemplo.com 2>/dev/null)" = "KIWIBRIDGE_ACCOUNTS=https://bridge.exemplo.com" ] || broken "o endereço do servidor entra no instalador do Windows (T15123)"
