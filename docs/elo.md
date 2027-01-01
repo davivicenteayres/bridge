@@ -96,7 +96,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | Ação | `args` | O que faz no Mac |
 |---|---|---|
 | `session.start` | `{"preset","project"?,"name"?,"message"?}` | Abre uma sessão em segundo plano no Mac (§4). |
-| `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`, com o assento segurado antes). Só sessão em segundo plano. |
+| `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`). Só sessão em segundo plano. |
 | `session.message` | `{"session","message"}` | O "Enviar mensagem" da linha (T12656): entrega um texto a um agente que já roda ou dorme em segundo plano (§4). |
 | `mac.park` | `{}` ou `{"now": bool}` | O "Desligar tudo" do Mac (`MacParker`). Com `"now": true` é o "Desligar agora, sem esperar": ninguém espera o fim do turno (T5733). Sem o `now`, é `false`, como um Windows antigo pede. |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
