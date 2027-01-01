@@ -10,6 +10,13 @@ esac
 app="build/app.noindex/Bridge.app"
 bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
+language=${PRINTS_LANGUAGE:-pt}
+case $language in
+  pt) ;;
+  en) shots="build/prints-en" ;;
+  *) echo "prints-app: PRINTS_LANGUAGE é pt ou en, e veio '$language'." >&2; exit 2 ;;
+esac
+wrong=
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
 if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
   echo "prints-app: SMOKE_SHA devia ser um sha do git, e é '$sha'." >&2
@@ -35,6 +42,7 @@ if [ -z "$only_names" ]; then
   swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
   swiftc -O scripts/open-list.swift -o "$tools/open-list"
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+  swiftc -O scripts/read-window.swift -o "$tools/read-window"
   cp Resources/AppIcon-flat.png "$tools/photo.png"
 fi
 list=
@@ -52,6 +60,7 @@ shoot() {
     echo "$name"
     return 0
   fi
+  [ "$language" = pt ] || set -- "$@" --demo-language "$language"
   extra=${*:+ $*}
   open -n --stdout "$log" --stderr "$log" "$app" --args --demo --section "$section" "--demo-$theme" "$@"
   pid=
@@ -97,6 +106,10 @@ shoot() {
   if ! screencapture -x "$shot" || [ ! -s "$shot" ]; then
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
     exit 1
+  fi
+  if [ "$language" = en ]; then
+    "$tools/read-window" "$pid" >"$shot.txt"
+    said=$(python3 scripts/find-portuguese.py "$name" "$shot.txt" 2>&1) || wrong+="$said"$'\n'
   fi
   kill "$pid"
   for ((i = 0; i < 50; i++)); do
@@ -171,6 +184,7 @@ for theme in light dark; do
   shoot settings "$theme" "bridge-mac-erase-ask-$theme-$sha.png" --demo-scroll-to erase --demo-erase
 done
 list="Pasta padrão"
+[ "$language" = pt ] || list="Default folder"
 for computer in mac windows; do
   shoot agents light "bridge-mac-new-agent-$computer-$sha.png" --demo-new-agent "$computer"
 done
@@ -206,4 +220,9 @@ for word in joinNumbers joinConfirm joinDone; do
 done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 [ -z "$only_names" ] || exit 0
+if [ -n "$wrong" ]; then
+  printf '%s' "$wrong" >&2
+  echo "prints-app: em inglês, a demonstração do Mac ainda mostra português nas telas acima." >&2
+  exit 1
+fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."
