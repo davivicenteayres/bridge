@@ -372,3 +372,25 @@ fn write_record(crossing: &Path, record: &Record) -> Result<(), HomeError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn a_talk_half_placed_by_every_earlier_bridge_still_reads() {
+        let talk = |name: &str| Talk {
+            file: PathBuf::from(format!("/Users/dev/.claude/projects/{name}.jsonl")),
+            beside: PathBuf::from(format!("/Users/dev/.claude/projects/{name}")),
+        };
+        let now = Record {
+            stage: Stage::PuttingBack,
+            new: talk("new"),
+            before: Some(talk("before")),
+            aside: Some("/Users/dev/conversas-guardadas/docs-1".into()),
+        };
+        frozen::still_reads("placing", &now);
+        frozen::still_says("placing-words", &[("stage", frozen::words::<Stage>())]);
+    }
+}

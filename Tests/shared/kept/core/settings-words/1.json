@@ -1,0 +1,23 @@
+{
+  "glass": [
+    "acrylic",
+    "mica",
+    "nenhum"
+  ],
+  "mode": [
+    "claro",
+    "escuro",
+    "sistema"
+  ],
+  "motion": [
+    "completo",
+    "reduzido"
+  ],
+  "textSize": [
+    "grande",
+    "maior",
+    "maximo",
+    "padrao",
+    "pequeno"
+  ]
+}

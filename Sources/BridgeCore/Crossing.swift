@@ -159,7 +159,7 @@ public struct MacCheckout: Sendable, Codable, Equatable {
 }
 
 public struct CrossingFile: Sendable, Codable, Equatable {
-    public enum Kind: String, Sendable, Codable { case conversation, key, cursor, seen }
+    public enum Kind: String, Sendable, Codable, CaseIterable { case conversation, key, cursor, seen }
     public var kind: Kind
     public var windowsPath: String
     public var macPath: String
@@ -195,7 +195,7 @@ public enum CrossingError: Error, Sendable, Equatable, CustomStringConvertible {
 }
 
 public struct CrossingRecord: Sendable, Codable, Equatable {
-    public enum Phase: String, Sendable, Codable {
+    public enum Phase: String, Sendable, Codable, CaseIterable {
         case crossing
         case arrived
         case returning
@@ -287,9 +287,19 @@ public struct CrossingStore: Sendable {
         return try? Self.decoder.decode(CrossingRecord.self, from: data)
     }
 
-    public func all() -> [CrossingRecord] {
+    private var kept: [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return names.filter { $0.hasSuffix(".json") }.compactMap { load(String($0.dropLast(5))) }
+        return names.filter { $0.hasSuffix(".json") }.map { String($0.dropLast(5)) }
+    }
+
+    public func all() -> [CrossingRecord] { kept.compactMap(load) }
+
+    public var unreadLine: String? {
+        switch kept.count(where: { load($0) == nil }) {
+        case 0: nil
+        case 1: "Não consigo ler uma mudança guardada neste Mac, e não mexi nela. Se voltou a uma versão antiga da Bridge, atualize-a."
+        case let many: "Não consigo ler \(many) mudanças guardadas neste Mac, e não mexi nelas. Se voltou a uma versão antiga da Bridge, atualize-a."
+        }
     }
 
     public func delete(_ sessionID: String) {

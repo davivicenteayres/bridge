@@ -8,9 +8,9 @@ use bridge_core::elo::{LINK_DOWN, MOVING, MacMover, MoveStep};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
-    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndStep, GameMode, HistoryStore,
-    MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore, ProcessRunner, WindowsMode,
-    end_the_day, find_kiwi,
+    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndReach, DayEndStep, GameMode,
+    HistoryStore, MacPart, MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore,
+    ProcessRunner, WindowsMode, end_the_day, find_kiwi,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
@@ -109,11 +109,12 @@ pub async fn switch_windows_mode(
     app: AppHandle,
     game: State<'_, WindowsGameMode>,
     target: String,
+    knowing: Option<Vec<String>>,
     on_event: Channel<ModeEvent>,
 ) -> Result<bool, String> {
     only_windows()?;
-    let target =
-        ModeTarget::parse(&target).ok_or_else(|| format!("Pedido desconhecido: {target}"))?;
+    let target = ModeTarget::parse(&target, knowing.unwrap_or_default())
+        .ok_or_else(|| format!("Pedido desconhecido: {target}"))?;
     let running = game.start()?;
     let ok = game
         .mode
@@ -148,6 +149,7 @@ fn untouched(why: &str) -> DayEnd {
         },
         windows: None,
         message: format!("{why} Nada mudou no Mac nem no Windows."),
+        asks: None,
     }
 }
 
@@ -158,10 +160,11 @@ pub async fn end_the_day_on_both(
     elo: State<'_, Elo>,
     moves: State<'_, Moves>,
     ask: DayEndAsk,
-    with_mac: bool,
+    reach: DayEndReach,
     on_step: Channel<DayEndStep>,
 ) -> Result<DayEnd, String> {
     only_windows()?;
+    let DayEndReach { with_mac, again } = reach;
     let running = game.start()?;
     let Some(_turn) = moves.try_start() else {
         return Ok(untouched(MOVING));
@@ -175,9 +178,15 @@ pub async fn end_the_day_on_both(
         None
     };
     let approver = elo.approver();
+    let mac = match mover.as_deref() {
+        Some(mover) => MacPart::Asked(mover, &*approver),
+        None if again.is_some() => MacPart::Settled,
+        None => MacPart::Away,
+    };
+    let with_windows = again.is_none_or(|again| again.with_windows);
     let end = end_the_day(
-        mover.as_deref().map(|mover| (mover, &*approver as _)),
-        &game.mode,
+        mac,
+        with_windows.then_some(&game.mode),
         ask,
         &running.cancel,
         |event| {

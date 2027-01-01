@@ -108,3 +108,19 @@ mod tests {
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_opened_with_what_kept_by_every_earlier_bridge_still_reads() {
+        let entry = Entry {
+            preset: "docs".to_owned(),
+            opened_at: 1_000_000.5,
+        };
+        let now = BTreeMap::from([("4c86d518".to_owned(), entry)]);
+        frozen::still_reads("opened-presets", &now);
+    }
+}

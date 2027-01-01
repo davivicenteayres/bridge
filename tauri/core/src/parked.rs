@@ -674,3 +674,30 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_was_parked_by_every_earlier_bridge_still_reads() {
+        let now = ParkedSessions {
+            parked_at: Stamp::from_unix(1_000_000),
+            sessions: vec![ParkedSession {
+                session_id: "4c86d518-b982-4015-a022-6f47f914e501".to_owned(),
+                short_id: Some("4c86d518".to_owned()),
+                name: Some("docs-1".to_owned()),
+                cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
+                seat: Some(ParkedSeat {
+                    channel: "docs".to_owned(),
+                    handle: "b1".to_owned(),
+                    token: Some("token-inventado".to_owned()),
+                }),
+                options: Some(vec!["--model".to_owned(), "haiku".to_owned()]),
+            }],
+            version: PARKED_VERSION,
+        };
+        frozen::still_reads("parked", &now);
+    }
+}

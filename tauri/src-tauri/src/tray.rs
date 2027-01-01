@@ -125,7 +125,7 @@ pub fn ask_from_tray(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn page_visibility(app: AppHandle, seen: State<'_, PageHidden>, hidden: bool) {
+pub fn page_visibility(seen: State<'_, PageHidden>, hidden: bool) {
     if seen.hidden.swap(hidden, Ordering::Relaxed) != hidden {
         log::write(Level::Info, Area::App, page_line(hidden));
     }

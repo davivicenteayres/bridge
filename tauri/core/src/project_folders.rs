@@ -239,3 +239,16 @@ mod tests {
         assert_eq!(view.kept[0].problem.as_deref(), Some(NOT_THERE));
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_projects_kept_by_every_earlier_bridge_still_read() {
+        let folder = "C:\\Users\\dev\\code\\side-project".to_owned();
+        let now = BTreeMap::from([("side-project".to_owned(), folder)]);
+        frozen::still_reads("project-folders", &now);
+    }
+}

@@ -5,7 +5,8 @@ tests=$(cargo test -p bridge-host --lib --locked --no-run --message-format=json 
 import json, sys
 made = [json.loads(line) for line in sys.stdin if line.startswith("{")]
 print(next(it["executable"] for it in made if it.get("executable") and it["target"]["name"] == "bridge_host" and it["profile"]["test"]))')
-docker run --rm -v "$tests:/host-tests:ro" ubuntu:24.04 bash -euc '
+repo=$(cd .. && pwd)
+docker run --rm -v "$tests:/host-tests:ro" -v "$repo:$repo:ro" ubuntu:24.04 bash -euc '
   apt-get update -qq && apt-get install -y -qq --no-install-recommends git >/dev/null
   git --version
   git --version | grep -q " 2\.43\." || { echo "test-old-git: o git desta imagem devia ser o 2.43" >&2; exit 1; }

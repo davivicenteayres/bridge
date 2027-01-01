@@ -1,0 +1,12 @@
+[
+  "bindSeat",
+  "cleanUp",
+  "commitWork",
+  "moveConversation",
+  "moveCursor",
+  "moveKey",
+  "preflight",
+  "sendCode",
+  "startOnWindows",
+  "stopOnMac"
+]

@@ -1,0 +1,13 @@
+[
+  "bringCode",
+  "commitWork",
+  "holdSeat",
+  "moveConversation",
+  "moveCursor",
+  "moveKey",
+  "preflight",
+  "releaseWindows",
+  "startOnMac",
+  "stopAgent",
+  "waitForSeat"
+]

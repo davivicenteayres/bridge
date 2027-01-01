@@ -287,7 +287,7 @@ struct ComputersHubTests {
         let model = AppModel(demo: true)
         await model.refresh()
         try #require(model.mode == .code)
-        model.shutdownAll(now: true, onlyMac: onlyMac)
+        model.shutdownAll(.now, onlyMac: onlyMac)
         #expect(model.parkRun != nil)
         for _ in 0..<400 where model.modeRun == nil && !onlyMac { try await Task.sleep(for: .milliseconds(5)) }
         try await Task.sleep(for: .milliseconds(50))

@@ -19,7 +19,7 @@
     "talkThere": "A de {there} mudou {when}{more}.",
     "keptTalk": "“{agent}” voltou para este computador com outra conversa. A que estava aqui não se apagou: está inteira em {folder}.",
     "many": "{count} agentes pararam no meio de uma mudança.",
-    "unreadable": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado.",
+    "unreadable": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você voltou a uma versão antiga da Bridge, atualize-a antes de mais nada. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado.",
     "keptAside": "Alguém mudou arquivos na pasta de “{agent}” durante uma mudança que não deu certo. A pasta voltou ao que era antes, e guardei essas mudanças à parte. Para as recuperar, abra um terminal em {folder} e rode: git branch recuperado {commit}"
   },
   "noPresets": {

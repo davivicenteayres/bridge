@@ -1136,7 +1136,7 @@ if ($Demo) {
   }
   $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
   try {
-    $bring = "Trazer o @exp pra c$([char]0xE1)"
+    $bring = "Trazer o web-server-exp pra c$([char]0xE1)"
     $page = Wait-Page $tight { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_.Contains("batem") }).Count -gt 0 } "com seis computadores e um aviso, no texto Máximo"
     $box = Set-ShotFrame $tight "com seis computadores e um aviso, no texto Máximo" 916 600
     Save-Screen (Join-Path $shots "bridge-windows-computer-hubFull-maximo-900-$sha.png") $box
@@ -1559,6 +1559,15 @@ if ($Demo) {
     if ($waits.Count -ne 1 -or $waits[0] -notlike "*esperando há*") {
       Fail-Page $page "com --demo-free, a espera do Liberar devia ser uma linha só, com 'esperando há'. O que ela diz: $($said -join ' | ')"
     }
+    $page = Wait-Page $freeing { param($seen) $seen -contains "Parar mesmo assim" } "no fim da espera do Liberar" -Visible
+    Save-Screen (Join-Path $shots "bridge-windows-still-working-$sha.png")
+    $asks = @($page.Texts | Where-Object { $_ -like "O Windows ainda*Nenhum agente do Windows foi parado." }).Count -gt 0
+    if (-not $page.Ready -or -not $asks -or $page.Texts -notcontains "Esperar mais") {
+      Fail-Page $page "com alguém ainda a trabalhar no fim da espera, a Bridge devia dizer que o Windows ainda não está livre e oferecer 'Esperar mais', 'Parar mesmo assim' e 'Deixar ligado'. O que ela diz: $($page.Texts -join ' | ')"
+    }
+    Invoke-Named $page "Deixar ligado"
+    $page = Wait-Page $freeing { param($seen) $seen.Count -gt 0 -and $seen -notcontains "Parar mesmo assim" } "depois do Deixar ligado" -Visible
+    if (-not $page.Ready) { Fail-Page $page "o 'Deixar ligado' devia fechar a pergunta. O que ela diz: $($page.Texts -join ' | ')" }
   }
   finally {
     if (-not $freeing.HasExited) { & taskkill /PID $freeing.Id /T /F | Out-Null }

@@ -974,7 +974,7 @@ enum Next {
 
 fn seen() -> Seen {
     Seen {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
+        version: bridge_core::VERSION.to_owned(),
         system: std::env::consts::OS.to_owned(),
     }
 }

@@ -1381,3 +1381,47 @@ mod tests {
         assert!(matches!(temp.store.load(), Err(StoreError::Unreadable(_))));
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_presets_kept_by_every_earlier_bridge_still_read() {
+        let now = PresetFile {
+            presets: vec![Preset {
+                built_in: false,
+                role: Some("builder".to_owned()),
+                context_window: 500_000,
+                effort: PresetEffort::Xhigh,
+                extra_instructions: "Seja breve.".to_owned(),
+                id: "docs".to_owned(),
+                model: PresetModel::opus(),
+                name: "Docs".to_owned(),
+                open_from_others: true,
+                open_from_outside: true,
+                program: "claude".to_owned(),
+                read_outside: true,
+                shortcut: "d".to_owned(),
+                skip_permissions: true,
+                tools: PresetTools::Lean,
+                extra: Map::new(),
+            }],
+            version: 1,
+            extra: Map::new(),
+        };
+        frozen::still_reads_then("presets", &now, |mut read| {
+            let all = read.presets.into_iter();
+            read.presets = all
+                .map(Preset::with_the_role_an_older_bridge_kept)
+                .collect();
+            read
+        });
+        let words = [
+            ("effort", frozen::words::<PresetEffort>()),
+            ("tools", frozen::words::<PresetTools>()),
+        ];
+        frozen::still_says("presets-words", &words);
+    }
+}

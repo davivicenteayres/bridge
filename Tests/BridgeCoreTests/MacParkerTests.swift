@@ -65,7 +65,7 @@ final class MacSim: CommandRunner {
 }
 
 private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false) async -> [String: ParkOutcome] {
-    await parker.park(agents, now: now)
+    await parker.park(agents, now ? .now : .wait)
 }
 
 @Suite struct MacParkerTests {
@@ -144,7 +144,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let agents = await mac.agents()
         let events = Mutex<[ParkEvent]>([])
 
-        let result = await mac.parker(store: store, wait: .seconds(60)).park(agents, now: false) { event in
+        let result = await mac.parker(store: store, wait: .seconds(60)).park(agents, .wait) { event in
             events.withLock { $0.append(event) }
         }
 
@@ -156,18 +156,6 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
             ])
         #expect(mac.log.contains("claude stop cc33cc33"))
         #expect(try store.load()?.sessions.compactMap(\.shortID) == ["cc33cc33"])
-    }
-
-    @Test func aTurnThatDoesNotEndKeepsTheSessionOnWhileTheOthersPark() async throws {
-        let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("dd44dd44", "b2-b", busy: true)])
-        let store = try tempParkedStore()
-
-        let result = await outcomes(mac.parker(store: store, wait: .milliseconds(50)), await mac.agents())
-
-        #expect(result["mac-bg:aa11aa11"] == .parked)
-        #expect(result["mac-bg:dd44dd44"] == .leftRunning(MacParker.stillWorking))
-        #expect(mac.log.contains("claude stop aa11aa11") && !mac.log.contains("claude stop dd44dd44"))
-        #expect(try store.load()?.sessions.compactMap(\.shortID) == ["aa11aa11"])
     }
 
     @Test func nowStopsABusySessionWithoutWaiting() async throws {
@@ -216,7 +204,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
-        _ = await parker.park(await mac.agents(), now: false)
+        _ = await parker.park(await mac.agents(), .wait)
 
         #expect(await parker.resume().isEmpty)
 
@@ -230,7 +218,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
-        _ = await parker.park(await mac.agents(), now: false)
+        _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set {
             $0.sessions = $0.forgotten
             $0.sessions[0].alive = true
@@ -247,7 +235,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
-        _ = await parker.park(await mac.agents(), now: false)
+        _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set { $0.wakesBeforeResume = ["aa11aa11"] }
 
         let failures = await parker.resume()
@@ -263,7 +251,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-web-server")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
-        _ = await parker.park(await mac.agents(), now: false)
+        _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set {
             $0.wakesBeforeResume = ["aa11aa11"]
             $0.failStop = true
@@ -280,7 +268,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let mac = MacSim(sessions: [.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")])
         let store = try tempParkedStore()
         let parker = mac.parker(store: store)
-        _ = await parker.park(await mac.agents(), now: false)
+        _ = await parker.park(await mac.agents(), .wait)
         mac.sim.set { $0.failResume = ["aa11aa11"] }
 
         let failures = await parker.resume()
@@ -359,7 +347,7 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         let groups = SessionGroups(list, on: .mac)
         #expect(groups.inTerminal.count == 1)
 
-        let result = await mac.parker(store: store).park(groups.agents + groups.inTerminal, now: true)
+        let result = await mac.parker(store: store).park(groups.agents + groups.inTerminal, .now)
 
         #expect(result["mac-bg:bb22bb22"] == .parked)
         guard case .leftRunning? = result["mac-term:aa11aa11"] else {

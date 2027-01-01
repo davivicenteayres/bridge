@@ -96,7 +96,7 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `session.start` | `{"preset","project"?,"name"?,"message"?}` | Abre uma sessão em segundo plano no Mac (§4). |
 | `session.stop` | `{"session"}` | O "Parar" da linha (`SessionEnd`). Só sessão em segundo plano. |
 | `session.message` | `{"session","message"}` | O "Enviar mensagem" da linha (T12656): entrega um texto a um agente que já roda ou dorme em segundo plano (§4). |
-| `mac.park` | `{}` ou `{"now": bool}` | O "Desligar tudo" do Mac (`MacParker`). Com `"now": true` é o "Desligar agora, sem esperar": ninguém espera o fim do turno (T5733). Sem o `now`, é `false`, como um Windows antigo pede. |
+| `mac.park` | `{}` ou `{"now": bool}` | O "Desligar tudo" do Mac (`MacParker`). Com `"now": true` é o "Desligar agora, sem esperar": ninguém espera o fim do turno (T5733). Sem o `now`, é `false`, como um Windows antigo pede. Se alguém ainda trabalha no fim da espera, o Mac não para ninguém, e a resposta traz `stillWorking` com a frase da pergunta (T17211); um `now` logo a seguir só para quem estava nela, e pergunta de novo se houver mais alguém. |
 | `mac.resume` | `{}` | Religa o que o "Desligar tudo" estacionou. |
 | `crossing.toWindows` | `{"session"}` | A Ponte manda essa sessão do Mac pro Windows (`CrossingEngine`). |
 | `crossing.toWindowsBatch` | `{"sessions":[…]}` | O "Trazer N pra cá" com **um** Windows Hello (T6021): de 1 a 16 sessões, sem repetir, na ordem do Windows. O Mac atravessa uma de cada vez, na ordem, e para na primeira que falha. A resposta é `{"agents":[…]}`, um por sessão, na ordem: `crossed` (com `done` e `problems`), `failed` (com `code` e `message`) ou `notTried` (não foi tentado e continua no Mac). |

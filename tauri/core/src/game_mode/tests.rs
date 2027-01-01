@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use super::{
-    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, StepState, WindowsMode,
+    GameMode, ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, StepState, TurnsRule,
+    WindowsMode,
 };
 use crate::claude::ClaudeHost;
 use crate::command::{CommandResult, Secret};
@@ -55,6 +56,9 @@ struct World {
     refuses_removal: bool,
     list_dies_after_stopping: bool,
     forgotten_come_back_as_copies: bool,
+    lists: usize,
+    lists_that_fail: std::ops::Range<usize>,
+    joins_at: Option<(usize, Live)>,
 }
 
 impl World {
@@ -97,6 +101,13 @@ impl World {
     }
 
     fn list(&mut self) -> CommandResult {
+        self.lists += 1;
+        if let Some((_, late)) = self.joins_at.take_if(|(at, _)| *at == self.lists) {
+            self.sessions.push(late);
+        }
+        if self.lists_that_fail.contains(&self.lists) {
+            return CommandResult::failure(1, "supervisor did not respond");
+        }
         let entries: Vec<String> = self
             .sessions
             .iter_mut()
@@ -374,7 +385,7 @@ fn words(calls: &[Call], executable: &str) -> Vec<String> {
         .collect()
 }
 
-const GAME: ModeTarget = ModeTarget::Game { now: false };
+const GAME: ModeTarget = ModeTarget::Game(TurnsRule::Wait);
 
 #[tokio::test]
 async fn freeing_parks_every_open_session_stops_what_runs_and_takes_all_off_the_list() {
@@ -388,7 +399,7 @@ async fn freeing_parks_every_open_session_stops_what_runs_and_takes_all_off_the_
     assert_eq!(
         events.first(),
         Some(&ModeEvent::Plan {
-            steps: ModeStep::plan(GAME)
+            steps: ModeStep::plan(&GAME)
         })
     );
 
@@ -573,16 +584,17 @@ async fn a_busy_session_is_waited_for_and_now_does_not_wait() {
     let mut world = two_sessions();
     world.sessions[0].busy_lists = 1000;
     let setup = build(world, true);
-    let (ok, events) = run(&setup, ModeTarget::Game { now: false }).await;
-    assert!(ok);
-    assert!(
-        matches!(last_state(&events, ModeStep::WaitTurns), Some(StepState::Warning(w)) if w.starts_with("1 ainda trabalhando depois de ") && w.ends_with(": parando assim mesmo"))
+    let (ok, events) = run(&setup, ModeTarget::Game(TurnsRule::Wait)).await;
+    assert!(!ok);
+    assert_eq!(
+        last_state(&events, ModeStep::WaitTurns),
+        Some(StepState::Skipped("Ninguém foi parado".to_owned()))
     );
 
     let mut world = two_sessions();
     world.sessions[0].busy_lists = 1000;
     let setup = build(world, true);
-    let (ok, events) = run(&setup, ModeTarget::Game { now: true }).await;
+    let (ok, events) = run(&setup, ModeTarget::Game(TurnsRule::Now)).await;
     assert!(ok);
     assert_eq!(
         last_state(&events, ModeStep::WaitTurns),
@@ -845,17 +857,25 @@ async fn the_screen_knows_when_the_windows_is_free() {
 }
 
 #[test]
-fn the_screen_asks_with_three_words_only() {
-    assert_eq!(ModeTarget::parse("code"), Some(ModeTarget::Code));
+fn the_screen_asks_with_four_words_only() {
     assert_eq!(
-        ModeTarget::parse("free"),
-        Some(ModeTarget::Game { now: false })
+        ModeTarget::parse("code", Vec::new()),
+        Some(ModeTarget::Code)
     );
     assert_eq!(
-        ModeTarget::parse("freeNow"),
-        Some(ModeTarget::Game { now: true })
+        ModeTarget::parse("free", Vec::new()),
+        Some(ModeTarget::Game(TurnsRule::Wait))
     );
-    assert_eq!(ModeTarget::parse("game"), None);
+    assert_eq!(
+        ModeTarget::parse("freeNow", Vec::new()),
+        Some(ModeTarget::Game(TurnsRule::Now))
+    );
+    assert_eq!(ModeTarget::parse("game", Vec::new()), None);
+    let knowing = vec![BUILDER.to_owned()];
+    assert_eq!(
+        ModeTarget::parse("stopAnyway", knowing.clone()),
+        Some(ModeTarget::Game(TurnsRule::StopAnyway { knowing }))
+    );
 }
 
 #[test]
@@ -890,7 +910,7 @@ async fn ten_rounds_of_the_same_wait_are_one_line_that_is_replaced() {
     let (ok, events) = run(&setup, GAME).await;
     assert!(ok);
     let waits = waits(&events);
-    assert_eq!(waits.len(), 9, "{events:?}");
+    assert_eq!(waits.len(), 10, "{events:?}");
     assert!(
         waits
             .iter()
@@ -947,6 +967,7 @@ fn the_wait_says_how_long_in_seconds_then_minutes() {
 }
 
 mod day_end;
+mod still_working;
 
 fn awake(setup: &Setup) -> Vec<&'static str> {
     let world = setup.world.lock().unwrap_or_else(PoisonError::into_inner);
