@@ -69,7 +69,7 @@ cp "$root" "$place/home/root.crt"
 for _ in {1..50}; do [ -s "$work/computers/relayed" ] && break; sleep 0.2; done
 [ -s "$work/computers/relayed" ] || fail "o relé não abriu"
 
-step "os dois chegam à internet de mentira, e nenhum chega à casa do outro"
+step "os dois chegam à internet de mentira, com o mesmo ouvido que a seguir não ouve nada, e nenhum chega à casa do outro"
 code=$(in_casa curl -s --cacert "$work/root.crt" -o /dev/null -w '%{http_code}' "$origin/go/x" || true)
 [ "$code" = 400 ] || fail "o Linux não chega ao servidor: $code"
 code=$("$system/curl.exe" -s --ssl-no-revoke -o NUL -w '%{http_code}' "$origin/go/x" || true)
@@ -114,6 +114,18 @@ sleep 1
 in_casa python3 "$work/calls.py" 10.88.0.1 47002
 wait "$ear"
 grep -q "heard 10.88.0.2" "$work/log/internet-heard.log" || fail "a internet devia ver o endereço do roteador: $(cat "$work/log/internet-heard.log")"
+python3 "$work/hears.py" 10.88.0.1 47003 8 >"$work/log/internet-heard-windows.log" &
+ear=$!
+sleep 1
+"$shell" -NoProfile -Command "$(calls 10.88.0.1 47003)"
+wait "$ear"
+grep -q "heard $windows" "$work/log/internet-heard-windows.log" || fail "a internet devia ouvir o Windows: $(cat "$work/log/internet-heard-windows.log")"
+"$shell" -NoProfile -Command "$hears" >"$work/log/windows-hears-itself.log" &
+ear=$!
+sleep 4
+"$shell" -NoProfile -Command "$(calls 127.0.0.1 47000)"
+wait "$ear"
+grep -q "heard 127.0.0.1" "$work/log/windows-hears-itself.log" || fail "o ouvido do Windows não ouve: $(cat "$work/log/windows-hears-itself.log")"
 
 step "o programa do Windows corre como um usuário comum"
 "$place/bin/person.exe" 'C:\kb-two\home' 0 'C:\Windows\System32\whoami.exe' /groups /fo csv >"$work/log/who.log"

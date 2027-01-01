@@ -60,7 +60,8 @@ fn same_project(home: &Place, there: &Place) {
     there.git(&["commit", "-qm", "first"]);
     there.git(&["bundle", "create", "-q", ".git/all", "main"]);
     let all = home.root.join("all");
-    std::fs::copy(there.root.join(PROJECT).join(".git/all"), &all).unwrap();
+    let bundle = std::fs::read(there.root.join(PROJECT).join(".git/all")).unwrap();
+    std::fs::write(&all, bundle).unwrap();
     home.git(&["clone", "-q", "-b", "main", &home.sees(&all), "."]);
 }
 
