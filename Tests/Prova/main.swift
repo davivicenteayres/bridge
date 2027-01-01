@@ -150,6 +150,20 @@ func turnsOffAndResumes(_ world: World) async throws {
     }
 }
 
+func bringsThree(_ world: World, name: String) async throws {
+    var travellers: [(proof: CrossingProof, id: String)] = []
+    for place in 1...3 {
+        let proof = CrossingProof(world, name: "\(name)-\(place)")
+        try await proof.prepare()
+        travellers.append((proof, try await proof.opensThere("KB-TRES\(place)")))
+    }
+    try await CrossingProof.bringsAll(travellers)
+    for one in travellers {
+        try await world.ours.close(one.id)
+        try await world.clean(one.proof)
+    }
+}
+
 func logIsClean(_ world: World) throws {
     let folder = world.data.appending(path: "log")
     let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
@@ -174,6 +188,9 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     _ = await step("desligar tudo no Mac com um a trabalhar: pergunta antes; fechar a Bridge, abrir e Retomar os dois") {
         try await turnsOffAndResumes(world)
     }
+    _ = await step("Parar e Tirar da lista num worktree do Claude: o .env, o commit e o arquivo solto ficam") {
+        for line in try await WorktreeProof(world, name: crossing.name).run() { lines.note(line) }
+    }
     let prepared = await step("preparar o mesmo repositório nos dois") { try await crossing.prepare() }
     _ = await step("abrir vazio no Windows, a partir do Mac; mensagem acordado, a trabalhar e a dormir; parar", when: prepared) {
         try await opens(world, in: crossing.windowsFolder, on: .windows)
@@ -185,12 +202,7 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     }
     var id = ""
     var going = await step("abrir no Windows o agente que vai atravessar", when: prepared) {
-        let request = SessionStart(
-            name: crossing.name, folder: crossing.windowsFolder, prompt: "Responda só com esta palavra: KB-INICIO [kb:diz KB-INICIO]",
-            options: SessionLaunch.options(for: World.preset(), mcpConfig: nil, models: ClaudeModels.shared.list, on: .windows))
-        id = try await world.ours.open(request, on: .windows).sessionID ?? ""
-        try await crossing.answers("KB-INICIO", id, on: .windows)
-        try await crossing.rests(id, on: .windows)
+        id = try await crossing.opensThere("KB-INICIO")
     }
     for round in 1...2 {
         going = await step("volta \(round): trabalhar no Windows, com subagente e resultado grande", when: going) {
@@ -208,6 +220,7 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
             try await crossing.remembers(round, id, cameFrom: .mac, on: .windows)
         }
     }
+    _ = await step("trazer 3 de uma vez do Windows, cada um com git por enviar") { try await bringsThree(world, name: crossing.name) }
     await lines.step("as mensagens não estão no log") { try logIsClean(world) }
 }
 
