@@ -136,10 +136,28 @@ types s
 [ "$code" = 1 ] || fail "recomeçou sem um sim inteiro"
 is_open || fail "sem um sim, o serviço fechou"
 cmp -s "$list/identity" "$work/before" || fail "sem um sim, mudou a identidade"
+crossing=$(printf 'a%.0s' {1..32})
+moves="$work/data/KiwiBridge/crossings/$crossing"
+mkdir -p "$moves"
+chmod 700 "$moves"
+cat >"$moves/state.json" <<P
+{"id":"$crossing","with":"$(printf '02%.0s' {1..32})","agent":"4c86d518-b982-4015-a022-6f47f914e501","total":null,"phase":"sent","since":1000000,"stood":{"folder":"/home/dev/loja","name":"docs"}}
+P
 types sim
+[ "$code" = 1 ] || fail "recomeçou com um agente a meio da mudança"
+grep -q "O agente docs está mudando para: outro computador." "$work/said" || fail "start-over não diz que agente está a meio"
+grep -q "na pasta /home/dev/loja: claude --resume 4c86d518" "$work/said" || fail "start-over não diz como o abrir"
+grep -q "bridge-host start-over --anyway" "$work/said" || fail "sem ninguém a responder, start-over não diz a opção"
+is_open || fail "com um agente a meio, o serviço fechou"
+cmp -s "$list/identity" "$work/before" || fail "com um agente a meio, mudou a identidade"
+asks "$host" start-over --anyway
 [ "$code" = 0 ] || fail "start-over deu $code"
 grep -q "ainda aparece na conta" "$work/said" || fail "start-over não diz que o servidor não respondeu"
 cmp -s "$list/identity" "$work/before" && fail "start-over deixou a mesma identidade"
+is_let_go() {
+  grep -q '"phase":"back"' "$moves/state.json" && [ ! -e "$list/let-go" ]
+}
+soon is_let_go || fail "start-over não soltou o agente que estava a meio"
 asks "$host" join
 [ "$code" = 1 ] || fail "join logo depois de recomeçar deu $code"
 grep -q "servidor da Bridge não respondeu" "$work/said" || fail "logo depois de recomeçar, o join não abriu"

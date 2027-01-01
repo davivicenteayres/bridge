@@ -1,13 +1,19 @@
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use super::bridge::Bridge;
 use super::*;
+use crate::crossing::ledger::CrossingId;
 use crate::forgetting::{Notice, notice_text};
 use crate::join::Card;
 use crate::join::tests::NOW;
 use crate::joining::tests::{Safe, joins, list_of};
 use crate::order::Base64Bytes;
-use crate::starting_again::{Again, prepare, start_again};
+use crate::starting_again::{Again, drop_let_go, let_go, prepare, start_again};
+
+fn free(_: &BTreeSet<MachineId>) -> Option<Vec<CrossingId>> {
+    Some(Vec::new())
+}
 
 const STRANGER: MachineId = MachineId::new([9; 32]);
 const NEXT: &str = "again.next";
@@ -105,7 +111,7 @@ fn link(bridge: &Bridge) -> Option<Arc<Link>> {
 async fn one_that_was_forgotten_starts_again_as_a_new_computer() {
     let it = Forgotten::new().await;
     let mut list = it.opens();
-    start_again(&mut list, Again::WasForgotten, &|| true).unwrap();
+    start_again(&mut list, Again::WasForgotten, &free).unwrap();
     assert_eq!(list.forget(it.by), Err(RosterError::Disk), "it is over");
     assert_eq!(list.can_join(), Err(RosterError::AlreadyJoining));
     drop(list);
@@ -129,7 +135,7 @@ async fn one_that_switches_account_leaves_its_bridges_and_not_who_it_forgot() {
     list.hear(by, &says_forgot(&safe, STRANGER)).unwrap();
     let old = list.keys().identity();
     assert!(list.has_bridges() && list.forgotten_by().next().is_none());
-    start_again(&mut list, Again::SwitchesAccount, &|| true).unwrap();
+    start_again(&mut list, Again::SwitchesAccount, &free).unwrap();
     drop(list);
     let it = Forgotten {
         folder,
@@ -173,7 +179,7 @@ async fn cut_after_it_is_ready_it_ends_on_opening() {
     for done in 0..5 {
         let it = Forgotten::new().await;
         let mut list = it.opens();
-        start_again(&mut list, Again::WasForgotten, &|| true).unwrap();
+        start_again(&mut list, Again::WasForgotten, &free).unwrap();
         drop(list);
         let (folder, ready) = (&it.folder.0, it.folder.0.join(READY));
         if done > 0 {
@@ -199,19 +205,53 @@ async fn it_does_not_start_again_unasked_or_with_a_move_unfinished() {
     let mut list = it.opens();
     for free_until in [0, 1] {
         let asked = std::cell::Cell::new(0);
-        let is_free = || asked.replace(asked.get() + 1) < free_until;
+        let is_free = |_: &_| (asked.replace(asked.get() + 1) < free_until).then(Vec::new);
         let refused = start_again(&mut list, Again::WasForgotten, &is_free);
         assert_eq!(refused, Err(RosterError::Moving));
         assert!(!it.has(NEXT) && !it.has(READY));
     }
     list.forget(it.by).unwrap();
-    let refused = start_again(&mut list, Again::WasForgotten, &|| true);
+    let refused = start_again(&mut list, Again::WasForgotten, &free);
     assert_eq!(refused, Err(RosterError::NotThere), "nobody forgot it");
-    let refused = start_again(&mut list, Again::SwitchesAccount, &|| false);
+    let refused = start_again(&mut list, Again::SwitchesAccount, &|_: &_| None);
     assert_eq!(refused, Err(RosterError::Moving));
     drop(list);
     assert_eq!(it.opens().keys().identity(), it.old);
     it.has_only_the_key_of(it.old);
+}
+
+#[tokio::test]
+async fn who_is_to_be_let_go_is_kept_with_the_new_one_and_read_however_often_it_is_cut() {
+    let ids: Vec<_> = ['a', 'b']
+        .map(|it| CrossingId::new(&it.to_string().repeat(32)).unwrap())
+        .into();
+    for cuts in 0..3 {
+        let it = Forgotten::new().await;
+        let mut list = it.opens();
+        let another = std::cell::Cell::new(0);
+        let changes = |_: &_| {
+            let some = ids[..=another.replace(another.get() + 1)].to_vec();
+            Some(some)
+        };
+        let refused = start_again(&mut list, Again::WasForgotten, &changes);
+        assert_eq!(refused, Err(RosterError::Moving), "another one came");
+        assert!(!it.has(NEXT) && !it.has(READY) && let_go(&it.folder.0).is_none());
+        start_again(&mut list, Again::WasForgotten, &|_: &_| Some(ids.clone())).unwrap();
+        drop(list);
+        assert!(let_go(&it.folder.0).is_none(), "not before it ends");
+        if cuts > 0 {
+            let kept = it.folder.0.join(READY).join("let-go");
+            fs::copy(kept, it.folder.0.join("let-go")).unwrap();
+        }
+        let new = it.opens().keys().identity();
+        for _ in 0..cuts {
+            assert_eq!(it.opens().keys().identity(), new);
+        }
+        assert_eq!(let_go(&it.folder.0).as_ref(), Some(&ids));
+        assert!(drop_let_go(&it.folder.0) && drop_let_go(&it.folder.0));
+        it.is_a_new_one();
+        assert!(let_go(&it.folder.0).is_none());
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -219,7 +259,7 @@ async fn it_does_not_start_again_unasked_or_with_a_move_unfinished() {
 async fn a_key_the_bridge_does_not_delete_is_deleted_another_day() {
     let it = Forgotten::new().await;
     let mut list = it.opens();
-    start_again(&mut list, Again::WasForgotten, &|| true).unwrap();
+    start_again(&mut list, Again::WasForgotten, &free).unwrap();
     drop(list);
     it.bridge.chip.lock().unwrap().keeps_orders = true;
     let new = it.opens().keys().identity();
@@ -247,7 +287,7 @@ async fn an_order_signed_before_is_worth_nothing_after() {
         nonce: Base64Bytes([3; 32]),
     };
     let signature = it.bridge.signs(it.old, &unsigned.text());
-    start_again(&mut list, Again::WasForgotten, &|| true).unwrap();
+    start_again(&mut list, Again::WasForgotten, &free).unwrap();
     drop(list);
     let list = it.opens();
     let (new, key) = (list.keys().identity(), list.keys().orders().unwrap());
