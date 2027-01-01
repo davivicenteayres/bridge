@@ -62,6 +62,8 @@ function Save-Window([string]$name) {
 try {
   New-Item -ItemType Directory -Force -Path (Join-Path $data "computers") | Out-Null
   Set-Content -LiteralPath (Join-Path $data "computers\computers.json") -Value "{}" -Encoding utf8NoBOM
+  $settings = Join-Path $data "settings.json"
+  if (-not (Test-Path -LiteralPath $settings)) { Set-Content -LiteralPath $settings -Value '{"aceitaAvisos":false}' -Encoding utf8NoBOM }
   Set-Content -LiteralPath $told -Value "0"
   $env:KB_FAKE_GUESTS = $told
   $env:BRIDGE_LANGUAGE = "pt"
