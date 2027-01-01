@@ -935,16 +935,6 @@ impl Core {
         matches!(fate, Ok(Fate::NeverArrives))
     }
 
-    pub(super) fn stop_what_was_asked(&self) {
-        let Ok(mover) = self.mover() else { return };
-        let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
-        for known in all {
-            if known.is_brought && matches!(known.phase, Phase::Asked | Phase::Receiving) {
-                let _is_dead = self.stop_asking(&known.id);
-            }
-        }
-    }
-
     fn known(&self, id: &CrossingId) -> Result<Option<Crossing>, Why> {
         self.mover()?.arrivals.ledger().get(id).map_err(refused)
     }

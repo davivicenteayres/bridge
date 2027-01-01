@@ -35,7 +35,7 @@ const listed = (number: number, name: string | null): HostListed => ({
   machine: id(number),
   name,
   system: "mac",
-  controls: false,
+  controls: true,
   waiting: false,
 });
 
@@ -136,6 +136,20 @@ test("a marked account says who asked and where to cancel", () => {
   expect(marked({ deletion: { at: 0, askedBy: 1 } })?.who).toBe("Você pediu neste computador.");
   expect(marked({ hasNoOwner: true })?.who).not.toContain("cancele");
   expect(marked({ deletion: null })).toBeNull();
+});
+
+test("one that only receives, or came by code, is never where to cancel", () => {
+  const deletion = { at: at(12, 6, 14, 32), askedBy: 9 };
+  const linux = machine(2, { isLinkedToYou: true, since: at(11, 1, 9, 0) });
+  const where = (machines: AccountMachine[], controls: boolean) => {
+    const torre = { ...listed(2, "Torre"), controls };
+    return markedOf(account({ deletion, machines }), [torre], "windows", "github", now)?.cancel;
+  };
+  const byCode = { ...linux, enteredByCode: true };
+  expect(where([you, linux], true)).toBe("Para cancelar, abra a Bridge em “Torre”.");
+  expect(where([you, linux, stranger], false)).toContain("que entrou hoje");
+  expect(where([you, linux], false)).toBe("Daqui não dá para cancelar.");
+  expect(where([you, byCode], true)).toBe("Daqui não dá para cancelar.");
 });
 
 test("deleting says who was forgotten without knowing it, and how long it takes from here", () => {

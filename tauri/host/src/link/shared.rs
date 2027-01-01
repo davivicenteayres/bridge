@@ -13,7 +13,7 @@ use crate::account::{self, Computer, Done, Seen, Waiting as Deletion};
 use crate::client::{Short, System};
 use crate::code::guarded::{self, Change, Line, Sign};
 use crate::code::repo::Sha;
-use crate::computers::{Forgotten, Gone, Listed};
+use crate::computers::{ForgotYou, Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
@@ -738,7 +738,16 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             machine: FROM,
             not_told: BTreeSet::from([TO]),
         }]),
-        ToBridge::ForgotYou(vec![TO]),
+        ToBridge::ForgotYou(vec![
+            ForgotYou {
+                machine: TO,
+                controls: true,
+            },
+            ForgotYou {
+                machine: FROM,
+                controls: false,
+            },
+        ]),
         ToBridge::Gone(vec![
             Gone {
                 machine: FROM,

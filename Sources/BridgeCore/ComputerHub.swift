@@ -371,6 +371,7 @@ public struct DemoHub: Sendable {
     public let isHomeOff: Bool
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
+    public let wasForgottenByServer: Bool
     public let news: [HostEvent]
     public let shows: DemoHostDesk.Shows?
     public let showsAllStuck: Bool
@@ -384,7 +385,7 @@ public struct DemoHub: Sendable {
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
                 "hubStuckAll", "hubBig", "hubOrders", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain",
-                "startAgainAll",
+                "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -415,6 +416,7 @@ public struct DemoHub: Sendable {
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
+        wasForgottenByServer = word == "startAgainServer"
         isAway = word == "hubAway"
         let isTied = word == "hubThree" || word == "hubFive"
         let same = isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil

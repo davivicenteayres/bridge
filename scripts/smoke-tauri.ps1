@@ -1100,6 +1100,7 @@ if ($Demo) {
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "startAgain"; Says = "do zero" },
+      @{ Word = "startAgainServer"; Says = "recebe agentes" },
       @{ Word = "joinNumbers"; Says = "no outro" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
       @{ Word = "joinNumbers"; Says = "no outro"; Still = "-reduzido" },

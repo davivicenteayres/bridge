@@ -12,6 +12,7 @@ import type {
   AccountRequest,
   AccountWhy,
   Forgotten,
+  ForgotYou,
   ToldNames,
   Provider,
   Standing,
@@ -49,7 +50,7 @@ export type AccountView = {
   refused: Refused | null;
   forgotten: readonly Forgotten[];
   toldNames: ToldNames;
-  forgotYou: readonly string[];
+  forgotYou: readonly ForgotYou[];
   standing: Standing;
   vouching: Vouching | null;
   names: Readonly<Record<string, string>>;

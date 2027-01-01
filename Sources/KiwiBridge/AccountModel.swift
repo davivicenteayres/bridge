@@ -35,7 +35,8 @@ import Observation
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
     private(set) var toldNames: [UInt64: String] = [:]
-    private(set) var forgotYou: [HostMachine] = []
+    private(set) var forgotYou: [HostForgotYou] = []
+    var whoForgotYou: HostForgotYou? { forgotYou.first(where: \.controls) ?? forgotYou.first }
     private var gone: [HostGone] = []
     private(set) var standing = HostStanding.fine
     private(set) var vouching: Vouching?
@@ -182,7 +183,7 @@ import Observation
 
     func tellGone() {
         for one in gone { tellsGone(one.machine, names[one.machine], one.isFromHere ? .us : .elsewhere) }
-        for one in forgotYou { tellsGone(one, names[one], .them) }
+        for one in forgotYou { tellsGone(one.machine, names[one.machine], .them) }
     }
 
     func change(_ request: HostRequest) {

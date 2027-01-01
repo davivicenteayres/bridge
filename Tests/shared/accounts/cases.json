@@ -66,9 +66,9 @@
     },
     {
       "action": "say-bridge",
-      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\"}",
+      "body": "{\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"otherControls\":true}",
       "nonce": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0000000000000000863bf2528927a8f4f0f334ad8b73e771f01ee045eb7f42eab0e0887de6ca6eeb",
-      "signature": "19ec01d1d89eff9e9ec16ddb55a7f6e53d681c403a485a42216ee2de8ac3952c7b3159148b9054b9c956758764c63e76898fdb6c49a329bb62a39228a4412b08"
+      "signature": "f34ab177c3b2234d1d17413d611295fcdc1e764bfc03ea97e58bdcef90b24765786ce8b333e955ef2a8b66ee1a5c63f2f0cd9a525cafdcbb3a1677f1ffe4ee06"
     },
     {
       "action": "undo-bridge",

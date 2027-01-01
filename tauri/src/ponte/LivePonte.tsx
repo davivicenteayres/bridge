@@ -127,22 +127,24 @@ export function LivePonte({
   const same = isAway ? undefined : known.find(({ machine }) => machine === twin);
   const cut = cutWord(people.standing);
   const close = () => accounts.closeJoining();
-  const [by] = people.forgotYou;
+  const by = people.forgotYou.find(({ controls }) => controls) ?? people.forgotYou[0];
   const isForgotten = isAsking || (joining !== null && wasForgotten(joining));
   if (by !== undefined && isForgotten) {
-    const isAll = view.computers.every(({ machine }) => people.forgotYou.includes(machine));
+    const forgot = people.forgotYou.map(({ machine }) => machine);
+    const isAll = by.controls && view.computers.every(({ machine }) => forgot.includes(machine));
     const leave = () => {
       setAsking(false);
       close();
     };
     return (
       <StartAgain
-        by={{ machine: by, name: people.names[by] ?? null }}
+        by={{ machine: by.machine, name: people.names[by.machine] ?? null }}
+        mayStart={by.controls}
         isAll={isAll}
         problem={people.refused ? refusalLine(people.refused) : null}
         isBusy={people.doing !== null}
         onForget={() => {
-          accounts.do({ kind: "forget", machine: by });
+          accounts.do({ kind: "forget", machine: by.machine });
           if (!isAll) leave();
         }}
         onStart={() => accounts.do({ kind: "startAgain" })}

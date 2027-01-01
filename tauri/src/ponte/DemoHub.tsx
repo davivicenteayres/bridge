@@ -49,6 +49,7 @@ const hubWords = [
   "hubHomeOff",
   "startAgain",
   "startAgainAll",
+  "startAgainServer",
 ] as const;
 type HubWord = (typeof hubWords)[number];
 
@@ -174,7 +175,7 @@ export function DemoHub({
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store, word]);
-  const [starts, setStarts] = useState(word === "startAgain" || word === "startAgainAll");
+  const [starts, setStarts] = useState(word.startsWith("startAgain"));
   const [forgets, setForgets] = useState(word === "hubForgot");
   const mine = hereComputer(here) ?? "windows";
   const theirs = mine === "windows" ? "mac" : "windows";
@@ -233,7 +234,11 @@ export function DemoHub({
   if (starts)
     return (
       <StartAgain
-        by={{ machine: server.machine, name: "Servidor" }}
+        by={{
+          machine: server.machine,
+          name: word === "startAgainServer" ? "Servidor" : "Torre",
+        }}
+        mayStart={word !== "startAgainServer"}
         isAll={word === "startAgainAll"}
         onForget={() => setStarts(false)}
         onStart={() => setStarts(false)}

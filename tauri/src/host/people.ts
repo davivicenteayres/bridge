@@ -200,6 +200,14 @@ export const readVouchAsked = (value: unknown): VouchAsked[] =>
     };
   });
 
+export type ForgotYou = { machine: string; controls: boolean };
+
+export const readForgotYou = (value: unknown): ForgotYou[] =>
+  list(value).map((by) => {
+    const read = fields(by);
+    return { machine: identity(read["machine"]), controls: flag(read["controls"]) };
+  });
+
 export const readGone = (value: unknown): Gone[] =>
   list(value).map((gone) => {
     const read = fields(gone);

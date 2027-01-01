@@ -9,7 +9,7 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::timeout;
 
 use crate::about_you::{OpenedPhoto, ToOpen, You};
-use crate::computers::{Forgotten, Gone, Listed};
+use crate::computers::{ForgotYou, Forgotten, Gone, Listed};
 use crate::crossing::ledger::CrossingId;
 use crate::errands::{Ended, News, Wanted};
 use crate::hands::{Because, Moved};
@@ -65,7 +65,7 @@ pub enum ToBridge {
     Computers(Vec<Listed>),
     ToldNames(Vec<ToldName>),
     Forgotten(Vec<Forgotten>),
-    ForgotYou(Vec<MachineId>),
+    ForgotYou(Vec<ForgotYou>),
     Gone(Vec<Gone>),
     Path(Path),
     You(You),

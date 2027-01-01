@@ -942,6 +942,23 @@ fn being_forgotten_takes_that_bridge_only_and_is_never_our_word() {
 }
 
 #[test]
+fn one_that_only_receives_never_shows_this_one_out() {
+    for role in [Role::Receives, Role::Controls] {
+        let (here, there) = (computer(Role::Controls), computer(role));
+        let (folder, chip, of_it) = with_a_bridge(&here, &there);
+        let mut roster = open(&folder, &chip).unwrap();
+        assert!(!roster.was_shown_out());
+        let word = forgets(&Chip::of(&there), chip.identity()).signature;
+        roster.was_forgotten_by(of_it.machine(), word).unwrap();
+        let controls = role == Role::Controls;
+        let machine = of_it.machine();
+        let who: Vec<_> = roster.who_forgot_us().collect();
+        assert_eq!(who, [ForgotYou { machine, controls }]);
+        assert_eq!(roster.was_shown_out(), controls);
+    }
+}
+
+#[test]
 fn one_a_person_forgot_takes_nobody_whoever_says_it_too() {
     for person_is_first in [true, false] {
         let here = computer(Role::Controls);

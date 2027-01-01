@@ -55,7 +55,7 @@ const listed = (at: number, name: string, system: HostListed["system"]): HostLis
   machine: id(at),
   name,
   system,
-  controls: false,
+  controls: system !== "linux",
   waiting: false,
 });
 

@@ -397,6 +397,16 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
     public let by: [HostMachine]
 }
 
+public struct HostForgotYou: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let controls: Bool
+
+    public init(machine: HostMachine, controls: Bool) {
+        self.machine = machine
+        self.controls = controls
+    }
+}
+
 public struct HostGone: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let isFromHere: Bool

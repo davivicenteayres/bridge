@@ -17,7 +17,7 @@ use super::{
 use crate::about_you::AboutYou;
 use crate::account;
 use crate::called::Called;
-use crate::computers::{Forgotten, Gone, Listed};
+use crate::computers::{ForgotYou, Forgotten, Gone, Listed};
 use crate::confirm::Role;
 use crate::crossing::ledger::CrossingId;
 use crate::desk::{Desk, Line, Moment, Refusal};
@@ -467,6 +467,26 @@ impl Host {
         }
         self.see_who_is_out();
         Ok(())
+    }
+
+    pub async fn who_forgot_us(self: &Arc<Self>) -> Vec<ForgotYou> {
+        self.of_members(|members| members.who_forgot_us()).await
+    }
+
+    pub async fn who_controls(self: &Arc<Self>) -> BTreeMap<MachineId, bool> {
+        self.of_members(|members| members.who_controls()).await
+    }
+
+    async fn of_members<T: Default + Send + 'static>(
+        self: &Arc<Self>,
+        asks: impl FnOnce(&dyn Members) -> T + Send + 'static,
+    ) -> T {
+        let host = Arc::clone(self);
+        let said = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(T::default, |it| asks(&**it))
+        });
+        said.await.unwrap_or_default()
     }
 
     async fn hear(self: &Arc<Self>, from: MachineId, notices: Vec<Notice>) -> Answer {

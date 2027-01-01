@@ -33,6 +33,12 @@ pub struct Forgotten {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ForgotYou {
+    pub machine: MachineId,
+    pub controls: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gone {
     pub machine: MachineId,
@@ -84,7 +90,7 @@ pub async fn keep_telling(
             tells(ToBridge::Gone(all.clone()));
             last_all = all;
         }
-        let by = host.forgotten_by().await;
+        let by = host.who_forgot_us().await;
         if last_by != by {
             tells(ToBridge::ForgotYou(by.clone()));
             last_by = by;
