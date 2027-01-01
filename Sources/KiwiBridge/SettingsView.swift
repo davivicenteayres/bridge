@@ -84,6 +84,7 @@ struct SettingsView: View {
                         .buttonStyle(.glass)
                 }
             }
+            Text(BridgeVersion.line(BridgeVersion.ours)).scaledFont(.callout).foregroundStyle(.tertiary).textSelection(.enabled)
         }
         .sheet(isPresented: $showsAutoAccept) {
             AutoAcceptDetails { showsAutoAccept = false }

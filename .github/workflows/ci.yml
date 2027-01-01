@@ -84,6 +84,8 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: version
+        run: scripts/test-version.sh
       - name: page waits
         run: scripts/check-page-waits.sh
       - name: agent trailer
@@ -145,7 +147,7 @@ jobs:
       - name: app / the program that talks to the other computers
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: tauri
-        run: cargo build --release --locked -p bridge-host --bin bridge-host
+        run: KB_VERSION=$(../scripts/version.sh) cargo build --release --locked -p bridge-host --bin bridge-host
       - name: test / the real program, opened and closed by the keeper of the Bridge
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.toolchain.outcome == 'success' }}
         run: scripts/real-host.sh
@@ -224,10 +226,12 @@ jobs:
         env:
           ACCOUNTS: ${{ inputs.accounts }}
         run: ../scripts/ci-accounts.sh "$ACCOUNTS" >>"$GITHUB_ENV"
+      - name: the version of this commit
+        run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"
       - name: the tunnel program, beside the app in the installer
         run: ../scripts/stage-host.sh
       - name: build the app
-        run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json
+        run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"
       - name: no command of ours was dropped
         run: ../scripts/check-app-commands.sh target/release/build
       - name: the tunnel never opens as administrator, and the runner is one

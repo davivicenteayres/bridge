@@ -43,6 +43,11 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod window;
 
+pub const VERSION: &str = match option_env!("KB_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub use claude::{ClaudeHost, find_claude};
 pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,

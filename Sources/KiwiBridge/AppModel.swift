@@ -128,8 +128,7 @@ final class AppModel {
             return
         }
         guard eloTask == nil else { return }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        let mac = LiveEloMac(bridgeVersion: version, stuck: { [service] in await service.stuckCrossings() })
+        let mac = LiveEloMac(bridgeVersion: BridgeVersion.ours, stuck: { [service] in await service.stuckCrossings() })
         let moves = EloMoves(target: AppEloMoves(model: self))
         let sessions = LiveEloSessions(
             renewModels: { [weak self] in await self?.refreshModels(for: .link) }, messageHold: { [weak self] in await self?.messageHold($0) })
