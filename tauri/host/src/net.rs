@@ -233,18 +233,27 @@ pub fn machine_of(endpoint: &Endpoint) -> MachineId {
     MachineId::new(*endpoint.id().as_bytes())
 }
 
-pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
-    let provider = CryptoProvider {
+fn provider() -> Arc<CryptoProvider> {
+    Arc::new(CryptoProvider {
         kx_groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
         ..aws_lc_rs::default_provider()
-    };
+    })
+}
+
+pub fn has_a_trust_list() -> bool {
+    CaTlsConfig::system()
+        .server_cert_verifier(provider())
+        .is_ok()
+}
+
+pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
     } else {
         RelayMode::Custom(RelayMap::from_iter(relays.iter().map(relay_config)))
     };
     Endpoint::builder(presets::Empty)
-        .crypto_provider(Arc::new(provider))
+        .crypto_provider(provider())
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
