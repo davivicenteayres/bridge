@@ -12,6 +12,9 @@ import { stopOf } from "../host/stopped.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, nameless, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
+import { hub, join } from "../words/joining.ts";
+import { clock, day } from "../words/language.ts";
+import { list as listed } from "../words/lists.ts";
 
 export type Spoke = {
   key: string;
@@ -35,32 +38,31 @@ export type Home = {
   isLinked: boolean;
 };
 
-const looking = { line: "Procurando…", isWell: true, isLinked: false };
-const silent = { line: "Não responde agora", isWell: false, isLinked: false };
+const looking = () => ({ line: hub.looking(), isWell: true, isLinked: false });
+const silent = () => ({ line: hub.silent(), isWell: false, isLinked: false });
 
 export function macState(mac: Pick<MacView, "link" | "noAnswer"> | null, agents: number) {
-  if (mac === null) return looking;
-  if (mac.noAnswer || mac.link !== "live") return silent;
+  if (mac === null) return looking();
+  if (mac.noAnswer || mac.link !== "live") return silent();
   return { line: agentCount(agents), isWell: true, isLinked: true };
 }
 
-const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
-const hour = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
-
-export function enteredAt(since: number, now: Date): string {
+export function enteredAt(since: number, now: Date, isYours = false): string {
   const at = new Date(since * 1000);
-  const isToday = at.toDateString() === now.toDateString();
-  return isToday ? `entrou hoje, ${hour.format(at)}` : `entrou em ${day.format(at)}`;
+  if (at.toDateString() === now.toDateString()) {
+    return isYours ? join.yoursToday({ clock: clock(at) }) : hub.joinedToday({ clock: clock(at) });
+  }
+  return isYours ? join.yoursOn({ day: day(at) }) : hub.joinedOn({ day: day(at) });
 }
 
 export const HOME = "home";
 export const SEEN_AROUND = 4;
 
-export const aSystem: Record<System, string> = {
-  mac: "Um Mac",
-  windows: "Um Windows",
-  linux: "Um Linux",
-  unknown: "Outro computador",
+export const aSystem: Record<System, () => string> = {
+  mac: hub.aMac,
+  windows: hub.aWindows,
+  linux: hub.aLinux,
+  unknown: hub.other,
 };
 const machineOf: Record<System, Machine> = {
   mac: "note",
@@ -78,33 +80,32 @@ const isNameless = ({ name }: Pick<HostListed, "name">) =>
 export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): string {
   const said = name === null ? nameless() : clean(name);
   if (said !== nameless()) return said;
-  return system === null ? "Outro computador" : aSystem[system];
+  return (system === null ? hub.other : aSystem[system])();
 }
 
-const unnamed: readonly string[] = [...Object.values(aSystem), "Outro computador"];
+export const isUnnamed = (name: string): boolean =>
+  Object.values(aSystem).some((called) => called() === name);
 
 export const enteredOf = (
   name: string,
   since: number | undefined,
   now = new Date(),
-): string | null => (since !== undefined && unnamed.includes(name) ? enteredAt(since, now) : null);
+): string | null => (since !== undefined && isUnnamed(name) ? enteredAt(since, now) : null);
 
 export function quoted(name: string, since: number | undefined, now: Date): string {
   const entered = enteredOf(name, since, now);
   return entered === null ? `“${name}”` : `“${name}” (${entered})`;
 }
 
-const some = (many: number, one: string, more: string) => `${many} ${many === 1 ? one : more}`;
-
 export function seenAgo(last: number, now: Date): string {
   const minutes = Math.floor((now.getTime() / 1000 - last) / 60);
-  if (minutes < 1) return "Visto há menos de 1 minuto";
-  if (minutes < 60) return `Visto há ${some(minutes, "minuto", "minutos")}`;
-  if (minutes < 24 * 60) return `Visto há ${some(Math.floor(minutes / 60), "hora", "horas")}`;
-  return `Visto há ${some(Math.floor(minutes / (24 * 60)), "dia", "dias")}`;
+  if (minutes < 1) return hub.agoLess();
+  if (minutes < 60) return hub.agoMinutes({ count: minutes });
+  if (minutes < 24 * 60) return hub.agoHours({ count: Math.floor(minutes / 60) });
+  return hub.agoDays({ count: Math.floor(minutes / (24 * 60)) });
 }
 
-const ways = { direct: "Ligado direto", internet: "Ligado pela internet" };
+const ways = { direct: hub.direct, internet: hub.byInternet };
 
 export function reachLines(
   reach: Reach | null,
@@ -115,37 +116,27 @@ export function reachLines(
   if (reach === null) return [];
   const wrong = computers.filter(({ machine }) => reach.wrongClocks.includes(machine));
   return [
-    ...(reach.server === "noAnswer"
-      ? [
-          "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede.",
-        ]
-      : []),
-    ...wrong.map(
-      (one) =>
-        `A hora deste computador e a de ${quoted(nameOf(one), since[one.machine], now)} não batem. Acerte os dois relógios para eles se ligarem.`,
-    ),
+    ...(reach.server === "noAnswer" ? [hub.noServer()] : []),
+    ...wrong.map((one) => hub.clocks({ name: quoted(nameOf(one), since[one.machine], now) })),
   ];
 }
 
 export function standingLine(standing: Standing): string | null {
   if (standing === "fine") return null;
-  if (standing === "cut")
-    return "Este computador está sem conta. Entre de novo para ligar os seus computadores.";
-  if (standing === "anotherAccount")
-    return "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta.";
-  const until = day.format(new Date(standing.loosensAt * 1000));
-  return `Entre de novo na sua conta até o dia ${until}. Até lá, os seus computadores continuam ligados.`;
+  if (standing === "cut") return hub.noAccount();
+  if (standing === "anotherAccount") return hub.otherAccount();
+  return hub.until({ day: day(new Date(standing.loosensAt * 1000)) });
 }
 
 export const cutWord = (standing: Standing): string | null =>
-  standing === "cut" ? "Entre na conta" : standing === "anotherAccount" ? "De outra conta" : null;
+  standing === "cut" ? hub.enterAccount() : standing === "anotherAccount" ? hub.fromOther() : null;
 
 export function enterWord(
   standing: Standing,
   computers: readonly Pick<HostListed, "machine">[],
 ): string | null {
   if (standing === "fine" || computers.length === 0) return null;
-  return standing === "anotherAccount" ? "Abrir o Perfil" : "Entrar";
+  return standing === "anotherAccount" ? hub.openProfile() : hub.enter();
 }
 
 export const pontesLines = (
@@ -178,8 +169,8 @@ function joined(
   if (one.waiting) {
     return {
       ...spoke,
-      line: "Esperando o primeiro encontro",
-      under: "Deixe os dois ligados e com internet",
+      line: hub.firstMeeting(),
+      under: hub.keepBoth(),
       entered,
       isWell: false,
       isLinked: false,
@@ -187,18 +178,18 @@ function joined(
   }
   const path = view.paths?.[one.machine];
   const isLost = path?.how === "none";
-  const way = path && path.how !== "none" ? ways[path.how] : null;
+  const way = path && path.how !== "none" ? ways[path.how]() : null;
   if (!isLost && view.withoutClaude?.includes(one.machine)) {
-    return { ...spoke, line: "Falta o Claude", under: way, entered, isWell: false, isLinked: true };
+    return { ...spoke, line: hub.noClaude(), under: way, entered, isWell: false, isLinked: true };
   }
   if (isLost || view.problems[one.machine] !== undefined) {
     const last = isLost ? path.lastSeen : null;
-    return { ...spoke, ...silent, entered, under: last === null ? null : seenAgo(last, now) };
+    return { ...spoke, ...silent(), entered, under: last === null ? null : seenAgo(last, now) };
   }
   const list = view.lists[one.machine];
   if (list === undefined) {
     return way === null
-      ? { ...spoke, ...looking, under: entered }
+      ? { ...spoke, ...looking(), under: entered }
       : { ...spoke, line: way, under: entered, isWell: true, isLinked: true };
   }
   return {
@@ -212,8 +203,8 @@ function joined(
 
 const alone = (machine: AccountMachine, now: Date, told: string | undefined): Spoke => ({
   key: `account:${machine.number}`,
-  name: clean(told ?? "") === nameless() ? aSystem[machine.saysItIs] : clean(told ?? ""),
-  line: "Sem ponte",
+  name: clean(told ?? "") === nameless() ? aSystem[machine.saysItIs]() : clean(told ?? ""),
+  line: hub.noLink(),
   under: enteredAt(machine.since, now),
   isWell: true,
   drawn: drawnAs(machine.saysItIs),
@@ -268,7 +259,7 @@ export function spokesOf(
           key: HOME,
           name: home.name,
           line: home.line,
-          under: "Na rede de casa",
+          under: hub.bySsh(),
           isWell: home.isWell,
           drawn: home.drawn,
           isLinked: home.isLinked,
@@ -294,16 +285,16 @@ export function spokesOf(
 const MOST_NAMED = 3;
 
 export function tiedLine(names: readonly string[]): string | null {
-  const [first, ...others] = names.map((name) =>
-    unnamed.includes(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name,
+  const all = names.map((name) =>
+    isUnnamed(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name,
   );
-  if (first === undefined) return null;
-  const last = others.pop();
-  if (last === undefined) return `Ligado a ${first}`;
-  const all = [first, ...others];
-  return names.length > MOST_NAMED
-    ? `Ligado a ${all.slice(0, MOST_NAMED - 1).join(", ")} e mais ${names.length - MOST_NAMED + 1}`
-    : `Ligado a ${all.join(", ")} e ${last}`;
+  if (all.length === 0) return null;
+  return all.length > MOST_NAMED
+    ? hub.tiedMore({
+        names: all.slice(0, MOST_NAMED - 1).join(", "),
+        more: String(all.length - MOST_NAMED + 1),
+      })
+    : hub.tied({ names: listed(all) });
 }
 
 export function withTies(

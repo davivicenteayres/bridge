@@ -304,13 +304,13 @@ final class AppModel {
         case .mac: hold = messageHold(sessionID)
         case .windows:
             let parked = await service.parkedWindows()
-            hold = busy.messageHold(sessionID, parked: parked, by: "Liberar o Windows")
+            hold = busy.messageHold(sessionID, parked: parked, by: Words.Pausing.all)
         }
         if let hold { return .notDelivered(hold) }
         return await service.send(text, to: sessionID, on: computer)
     }
 
-    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: "Desligar tudo") }
+    func messageHold(_ sessionID: String) -> String? { busy.messageHold(sessionID, parked: service.parkedMac(), by: Words.Parking.all) }
 
     func endSession(_ session: BackgroundSession, on computer: Computer) async {
         let outcome = await service.endSession(session, on: computer)
@@ -356,10 +356,10 @@ final class AppModel {
         case .windows:
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(command, forType: .string)
-            sessionNotice = "Copiei o comando \(command). Cole no terminal do Windows pra ver o agente \(session.label)."
+            sessionNotice = Words.Frame.copied(command: command, agent: session.label)
         case .mac:
             guard !isDemo else {
-                sessionNotice = "Na demonstração nada abre. No app de verdade, o agente \(session.label) abriria no terminal padrão."
+                sessionNotice = Words.Frame.demoOpens(agent: session.label)
                 return
             }
             switch service.attachFile(for: id) {
@@ -377,7 +377,7 @@ final class AppModel {
     func goToTerminal(_ agent: Agent) async {
         guard agent.isInTerminal else { return }
         guard !isDemo else {
-            terminalNotices[agent.id] = "Na demonstração nenhuma janela muda. No app de verdade, o terminal desse agente viria pra frente."
+            terminalNotices[agent.id] = Words.Frame.demoFocus
             return
         }
         terminalNotices[agent.id] = await service.focusTerminal(pid: agent.pid).says
@@ -418,7 +418,7 @@ final class AppModel {
                 if !isDemo { OpenedPresets().remember(started, preset: new.preset) }
                 if !onStandard { service.rememberFolder(new.folder, on: computer) }
                 sessionsRead[computer] = nil
-                let opened = "O agente \(started.name ?? started.shortID) abriu em segundo plano no \(computer.name)."
+                let opened = Words.Frame.started(agent: "\(started.name ?? started.shortID)", computer: computer.name)
                 sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
                 Task { await refresh() }
                 return .started
@@ -437,7 +437,7 @@ final class AppModel {
             NSPasteboard.general.setString(command, forType: .string)
             return step.copied()
         case .mac:
-            guard !isDemo else { return "Na demonstração nada abre." }
+            guard !isDemo else { return Words.Frame.demoNothing }
             switch service.stepFile(step, folder: folder) {
             case .success(let file):
                 NSWorkspace.shared.open(file)

@@ -44,32 +44,31 @@ public struct MacParker: Sendable {
         if seconds < 60 { return "\(seconds) s" }
         let minutes = seconds / 60
         let rest = seconds % 60
-        return rest == 0 ? "\(minutes) min" : "\(minutes) min e \(rest) s"
+        return rest == 0 ? "\(minutes) min" : Words.OnMac.andSeconds(minutes: String(minutes), seconds: String(rest))
     }
 
     public static func turnNote(waitSeconds: Int) -> String {
-        "Quem está no meio de um turno tem até \(waitWords(seconds: waitSeconds)) pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com \"agora\", todos param na hora."
+        Words.OnMac.midTask(time: Words.OnMac.upTo(time: waitWords(seconds: waitSeconds)))
     }
 
-    static let resumeOpening = "O Mac voltou do \"Desligar tudo\"."
-    static let stillWorking = "Ainda está trabalhando. Ficou ligado."
-    static let waitedForOthers = "Ficou ligado."
-    static let goneMeanwhile = "Já não estava aberto quando a espera acabou."
-    static let cancelled = "Cancelado. Ficou ligado."
+    static var resumeOpening: String { Words.Parking.macIsBack }
+    static var stillWorking: String { Words.Parking.stillWorking }
+    static var waitedForOthers: String { Words.Parking.leftOn }
+    static var goneMeanwhile: String { Words.Parking.goneMeanwhile }
+    static var cancelled: String { Words.Parking.canceled }
 
     public static func leftOpenNote(_ inTerminal: Int) -> String? {
         switch inTerminal {
         case ...0: nil
-        case 1: "1 agente aberto num terminal ficou ligado."
-        default: "\(inTerminal) agentes abertos num terminal ficaram ligados."
+        default: Words.Parking.terminalLeft(count: inTerminal)
         }
     }
 
     public static func openedNote(_ names: [String]) -> String? {
         switch names.count {
         case 0: nil
-        case 1: "\(names[0]) abriu enquanto isso e continua ligado."
-        default: "\(StillWorking.list(names)) abriram enquanto isso e continuam ligados."
+        case 1: Words.Parking.openedOne(agent: "\(names[0])")
+        default: Words.Parking.openedMany(agents: StillWorking.list(names))
         }
     }
 
@@ -99,7 +98,7 @@ public struct MacParker: Sendable {
                     $0.kind == .background && $0.sessionID == agent.claudeSessionID && $0.state != .failed && $0.state != .stopped
                 })
             else {
-                finish(agent, .leftRunning("Não achei o agente em segundo plano dele. Ficou como estava."))
+                finish(agent, .leftRunning(Words.Parking.notFound))
                 continue
             }
             found.append((agent, session))
@@ -194,9 +193,9 @@ public struct MacParker: Sendable {
     }
 
     private func outcome(of sessionID: String, in stopped: Stopped) -> ParkOutcome {
-        if let error = stopped.problems[sessionID] { return .leftRunning("Não consegui parar (\(error)). Ficou ligado.") }
-        if let why = stopped.unread { return .leftRunning("Parei, mas não consegui conferir se ficou parado: \(why)") }
-        if stopped.awake.contains(where: { $0.sessionID == sessionID }) { return .leftRunning("Outro programa voltou a ligar. Ficou ligado.") }
+        if let error = stopped.problems[sessionID] { return .leftRunning(Words.Parking.notStopped(why: "\(error)")) }
+        if let why = stopped.unread { return .leftRunning(Words.Parking.unchecked(why: why)) }
+        if stopped.awake.contains(where: { $0.sessionID == sessionID }) { return .leftRunning(Words.Parking.woken) }
         return stopped.mayWake.contains { $0.sessionID == sessionID } ? .parkedButMayWake : .parked
     }
 
@@ -220,7 +219,7 @@ public struct MacParker: Sendable {
                     back.append(session)
                 }
             case .success:
-                if session.lostOptions(among: listed) { failures[session.sessionID] = "Ele \(ParkedSession.withoutOptions)." }
+                if session.lostOptions(among: listed) { failures[session.sessionID] = Words.Parking.it(what: ParkedSession.withoutOptions) }
                 back.append(session)
             case .failure(.stillRunning): back.append(session)
             case .failure(let error):

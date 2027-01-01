@@ -3,22 +3,24 @@ import type { Computer } from "../computer.ts";
 import type { Met } from "../host/people.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { documentPage, lookWhileShown } from "../shell/looking.ts";
-import { enteredAt, nameOf } from "./hub.ts";
+import { enteredAt } from "./hub.ts";
 import {
   isOwn,
   leftOf,
   onlyDigits,
   spaced,
   stepOf,
-  STEPS,
+  steps,
+  failureOf,
   type After,
-  type Failure,
   type Joining,
 } from "./join.ts";
 import { whereToVouch } from "./vouch.ts";
 import { CopyCommand, WithCommand } from "../host/Command.tsx";
-
-const onLinux = "Num Linux, escreva bridge-host join no terminal dele.";
+import { join } from "../words/joining.ts";
+import { strong } from "../words/lists.ts";
+import { Said } from "../words/Said.tsx";
+import { buttons, tabs } from "../words/shared.ts";
 
 export type JoinActs = {
   onSend: (typed: string) => void;
@@ -28,6 +30,13 @@ export type JoinActs = {
   onOpenAgent: () => void;
   onRename?: (name: string) => void;
 };
+
+const says = {
+  mac: join.saysMac,
+  windows: join.saysWindows,
+  linux: join.saysLinux,
+  unknown: join.saysOther,
+} as const;
 
 const askAnywhere = (by: readonly string[]) => whereToVouch(by, {}, []);
 
@@ -60,7 +69,7 @@ export function Boxes({ number, isMine = false }: { number: string; isMine?: boo
 
 function Mine({ number }: { number: string }) {
   return (
-    <div role="img" aria-label={`O número deste computador: ${[...number].join(" ")}`}>
+    <div role="img" aria-label={join.numberSpelled({ digits: [...number].join(" ") })}>
       <Boxes number={number} isMine />
     </div>
   );
@@ -76,10 +85,7 @@ function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinAc
   const [typed, setTyped] = useState("");
   const [opened] = useState(() => new Date());
   const system = met.with.saysItIs;
-  const other =
-    system === "unknown"
-      ? "computador de outro tipo"
-      : nameOf({ name: null, system }).replace("Um ", "");
+  const entered = enteredAt(met.with.since, opened, true);
   return (
     <form
       className="join-step"
@@ -89,13 +95,12 @@ function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinAc
       }}
     >
       <p>
-        Achei um computador que diz ser um <b>{other}</b> e{" "}
-        {enteredAt(met.with.since, opened).replace("entrou", "entrou na sua conta")}.
+        <Said line={join.found({ system: strong(says[system]()), entered })} />
       </p>
-      <p className="join-label">O número deste computador</p>
+      <p className="join-label">{join.numberHere()}</p>
       <Mine number={met.number} />
       <label className="join-typing">
-        <span className="join-label">Digite o número que aparece no outro</span>
+        <span className="join-label">{join.typeTheirs()}</span>
         <span className="join-field">
           <input
             type="text"
@@ -110,21 +115,21 @@ function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinAc
       </label>
       {isOwn(typed, met) ? (
         <p className="spoke-trouble" role="alert">
-          Esse é o número daqui. Digite o que aparece no outro.
+          {join.ownNumber()}
         </p>
       ) : (
-        <p className="join-hint">Digite só um número que você está vendo num computador seu.</p>
+        <p className="join-hint">{join.onlySeen()}</p>
       )}
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={acts.onClose}>
-          Cancelar
+          {buttons.cancel()}
         </button>
         <button
           type="submit"
           className="capsule primary"
           disabled={typed.length < 6 || isOwn(typed, met)}
         >
-          Continuar
+          {buttons.goOn()}
         </button>
         <Left endsAt={endsAt} />
       </div>
@@ -135,29 +140,30 @@ function Numbers({ met, endsAt, acts }: { met: Met; endsAt: number; acts: JoinAc
 function Confirming({ here, typed }: { here: Computer; typed: string }) {
   return here === "mac" ? (
     <>
-      <h2>Confirme com o Touch ID</h2>
+      <h2>{join.confirmTouch()}</h2>
       <p>
-        O Touch ID vai mostrar o número que você digitou: <b>{spaced(typed)}</b>.
+        <Said line={join.touchShows({ number: strong(spaced(typed)) })} />
       </p>
     </>
   ) : (
     <>
-      <h2>Confirme com o Windows Hello</h2>
+      <h2>{join.confirmHello()}</h2>
       <p>
-        O Windows vai perguntar <b>duas vezes seguidas</b>: uma cria a chave deste computador, a
-        outra aprova o número <b>{spaced(typed)}</b>.
+        <Said
+          line={join.helloAsks({ twice: strong(join.twice()), number: strong(spaced(typed)) })}
+        />
       </p>
     </>
   );
 }
 
-const afterWords: Record<After, string> = {
-  again: "Tentar de novo",
-  account: "Ver a conta",
-  close: "Fechar",
+const afterWords: Record<After, () => string> = {
+  again: buttons.again,
+  account: join.seeAccount,
+  close: buttons.close,
 };
 
-function Failed({ why, acts }: { why: Failure; acts: JoinActs }) {
+function Failed({ why, acts }: { why: ReturnType<typeof failureOf>; acts: JoinActs }) {
   const does: Record<After, () => void> = {
     again: acts.onAgain,
     account: acts.onAccount,
@@ -176,7 +182,7 @@ function Failed({ why, acts }: { why: Failure; acts: JoinActs }) {
       <div className="join-buttons">
         {second ? (
           <button type="button" className="capsule" onClick={does[second]}>
-            {afterWords[second]}
+            {afterWords[second]()}
           </button>
         ) : null}
         <button
@@ -184,7 +190,7 @@ function Failed({ why, acts }: { why: Failure; acts: JoinActs }) {
           className={first === "close" ? "capsule plain" : "capsule primary"}
           onClick={does[first]}
         >
-          {afterWords[first]}
+          {afterWords[first]()}
         </button>
       </div>
     </>
@@ -202,22 +208,20 @@ function Joined({ name, acts }: { name: string | null; acts: JoinActs }) {
       <span className="join-mark good" aria-hidden="true">
         ✓
       </span>
-      <h2>Os dois estão ligados</h2>
+      <h2>{join.linked()}</h2>
       <p>
         {name === null ? (
-          `Ele ainda não disse como se chama.${acts.onRename ? " Você pode dar um nome; ele muda só neste computador." : ""}`
+          join.noNameYet()
         ) : (
-          <>
-            O outro diz chamar-se <b>“{name}”</b>.
-            {acts.onRename ? " Você pode dar outro nome; ele muda só neste computador." : null}
-          </>
+          <Said line={join.saysName({ name: strong(`“${name}”`) })} />
         )}
+        {acts.onRename ? ` ${name === null ? join.mayName() : join.mayRename()}` : null}
       </p>
       {acts.onRename ? (
         <input
           type="text"
           className="join-name"
-          aria-label="Nome do outro computador"
+          aria-label={join.itsName()}
           maxLength={64}
           value={mine}
           onChange={(event) => setEdited(event.target.value)}
@@ -226,10 +230,10 @@ function Joined({ name, acts }: { name: string | null; acts: JoinActs }) {
       ) : null}
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={acts.onClose}>
-          Ver na Ponte
+          {join.seeIt()}
         </button>
         <button type="button" className="capsule primary" onClick={acts.onOpenAgent}>
-          Abrir um agente nele
+          {join.openAgent()}
         </button>
       </div>
     </>
@@ -241,7 +245,7 @@ function Cancel({ onClose, children }: { onClose: () => void; children?: ReactNo
     <>
       <div className="join-buttons">
         <button type="button" className="capsule" onClick={onClose}>
-          Cancelar
+          {buttons.cancel()}
         </button>
         {children}
       </div>
@@ -267,7 +271,7 @@ function Step({
       return (
         <>
           <JoinIcon kind="two" />
-          <h2>Falando com o servidor…</h2>
+          <h2>{join.calling()}</h2>
           <Cancel onClose={acts.onClose} />
         </>
       );
@@ -275,12 +279,12 @@ function Step({
       return (
         <>
           <JoinIcon kind="two" />
-          <h2>Abra “Juntar computador” no outro também</h2>
-          <p>Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.</p>
+          <h2>{join.openThere()}</h2>
+          <p>{join.sameAccount()}</p>
           <p className="join-hint">
-            <WithCommand line={onLinux} />
+            <WithCommand line={join.onLinux()} />
           </p>
-          <CopyCommand line={onLinux} />
+          <CopyCommand line={join.onLinux()} />
           <Cancel onClose={acts.onClose} />
         </>
       );
@@ -291,7 +295,7 @@ function Step({
         <>
           <JoinIcon kind={here === "mac" ? "touch" : "hello"} />
           <Confirming here={here} typed={joining.typed} />
-          <p className="join-hint">Sem a confirmação, nada fica ligado.</p>
+          <p className="join-hint">{join.nothingWithout()}</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -301,10 +305,10 @@ function Step({
       return (
         <>
           <JoinIcon kind="two" />
-          <h2>Falta confirmar no outro computador</h2>
-          <p>Este já está pronto. Digite lá o número daqui e confirme.</p>
+          <h2>{join.confirmThere()}</h2>
+          <p>{join.readyHere()}</p>
           <Mine number={joining.met.number} />
-          <p className="join-hint">Se ele não confirmar, nada passa entre os dois.</p>
+          <p className="join-hint">{join.nothingPasses()}</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -314,10 +318,10 @@ function Step({
       return (
         <>
           <JoinIcon kind="two" />
-          <h2>Falta o sim de um computador seu</h2>
+          <h2>{join.needsYes()}</h2>
           <p>{askWhere(joining.by)}</p>
           <Mine number={joining.met.number} />
-          <p className="join-hint">Sem esse sim, nada fica ligado.</p>
+          <p className="join-hint">{join.nothingWithoutYes()}</p>
           <Cancel onClose={acts.onClose}>
             <Left endsAt={joining.endsAt} />
           </Cancel>
@@ -331,20 +335,20 @@ function Step({
           <span className="join-mark unsure" aria-hidden="true">
             ?
           </span>
-          <h2>Não sei se o outro terminou</h2>
-          <p>Junte os dois de novo.</p>
+          <h2>{join.unsure()}</h2>
+          <p>{join.joinBoth()}</p>
           <div className="join-buttons">
             <button type="button" className="capsule" onClick={acts.onClose}>
-              Fechar
+              {buttons.close()}
             </button>
             <button type="button" className="capsule primary" onClick={acts.onAgain}>
-              Juntar de novo
+              {join.joinAgain()}
             </button>
           </div>
         </>
       );
     case "failed":
-      return <Failed why={joining.why} acts={acts} />;
+      return <Failed why={failureOf(joining.ended, here)} acts={acts} />;
   }
 }
 
@@ -355,7 +359,7 @@ function Steps({ joining }: { joining: Joining }) {
   const here = joining.at === "failed" ? "bad" : joining.at === "unsure" ? "unsure" : "now";
   return (
     <ol className="join-steps">
-      {STEPS.map((words, at) => {
+      {steps().map((words, at) => {
         const state = at < step ? "done" : at > step ? "ahead" : here;
         return (
           <li key={words} className={state} aria-current={state === "now" ? "step" : undefined}>
@@ -382,7 +386,7 @@ export function Join({
   askWhere?: (by: readonly string[]) => string;
 }) {
   return (
-    <Page title="Juntar computador" lines={[]} back={{ label: "Ponte", onClick: acts.onClose }}>
+    <Page title={join.title()} lines={[]} back={{ label: tabs.ponte(), onClick: acts.onClose }}>
       <Glass className="join-card">
         <div className="join-step" aria-live="polite">
           <Step joining={joining} here={here} name={name} acts={acts} askWhere={askWhere} />

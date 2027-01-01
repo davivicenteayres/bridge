@@ -56,7 +56,7 @@ struct HostPanel: View {
                         if stopped == nil { CopyCommand(problem) }
                         if cut == nil, stopped?.triesAgain != false {
                             if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
-                            GrowingButton("Tentar de novo") { model.look(at: computer) }
+                            GrowingButton(Words.Buttons.again) { model.look(at: computer) }
                                 .buttonStyle(.glass)
                                 .disabled(model.looking.contains(computer.machine))
                         }
@@ -105,8 +105,8 @@ struct HostPanel: View {
     }
 
     static func nobody(isListed: Bool, answers: Bool) -> String {
-        guard isListed else { return "Procurando os agentes…" }
-        return answers ? "Ligada. Nenhum agente aberto." : "Nenhum agente aberto."
+        guard isListed else { return Words.Panel.looking }
+        return answers ? Words.Panel.onAndEmpty : Words.Panel.empty
     }
 
     static func form(named name: String, theirs: [HostAgentList.Agent], mine: [BackgroundSession]) -> HostForm? {
@@ -134,9 +134,9 @@ struct HostPanel: View {
         HStack(spacing: 12) {
             Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.secondary).frame(width: 32)
             Text(computer.called).scaledFont(.title3) { $0.bold() }.lineLimit(1)
-            if let list { Text("· \(Format.plural(list.agents.count, "agente", "agentes"))").foregroundStyle(.secondary) }
+            if let list { Text("· \(Words.Card.agents(count: list.agents.count))").foregroundStyle(.secondary) }
             Spacer(minLength: 0)
-            Menu("Levar daqui", systemImage: "arrow.right") {
+            Menu(Words.Panel.send, systemImage: "arrow.right") {
                 ForEach(movable, id: \.rowID) { session in
                     Button(session.label) { form = .send(session) }
                 }
@@ -145,12 +145,12 @@ struct HostPanel: View {
             .buttonStyle(.glass)
             .fixedSize()
             .disabled(movable.isEmpty || !canOpen)
-            .help(noPresets ?? (movable.isEmpty ? "Nenhum agente daqui pode ir agora" : "Leva um agente deste computador para \(computer.called)"))
-            Button("Agente", systemImage: "plus") { form = .open }
+            .help(noPresets ?? (movable.isEmpty ? Words.Panel.noneToSend : Words.Panel.sendHelp(there: computer.called)))
+            Button(Words.Panel.agent, systemImage: "plus") { form = .open }
                 .buttonStyle(.glass)
                 .disabled(!canOpen)
-                .help(noPresets ?? "Abre um agente em \(computer.called)")
-            if forget != nil { Button("Esquecer…") { isForgetting = true }.buttonStyle(.glass) }
+                .help(noPresets ?? Words.Panel.openHelp(there: computer.called))
+            if forget != nil { Button(Words.Forgetting.begin) { isForgetting = true }.buttonStyle(.glass) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -185,12 +185,12 @@ struct AlsoInTheAccount: View {
             Text(
                 doing?.line
                     ?? (isCut
-                        ? "A ponte pela internet com o Windows está parada." : "O Windows também está na sua conta: a Bridge chega a ele fora de casa.")
+                        ? Words.Forgetting.isCut(name: "Windows") : Words.Forgetting.alsoThere(name: "Windows"))
             )
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if doing != nil { Button("Ver", action: show).buttonStyle(.glass) }
-            Button("Esquecer…") { isAsking = true }.buttonStyle(.glass)
+            if doing != nil { Button(Words.Forgetting.show, action: show).buttonStyle(.glass) }
+            Button(Words.Forgetting.begin) { isAsking = true }.buttonStyle(.glass)
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
@@ -211,38 +211,38 @@ struct ForgetSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Esquecer “\(name)”?").scaledFont(.title2) { $0.bold() }
-            if let entered { Text("É o que \(entered).") }
-            Text("A ligação cai agora, e ele só volta se você juntar os dois de novo.")
+            Text(Words.Forgetting.ask(name: name)).scaledFont(.title2) { $0.bold() }
+            if let entered { Text(Words.Forgetting.which(entered: entered)) }
+            Text(Words.Forgetting.dropsNow)
             VStack(alignment: .leading, spacing: 6) {
                 if let first = home.first { Text("• \(first)") }
-                Text("• Os agentes já abertos nele continuam lá.")
-                Text("• Os seus outros computadores também o esquecem, assim que souberem.")
+                Text("• " + Words.Forgetting.agentsStay)
+                Text("• " + Words.Forgetting.othersToo)
                 ForEach(leaves, id: \.self) { Text("• \($0)") }
                 ForEach(home.lines, id: \.self) { Text("• \($0)") }
             }
             if !home.details.isEmpty {
-                DisclosureGroup("Mais detalhes", isExpanded: $showsDetails) {
+                DisclosureGroup(Words.Forgetting.details, isExpanded: $showsDetails) {
                     VStack(alignment: .leading, spacing: 6) { ForEach(home.details, id: \.self) { Text("• \($0)") } }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 6)
                 }
             }
-            Text("Vai vender ou dar “\(name)”? Antes, apague tudo o que está nele.")
+            Text(Words.Forgetting.selling(name: name))
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
             if let waits = home.waits { Label(waits, systemImage: "hourglass").foregroundStyle(.decideText) }
             HStack(spacing: 8) {
                 if home.offersWake {
-                    GrowingButton("Religar antes") {
+                    GrowingButton(Words.Panel.resumeFirst) {
                         dismiss()
                         app?.switchMode(to: .code)
                     }
                 }
                 Spacer(minLength: 0)
-                GrowingButton("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                GrowingButton("Esquecer", role: .destructive) {
+                GrowingButton(Words.Buttons.cancel, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                GrowingButton(Words.Forgetting.forget, role: .destructive) {
                     dismiss()
                     forget()
                 }
@@ -276,19 +276,19 @@ struct HostNotices: View {
                 .cardGlass(in: .rect(cornerRadius: 14))
         }
         if model.stuck.count > 1 {
-            HostStuckRow(text: model.phrases.many(model.stuck.count), button: showsAll ? "Fechar" : "Ver") { showsAll.toggle() }
+            HostStuckRow(text: model.phrases.many(model.stuck.count), button: showsAll ? Words.Buttons.close : Words.Forgetting.show) { showsAll.toggle() }
         }
         ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
             HostStuckRow(
                 text: model.phrases.stuck(stuck, model.shown(stuck)), button: stuck.may.button,
-                other: stuck.staysThere.map { _ in ("Ficar com o de lá", { model.staysThere(stuck) }) }
+                other: stuck.staysThere.map { _ in (Words.Panel.keepTheirs, { model.staysThere(stuck) }) }
             ) { model.unstick(stuck) }
         }
         ForEach(model.keptAside, id: \.folder) { kept in
-            HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
+            HostStuckRow(text: model.phrases.keptAside(kept), button: Words.Panel.saw) { model.saw(kept) }.textSelection(.enabled)
         }
         if model.unreadable > 0 {
-            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
+            HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: Words.Panel.setAside) { model.setUnreadableAside() }
         }
         ForEach(model.withoutComputer, id: \.number) { HostErrandRow(errand: $0, model: model) }
     }
@@ -313,23 +313,23 @@ struct OpensAtLoginQuestion: View {
         if asks != .nothing {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Abrir a Bridge quando este Mac ligar?").scaledFont(.headline)
-                    Text("Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela.")
+                    Text(Words.Panel.opensMac).scaledFont(.headline)
+                    Text(Words.Panel.opensMacWhy)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let trouble { Text(trouble).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                GrowingButton("Agora não") {
+                GrowingButton(Words.Panel.notNow) {
                     wasAsked = true
                     WaitingNotice.shared.askPermission()
                 }
                 .buttonStyle(.glass).controlSize(.small)
                 if asks == .waitsForTheSystem {
-                    GrowingButton("Abrir os Ajustes do Sistema") { SMAppService.openSystemSettingsLoginItems() }
+                    GrowingButton(Words.Panel.openSettings) { SMAppService.openSystemSettingsLoginItems() }
                         .buttonStyle(.glassProminent).controlSize(.small)
                 } else {
-                    GrowingButton("Abrir com o Mac") {
+                    GrowingButton(Words.Panel.openWithMac) {
                         opens.set(true)
                         WaitingNotice.shared.askPermission()
                     }
@@ -368,11 +368,11 @@ struct HostStuckRow: View {
 extension HostStuck.May {
     var button: String {
         switch self {
-        case .turnOn: "Ligar"
-        case .turnOnAnyway: "Ligar aqui mesmo assim"
-        case .cancel: "Cancelar a mudança"
-        case .takeBack: "Ligar aqui"
-        case .choose: "Ficar com o daqui"
+        case .turnOn: Words.Panel.turnOn
+        case .turnOnAnyway: Words.Panel.turnOnAnyway
+        case .cancel: Words.Panel.cancelMove
+        case .takeBack: Words.Panel.takeBack
+        case .choose: Words.Panel.keepMine
         }
     }
 }
@@ -411,9 +411,9 @@ struct HostErrandRow: View {
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
                 if errand.mayTryAgain {
-                    GrowingButton("Tentar de novo") { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton(Words.Buttons.again) { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
-                GrowingButton("Ok") { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton(Words.Buttons.ok) { model.dismiss(errand) }.buttonStyle(.glass).controlSize(.small)
             } else {
                 if case .claude(let asked, let since) = errand.step {
                     GrowingButton(model.phrases.code(.see)) { isReading = true }.buttonStyle(.glassProminent).controlSize(.small)
@@ -423,9 +423,9 @@ struct HostErrandRow: View {
                                 accept: { model.goesOn(errand) }, refuse: { model.cancel(errand) })
                         }
                 } else if errand.step.asksToGoOn {
-                    GrowingButton("Continuar") { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
+                    GrowingButton(Words.Buttons.goOn) { model.goesOn(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }
-                GrowingButton("Cancelar") { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton(Words.Buttons.cancel) { model.cancel(errand) }.buttonStyle(.glass).controlSize(.small)
             }
         }
         .padding(14)
@@ -452,18 +452,18 @@ struct HostAgentRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if agent.messagesWaiting > 0 {
                 Label("\(agent.messagesWaiting)", systemImage: "envelope").scaledFont(.callout).foregroundStyle(.secondary)
-                    .help("Mensagens esperando ele terminar")
+                    .help(Words.Panel.waiting)
             }
             if agent.isMoving {
-                Text("mudando de computador").scaledFont(.callout).foregroundStyle(.secondary)
+                Text(Words.Panel.moving).scaledFont(.callout).foregroundStyle(.secondary)
             } else {
                 SessionStateBadge(shown: agent.shown.asSession)
             }
             if agent.kind == .unknown {
                 Text(model.phrases.updateHere).scaledFont(.callout).foregroundStyle(.secondary).help(model.phrases.updateHint)
             } else if agent.inTerminal {
-                Text("num terminal").scaledFont(.callout).foregroundStyle(.secondary)
-                    .help("Só dá pra mexer nele no terminal onde está aberto")
+                Text(Words.Panel.inTerminal).scaledFont(.callout).foregroundStyle(.secondary)
+                    .help(Words.Panel.onlyThere)
             } else {
                 buttons
             }
@@ -475,22 +475,22 @@ struct HostAgentRow: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
-            Button("Trazer “\(shown.agent)” pra cá", systemImage: "arrow.left", action: bring)
+            Button(Words.Panel.bring(agent: shown.agent), systemImage: "arrow.left", action: bring)
                 .labelStyle(.iconOnly)
-                .help("Trazer “\(shown.agent)” pra cá")
-            Button("Mandar mensagem a “\(shown.agent)”", systemImage: "paperplane") { writing = true }
+                .help(Words.Panel.bring(agent: shown.agent))
+            Button(Words.Panel.write(agent: shown.agent), systemImage: "paperplane") { writing = true }
                 .labelStyle(.iconOnly)
-                .help("Mandar mensagem a “\(shown.agent)”")
+                .help(Words.Panel.write(agent: shown.agent))
                 .popover(isPresented: $writing, arrowEdge: .bottom) { balloon }
-            Button("Parar “\(shown.agent)”", systemImage: "stop.circle") { stopping = true }
+            Button(Words.Panel.stop(agent: shown.agent), systemImage: "stop.circle") { stopping = true }
                 .labelStyle(.iconOnly)
                 .disabled(!agent.canStop)
-                .help("Parar “\(shown.agent)”")
-                .confirmationDialog("Parar “\(shown.agent)” em \(shown.there)?", isPresented: $stopping) {
-                    Button("Parar", role: .destructive) { model.ask(.stop(on: computer.machine, agent: agent.id), shown) }
-                    Button("Cancelar", role: .cancel) {}
+                .help(Words.Panel.stop(agent: shown.agent))
+                .confirmationDialog(Words.Panel.askStop(agent: shown.agent, there: shown.there), isPresented: $stopping) {
+                    Button(Words.Panel.stopGo, role: .destructive) { model.ask(.stop(on: computer.machine, agent: agent.id), shown) }
+                    Button(Words.Buttons.cancel, role: .cancel) {}
                 } message: {
-                    Text("Ele para agora. A conversa fica guardada.")
+                    Text(Words.Panel.stopNote)
                 }
         }
         .buttonStyle(.glass)
@@ -512,12 +512,12 @@ struct HostAgentRow: View {
 
     private var balloon: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Mensagem pra \(shown.agent)").scaledFont(.headline)
-            TextEditor(text: draft).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel("Mensagem")
+            Text(Words.Panel.messageTo(agent: shown.agent)).scaledFont(.headline)
+            TextEditor(text: draft).scaledFont(.body).frame(height: 110 * scale).accessibilityLabel(Words.Panel.message)
             if let problem { Text(problem).scaledFont(.callout).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer(minLength: 0)
-                Button("Enviar") {
+                Button(Words.Panel.sendMessage) {
                     model.ask(.say(on: computer.machine, agent: agent.id, text: text), shown)
                     model.keepDraft("", to: agent.id, on: computer.machine)
                     writing = false
@@ -525,7 +525,7 @@ struct HostAgentRow: View {
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(text.isEmpty || problem != nil)
-                .help("Envia a mensagem (⌘↩)")
+                .help(Words.Panel.sendKeys)
             }
         }
         .padding(16)
@@ -574,25 +574,25 @@ struct HostFormSheet: View {
 
     private var title: String {
         switch form {
-        case .open: "Novo agente em \(there)"
-        case .bring: "Trazer “\(agent)” pra cá"
-        case .send: "Levar “\(agent)” para \(there)"
+        case .open: Words.Panel.openTitle(there: there)
+        case .bring: Words.Panel.bring(agent: agent)
+        case .send: Words.Panel.sendTitle(agent: agent, there: there)
         }
     }
 
     private var note: String {
         switch form {
-        case .open: "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
-        case .bring: "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa."
-        case .send: "“\(agent)” vai parar aqui e continuar em \(there), na mesma conversa."
+        case .open: Words.Panel.openNote(there: there)
+        case .bring: Words.Panel.bringNote(agent: agent, there: there)
+        case .send: Words.Panel.sendNote(agent: agent, there: there)
         }
     }
 
     private var doIt: String {
         switch form {
-        case .open: "Abrir"
-        case .bring: "Trazer"
-        case .send: "Levar"
+        case .open: Words.Panel.openGo
+        case .bring: Words.Panel.bringGo
+        case .send: Words.Panel.sendGo
         }
     }
 
@@ -669,17 +669,17 @@ struct HostFormSheet: View {
                 Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Form {
-                Picker("Preset", selection: $preset) {
+                Picker(Words.Panel.preset, selection: $preset) {
                     ForEach(presets, id: \.id) { Text(HostShown.clean($0.name) + ($0.skipsPermissions ? "  ⚡" : "")).tag($0.id) }
-                    if preset.isEmpty { Text("Escolha um").tag("") }
+                    if preset.isEmpty { Text(Words.Panel.chooseOne).tag("") }
                 }
                 if presets.first(where: { $0.id == preset })?.skipsPermissions == true {
                     LabeledContent("") {
-                        Label("Age sem pedir confirmação", systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decideText)
+                        Label(Words.Panel.noConfirm, systemImage: "bolt.fill").scaledFont(.callout).foregroundStyle(.decideText)
                     }
                 }
-                Picker("Pasta", selection: Binding(get: { !takesCode && folder.isNew ? .standard : folder }, set: { chose = $0 })) {
-                    Text("Pasta padrão").tag(HostProject.standard)
+                Picker(Words.Panel.folder, selection: Binding(get: { !takesCode && folder.isNew ? .standard : folder }, set: { chose = $0 })) {
+                    Text(Words.Panel.standard).tag(HostProject.standard)
                     if let made, takesCode { Text(model.phrases.newProject(made)).tag(HostProject.new(made)) }
                     ForEach(projects, id: \.self) { Text(HostShown.clean($0)).tag(HostProject.listed($0)) }
                 }
@@ -688,19 +688,19 @@ struct HostFormSheet: View {
                         seen: model.codes[codeKey], hasFolder: folder != .standard, isComing: isComing, phrases: model.phrases,
                         also: also, takes: $takesCode)
                 }
-                TextField("Nome", text: $name).textFieldStyle(.roundedBorder)
+                TextField(Words.Panel.name, text: $name).textFieldStyle(.roundedBorder)
                 if let nameProblem {
                     LabeledContent("") {
                         Text(nameProblem).scaledFont(.caption).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 if isOpening {
-                    LabeledContent("Mensagem") {
+                    LabeledContent(Words.Panel.message) {
                         VStack(alignment: .leading, spacing: 4) {
                             TextEditor(text: $message).scaledFont(.callout).frame(height: 84 * scale)
                                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                                .accessibilityLabel("Mensagem inicial")
-                            Text(problem ?? "Opcional. Vazia, o agente abre e espera.").scaledFont(.caption)
+                                .accessibilityLabel(Words.Panel.firstMessage)
+                            Text(problem ?? Words.Panel.optional).scaledFont(.caption)
                                 .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.decideText))
                         }
                     }
@@ -709,7 +709,7 @@ struct HostFormSheet: View {
             .formStyle(.columns)
             HStack {
                 Spacer(minLength: 0)
-                Button("Cancelar") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
+                Button(Words.Buttons.cancel) { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(doIt, action: go)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
@@ -797,7 +797,7 @@ struct HostPanelDemo: View {
     var body: some View {
         if let host, let computer = HostComputer.demo {
             VStack(alignment: .leading, spacing: 20) {
-                PageHeader(title: "Ponte", subtitle: "Os agentes de \(computer.called), vistos daqui.")
+                PageHeader(title: Words.Tabs.ponte, subtitle: Words.Panel.subtitle(name: computer.called))
                 HostNotices(model: host)
                 HostPanel(
                     computer: computer, model: host, mine: model.sessions(on: .mac)?.sessions ?? [],

@@ -133,12 +133,12 @@ test("the new computer shows its number and where to type it, until the time giv
     secondsLeft: 300,
     with: { number: 2, since: 0, saysItIs: "linux" as const, enteredByCode: false },
   };
-  const confirming = send(hear(waiting, { met }, 0, "windows"), "482915");
+  const confirming = send(hear(waiting, { met }, 0), "482915");
   const asks = { waitsForAVouch: { secondsLeft: 60, by: [server] } };
-  expect(hear(waiting, asks, 0, "windows")).toBe(waiting);
-  const waits = hear(confirming, asks, 5000, "windows");
+  expect(hear(waiting, asks, 0)).toBe(waiting);
+  const waits = hear(confirming, asks, 5000);
   expect(waits).toEqual({ at: "vouch", met, endsAt: 65_000, by: [server] });
-  expect(hear(waits, { ended: { notDone: "notVouched" } }, 0, "windows").at).toBe("failed");
+  expect(hear(waits, { ended: { notDone: "notVouched" } }, 0).at).toBe("failed");
 });
 
 test("where to type it is named when this computer knows, and never made up", () => {

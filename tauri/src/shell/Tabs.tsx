@@ -3,6 +3,7 @@ import type { You } from "../host/people.ts";
 import { useSlide } from "../design/useSlide.ts";
 import { Face } from "../profile/Face.tsx";
 import { nextTab, tabsShown, type TabId } from "./tabs.ts";
+import { frame } from "../words/pausing.ts";
 
 export function Tabs({
   selected,
@@ -26,7 +27,7 @@ export function Tabs({
   }
 
   return (
-    <div className="tabs" role="tablist" aria-label="Abas" ref={strip} onKeyDown={move}>
+    <div className="tabs" role="tablist" aria-label={frame.tabs()} ref={strip} onKeyDown={move}>
       {shown.map((tab) => {
         const on = tab.id === selected;
         return (

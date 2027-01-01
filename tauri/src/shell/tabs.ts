@@ -1,10 +1,42 @@
+import { tabs as words } from "../words/shared.ts";
+
 export const tabs = [
-  { id: "agents", title: "Agentes" },
-  { id: "bridge", title: "Ponte" },
-  { id: "presets", title: "Presets" },
-  { id: "history", title: "Histórico" },
-  { id: "settings", title: "Ajustes" },
-  { id: "profile", title: "Perfil" },
+  {
+    id: "agents",
+    get title() {
+      return words.agents();
+    },
+  },
+  {
+    id: "bridge",
+    get title() {
+      return words.ponte();
+    },
+  },
+  {
+    id: "presets",
+    get title() {
+      return words.presets();
+    },
+  },
+  {
+    id: "history",
+    get title() {
+      return words.history();
+    },
+  },
+  {
+    id: "settings",
+    get title() {
+      return words.settings();
+    },
+  },
+  {
+    id: "profile",
+    get title() {
+      return words.profile();
+    },
+  },
 ] as const;
 
 export type TabId = (typeof tabs)[number]["id"];

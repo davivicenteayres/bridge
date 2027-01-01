@@ -185,7 +185,7 @@ test("the card says power and lid in words, and only what the Mac told", () => {
 test("an old reading says how old it is and why, a live one only when it was seen", () => {
   expect(seenLine(live())).toBe("visto agora");
   expect(seenLine(stale())).toBe("visto há 3 min · O elo com o Mac caiu.");
-  expect(seenLine(unlinked)).toBe(notLinked);
+  expect(seenLine(unlinked)).toBe(notLinked());
   const quiet = "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
   expect(seenLine({ ...unlinked, problem: quiet })).toBe(quiet);
   expect(seenLine({ ...unlinked, problem: "O Mac recusou a leitura." })).toBe(
@@ -216,7 +216,7 @@ test("an old reading in Agentes is marked, never shown as now", () => {
 
 test("with no link, Agentes says so and shows no session", () => {
   const text = plain(renderToStaticMarkup(<AwayCard computer="mac" mac={unlinked} />));
-  expect(text).toContain(notLinked);
+  expect(text).toContain(notLinked());
   expect(text).not.toContain("web-server-exp");
 });
 
@@ -230,7 +230,7 @@ test("on the Windows, the Ponte's Mac card comes from the link", () => {
 
 test("with no link, the Ponte's Mac card is empty and says why", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
-  expect(text).toContain(notLinked);
+  expect(text).toContain(notLinked());
   expect(text).not.toContain("web-server-exp");
   expect(text).toContain("O Mac não responde");
   expect(text).not.toContain("Trazer");

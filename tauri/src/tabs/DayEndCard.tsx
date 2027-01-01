@@ -19,6 +19,8 @@ import {
   type DayEndAsk,
   type DayEndFacts,
 } from "./dayEnd.ts";
+import { parking } from "../words/pausing.ts";
+import { buttons } from "../words/shared.ts";
 
 export function ConfirmDayEnd({
   facts,
@@ -43,7 +45,7 @@ export function ConfirmDayEnd({
           ))}
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onCancel}>
-            Cancelar
+            {buttons.cancel()}
           </button>
           <button type="button" className="capsule danger" onClick={() => onPick("park")}>
             {offButton(facts)}
@@ -71,10 +73,10 @@ export function DayEndCard({
   const blocked = busy || dayEnd.running !== null;
   return (
     <>
-      <Glass className="day-end" label={dayEndLabel}>
+      <Glass className="day-end" label={dayEndLabel()}>
         <div className="day-end-head">
           <div>
-            <p className="secondary small">{dayEndLabel}</p>
+            <p className="secondary small">{dayEndLabel()}</p>
             <h2 className="day-end-title">{dayEndHeadline(facts)}</h2>
             <p className="secondary">{dayEndDetail(facts)}</p>
           </div>
@@ -86,7 +88,7 @@ export function DayEndCard({
                 disabled={blocked}
                 onClick={() => dayEnd.run("resume", facts.withMac)}
               >
-                Retomar
+                {parking.resume()}
               </button>
             ) : null}
             <button

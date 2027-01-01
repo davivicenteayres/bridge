@@ -8,7 +8,7 @@ extension CrossingEngine {
         let onEvent = CrossingLog.loggedReturn(store.load(sessionID)?.agent.handle ?? sessionID, onEvent)
         guard !busy.contains(sessionID), var record = store.load(sessionID) else {
             let error = CrossingError.refused(
-                busy.contains(sessionID) ? "Esse agente já está mudando de computador." : "Esse agente não veio do Windows pela Ponte: não há o que devolver.",
+                busy.contains(sessionID) ? Words.Crossing.alreadyChanging : Words.Crossing.notFromWindows,
                 twin: false)
             onEvent?(.stayed(error, undoProblems: []))
             return .failure(error)
@@ -35,7 +35,7 @@ extension CrossingEngine {
         guard r.phase == .arrived else {
             throw .refused(
                 r.phase == .crossing
-                    ? "Esse agente ainda está atravessando pro Mac." : "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.",
+                    ? Words.Crossing.stillCrossing : Words.Crossing.backHalfway,
                 twin: false)
         }
         if let problem = a.problem { throw .refused(problem, twin: false) }
@@ -46,9 +46,9 @@ extension CrossingEngine {
             throw .refused(StayHereStore.LoadError(why: error.localizedDescription).description, twin: false)
         }
         if let why = list.refusal(handle: a.handle, macFolder: a.macFolder) { throw .refused(why, twin: false) }
-        if a.neverLeaves { throw .refused("O \(a.handle) está marcado \"nunca sai daqui\": ele fica neste Mac.", twin: false) }
+        if a.neverLeaves { throw .refused(Words.Crossing.neverLeavesAgent(agent: a.handle), twin: false) }
         guard a.preset != nil else {
-            throw .refused("Não sei com que preset o \(a.handle) rodava no Windows, então não consigo reabrir ele lá.", twin: false)
+            throw .refused(Words.Crossing.presetLost(agent: a.handle), twin: false)
         }
         var going = r
         going.back = WayBack(startedAt: now())
@@ -59,7 +59,7 @@ extension CrossingEngine {
         do { try store.save(r) } catch {
             r.phase = .arrived
             r.back = nil
-            throw .failedBack(.preflight, "não consegui guardar o diário da volta: \(error.localizedDescription)")
+            throw .failedBack(.preflight, Words.Crossing.journalBackLost(why: error.localizedDescription))
         }
         onEvent?(.stepDone(.preflight))
 
@@ -90,7 +90,7 @@ extension CrossingEngine {
         switch await ops.aliveOnWindows(r.agent) {
         case false?: return
         case true?: try await ops.stopOnWindows(r.agent)
-        case nil: throw .failedBack(.startOnWindows, "não consegui ver se ele continua parado no Windows")
+        case nil: throw .failedBack(.startOnWindows, Words.Crossing.stopUnseenWindows)
         }
     }
 
@@ -99,7 +99,7 @@ extension CrossingEngine {
         switch await ops.aliveOnMac(r.agent) {
         case false?: return
         case true?: throw .failedBack(name, Self.woken(on: .mac))
-        case nil: throw .failedBack(name, "não consegui ver se ele continua parado no Mac")
+        case nil: throw .failedBack(name, Words.Crossing.stopUnseenMac)
         }
     }
 
@@ -206,7 +206,7 @@ extension CrossingEngine {
             switch await dies({ await self.ops.aliveOnMac(a) }) {
             case true?: break
             case false?: return nil
-            case nil: throw .failedBack(.stopOnMac, "não consegui ver se o \(a.handle) ainda roda no Mac")
+            case nil: throw .failedBack(.stopOnMac, Words.Crossing.runUnseenMac(agent: a.handle))
             }
         }
         if back.mayWake == true, await ops.aliveOnMac(a) == true { return nil }

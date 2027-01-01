@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { failureOf, waiting, wasForgotten } from "./join.ts";
+import { waiting, wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
 
 const nothing = () => undefined;
@@ -57,7 +57,7 @@ test("one that only receives never makes this computer start again", () => {
 
 const failed = (notDone: "forgottenHere" | "wrongNumber") => ({
   at: "failed" as const,
-  why: failureOf({ notDone }, "windows"),
+  ended: { notDone },
   step: 0,
 });
 

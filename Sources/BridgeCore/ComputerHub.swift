@@ -20,9 +20,9 @@ public enum ComputerHub {
 
         init(_ reach: Reach) {
             switch reach {
-            case .looking: (line, isWell, isLinked) = ("Procurando…", true, false)
-            case .withoutClaude: (line, isWell, isLinked) = ("Falta o Claude", false, true)
-            case .silent: (line, isWell, isLinked) = ("Não responde agora", false, false)
+            case .looking: (line, isWell, isLinked) = (Words.Hub.looking, true, false)
+            case .withoutClaude: (line, isWell, isLinked) = (Words.Hub.noClaude, false, true)
+            case .silent: (line, isWell, isLinked) = (Words.Hub.silent, false, false)
             case .answers(let agents): (line, isWell, isLinked) = (ComputerHub.count(agents), true, true)
             }
         }
@@ -67,17 +67,16 @@ public enum ComputerHub {
         }
     }
 
-    static func count(_ agents: Int) -> String {
-        agents == 0 ? "nenhum agente" : agents == 1 ? "1 agente" : "\(agents) agentes"
-    }
+    static func count(_ agents: Int) -> String { agents == 0 ? Words.Card.none : Words.Card.agents(count: agents) }
 
-    public static func entered(_ since: UInt64, now: Date, calendar: Calendar = .current) -> String {
+    public static func entered(_ since: UInt64, now: Date, calendar: Calendar = .current, isYours: Bool = false) -> String {
         let at = Date(timeIntervalSince1970: Double(since))
-        let style = Date.FormatStyle(locale: Locale(identifier: "pt_BR"), calendar: calendar, timeZone: calendar.timeZone)
         if calendar.isDate(at, inSameDayAs: now) {
-            return "entrou hoje, \(at.formatted(style.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)))"
+            let clock = Language.clock(at, calendar)
+            return isYours ? Words.Join.yoursToday(clock: clock) : Words.Hub.joinedToday(clock: clock)
         }
-        return "entrou em \(at.formatted(style.day().month(.wide)))"
+        let day = Language.day(at, calendar)
+        return isYours ? Words.Join.yoursOn(day: day) : Words.Hub.joinedOn(day: day)
     }
 
     private static func called(_ name: String?) -> String? {
@@ -86,10 +85,10 @@ public enum ComputerHub {
 
     private static func called(_ system: HostAccount.System?) -> String {
         switch system {
-        case .mac: "Um Mac"
-        case .windows: "Um Windows"
-        case .linux: "Um Linux"
-        case .unknown, nil: "Outro computador"
+        case .mac: Words.Hub.aMac
+        case .windows: Words.Hub.aWindows
+        case .linux: Words.Hub.aLinux
+        case .unknown, nil: Words.Hub.other
         }
     }
 
@@ -124,7 +123,7 @@ public enum ComputerHub {
             let isSilent = isLost || problems.contains(one.machine)
             let answered: Reach = lists[one.machine].map { .answers(agents: $0.agents.count) } ?? .looking
             let reach: Reach = lacksClaude ? .withoutClaude : isSilent ? .silent : answered
-            let way = isLost ? nil : path.map { $0.how == .direct ? "Ligado direto" : "Ligado pela internet" }
+            let way = isLost ? nil : path.map { $0.how == .direct ? Words.Hub.direct : Words.Hub.byInternet }
             let isOnTheWay = reach == .looking && way != nil && !one.waiting
             let state = State(reach)
             let seen = isLost ? path?.lastSeen.map { seenAgo($0, now: now) } : nil
@@ -132,20 +131,20 @@ public enum ComputerHub {
             let wellUnder = entered ?? (isOnTheWay ? nil : way)
             let under = isWell ? wellUnder : lacksClaude ? way : seen
             return Spoke(
-                id: one.machine.text, name: name(of: one), line: one.waiting ? "Esperando o primeiro encontro" : isOnTheWay ? way ?? state.line : state.line,
-                under: one.waiting ? "Deixe os dois ligados e com internet" : under, entered: isWell ? nil : entered, isWell: isWell,
+                id: one.machine.text, name: name(of: one), line: one.waiting ? Words.Hub.firstMeeting : isOnTheWay ? way ?? state.line : state.line,
+                under: one.waiting ? Words.Hub.keepBoth : under, entered: isWell ? nil : entered, isWell: isWell,
                 isLinked: isOnTheWay || !one.waiting && state.isLinked, opens: .panel, drawn: drawn(one.system))
         }
         func alone(_ one: HostAccount.Computer) -> Spoke {
             Spoke(
-                id: "account:\(one.number)", name: called(toldNames[one.number]) ?? called(one.saysItIs), line: "Sem ponte",
+                id: "account:\(one.number)", name: called(toldNames[one.number]) ?? called(one.saysItIs), line: Words.Hub.noLink,
                 under: entered(one.since, now: now, calendar: calendar),
                 isWell: true, isLinked: false, opens: .join, drawn: drawn(one.saysItIs))
         }
         let mine = home.map { home in
             let state = State(home.reach)
             return Spoke(
-                id: Self.home, name: home.name, line: state.line, under: "Na rede de casa", isWell: state.isWell, isLinked: state.isLinked,
+                id: Self.home, name: home.name, line: state.line, under: Words.Hub.bySsh, isWell: state.isWell, isLinked: state.isLinked,
                 opens: .home, drawn: home.drawn)
         }
         return (mine.map { [$0] } ?? []) + computers.map(joined)
@@ -156,12 +155,10 @@ public enum ComputerHub {
 
     static func tiedLine(_ names: [String]) -> String? {
         let names = names.map { isUnnamed($0) ? $0.prefix(1).lowercased() + $0.dropFirst() : $0 }
-        guard let last = names.last else { return nil }
-        guard names.count > 1 else { return "Ligado a \(last)" }
-        guard names.count <= mostNamed else {
-            return "Ligado a \(names.prefix(mostNamed - 1).joined(separator: ", ")) e mais \(names.count - mostNamed + 1)"
-        }
-        return "Ligado a \(names.dropLast().joined(separator: ", ")) e \(last)"
+        guard !names.isEmpty else { return nil }
+        guard names.count > mostNamed else { return Words.Hub.tied(names: Words.list(names)) }
+        let first = names.prefix(mostNamed - 1).joined(separator: ", ")
+        return Words.Hub.tiedMore(names: first, more: String(names.count - mostNamed + 1))
     }
 
     public static func withTies(
@@ -201,40 +198,37 @@ public enum ComputerHub {
     }
 
     static func seenAgo(_ last: UInt64, now: Date) -> String {
-        func some(_ many: Int, _ one: String, _ more: String) -> String { "Visto há \(many) \(many == 1 ? one : more)" }
         let minutes = Int(((now.timeIntervalSince1970 - Double(last)) / 60).rounded(.down))
         return switch minutes {
-        case ..<1: "Visto há menos de 1 minuto"
-        case ..<60: some(minutes, "minuto", "minutos")
-        case ..<1440: some(minutes / 60, "hora", "horas")
-        default: some(minutes / 1440, "dia", "dias")
+        case ..<1: Words.Hub.agoLess
+        case ..<60: Words.Hub.agoMinutes(count: minutes)
+        case ..<1440: Words.Hub.agoHours(count: minutes / 60)
+        default: Words.Hub.agoDays(count: minutes / 1440)
         }
     }
 
     public static func standingLine(_ standing: HostStanding) -> String? {
         switch standing {
         case .fine: return nil
-        case .cut: return "Este computador está sem conta. Entre de novo para ligar os seus computadores."
+        case .cut: return Words.Hub.noAccount
         case .anotherAccount:
-            return "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta."
+            return Words.Hub.otherAccount
         case .loosens(let at):
-            let style = Date.FormatStyle(locale: Locale(identifier: "pt_BR")).day().month(.wide)
-            let until = Date(timeIntervalSince1970: Double(at)).formatted(style)
-            return "Entre de novo na sua conta até o dia \(until). Até lá, os seus computadores continuam ligados."
+            return Words.Hub.until(day: Language.day(Date(timeIntervalSince1970: Double(at))))
         }
     }
 
     public static func cutWord(_ standing: HostStanding) -> String? {
         switch standing {
-        case .cut: "Entre na conta"
-        case .anotherAccount: "De outra conta"
+        case .cut: Words.Hub.enterAccount
+        case .anotherAccount: Words.Hub.fromOther
         case .fine, .loosens: nil
         }
     }
 
     public static func enterWord(_ standing: HostStanding, among computers: [HostComputer]) -> String? {
         guard !computers.isEmpty, standing != .fine else { return nil }
-        return standing == .anotherAccount ? "Abrir o Perfil" : "Entrar"
+        return standing == .anotherAccount ? Words.Hub.openProfile : Words.Hub.enter
     }
 
     public static func pontesLines(
@@ -249,16 +243,16 @@ public enum ComputerHub {
         let server =
             reach.server == .noAnswer
             ? [
-                "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede."
+                Words.Hub.noServer
             ] : []
         return server
             + computers.filter { reach.wrongClocks.contains($0.machine) }.map {
-                "A hora deste computador e a de \(quoted(name(of: $0), since: since[$0.machine], now: now)) não batem. Acerte os dois relógios para eles se ligarem."
+                Words.Hub.clocks(name: quoted(name(of: $0), since: since[$0.machine], now: now))
             }
     }
 
-    public static let awayTitle = "O Windows está ligado pela internet"
-    public static let awayLine = "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo."
+    public static var awayTitle: String { Words.Hub.awayTitle }
+    public static var awayLine: String { Words.Hub.awayLine }
 
     public static func twin(_ heard: HostMachine?, ours: HostMachine?, among computers: [HostComputer]) -> HostMachine? {
         guard heard != ours else { return nil }
@@ -290,15 +284,16 @@ public enum ComputerHub {
         since: [HostMachine: UInt64] = [:], now: Date = .now
     ) -> [String] {
         func called(_ machine: HostMachine) -> String {
-            names[machine].map { quoted($0, since: since[machine], now: now) } ?? "Um computador"
+            names[machine].map { quoted($0, since: since[machine], now: now) } ?? Words.Forgetting.some
         }
         let waiting = forgotten.filter { !$0.notTold.isEmpty }
-        let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : "\(called(just)) foi esquecido." }
+        let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : Words.Forgetting.wasForgotten(name: called(just)) }
         return [told].compactMap(\.self)
             + waiting.map { one in
                 let others = one.notTold.map { names[$0] ?? Words.People.another }
-                let all = others.count == 1 ? others[0] : others.dropLast().joined(separator: ", ") + " e " + (others.last ?? "")
-                return "\(called(one.machine)) foi esquecido. \(others.count == 1 ? "Ainda não soube" : "Ainda não souberam"): \(all)."
+                let (name, all) = (called(one.machine), Words.list(others))
+                return others.count == 1
+                    ? Words.Forgetting.oneWaits(name: name, others: all) : Words.Forgetting.manyWait(name: name, others: all)
             }
     }
 

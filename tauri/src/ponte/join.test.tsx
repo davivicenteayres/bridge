@@ -22,7 +22,7 @@ const met: Met = {
   with: { number: 3, since: 0, saysItIs: "mac", enteredByCode: false },
 };
 const told = (joining: Joining, ...all: AccountNews[]) =>
-  all.reduce((so, news) => hear(so, news, 0, "windows"), joining);
+  all.reduce((so, news) => hear(so, news, 0), joining);
 const numbers = told(waiting, { met });
 const confirming = send(numbers, "730264");
 const ends = (ended: AccountEnded) => told(confirming, { ended });
@@ -116,7 +116,7 @@ test("every other end has words of its own, and an end is the last word", () => 
     ] as const
   ).map((notDone) => {
     const over = ends({ notDone });
-    return over.at === "failed" ? over.why.title : "";
+    return over.at === "failed" ? failureOf(over.ended, "windows").title : "";
   });
   expect(new Set(titles).size).toBe(10);
   expect(titles).not.toContain("Não deu para juntar");
@@ -137,7 +137,7 @@ test("back from the tray, the time left is the real one, not where it stopped", 
   const changes: (() => void)[] = [];
   const ticks = new Set<() => void>();
   const seen: string[] = [];
-  const joining = hear(waiting, { met }, now, "windows");
+  const joining = hear(waiting, { met }, now);
   const endsAt = joining.at === "numbers" ? joining.endsAt : 0;
   const stop = lookWhileShown(
     () => seen.push(leftOf(endsAt, now)),

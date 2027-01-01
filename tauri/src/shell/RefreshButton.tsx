@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { useRefresh } from "./refresh.ts";
+import { frame } from "../words/pausing.ts";
 
 export function RefreshButton() {
   const refresh = useRefresh();
@@ -8,8 +9,8 @@ export function RefreshButton() {
     <button
       type="button"
       className="refresh"
-      aria-label="Atualizar"
-      title="Olhar os computadores agora"
+      aria-label={frame.refresh()}
+      title={frame.refreshHelp()}
       disabled={looking}
       onClick={() => void refresh.now()}
     >

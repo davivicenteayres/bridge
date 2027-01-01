@@ -1,5 +1,6 @@
 import { footerLine, type EloLinkState } from "../elo/link.ts";
 import type { Here } from "../here.ts";
+import { frame } from "../words/pausing.ts";
 
 export function Footer({
   isAboutHome = true,
@@ -14,7 +15,7 @@ export function Footer({
 }) {
   return (
     <footer className="footer">
-      {demo ? <span className="pill orange">Demonstração</span> : null}
+      {demo ? <span className="pill orange">{frame.demo()}</span> : null}
       <span className="secondary">{isAboutHome ? footerLine(here, link) : "\u00a0"}</span>
     </footer>
   );

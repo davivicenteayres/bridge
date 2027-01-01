@@ -39,9 +39,9 @@ final class AppEloMoves: EloMoveTarget {
     }
 
     func run(_ move: EloMove, progress: @escaping @Sendable (EloProgress) -> Void) async -> Result<EloMoved, Elo.Failure> {
-        guard let model else { return .failure(Elo.Failure(.failed, "A Bridge do Mac está fechando.")) }
+        guard let model else { return .failure(Elo.Failure(.failed, Words.Crossing.macClosing)) }
         guard model.beginEloMove(move) else {
-            return .failure(Elo.Failure(.busy, "O Mac já está desligando, religando ou atravessando alguém. Tente de novo daqui a pouco."))
+            return .failure(Elo.Failure(.busy, Words.Crossing.macBusy))
         }
         defer {
             model.endEloMove()
@@ -134,7 +134,7 @@ final class AppEloMoves: EloMoveTarget {
                 mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: total))
+                progress(EloProgress(step: Words.CrossingStep.undoing(step: step.title), done: done, of: total))
                 mark(shown, .returning, on: model)
             case .arrived(let record):
                 mark(shown, .arrived, problems: record.warnings, on: model)
@@ -144,7 +144,7 @@ final class AppEloMoves: EloMoveTarget {
                 return .failure(EloMoves.untrusted(error, trustable: DefaultFolderStore().trustable()) ?? EloMoves.crossingStopped(error))
             }
         }
-        return .failure(Elo.Failure(.failed, "A travessia parou sem dizer como terminou."))
+        return .failure(Elo.Failure(.failed, Words.Crossing.endUnknown))
     }
 
     private func toWindows(
@@ -161,7 +161,7 @@ final class AppEloMoves: EloMoveTarget {
                 mark(shown, .crossing(step.title), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
-                progress(EloProgress(step: "desfazendo: \(step.title)", done: done, of: max(total, done + 1)))
+                progress(EloProgress(step: Words.CrossingStep.undoing(step: step.title), done: done, of: max(total, done + 1)))
                 mark(shown, .returning, on: model)
             case .back(let record, let warnings):
                 mark(shown, .arrived, problems: warnings, on: model)
@@ -171,6 +171,6 @@ final class AppEloMoves: EloMoveTarget {
                 return .failure(EloMoves.crossingStopped(error))
             }
         }
-        return .failure(Elo.Failure(.failed, "A volta parou sem dizer como terminou."))
+        return .failure(Elo.Failure(.failed, Words.Crossing.backEndUnknown))
     }
 }

@@ -80,9 +80,9 @@ private func agent(
     }
 
     @Test func namesInASentence() {
-        #expect(CrossingPlan.subject(["b1"]) == "O b1")
-        #expect(CrossingPlan.subject(["b1", "rev"]) == "O b1 e o rev")
-        #expect(CrossingPlan.subject(["b1", "b2", "rev"]) == "O b1, o b2 e o rev")
+        #expect(Words.subject(["b1"]) == "O b1")
+        #expect(Words.subject(["b1", "rev"]) == "O b1 e o rev")
+        #expect(Words.subject(["b1", "b2", "rev"]) == "O b1, o b2 e o rev")
     }
 
     @Test func untilThereIsALiveResolverEveryAgentIsRefused() async {

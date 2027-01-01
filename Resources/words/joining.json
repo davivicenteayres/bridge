@@ -1,0 +1,1180 @@
+{
+  "join": {
+    "title": {
+      "pt": "Juntar computador",
+      "en": "Add computer"
+    },
+    "calling": {
+      "pt": "Falando com o servidor…",
+      "en": "Contacting the server…"
+    },
+    "openThere": {
+      "pt": "Abra “Juntar computador” no outro também",
+      "en": "Open “Add computer” on the other one too"
+    },
+    "sameAccount": {
+      "pt": "Nele, entre na Bridge com a mesma conta e deixe esta tela aberta nos dois.",
+      "en": "Sign in to Bridge there with the same account, and keep this screen open on both."
+    },
+    "onLinux": {
+      "pt": "Num Linux, escreva bridge-host join no terminal dele.",
+      "en": "On Linux, type bridge-host join in its terminal."
+    },
+    "found": {
+      "pt": "Achei um computador que diz ser um {system} e {entered}.",
+      "en": "Found a computer that says it is {system} and {entered}."
+    },
+    "saysMac": {
+      "pt": "Mac",
+      "en": "a Mac"
+    },
+    "saysWindows": {
+      "pt": "Windows",
+      "en": "a Windows computer"
+    },
+    "saysLinux": {
+      "pt": "Linux",
+      "en": "a Linux computer"
+    },
+    "saysOther": {
+      "pt": "computador de outro tipo",
+      "en": "another kind of computer"
+    },
+    "yoursToday": {
+      "pt": "entrou na sua conta hoje, {clock}",
+      "en": "joined your account today, {clock}"
+    },
+    "yoursOn": {
+      "pt": "entrou na sua conta em {day}",
+      "en": "joined your account on {day}"
+    },
+    "numberHere": {
+      "pt": "O número deste computador",
+      "en": "This computer's number"
+    },
+    "numberSpelled": {
+      "pt": "O número deste computador: {digits}",
+      "en": "This computer's number: {digits}"
+    },
+    "typeTheirs": {
+      "pt": "Digite o número que aparece no outro",
+      "en": "Type the number shown on the other one"
+    },
+    "ownNumber": {
+      "pt": "Esse é o número daqui. Digite o que aparece no outro.",
+      "en": "That is this computer's own number. Type the one shown on the other computer."
+    },
+    "onlySeen": {
+      "pt": "Digite só um número que você está vendo num computador seu.",
+      "en": "Only type a number you can see on a computer of yours."
+    },
+    "confirmTouch": {
+      "pt": "Confirme com o Touch ID",
+      "en": "Confirm with Touch ID"
+    },
+    "touchShows": {
+      "pt": "O Touch ID vai mostrar o número que você digitou: {number}.",
+      "en": "Touch ID will show the number you typed: {number}."
+    },
+    "confirmHello": {
+      "pt": "Confirme com o Windows Hello",
+      "en": "Confirm with Windows Hello"
+    },
+    "helloAsks": {
+      "pt": "O Windows vai perguntar {twice}: uma cria a chave deste computador, a outra aprova o número {number}.",
+      "en": "Windows will ask {twice}: once to create this computer's key, and once to approve the number {number}."
+    },
+    "twice": {
+      "pt": "duas vezes seguidas",
+      "en": "twice in a row"
+    },
+    "nothingWithout": {
+      "pt": "Sem a confirmação, nada fica ligado.",
+      "en": "Nothing is linked until you confirm."
+    },
+    "confirmThere": {
+      "pt": "Falta confirmar no outro computador",
+      "en": "Now confirm on the other computer"
+    },
+    "readyHere": {
+      "pt": "Este já está pronto. Digite lá o número daqui e confirme.",
+      "en": "This one is ready. Type this number there and confirm."
+    },
+    "nothingPasses": {
+      "pt": "Se ele não confirmar, nada passa entre os dois.",
+      "en": "Until it confirms, nothing passes between the two."
+    },
+    "needsYes": {
+      "pt": "Falta o sim de um computador seu",
+      "en": "One of your computers has to approve"
+    },
+    "nothingWithoutYes": {
+      "pt": "Sem esse sim, nada fica ligado.",
+      "en": "Nothing is linked without that approval."
+    },
+    "unsure": {
+      "pt": "Não sei se o outro terminou",
+      "en": "It's not clear if the other one finished"
+    },
+    "joinBoth": {
+      "pt": "Junte os dois de novo.",
+      "en": "Add the two again."
+    },
+    "joinAgain": {
+      "pt": "Juntar de novo",
+      "en": "Add again"
+    },
+    "linked": {
+      "pt": "Os dois estão ligados",
+      "en": "The two are linked"
+    },
+    "saysName": {
+      "pt": "O outro diz chamar-se {name}.",
+      "en": "The other one says its name is {name}."
+    },
+    "noNameYet": {
+      "pt": "Ele ainda não disse como se chama.",
+      "en": "It hasn't said its name yet."
+    },
+    "mayName": {
+      "pt": "Você pode dar um nome; ele muda só neste computador.",
+      "en": "You can give it a name. It changes only on this computer."
+    },
+    "mayRename": {
+      "pt": "Você pode dar outro nome; ele muda só neste computador.",
+      "en": "You can give it another name. It changes only on this computer."
+    },
+    "itsName": {
+      "pt": "Nome do outro computador",
+      "en": "The other computer's name"
+    },
+    "seeIt": {
+      "pt": "Ver na Ponte",
+      "en": "See it in Computers"
+    },
+    "openAgent": {
+      "pt": "Abrir um agente nele",
+      "en": "Start an agent there"
+    },
+    "seeAccount": {
+      "pt": "Ver a conta",
+      "en": "See the account"
+    },
+    "endsIn": {
+      "pt": "Acaba em {left}",
+      "en": "Ends in {left}"
+    }
+  },
+  "joinStep": {
+    "found": {
+      "pt": "Achou o computador",
+      "en": "Found the computer"
+    },
+    "keys": {
+      "pt": "Trocou as chaves",
+      "en": "Exchanged keys"
+    },
+    "numbers": {
+      "pt": "Conferiu os números",
+      "en": "Checked the numbers"
+    },
+    "linked": {
+      "pt": "Abriu a ponte",
+      "en": "Linked"
+    },
+    "isDone": {
+      "pt": "feito",
+      "en": "done"
+    },
+    "isBad": {
+      "pt": "falhou",
+      "en": "failed"
+    },
+    "isOpen": {
+      "pt": "não se sabe",
+      "en": "not clear"
+    },
+    "isNow": {
+      "pt": "agora",
+      "en": "now"
+    },
+    "isAhead": {
+      "pt": "por fazer",
+      "en": "to do"
+    }
+  },
+  "joinEnd": {
+    "inBoth": {
+      "pt": "Comece de novo nos dois.",
+      "en": "Start again on both."
+    },
+    "nothing": {
+      "pt": "Nada foi ligado.",
+      "en": "Nothing was linked."
+    },
+    "notEqual": {
+      "pt": "Os números não são iguais. Nada foi ligado.",
+      "en": "The numbers don't match. Nothing was linked."
+    },
+    "stopNow": {
+      "pt": "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
+      "en": "If you typed it right, stop: someone may be in the middle of the connection."
+    },
+    "typedRight": {
+      "pt": "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
+      "en": "If it was typed right, stop: someone may be in the middle of the connection."
+    },
+    "byMistake": {
+      "pt": "Se foi engano, comece de novo nos dois. Os números mudam.",
+      "en": "If it was a typo, start again on both. The numbers change."
+    },
+    "wrongThere": {
+      "pt": "O número digitado no outro não é este. Nada foi ligado.",
+      "en": "The number typed on the other one isn't this one. Nothing was linked."
+    },
+    "otherStopped": {
+      "pt": "O outro computador parou",
+      "en": "The other computer stopped"
+    },
+    "expired": {
+      "pt": "Passaram os 5 minutos",
+      "en": "The 5 minutes are up"
+    },
+    "numbersExpired": {
+      "pt": "Os números venceram. Comece de novo nos dois.",
+      "en": "The numbers expired. Start again on both."
+    },
+    "notConfirmed": {
+      "pt": "Você não confirmou",
+      "en": "You didn't confirm"
+    },
+    "wasCanceled": {
+      "pt": "O {lock} foi cancelado. Comece de novo nos dois.",
+      "en": "{lock} was canceled. Start again on both."
+    },
+    "twoOthers": {
+      "pt": "Há outros dois se juntando agora",
+      "en": "Two other computers are being added right now"
+    },
+    "oneAtATime": {
+      "pt": "Só dá um par de cada vez nesta conta. Se não é você, veja os computadores da conta.",
+      "en": "This account can add one pair at a time. If this isn't you, check the computers in the account."
+    },
+    "enough": {
+      "pt": "Chega por hoje",
+      "en": "Too many tries today"
+    },
+    "tomorrow": {
+      "pt": "Foram muitas tentativas neste computador. Tente amanhã.",
+      "en": "There were too many tries on this computer. Try again tomorrow."
+    },
+    "noServer": {
+      "pt": "Sem ligação com o servidor",
+      "en": "No connection to the server"
+    },
+    "stillLinked": {
+      "pt": "Quem já está ligado continua ligado. Confira a internet.",
+      "en": "Computers that are already linked stay linked. Check the internet."
+    },
+    "moving": {
+      "pt": "Há um agente mudando de computador",
+      "en": "An agent is moving right now"
+    },
+    "waitMove": {
+      "pt": "Nada foi ligado. Espere ele chegar e junte de novo.",
+      "en": "Nothing was linked. Wait for it to arrive and add the computer again."
+    },
+    "noAnswer": {
+      "pt": "O {lock} não respondeu",
+      "en": "{lock} didn't respond"
+    },
+    "checkLock": {
+      "pt": "Nada foi ligado. Confira se ele está ativo neste computador e comece de novo nos dois.",
+      "en": "Nothing was linked. Check that it is on for this computer and start again on both."
+    },
+    "forgotten": {
+      "pt": "Este computador foi esquecido",
+      "en": "This computer was forgotten"
+    },
+    "forgottenBy": {
+      "pt": "Outro computador seu esqueceu este. Nada foi ligado.",
+      "en": "Another computer of yours forgot this one. Nothing was linked."
+    },
+    "saidNo": {
+      "pt": "Você disse que não no outro computador",
+      "en": "You said no on the other computer"
+    },
+    "differentLinks": {
+      "pt": "Os dois já têm pontes diferentes. Nada foi ligado.",
+      "en": "Each one already has its own links. Nothing was linked."
+    },
+    "otherAccount": {
+      "pt": "As pontes daqui são de outra conta",
+      "en": "The links here belong to another account"
+    },
+    "enterOther": {
+      "pt": "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado.",
+      "en": "Sign in to that account again, or use “Switch account…” to start with this one. Nothing was linked."
+    },
+    "oldHere": {
+      "pt": "A Bridge daqui é antiga",
+      "en": "Bridge here is out of date"
+    },
+    "updateHere": {
+      "pt": "Nada foi ligado. Atualize a Bridge e tente de novo.",
+      "en": "Nothing was linked. Update Bridge and try again."
+    },
+    "enterFirst": {
+      "pt": "Entre na conta primeiro",
+      "en": "Sign in first"
+    },
+    "bothNeed": {
+      "pt": "Os dois computadores precisam da mesma conta.",
+      "en": "Both computers need the same account."
+    },
+    "failed": {
+      "pt": "Não deu para juntar",
+      "en": "The computer wasn't added"
+    },
+    "failedLine": {
+      "pt": "Nada foi ligado. Comece de novo nos dois.",
+      "en": "Nothing was linked. Start again on both."
+    }
+  },
+  "vouch": {
+    "ask": {
+      "pt": "Autorizar mais um computador em “{server}”?",
+      "en": "Approve one more computer on “{server}”?"
+    },
+    "aComputer": {
+      "pt": "um computador seu",
+      "en": "one of your computers"
+    },
+    "known": {
+      "pt": "“{name}” vai poder abrir e parar agentes em “{server}”.",
+      "en": "“{name}” will be able to start and stop agents on “{server}”."
+    },
+    "unknown": {
+      "pt": "O computador novo vai poder abrir e parar agentes em “{server}”.",
+      "en": "The new computer will be able to start and stop agents on “{server}”."
+    },
+    "confirm": {
+      "pt": "Confirme com o {lock} o número que você digitou: {number}.",
+      "en": "Confirm with {lock} the number you typed: {number}."
+    },
+    "typeNew": {
+      "pt": "Digite o número que aparece no computador novo",
+      "en": "Type the number shown on the new computer"
+    },
+    "notYou": {
+      "pt": "Se não foi você que pediu, escolha Não autorizar.",
+      "en": "If you didn't ask for this, choose Don't approve."
+    },
+    "deny": {
+      "pt": "Não autorizar",
+      "en": "Don't approve"
+    },
+    "approve": {
+      "pt": "Autorizar",
+      "en": "Approve"
+    },
+    "elsewhere": {
+      "pt": "Já foi respondido em outro computador.",
+      "en": "Already answered on another computer."
+    },
+    "tooLate": {
+      "pt": "O tempo acabou",
+      "en": "Time is up"
+    },
+    "startThere": {
+      "pt": "Nada foi ligado. Comece de novo no computador novo.",
+      "en": "Nothing was linked. Start again on the new computer."
+    },
+    "gone": {
+      "pt": "Este pedido já acabou",
+      "en": "This request has ended"
+    },
+    "nothingHere": {
+      "pt": "Daqui, nada foi ligado.",
+      "en": "Nothing was linked from here."
+    },
+    "notOpened": {
+      "pt": "Não deu para abrir a confirmação",
+      "en": "The confirmation didn't open"
+    },
+    "unsure": {
+      "pt": "Não sei se a autorização chegou",
+      "en": "It's not clear if the approval got there"
+    },
+    "lookThere": {
+      "pt": "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele.",
+      "en": "Check on the new computer if it got linked. If it didn't, start again there."
+    },
+    "approved": {
+      "pt": "Autorizado",
+      "en": "Approved"
+    },
+    "mayOpen": {
+      "pt": "O computador novo já pode abrir agentes em {server}.",
+      "en": "The new computer can now start agents on {server}."
+    },
+    "byMistake": {
+      "pt": "Se foi engano, comece de novo no computador novo. O número muda.",
+      "en": "If it was a typo, start again on the new computer. The number changes."
+    },
+    "wasCanceled": {
+      "pt": "O {lock} foi cancelado. Nada foi ligado. Comece de novo no computador novo.",
+      "en": "{lock} was canceled. Nothing was linked. Start again on the new computer."
+    },
+    "failed": {
+      "pt": "Não deu para autorizar",
+      "en": "The approval didn't work"
+    },
+    "onNamed": {
+      "pt": "em “{name}”",
+      "en": "on “{name}”"
+    },
+    "onMac": {
+      "pt": "no Mac",
+      "en": "on your Mac"
+    },
+    "onWindows": {
+      "pt": "no Windows",
+      "en": "on Windows"
+    },
+    "onLinux": {
+      "pt": "no Linux",
+      "en": "on Linux"
+    },
+    "onOther": {
+      "pt": "em outro computador seu",
+      "en": "on another computer of yours"
+    },
+    "openThere": {
+      "pt": "Agora abra a Bridge {place} e digite lá este número.",
+      "en": "Now open Bridge {place} and type this number there."
+    },
+    "takesOut": {
+      "pt": "Para o tirar de “{name}”, você confirma a seguir. Saem também os que ele deixou entrar lá.",
+      "en": "To remove it from “{name}”, you confirm next. The ones it let in there leave too."
+    },
+    "leavesToo": {
+      "pt": "“{name}” também perde a ligação com “{server}”: entrou nele com o sim deste computador.",
+      "en": "“{name}” also loses its link with “{server}”: it got in with this computer's approval."
+    },
+    "otherLeavesToo": {
+      "pt": "Outro computador seu também perde a ligação com “{server}”: entrou nele com o sim deste computador.",
+      "en": "Another computer of yours also loses its link with “{server}”: it got in with this computer's approval."
+    }
+  },
+  "startAgain": {
+    "named": {
+      "pt": "“{name}”",
+      "en": "“{name}”"
+    },
+    "theOther": {
+      "pt": "o outro",
+      "en": "the other one"
+    },
+    "anotherYours": {
+      "pt": "outro computador seu",
+      "en": "another computer of yours"
+    },
+    "byAll": {
+      "pt": "Todos os seus computadores esqueceram este",
+      "en": "All your computers forgot this one"
+    },
+    "tookOut": {
+      "pt": "“{by}” tirou {here} de {from}",
+      "en": "“{by}” removed {here} from {from}"
+    },
+    "byOther": {
+      "pt": "Outro computador seu esqueceu este",
+      "en": "Another computer of yours forgot this one"
+    },
+    "byNamed": {
+      "pt": "“{name}” esqueceu este computador",
+      "en": "“{name}” forgot this computer"
+    },
+    "fromZero": {
+      "pt": "Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta de novo. Os agentes continuam.",
+      "en": "To add it again, it starts over: the links here go away and you sign in again. The agents keep going."
+    },
+    "notYouAll": {
+      "pt": "Se não foi você, esqueça {it} primeiro. Depois, comece do zero.",
+      "en": "If this wasn't you, forget {it} first. Then start over."
+    },
+    "notYou": {
+      "pt": "Se não foi você, esqueça {it}. Continuam as pontes com quem ainda não esqueceu este computador.",
+      "en": "If this wasn't you, forget {it}. The links with computers that haven't forgotten this one stay."
+    },
+    "receivesOnly": {
+      "pt": "Ele só recebe agentes, por isso este computador continua na sua conta. Esqueça {it} aqui também.",
+      "en": "It is receive-only, so this computer stays in your account. Forget {it} here too."
+    },
+    "runThere": {
+      "pt": "Para juntar os dois de novo, rode nele `bridge-host start-over` e depois `bridge-host join`.",
+      "en": "To add the two again, run `bridge-host start-over` there, and then `bridge-host join`."
+    },
+    "forget": {
+      "pt": "Esquecer {it}",
+      "en": "Forget {it}"
+    },
+    "start": {
+      "pt": "Começar do zero",
+      "en": "Start over"
+    }
+  },
+  "forgetting": {
+    "some": {
+      "pt": "Um computador",
+      "en": "A computer"
+    },
+    "wasForgotten": {
+      "pt": "{name} foi esquecido.",
+      "en": "{name} was forgotten."
+    },
+    "oneWaits": {
+      "pt": "{name} foi esquecido. Ainda não soube: {others}.",
+      "en": "{name} was forgotten. Hasn't heard yet: {others}."
+    },
+    "manyWait": {
+      "pt": "{name} foi esquecido. Ainda não souberam: {others}.",
+      "en": "{name} was forgotten. Haven't heard yet: {others}."
+    },
+    "ask": {
+      "pt": "Esquecer “{name}”?",
+      "en": "Forget “{name}”?"
+    },
+    "begin": {
+      "pt": "Esquecer…",
+      "en": "Forget…"
+    },
+    "forget": {
+      "pt": "Esquecer",
+      "en": "Forget"
+    },
+    "which": {
+      "pt": "É o que {entered}.",
+      "en": "It's the one that {entered}."
+    },
+    "dropsNow": {
+      "pt": "A ligação cai agora, e ele só volta se você juntar os dois de novo.",
+      "en": "The link drops now, and it only comes back if you add the two again."
+    },
+    "agentsStay": {
+      "pt": "Os agentes já abertos nele continuam lá.",
+      "en": "The agents already running there stay there."
+    },
+    "othersToo": {
+      "pt": "Os seus outros computadores também o esquecem, assim que souberem.",
+      "en": "Your other computers forget it too, as soon as they hear about it."
+    },
+    "details": {
+      "pt": "Mais detalhes",
+      "en": "More details"
+    },
+    "selling": {
+      "pt": "Vai vender ou dar “{name}”? Antes, apague tudo o que está nele.",
+      "en": "Selling or giving away “{name}”? Erase everything on it first."
+    },
+    "doingWaits": {
+      "pt": "Um pedido no {name} espera a sua resposta.",
+      "en": "A request on {name} is waiting for your answer."
+    },
+    "doingGoes": {
+      "pt": "Um pedido no {name} ainda está em andamento.",
+      "en": "A request on {name} is still in progress."
+    },
+    "doingOver": {
+      "pt": "Um pedido no {name} terminou. Veja o resultado.",
+      "en": "A request on {name} finished. See the result."
+    },
+    "doingDraft": {
+      "pt": "Você começou uma mensagem para um agente do {name}.",
+      "en": "You started a message to an agent on {name}."
+    },
+    "inAccount": {
+      "pt": "{name} na sua conta",
+      "en": "{name} in your account"
+    },
+    "isCut": {
+      "pt": "A ponte pela internet com o {name} está parada.",
+      "en": "The link over the internet with {name} is stopped."
+    },
+    "alsoThere": {
+      "pt": "O {name} também está na sua conta: a Bridge chega a ele fora de casa.",
+      "en": "{name} is also in your account: Bridge can reach it on any network."
+    },
+    "show": {
+      "pt": "Ver",
+      "en": "Show"
+    }
+  },
+  "hub": {
+    "looking": {
+      "pt": "Procurando…",
+      "en": "Searching…"
+    },
+    "silent": {
+      "pt": "Não responde agora",
+      "en": "Not responding now"
+    },
+    "noClaude": {
+      "pt": "Falta o Claude",
+      "en": "Claude Code is missing"
+    },
+    "joinedToday": {
+      "pt": "entrou hoje, {clock}",
+      "en": "joined today, {clock}"
+    },
+    "joinedOn": {
+      "pt": "entrou em {day}",
+      "en": "joined on {day}"
+    },
+    "aMac": {
+      "pt": "Um Mac",
+      "en": "A Mac"
+    },
+    "aWindows": {
+      "pt": "Um Windows",
+      "en": "A Windows computer"
+    },
+    "aLinux": {
+      "pt": "Um Linux",
+      "en": "A Linux computer"
+    },
+    "other": {
+      "pt": "Outro computador",
+      "en": "Another computer"
+    },
+    "agoLess": {
+      "pt": "Visto há menos de 1 minuto",
+      "en": "Seen less than 1 minute ago"
+    },
+    "agoMinutes": {
+      "one": {
+        "pt": "Visto há {count} minuto",
+        "en": "Seen {count} minute ago"
+      },
+      "other": {
+        "pt": "Visto há {count} minutos",
+        "en": "Seen {count} minutes ago"
+      }
+    },
+    "agoHours": {
+      "one": {
+        "pt": "Visto há {count} hora",
+        "en": "Seen {count} hour ago"
+      },
+      "other": {
+        "pt": "Visto há {count} horas",
+        "en": "Seen {count} hours ago"
+      }
+    },
+    "agoDays": {
+      "one": {
+        "pt": "Visto há {count} dia",
+        "en": "Seen {count} day ago"
+      },
+      "other": {
+        "pt": "Visto há {count} dias",
+        "en": "Seen {count} days ago"
+      }
+    },
+    "direct": {
+      "pt": "Ligado direto",
+      "en": "Linked directly"
+    },
+    "byInternet": {
+      "pt": "Ligado pela internet",
+      "en": "Linked over the internet"
+    },
+    "bySsh": {
+      "pt": "Na rede de casa",
+      "en": "Linked over SSH"
+    },
+    "noServer": {
+      "pt": "Sem ligação com o servidor. Confira a internet. Enquanto isso, os seus computadores continuam se achando, menos o que mudar de rede.",
+      "en": "No connection to the server. Check the internet. Meanwhile your computers can still find each other, except one that changes networks."
+    },
+    "clocks": {
+      "pt": "A hora deste computador e a de {name} não batem. Acerte os dois relógios para eles se ligarem.",
+      "en": "The time on this computer and on {name} don't match. Set both clocks right so they can link."
+    },
+    "noAccount": {
+      "pt": "Este computador está sem conta. Entre de novo para ligar os seus computadores.",
+      "en": "This computer is signed out. Sign in again to link your computers."
+    },
+    "otherAccount": {
+      "pt": "As pontes deste computador são de outra conta. Entre nela de novo, ou use “Trocar de conta…” para começar com esta.",
+      "en": "This computer's links belong to another account. Sign in to that account again, or use “Switch account…” to start with this one."
+    },
+    "until": {
+      "pt": "Entre de novo na sua conta até o dia {day}. Até lá, os seus computadores continuam ligados.",
+      "en": "Sign in again by {day}. Until then, your computers stay linked."
+    },
+    "enterAccount": {
+      "pt": "Entre na conta",
+      "en": "Sign in"
+    },
+    "fromOther": {
+      "pt": "De outra conta",
+      "en": "From another account"
+    },
+    "openProfile": {
+      "pt": "Abrir o Perfil",
+      "en": "Open Profile"
+    },
+    "enter": {
+      "pt": "Entrar",
+      "en": "Sign in"
+    },
+    "firstMeeting": {
+      "pt": "Esperando o primeiro encontro",
+      "en": "Waiting to meet for the first time"
+    },
+    "keepBoth": {
+      "pt": "Deixe os dois ligados e com internet",
+      "en": "Keep both on and connected to the internet"
+    },
+    "noLink": {
+      "pt": "Sem ponte",
+      "en": "Not linked"
+    },
+    "tied": {
+      "pt": "Ligado a {names}",
+      "en": "Linked to {names}"
+    },
+    "tiedMore": {
+      "pt": "Ligado a {names} e mais {more}",
+      "en": "Linked to {names} and {more} more"
+    },
+    "awayTitle": {
+      "pt": "O Windows está ligado pela internet",
+      "en": "Windows is linked over the internet"
+    },
+    "awayLine": {
+      "pt": "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo.",
+      "en": "It isn't answering over SSH. Its agents are shown below."
+    }
+  },
+  "homeLink": {
+    "maybeWindows": {
+      "pt": "Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa.",
+      "en": "If this is the Windows computer you linked over SSH, this Mac can still start and stop agents there over SSH."
+    },
+    "maybeMac": {
+      "pt": "Se este é o Mac de casa, este Windows ainda consegue abrir e parar agentes nele pela rede de casa.",
+      "en": "If this is the Mac you linked over SSH, this Windows computer can still start and stop agents there over SSH."
+    },
+    "windowsParked": {
+      "pt": "Os agentes do Windows estão estacionados. Religue-os antes, ou no próprio Windows.",
+      "en": "The agents on Windows are paused. Resume them first, or on Windows itself."
+    },
+    "stuckNamed": {
+      "pt": "Não se sabe em que computador ficou: {names}. O que estava guardado aqui continua guardado.",
+      "en": "It's not clear which computer has: {names}. What was kept here stays kept."
+    },
+    "stuckSome": {
+      "pt": "Uma mudança parou no meio, e não se sabe em que computador o agente ficou. O que estava guardado continua guardado.",
+      "en": "A move stopped halfway, and it's not clear which computer has the agent. What was kept stays kept."
+    },
+    "busyWindows": {
+      "pt": "Espere acabar o que está em andamento com o Windows.",
+      "en": "Wait for what is in progress with Windows to finish."
+    },
+    "busyMac": {
+      "pt": "Espere acabar o que está em andamento com o Mac.",
+      "en": "Wait for what is in progress with your Mac to finish."
+    },
+    "finishNamed": {
+      "pt": "Acabe primeiro a mudança de {names}, na aba Ponte: sem a rede de casa, a Bridge não a consegue desfazer.",
+      "en": "First finish moving {names}, in the Computers tab: without the SSH link, Bridge can't undo it."
+    },
+    "finishOnMac": {
+      "pt": "Acabe primeiro, no Mac, a mudança que parou no meio: sem a rede de casa, a Bridge não a consegue desfazer.",
+      "en": "First finish, on your Mac, the move that stopped halfway: without the SSH link, Bridge can't undo it."
+    },
+    "endsWindows": {
+      "pt": "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem liberar o Windows por aqui.",
+      "en": "Bridge also stops using the SSH link with it: no more moving agents or pausing Windows from here."
+    },
+    "endsMac": {
+      "pt": "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem desligar os agentes do Mac por aqui.",
+      "en": "Bridge also stops using the SSH link with it: no more moving or pausing your Mac's agents from here."
+    },
+    "helloLeaves": {
+      "pt": "Se você cadastrou o Windows Hello deste Windows, este Mac deixa de o aceitar.",
+      "en": "If you registered this computer's Windows Hello, this Mac stops accepting it."
+    },
+    "helloErased": {
+      "pt": "A chave do Windows Hello que aprova os pedidos ao Mac é apagada.",
+      "en": "The Windows Hello key that approves requests to your Mac is deleted."
+    },
+    "sshStays": {
+      "pt": "O acesso por ssh que você configurou continua no Windows. A Bridge não o apaga.",
+      "en": "The SSH access you set up stays on Windows. Bridge doesn't delete it."
+    },
+    "sshStaysHere": {
+      "pt": "O acesso por ssh que você configurou neste Windows continua. A Bridge não o apaga.",
+      "en": "The SSH access you set up on this Windows computer stays. Bridge doesn't delete it."
+    },
+    "title": {
+      "pt": "A Bridge não usa a rede de casa",
+      "en": "Bridge isn't using the SSH link"
+    },
+    "windowsAsIs": {
+      "pt": "Os agentes do Windows ficam como estão, no próprio Windows.",
+      "en": "The agents on Windows stay as they are, on Windows itself."
+    },
+    "macAsIs": {
+      "pt": "Os agentes do Mac ficam como estão, no próprio Mac.",
+      "en": "The agents on your Mac stay as they are, on the Mac itself."
+    },
+    "closedMac": {
+      "pt": "A Bridge não usa o acesso de casa ao Mac.",
+      "en": "Bridge isn't using the SSH link to your Mac."
+    },
+    "reason": {
+      "pt": "voltar a usar a rede de casa com o Windows",
+      "en": "use the SSH link with Windows again"
+    },
+    "notConfirmed": {
+      "pt": "Não foi confirmado. A Bridge continua sem usar a rede de casa.",
+      "en": "It wasn't confirmed. Bridge is still not using the SSH link."
+    },
+    "notKept": {
+      "pt": "Não consegui gravar isso. Tente de novo.",
+      "en": "Bridge couldn't save that. Try again."
+    },
+    "notReopened": {
+      "pt": "Não consegui voltar a usar a rede de casa. Tente de novo.",
+      "en": "Bridge couldn't go back to the SSH link. Try again."
+    },
+    "notClosed": {
+      "pt": "Não consegui gravar que a Bridge deixa de usar a rede de casa: ela ainda a usa. Reabra a Bridge para tentar de novo.",
+      "en": "Bridge couldn't save that it stops using the SSH link, so it is still using it. Reopen Bridge to try again."
+    },
+    "keyLeftMac": {
+      "pt": "A Bridge já não usa a rede de casa, mas não consegui tirar a chave do Windows Hello deste Mac. Ela sai antes de você voltar a usar.",
+      "en": "Bridge no longer uses the SSH link, but it couldn't remove the Windows Hello key from this Mac. The key is removed before you use the link again."
+    },
+    "keyLeftWindows": {
+      "pt": "A Bridge já não usa a rede de casa, mas não consegui apagar a chave do Windows Hello. Ela sai antes de você voltar a usar.",
+      "en": "Bridge no longer uses the SSH link, but it couldn't delete the Windows Hello key. The key is deleted before you use the link again."
+    },
+    "willStop": {
+      "pt": "A Bridge deixa de usar a rede de casa com ele assim que acabar o que está em andamento.",
+      "en": "Bridge stops using the SSH link with it as soon as what is in progress finishes."
+    },
+    "hasStopped": {
+      "pt": "A Bridge deixou de usar a rede de casa com ele.",
+      "en": "Bridge stopped using the SSH link with it."
+    },
+    "theWindows": {
+      "pt": "O Windows",
+      "en": "Windows"
+    },
+    "theMac": {
+      "pt": "O Mac",
+      "en": "Your Mac"
+    },
+    "forgotHere": {
+      "pt": "{who} esqueceu {here}. {stops}",
+      "en": "{who} forgot {here}. {stops}"
+    },
+    "forgottenElsewhere": {
+      "pt": "{who} foi esquecido em outro computador seu. {stops}",
+      "en": "{who} was forgotten on another computer of yours. {stops}"
+    },
+    "also": {
+      "pt": "Usar também a rede de casa",
+      "en": "Use the SSH link too"
+    },
+    "again": {
+      "pt": "Voltar a usar",
+      "en": "Use again"
+    }
+  },
+  "stopped": {
+    "word": {
+      "pt": "Ponte parada",
+      "en": "Link stopped"
+    },
+    "needsUpdate": {
+      "pt": "Precisa de atualização",
+      "en": "Needs an update"
+    },
+    "fullThere": {
+      "pt": "Disco cheio",
+      "en": "Disk full"
+    },
+    "fullHere": {
+      "pt": "Disco cheio aqui",
+      "en": "Disk full here"
+    },
+    "twoOfIt": {
+      "pt": "Há duas cópias deste computador, ou ele voltou a uma versão antiga. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+      "en": "There are two copies of this computer, or it went back to an older version. Bridge stopped talking to it. The agents there keep running."
+    },
+    "oneWentBack": {
+      "pt": "Este computador ou “{there}” voltou a uma versão antiga. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+      "en": "This computer or “{there}” went back to an older version. Bridge stopped talking to it. The agents there keep running."
+    },
+    "unreadable": {
+      "pt": "Não dá para ler o que os dois guardaram sobre esta ponte. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+      "en": "What the two kept about this link can't be read. Bridge stopped talking to it. The agents there keep running."
+    },
+    "olderThere": {
+      "pt": "A Bridge de “{there}” está em uma versão antiga. Atualize a Bridge dele para voltar a usar.",
+      "en": "Bridge on “{there}” is out of date. Update it there to use the link again."
+    },
+    "noDiskThere": {
+      "pt": "O disco de “{there}” não deixa gravar. Libere espaço nele.",
+      "en": "The disk on “{there}” can't be written to. Free some space there."
+    },
+    "noDiskHere": {
+      "pt": "O disco deste computador não deixa gravar. Libere espaço nele.",
+      "en": "This computer's disk can't be written to. Free some space on it."
+    },
+    "ifCopied": {
+      "pt": "Se você fez uma cópia, desligue a que não quer antes de juntar outra vez. Depois esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
+      "en": "If you made a copy, turn off the one you don't want before adding it again. Then forget this computer here. On it, run `bridge-host start-over` and then `bridge-host join`."
+    },
+    "toUseAgain": {
+      "pt": "Para voltar a usar: esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
+      "en": "To use it again, forget this computer here. On it, run `bridge-host start-over` and then `bridge-host join`."
+    }
+  },
+  "panel": {
+    "looking": {
+      "pt": "Procurando os agentes…",
+      "en": "Looking for the agents…"
+    },
+    "onAndEmpty": {
+      "pt": "Ligada. Nenhum agente aberto.",
+      "en": "Linked. No agents running."
+    },
+    "empty": {
+      "pt": "Nenhum agente aberto.",
+      "en": "No agents running."
+    },
+    "send": {
+      "pt": "Levar daqui",
+      "en": "Move from here"
+    },
+    "noneToSend": {
+      "pt": "Nenhum agente daqui pode ir agora",
+      "en": "No agent here can move right now"
+    },
+    "sendHelp": {
+      "pt": "Leva um agente deste computador para {there}",
+      "en": "Move an agent from this computer to {there}"
+    },
+    "agent": {
+      "pt": "Agente",
+      "en": "Agent"
+    },
+    "openHelp": {
+      "pt": "Abre um agente em {there}",
+      "en": "Start an agent on {there}"
+    },
+    "resumeFirst": {
+      "pt": "Religar antes",
+      "en": "Resume first"
+    },
+    "keepTheirs": {
+      "pt": "Ficar com o de lá",
+      "en": "Keep the one there"
+    },
+    "saw": {
+      "pt": "Já vi",
+      "en": "Got it"
+    },
+    "setAside": {
+      "pt": "Deixar de lado",
+      "en": "Set aside"
+    },
+    "turnOn": {
+      "pt": "Ligar",
+      "en": "Resume"
+    },
+    "turnOnAnyway": {
+      "pt": "Ligar aqui mesmo assim",
+      "en": "Resume here anyway"
+    },
+    "cancelMove": {
+      "pt": "Cancelar a mudança",
+      "en": "Cancel the move"
+    },
+    "takeBack": {
+      "pt": "Ligar aqui",
+      "en": "Resume here"
+    },
+    "keepMine": {
+      "pt": "Ficar com o daqui",
+      "en": "Keep the one here"
+    },
+    "opensMac": {
+      "pt": "Abrir a Bridge quando este Mac ligar?",
+      "en": "Open Bridge when this Mac starts?"
+    },
+    "opensHere": {
+      "pt": "Abrir a Bridge quando este computador ligar?",
+      "en": "Open Bridge when this computer starts?"
+    },
+    "opensMacWhy": {
+      "pt": "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela.",
+      "en": "Your other computers only see this one while Bridge is open. It opens in the menu bar, without a window."
+    },
+    "opensHereWhy": {
+      "pt": "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na bandeja, sem janela.",
+      "en": "Your other computers only see this one while Bridge is open. It opens in the system tray, without a window."
+    },
+    "notNow": {
+      "pt": "Agora não",
+      "en": "Not now"
+    },
+    "openSettings": {
+      "pt": "Abrir os Ajustes do Sistema",
+      "en": "Open System Settings"
+    },
+    "openWithMac": {
+      "pt": "Abrir com o Mac",
+      "en": "Open at login"
+    },
+    "openWithWindows": {
+      "pt": "Abrir com o Windows",
+      "en": "Open at startup"
+    },
+    "openFailed": {
+      "pt": "O Windows não deixou mudar isto agora. Tente de novo.",
+      "en": "Windows didn't allow this change. Try again."
+    },
+    "moving": {
+      "pt": "mudando de computador",
+      "en": "moving"
+    },
+    "waiting": {
+      "pt": "Mensagens esperando ele terminar",
+      "en": "Messages waiting for it to finish"
+    },
+    "inTerminal": {
+      "pt": "num terminal",
+      "en": "in a terminal"
+    },
+    "onlyThere": {
+      "pt": "Só dá pra mexer nele no terminal onde está aberto",
+      "en": "You can only control it in the terminal where it is open"
+    },
+    "bring": {
+      "pt": "Trazer “{agent}” pra cá",
+      "en": "Move “{agent}” here"
+    },
+    "write": {
+      "pt": "Mandar mensagem a “{agent}”",
+      "en": "Send “{agent}” a message"
+    },
+    "stop": {
+      "pt": "Parar “{agent}”",
+      "en": "Stop “{agent}”"
+    },
+    "askStop": {
+      "pt": "Parar “{agent}” em {there}?",
+      "en": "Stop “{agent}” on {there}?"
+    },
+    "stopGo": {
+      "pt": "Parar",
+      "en": "Stop"
+    },
+    "stopNote": {
+      "pt": "Ele para agora. A conversa fica guardada.",
+      "en": "It stops now. The conversation is kept."
+    },
+    "messageTo": {
+      "pt": "Mensagem pra {agent}",
+      "en": "Message to {agent}"
+    },
+    "message": {
+      "pt": "Mensagem",
+      "en": "Message"
+    },
+    "sendMessage": {
+      "pt": "Enviar",
+      "en": "Send"
+    },
+    "sendKeys": {
+      "pt": "Envia a mensagem (⌘↩)",
+      "en": "Send the message (⌘↩)"
+    },
+    "openTitle": {
+      "pt": "Novo agente em {there}",
+      "en": "New agent on {there}"
+    },
+    "sendTitle": {
+      "pt": "Levar “{agent}” para {there}",
+      "en": "Move “{agent}” to {there}"
+    },
+    "openNote": {
+      "pt": "Abre em segundo plano em {there}, com um preset e uma pasta de lá.",
+      "en": "Starts in the background on {there}, with a preset and a folder from there."
+    },
+    "bringNote": {
+      "pt": "“{agent}” vai parar em {there} e continuar aqui, na mesma conversa.",
+      "en": "“{agent}” stops on {there} and goes on here, in the same conversation."
+    },
+    "sendNote": {
+      "pt": "“{agent}” vai parar aqui e continuar em {there}, na mesma conversa.",
+      "en": "“{agent}” stops here and goes on on {there}, in the same conversation."
+    },
+    "openGo": {
+      "pt": "Abrir",
+      "en": "Start"
+    },
+    "bringGo": {
+      "pt": "Trazer",
+      "en": "Move here"
+    },
+    "sendGo": {
+      "pt": "Levar",
+      "en": "Move"
+    },
+    "preset": {
+      "pt": "Preset",
+      "en": "Preset"
+    },
+    "chooseOne": {
+      "pt": "Escolha um",
+      "en": "Choose one"
+    },
+    "noConfirm": {
+      "pt": "Age sem pedir confirmação",
+      "en": "Works without asking for confirmation"
+    },
+    "folder": {
+      "pt": "Pasta",
+      "en": "Folder"
+    },
+    "standard": {
+      "pt": "Pasta padrão",
+      "en": "Default folder"
+    },
+    "name": {
+      "pt": "Nome",
+      "en": "Name"
+    },
+    "firstMessage": {
+      "pt": "Mensagem inicial",
+      "en": "First message"
+    },
+    "optional": {
+      "pt": "Opcional. Vazia, o agente abre e espera.",
+      "en": "Optional. If empty, the agent starts and waits."
+    },
+    "subtitle": {
+      "pt": "Os agentes de {name}, vistos daqui.",
+      "en": "The agents on {name}, seen from here."
+    }
+  }
+}

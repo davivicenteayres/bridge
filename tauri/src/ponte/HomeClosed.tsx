@@ -1,5 +1,6 @@
 import { homeTexts, toldLine, type RoadView } from "../host/homeRoad.ts";
 import { Glass } from "../shell/Glass.tsx";
+import { buttons } from "../words/shared.ts";
 
 export function HomeClosedCard({
   road,
@@ -26,7 +27,7 @@ export function HomeClosedCard({
           </button>
           {told ? (
             <button type="button" className="capsule" onClick={onOk}>
-              Ok
+              {buttons.ok()}
             </button>
           ) : null}
         </span>

@@ -23,7 +23,7 @@ struct HomeClosedCard: View {
             }
             .buttonStyle(.bordered)
             .disabled(isAsking)
-            if HomeClosed.told(model.homeKept) != nil { GrowingButton("Ok") { model.stopTellingOfHome() }.buttonStyle(.bordered) }
+            if HomeClosed.told(model.homeKept) != nil { GrowingButton(Words.Buttons.ok) { model.stopTellingOfHome() }.buttonStyle(.bordered) }
         }
     }
 }

@@ -1,0 +1,888 @@
+{
+  "crossingStep": {
+    "check": {
+      "pt": "Conferindo os dois computadores",
+      "en": "Checking both computers"
+    },
+    "pauseWindows": {
+      "pt": "Pausando o agente no Windows",
+      "en": "Pausing the agent on Windows"
+    },
+    "pauseMac": {
+      "pt": "Pausando o agente no Mac",
+      "en": "Pausing the agent on your Mac"
+    },
+    "keepCode": {
+      "pt": "Guardando o código como está",
+      "en": "Saving the code as it is"
+    },
+    "bringCode": {
+      "pt": "Trazendo o código",
+      "en": "Bringing the code"
+    },
+    "sendCode": {
+      "pt": "Levando o código",
+      "en": "Sending the code"
+    },
+    "bringTalk": {
+      "pt": "Trazendo a conversa",
+      "en": "Bringing the conversation"
+    },
+    "sendTalk": {
+      "pt": "Levando a conversa",
+      "en": "Sending the conversation"
+    },
+    "resumeMac": {
+      "pt": "Retomando no Mac",
+      "en": "Resuming on your Mac"
+    },
+    "resumeWindows": {
+      "pt": "Retomando no Windows",
+      "en": "Resuming on Windows"
+    },
+    "confirm": {
+      "pt": "Conferindo se ele voltou",
+      "en": "Checking that it is back"
+    },
+    "freeWindows": {
+      "pt": "Liberando o Windows",
+      "en": "Clearing it from Windows"
+    },
+    "tidyMac": {
+      "pt": "Arrumando o Mac",
+      "en": "Tidying up your Mac"
+    },
+    "canceled": {
+      "pt": "Cancelado",
+      "en": "Canceled"
+    },
+    "undoing": {
+      "pt": "desfazendo: {step}",
+      "en": "undoing: {step}"
+    }
+  },
+  "crossing": {
+    "badAgent": {
+      "pt": "Agente inválido: {id}",
+      "en": "Invalid agent: {id}"
+    },
+    "badProcess": {
+      "pt": "Processo inválido",
+      "en": "Invalid process"
+    },
+    "badProject": {
+      "pt": "Projeto inválido: {project}",
+      "en": "Invalid project: {project}"
+    },
+    "badMacFolder": {
+      "pt": "Pasta do Mac inválida: {folder}",
+      "en": "Invalid folder on your Mac: {folder}"
+    },
+    "badTab": {
+      "pt": "Aba inválida: {tab}",
+      "en": "Invalid tab: {tab}"
+    },
+    "nothingSaid": {
+      "pt": "Esse agente ainda não recebeu nenhuma mensagem, então não tem o que levar. Abra um novo no Mac.",
+      "en": "This agent hasn't received any message yet, so there is nothing to move. Start a new one on your Mac."
+    },
+    "folderUnknown": {
+      "pt": "não sei a pasta do agente no Windows",
+      "en": "the agent's folder on Windows isn't known"
+    },
+    "folderUnknownFull": {
+      "pt": "Não sei a pasta do agente no Windows.",
+      "en": "The agent's folder on Windows isn't known."
+    },
+    "agentsUnread": {
+      "pt": "Não consegui ver os agentes do Windows: {why}",
+      "en": "Bridge couldn't see the agents on Windows: {why}"
+    },
+    "agentMissing": {
+      "pt": "Não achei o agente {id} no Windows.",
+      "en": "Agent {id} wasn't found on Windows."
+    },
+    "notBackground": {
+      "pt": "O agente {id} não é de segundo plano (claude --bg).",
+      "en": "Agent {id} isn't a background agent (claude --bg)."
+    },
+    "otherFolder": {
+      "pt": "O agente {id} roda em outra pasta no Windows.",
+      "en": "Agent {id} is running in another folder on Windows."
+    },
+    "talkUnread": {
+      "pt": "Não consegui olhar a conversa no Windows: {why}",
+      "en": "Bridge couldn't look at the conversation on Windows: {why}"
+    },
+    "talkMissing": {
+      "pt": "Não achei a conversa {id} no Windows.",
+      "en": "Conversation {id} wasn't found on Windows."
+    },
+    "noFolderOnWindows": {
+      "pt": "A pasta {folder} não existe no Windows.",
+      "en": "The folder {folder} doesn't exist on Windows."
+    },
+    "folderGone": {
+      "pt": "A pasta {folder} não existe mais no Windows.",
+      "en": "The folder {folder} no longer exists on Windows."
+    },
+    "looseHeadWindows": {
+      "pt": "O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.",
+      "en": "The project on Windows isn't on a branch (detached HEAD). Put it on a branch before moving."
+    },
+    "looseHeadMac": {
+      "pt": "O projeto no Mac não está num branch (HEAD solto): ponha num branch antes de mandar.",
+      "en": "The project on your Mac isn't on a branch (detached HEAD). Put it on a branch before moving."
+    },
+    "standardMoved": {
+      "pt": "A pasta padrão do Mac mudou agora há pouco. Tente de novo.",
+      "en": "The default folder on your Mac just changed. Try again."
+    },
+    "standardNotTrusted": {
+      "pt": "O Claude ainda não confia na pasta padrão do Mac. Abra um agente nela uma vez e diga que confia.",
+      "en": "Claude Code doesn't trust the default folder on your Mac yet. Start an agent in it once and say you trust it."
+    },
+    "onMac": {
+      "pt": "do Mac",
+      "en": "on your Mac"
+    },
+    "onWindows": {
+      "pt": "do Windows",
+      "en": "on Windows"
+    },
+    "repoUnread": {
+      "pt": "Não consegui olhar o repo {side}: {why}",
+      "en": "Bridge couldn't look at the repo {side}: {why}"
+    },
+    "repoShallow": {
+      "pt": "O repo {side} é um clone raso: não dá pra conferir que é o mesmo repo dos dois lados. Rode `git fetch --unshallow` nele antes de mover.",
+      "en": "The repo {side} is a shallow clone, so Bridge can't check that both sides have the same repo. Run `git fetch --unshallow` in it before moving."
+    },
+    "rootsMac": {
+      "pt": "Não consegui ler o começo do histórico do repo do Mac: {why}",
+      "en": "Bridge couldn't read the start of the repo's history on your Mac: {why}"
+    },
+    "rootsWindows": {
+      "pt": "Não consegui ler o começo do histórico do repo do Windows: {why}",
+      "en": "Bridge couldn't read the start of the repo's history on Windows: {why}"
+    },
+    "otherRepo": {
+      "pt": "A pasta {side} é de outro repo (nenhum commit inicial em comum com o do outro computador): confira a pasta escolhida pro projeto antes de mover.",
+      "en": "The folder {side} belongs to another repo (no first commit in common with the one on the other computer). Check the folder chosen for the project before moving."
+    },
+    "branchUnreadMac": {
+      "pt": "Não consegui ler o branch {branch} no Mac.",
+      "en": "Bridge couldn't read the branch {branch} on your Mac."
+    },
+    "branchUnreadWindows": {
+      "pt": "Não consegui ler o branch {branch} no Windows.",
+      "en": "Bridge couldn't read the branch {branch} on Windows."
+    },
+    "compareMac": {
+      "pt": "Não consegui comparar o branch {branch} do Mac com o do Windows: {why}",
+      "en": "Bridge couldn't compare the branch {branch} on your Mac with the one on Windows: {why}"
+    },
+    "compareWindows": {
+      "pt": "Não consegui comparar o branch {branch} do Windows com o do Mac: {why}",
+      "en": "Bridge couldn't compare the branch {branch} on Windows with the one on your Mac: {why}"
+    },
+    "noIdWindows": {
+      "pt": "a lista do Windows não trouxe o id curto do agente",
+      "en": "the list from Windows came without the agent's short id"
+    },
+    "noIdMac": {
+      "pt": "a lista do Mac não trouxe o id curto do agente",
+      "en": "the list from your Mac came without the agent's short id"
+    },
+    "stillOpenWindows": {
+      "pt": "o Claude não fechou no Windows (processo {pid})",
+      "en": "Claude Code didn't close on Windows (process {pid})"
+    },
+    "stillOpenMac": {
+      "pt": "o Claude do {agent} não fechou no Mac (processo {pid})",
+      "en": "{agent}'s Claude Code didn't close on your Mac (process {pid})"
+    },
+    "stillRunsMac": {
+      "pt": "o Claude do {agent} ainda roda no Mac: feche a aba dele e tente de novo",
+      "en": "{agent}'s Claude Code is still running on your Mac. Close its tab and try again"
+    },
+    "notResumed": {
+      "pt": "não consegui retomar o agente no Windows: {why}",
+      "en": "Bridge couldn't resume the agent on Windows: {why}"
+    },
+    "noBranch": {
+      "pt": "o projeto não está num branch",
+      "en": "the project isn't on a branch"
+    },
+    "noBranchMac": {
+      "pt": "o projeto no Mac não está num branch",
+      "en": "the project on your Mac isn't on a branch"
+    },
+    "oddGit": {
+      "pt": "saída inesperada do git no Windows",
+      "en": "unexpected output from git on Windows"
+    },
+    "branchMoved": {
+      "pt": "O branch {branch} do Windows andou depois da travessia: o trabalho novo ficou, ",
+      "en": "The branch {branch} on Windows moved on after the move. The new work stayed, "
+    },
+    "wipInHistory": {
+      "pt": "e o commit WIP dela ({commit}) ficou no histórico.",
+      "en": "and the move's WIP commit ({commit}) stayed in the history."
+    },
+    "wipNotUndoneWindows": {
+      "pt": "não consegui desfazer o commit WIP no Windows: {why}",
+      "en": "Bridge couldn't undo the WIP commit on Windows: {why}"
+    },
+    "wipNotUndoneMac": {
+      "pt": "não consegui desfazer o commit WIP no Mac: {why}",
+      "en": "Bridge couldn't undo the WIP commit on your Mac: {why}"
+    },
+    "wipCovered": {
+      "pt": "não desfiz o commit WIP no Mac: o branch andou depois dele",
+      "en": "the WIP commit on your Mac wasn't undone: the branch moved on after it"
+    },
+    "wipFailed": {
+      "pt": "o commit WIP falhou no Mac: {why}",
+      "en": "the WIP commit failed on your Mac: {why}"
+    },
+    "wrongCommit": {
+      "pt": "o branch no Windows não está no commit esperado ({commit})",
+      "en": "the branch on Windows isn't at the expected commit ({commit})"
+    },
+    "notPackedWindows": {
+      "pt": "não consegui empacotar o código no Windows: {why}",
+      "en": "Bridge couldn't pack the code on Windows: {why}"
+    },
+    "notPackedMac": {
+      "pt": "não consegui empacotar o código no Mac: {why}",
+      "en": "Bridge couldn't pack the code on your Mac: {why}"
+    },
+    "codeNotCome": {
+      "pt": "o código não chegou do Windows: {why}",
+      "en": "the code didn't arrive from Windows: {why}"
+    },
+    "codeNotGone": {
+      "pt": "o código não chegou ao Windows: {why}",
+      "en": "the code didn't arrive on Windows: {why}"
+    },
+    "codeNotSent": {
+      "pt": "não consegui levar o código pro Windows: {why}",
+      "en": "Bridge couldn't send the code to Windows: {why}"
+    },
+    "codeBroken": {
+      "pt": "o código não chegou inteiro no Windows",
+      "en": "the code didn't arrive whole on Windows"
+    },
+    "codeNotFetched": {
+      "pt": "não consegui buscar o código do Windows: {why}",
+      "en": "Bridge couldn't fetch the code from Windows: {why}"
+    },
+    "packGone": {
+      "pt": "o pacote do código sumiu do Windows antes de vir",
+      "en": "the packed code disappeared from Windows before it came"
+    },
+    "notErasedWindows": {
+      "pt": "não consegui apagar no Windows: {why}",
+      "en": "Bridge couldn't delete it on Windows: {why}"
+    },
+    "notErasedMac": {
+      "pt": "não consegui apagar no Mac: {path}",
+      "en": "Bridge couldn't delete it on your Mac: {path}"
+    },
+    "existsMac": {
+      "pt": "já existe no Mac: {path}",
+      "en": "it already exists on your Mac: {path}"
+    },
+    "existsWindows": {
+      "pt": "já existe no Windows: {path}",
+      "en": "it already exists on Windows: {path}"
+    },
+    "fileGone": {
+      "pt": "o arquivo sumiu do Windows antes de vir",
+      "en": "the file disappeared from Windows before it came"
+    },
+    "undoneMac": {
+      "pt": "não consegui apagar no Windows, então desfiz no Mac: {why}",
+      "en": "Bridge couldn't delete it on Windows, so it was undone on your Mac: {why}"
+    },
+    "windowsUnseen": {
+      "pt": "não consegui olhar o Windows: {why}",
+      "en": "Bridge couldn't look at Windows: {why}"
+    },
+    "windowsUnseenFull": {
+      "pt": "Não consegui olhar o Windows: {why}",
+      "en": "Bridge couldn't look at Windows: {why}"
+    },
+    "missingMac": {
+      "pt": "não achei no Mac pra levar: {path}",
+      "en": "not found on your Mac: {path}"
+    },
+    "otherOnWindows": {
+      "pt": "o Windows tem outro {path}: não troco",
+      "en": "Windows has a different {path}, so it wasn't replaced"
+    },
+    "newerNotSent": {
+      "pt": "não consegui levar ao Windows a conversa mais nova do Mac: {why}",
+      "en": "Bridge couldn't send your Mac's newer conversation to Windows: {why}"
+    },
+    "talkVanished": {
+      "pt": "a conversa sumiu de um dos dois computadores enquanto eu comparava",
+      "en": "the conversation disappeared from one of the two computers while Bridge was comparing them"
+    },
+    "notSent": {
+      "pt": "não consegui levar ao Windows: {why}",
+      "en": "Bridge couldn't send it to Windows: {why}"
+    },
+    "copyOpened": {
+      "pt": "o Claude abriu uma cópia da conversa em vez de retomar a mesma",
+      "en": "Claude Code opened a copy of the conversation instead of resuming it"
+    },
+    "copyOpenedWindows": {
+      "pt": "o Claude abriu uma cópia da conversa no Windows em vez de retomar a mesma",
+      "en": "Claude Code opened a copy of the conversation on Windows instead of resuming it"
+    },
+    "diverged": {
+      "pt": "a conversa mudou no Mac e no Windows: não troco nenhuma das duas",
+      "en": "the conversation changed on both your Mac and Windows, so neither was replaced"
+    },
+    "notCompared": {
+      "pt": "não consegui ler a conversa do Windows pra comparar",
+      "en": "Bridge couldn't read the conversation on Windows to compare"
+    },
+    "notComparedWhy": {
+      "pt": "não consegui ler a conversa do Windows pra comparar: {why}",
+      "en": "Bridge couldn't read the conversation on Windows to compare: {why}"
+    },
+    "stillRunsThere": {
+      "pt": "O agente ainda roda no {computer} e não consegui pará-lo lá: pare um dos dois. Não mexi na conversa nem no código de lá.",
+      "en": "The agent is still running on {computer} and Bridge couldn't stop it there. Stop one of the two. The conversation and the code there weren't touched."
+    },
+    "wokenThere": {
+      "pt": "Outro programa acordou o agente no {computer} no fim da mudança. Parei-o lá, e não mexi na conversa nem no código de lá.",
+      "en": "Another program woke the agent on {computer} at the end of the move. Bridge stopped it there, and didn't touch the conversation or the code there."
+    },
+    "unseenThere": {
+      "pt": "Não consegui ver os agentes do {computer} ({why}). Não mexi na conversa nem no código de lá: o agente pode ter sido acordado.",
+      "en": "Bridge couldn't see the agents on {computer} ({why}). The conversation and the code there weren't touched, because the agent may have been woken."
+    },
+    "staysListed": {
+      "pt": "Ele continua na lista do Claude no {computer}, parado, porque trabalha num worktree do Claude: outro programa ainda pode acordá-lo.",
+      "en": "It is still in Claude Code's list on {computer}, stopped, because it works in a Claude Code worktree. Another program could still wake it."
+    },
+    "talkStayedUnknown": {
+      "pt": "Não sei a pasta do agente no Windows: a conversa ficou lá também.",
+      "en": "The agent's folder on Windows isn't known, so the conversation stayed there too."
+    },
+    "talkStayedWindows": {
+      "pt": "A conversa ficou também no Windows ({why}): apague ~/{path} lá.",
+      "en": "The conversation stayed on Windows too ({why}). Delete ~/{path} there."
+    },
+    "talkStayedMac": {
+      "pt": "A conversa ficou também no Mac: apague {path}.",
+      "en": "The conversation stayed on your Mac too. Delete {path}."
+    },
+    "listedWindows": {
+      "pt": "O agente continua na lista do Windows ({why}).",
+      "en": "The agent is still in the list on Windows ({why})."
+    },
+    "listedMac": {
+      "pt": "O agente continua na lista do Mac: apague {path}.",
+      "en": "The agent is still in the list on your Mac. Delete {path}."
+    },
+    "wipLeftWindows": {
+      "pt": "O código do Windows ficou com o commit WIP da travessia ({commit}).",
+      "en": "The code on Windows was left with the move's WIP commit ({commit})."
+    },
+    "wipLeftMac": {
+      "pt": "O commit WIP da volta ficou no branch {branch} do Mac ({commit}).",
+      "en": "The WIP commit of the move back stayed on the branch {branch} on your Mac ({commit})."
+    },
+    "refLeft": {
+      "pt": "Não apaguei a {ref} no Windows.",
+      "en": "{ref} wasn't deleted on Windows."
+    },
+    "fileMissingMac": {
+      "pt": "Não achei no Mac {what} do {agent} ({path}).",
+      "en": "{agent}: {what} wasn't found on your Mac ({path})."
+    },
+    "alreadyOnWindows": {
+      "pt": "O Windows já tem {what} do {agent}: nunca duas cópias.",
+      "en": "{agent}: Windows already has {what}, and there are never two copies."
+    },
+    "dirtyWindows": {
+      "pt": "O repo no Windows ({folder}) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.",
+      "en": "The repo on Windows ({folder}) has uncommitted changes. The code coming back from your Mac needs a clean checkout."
+    },
+    "branchMovedMac": {
+      "pt": "o branch {branch} do Mac andou depois do commit da volta",
+      "en": "the branch {branch} on your Mac moved on after the commit of the move back"
+    },
+    "dirtyMidway": {
+      "pt": "o repo no Windows ganhou mudanças sem commit no meio da volta",
+      "en": "the repo on Windows got uncommitted changes during the move back"
+    },
+    "gitFailedWindows": {
+      "pt": "git {command} falhou no Windows: {why}{undone}",
+      "en": "git {command} failed on Windows: {why}{undone}"
+    },
+    "gitFailedMac": {
+      "pt": "git {command} falhou no Mac: {why}{undone}",
+      "en": "git {command} failed on your Mac: {why}{undone}"
+    },
+    "repoWasUnknown": {
+      "pt": "não sei como o repo do Windows estava",
+      "en": "it isn't known how the repo on Windows was before"
+    },
+    "codeKeptWindows": {
+      "pt": "não desfiz o código no Windows, pra não apagar nada: {why}",
+      "en": "the code on Windows wasn't undone, so that nothing is lost: {why}"
+    },
+    "codeKeptMac": {
+      "pt": "não desfiz o código no Mac, pra não apagar nada: {why}",
+      "en": "the code on your Mac wasn't undone, so that nothing is lost: {why}"
+    },
+    "repoNotBackWindows": {
+      "pt": "não consegui pôr o repo do Windows como estava: {why}",
+      "en": "Bridge couldn't put the repo on Windows back as it was: {why}"
+    },
+    "repoNotBackMac": {
+      "pt": "não consegui pôr o repo do Mac como estava: {why}",
+      "en": "Bridge couldn't put the repo on your Mac back as it was: {why}"
+    },
+    "presetUnknown": {
+      "pt": "não sei o preset do {agent}",
+      "en": "{agent}'s preset isn't known"
+    },
+    "resultsMac": {
+      "pt": "os resultados guardados da conversa, no Mac: {why}",
+      "en": "the conversation's saved results, on your Mac: {why}"
+    },
+    "resultsWindows": {
+      "pt": "os resultados guardados da conversa, no Windows: {why}",
+      "en": "the conversation's saved results, on Windows: {why}"
+    },
+    "resultsStayed": {
+      "pt": "Os resultados guardados da conversa ficaram também em {folder}, no {computer} ({why}).",
+      "en": "The conversation's saved results also stayed in {folder}, on {computer} ({why})."
+    },
+    "alreadyMoving": {
+      "pt": "Esse agente já está atravessando, ou já está no Mac.",
+      "en": "This agent is already moving, or already on your Mac."
+    },
+    "neverLeavesProject": {
+      "pt": "O projeto {project} está marcado \"nunca sai daqui\": os agentes dele não mudam de computador.",
+      "en": "The project {project} is marked “Never leaves this computer”, so its agents don't move."
+    },
+    "stopUnseenWindows": {
+      "pt": "não consegui ver se ele continua parado no Windows",
+      "en": "Bridge couldn't see if it is still stopped on Windows"
+    },
+    "stopUnseenMac": {
+      "pt": "não consegui ver se ele continua parado no Mac",
+      "en": "Bridge couldn't see if it is still stopped on your Mac"
+    },
+    "notStartedTwice": {
+      "pt": "Não liguei o {agent} no {here}, pra não ficarem dois: ele ainda pode estar rodando no {there}. Abra a Bridge de novo pra tentar outra vez.",
+      "en": "{agent} wasn't started on {here}, so there aren't two: it may still be running on {there}. Open Bridge again to retry."
+    },
+    "wokenMidway": {
+      "pt": "outro programa acordou o agente no {computer} durante a mudança",
+      "en": "another program woke the agent on {computer} during the move"
+    },
+    "macUnseen": {
+      "pt": "Não consegui ver os agentes do Mac, então a travessia do {agent} fica como está até a Bridge abrir de novo.",
+      "en": "Bridge couldn't see the agents on your Mac, so {agent}'s move stays as it is until you open Bridge again."
+    },
+    "journalLost": {
+      "pt": "não consegui guardar o diário da travessia: {why}",
+      "en": "Bridge couldn't save the record of the move: {why}"
+    },
+    "journalBackLost": {
+      "pt": "não consegui guardar o diário da volta: {why}",
+      "en": "Bridge couldn't save the record of the move back: {why}"
+    },
+    "notAwake": {
+      "pt": "o agente não apareceu ligado no Mac em {seconds} s",
+      "en": "the agent didn't show up running on your Mac within {seconds} s"
+    },
+    "runUnseenWindows": {
+      "pt": "não consegui ver se ele ainda roda no Windows",
+      "en": "Bridge couldn't see if it is still running on Windows"
+    },
+    "runUnseenMac": {
+      "pt": "não consegui ver se o {agent} ainda roda no Mac",
+      "en": "Bridge couldn't see if {agent} is still running on your Mac"
+    },
+    "notStuck": {
+      "pt": "Essa travessia não está mais presa: abra a Ponte de novo.",
+      "en": "This move is no longer stuck. Open Computers again."
+    },
+    "notUndone": {
+      "pt": "Não desfiz nada: {why}",
+      "en": "Nothing was undone: {why}"
+    },
+    "notUndoneDiverged": {
+      "pt": "Não desfiz nada: a conversa do {agent} mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados.",
+      "en": "Nothing was undone: {agent}'s conversation changed on both your Mac and Windows after the move, and undoing would lose messages from one side."
+    },
+    "talkNotKept": {
+      "pt": "não consegui guardar a conversa do Mac em {folder}: {why}",
+      "en": "Bridge couldn't keep your Mac's conversation in {folder}: {why}"
+    },
+    "alreadyChanging": {
+      "pt": "Esse agente já está mudando de computador.",
+      "en": "This agent is already moving."
+    },
+    "notFromWindows": {
+      "pt": "Esse agente não veio do Windows pela Ponte: não há o que devolver.",
+      "en": "This agent didn't come from Windows through Bridge, so there is nothing to move back."
+    },
+    "stillCrossing": {
+      "pt": "Esse agente ainda está atravessando pro Mac.",
+      "en": "This agent is still moving to your Mac."
+    },
+    "backHalfway": {
+      "pt": "Uma volta desse agente ficou no meio: abra a Bridge de novo pra ela ser desfeita.",
+      "en": "A move back of this agent stopped halfway. Open Bridge again to undo it."
+    },
+    "neverLeavesAgent": {
+      "pt": "O {agent} está marcado \"nunca sai daqui\": ele fica neste Mac.",
+      "en": "{agent} is marked “Never leaves this computer”, so it stays on this Mac."
+    },
+    "presetLost": {
+      "pt": "Não sei com que preset o {agent} rodava no Windows, então não consigo reabrir ele lá.",
+      "en": "It isn't known which preset {agent} used on Windows, so Bridge can't start it there again."
+    },
+    "presetNotKnown": {
+      "pt": "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer",
+      "en": "it isn't known which preset it was started with, so it couldn't be started on Windows again if the move is undone"
+    },
+    "noFolderOnMac": {
+      "pt": "o projeto {project} ainda não tem pasta no Mac (escolha em Ajustes)",
+      "en": "the project {project} has no folder on your Mac yet (choose one in Settings)"
+    },
+    "talkUnknown": {
+      "pt": "não sei qual é a conversa dele",
+      "en": "its conversation isn't known"
+    },
+    "listUnread": {
+      "pt": "não consegui ler a lista de projetos que nunca saem daqui, então ninguém muda de computador",
+      "en": "Bridge couldn't read the list of projects that never leave this computer, so no agent can move"
+    },
+    "markedFolder": {
+      "pt": "a pasta dele no Mac ({folder}) está marcada \"nunca sai daqui\"",
+      "en": "its folder on your Mac ({folder}) is marked “Never leaves this computer”"
+    },
+    "whereUnknown": {
+      "pt": "a Bridge ainda não sabe em que pasta do Mac ele continua.",
+      "en": "Bridge doesn't know yet which folder on your Mac it goes on in."
+    },
+    "tookLong": {
+      "pt": "demorou demais",
+      "en": "it took too long"
+    },
+    "windowsSilent": {
+      "pt": "o Windows não respondeu (ele está livre, sem os agentes ligados?)",
+      "en": "Windows didn't answer (is everything there paused?)"
+    },
+    "exit": {
+      "pt": "saída {code}",
+      "en": "exit code {code}"
+    },
+    "copyOnMac": {
+      "pt": "O Mac já tem uma cópia da conversa {id}: nunca duas cópias.",
+      "en": "Your Mac already has a copy of conversation {id}, and there are never two copies."
+    },
+    "projectNotOnMac": {
+      "pt": "O projeto não está no Mac ({folder}): clone o repo aqui primeiro.",
+      "en": "The project isn't on your Mac ({folder}). Clone the repo here first."
+    },
+    "notRepo": {
+      "pt": "{folder} não é um repo git: {why}",
+      "en": "{folder} isn't a git repo: {why}"
+    },
+    "dirtyMac": {
+      "pt": "O repo no Mac tem mudanças sem commit em {folder}: o código que vem do Windows precisa de um checkout limpo.",
+      "en": "The repo on your Mac has uncommitted changes in {folder}. The code coming from Windows needs a clean checkout."
+    },
+    "losesMac": {
+      "pt": "O branch {branch} no Mac tem commits que o do Windows não tem: trazer o código do Windows tiraria esses commits do branch. Junte os dois (ou apague o do Mac) antes de mover.",
+      "en": "The branch {branch} on your Mac has commits that the one on Windows doesn't. Bringing the code from Windows would drop them from the branch. Merge the two (or delete the one on your Mac) before moving."
+    },
+    "losesWindows": {
+      "pt": "O branch {branch} no Windows tem commits que o do Mac não tem: levar o código do Mac tiraria esses commits do branch. Junte os dois antes de mandar.",
+      "en": "The branch {branch} on Windows has commits that the one on your Mac doesn't. Sending your Mac's code would drop them from the branch. Merge the two before moving."
+    },
+    "dirtyOnArrival": {
+      "pt": "a pasta do projeto no Mac ganhou mudanças sem commit no meio da ida, e a Bridge não mexeu nelas",
+      "en": "the project folder on your Mac got uncommitted changes during the move, and Bridge left them alone"
+    },
+    "theTalk": {
+      "pt": "a conversa",
+      "en": "the conversation"
+    },
+    "theKey": {
+      "pt": "a chave",
+      "en": "the key"
+    },
+    "theCursor": {
+      "pt": "o cursor",
+      "en": "the cursor"
+    },
+    "macClosing": {
+      "pt": "A Bridge do Mac está fechando.",
+      "en": "Bridge on your Mac is closing."
+    },
+    "macBusy": {
+      "pt": "O Mac já está desligando, religando ou atravessando alguém. Tente de novo daqui a pouco.",
+      "en": "Your Mac is already pausing, resuming or moving agents. Try again in a moment."
+    },
+    "endUnknown": {
+      "pt": "A travessia parou sem dizer como terminou.",
+      "en": "The move stopped without saying how it ended."
+    },
+    "backEndUnknown": {
+      "pt": "A volta parou sem dizer como terminou.",
+      "en": "The move back stopped without saying how it ended."
+    },
+    "ofSession": {
+      "pt": "Travessia {session}: {why}",
+      "en": "Move {session}: {why}"
+    },
+    "commitsOnlyWindows": {
+      "pt": "o branch no Windows tem commits que o do Mac não tem",
+      "en": "the branch on Windows has commits that the one on your Mac doesn't"
+    },
+    "otherStarted": {
+      "pt": "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows.",
+      "en": "Something else started while Touch ID was waiting. No agent left Windows."
+    },
+    "windowsNotBack": {
+      "pt": "o Windows não voltou ao trabalho",
+      "en": "Windows didn't resume"
+    },
+    "workOnTop": {
+      "pt": "já há trabalho por cima dele, ou ele está em outro branch",
+      "en": "there is already work on top of it, or it is on another branch"
+    },
+    "pushed": {
+      "pt": "ele já foi enviado pro remoto",
+      "en": "it was already pushed to the remote"
+    },
+    "commitStayed": {
+      "pt": "O commit que a travessia fez no {computer} ({commit}) ficou lá, porque {why}. O trabalho está todo dentro dele.",
+      "en": "The commit the move made on {computer} ({commit}) stayed there, because {why}. All the work is in it."
+    },
+    "commitUnseen": {
+      "pt": "não consegui ver se ficou um commit da travessia no {computer}: {why}",
+      "en": "Bridge couldn't see if a commit from the move was left on {computer}: {why}"
+    },
+    "resultsLeft": {
+      "one": {
+        "pt": "{count} arquivo guardado da conversa ficou em {folder}, no {computer}: mudou depois da cópia, ou é um atalho ou tem um nome ou caminho que o Windows não aceita.",
+        "en": "{count} saved file of the conversation stayed in {folder}, on {computer}: it changed after the copy, or it is a shortcut or has a name or path Windows doesn't accept."
+      },
+      "other": {
+        "pt": "{count} arquivos guardados da conversa ficaram em {folder}, no {computer}: mudaram depois da cópia, ou são atalhos ou têm um nome ou caminho que o Windows não aceita.",
+        "en": "{count} saved files of the conversation stayed in {folder}, on {computer}: they changed after the copy, or they are shortcuts or have names or paths Windows doesn't accept."
+      }
+    }
+  },
+  "sideFiles": {
+    "unread": {
+      "pt": "não consegui ler {path}",
+      "en": "Bridge couldn't read {path}"
+    },
+    "notMade": {
+      "pt": "não consegui criar {path}",
+      "en": "Bridge couldn't create {path}"
+    },
+    "badPath": {
+      "pt": "a lista dos resultados tem um caminho inválido",
+      "en": "the list of results has an invalid path"
+    },
+    "notWritten": {
+      "pt": "não consegui gravar {path}: {why}",
+      "en": "Bridge couldn't write {path}: {why}"
+    },
+    "changed": {
+      "pt": "{path} chegou diferente do que saiu",
+      "en": "{path} arrived different from how it left"
+    },
+    "notFolder": {
+      "pt": "{path} é um atalho ou um arquivo, e não uma pasta",
+      "en": "{path} is a shortcut or a file, not a folder"
+    },
+    "notErased": {
+      "pt": "não consegui apagar {path}",
+      "en": "Bridge couldn't delete {path}"
+    },
+    "oddAnswer": {
+      "pt": "O Windows respondeu num formato que não conheço.",
+      "en": "Windows answered in a format Bridge can't read."
+    },
+    "badWindowsPath": {
+      "pt": "caminho inválido pro Windows",
+      "en": "invalid path for Windows"
+    },
+    "notBuilt": {
+      "pt": "não consegui montar o pedido pro Windows",
+      "en": "Bridge couldn't build the request for Windows"
+    },
+    "linkInTheWay": {
+      "pt": "Há um atalho no lugar de uma pasta dos resultados no Windows.",
+      "en": "There is a shortcut where a results folder should be on Windows."
+    }
+  },
+  "bringing": {
+    "confirm": {
+      "pt": "Confirme com o Touch ID",
+      "en": "Confirm with Touch ID"
+    },
+    "footnote": {
+      "pt": "Uma confirmação vale pra todos. Se cancelar, ninguém sai do Windows.",
+      "en": "One confirmation covers them all. If you cancel, no agent leaves Windows."
+    },
+    "trust": {
+      "pt": "Você também aprova: confiar na pasta padrão do Mac, daqui em diante.",
+      "en": "You also approve trusting the default folder on your Mac from now on."
+    },
+    "notTrusted": {
+      "pt": "O Claude não aceitou confiar na pasta padrão do Mac, pra onde ele iria.",
+      "en": "Claude Code didn't accept trusting the default folder on your Mac, where it was going."
+    },
+    "folderChanged": {
+      "pt": "A pasta dele no Mac mudou depois que você aprovou. Tente de novo.",
+      "en": "Its folder on your Mac changed after you approved. Try again."
+    },
+    "canceled": {
+      "pt": "Cancelado. Ninguém saiu do Windows.",
+      "en": "Canceled. No agent left Windows."
+    },
+    "notConfirmed": {
+      "pt": "O Touch ID não confirmou. Ninguém saiu do Windows.",
+      "en": "Touch ID didn't confirm. No agent left Windows."
+    },
+    "noLock": {
+      "pt": "Este Mac não tem como confirmar quem está aqui (nem Touch ID, nem senha). Ninguém saiu do Windows.",
+      "en": "This Mac can't confirm who is here (no Touch ID and no password). No agent left Windows."
+    },
+    "reason": {
+      "one": {
+        "pt": "trazer {count} agente do Windows pro Mac",
+        "en": "move {count} agent from Windows to your Mac"
+      },
+      "other": {
+        "pt": "trazer {count} agentes do Windows pro Mac",
+        "en": "move {count} agents from Windows to your Mac"
+      }
+    },
+    "andTrust": {
+      "pt": " e confiar na pasta padrão do Mac",
+      "en": " and trust the default folder on your Mac"
+    },
+    "lead": {
+      "one": {
+        "pt": "Vem {count} agente do Windows:",
+        "en": "{count} agent is coming from Windows:"
+      },
+      "other": {
+        "pt": "Vêm {count} agentes do Windows:",
+        "en": "{count} agents are coming from Windows:"
+      }
+    }
+  },
+  "stuckMove": {
+    "still": {
+      "pt": "A travessia continua presa: {why}",
+      "en": "The move is still stuck: {why}"
+    },
+    "doneKept": {
+      "pt": "Pronto: ele está rodando no Windows com a conversa de lá. A do Mac, que também tinha mudado, ficou guardada em {folder}.",
+      "en": "Done. It is running on Windows with the conversation from there. Your Mac's copy, which had also changed, was kept in {folder}."
+    },
+    "done": {
+      "pt": "Pronto: ele está rodando no Windows, com a conversa mais nova.",
+      "en": "Done. It is running on Windows with the newer conversation."
+    },
+    "title": {
+      "pt": "A travessia do {agent} ficou no meio",
+      "en": "{agent}'s move stopped halfway"
+    },
+    "lastStep": {
+      "pt": "O último passo feito foi \"{step}\".",
+      "en": "The last finished step was “{step}”."
+    },
+    "noStep": {
+      "pt": "Nenhum passo tinha sido feito.",
+      "en": "No step had been finished."
+    },
+    "partlyUndone": {
+      "pt": "{last} A Bridge já desfez parte dela.",
+      "en": "{last} Bridge already undid part of it."
+    },
+    "leaveNote": {
+      "pt": "\"Devolver ao Windows\" desfaz a travessia: para o que sobrou dele no Mac, leva de volta a conversa (a mais nova das duas), põe o código como estava e religa ele no Windows. Se ele já roda lá, continua rodando. Se a conversa mudou nos dois lados, fica a do Windows e a do Mac é guardada em {folder}; se o código do Windows andou depois da travessia, o trabalho novo fica e o commit da travessia fica no histórico.",
+      "en": "“Move back to Windows” undoes the move: it stops what is left of the agent on your Mac, takes back the newer of the two conversations, puts the code back as it was and resumes the agent on Windows. If it is already running there, it keeps running. If the conversation changed on both sides, the one on Windows stays and your Mac's is kept in {folder}. If the code on Windows moved on after the move, the new work stays and the move's commit stays in the history."
+    },
+    "unreadable": {
+      "one": {
+        "pt": "Não consigo ler uma mudança guardada neste Mac, e não mexi nela. Se voltou a uma versão antiga da Bridge, atualize-a.",
+        "en": "Bridge can't read a move saved on this Mac, and left it alone. If you went back to an older Bridge, update it."
+      },
+      "other": {
+        "pt": "Não consigo ler {count} mudanças guardadas neste Mac, e não mexi nelas. Se voltou a uma versão antiga da Bridge, atualize-a.",
+        "en": "Bridge can't read {count} moves saved on this Mac, and left them alone. If you went back to an older Bridge, update it."
+      }
+    }
+  },
+  "projects": {
+    "nameTaken": {
+      "pt": "Já existe um projeto com esse nome. Dê outro nome a este.",
+      "en": "There is already a project with that name. Give this one another name."
+    },
+    "nameBad": {
+      "pt": "Escreva um nome curto para o projeto, numa linha só.",
+      "en": "Type a short name for the project, on a single line."
+    },
+    "unread": {
+      "pt": "Não consegui ler a lista das pastas dos projetos, e por isso não mexi nela.",
+      "en": "Bridge couldn't read the list of project folders, so it didn't change it."
+    },
+    "notKept": {
+      "pt": "Não consegui gravar: {why}",
+      "en": "Bridge couldn't save it: {why}"
+    }
+  },
+  "toAgent": {
+    "stayedWindows": {
+      "pt": "A Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta. Continue de onde parou.",
+      "en": "Bridge undid the move to the Mac: you are still on Windows, in the same folder. Pick up where you left off."
+    },
+    "cameTalk": {
+      "pt": "A Bridge te trouxe do Windows pro Mac. Tua pasta agora é {folder}. Só a conversa veio: os arquivos ficaram no Windows e não estão aqui. Continue de onde parou, e se precisar de um arquivo de lá, avise.",
+      "en": "Bridge moved you from Windows to the Mac. Your folder is now {folder}. Only the conversation came: the files stayed on Windows and aren't here. Pick up where you left off, and say so if you need a file from there."
+    },
+    "cameTalkFrom": {
+      "pt": "A Bridge te trouxe do Windows pro Mac. Tua pasta agora é {folder}. Só a conversa veio: os arquivos ficaram no Windows, em {from}, e não estão aqui. Continue de onde parou, e se precisar de um arquivo de lá, avise.",
+      "en": "Bridge moved you from Windows to the Mac. Your folder is now {folder}. Only the conversation came: the files stayed on Windows, in {from}, and aren't here. Pick up where you left off, and say so if you need a file from there."
+    },
+    "came": {
+      "pt": "A Bridge te trouxe do Windows pro Mac. Tua pasta agora é {folder} (no Windows era {from}). O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Windows nas mensagens antigas agora ficam nesta pasta.",
+      "en": "Bridge moved you from Windows to the Mac. Your folder is now {folder} (on Windows it was {from}). The code arrived as it was, with the changes still uncommitted. Pick up where you left off. Windows paths in older messages are now in this folder."
+    },
+    "backTalk": {
+      "pt": "A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é {folder}. Só a conversa voltou: os arquivos feitos no Mac ficaram lá, em {from}, e os daqui estão como você deixou. Continue de onde parou, e se precisar de um arquivo de lá, avise.",
+      "en": "Bridge moved you back from the Mac to Windows. Your folder is now {folder}. Only the conversation came back: the files made on the Mac stayed there, in {from}, and the ones here are as you left them. Pick up where you left off, and say so if you need a file from there."
+    },
+    "back": {
+      "pt": "A Bridge te levou de volta do Mac pro Windows. Tua pasta agora é {folder} (no Mac era {from}). O código chegou como estava, com as mudanças ainda sem commit. Continue de onde parou; caminhos do Mac nas mensagens recentes agora ficam nesta pasta.",
+      "en": "Bridge moved you back from the Mac to Windows. Your folder is now {folder} (on the Mac it was {from}). The code arrived as it was, with the changes still uncommitted. Pick up where you left off. Mac paths in recent messages are now in this folder."
+    },
+    "stayedMac": {
+      "pt": "A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em {folder}, com o código como estava. Continue de onde parou.",
+      "en": "Bridge tried to move you back to Windows, but it didn't work and everything was undone: you are still on the Mac, in {folder}, with the code as it was. Pick up where you left off."
+    }
+  }
+}

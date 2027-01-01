@@ -18,6 +18,7 @@ import type {
   Standing,
   You,
 } from "./people.ts";
+import { vouch as words } from "../words/joining.ts";
 
 export type LoginFailure = { why: AccountWhy | "noPage" | "lost"; times: number };
 
@@ -319,7 +320,7 @@ export class AccountStore {
     if (vouching?.at !== "confirming" || vouching.asked.request !== request) return;
     const { asked } = vouching;
     const name = this.view.names[asked.on];
-    const on = name === undefined ? "um computador seu" : `“${name}”`;
+    const on = name === undefined ? words.aComputer() : `“${name}”`;
     const next = afterAnswer(asked, ended, this.asked, this.here, on);
     if (next?.at === "over" && next.mayRetry) this.replied.delete(request);
     this.put({ vouching: next });
@@ -388,8 +389,7 @@ export class AccountStore {
     const request = this.going.get(errand);
     if (!request) return;
     if (request.kind === "join") {
-      if (this.view.joining)
-        this.put({ joining: hear(this.view.joining, news, this.now(), this.here) });
+      if (this.view.joining) this.put({ joining: hear(this.view.joining, news, this.now()) });
       if (typeof news === "object" && "ended" in news) {
         this.going.delete(errand);
         this.look();
@@ -480,7 +480,7 @@ export class AccountStore {
         if (!joining) return;
         const mayHaveJoined = ["confirming", "theirs", "vouch"].includes(joining.at);
         const ended: AccountEnded = mayHaveJoined ? "unsure" : { notDone: "failed" };
-        this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
+        this.put({ joining: hear(joining, { ended }, this.now()) });
         return this.look();
       }
       case "renameMe":

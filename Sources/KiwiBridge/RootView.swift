@@ -7,12 +7,12 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .agents: "Agentes"
-        case .bridge: "Ponte"
-        case .presets: "Presets"
-        case .history: "Histórico"
-        case .settings: "Ajustes"
-        case .profile: "Perfil"
+        case .agents: Words.Tabs.agents
+        case .bridge: Words.Tabs.ponte
+        case .presets: Words.Tabs.presets
+        case .history: Words.Tabs.history
+        case .settings: Words.Tabs.settings
+        case .profile: Words.Tabs.profile
         }
     }
 
@@ -157,17 +157,17 @@ struct RootView: View {
                 .interactiveDismissDisabled()
         }
         .alert(
-            "Descartar as alterações em \(model.presetEditor.saved.name)?",
+            Words.Frame.discardAsk(what: model.presetEditor.saved.name),
             isPresented: Binding(get: { leavingTo != nil }, set: { if !$0 { leavingTo = nil } })
         ) {
-            Button("Descartar", role: .destructive) {
+            Button(Words.Frame.discard, role: .destructive) {
                 model.presetEditor.discard()
                 if let next = leavingTo { withAnimation(.smooth(duration: 0.2)) { tab = next } }
                 leavingTo = nil
             }
-            Button("Continuar editando", role: .cancel) { leavingTo = nil }
+            Button(Words.Frame.keepEditing, role: .cancel) { leavingTo = nil }
         } message: {
-            Text("O que você mudou e não salvou se perde.")
+            Text(Words.Frame.lost)
         }
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
@@ -182,10 +182,10 @@ struct RootView: View {
                         await model.refreshPonte(force: true)
                     }
                 } label: {
-                    Label("Atualizar", systemImage: "arrow.clockwise")
+                    Label(Words.Frame.refresh, systemImage: "arrow.clockwise")
                 }
                 .disabled(model.isRefreshing)
-                .help("Olhar os computadores agora")
+                .help(Words.Frame.refreshHelp)
             }
         }
     }
@@ -257,7 +257,7 @@ struct TabStrip: View {
         .padding(.horizontal, 3)
         .fixedSize()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Abas")
+        .accessibilityLabel(Words.Frame.tabs)
     }
 }
 
@@ -280,7 +280,7 @@ struct StatusFooter: View {
     var body: some View {
         HStack(spacing: 8) {
             if model.isDemo {
-                Label("Demonstração", systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
+                Label(Words.Frame.demo, systemImage: "theatermasks").scaledFont(.caption) { $0.bold() }.foregroundStyle(.decideText)
             }
             if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
             if showsWindows, let status = model.status {
@@ -294,9 +294,9 @@ struct StatusFooter: View {
 
     private var line: String {
         switch model.status?.windows {
-        case .reachable: "Windows · conectado"
-        case .unreachable: "Windows · fora do ar"
-        case nil: "Windows · procurando…"
+        case .reachable: Words.Frame.connected
+        case .unreachable: Words.Frame.offline
+        case nil: Words.Frame.searching
         }
     }
 }

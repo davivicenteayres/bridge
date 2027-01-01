@@ -81,7 +81,7 @@ public actor CrossingEngine {
         let onEvent = CrossingLog.logged(agent.handle, onEvent)
         var record = CrossingRecord(agent: agent, startedAt: now())
         guard !busy.contains(agent.sessionID), store.load(agent.sessionID) == nil else {
-            let error = CrossingError.refused("Esse agente já está atravessando, ou já está no Mac.", twin: false)
+            let error = CrossingError.refused(Words.Crossing.alreadyMoving, twin: false)
             onEvent?(.returned(error, undoProblems: []))
             return .failure(error)
         }
@@ -105,7 +105,7 @@ public actor CrossingEngine {
 
         onEvent?(.step(.preflight))
         if let problem = a.problem { throw .refused(problem, twin: false) }
-        if a.neverLeaves { throw .refused("O projeto \(a.project) está marcado \"nunca sai daqui\": os agentes dele não mudam de computador.", twin: false) }
+        if a.neverLeaves { throw .refused(Words.Crossing.neverLeavesProject(project: a.project), twin: false) }
         r.files = try await ops.preflight(a)
         r.done.append(.preflight)
         onEvent?(.stepDone(.preflight))
@@ -136,16 +136,16 @@ public actor CrossingEngine {
         switch await ops.aliveOnWindows(r.agent) {
         case false?: return
         case true?: throw .failed(name, Self.woken(on: .windows))
-        case nil: throw .failed(name, "não consegui ver se ele continua parado no Windows")
+        case nil: throw .failed(name, Words.Crossing.stopUnseenWindows)
         }
     }
 
     static func notWoken(_ a: CrossingAgent, on device: SessionDevice, whileOn other: SessionDevice) -> String {
-        "Não liguei o \(a.handle) no \(device.label), pra não ficarem dois: ele ainda pode estar rodando no \(other.label). Abra a Bridge de novo pra tentar outra vez."
+        Words.Crossing.notStartedTwice(agent: a.handle, here: Words.place(device.label), there: Words.place(other.label))
     }
 
     static func woken(on device: SessionDevice) -> String {
-        "outro programa acordou o agente no \(device.label) durante a mudança"
+        Words.Crossing.wokenMidway(computer: Words.place(device.label))
     }
 
     private func arrive(_ r: inout CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async {
@@ -165,7 +165,7 @@ public actor CrossingEngine {
         var r = record
         switch await ops.aliveOnMac(r.agent) {
         case nil:
-            return ["Não consegui ver os agentes do Mac, então a travessia do \(r.agent.handle) fica como está até a Bridge abrir de novo."]
+            return [Words.Crossing.macUnseen(agent: r.agent.handle)]
         case false?:
             return await undo(r, onEvent)
         case true?:
@@ -192,7 +192,7 @@ public actor CrossingEngine {
         do {
             try store.save(r)
         } catch {
-            throw .failed(name, "não consegui guardar o diário da travessia: \(error.localizedDescription)")
+            throw .failed(name, Words.Crossing.journalLost(why: error.localizedDescription))
         }
         do {
             try await staysAsleep(r, name)
@@ -214,7 +214,7 @@ public actor CrossingEngine {
             if Task.isCancelled { throw .cancelled }
             await clock.sleep(awakePoll)
         }
-        throw .failed(.confirmAwake, "o agente não apareceu ligado no Mac em \(Int(awakeTimeout.seconds)) s")
+        throw .failed(.confirmAwake, Words.Crossing.notAwake(seconds: "\(Int(awakeTimeout.seconds))"))
     }
 
     private func undo(_ record: CrossingRecord, _ onEvent: (@Sendable (CrossingEvent) -> Void)?) async -> [String] {
@@ -288,7 +288,7 @@ public actor CrossingEngine {
 
     private func diesOnWindows(_ a: CrossingAgent) async throws(CrossingError) -> Bool {
         guard let dies = await dies({ await self.ops.aliveOnWindows(a) }) else {
-            throw .failed(.stopAgent, "não consegui ver se ele ainda roda no Windows")
+            throw .failed(.stopAgent, Words.Crossing.runUnseenWindows)
         }
         return dies
     }
@@ -332,7 +332,7 @@ public actor CrossingEngine {
 
     public func leaveOnWindows(_ sessionID: String) async -> LeftOnWindows {
         guard !busy.contains(sessionID), let r = store.load(sessionID), r.phase == .crossing else {
-            return LeftOnWindows(kept: nil, problems: ["Essa travessia não está mais presa: abra a Ponte de novo."])
+            return LeftOnWindows(kept: nil, problems: [Words.Crossing.notStuck])
         }
         busy.insert(sessionID)
         defer { busy.remove(sessionID) }
@@ -346,9 +346,9 @@ public actor CrossingEngine {
         do {
             guard try await ops.conversationRelation(file) == .diverged else { return nil }
         } catch {
-            return "Não desfiz nada: \(error.description)"
+            return Words.Crossing.notUndone(why: error.description)
         }
-        return "Não desfiz nada: a conversa do \(r.agent.handle) mudou no Mac e no Windows depois da travessia, e desfazer perderia turnos de um dos lados."
+        return Words.Crossing.notUndoneDiverged(agent: r.agent.handle)
     }
 
     private func keepLeftover(_ path: String, sessionID: String) throws(CrossingError) -> String? {
@@ -361,7 +361,7 @@ public actor CrossingEngine {
             if SideFolder.kind(results) != nil { try fm.moveItem(atPath: results, toPath: destination.deletingPathExtension().path) }
             try fm.moveItem(atPath: path, toPath: destination.path)
         } catch {
-            throw .failed(.moveConversation, "não consegui guardar a conversa do Mac em \(leftovers.path): \(error.localizedDescription)")
+            throw .failed(.moveConversation, Words.Crossing.talkNotKept(folder: leftovers.path, why: error.localizedDescription))
         }
         return destination.path
     }

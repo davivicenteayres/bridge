@@ -1,4 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { dayEnd, modeStep } from "../words/pausing.ts";
+import { pausing } from "../words/computers.ts";
 
 export type WindowsMode = {
   free: boolean;
@@ -17,12 +19,12 @@ export const stepValues = [
 
 export type Step = (typeof stepValues)[number];
 
-export const stepTitles: Record<Step, string> = {
-  listSessions: "Ver os agentes abertos",
-  waitTurns: "Esperar os turnos acabarem",
-  stopSessions: "Parar os agentes",
-  stopSupervisor: "Liberar a memória do Windows",
-  resumeSessions: "Retomar os agentes",
+const stepTitles: Record<Step, () => string> = {
+  listSessions: modeStep.list,
+  waitTurns: modeStep.wait,
+  stopSessions: modeStep.stop,
+  stopSupervisor: modeStep.free,
+  resumeSessions: modeStep.resume,
 };
 
 export const stateValues = ["running", "done", "skipped", "warning", "failed"] as const;
@@ -126,7 +128,7 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
       return {
         lines: event.steps.map((step) => ({
           step,
-          title: stepTitles[step],
+          title: stepTitles[step](),
           state: null,
           outputs: [],
           waiting: null,
@@ -168,31 +170,24 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
   }
 }
 
-function plural(count: number, one: string, many: string): string {
-  return count === 1 ? `1 ${one}` : `${count} ${many}`;
-}
-
 export type AgentCount = number | "counting" | "unseen";
 
-export const unseenAgents = "Não consegui ver os agentes deste Windows. Liberar mesmo assim?";
+export const unseenAgents = dayEnd.unseen;
 
 export function freeMessage(
   target: "free" | "freeNow",
   agents: number | "unseen",
   minutes: number,
 ): string {
-  if (agents === "unseen") return unseenAgents;
-  if (agents === 0) return "Nenhum agente está rodando lá. A memória do Windows fica livre.";
-  const parked = plural(agents, "agente fica estacionado", "agentes ficam estacionados");
+  if (agents === "unseen") return unseenAgents();
+  if (agents === 0) return pausing.nobody();
   return target === "freeNow"
-    ? `${parked} agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.`
-    : `${parked}: eles esperam terminar o que estão fazendo (até ${minutes} min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.`;
+    ? pausing.stopsNow({ count: agents })
+    : pausing.waitsFirst({ count: agents, minutes: String(minutes) });
 }
 
 export function parkedLine(mode: WindowsMode): string {
-  return mode.parked === 0
-    ? "O Windows está livre."
-    : `O Windows está livre · ${plural(mode.parked, "agente guardado", "agentes guardados")}.`;
+  return mode.parked === 0 ? dayEnd.isFree() : dayEnd.freeKept({ count: mode.parked });
 }
 
 export type ModeSource = {
@@ -211,7 +206,7 @@ function said(error: unknown): string {
     ? error
     : error instanceof Error
       ? error.message
-      : "erro sem texto";
+      : dayEnd.noText();
 }
 
 export function problemOf(error: unknown): string {
@@ -221,8 +216,7 @@ export function problemOf(error: unknown): string {
 export const coreMode: ModeSource = {
   read: async () => {
     const mode = parseMode(await invoke("windows_mode"));
-    if (!mode)
-      throw new Error("O núcleo mandou o estado do Windows numa forma que a tela não conhece.");
+    if (!mode) throw new Error(dayEnd.oddState());
     return mode;
   },
   run: async (target, onEvent, knowing) => {

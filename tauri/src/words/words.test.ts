@@ -9,7 +9,6 @@ import {
   swiftName,
   snake,
   names,
-  pairs,
   read,
   targets,
   text,
@@ -60,10 +59,10 @@ test("the three apps have the words as the files have them", () => {
 const counted = (area: Area): [string, Phrase][] =>
   Object.values(area).flatMap((section) => Object.entries(section));
 
-test("a phrase that counts has one and many, and both say the number", () => {
+test("a phrase that counts has one and many, and many says the number", () => {
   for (const [key, phrase] of Object.keys(targets).flatMap((area) => counted(read(area)))) {
     if (isPair(phrase)) expect(names(phrase.pt), key).not.toContain("count");
-    else for (const { pt } of pairs(phrase)) expect(pt, key).toContain("{count}");
+    else expect(phrase.other.pt, key).toContain("{count}");
   }
 });
 
@@ -82,7 +81,7 @@ test("changing the language changes what is already in hand", () => {
 });
 
 const sources = (...paths: string[]) => {
-  const kept = [":!*/words/*", ":!*/Words/*", ":!*.test.ts*"];
+  const kept = [":!*.test.ts*", ...made().map(({ file }) => `:!${file}`)];
   const cwd = new URL("../../../", import.meta.url);
   return spawnSync("git", ["grep", "-hE", "::|\\.", "--", ...paths, ...kept], {
     cwd,
@@ -100,7 +99,7 @@ test("nobody keeps a phrase that no screen says", () => {
     for (const [section, phrases] of Object.entries(read(area))) {
       for (const key of Object.keys(phrases)) {
         const said = all.some((target) => {
-          if (target === "swift") return code.swift.includes(`Words.${swiftName(section)}.${key}`);
+          if (target === "swift") return code.swift.includes(`${swiftName(section)}.${key}`);
           return code[target].includes(target === "rust" ? `::${snake(key)}(` : `.${key}`);
         });
         expect(said, `${area}.${section}.${key}`).toBe(true);

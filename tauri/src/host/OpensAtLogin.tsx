@@ -4,6 +4,7 @@ import { Glass } from "../shell/Glass.tsx";
 import { useHost } from "./HostPanel.tsx";
 import type { HostListed } from "./words.ts";
 import type { HostStore } from "./store.ts";
+import { panel } from "../words/joining.ts";
 
 export const askedKey = "askedToOpenAtLogin";
 
@@ -31,20 +32,17 @@ export function OpensQuestion({
       <Glass className="host-errand">
         <div>
           <p>
-            <strong>Abrir a Bridge quando este computador ligar?</strong>
+            <strong>{panel.opensHere()}</strong>
           </p>
-          <p className="secondary">
-            Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na
-            bandeja, sem janela.
-          </p>
+          <p className="secondary">{panel.opensHereWhy()}</p>
           {problem === null ? null : <p role="alert">{problem}</p>}
         </div>
         <div className="host-choices">
           <button type="button" className="capsule primary" disabled={isSaving} onClick={onYes}>
-            Abrir com o Windows
+            {panel.openWithWindows()}
           </button>
           <button type="button" className="capsule" disabled={isSaving} onClick={onNo}>
-            Agora não
+            {panel.notNow()}
           </button>
         </div>
       </Glass>
@@ -82,7 +80,7 @@ export function OpensAtLogin({ hosts, source }: { hosts: HostStore; source: Sett
     setSaving(true);
     source.setOpensWithWindows(true).then(done, () => {
       setSaving(false);
-      setProblem("O Windows não deixou mudar isto agora. Tente de novo.");
+      setProblem(panel.openFailed());
     });
   };
   return asksToOpen(computers, saved, wasAsked) ? (

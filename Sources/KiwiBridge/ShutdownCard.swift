@@ -35,7 +35,7 @@ struct ParkRunState: Equatable {
     mutating func apply(_ event: ParkEvent) {
         switch event {
         case .found(let agents):
-            rows = agents.map { Row(id: $0.block, tab: $0.sessionName ?? "agente", project: $0.project, state: .working) }
+            rows = agents.map { Row(id: $0.block, tab: $0.sessionName ?? Words.Parking.agent, project: $0.project, state: .working) }
         case .waiting(let a): set(a.block, .waiting)
         case .turnEnded(let a), .stopping(let a): set(a.block, .working)
         case .stillWorking(let who): question = who
@@ -66,17 +66,17 @@ struct ParkRunState: Equatable {
         let left = rows.filter { if case .problem = $0.state { true } else { false } }.count
         switch kind {
         case .park:
-            if !finished { return "Estacionando os agentes do Mac…" }
+            if !finished { return Words.Parking.parkingMac }
             if let question { return question.words(on: .mac) }
-            if rows.isEmpty { return "Nenhum agente rodando no Mac." }
+            if rows.isEmpty { return Words.Parking.nobodyOnMac }
             return left == 0
-                ? "\(Format.plural(done, "agente estacionado", "agentes estacionados")) no Mac."
-                : "\(done) de \(rows.count) estacionados no Mac; \(Format.plural(left, "ficou ligado", "ficaram ligados"))."
+                ? Words.Parking.parkedMac(count: done) + "."
+                : Words.Parking.someParked(done: String(done), total: String(rows.count), left: Words.Parking.left(count: left))
         case .resume:
-            if !finished { return "Retomando os agentes do Mac…" }
+            if !finished { return Words.Parking.resumingMac }
             return left == 0
-                ? "\(Format.plural(done, "agente voltou", "agentes voltaram")) no Mac."
-                : "\(done) de \(rows.count) voltaram; \(left) não."
+                ? Words.Parking.backOnMac(count: done)
+                : Words.Parking.someBack(done: String(done), total: String(rows.count), left: String(left))
         }
     }
 }
@@ -91,7 +91,7 @@ struct ShutdownCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("FIM DO DIA").scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
+                    Text(Words.Parking.endOfDay).scaledFont(.caption) { $0.weight(.semibold) }.foregroundStyle(.secondary)
                     Text(headline).scaledFont(.title3) { $0.bold() }
                     Text(detail).scaledFont(.callout).foregroundStyle(.secondary)
                 }
@@ -100,7 +100,7 @@ struct ShutdownCard: View {
                     Button {
                         model.resumeAll()
                     } label: {
-                        Label("Retomar", systemImage: "play.fill")
+                        Label(Words.Parking.resume, systemImage: "play.fill")
                     }
                     .buttonStyle(.glassProminent)
                     .tint(Tone.live)
@@ -108,7 +108,7 @@ struct ShutdownCard: View {
                 Button {
                     (asksOnlyMac, confirming) = (isAway, true)
                 } label: {
-                    Label(isAway ? "Desligar só o Mac" : "Desligar tudo", systemImage: "moon.zzz.fill")
+                    Label(isAway ? Words.Parking.onlyMac : Words.Parking.all, systemImage: "moon.zzz.fill")
                 }
                 .buttonStyle(.glassProminent)
                 .tint(Tone.alert)
@@ -127,10 +127,10 @@ struct ShutdownCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
-        .confirmationDialog(asksOnlyMac ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
-            Button(asksOnlyMac ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(.wait, onlyMac: asksOnlyMac) }
-            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(.now, onlyMac: asksOnlyMac) }
-            Button("Cancelar", role: .cancel) {}
+        .confirmationDialog(asksOnlyMac ? Words.Parking.askOnlyMac : Words.Parking.askAll, isPresented: $confirming) {
+            Button(asksOnlyMac ? Words.Parking.onlyMac : Words.Parking.all, role: .destructive) { model.shutdownAll(.wait, onlyMac: asksOnlyMac) }
+            Button(Words.Parking.now, role: .destructive) { model.shutdownAll(.now, onlyMac: asksOnlyMac) }
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(confirmMessage)
@@ -144,28 +144,23 @@ struct ShutdownCard: View {
     private var canResume: Bool { !model.parked.isEmpty || model.mode == .game }
 
     private var headline: String {
-        if !model.parked.isEmpty { return "\(Format.plural(model.parked.count, "agente estacionado", "agentes estacionados")) no Mac" }
-        let count = running == 0 ? "Nenhum agente rodando" : Format.plural(running, "agente rodando", "agentes rodando")
-        return isAway ? "\(count) neste Mac" : count
+        if !model.parked.isEmpty { return Words.Parking.parkedMac(count: model.parked.count) }
+        let count = running == 0 ? Words.Parking.nobody : Words.Parking.running(count: running)
+        return isAway ? Words.Parking.runningOnMac(running: count) : count
     }
 
     private var detail: String {
-        if model.isHomeClosed { return "\"Desligar só o Mac\" desliga só os daqui. Os do Windows continuam." }
-        if isAway { return "O Windows está ligado pela internet: \"Desligar só o Mac\" desliga só os daqui, e os do Windows continuam." }
+        if model.isHomeClosed { return Words.Parking.onlyMacKeeps }
+        if isAway { return Words.Parking.onlyMacAway }
         let windows =
             switch model.mode {
             case .code: "Windows: \(windowsCount)"
-            case .game: "Windows livre"
-            default: "Windows sem resposta"
+            case .game: Words.Parking.windowsFree
+            default: Words.Parking.windowsSilent
             }
         let open = model.macTerminalAgents.count
-        let terminal =
-            switch open {
-            case 0: ""
-            case 1: " O que está aberto num terminal fica como está."
-            default: " Os \(open) abertos num terminal ficam como estão."
-            }
-        return "Mac: \(macCount) · \(windows). \"Desligar tudo\" estaciona cada um num ponto seguro, e \"Retomar\" traz de volta.\(terminal)"
+        let terminal = open == 0 ? "" : " " + Words.Parking.openStay(count: open)
+        return "Mac: \(macCount) · \(windows). \(Words.Parking.how)\(terminal)"
     }
 
     private var confirmMessage: String {
@@ -173,16 +168,16 @@ struct ShutdownCard: View {
             agents.map { $0.sessionName ?? $0.project }.joined(separator: ", ")
         }
         var parts: [String] = []
-        if macCount > 0 { parts.append("No Mac: \(names(macAgents)).") }
+        if macCount > 0 { parts.append(Words.Parking.onMac(agents: names(macAgents))) }
         if asksOnlyMac {
-            parts.append(model.isHomeClosed ? "Os agentes do Windows continuam." : "O Windows está ligado pela internet, e os agentes de lá continuam.")
+            parts.append(model.isHomeClosed ? Words.Parking.windowsGoesOn : Words.Parking.windowsAway)
         }
-        if windowsCount > 0, !asksOnlyMac { parts.append("No Windows: \(names(model.windowsAgents)), e o Windows fica livre.") }
-        parts.append("São os agentes em segundo plano (claude --bg).")
+        if windowsCount > 0, !asksOnlyMac { parts.append(Words.Parking.onWindows(agents: names(model.windowsAgents))) }
+        parts.append(Words.Parking.inBackground)
         if !model.macTerminalAgents.isEmpty {
-            parts.append("Ficam ligados os abertos num terminal: \(names(model.macTerminalAgents)).")
+            parts.append(Words.Parking.terminals(agents: names(model.macTerminalAgents)))
         }
-        parts.append("O \"Retomar\" traz cada um de volta de onde parou.")
+        parts.append(Words.Parking.picksUp)
         parts.append(MacParker.turnNote(waitSeconds: Int(MacParker.defaultWaitLimit.components.seconds)))
         return parts.joined(separator: "\n\n")
     }
@@ -223,7 +218,7 @@ struct ParkRunPanel: View {
                 if let note = run.note { Text(note).foregroundStyle(.secondary) }
                 Spacer()
                 if !run.isRunning, run.question == nil {
-                    Button("Fechar") { model.parkRun = nil }.buttonStyle(.borderless)
+                    Button(Words.Buttons.close) { model.parkRun = nil }.buttonStyle(.borderless)
                 }
             }
             if let question = run.question, !run.isRunning {
@@ -265,11 +260,11 @@ struct ParkRunPanel: View {
 
     private func label(_ state: ParkRunState.RowState) -> String {
         switch state {
-        case .waiting: "terminando o turno"
-        case .working: run.kind == .resume ? "voltando…" : "parando…"
-        case .parked: "estacionado"
-        case .parkedButMayWake: "estacionado, mas outro programa ainda pode acordar"
-        case .resumed: "voltou"
+        case .waiting: Words.Parking.finishing
+        case .working: run.kind == .resume ? Words.Parking.returning : Words.Parking.stopping
+        case .parked: Words.Parking.parked
+        case .parkedButMayWake: Words.Parking.mayWake
+        case .resumed: Words.Parking.isBack
         case .problem(let why): why
         }
     }

@@ -3,10 +3,10 @@ public struct StillWorking: Sendable, Equatable {
         case slow, unread, changed
     }
 
-    public static let wait = "Esperar mais"
-    public static let stop = "Parar mesmo assim"
-    public static let keep = "Deixar ligado"
-    public static let cost = "\"\(stop)\" para todos agora, e o que estiver no meio se perde."
+    public static var wait: String { Words.StillWorking.wait }
+    public static var stop: String { Words.StillWorking.stop }
+    public static var keep: String { Words.StillWorking.keep }
+    public static var cost: String { Words.StillWorking.cost(button: stop) }
 
     public var why: Why
     public var names: [String]
@@ -27,25 +27,20 @@ public struct StillWorking: Sendable, Equatable {
     }
 
     public func words(on device: SessionDevice) -> String {
-        let (state, place) =
-            switch device {
-            case .mac: ("O Mac ainda não desligou", "do Mac")
-            case .windows: ("O Windows ainda não está livre", "do Windows")
-            }
-        let isOne = names.count == 1
+        let (who, isOne) = (Self.list(names), names.count == 1)
         let reason =
             switch why {
-            case .slow: "\(Self.list(names)) \(isOne ? "continua" : "continuam") trabalhando depois de \(waited)"
-            case .unread: "passaram \(waited) e não consegui ver se os agentes terminaram"
-            case .changed: "\(Self.list(names)) \(isOne ? "começou" : "começaram") a trabalhar depois da pergunta"
+            case .slow: isOne ? Words.StillWorking.slowOne(agents: who, time: waited) : Words.StillWorking.slowMany(agents: who, time: waited)
+            case .unread: Words.StillWorking.unread(time: waited)
+            case .changed: isOne ? Words.StillWorking.changedOne(agents: who) : Words.StillWorking.changedMany(agents: who)
             }
-        return "\(state): \(reason). Nenhum agente \(place) foi parado."
+        return switch device {
+        case .mac: Words.StillWorking.macNot(reason: reason)
+        case .windows: Words.StillWorking.windowsNot(reason: reason)
+        }
     }
 
-    static func list(_ names: [String]) -> String {
-        guard let last = names.last, names.count > 1 else { return names.first ?? "" }
-        return "\(names.dropLast().joined(separator: ", ")) e \(last)"
-    }
+    static func list(_ names: [String]) -> String { Words.list(names) }
 }
 
 public enum TurnsRule: Sendable, Equatable {

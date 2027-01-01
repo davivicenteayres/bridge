@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { frame } from "../words/pausing.ts";
 
 export type WindowWord = "minimizar" | "maximizar" | "fechar" | "arrastar" | "menu";
 
@@ -19,10 +20,18 @@ export function rowWord(press: RowPress): WindowWord | null {
 }
 
 export const windowTexts = {
-  minimize: "Minimizar a janela",
-  maximize: "Maximizar a janela",
-  restore: "Restaurar a janela",
-  close: "Fechar a janela",
+  get minimize() {
+    return frame.minimize();
+  },
+  get maximize() {
+    return frame.maximize();
+  },
+  get restore() {
+    return frame.restore();
+  },
+  get close() {
+    return frame.close();
+  },
 };
 
 export type WindowSource = {

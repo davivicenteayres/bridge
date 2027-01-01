@@ -23,13 +23,13 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     static func stayedMessage(_ a: CrossingAgent) -> String {
-        "A Bridge desfez a ida pro Mac: você continua no Windows, na mesma pasta. Continue de onde parou."
+        Words.ToAgent.stayedWindows
     }
 
-    static let nothingSaid = "Esse agente ainda não recebeu nenhuma mensagem, então não tem o que levar. Abra um novo no Mac."
+    static var nothingSaid: String { Words.Crossing.nothingSaid }
 
     func folder(_ a: CrossingAgent, _ step: CrossingStep) throws(CrossingError) -> String {
-        guard let folder = a.windowsFolder else { throw .failed(step, "não sei a pasta do agente no Windows") }
+        guard let folder = a.windowsFolder else { throw .failed(step, Words.Crossing.folderUnknown) }
         return folder
     }
 
@@ -58,28 +58,28 @@ public struct NativeCrossingOps: CrossingOps {
     }
 
     public func preflight(_ a: CrossingAgent) async throws(CrossingError) -> [CrossingFile] {
-        guard let folder = a.windowsFolder else { throw .refused("Não sei a pasta do agente no Windows.", twin: false) }
+        guard let folder = a.windowsFolder else { throw .refused(Words.Crossing.folderUnknownFull, twin: false) }
         let conversation = Self.conversationPath(a, folder: folder)
         async let listed = session(a)
         async let head = a.filesStay ? nil : windows.git(Self.askBranch, in: folder)
         async let talk = windows.info(conversation)
-        async let otherRepo = a.filesStay ? nil : sameRepoProblem(a, folder: folder, destination: "do Mac")
+        async let otherRepo = a.filesStay ? nil : sameRepoProblem(a, folder: folder, destination: Words.Crossing.onMac)
 
         let found: BackgroundSession?
         switch await listed {
-        case .failed(let why): throw .refused("Não consegui ver os agentes do Windows: \(why)", twin: false)
+        case .failed(let why): throw .refused(Words.Crossing.agentsUnread(why: why), twin: false)
         case .listed(let s): found = s
         }
-        guard let found, found.shortID != nil else { throw .refused("Não achei o agente \(a.sessionID) no Windows.", twin: false) }
-        guard found.kind == .background else { throw .refused("O agente \(a.sessionID) não é de segundo plano (claude --bg).", twin: false) }
-        guard Self.sameFolder(found.cwd, folder) else { throw .refused("O agente \(a.sessionID) roda em outra pasta no Windows.", twin: false) }
+        guard let found, found.shortID != nil else { throw .refused(Words.Crossing.agentMissing(id: a.sessionID), twin: false) }
+        guard found.kind == .background else { throw .refused(Words.Crossing.notBackground(id: a.sessionID), twin: false) }
+        guard Self.sameFolder(found.cwd, folder) else { throw .refused(Words.Crossing.otherFolder(id: a.sessionID), twin: false) }
 
         let branch: String? = if let head = await head { try Self.windowsBranch(head, folder) } else { nil }
 
         switch await talk {
-        case .failure(let problem): throw .refused("Não consegui olhar a conversa no Windows: \(problem)", twin: false)
+        case .failure(let problem): throw .refused(Words.Crossing.talkUnread(why: "\(problem)"), twin: false)
         case .success(nil) where found.state == .fresh: throw .refused(Self.nothingSaid, twin: false)
-        case .success(nil): throw .refused("Não achei a conversa \(a.sessionID) no Windows.", twin: false)
+        case .success(nil): throw .refused(Words.Crossing.talkMissing(id: a.sessionID), twin: false)
         case .success: break
         }
 
@@ -130,17 +130,16 @@ public struct NativeCrossingOps: CrossingOps {
     static let askBranch = ["symbolic-ref", "-q", "--short", "HEAD"]
 
     static func windowsBranch(_ head: CommandResult, _ folder: String) throws(CrossingError) -> String {
-        if head.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe no Windows.", twin: false) }
+        if head.exitCode == WindowsCommands.folderMissing { throw .refused(Words.Crossing.noFolderOnWindows(folder: folder), twin: false) }
         let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard head.succeeded, MacCrossingSide.isBranch(branch) else {
-            throw .refused("O projeto no Windows não está num branch (HEAD solto): ponha num branch antes de mover.", twin: false)
+            throw .refused(Words.Crossing.looseHeadWindows, twin: false)
         }
         return branch
     }
 
-    static let standardMoved = "A pasta padrão do Mac mudou agora há pouco. Tente de novo."
-    static let standardUntrusted =
-        "O Claude ainda não confia na pasta padrão do Mac. Abra um agente nela uma vez e diga que confia."
+    static var standardMoved: String { Words.Crossing.standardMoved }
+    static var standardUntrusted: String { Words.Crossing.standardNotTrusted }
 
     func readyStandard(_ a: CrossingAgent) throws(CrossingError) {
         let folder: String
@@ -161,31 +160,31 @@ public struct NativeCrossingOps: CrossingOps {
         async let macRoots = macSide.git(a, ["rev-list", "--max-parents=0", "--all"])
         async let windowsRoots = windows.git(["rev-list", "--max-parents=0", "--all"], in: folder)
         let (m, w) = await (macShallow, windowsShallow)
-        for (r, side) in [(m, "do Mac"), (w, "do Windows")] {
-            guard r.succeeded else { return "Não consegui olhar o repo \(side): \(MacCrossingSide.why(r))" }
+        for (r, side) in [(m, Words.Crossing.onMac), (w, Words.Crossing.onWindows)] {
+            guard r.succeeded else { return Words.Crossing.repoUnread(side: side, why: MacCrossingSide.why(r)) }
             if r.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == "true" {
                 return
-                    "O repo \(side) é um clone raso: não dá pra conferir que é o mesmo repo dos dois lados. Rode `git fetch --unshallow` nele antes de mover."
+                    Words.Crossing.repoShallow(side: side)
             }
         }
         let (mr, wr) = await (macRoots, windowsRoots)
-        guard let mine = Self.roots(mr) else { return "Não consegui ler o começo do histórico do repo do Mac: \(MacCrossingSide.why(mr))" }
-        guard let theirs = Self.roots(wr) else { return "Não consegui ler o começo do histórico do repo do Windows: \(MacCrossingSide.why(wr))" }
+        guard let mine = Self.roots(mr) else { return Words.Crossing.rootsMac(why: MacCrossingSide.why(mr)) }
+        guard let theirs = Self.roots(wr) else { return Words.Crossing.rootsWindows(why: MacCrossingSide.why(wr)) }
         guard mine.isDisjoint(with: theirs) else { return nil }
         return
-            "A pasta \(destination) é de outro repo (nenhum commit inicial em comum com o do outro computador): confira a pasta escolhida pro projeto antes de mover."
+            Words.Crossing.otherRepo(side: destination)
     }
 
     func branchProblem(_ a: CrossingAgent, folder: String, branch: String) async -> String? {
         let mine = await macSide.git(a, ["rev-parse", "-q", "--verify", "refs/heads/\(branch)"])
         guard mine.succeeded else { return nil }
         let sha = mine.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard MacCrossingSide.isSHA(sha) else { return "Não consegui ler o branch \(branch) no Mac." }
+        guard MacCrossingSide.isSHA(sha) else { return Words.Crossing.branchUnreadMac(branch: branch) }
         let behind = await windows.git(["merge-base", "--is-ancestor", sha, "refs/heads/\(branch)"], in: folder)
         switch behind.exitCode {
         case 0: return nil
         case 1, 128: return MacCrossingSide.losesCommits(branch)
-        default: return "Não consegui comparar o branch \(branch) do Mac com o do Windows: \(MacCrossingSide.why(behind))"
+        default: return Words.Crossing.compareMac(branch: branch, why: MacCrossingSide.why(behind))
         }
     }
 
@@ -197,7 +196,7 @@ public struct NativeCrossingOps: CrossingOps {
 
     public func giveOldSeatBack(_ seat: ParkedSeat, _ a: CrossingAgent, on device: SessionDevice) async -> SessionError? {
         if device == .mac { return await macSessions.bindSeat(seat, sessionID: a.sessionID, in: a.macFolder) }
-        guard let folder = a.windowsFolder else { return .invalid("não sei a pasta do agente no Windows") }
+        guard let folder = a.windowsFolder else { return .invalid(Words.Crossing.folderUnknown) }
         return await windows.giveOldSeatBack(seat, sessionID: a.sessionID, in: folder)
     }
 
@@ -226,14 +225,14 @@ public struct NativeCrossingOps: CrossingOps {
         case .listed(let s): found = s
         }
         guard let found, let pid = found.pid else { return }
-        guard let shortID = found.shortID else { throw .failed(.stopAgent, "a lista do Windows não trouxe o id curto do agente") }
+        guard let shortID = found.shortID else { throw .failed(.stopAgent, Words.Crossing.noIdWindows) }
         if let problem = await windows.stop(shortID) { throw .failed(.stopAgent, problem.description) }
         for _ in 0..<stopTries {
             if case .listed(let now) = await session(a), now?.isAlive != true, await windows.isRunning(pid: pid) == false { return }
             if Task.isCancelled { throw .cancelled }
             try? await Task.sleep(for: stopStep)
         }
-        throw .failed(.stopAgent, "o Claude não fechou no Windows (processo \(pid))")
+        throw .failed(.stopAgent, Words.Crossing.stillOpenWindows(pid: "\(pid)"))
     }
 
     public func restartAgent(_ a: CrossingAgent, options: [String]?) async throws(CrossingError) {
@@ -245,7 +244,7 @@ public struct NativeCrossingOps: CrossingOps {
         case .success, .failure(.stillRunning):
             return
         case .failure(let problem):
-            throw .failed(.stopAgent, "não consegui retomar o agente no Windows: \(problem)")
+            throw .failed(.stopAgent, Words.Crossing.notResumed(why: "\(problem)"))
         }
     }
 
@@ -256,7 +255,7 @@ public struct NativeCrossingOps: CrossingOps {
         async let changes = windows.git(["status", "--porcelain"], in: folder)
         let (on, at, status) = await (head, commit, changes)
         let branch = on.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard on.succeeded, MacCrossingSide.isBranch(branch) else { throw .failed(.commitWork, "o projeto não está num branch") }
+        guard on.succeeded, MacCrossingSide.isBranch(branch) else { throw .failed(.commitWork, Words.Crossing.noBranch) }
         let base = try Self.sha(at, .commitWork)
         guard status.succeeded else { throw .failed(.commitWork, MacCrossingSide.why(status)) }
         guard !status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return CodeSnapshot(branch: branch, base: base) }
@@ -282,7 +281,7 @@ public struct NativeCrossingOps: CrossingOps {
 
     static func sha(_ r: CommandResult, _ step: CrossingStep) throws(CrossingError) -> String {
         let out = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard r.succeeded, MacCrossingSide.isSHA(out) else { throw .failed(step, "saída inesperada do git no Windows") }
+        guard r.succeeded, MacCrossingSide.isSHA(out) else { throw .failed(step, Words.Crossing.oddGit) }
         return out
     }
 
@@ -291,11 +290,11 @@ public struct NativeCrossingOps: CrossingOps {
         let folder = try folder(a, .commitWork)
         let now = try? await sha(["rev-parse", "HEAD"], in: folder, .commitWork)
         guard now == wip else {
-            return "O branch \(code.branch) do Windows andou depois da travessia: o trabalho novo ficou, "
-                + "e o commit WIP dela (\(wip.prefix(10))) ficou no histórico."
+            return Words.Crossing.branchMoved(branch: code.branch)
+                + Words.Crossing.wipInHistory(commit: "\(wip.prefix(10))")
         }
         let r = await windows.git(["reset", "-q", "--mixed", code.base], in: folder)
-        guard r.succeeded else { throw .failed(.commitWork, "não consegui desfazer o commit WIP no Windows: \(MacCrossingSide.why(r))") }
+        guard r.succeeded else { throw .failed(.commitWork, Words.Crossing.wipNotUndoneWindows(why: MacCrossingSide.why(r))) }
         return nil
     }
 
@@ -333,15 +332,15 @@ public struct NativeCrossingOps: CrossingOps {
             throw .failed(
                 .bringCode,
                 made.succeeded
-                    ? "o branch no Windows não está no commit esperado (\(code.tip.prefix(10)))"
-                    : "não consegui empacotar o código no Windows: \(MacCrossingSide.why(made))")
+                    ? Words.Crossing.wrongCommit(commit: "\(code.tip.prefix(10))")
+                    : Words.Crossing.notPackedWindows(why: MacCrossingSide.why(made)))
         }
         let local = "\(scratch)/kb-\(a.sessionID).bundle"
         let got = await windows.download(remote, to: local, replace: true)
         _ = await windows.remove(remote)
         switch got {
-        case .failure(let problem): throw .failed(.bringCode, "o código não chegou do Windows: \(problem)")
-        case .success(nil): throw .failed(.bringCode, "o pacote do código sumiu do Windows antes de vir")
+        case .failure(let problem): throw .failed(.bringCode, Words.Crossing.codeNotCome(why: "\(problem)"))
+        case .success(nil): throw .failed(.bringCode, Words.Crossing.packGone)
         case .success: break
         }
         defer { try? FileManager.default.removeItem(atPath: local) }
@@ -361,7 +360,7 @@ public struct NativeCrossingOps: CrossingOps {
             there.sha256 == WindowsFiles.sha256(ofFile: file.macPath)
         {
             if file.kind == .conversation { _ = try await carryResults(file, .toMac) }
-            if let problem = await windows.remove(file.windowsPath) { throw .failed(step, "não consegui apagar no Windows: \(problem)") }
+            if let problem = await windows.remove(file.windowsPath) { throw .failed(step, Words.Crossing.notErasedWindows(why: "\(problem)")) }
             return true
         }
         var replace = file.kind == .cursor || file.kind == .seen
@@ -375,17 +374,17 @@ public struct NativeCrossingOps: CrossingOps {
         let got = await windows.download(file.windowsPath, to: file.macPath, replace: replace)
         if case .success(.some) = got {} else { await dropResults(file, added, after: .toMac) }
         switch got {
-        case .failure(.exists): throw .failed(step, "já existe no Mac: \(file.macPath)")
+        case .failure(.exists): throw .failed(step, Words.Crossing.existsMac(path: file.macPath))
         case .failure(let problem): throw .failed(step, problem.description)
         case .success(nil):
             if file.optional { return false }
-            throw .failed(step, "o arquivo sumiu do Windows antes de vir")
+            throw .failed(step, Words.Crossing.fileGone)
         case .success: break
         }
         if file.kind == .conversation { return true }
         if let problem = await windows.remove(file.windowsPath) {
             try? FileManager.default.removeItem(atPath: file.macPath)
-            throw .failed(step, "não consegui apagar no Windows, então desfiz no Mac: \(problem)")
+            throw .failed(step, Words.Crossing.undoneMac(why: "\(problem)"))
         }
         return true
     }
@@ -395,12 +394,12 @@ public struct NativeCrossingOps: CrossingOps {
         let fm = FileManager.default
         let there: WindowsFiles.RemoteFile?
         switch await windows.info(file.windowsPath) {
-        case .failure(let problem): throw .failed(step, "não consegui olhar o Windows: \(problem)")
+        case .failure(let problem): throw .failed(step, Words.Crossing.windowsUnseen(why: "\(problem)"))
         case .success(let remote): there = remote
         }
         guard fm.fileExists(atPath: file.macPath) else {
             if file.optional || there != nil { return false }
-            throw .failed(step, "não achei no Mac pra levar: \(file.macPath)")
+            throw .failed(step, Words.Crossing.missingMac(path: file.macPath))
         }
         if file.kind == .conversation {
             let relation = there == nil ? nil : try await conversationRelation(file)
@@ -409,29 +408,29 @@ public struct NativeCrossingOps: CrossingOps {
         }
         var uploaded = false
         if let there, there.sha256 != WindowsFiles.sha256(ofFile: file.macPath) {
-            guard file.kind == .conversation else { throw .failed(step, "o Windows tem outro \(file.windowsPath): não troco") }
+            guard file.kind == .conversation else { throw .failed(step, Words.Crossing.otherOnWindows(path: file.windowsPath)) }
             switch try await conversationRelation(file) {
             case .macAhead?:
                 if let problem = await windows.upload(file.macPath, to: file.windowsPath, replace: true) {
-                    throw .failed(step, "não consegui levar ao Windows a conversa mais nova do Mac: \(problem)")
+                    throw .failed(step, Words.Crossing.newerNotSent(why: "\(problem)"))
                 }
             case .windowsAhead?, .same?:
                 break
             case .diverged?:
                 throw .failed(step, Self.divergedWhy)
             case nil:
-                throw .failed(step, "a conversa sumiu de um dos dois computadores enquanto eu comparava")
+                throw .failed(step, Words.Crossing.talkVanished)
             }
         } else if there == nil {
             if let problem = await windows.upload(file.macPath, to: file.windowsPath, replace: false) {
-                throw .failed(step, "não consegui levar ao Windows: \(problem)")
+                throw .failed(step, Words.Crossing.notSent(why: "\(problem)"))
             }
             uploaded = true
         }
         try? fm.removeItem(atPath: file.macPath)
         if fm.fileExists(atPath: file.macPath) {
             if uploaded { _ = await windows.remove(file.windowsPath) }
-            throw .failed(step, "não consegui apagar no Mac: \(file.macPath)")
+            throw .failed(step, Words.Crossing.notErasedMac(path: file.macPath))
         }
         return true
     }
@@ -445,7 +444,7 @@ public struct NativeCrossingOps: CrossingOps {
             throw .failed(.startOnMac, problem.description)
         case .success(let started) where started.isCopy:
             _ = await macSessions.stop(started.shortID)
-            throw .failed(.startOnMac, "o Claude abriu uma cópia da conversa em vez de retomar a mesma")
+            throw .failed(.startOnMac, Words.Crossing.copyOpened)
         case .success(let started):
             if started.tookOptions, let preset = a.preset {
                 opened.remember(started, preset: preset)
@@ -460,7 +459,7 @@ public struct NativeCrossingOps: CrossingOps {
         return listed.sessions.contains { $0.sessionID == a.sessionID && $0.isAlive }
     }
 
-    static let divergedWhy = "a conversa mudou no Mac e no Windows: não troco nenhuma das duas"
+    static var divergedWhy: String { Words.Crossing.diverged }
 
     public func conversationRelation(_ file: CrossingFile) async throws(CrossingError) -> ConversationRelation? {
         let step = CrossingStep.moveConversation
@@ -469,32 +468,32 @@ public struct NativeCrossingOps: CrossingOps {
         let copy = fm.temporaryDirectory.appending(path: "kb-conversa-\(UUID().uuidString).jsonl").path
         defer { try? fm.removeItem(atPath: copy) }
         switch await windows.download(file.windowsPath, to: copy, replace: true) {
-        case .failure(let problem): throw .failed(step, "não consegui ler a conversa do Windows pra comparar: \(problem)")
+        case .failure(let problem): throw .failed(step, Words.Crossing.notComparedWhy(why: "\(problem)"))
         case .success(nil): return nil
         case .success: break
         }
-        guard let there = fm.contents(atPath: copy) else { throw .failed(step, "não consegui ler a conversa do Windows pra comparar") }
+        guard let there = fm.contents(atPath: copy) else { throw .failed(step, Words.Crossing.notCompared) }
         return ConversationRelation(mac: mac, windows: there)
     }
 
     static func twoAwake(on device: SessionDevice) -> String {
-        "O agente ainda roda no \(device.label) e não consegui pará-lo lá: pare um dos dois. Não mexi na conversa nem no código de lá."
+        Words.Crossing.stillRunsThere(computer: Words.place(device.label))
     }
 
     static func wokenAtTheEnd(on device: SessionDevice) -> String {
-        "Outro programa acordou o agente no \(device.label) no fim da mudança. Parei-o lá, e não mexi na conversa nem no código de lá."
+        Words.Crossing.wokenThere(computer: Words.place(device.label))
     }
 
     static func leftAsItWas(on device: SessionDevice, _ why: String) -> String {
-        "Não consegui ver os agentes do \(device.label) (\(why)). Não mexi na conversa nem no código de lá: o agente pode ter sido acordado."
+        Words.Crossing.unseenThere(computer: Words.place(device.label), why: why)
     }
 
     static func keptInList(on device: SessionDevice) -> String {
-        "Ele continua na lista do Claude no \(device.label), parado, porque trabalha num worktree do Claude: outro programa ainda pode acordá-lo."
+        Words.Crossing.staysListed(computer: Words.place(device.label))
     }
 
     public func releaseWindows(_ a: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
-        guard let folder = a.windowsFolder else { return ["Não sei a pasta do agente no Windows: a conversa ficou lá também."] }
+        guard let folder = a.windowsFolder else { return [Words.Crossing.talkStayedUnknown] }
         let listed = await session(a)
         if case .listed(let found?) = listed, found.isAlive {
             do { _ = try await stopAgent(a, takesOff: false) } catch { return [Self.twoAwake(on: .windows)] }
@@ -510,7 +509,7 @@ public struct NativeCrossingOps: CrossingOps {
         var warnings: [String] = []
         let conversation = Self.conversationPath(a, folder: folder)
         if let problem = await windows.remove(conversation) {
-            warnings.append("A conversa ficou também no Windows (\(problem)): apague ~/\(conversation) lá.")
+            warnings.append(Words.Crossing.talkStayedWindows(why: "\(problem)", path: conversation))
         }
         let talk = CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation(a))
         if let left = await leaveResults(talk, onWindows: true) { warnings.append(left) }
@@ -521,7 +520,7 @@ public struct NativeCrossingOps: CrossingOps {
             warnings.append(Self.keptInList(on: .windows))
         case .listed(let found?):
             if let shortID = found.shortID, let problem = await windows.removeJob(shortID) {
-                warnings.append("O agente continua na lista do Windows (\(problem)).")
+                warnings.append(Words.Crossing.listedWindows(why: "\(problem)"))
             }
         case .listed(nil):
             break
@@ -538,7 +537,7 @@ public struct NativeCrossingOps: CrossingOps {
         case .asBefore: return []
         case .kept: return [project.stayed(a.handle)]
         case .notDone where now != nil && now != wip: return [project.committed(over: wip)]
-        case .notDone: return ["O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10)))."]
+        case .notDone: return [Words.Crossing.wipLeftWindows(commit: "\(wip.prefix(10))")]
         }
     }
 }

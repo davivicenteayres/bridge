@@ -48,13 +48,11 @@ public struct Vouching: Equatable, Sendable {
 
     public var isOver: Bool { if case .over = step { true } else { false } }
 
-    private static let elsewhere = Said("Já foi respondido em outro computador.")
-    private static let there = "Comece de novo no computador novo."
-    private static let tooLate = Said("O tempo acabou", "Nada foi ligado. \(there)")
-    private static let gone = Said("Este pedido já acabou", "Daqui, nada foi ligado.")
-    private static let notOpened = Said("Não deu para abrir a confirmação", "Nada foi ligado.")
-    private static let lookThere = "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele."
-    private static let unsure = Said("Não sei se a autorização chegou", lookThere)
+    private static var elsewhere: Said { Said(Words.Vouch.elsewhere) }
+    private static var tooLate: Said { Said(Words.Vouch.tooLate, Words.Vouch.startThere) }
+    private static var gone: Said { Said(Words.Vouch.gone, Words.Vouch.nothingHere) }
+    private static var notOpened: Said { Said(Words.Vouch.notOpened, Words.JoinEnd.nothing) }
+    private static var unsure: Said { Said(Words.Vouch.unsure, Words.Vouch.lookThere) }
     private static let soon = 3.0
 
     public static func next(after now: Vouching?, among all: [Asked], replied: Set<UInt64>, isTyping: Bool = false, at: Date = .now) -> Vouching? {
@@ -78,22 +76,20 @@ public struct Vouching: Equatable, Sendable {
 
     public static func said(_ ended: HostEnded, on server: String) -> Said? {
         switch ended {
-        case .vouched: return Said("Autorizado", "O computador novo já pode abrir agentes em \(server).", isGood: true)
+        case .vouched: return Said(Words.Vouch.approved, Words.Vouch.mayOpen(server: server), isGood: true)
         case .givenUp, .cancelled: return nil
         case .notDone(let why):
             switch why {
             case .wrongNumber:
-                return Said(
-                    "Os números não são iguais. Nada foi ligado.", "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
-                    "Se foi engano, comece de novo no computador novo. O número muda.")
+                return Said(Words.JoinEnd.notEqual, Words.JoinEnd.stopNow, Words.Vouch.byMistake)
             case .expired: return tooLate
-            case .tooManyTries, .tooManyToday: return Said("Chega por hoje", "Foram muitas tentativas neste computador. Tente amanhã.")
+            case .tooManyTries, .tooManyToday: return Said(Words.JoinEnd.enough, Words.JoinEnd.tomorrow)
             case .answeredElsewhere: return elsewhere
             case .notThere: return gone
             case .noAnswer: return unsure
-            case .notAccepted: return Said("Você não confirmou", "O Touch ID foi cancelado. Nada foi ligado. \(there)")
-            case .failed: return Said("Não deu para autorizar", "Nada foi ligado. \(there)")
-            default: return Said("Não deu para autorizar", lookThere)
+            case .notAccepted: return Said(Words.JoinEnd.notConfirmed, Words.Vouch.wasCanceled(lock: "Touch ID"))
+            case .failed: return Said(Words.Vouch.failed, Words.Vouch.startThere)
+            default: return Said(Words.Vouch.failed, Words.Vouch.lookThere)
             }
         default: return unsure
         }
@@ -105,26 +101,24 @@ public struct Vouching: Equatable, Sendable {
             let system = machines.first { $0.machine == machine }?.saysItIs
             let place =
                 if let name = names[machine], !ComputerHub.isUnnamed(name) {
-                    "em “\(name)”"
+                    Words.Vouch.onNamed(name: name)
                 } else {
                     switch system {
-                    case .mac: "no Mac"
-                    case .windows: "no Windows"
-                    case .linux: "no Linux"
-                    case .unknown, nil: "em outro computador seu"
+                    case .mac: Words.Vouch.onMac
+                    case .windows: Words.Vouch.onWindows
+                    case .linux: Words.Vouch.onLinux
+                    case .unknown, nil: Words.Vouch.onOther
                     }
                 }
             if !places.contains(place) { places.append(place) }
         }
-        let last = places.popLast() ?? "em outro computador seu"
-        let place = places.isEmpty ? last : "\(places.joined(separator: ", ")) ou \(last)"
-        return "Agora abra a Bridge \(place) e digite lá este número."
+        return Words.Vouch.openThere(place: places.isEmpty ? Words.Vouch.onOther : Words.either(places))
     }
 
     public static func confirms(_ machine: HostMachine, controls: Bool, among all: [HostComputer]) -> [String] {
         guard controls else { return [] }
         return all.filter { !$0.controls && !$0.waiting && $0.machine != machine }.map {
-            "Para o tirar de “\(ComputerHub.name(of: $0))”, você confirma a seguir. Saem também os que ele deixou entrar lá."
+            Words.Vouch.takesOut(name: ComputerHub.name(of: $0))
         }
     }
 
@@ -132,7 +126,7 @@ public struct Vouching: Equatable, Sendable {
         var lines: [String] = []
         for machine in vouched {
             let line =
-                "\(names[machine].map { "“\($0)”" } ?? "Outro computador seu") também perde a ligação com “\(server)”: entrou nele com o sim deste computador."
+                names[machine].map { Words.Vouch.leavesToo(name: $0, server: server) } ?? Words.Vouch.otherLeavesToo(server: server)
             if !lines.contains(line) { lines.append(line) }
         }
         return lines

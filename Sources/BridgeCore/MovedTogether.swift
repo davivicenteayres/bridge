@@ -30,30 +30,29 @@ public struct MovedTogether: Sendable, Equatable {
     private func names(_ outcome: Outcome) -> [String] { agents.filter { $0.outcome == outcome }.map(\.name) }
 
     public var title: String {
-        if agents.count == 1 { return "O \(agents[0].name) não chegou no \(to)." }
-        return switch names(.done).count {
-        case 0: "Ninguém chegou no \(to)."
-        case 1: "Chegou 1 de \(agents.count) no \(to)."
-        case let done: "Chegaram \(done) de \(agents.count) no \(to)."
-        }
+        let (computer, done) = (Words.place(to), names(.done).count)
+        if agents.count == 1 { return Words.MovedTogether.onlyOne(agent: agents[0].name, computer: computer) }
+        return done == 0
+            ? Words.MovedTogether.nobody(computer: computer) : Words.MovedTogether.some(count: done, total: String(agents.count), computer: computer)
     }
 
     public var lines: [String] {
         var lines: [String] = []
         let here = names(.done)
-        if !here.isEmpty { lines.append("Já no \(to): \(Self.listed(here)).") }
+        if !here.isEmpty { lines.append(Words.MovedTogether.already(computer: Words.place(to), who: Words.list(here))) }
         for one in agents {
             guard case .failed(let why) = one.outcome else { continue }
             let said = why.hasSuffix(".") ? why : "\(why)."
-            lines.append(agents.count == 1 ? said.prefix(1).uppercased() + said.dropFirst() : "O \(one.name) não chegou: \(said)")
+            lines.append(agents.count == 1 ? said.prefix(1).uppercased() + said.dropFirst() : Words.MovedTogether.failed(agent: one.name, why: said))
         }
         let stayed = names(.notTried)
-        if !stayed.isEmpty { lines.append("\(CrossingPlan.subject(stayed)) não \(stayed.count == 1 ? "saiu" : "saíram") do \(from).") }
+        if !stayed.isEmpty {
+            let (who, computer) = (Words.subject(stayed), Words.place(from))
+            lines.append(
+                stayed.count == 1
+                    ? Words.MovedTogether.stayedOne(who: who, computer: computer) : Words.MovedTogether.stayedMany(who: who, computer: computer))
+        }
         return lines
-    }
-
-    private static func listed(_ names: [String]) -> String {
-        names.count == 1 ? names[0] : "\(names.dropLast().joined(separator: ", ")) e \(names[names.count - 1])"
     }
 }
 

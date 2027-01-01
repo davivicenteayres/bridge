@@ -13,39 +13,39 @@ struct StartAgainView: View {
     let start: () -> Void
     let close: () -> Void
 
-    private var it: String { name.map { "“\($0)”" } ?? "o outro" }
+    private var it: String { name.map { Words.StartAgain.named(name: $0) } ?? Words.StartAgain.theOther }
 
     private var title: String {
-        if isAll { return "Todos os seus computadores esqueceram este" }
-        if !mayStart, let by { return "“\(by)” tirou este Mac de \(name.map { "“\($0)”" } ?? "outro computador seu")" }
-        return name == nil ? "Outro computador seu esqueceu este" : "\(it) esqueceu este computador"
+        if isAll { return Words.StartAgain.byAll }
+        if !mayStart, let by { return Words.StartAgain.tookOut(by: by, here: Words.Places.thisMac, from: name == nil ? Words.StartAgain.anotherYours : it) }
+        return name.map { Words.StartAgain.byNamed(name: $0) } ?? Words.StartAgain.byOther
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Button(action: close) { Label("Ponte", systemImage: "chevron.left").scaledFont(.callout) }
+                Button(action: close) { Label(Words.Tabs.ponte, systemImage: "chevron.left").scaledFont(.callout) }
                     .buttonStyle(.plain)
                     .foregroundStyle(.quietText)
-                Text("Juntar computador").scaledFont(.largeTitle) { $0.bold() }
+                Text(Words.Join.title).scaledFont(.largeTitle) { $0.bold() }
             }
             VStack(spacing: 12) {
                 Text(title).scaledFont(.title2) { $0.bold() }
                 if mayStart {
-                    Text("Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta de novo. Os agentes continuam.")
+                    Text(Words.StartAgain.fromZero)
                     Text(
                         isAll
-                            ? "Se não foi você, esqueça \(it) primeiro. Depois, comece do zero."
-                            : "Se não foi você, esqueça \(it). Continuam as pontes com quem ainda não esqueceu este computador.")
+                            ? Words.StartAgain.notYouAll(it: it)
+                            : Words.StartAgain.notYou(it: it))
                 } else {
-                    Text("Ele só recebe agentes, por isso este computador continua na sua conta. Esqueça \(it) aqui também.")
-                    Text("Para juntar os dois de novo, rode nele `bridge-host start-over` e depois `bridge-host join`.")
+                    Text(Words.StartAgain.receivesOnly(it: it))
+                    HostCommand.marked(Words.StartAgain.runThere)
                 }
                 ForEach(confirms, id: \.self) { Text($0) }
                 if let problem { Text(problem).foregroundStyle(.decideText) }
                 HStack(spacing: 8) {
-                    GrowingButton("Esquecer \(it)", action: forget).buttonStyle(.bordered)
-                    if mayStart { GrowingButton("Começar do zero", action: start).buttonStyle(.bordered) }
+                    GrowingButton(Words.StartAgain.forget(it: it), action: forget).buttonStyle(.bordered)
+                    if mayStart { GrowingButton(Words.StartAgain.start, action: start).buttonStyle(.bordered) }
                 }
                 .disabled(isBusy)
             }

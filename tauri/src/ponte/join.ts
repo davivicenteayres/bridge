@@ -1,5 +1,6 @@
 import type { Computer } from "../computer.ts";
 import type { AccountEnded, AccountNews, Met } from "../host/people.ts";
+import { join, joinEnd, joinStep } from "../words/joining.ts";
 
 export type Joining =
   | { at: "calling" }
@@ -10,14 +11,14 @@ export type Joining =
   | { at: "vouch"; met: Met; endsAt: number; by: string[] }
   | { at: "joined"; machine: string }
   | { at: "unsure" }
-  | { at: "failed"; why: Failure; step: number };
+  | { at: "failed"; ended: AccountEnded; step: number };
 
-export const STEPS = [
-  "Achou o computador",
-  "Trocou as chaves",
-  "Conferiu os números",
-  "Abriu a ponte",
-] as const;
+export const steps = (): string[] => [
+  joinStep.found(),
+  joinStep.keys(),
+  joinStep.numbers(),
+  joinStep.linked(),
+];
 
 export type After = "again" | "account" | "close";
 export type Failure = { title: string; lines: string[]; first: After; second: After | null };
@@ -37,113 +38,61 @@ const account = (title: string, line: string): Failure => ({
   first: "account",
   second: null,
 });
-const inBoth = "Comece de novo nos dois.";
-
-const FORGOTTEN = "Este computador foi esquecido";
+const closing = (title: string, lines: string[], second: After | null = null): Failure => ({
+  title,
+  lines,
+  first: "close",
+  second,
+});
 
 export function failureOf(ended: AccountEnded, here: Computer): Failure {
   const why = typeof ended === "object" && "notDone" in ended ? ended.notDone : null;
+  const lock = here === "mac" ? "Touch ID" : "Windows Hello";
   switch (why) {
     case "wrongNumber":
-      return {
-        title: "Os números não são iguais. Nada foi ligado.",
-        lines: [
-          "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
-          "Se foi engano, comece de novo nos dois. Os números mudam.",
-        ],
-        first: "close",
-        second: "again",
-      };
+      return closing(joinEnd.notEqual(), [joinEnd.stopNow(), joinEnd.byMistake()], "again");
     case "wrongNumberThere":
-      return {
-        title: "O número digitado no outro não é este. Nada foi ligado.",
-        lines: [
-          "Se foi digitado certo, pare: alguém pode estar no meio da ligação.",
-          "Se foi engano, comece de novo nos dois. Os números mudam.",
-        ],
-        first: "close",
-        second: "again",
-      };
+      return closing(joinEnd.wrongThere(), [joinEnd.typedRight(), joinEnd.byMistake()], "again");
     case "notVouched":
-      return {
-        title: "Você disse que não no outro computador",
-        lines: ["Nada foi ligado."],
-        first: "close",
-        second: "again",
-      };
+      return closing(joinEnd.saidNo(), [joinEnd.nothing()], "again");
     case "otherStopped":
-      return again("O outro computador parou", inBoth);
+      return again(joinEnd.otherStopped(), joinEnd.inBoth());
     case "expired":
-      return again("Passaram os 5 minutos", `Os números venceram. ${inBoth}`);
+      return again(joinEnd.expired(), joinEnd.numbersExpired());
     case "notAccepted":
-      return again(
-        "Você não confirmou",
-        `O ${here === "mac" ? "Touch ID" : "Windows Hello"} foi cancelado. ${inBoth}`,
-      );
+      return again(joinEnd.notConfirmed(), joinEnd.wasCanceled({ lock }));
     case "needsUpdate":
-      return {
-        title: "A Bridge daqui é antiga",
-        lines: ["Nada foi ligado. Atualize a Bridge e tente de novo."],
-        first: "close",
-        second: null,
-      };
+      return closing(joinEnd.oldHere(), [joinEnd.updateHere()]);
     case "twoOthers":
-      return account(
-        "Há outros dois se juntando agora",
-        "Só dá um par de cada vez nesta conta. Se não é você, veja os computadores da conta.",
-      );
+      return account(joinEnd.twoOthers(), joinEnd.oneAtATime());
     case "tooManyTries":
     case "tooManyToday":
-      return {
-        title: "Chega por hoje",
-        lines: ["Foram muitas tentativas neste computador. Tente amanhã."],
-        first: "close",
-        second: null,
-      };
+      return closing(joinEnd.enough(), [joinEnd.tomorrow()]);
     case "noServer":
     case "noAnswer":
-      return again(
-        "Sem ligação com o servidor",
-        "Quem já está ligado continua ligado. Confira a internet.",
-      );
+      return again(joinEnd.noServer(), joinEnd.stillLinked());
     case "moving":
-      return again(
-        "Há um agente mudando de computador",
-        "Nada foi ligado. Espere ele chegar e junte de novo.",
-      );
+      return again(joinEnd.moving(), joinEnd.waitMove());
     case "noKey":
-      return again(
-        `O ${here === "mac" ? "Touch ID" : "Windows Hello"} não respondeu`,
-        `Nada foi ligado. Confira se ele está ativo neste computador e ${inBoth.toLowerCase()}`,
-      );
+      return again(joinEnd.noAnswer({ lock }), joinEnd.checkLock());
     case "forgottenHere":
-      return {
-        title: FORGOTTEN,
-        lines: ["Outro computador seu esqueceu este. Nada foi ligado."],
-        first: "close",
-        second: null,
-      };
+      return closing(joinEnd.forgotten(), [joinEnd.forgottenBy()]);
     case "needsAVouch":
-      return {
-        title: "Falta o sim de um computador seu",
-        lines: ["Os dois já têm pontes diferentes. Nada foi ligado."],
-        first: "close",
-        second: null,
-      };
+      return closing(join.needsYes(), [joinEnd.differentLinks()]);
     case "anotherAccount":
-      return account(
-        "As pontes daqui são de outra conta",
-        "Entre nela de novo, ou use “Trocar de conta…” para começar com esta. Nada foi ligado.",
-      );
+      return account(joinEnd.otherAccount(), joinEnd.enterOther());
     case "notInAnAccount":
-      return account("Entre na conta primeiro", "Os dois computadores precisam da mesma conta.");
+      return account(joinEnd.enterFirst(), joinEnd.bothNeed());
     default:
-      return again("Não deu para juntar", `Nada foi ligado. ${inBoth}`);
+      return again(joinEnd.failed(), joinEnd.failedLine());
   }
 }
 
 export const wasForgotten = (joining: Joining): boolean =>
-  joining.at === "failed" && joining.why.title === FORGOTTEN;
+  joining.at === "failed" &&
+  typeof joining.ended === "object" &&
+  "notDone" in joining.ended &&
+  joining.ended.notDone === "forgottenHere";
 
 const reached: Record<Joining["at"], number> = {
   calling: 0,
@@ -152,7 +101,7 @@ const reached: Record<Joining["at"], number> = {
   confirming: 3,
   theirs: 3,
   vouch: 3,
-  joined: STEPS.length,
+  joined: 4,
   unsure: 3,
   failed: 0,
 };
@@ -168,7 +117,7 @@ const isUnsure = (ended: AccountEnded) =>
   ended === "unsure" ||
   (typeof ended === "object" && "notDone" in ended && ended.notDone === "incomplete");
 
-export function hear(joining: Joining, news: AccountNews, now: number, here: Computer): Joining {
+export function hear(joining: Joining, news: AccountNews, now: number): Joining {
   if (joining.at === "joined" || joining.at === "unsure" || joining.at === "failed") return joining;
   if (news === "waitsForOther") return joining.at === "waiting" ? joining : waiting;
   if (news === "waitsForTheirYes") {
@@ -194,7 +143,7 @@ export function hear(joining: Joining, news: AccountNews, now: number, here: Com
     typeof ended === "object" && "notDone" in ended && ended.notDone === "wrongNumber";
   return {
     at: "failed",
-    why: failureOf(ended, here),
+    ended,
     step: isWrong ? 2 : stepOf(joining),
   };
 }
@@ -213,5 +162,7 @@ export const spaced = (number: string): string => `${number.slice(0, 3)} ${numbe
 
 export function leftOf(endsAt: number, now: number): string {
   const seconds = Math.max(0, Math.ceil((endsAt - now) / 1000));
-  return `Acaba em ${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, "0")}`;
+  return join.endsIn({
+    left: `${Math.floor(seconds / 60)}:${`${seconds % 60}`.padStart(2, "0")}`,
+  });
 }
