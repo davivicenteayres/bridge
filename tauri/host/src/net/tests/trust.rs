@@ -9,7 +9,7 @@ use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use tokio::time::timeout;
 
-use crate::net::{Guests, has_a_trust_list, secured};
+use crate::net::{Guests, secured};
 
 const SOON: Duration = Duration::from_secs(30);
 const A_MOMENT: Duration = Duration::from_secs(5);
@@ -55,13 +55,8 @@ async fn finds_it(builder: Builder) -> bool {
     is_online
 }
 
-#[test]
-fn this_system_has_a_trust_list() {
-    assert!(has_a_trust_list());
-}
-
 #[tokio::test]
-async fn a_relay_whose_authority_the_system_does_not_know_is_refused() {
+async fn a_relay_whose_authority_is_not_known_is_refused() {
     let (_server, url, certificate) = relay_signed_by_itself().await;
     let ours = || {
         secured(

@@ -240,10 +240,11 @@ fn provider() -> Arc<CryptoProvider> {
     })
 }
 
-pub fn has_a_trust_list() -> bool {
-    CaTlsConfig::system()
-        .server_cert_verifier(provider())
-        .is_ok()
+fn relay_authorities() -> CaTlsConfig {
+    #[cfg(feature = "relay-trusts-the-system")]
+    return CaTlsConfig::system();
+    #[cfg(not(feature = "relay-trusts-the-system"))]
+    CaTlsConfig::embedded()
 }
 
 pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
@@ -257,7 +258,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
-        .ca_tls_config(CaTlsConfig::system())
+        .ca_tls_config(relay_authorities())
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }
