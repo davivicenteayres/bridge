@@ -23,12 +23,15 @@ fi
 in_pairs() {
   [[ $1 =~ ^bridge-mac-((agents|bridge|presets|history|settings|appearance)-(light|dark)|agents-dark-(nocturne-rose|cathode-amber|ember-hollow)|agents-light-(sunlit-parchment|silver-point-light)|settings-dark-nocturne-rose|first-(login-light|login-dark|pairing-dark|agent-light|welcome-dark|welcome-dark-maximo))-[0-9a-f]{7}\.png$ ]]
 }
-[ -n "$only_names" ] || { rm -rf "$shots"; mkdir -p "$shots"; }
-log=$(mktemp -t kiwibridge-prints)
-tools=$(mktemp -d -t kiwibridge-prints-tools)
+log=
+tools=
 pid=
-trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
 if [ -z "$only_names" ]; then
+  rm -rf "$shots"
+  mkdir -p "$shots"
+  log=$(mktemp -t kiwibridge-prints)
+  tools=$(mktemp -d -t kiwibridge-prints-tools)
+  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
   swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
   swiftc -O scripts/open-list.swift -o "$tools/open-list"
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
