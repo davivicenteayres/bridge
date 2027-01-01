@@ -73,12 +73,6 @@ import Testing
         #expect(alike.mac == story.mac)
     }
 
-    @Test func theFailFlagBringsThreeFromWindows() {
-        let fails = story.told(by: ["KiwiBridge", "--demo", "--demo-fail"])
-        #expect(fails.agents(on: .windows, now: now).map(\.sessionName) == ["side-project-b1", "side-project-b2", "docs-b3"])
-        #expect(fails.mac == story.mac)
-    }
-
     @Test func theSharedFolderFlagPutsTheTerminalInTheFolderOfWhoMoves() {
         let shared = story.told(by: ["KiwiBridge", "--demo", "--demo-shared-folder"])
         #expect(shared.told(on: .windows).map(\.project) == ["side-project", "side-project", "web-server", "side-project"])
