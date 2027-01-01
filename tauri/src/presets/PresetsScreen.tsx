@@ -3,7 +3,7 @@ import { Character } from "../characters/Character.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { SymbolIcon } from "../shell/Icons.tsx";
 import { drafts, type DraftKeeper } from "./drafts.ts";
-import { PresetEditor, outsideOf, outsideTexts } from "./PresetEditor.tsx";
+import { PresetEditor, outsideOf } from "./PresetEditor.tsx";
 import {
   canSave,
   differsFromCcd,
@@ -16,32 +16,32 @@ import {
   type PresetActions,
   type PresetsState,
 } from "./presets.ts";
-
-export const pageLine = "Um preset diz como o agente nasce. Vale em todos os seus computadores.";
+import { presetAsks, presetButtons, presetElsewhere, presetsPage } from "../words/presets.ts";
+import { buttons as said } from "../words/shared.ts";
 
 type Ask = { title: string; says: string; yes: string; run: () => void };
 
 export function asks(name: string) {
   return {
     leave: {
-      title: "Descartar o que você mudou?",
-      says: "O que você mudou e não salvou se perde.",
-      yes: "Descartar",
+      title: presetAsks.discardYours(),
+      says: presetAsks.discardSays(),
+      yes: presetButtons.discard(),
     },
     skip: {
-      title: `Deixar o ${name} agir sem pedir confirmação?`,
-      says: "Os agentes deste preset vão rodar comandos, mudar arquivos e usar a rede sem perguntar antes. Ligue só num preset em que você confia.",
-      yes: "Ligar",
+      title: presetAsks.skip({ name }),
+      says: presetAsks.skipSays(),
+      yes: presetButtons.turnOn(),
     },
     reset: {
-      title: `Voltar o ${name} aos valores do ccd?`,
-      says: "Modelo, esforço, janela, ferramentas, permissões e instruções voltam a ser os do ccd.",
-      yes: "Voltar ao ccd",
+      title: presetAsks.reset({ name }),
+      says: presetAsks.resetSays(),
+      yes: presetButtons.reset(),
     },
     remove: {
-      title: `Apagar o preset ${name}?`,
-      says: "Os agentes que já estão ligados com ele continuam rodando.",
-      yes: "Apagar",
+      title: presetAsks.delete({ name }),
+      says: presetAsks.deleteSays(),
+      yes: presetButtons.delete(),
     },
   } as const;
 }
@@ -53,7 +53,7 @@ function AskCard({ ask, cancel }: { ask: Ask; cancel: () => void }) {
       <p className="callout">{ask.says}</p>
       <div className="buttons">
         <button type="button" className="capsule" onClick={cancel}>
-          Cancelar
+          {said.cancel()}
         </button>
         <button type="button" className="capsule danger" onClick={ask.run}>
           {ask.yes}
@@ -97,10 +97,10 @@ function PresetList({
                 <small className="secondary">{lineOf(preset, choices)}</small>
               </span>
               {preset.id === chosen && edited ? (
-                <span className="dot orange" aria-label="não salvo" />
+                <span className="dot orange" aria-label={presetsPage.unsaved()} />
               ) : null}
               {outsideOf(preset, onMac) !== "off" ? (
-                <span className="pill" title={outsideTexts.name}>
+                <span className="pill" title={presetElsewhere.name()}>
                   {outsideOf(preset, onMac) === "on" ? "de fora" : "Windows"}
                 </span>
               ) : null}
@@ -108,8 +108,8 @@ function PresetList({
                 <span
                   className="bolt"
                   role="img"
-                  title="Age sem pedir confirmação"
-                  aria-label="Age sem pedir confirmação"
+                  title={presetsPage.skips()}
+                  aria-label={presetsPage.skips()}
                 >
                   <SymbolIcon name="boltFill" />
                 </span>
@@ -119,7 +119,7 @@ function PresetList({
         ))}
       </ul>
       <button type="button" className="preset-new" onClick={create}>
-        <SymbolIcon name="plus" /> Novo preset
+        <SymbolIcon name="plus" /> {presetsPage.newOne()}
       </button>
     </section>
   );
@@ -145,7 +145,7 @@ export function PresetsBoard({
 
   const saved = presets.find((preset) => preset.id === chosen) ?? presets[0];
   if (saved === undefined) {
-    return <p className="secondary">Nenhum preset.</p>;
+    return <p className="secondary">{presetsPage.none()}</p>;
   }
   const current = draft !== null && draft.id === saved.id ? draft : saved;
   const edited = hasChanges(current, saved);
@@ -187,7 +187,7 @@ export function PresetsBoard({
           <button
             type="button"
             className="capsule"
-            title="Põe os valores do ccd de volta"
+            title={presetButtons.resetHint()}
             onClick={() =>
               setAsk({
                 ...texts.reset,
@@ -199,7 +199,7 @@ export function PresetsBoard({
               })
             }
           >
-            Voltar ao ccd
+            {presetButtons.reset()}
           </button>
         ) : null
       ) : (
@@ -219,17 +219,17 @@ export function PresetsBoard({
             })
           }
         >
-          Apagar
+          {presetButtons.delete()}
         </button>
       )}
       <button
         type="button"
         className="capsule"
         disabled={edited}
-        title={edited ? "Salve antes de duplicar" : "Uma cópia, que nasce pedindo confirmação"}
+        title={edited ? presetButtons.saveFirst() : presetButtons.copyHint()}
         onClick={() => void actions.duplicate(saved.id).then(made)}
       >
-        Duplicar
+        {presetButtons.duplicate()}
       </button>
       <button
         type="button"
@@ -242,7 +242,7 @@ export function PresetsBoard({
           })
         }
       >
-        Salvar
+        {presetButtons.save()}
       </button>
     </>
   );
@@ -259,7 +259,7 @@ export function PresetsBoard({
           pick={(id) => leaveThen(() => open(id))}
           create={() => leaveThen(() => void actions.create().then(made))}
         />
-        <p className="secondary preset-note">{pageLine}</p>
+        <p className="secondary preset-note">{presetsPage.line()}</p>
       </div>
       <div className="preset-side">
         {ask ? <AskCard ask={ask} cancel={() => setAsk(null)} /> : null}
@@ -305,7 +305,7 @@ export function PresetsScreen({
     case "looking":
       return (
         <Page title="Presets" lines={[]}>
-          <p className="secondary">Lendo os presets…</p>
+          <p className="secondary">{presetsPage.reading()}</p>
         </Page>
       );
     case "failed":

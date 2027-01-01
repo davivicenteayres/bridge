@@ -77,9 +77,7 @@ pub use opened_presets::OpenedPresets;
 pub use parked::{
     PARKED_VERSION, ParkedError, ParkedSeat, ParkedSession, ParkedSessions, ParkedStore,
 };
-pub use preset_choices::{
-    CREATED_BY_YOU, Choice, ModelChoice, PresetChoices, RoleChoice, role_summary,
-};
+pub use preset_choices::{Choice, ModelChoice, PresetChoices, RoleChoice, role_summary};
 pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,

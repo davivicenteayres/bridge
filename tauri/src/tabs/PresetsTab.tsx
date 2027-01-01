@@ -5,6 +5,7 @@ import { PresetsScreen } from "../presets/PresetsScreen.tsx";
 import { usePresets } from "../presets/presets.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import type { Demo } from "../shell/places.ts";
+import { presetsPage } from "../words/presets.ts";
 
 export function LivePresetsTab({ here }: { here: Here }) {
   const { presets, actions } = usePresets();
@@ -13,10 +14,7 @@ export function LivePresetsTab({ here }: { here: Here }) {
 
 export function PresetsTab({ demo }: { demo: Demo }) {
   return (
-    <Page
-      title="Presets"
-      lines={[{ text: "Como cada agente liga: modelo, esforço, ferramentas e permissões." }]}
-    >
+    <Page title="Presets" lines={[{ text: presetsPage.tabLine() }]}>
       <div className="grid">
         {demo.presets.map((preset) => (
           <Glass key={preset.name} className="preset" label={preset.name}>
@@ -29,8 +27,8 @@ export function PresetsTab({ demo }: { demo: Demo }) {
               <span
                 className="pill orange"
                 role="img"
-                title="Age sem pedir confirmação"
-                aria-label="Age sem pedir confirmação"
+                title={presetsPage.skips()}
+                aria-label={presetsPage.skips()}
               >
                 <SymbolIcon name="boltFill" />
               </span>

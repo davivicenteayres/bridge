@@ -24,6 +24,7 @@ export const targets: Record<string, Target[]> = {
   notices: ["swift", "rust"],
   opening: ["swift", "rust", "typed"],
   pausing: ["swift", "rust", "typed"],
+  presets: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
   terminal: ["swift", "rust"],
 };
