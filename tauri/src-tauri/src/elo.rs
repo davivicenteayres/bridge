@@ -309,7 +309,7 @@ mod pipe {
         };
         match add_owner_only_instance(ELO_PIPE) {
             Ok(second) => {
-                link.run(Server(first), Server(second), env!("CARGO_PKG_VERSION"))
+                link.run(Server(first), Server(second), bridge_core::VERSION)
                     .await;
             }
             Err(error) => eprintln!("a segunda instância do pipe do elo não abriu: {error:?}"),

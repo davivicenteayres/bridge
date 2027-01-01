@@ -123,7 +123,7 @@ fn open_log(demo: bool) -> Arc<AppLog> {
         )
     };
     let mode = if demo { " (demonstração)" } else { "" };
-    let what = format!("Bridge {} no {place}{mode}", env!("CARGO_PKG_VERSION"));
+    let what = format!("Bridge {} no {place}{mode}", bridge_core::VERSION);
     Arc::new(AppLog::open(
         file,
         home().as_deref().unwrap_or_default(),

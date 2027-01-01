@@ -146,7 +146,8 @@ grep -qE '^  tauri-macos|bundle: app' "$yml" && broken "não há job de Tauri no
 in_job() {
   grep -qF -- "$2" <<<"$(job "$1")" || broken "falta no $1: $2"
 }
-in_job tauri-build "run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json"
+in_job tauri-build 'run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"'
+in_job tauri-build 'run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"'
 in_job tauri-build "run: ../scripts/stage-host.sh"
 in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
@@ -154,7 +155,7 @@ in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
 [ "$(grep -A7 '^  workflow_dispatch:$' "$yml" | grep -c '^        default: true$')" = 1 ] || broken "sem dizer nada, o pedido à mão roda o Mac"
 mac_body=$(job mac)
-in_job mac "run: cargo build --release --locked -p bridge-host --bin bridge-host"
+in_job mac "run: KB_VERSION=\$(../scripts/version.sh) cargo build --release --locked -p bridge-host --bin bridge-host"
 grep -q '/bridge-host" "$APP/Contents/MacOS/bridge-host"$' scripts/build-app.sh || broken "o app do Mac leva o bridge-host (T13438)"
 grep -q '^    needs: changes$' <<<"$mac_body" && grep -q "^    if: needs.changes.outputs.mac == 'true'$" <<<"$mac_body" || broken "o mac / tests and app só é pulado quando o changes diz que não precisa (T13062)"
 grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || broken "o mac / tests and app deixa a prova mac-tree-<árvore> do que passou (T13062)"
