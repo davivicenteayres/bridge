@@ -33,6 +33,7 @@ const hubWords = [
   "hubBig",
   "hubSeat",
   "hubNoClaude",
+  "hubNobody",
   "hubHomeForget",
   "hubHomeOff",
   "startAgain",
@@ -97,7 +98,9 @@ const shows = (word: DemoComputer) =>
         ? "seat"
         : word === "hubNoClaude"
           ? "noClaude"
-          : null;
+          : word === "hubNobody"
+            ? "nobody"
+            : null;
 
 const homeOff = {
   isClosed: true,
@@ -131,7 +134,9 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut", "hubNoClaude"].includes(word)
+    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut", "hubNoClaude", "hubNobody"].includes(
+      word,
+    )
       ? server.machine
       : HOME,
   );
