@@ -83,7 +83,7 @@ press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 until_true grep -q "a Bridge abriu (pid $pid" "$log" || fail "a cópia em Aplicativos não começou a trabalhar"
 [ "$(agents)" = 0 ] || fail "numa máquina limpa não devia haver agentes"
-press says "Junte outro computador para abrir agentes nele e mudá-los de um para o outro."
+press says "Os agentes dos seus outros computadores aparecem aqui quando eles estiverem ligados."
 press gone "O Windows não responde."
 
 press click "Novo agente no Mac"
