@@ -43,10 +43,11 @@ jobs:
       - name: build
         run: |
           rustup toolchain install
-          cargo build --locked -p fake-accounts -p bridge-host -p bridge-prova --bins
+          cargo build --locked -p fake-accounts -p bridge-prova --bins
+          cargo build --locked -p bridge-host --bins --features relay-trusts-the-system
           cargo build --locked -p bridge-host --example open_relay
-          cargo test -p bridge-host --lib --no-run --locked
-          tests=$(cargo test -p bridge-host --lib --no-run --locked --message-format=json | jq -r 'select(.executable != null and .target.kind == ["lib"]) | .executable')
+          cargo test -p bridge-host --lib --no-run --locked --features relay-trusts-the-system
+          tests=$(cargo test -p bridge-host --lib --no-run --locked --features relay-trusts-the-system --message-format=json | jq -r 'select(.executable != null and .target.kind == ["lib"]) | .executable')
           mkdir out
           ../scripts/get-caddy.sh out
           cp target/debug/{bridge-host,fake-accounts,fake-claude} target/debug/examples/open_relay out/

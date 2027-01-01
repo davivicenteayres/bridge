@@ -23,4 +23,13 @@ if ! grep -q "keys from the bridge are only for the proof and never ship" <<<"$o
   echo "check-test-key: o programa da prova falhou, mas não pela trava das chaves." >&2
   exit 1
 fi
-echo "check-test-key: a chave de teste e as chaves de fora do chip não compilam em lançamento, como deviam."
+if out=$(cargo check -p bridge-host --release --features relay-trusts-the-system --locked 2>&1); then
+  echo "check-test-key: a lista de certificados do sistema no relé compilou em lançamento, e não devia." >&2
+  exit 1
+fi
+if ! grep -q "a relay trusted by the system list is only for the proof and never ships" <<<"$out"; then
+  echo "$out"
+  echo "check-test-key: o programa da prova falhou, mas não pela trava da lista do relé." >&2
+  exit 1
+fi
+echo "check-test-key: a chave de teste, as chaves de fora do chip e a lista do sistema no relé não compilam em lançamento, como deviam."

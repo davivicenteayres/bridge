@@ -7,9 +7,14 @@
     "0": { "picoMB": 82.1 },
     "5": { "picoMB": 81.6 },
     "anfitriao": {
-      "picoMB": 3.8,
-      "medidaEm": { "sha": "55e8ea02254926525fc55cfb9b1a369ce7912671", "runs": [52644477989] },
-      "motivo": "O túnel é um processo à parte, com teto próprio; o da Bridge não sobe (#13423)."
+      "picoMB": 6.1,
+      "medidaEm": { "sha": "e5680b5a5c85715f0107f6affc1bb34834066fb2", "runs": [53125726564] },
+      "motivo": "O uso real: um relé e o servidor por HTTPS ao mesmo endereço. É o main só com a pesagem nova (ramo ensaio-peso-base, 9e21dbf1), e o maior pico de 3 máquinas. A base de antes, 3,8 MB, media os relés públicos sem servidor (T17135)."
+    },
+    "anfitriaoSemServidor": {
+      "picoMB": 1.9,
+      "medidaEm": { "sha": "e5680b5a5c85715f0107f6affc1bb34834066fb2", "runs": [53125726564] },
+      "motivo": "Um programa sem servidor de contas, que não usa relé nenhum (T17135)."
     },
     "bandeja": {
       "picoMB": 66.3,
