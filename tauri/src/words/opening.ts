@@ -257,14 +257,14 @@ export const sessionErrors = {
   inWorktree: (): string =>
     now() === "pt"
       ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
-      : "it works in a Claude worktree, and removing it from the list could delete what is there",
+      : "it works in a Claude Code worktree, and removing it from the list could delete what is there",
 };
 
 export const sessionErrorsOnMac = {
   unreachable: (): string =>
     now() === "pt"
       ? "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?"
-      : "Bridge couldn't reach Windows. Is it on and on the same home network?",
+      : "Bridge couldn't reach Windows. Is it on and on the same network?",
   copyNotStopped: ({ id, why }: { id: string; why: string }): string =>
     now() === "pt"
       ? `o Claude abriu uma cópia (${id}) em vez de retomar o agente, e a cópia não parou: ${why}`

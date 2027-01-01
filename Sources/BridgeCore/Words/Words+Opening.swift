@@ -255,7 +255,7 @@ extension Words {
         public static var inWorktree: String {
             Language.now == .pt
                 ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
-                : "it works in a Claude worktree, and removing it from the list could delete what is there"
+                : "it works in a Claude Code worktree, and removing it from the list could delete what is there"
         }
     }
 }
@@ -264,7 +264,7 @@ extension Words {
     public enum SessionErrorsOnMac {
         public static var unreachable: String {
             Language.now == .pt
-                ? "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?" : "Bridge couldn't reach Windows. Is it on and on the same home network?"
+                ? "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?" : "Bridge couldn't reach Windows. Is it on and on the same network?"
         }
         public static func copyNotStopped(id: String, why: String) -> String {
             Language.now == .pt

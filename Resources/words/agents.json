@@ -209,12 +209,12 @@
       "en": "New agent on {there}"
     },
     "newOnHelp": {
-      "pt": "Abre um agente em segundo plano neste {there}, a partir de um preset, sem janela",
-      "en": "Starts an agent in the background on this {there}, from a preset, with no window"
+      "pt": "Abre um agente em segundo plano no {there}, a partir de um preset, sem janela",
+      "en": "Starts an agent in the background on {there}, from a preset, with no window"
     },
     "inTerminalHelp": {
       "pt": "Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles.",
-      "en": "Agents open in a terminal window. The terminal button takes you to their tab. \"Turn everything off\" leaves them alone."
+      "en": "Agents open in a terminal window. The terminal button takes you to their tab. “Pause all” leaves them alone."
     },
     "others": {
       "pt": "Outros agentes",
@@ -316,7 +316,7 @@
     },
     "sendToMac": {
       "pt": "Mandar o agente {name} pro Mac",
-      "en": "Move agent {name} to Mac"
+      "en": "Move agent {name} to your Mac"
     },
     "stopOn": {
       "pt": "Parar o agente {name} no {there}",
@@ -398,7 +398,7 @@
     },
     "worktreeStays": {
       "pt": "Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.",
-      "en": "If it works in a Claude worktree, it stays in the list, stopped, so nothing there is lost."
+      "en": "If it works in a Claude Code worktree, it stays in the list, stopped, so nothing there is lost."
     },
     "left": {
       "pt": "O agente {name} saiu da lista do {there}.",
