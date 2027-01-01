@@ -1,0 +1,28 @@
+name: motor-mac
+on:
+  push:
+    branches: [ensaio-motor-mac]
+permissions:
+  contents: read
+jobs:
+  motor:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: build
+        run: cargo test -p bridge-host -p bridge-core --locked --no-run
+      - name: first
+        run: cargo test -p bridge-host -p bridge-core --locked --no-fail-fast
+      - name: second
+        if: ${{ !cancelled() }}
+        run: cargo test -p bridge-host -p bridge-core --locked --no-fail-fast
+      - name: third
+        if: ${{ !cancelled() }}
+        run: cargo test -p bridge-host -p bridge-core --locked --no-fail-fast
