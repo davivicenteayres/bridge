@@ -53,7 +53,7 @@ public struct BringConsent: Sendable, Equatable {
 
     public var warnings: [String] {
         sharing
-            + [CrossingPlan.filesLine(agents.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem"), trustsFolder ? Self.trustLine : nil]
+            + [CrossingPlan.filesLine(agents.filter(\.filesStay).map(\.name), on: "Windows", comes: true), trustsFolder ? Self.trustLine : nil]
             .compactMap { $0 }
     }
 

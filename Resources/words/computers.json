@@ -26,5 +26,569 @@
       "pt": "Seus agentes estão no {computer}",
       "en": "Your agents are on {computer}"
     }
+  },
+  "ponte": {
+    "looking": {
+      "pt": "Procurando o Windows…",
+      "en": "Looking for Windows…"
+    },
+    "lookingMac": {
+      "pt": "Procurando o Mac…",
+      "en": "Looking for your Mac…"
+    },
+    "waiting": {
+      "pt": "Esperando ele responder.",
+      "en": "Waiting for it to answer."
+    },
+    "away": {
+      "pt": "O Windows não responde",
+      "en": "Windows isn't responding"
+    },
+    "awayLine": {
+      "pt": "Ele pode estar desligado, dormindo ou fora da rede. Os agentes de lá continuam de onde pararam quando ele voltar.",
+      "en": "It may be off, asleep or off the network. Its agents pick up where they left off when it comes back."
+    },
+    "nobody": {
+      "pt": "Nenhum agente no Windows",
+      "en": "No agents on Windows"
+    },
+    "nobodyLine": {
+      "pt": "Ligue um agente lá pela aba Agentes, ou libere o Windows.",
+      "en": "Start an agent there from the Agents tab, or pause all on Windows."
+    },
+    "nobodyOnMac": {
+      "pt": "Nenhum agente no Mac",
+      "en": "No agents on your Mac"
+    },
+    "nobodyOnMacLine": {
+      "pt": "Ligue um agente pela aba Agentes, ou libere o Windows.",
+      "en": "Start an agent from the Agents tab, or pause all on Windows."
+    },
+    "free": {
+      "pt": "O Windows está livre",
+      "en": "Everything on Windows is paused"
+    },
+    "freeThere": {
+      "pt": "Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+      "en": "The agents there are paused and pick up where they left off when you resume."
+    },
+    "freeHere": {
+      "pt": "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+      "en": "The agents here are paused and pick up where they left off when you resume."
+    },
+    "needWindows": {
+      "pt": "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.",
+      "en": "Need Windows for yourself? Move the work to your Mac and keep that computer free."
+    },
+    "bringWindows": {
+      "pt": "Traga pra cá os do Windows, ou deixe cada um onde está.",
+      "en": "Move the ones on Windows here, or leave each where it is."
+    },
+    "noneFromWindows": {
+      "pt": "Nenhum dos que estão no Windows pode vir agora.",
+      "en": "None of the ones on Windows can move now."
+    },
+    "bringMac": {
+      "pt": "Traga pra cá os do Mac, ou deixe cada um onde está.",
+      "en": "Move the ones on your Mac here, or leave each where it is."
+    },
+    "noneFromMac": {
+      "pt": "Nenhum dos que estão no Mac pode vir agora: estão num terminal ou parados.",
+      "en": "None of the ones on your Mac can move now: they are in a terminal or stopped."
+    },
+    "noneOfThem": {
+      "pt": "Nenhum deles pode vir agora: estão num terminal ou parados.",
+      "en": "None of them can move now: they are in a terminal or stopped."
+    },
+    "backOnWindows": {
+      "pt": "Voltou pro Windows? Traga o trabalho pra cá.",
+      "en": "Back on Windows? Move the work here."
+    },
+    "needComputer": {
+      "pt": "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
+      "en": "Need this computer for yourself? Pause all on Windows: the agents here are paused."
+    },
+    "windowsGetsFree": {
+      "pt": "Cada um continua de onde parou assim que chega. O Windows vai ficando livre.",
+      "en": "Each one picks up where it left off as soon as it arrives. Windows gets lighter as they leave."
+    },
+    "macGetsFree": {
+      "pt": "Cada um continua de onde parou assim que chega. O Mac vai ficando livre.",
+      "en": "Each one picks up where it left off as soon as it arrives. Your Mac gets lighter as they leave."
+    },
+    "sendBack": {
+      "pt": "O Windows está livre. Quando quiser, mande o trabalho de volta pra lá.",
+      "en": "Everything on Windows is paused. Move the work back there whenever you like."
+    },
+    "goesOnHere": {
+      "pt": "Quem veio do Windows continua trabalhando aqui.",
+      "en": "The agents that came from Windows keep working here."
+    },
+    "cancelling": {
+      "pt": "Cancelando a travessia…",
+      "en": "Canceling the move…"
+    },
+    "bringing": {
+      "one": {
+        "pt": "Trazendo {count} agente pro {computer}…",
+        "en": "Moving {count} agent to {computer}…"
+      },
+      "other": {
+        "pt": "Trazendo {count} agentes pro {computer}…",
+        "en": "Moving {count} agents to {computer}…"
+      }
+    },
+    "sending": {
+      "one": {
+        "pt": "Mandando {count} agente pro {computer}…",
+        "en": "Moving {count} agent to {computer}…"
+      },
+      "other": {
+        "pt": "Mandando {count} agentes pro {computer}…",
+        "en": "Moving {count} agents to {computer}…"
+      }
+    },
+    "whoStays": {
+      "pt": "Quem já chegou fica no {to}. Quem está na ponte volta pro {from}.",
+      "en": "Whoever arrived stays on {to}. Whoever is on the way goes back to {from}."
+    },
+    "macByInternet": {
+      "pt": "O Mac está ligado pela internet",
+      "en": "Your Mac is linked over the internet"
+    },
+    "macByInternetLine": {
+      "pt": "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo.",
+      "en": "It isn't answering over SSH. Its agents are shown below."
+    },
+    "macNoAnswer": {
+      "pt": "O Mac não respondeu",
+      "en": "Your Mac didn't answer"
+    },
+    "macNoAnswerLine": {
+      "pt": "A Bridge de lá pode estar desatualizada.",
+      "en": "Bridge there may be out of date."
+    },
+    "macAway": {
+      "pt": "O Mac não responde",
+      "en": "Your Mac isn't responding"
+    },
+    "macAwayLine": {
+      "pt": "Os agentes de lá continuam de onde pararam quando o elo voltar.",
+      "en": "Its agents pick up where they left off when the link comes back."
+    }
+  },
+  "card": {
+    "lookingAround": {
+      "pt": "olhando…",
+      "en": "looking…"
+    },
+    "gettingFree": {
+      "pt": "ficando livre",
+      "en": "getting lighter"
+    },
+    "receiving": {
+      "pt": "recebendo os agentes",
+      "en": "receiving the agents"
+    },
+    "onBattery": {
+      "pt": "na bateria",
+      "en": "on battery"
+    },
+    "pluggedIn": {
+      "pt": "na tomada",
+      "en": "plugged in"
+    },
+    "staysAwake": {
+      "pt": "não dorme sozinho",
+      "en": "won't sleep by itself"
+    },
+    "searching": {
+      "pt": "procurando…",
+      "en": "searching…"
+    },
+    "silent": {
+      "pt": "sem resposta",
+      "en": "no answer"
+    },
+    "isFree": {
+      "pt": "livre",
+      "en": "all paused"
+    },
+    "none": {
+      "pt": "nenhum agente",
+      "en": "no agents"
+    },
+    "noneHere": {
+      "pt": "nenhum agente aqui",
+      "en": "no agents here"
+    },
+    "allParked": {
+      "pt": "ninguém rodando: os agentes de lá estão estacionados",
+      "en": "nothing running: the agents there are paused"
+    },
+    "agents": {
+      "one": {
+        "pt": "{count} agente",
+        "en": "{count} agent"
+      },
+      "other": {
+        "pt": "{count} agentes",
+        "en": "{count} agents"
+      }
+    },
+    "cameFromWindows": {
+      "one": {
+        "pt": "{count} agente veio do Windows",
+        "en": "{count} agent came from Windows"
+      },
+      "other": {
+        "pt": "{count} agentes vieram do Windows",
+        "en": "{count} agents came from Windows"
+      }
+    },
+    "gbFree": {
+      "pt": "{size} livres",
+      "en": "{size} free"
+    },
+    "gbOfMemory": {
+      "pt": "{size} de memória livre",
+      "en": "{size} of memory free"
+    },
+    "crossing": {
+      "pt": "atravessando…",
+      "en": "moving…"
+    },
+    "returning": {
+      "pt": "voltando…",
+      "en": "coming back…"
+    },
+    "arriving": {
+      "pt": "chegando",
+      "en": "arriving"
+    },
+    "inTerminal": {
+      "pt": "no terminal",
+      "en": "in a terminal"
+    },
+    "otherComputer": {
+      "pt": "o outro computador",
+      "en": "the other computer"
+    },
+    "terminals": {
+      "pt": "{total} no terminal",
+      "en": "{total} in a terminal"
+    },
+    "staysInTerminal": {
+      "pt": "{who} fica no Mac: está aberto num terminal.",
+      "en": "{who} stays on your Mac: it is open in a terminal."
+    },
+    "stayInTerminal": {
+      "pt": "{who} ficam no Mac: estão abertos num terminal.",
+      "en": "{who} stay on your Mac: they are open in a terminal."
+    },
+    "manyStay": {
+      "one": {
+        "pt": "{count} agente fica no Mac: está aberto num terminal.",
+        "en": "{count} agent stays on your Mac: it is open in a terminal."
+      },
+      "other": {
+        "pt": "{count} agentes ficam no Mac: estão abertos num terminal.",
+        "en": "{count} agents stay on your Mac: they are open in a terminal."
+      }
+    }
+  },
+  "moving": {
+    "here": {
+      "pt": "Trazer o {agent} pra cá",
+      "en": "Move {agent} here"
+    },
+    "manyHere": {
+      "pt": "Trazer {total} pra cá",
+      "en": "Move {total} here"
+    },
+    "toWindows": {
+      "pt": "Mandar o {agent} pro Windows",
+      "en": "Move {agent} to Windows"
+    },
+    "manyToWindows": {
+      "pt": "Mandar {total} pro Windows",
+      "en": "Move {total} to Windows"
+    },
+    "timeOne": {
+      "pt": "Costuma levar menos de 1 minuto.",
+      "en": "It usually takes less than 1 minute."
+    },
+    "timeMany": {
+      "pt": "Um de cada vez, cerca de 1 minuto cada um.",
+      "en": "One at a time, about 1 minute each."
+    },
+    "nothingLost": {
+      "pt": "Ninguém perde o que estava fazendo.",
+      "en": "No agent loses what it was doing."
+    },
+    "picksUp": {
+      "pt": "Cada um continua de onde parou.",
+      "en": "Each one picks up where it left off."
+    },
+    "stays": {
+      "pt": "O {agent} fica no {computer}: {why}",
+      "en": "{agent} stays on {computer}: {why}"
+    },
+    "filesStayCome": {
+      "pt": "Os arquivos {owners} ficam no {computer}. Só a conversa vem.",
+      "en": "The files of {owners} stay on {computer}. Only the conversation comes."
+    },
+    "filesStayGo": {
+      "pt": "Os arquivos {owners} ficam no {computer}. Só a conversa vai.",
+      "en": "The files of {owners} stay on {computer}. Only the conversation goes."
+    },
+    "nothingToBring": {
+      "pt": "ainda não recebeu nenhuma mensagem, então não tem o que levar",
+      "en": "it hasn't received any message yet, so there is nothing to move"
+    },
+    "goingBack": {
+      "pt": "Voltando pro {computer}…",
+      "en": "Going back to {computer}…"
+    },
+    "arrivedOf": {
+      "one": {
+        "pt": "{count} de {total} já chegou",
+        "en": "{count} of {total} arrived"
+      },
+      "other": {
+        "pt": "{count} de {total} já chegaram",
+        "en": "{count} of {total} arrived"
+      }
+    },
+    "cancel": {
+      "pt": "Cancelar",
+      "en": "Cancel"
+    },
+    "ok": {
+      "pt": "Ok",
+      "en": "OK"
+    },
+    "ifCanceled": {
+      "pt": "Se cancelar: quem chegou fica no {computer}, quem está na ponte volta.",
+      "en": "If you cancel: whoever arrived stays on {computer}, whoever is on the way goes back."
+    },
+    "hideDetails": {
+      "pt": "Esconder detalhes",
+      "en": "Hide details"
+    },
+    "showDetails": {
+      "pt": "Ver detalhes",
+      "en": "Show details"
+    },
+    "canceled": {
+      "pt": "Cancelado. {title}",
+      "en": "Canceled. {title}"
+    },
+    "windowsNotFreed": {
+      "pt": "O Windows não foi liberado.",
+      "en": "Windows was not paused."
+    },
+    "arrivedAt": {
+      "one": {
+        "pt": "{count} agente chegou no {computer}.",
+        "en": "{count} agent arrived on {computer}."
+      },
+      "other": {
+        "pt": "{count} agentes chegaram no {computer}.",
+        "en": "{count} agents arrived on {computer}."
+      }
+    },
+    "freeingWindows": {
+      "pt": "Liberando o Windows: quem ficou lá é estacionado.",
+      "en": "Pausing all on Windows: whoever stayed there is paused."
+    },
+    "queued": {
+      "pt": "na fila",
+      "en": "in line"
+    },
+    "goesBack": {
+      "pt": "voltando pro {computer}…",
+      "en": "going back to {computer}…"
+    },
+    "arrived": {
+      "pt": "chegou",
+      "en": "arrived"
+    },
+    "didNotArrive": {
+      "pt": "não chegou",
+      "en": "didn't arrive"
+    },
+    "didNotLeave": {
+      "pt": "não saiu do {computer}",
+      "en": "didn't leave {computer}"
+    },
+    "again": {
+      "pt": "Tentar de novo",
+      "en": "Try again"
+    },
+    "homeComesBack": {
+      "pt": "A ponte de casa volta sozinha quando os dois estiverem na mesma rede.",
+      "en": "The link over SSH comes back by itself when both are on the same network."
+    },
+    "cannotBring": {
+      "pt": "Não dá pra trazer os agentes agora. Eles continuam de onde pararam quando o Windows voltar.",
+      "en": "The agents can't move now. They pick up where they left off when Windows comes back."
+    },
+    "bringHelp": {
+      "pt": "Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem",
+      "en": "Asks for Touch ID once, moves these agents to your Mac one at a time, and pauses all on Windows if they all arrive"
+    },
+    "sendHelp": {
+      "pt": "Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez",
+      "en": "Resumes Windows if it is paused, and moves these agents back there one at a time"
+    },
+    "switchedOff": {
+      "pt": "Desligado: {why}. Liga em Ajustes → Ponte ao vivo (em teste).",
+      "en": "Off: {why}. Turn it on in Settings → Live link (in testing)."
+    }
+  },
+  "pausing": {
+    "ask": {
+      "pt": "Liberar o Windows?",
+      "en": "Pause all on Windows?"
+    },
+    "now": {
+      "pt": "Liberar agora",
+      "en": "Pause now"
+    },
+    "all": {
+      "pt": "Liberar o Windows",
+      "en": "Pause all on Windows"
+    },
+    "only": {
+      "pt": "Só liberar o Windows",
+      "en": "Just pause all on Windows"
+    },
+    "safely": {
+      "pt": "Estacionar quem está lá e liberar",
+      "en": "Pause each one when it finishes"
+    },
+    "midway": {
+      "pt": "Liberar agora, parando no meio",
+      "en": "Pause now, even mid-task"
+    },
+    "resume": {
+      "pt": "Religar o Windows",
+      "en": "Resume all on Windows"
+    },
+    "short": {
+      "pt": "Agora",
+      "en": "Now"
+    },
+    "help": {
+      "pt": "Estaciona os agentes do Windows onde estão, sem trazer ninguém, e deixa a memória dele livre",
+      "en": "Pauses the agents on Windows where they are, without moving any, and frees its memory"
+    },
+    "resumeHelp": {
+      "pt": "Põe o Windows de volta ao trabalho: os agentes estacionados lá retomam de onde pararam",
+      "en": "Resumes Windows: the agents paused there pick up where they left off"
+    },
+    "nowHelp": {
+      "pt": "Libera o Windows já: os agentes param no meio do que estiverem fazendo",
+      "en": "Pauses all on Windows now: the agents stop in the middle of what they are doing"
+    },
+    "nobody": {
+      "pt": "Nenhum agente está rodando lá. A memória do Windows fica livre.",
+      "en": "No agent is running there. The memory on Windows is freed."
+    },
+    "stopsNow": {
+      "one": {
+        "pt": "{count} agente fica estacionado agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",
+        "en": "{count} agent is paused now: it stops in the middle of what it is doing, and the memory on Windows is freed right away."
+      },
+      "other": {
+        "pt": "{count} agentes ficam estacionados agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",
+        "en": "{count} agents are paused now: they stop in the middle of what they are doing, and the memory on Windows is freed right away."
+      }
+    },
+    "waitsFirst": {
+      "one": {
+        "pt": "{count} agente fica estacionado: eles esperam terminar o que estão fazendo (até {minutes} min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.",
+        "en": "{count} agent is paused: it finishes what it is doing first (up to {minutes} min) and picks up when you resume Windows. If it doesn't finish, Bridge asks before stopping it."
+      },
+      "other": {
+        "pt": "{count} agentes ficam estacionados: eles esperam terminar o que estão fazendo (até {minutes} min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.",
+        "en": "{count} agents are paused: they finish what they are doing first (up to {minutes} min) and pick up when you resume Windows. If one doesn't finish, Bridge asks before stopping it."
+      }
+    }
+  },
+  "sameFolder": {
+    "title": {
+      "pt": "Há outro agente na mesma pasta",
+      "en": "Another agent is in the same folder"
+    },
+    "sendAnyway": {
+      "pt": "Mandar mesmo assim",
+      "en": "Move anyway"
+    },
+    "bringAnyway": {
+      "pt": "Trazer mesmo assim",
+      "en": "Move anyway"
+    },
+    "staysOne": {
+      "pt": "{who} também trabalha na pasta {owners} e fica no {computer}.",
+      "en": "{who} also works in the folder of {owners} and stays on {computer}."
+    },
+    "staysMany": {
+      "pt": "{who} também trabalham na pasta {owners} e ficam no {computer}.",
+      "en": "{who} also work in the folder of {owners} and stay on {computer}."
+    },
+    "bothCome": {
+      "pt": "As mudanças sem commit dos dois vêm com o {agent}.",
+      "en": "The uncommitted changes of both come with {agent}."
+    },
+    "allCome": {
+      "pt": "As mudanças sem commit de todos vêm com o {agent}.",
+      "en": "The uncommitted changes of all of them come with {agent}."
+    },
+    "bothGo": {
+      "pt": "As mudanças sem commit dos dois vão com o {agent}.",
+      "en": "The uncommitted changes of both go with {agent}."
+    },
+    "allGo": {
+      "pt": "As mudanças sem commit de todos vão com o {agent}.",
+      "en": "The uncommitted changes of all of them go with {agent}."
+    }
+  },
+  "movedTogether": {
+    "onlyOne": {
+      "pt": "O {agent} não chegou no {computer}.",
+      "en": "{agent} didn't arrive on {computer}."
+    },
+    "nobody": {
+      "pt": "Ninguém chegou no {computer}.",
+      "en": "No agent arrived on {computer}."
+    },
+    "some": {
+      "one": {
+        "pt": "Chegou {count} de {total} no {computer}.",
+        "en": "{count} of {total} arrived on {computer}."
+      },
+      "other": {
+        "pt": "Chegaram {count} de {total} no {computer}.",
+        "en": "{count} of {total} arrived on {computer}."
+      }
+    },
+    "already": {
+      "pt": "Já no {computer}: {who}.",
+      "en": "Already on {computer}: {who}."
+    },
+    "failed": {
+      "pt": "O {agent} não chegou: {why}",
+      "en": "{agent} didn't arrive: {why}"
+    },
+    "stayedOne": {
+      "pt": "{who} não saiu do {computer}.",
+      "en": "{who} didn't leave {computer}."
+    },
+    "stayedMany": {
+      "pt": "{who} não saíram do {computer}.",
+      "en": "{who} didn't leave {computer}."
+    }
   }
 }

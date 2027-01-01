@@ -12,5 +12,33 @@
       "pt": "outro computador",
       "en": "another computer"
     }
+  },
+  "places": {
+    "mac": {
+      "pt": "Mac",
+      "en": "your Mac"
+    },
+    "windows": {
+      "pt": "Windows",
+      "en": "Windows"
+    }
+  },
+  "lists": {
+    "and": {
+      "pt": "{head} e {last}",
+      "en": "{head} and {last}"
+    },
+    "theFirst": {
+      "pt": "O {name}",
+      "en": "{name}"
+    },
+    "the": {
+      "pt": "o {name}",
+      "en": "{name}"
+    },
+    "ofThe": {
+      "pt": "do {name}",
+      "en": "{name}"
+    }
   }
 }

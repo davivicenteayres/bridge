@@ -1,6 +1,6 @@
 import { homeTexts } from "../host/homeRoad.ts";
 import type { MacView } from "../mac/macView.ts";
-import { agentCount } from "../shell/places.ts";
+import { moving, ponte } from "../words/computers.ts";
 import { whereAgentsAre, type OtherPlace } from "./whereAgentsAre.ts";
 
 export type PonteHeading = { title: string; line: string };
@@ -19,7 +19,7 @@ export type PonteState = {
 };
 
 export const timeLine = (agents: number): string =>
-  `${agents === 1 ? "Costuma levar menos de 1 minuto." : "Um de cada vez, cerca de 1 minuto cada um."} Ninguém perde o que estava fazendo.`;
+  `${agents === 1 ? moving.timeOne() : moving.timeMany()} ${moving.nothingLost()}`;
 
 export function ponteHeading({
   mac,
@@ -35,33 +35,33 @@ export function ponteHeading({
 }: PonteState): PonteHeading {
   if (bringing !== null) {
     return {
-      title: `Trazendo ${agentCount(bringing)} pro Windows…`,
-      line: "Cada um continua de onde parou assim que chega. O Mac vai ficando livre.",
+      title: ponte.bringing({ count: bringing, computer: "Windows" }),
+      line: ponte.macGetsFree(),
     };
   }
   if (free) {
     return {
-      title: "O Windows está livre",
-      line: "Os agentes daqui estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+      title: ponte.free(),
+      line: ponte.freeHere(),
     };
   }
   if (isHomeClosed) return { title: homeTexts.title, line: homeTexts.line };
   if (isAway) {
     return {
-      title: "O Mac está ligado pela internet",
-      line: "Ele não responde pela rede de casa. Os agentes dele aparecem aqui embaixo.",
+      title: ponte.macByInternet(),
+      line: ponte.macByInternetLine(),
     };
   }
   if (mac === null) {
-    return { title: "Procurando o Mac…", line: "Esperando ele responder." };
+    return { title: ponte.lookingMac(), line: ponte.waiting() };
   }
   if (mac.noAnswer) {
-    return { title: "O Mac não respondeu", line: "A Bridge de lá pode estar desatualizada." };
+    return { title: ponte.macNoAnswer(), line: ponte.macNoAnswerLine() };
   }
   if (mac.link !== "live") {
     return {
-      title: "O Mac não responde",
-      line: "Os agentes de lá continuam de onde pararam quando o elo voltar.",
+      title: ponte.macAway(),
+      line: ponte.macAwayLine(),
     };
   }
   const hasHere = here + hereInTerminal > 0;
@@ -73,32 +73,29 @@ export function ponteHeading({
   if (hasHere && coming + there > 0) {
     return {
       title,
-      line:
-        coming > 0
-          ? "Traga pra cá os do Mac, ou deixe cada um onde está."
-          : "Nenhum dos que estão no Mac pode vir agora: estão num terminal ou parados.",
+      line: coming > 0 ? ponte.bringMac() : ponte.noneFromMac(),
     };
   }
   if (coming > 0) {
     return {
       title,
-      line: "Voltou pro Windows? Traga o trabalho pra cá.",
+      line: ponte.backOnWindows(),
     };
   }
   if (here > 0) {
     return {
       title,
-      line: "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
+      line: ponte.needComputer(),
     };
   }
   if (there > 0) {
     return {
       title,
-      line: "Nenhum deles pode vir agora: estão num terminal ou parados.",
+      line: ponte.noneOfThem(),
     };
   }
   return {
-    title: "Nenhum agente no Mac",
-    line: "Ligue um agente pela aba Agentes, ou libere o Windows.",
+    title: ponte.nobodyOnMac(),
+    line: ponte.nobodyOnMacLine(),
   };
 }
