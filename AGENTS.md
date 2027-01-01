@@ -17,7 +17,8 @@ The rules of this repository, for people and agents. CI checks most of them, and
 ## Tests
 
 - No network and no windows. Processes, the other computer, Touch ID and Windows Hello come in as fakes.
-- The stand-in accounts server (`tauri/fake-accounts`) never ships in the app: CI refuses it.
+- The stand-in accounts server (`tauri/fake-accounts`) never ships in the app: CI refuses it. The same goes for the open relay (`tauri/host/examples/open_relay.rs`).
+- **Two houses** (`.github/workflows/two-houses.yml`) opens a real Windows program and a real Linux one in two separate networks and joins them. It runs when the engine changes, and only on a CI machine.
 - Every change comes with its check. A bug is fixed with a test that failed before.
 - **A screen change on Windows** is approved by someone who looked at the `tauri / smoke` picture of that exact commit.
 - **Weight on Windows:** memory and size stay within `scripts/regua-windows.json`. Whoever changes the baseline says why in the pull request.
