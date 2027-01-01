@@ -33,9 +33,9 @@ test("the state of the Windows is checked before it becomes a type", () => {
 });
 
 test("each event from the core is read as the Rust sends it, and anything else is dropped", () => {
-  expect(parseEvent({ kind: "plan", steps: ["resumeSessions", "releaseSeats"] })).toEqual({
+  expect(parseEvent({ kind: "plan", steps: ["resumeSessions", "waitTurns"] })).toEqual({
     kind: "plan",
-    steps: ["resumeSessions", "releaseSeats"],
+    steps: ["resumeSessions", "waitTurns"],
   });
   expect(
     parseEvent({ kind: "step", step: "waitTurns", state: { is: "done", text: null } }),
@@ -44,9 +44,9 @@ test("each event from the core is read as the Rust sends it, and anything else i
     step: "waitTurns",
     state: { is: "done", text: null },
   });
-  expect(parseEvent({ kind: "step", step: "holdSeats", state: { is: "running" } })).toEqual({
+  expect(parseEvent({ kind: "step", step: "stopSessions", state: { is: "running" } })).toEqual({
     kind: "step",
-    step: "holdSeats",
+    step: "stopSessions",
     state: { is: "running", text: null },
   });
   expect(

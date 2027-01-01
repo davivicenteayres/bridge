@@ -40,19 +40,15 @@ pub struct ParkedSession {
     pub cwd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat: Option<ParkedSeat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
 }
 
 impl ParkedSession {
-    pub fn resume_message(&self, opening: &str) -> String {
-        if self.seat.is_none() {
-            format!(
-                "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
-            )
-        } else {
-            format!(
-                "{opening} O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
-            )
-        }
+    pub fn resume_message(opening: &str) -> String {
+        format!(
+            "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
+        )
     }
 
     pub fn label(&self) -> &str {
@@ -395,6 +391,7 @@ mod tests {
                     name: Some("b1-side-project".to_owned()),
                     cwd: r"C:\Users\dev\code\side-project".to_owned(),
                     seat: Some(seat),
+                    options: None,
                 },
                 ParkedSession {
                     session_id: "7d1e2f30-1111-4222-8333-944455556666".to_owned(),
@@ -402,6 +399,7 @@ mod tests {
                     name: None,
                     cwd: r"C:\Users\dev\code\web-server".to_owned(),
                     seat: None,
+                    options: None,
                 },
             ],
         )
@@ -490,18 +488,10 @@ mod tests {
     }
 
     #[test]
-    fn the_message_back_depends_on_the_seat() {
+    fn the_message_back_says_to_check_and_the_label_is_the_name_or_the_id() {
         let parked = sample();
-        assert!(
-            parked.sessions[0]
-                .resume_message("O Windows voltou ao trabalho.")
-                .contains("assento no canal volta")
-        );
-        assert!(
-            parked.sessions[1]
-                .resume_message("O Windows voltou ao trabalho.")
-                .ends_with("confira se ficou algo pela metade.")
-        );
+        let said = ParkedSession::resume_message("O Windows voltou ao trabalho.");
+        assert!(said.ends_with("confira se ficou algo pela metade."));
         assert_eq!(parked.sessions[0].label(), "b1-side-project");
         assert_eq!(
             parked.sessions[1].label(),

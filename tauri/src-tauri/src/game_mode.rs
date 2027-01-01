@@ -9,7 +9,7 @@ use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
     ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndStep, GameMode, HistoryStore,
-    MacSide, ModeEvent, ModeTarget, ParkedStore, ProcessRunner, SeatKeeper, WindowsMode,
+    MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore, ProcessRunner, WindowsMode,
     end_the_day, find_kiwi,
 };
 use tauri::ipc::Channel;
@@ -27,10 +27,11 @@ impl WindowsGameMode {
     pub fn at(data_dir: &Path, log: Arc<BridgeLog>) -> Self {
         let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
         let sessions = Sessions::new(ClaudeHost::detect(), runner.clone());
-        let seats = SeatKeeper::new(runner, find_kiwi(Computer::Windows));
+        let old_seats = OldSeats::new(runner, find_kiwi(Computer::Windows));
         Self::with(GameMode::new(
             sessions,
-            seats,
+            old_seats,
+            PresetStore::new(data_dir.join("KiwiBridge").join("presets.json")),
             ParkedStore::windows_in(data_dir),
             Some(HistoryStore::in_data_dir(data_dir)),
         ))

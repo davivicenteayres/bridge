@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
-use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
+use crate::game_mode::{GameMode, ModeTiming, OldSeats};
 use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
@@ -19,6 +19,7 @@ use crate::mac_view::{
     MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
+use crate::presets::PresetStore;
 use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
@@ -606,7 +607,8 @@ pub fn demo_game_mode(
 ) -> GameMode {
     GameMode::new(
         demo_sessions(computer, runner.clone()),
-        SeatKeeper::new(runner, Some(DEMO_KIWI.to_owned())),
+        OldSeats::new(runner, None),
+        PresetStore::new(data_dir.join("KiwiBridge").join("presets.json")),
         ParkedStore::windows_in(data_dir),
         Some(HistoryStore::in_data_dir(data_dir)),
     )

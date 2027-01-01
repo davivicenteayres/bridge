@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::value::RawValue;
 
-use super::{CLAUDE, Setup, build, two_sessions_one_seated, words};
+use super::{CLAUDE, Setup, build, two_sessions, words};
 use crate::elo::{
     ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture, Challenge, Command, EloError, Failure,
     MacMover, MoverFuture, Progress,
@@ -115,7 +115,7 @@ fn stopped_on_windows(setup: &Setup) -> Vec<String> {
 
 #[tokio::test]
 async fn a_refused_hello_changes_nothing_on_either_side() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok("{}"));
     let end = day_end(
         &setup,
@@ -135,7 +135,7 @@ async fn a_refused_hello_changes_nothing_on_either_side() {
 
 #[tokio::test]
 async fn the_mac_refusing_after_the_hello_changes_nothing_on_either_side() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Err(EloError::Refused(Failure {
         code: "not_allowed".to_owned(),
         message: "Falta a aprovação.".to_owned(),
@@ -158,7 +158,7 @@ async fn the_mac_refusing_after_the_hello_changes_nothing_on_either_side() {
 
 #[tokio::test]
 async fn the_mac_accepts_then_the_windows_parks_too() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok(r#"{"done":["side-project-b1"],"problems":[]}"#));
     let end = day_end(&setup, Some((&mac, &yes())), DayEndAsk::ParkNow).await;
     assert_eq!(mac.sent(), ["mac.park"]);
@@ -179,7 +179,7 @@ async fn the_mac_accepts_then_the_windows_parks_too() {
 #[tokio::test]
 async fn the_mac_accepts_and_the_windows_fails_and_the_mac_is_not_undone()
 -> Result<(), Box<dyn std::error::Error>> {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let parent = setup.store.path().parent().ok_or("sem pasta")?;
     fs::create_dir_all(parent)?;
     fs::write(setup.store.path(), "{")?;
@@ -200,7 +200,7 @@ async fn the_mac_accepts_and_the_windows_fails_and_the_mac_is_not_undone()
 
 #[tokio::test]
 async fn the_windows_parks_and_the_mac_has_a_problem_and_the_windows_is_not_undone() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok(
         r#"{"done":[],"problems":["notas: o turno não acabou a tempo"]}"#,
     ));
@@ -226,7 +226,7 @@ async fn the_windows_parks_and_the_mac_has_a_problem_and_the_windows_is_not_undo
 
 #[tokio::test]
 async fn with_the_mac_down_only_the_windows_parks_and_it_says_so() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let end = day_end(&setup, None, DayEndAsk::Park).await;
     assert_eq!(end.mac, MacSide::Left);
     assert_eq!(end.windows, Some(true));
@@ -239,7 +239,7 @@ async fn with_the_mac_down_only_the_windows_parks_and_it_says_so() {
 
 #[tokio::test]
 async fn resuming_asks_the_mac_first_and_then_brings_the_windows_back() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok("{}"));
     let end = day_end(
         &setup,

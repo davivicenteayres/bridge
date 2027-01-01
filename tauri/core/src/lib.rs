@@ -52,7 +52,7 @@ pub use default_folder::{
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,
-    NO_KIWI, RESUME_OPENING, SeatKeeper, StepState, WindowsMode, end_the_day, is_token,
+    OldSeats, RESUME_OPENING, StepState, WindowsMode, end_the_day, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

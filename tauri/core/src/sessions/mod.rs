@@ -1,6 +1,7 @@
 mod accept;
 pub(crate) mod checks;
 mod fresh;
+mod kept;
 mod launch;
 mod message;
 mod pty;
@@ -516,6 +517,15 @@ impl Sessions {
             )
             .await;
         error_of(&result, "Parar o agente", None).map_or(Ok(()), Err)
+    }
+
+    pub fn kept_options(&self, session: &Session, instructions: &[String]) -> Option<Vec<String>> {
+        let home = self.host.home.as_deref().map(std::path::Path::new)?;
+        let short_id = session
+            .short_id
+            .as_deref()
+            .filter(|id| crate::agents::is_attach_id(id))?;
+        kept::read(home, short_id, &session.cwd, instructions)
     }
 
     pub async fn remove(&self, id: &str) -> Result<(), SessionError> {

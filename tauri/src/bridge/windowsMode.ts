@@ -10,11 +10,9 @@ export type WindowsMode = {
 export const stepValues = [
   "listSessions",
   "waitTurns",
-  "holdSeats",
   "stopSessions",
   "stopSupervisor",
   "resumeSessions",
-  "releaseSeats",
 ] as const;
 
 export type Step = (typeof stepValues)[number];
@@ -22,11 +20,9 @@ export type Step = (typeof stepValues)[number];
 export const stepTitles: Record<Step, string> = {
   listSessions: "Ver os agentes abertos",
   waitTurns: "Esperar os turnos acabarem",
-  holdSeats: "Impedir que acordem sozinhos",
   stopSessions: "Parar os agentes",
   stopSupervisor: "Liberar a memória do Windows",
   resumeSessions: "Retomar os agentes",
-  releaseSeats: "Soltar os agentes segurados",
 };
 
 export const stateValues = ["running", "done", "skipped", "warning", "failed"] as const;
