@@ -611,8 +611,8 @@ pub(super) fn join(
     is_right: bool,
 ) -> [Value; 2] {
     let there = other.wants(&json!("join"));
-    let shown_there = shown(&other.news(there, "met"));
     let shown_here = shown(&one.news(here, "met"));
+    let shown_there = shown(&other.news(there, "met"));
     assert_ne!(shown_here, shown_there);
     let number = if is_right { &shown_there } else { &shown_here };
     types(one, here, number);

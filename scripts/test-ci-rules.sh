@@ -215,6 +215,13 @@ for crate in tauri/*/Cargo.toml; do
   [ "$crate" = tauri/fake-accounts/Cargo.toml ] && continue
   awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /fake-accounts/ { found = 1 } END { exit !found }' "$crate" && broken "só os testes usam o servidor imitado: $crate (T16592)"
 done
+grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
+grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
+awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"
+scripts/two-houses.sh >/dev/null 2>&1
+[ $? = 2 ] || broken "a prova das duas casas recusa correr fora do Windows do CI (T17135)"
+[ "$(grep -E '^[[:space:]]*bind ' scripts/two-houses.caddy | tr -s '\t ' ' ')" = " bind 10.88.0.1" ] || broken "o servidor da prova só escuta na rede de mentira (T17135)"
+grep -nEi 'NetFirewall|advfirewall|netsh' scripts/two-houses.* .github/workflows/two-houses.yml && broken "a prova das duas casas não mexe na firewall do Windows (T17135)"
 in_job tauri-build "if: github.event_name == 'workflow_dispatch' && inputs.accounts != ''"
 [ "$(scripts/ci-accounts.sh https://bridge.exemplo.com 2>/dev/null)" = "KIWIBRIDGE_ACCOUNTS=https://bridge.exemplo.com" ] || broken "o endereço do servidor entra no instalador do Windows (T15123)"
 for wrong in '' http://bridge.exemplo.com https://bridge.exemplo.com/a $'https://bridge.exemplo.com\nPATH=/x' 'https://a b.com'; do
