@@ -1032,14 +1032,14 @@ mod terminal {
         match why {
             Refused::Busy => "Já há outra instalação rodando neste computador.",
             Refused::DoesNotRead => {
-                "Esta versão não lê o que está guardado neste computador. Nada mudou, e a anterior continua aberta."
+                "Esta versão não lê o que está guardado neste computador. A versão nova não entrou."
             }
             Refused::JournalTorn => {
-                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Nada mudou."
+                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. A versão nova não entrou."
             }
-            Refused::Older => "Já está instalada uma versão mais nova. Nada mudou.",
+            Refused::Older => "Já está instalada uma versão mais nova. Esta não entrou.",
             Refused::Crossing => {
-                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. Nada mudou."
+                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. A versão nova não entrou."
             }
             Refused::NotOurs => {
                 "Já existe um bridge-host em ~/.local/bin que não fui eu que instalei. Não lhe toquei."

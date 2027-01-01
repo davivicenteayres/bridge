@@ -29,8 +29,7 @@ const NOBODY_TO_ASK: &str =
 const TORN: &str = "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Posso pô-lo de \
                     lado e continuar: fica guardado no disco, mas a Bridge deixa de acompanhar essa mudança.";
 const SETS_ASIDE: &str = "Pôr de lado e atualizar?";
-const NOBODY_TO_SET_ASIDE: &str =
-    "Nada mudou. Para o pôr de lado sem esta pergunta: bridge-host install --set-aside";
+const NOBODY_TO_SET_ASIDE: &str = "A versão nova não entrou. Para o pôr de lado sem esta pergunta: bridge-host install --set-aside";
 const COPY: &str = ".checking";
 
 pub struct Installer<'a, S> {
