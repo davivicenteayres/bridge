@@ -366,3 +366,12 @@ fn removing_takes_everything_of_ours_whatever_was_left_midway() {
         assert_eq!(remove(&machine.places), Ok(false));
     }
 }
+
+#[test]
+fn removing_with_no_folder_of_programs_has_nothing_to_take() {
+    let machine = Machine::empty();
+    assert!(!machine.places.programs.exists());
+    assert_eq!(remove(&machine.places), Ok(false));
+    fs::remove_dir_all(&machine.places.ours).unwrap();
+    assert_eq!(remove(&machine.places), Ok(false));
+}
