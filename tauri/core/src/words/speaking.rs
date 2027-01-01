@@ -208,6 +208,13 @@ pub mod key_registered {
     use crate::language::{self, Language};
 
     #[must_use]
+    pub fn reason(code: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("registrar a chave do Windows Hello com o código {code}"),
+            Language::En => format!("register the Windows Hello key with the code {code}"),
+        }
+    }
+    #[must_use]
     pub fn not_confirmed() -> &'static str {
         match language::now() {
             Language::Pt => "O Touch ID não confirmou. A chave não foi registrada.",

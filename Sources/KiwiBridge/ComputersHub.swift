@@ -316,6 +316,7 @@ struct ComputersHubDemo: View {
                     host: host, computers: forgets ? [] : demo.computers, account: demo.account, links: demo.links, book: book,
                     chosen: $chosen,
                     notices: (forgets ? notices : [])
+                        + ComputerHub.awakeLines(guests: demo.guests)
                         + ComputerHub.pontesLines(
                             demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },

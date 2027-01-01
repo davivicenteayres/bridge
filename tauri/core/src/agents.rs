@@ -6,7 +6,7 @@ use crate::roles::AgentRole;
 use crate::session_end::{self, EndAction};
 use crate::sessions::checks::is_valid_session_id;
 use crate::sessions::{Kind, Session, SessionList, Sessions, State};
-use crate::words::opening::paused_agents;
+use crate::words::opening::{opening_refused, paused_agents};
 
 pub type ParkedRead = Result<Option<ParkedSessions>, ParkedError>;
 
@@ -125,7 +125,7 @@ pub fn label(session: &Session) -> String {
         .clone()
         .filter(|name| !name.is_empty())
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| "agente".to_owned())
+        .unwrap_or_else(|| opening_refused::nameless().to_owned())
 }
 
 fn line(session: &Session, computer: Computer) -> AgentLine {

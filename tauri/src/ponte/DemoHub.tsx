@@ -22,6 +22,7 @@ import {
   HOME,
   nameOf,
   placeOf,
+  awakeLines,
   pontesLines,
   spokesOf,
   cutWord,
@@ -30,6 +31,7 @@ import {
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
 import { StartAgain } from "./StartAgain.tsx";
+import { card } from "../words/computers.ts";
 import { demoNames, demoSays } from "../words/demo.ts";
 
 const hubWords = [
@@ -53,6 +55,7 @@ const hubWords = [
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
+  "hubAwake",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -273,6 +276,7 @@ export function DemoHub({
   );
   const notices = [
     ...(forgets ? forgetNotices(forgot) : []),
+    ...awakeLines(word === "hubAwake" ? 2 : 0),
     ...pontesLines(standing, reach, computers, since),
   ];
   return (
@@ -311,7 +315,7 @@ export function DemoHub({
             <Hub
               here={{
                 name: computerName(mine),
-                line: "você está aqui",
+                line: card.youAreHere(),
                 drawn: mine === "mac" ? "note" : "desk",
               }}
               hasNotices={notices.length > 0}

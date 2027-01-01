@@ -88,6 +88,9 @@ extension Words {
 
 extension Words {
     public enum KeyRegistered {
+        public static func reason(code: String) -> String {
+            Language.now == .pt ? "registrar a chave do Windows Hello com o código \(code)" : "register the Windows Hello key with the code \(code)"
+        }
         public static var notConfirmed: String {
             Language.now == .pt ? "O Touch ID não confirmou. A chave não foi registrada." : "Touch ID didn't confirm. The key wasn't registered."
         }

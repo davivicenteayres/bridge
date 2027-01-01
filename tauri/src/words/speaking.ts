@@ -83,6 +83,10 @@ export const doingElsewhere = {
 };
 
 export const keyRegistered = {
+  reason: ({ code }: { code: string }): string =>
+    now() === "pt"
+      ? `registrar a chave do Windows Hello com o código ${code}`
+      : `register the Windows Hello key with the code ${code}`,
   notConfirmed: (): string =>
     now() === "pt"
       ? "O Touch ID não confirmou. A chave não foi registrada."

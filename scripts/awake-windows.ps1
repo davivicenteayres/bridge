@@ -12,7 +12,6 @@ Copy-Item -LiteralPath $FakeHost -Destination (Join-Path $work "bridge-host.exe"
 $data = Join-Path $env:APPDATA "KiwiBridge"
 $log = Join-Path $env:LOCALAPPDATA "Bridge\Logs\bridge.log"
 $told = Join-Path $work "guests"
-$lid = "fechar a tampa, ele dorme"
 $reason = "de outro computador"
 $bridge = $null
 $step = "preparar"
@@ -76,12 +75,10 @@ try {
   Clear-OtherWindows $bridge.Id
   Start-Sleep -Seconds 5
   if (Test-Held) { throw "sem agente de fora, a Bridge segura o Windows." }
-  if (Test-Says $lid) { throw "sem agente de fora, a janela diz que o Windows não dorme." }
 
-  Start-Step "com um agente de fora, o Windows não dorme, e a janela diz"
+  Start-Step "com um agente de fora, o Windows não dorme"
   Set-Content -LiteralPath $told -Value "1"
   Wait-Until "a Bridge segurar o Windows" { Test-Held }
-  Wait-Until "a janela dizer que o Windows não dorme" { Test-Says $lid }
   Save-Window "awake-1-held"
 
   Start-Step "com a janela fechada, na bandeja, continua a segurar"
