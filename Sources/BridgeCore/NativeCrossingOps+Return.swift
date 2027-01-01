@@ -256,6 +256,7 @@ extension NativeCrossingOps {
 
     public func finishReturn(_ a: CrossingAgent, _ code: CodeSnapshot) async -> [String] {
         let listed = await macSessions.list()
+        if let problem = listed.problem { return [Self.leftAsItWas(on: .mac, problem)] }
         let found = listed.sessions.first { $0.sessionID == a.sessionID }
         if found?.isAlive == true {
             do { try await paused(a) } catch { return [Self.twoAwake(on: .mac)] }
@@ -271,9 +272,7 @@ extension NativeCrossingOps {
             if let left = await leaveResults(talk, onWindows: false) { warnings.append(left) }
         }
 
-        if let problem = listed.problem {
-            warnings.append("Não consegui ver os agentes do Mac (\(problem)): o agente pode continuar na lista daqui.")
-        } else if let found, await macSessions.worksInWorktree(found) {
+        if let found, await macSessions.worksInWorktree(found) {
             warnings.append(Self.keptInList(on: .mac))
         } else if let shortID = found?.shortID, BackgroundSessions.isValidShortID(shortID) {
             let job = macSide.onMac(".claude/jobs/\(shortID)")

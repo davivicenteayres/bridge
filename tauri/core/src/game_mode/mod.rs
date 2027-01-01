@@ -386,10 +386,7 @@ impl GameMode {
             let Some(session_id) = &session.session_id else {
                 continue;
             };
-            if parked.contains(session_id) {
-                continue;
-            }
-            parked.sessions.push(ParkedSession {
+            parked.keep(ParkedSession {
                 session_id: session_id.clone(),
                 short_id: session.short_id.clone(),
                 name: session.name.clone(),

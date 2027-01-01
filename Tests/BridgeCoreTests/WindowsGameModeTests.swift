@@ -260,6 +260,23 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(store.exists)
     }
 
+    @Test(arguments: [(["--model", "opus"], ["--model", "opus"]), (["--add-dir", "/x"], nil), (nil, nil)] as [([String]?, [String]?)])
+    func freeingAgainReadsTheOptionsOfWhoIsBackOnTheList(flags: [String]?, kept: [String]?) async throws {
+        let store = try tempParkedStore()
+        var agent = SimSession.alive("aa11bb22", "side-project-b1")
+        agent.flags = flags
+        let seat = ParkedSeat(channel: "side-project", handle: "b1", token: "tok-b1-0123456789abcdef")
+        try store.save(
+            ParkedSessions(sessions: [
+                ParkedSession(sessionID: agent.sessionID, shortID: "old", name: "old", cwd: agent.cwd, seat: seat, options: ["--model", "haiku"])
+            ]))
+        let sim = WindowsSim(sessions: [agent])
+        _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
+        let parked = try #require(try store.load()).sessions
+        #expect(parked == [ParkedSession(sessionID: agent.sessionID, shortID: "aa11bb22", name: agent.name, cwd: agent.cwd, seat: seat, options: kept)])
+        #expect(sim.log.contains("claude rm aa11bb22") == (kept != nil))
+    }
+
     @Test func nobodyIsAwakeAfterFreeingWheneverAnotherProgramWakesThem() async throws {
         let quiet = WindowsSim(sessions: [rev, sleepy])
         _ = await collect(quiet.bridge(store: try tempParkedStore()).switchMode(to: .game(now: true)))

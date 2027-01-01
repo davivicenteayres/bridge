@@ -239,6 +239,24 @@ let forward = ["preflight", "stop", "commit", "bring", "toMac:conversation", "st
         #expect(!ops.calls.contains("restart"))
     }
 
+    @Test func whoCannotBeStoppedOnTheMacIsNotStartedOnTheWindows() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps(failing: ["start", "pauseMac"])
+        let events = Events()
+        let mover = engine(ops, store)
+        _ = await mover.cross(crossingAgent) { events.add($0) }
+
+        guard case .returned(_, let problems) = events.all.last else { Issue.record("no returned event"); return }
+        #expect(problems.last == CrossingEngine.notWoken(crossingAgent, on: .windows, whileOn: .mac) && problems.count == 2)
+        #expect(ops.calls.last == "pauseMac")
+        #expect(store.load(crossingAgent.sessionID)?.moved == [.conversation])
+
+        ops.state.withLock { $0.failing = [] }
+        #expect(await mover.recover()[crossingAgent.sessionID] == [])
+        #expect(ops.calls.last == "restart" && store.load(crossingAgent.sessionID) == nil)
+    }
+
     @Test func undoThatFailsKeepsTheJournalForAPerson() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }

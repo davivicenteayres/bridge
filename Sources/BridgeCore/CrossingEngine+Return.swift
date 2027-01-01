@@ -86,8 +86,12 @@ extension CrossingEngine {
     }
 
     private func quietsWindows(_ r: CrossingRecord) async throws(CrossingError) {
-        guard r.mayWake == true, await ops.aliveOnWindows(r.agent) == true else { return }
-        try await ops.stopOnWindows(r.agent)
+        guard r.mayWake == true else { return }
+        switch await ops.aliveOnWindows(r.agent) {
+        case false?: return
+        case true?: try await ops.stopOnWindows(r.agent)
+        case nil: throw .failedBack(.startOnWindows, "não consegui ver se ele continua parado no Windows")
+        }
     }
 
     private func staysAsleepHere(_ r: CrossingRecord, _ name: ReturnStep) async throws(CrossingError) {
@@ -146,7 +150,9 @@ extension CrossingEngine {
         let partial = running.map { [.preflight, .cleanUp].contains($0) ? [] : [$0] } ?? []
         let steps = Array((back.done + partial).reversed())
         if steps.contains(.moveConversation), let why = await undoBlocker(r) { return [why] }
-        do { try await quietsWindows(r) } catch { problems.append(error.description) }
+        do { try await quietsWindows(r) } catch {
+            return [error.description, Self.notWoken(a, on: .mac, whileOn: .windows)]
+        }
         for name in steps {
             if name.applies(to: a) { onEvent?(.undoing(name)) }
             do {
@@ -177,6 +183,10 @@ extension CrossingEngine {
                 }
             } catch {
                 problems.append(error.description)
+                if name == .startOnWindows {
+                    problems.append(Self.notWoken(a, on: .mac, whileOn: .windows))
+                    break
+                }
             }
         }
         r.back = back

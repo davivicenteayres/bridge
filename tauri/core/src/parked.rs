@@ -94,6 +94,23 @@ impl ParkedSessions {
             .iter()
             .any(|session| session.session_id == session_id)
     }
+
+    pub fn keep(&mut self, now: ParkedSession) {
+        let earlier = self
+            .sessions
+            .iter_mut()
+            .find(|session| session.session_id == now.session_id);
+        match earlier {
+            Some(earlier) => {
+                let seat = earlier.seat.take();
+                *earlier = ParkedSession {
+                    seat: now.seat.clone().or(seat),
+                    ..now
+                };
+            }
+            None => self.sessions.push(now),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

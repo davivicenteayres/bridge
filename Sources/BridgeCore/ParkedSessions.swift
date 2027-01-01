@@ -60,6 +60,13 @@ public struct ParkedSessions: Sendable, Codable, Equatable {
         self.parkedAt = parkedAt
         self.sessions = sessions
     }
+
+    mutating func keep(_ now: ParkedSession) {
+        guard let place = sessions.firstIndex(where: { $0.sessionID == now.sessionID }) else { return sessions.append(now) }
+        let seat = sessions[place].seat
+        sessions[place] = now
+        if now.seat == nil { sessions[place].seat = seat }
+    }
 }
 
 public protocol ParkedJournal: Sendable {

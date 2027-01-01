@@ -649,6 +649,22 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(world.mac.state.withLock { $0.alive })
     }
 
+    @Test func aListThatCannotBeReadAtTheEndErasesNothing() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        world.windows.state.withLock { $0.pulse = { $0 != "windows list" } }
+        let there = await world.ops.releaseWindows(world.agent, CodeSnapshot(branch: "", base: ""))
+        #expect(there == [NativeCrossingOps.leftAsItWas(on: .windows, "o Windows não respondeu")])
+        #expect(world.onWindows(nativeConversation) && FileManager.default.fileExists(atPath: world.windows.jobFolder))
+
+        let file = CrossingFile(kind: .conversation, windowsPath: nativeConversation, macPath: world.macConversation)
+        #expect(try await world.ops.moveToMac(file))
+        world.mac.state.withLock { $0.pulse = { $0 != "mac agents" } }
+        let here = await world.ops.finishReturn(world.agent, CodeSnapshot(branch: "", base: ""))
+        #expect(here.count == 1 && here[0].hasPrefix("Não consegui ver os agentes do Mac"))
+        #expect(FileManager.default.fileExists(atPath: world.macConversation))
+    }
+
     @Test func theUndoOfAConversationThatNeverLeftOnlyDropsTheMacCopy() async throws {
         let world = try await NativeWorld()
         defer { try? FileManager.default.removeItem(atPath: world.root) }

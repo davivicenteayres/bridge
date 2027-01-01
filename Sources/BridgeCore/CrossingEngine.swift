@@ -140,6 +140,10 @@ public actor CrossingEngine {
         }
     }
 
+    static func notWoken(_ a: CrossingAgent, on device: SessionDevice, whileOn other: SessionDevice) -> String {
+        "Não liguei o \(a.handle) no \(device.label), pra não ficarem dois: ele ainda pode estar rodando no \(other.label). Abra a Bridge de novo pra tentar outra vez."
+    }
+
     static func woken(on device: SessionDevice) -> String {
         "outro programa acordou o agente no \(device.label) durante a mudança"
     }
@@ -267,6 +271,10 @@ public actor CrossingEngine {
                 try? store.save(r)
             } catch {
                 problems.append(error.description)
+                if name == .startOnMac {
+                    problems.append(Self.notWoken(a, on: .windows, whileOn: .mac))
+                    break
+                }
             }
         }
         if problems.isEmpty {

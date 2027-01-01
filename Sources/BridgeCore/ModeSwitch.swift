@@ -152,8 +152,8 @@ struct ModeRun: Sendable {
         var parked = earlier ?? ParkedSessions(sessions: [])
         let options = await sessions.keptOptions(of: open)
         for session in open {
-            guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
-            parked.sessions.append(
+            guard let sessionID = session.sessionID else { continue }
+            parked.keep(
                 ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, options: options[sessionID]))
         }
         do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }

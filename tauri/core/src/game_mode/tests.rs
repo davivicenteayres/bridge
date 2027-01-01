@@ -1067,6 +1067,33 @@ async fn whoever_left_the_list_comes_back_with_the_same_options() {
 }
 
 #[tokio::test]
+async fn freeing_again_reads_the_options_of_who_is_back_on_the_list() {
+    for (state, kept) in [
+        (
+            r#"{"respawnFlags":["--model","opus"]}"#,
+            Some(vec!["--model".to_owned(), "opus".to_owned()]),
+        ),
+        (r#"{"respawnFlags":["--add-dir","/x"]}"#, None),
+        ("{}", None),
+    ] {
+        let setup = build(two_sessions(), false);
+        assert!(run(&setup, GAME).await.0);
+        setup.world.lock().unwrap().sessions = vec![World::builder_working()];
+        let job = setup._folder.0.join("home/.claude/jobs/4c86d518");
+        fs::create_dir_all(&job).unwrap();
+        fs::write(job.join("state.json"), state).unwrap();
+        run(&setup, GAME).await;
+        let parked = setup.store.load().unwrap().unwrap().sessions;
+        assert_eq!(parked.len(), 2);
+        assert_eq!(parked[0].options, kept);
+        assert!(parked[1].options.is_some());
+        let removed = words(&setup.runner.calls(), CLAUDE);
+        let removed = removed.iter().filter(|w| *w == "rm 4c86d518").count();
+        assert_eq!(removed, if kept.is_some() { 2 } else { 1 });
+    }
+}
+
+#[tokio::test]
 async fn an_old_journal_says_who_came_back_without_its_options() {
     let setup = build(two_sessions(), false);
     assert!(run(&setup, GAME).await.0);

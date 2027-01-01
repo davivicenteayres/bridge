@@ -106,9 +106,7 @@ public struct MacParker: Sendable {
         var journal = earlier ?? ParkedSessions(sessions: [])
         let options = await sessions.keptOptions(of: open.map(\.session))
         for index in open.indices { open[index].parked.options = options[open[index].parked.sessionID] }
-        for item in open where !journal.sessions.contains(where: { $0.sessionID == item.parked.sessionID }) {
-            journal.sessions.append(item.parked)
-        }
+        for item in open { journal.keep(item.parked) }
         do { try store.save(journal) } catch {
             for item in open { finish(item.agent, .leftRunning(error.description)) }
             return outcomes

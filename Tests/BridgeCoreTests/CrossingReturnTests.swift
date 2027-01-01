@@ -99,6 +99,47 @@ func arrived(_ ops: FakeCrossingOps, _ engine: CrossingEngine, _ agent: Crossing
         #expect(problems.isEmpty)
     }
 
+    @Test func whoCannotBeStoppedOnTheWindowsIsNotStartedOnTheMac() async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        let engine = backEngine(ops, store)
+        _ = try await arrived(ops, engine)
+        ops.state.withLock { $0.failing = ["startWin", "stopWin"] }
+
+        let events = ReturnEvents()
+        _ = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
+        guard case .stayed(_, let problems) = events.all.last else { Issue.record("no stayed event"); return }
+        #expect(problems.last == CrossingEngine.notWoken(returningAgent, on: .mac, whileOn: .windows) && problems.count == 2)
+        #expect(ops.calls.last == "stopWin")
+        #expect(store.load(returningAgent.sessionID)?.phase == .returning)
+
+        ops.state.withLock { $0.failing = [] }
+        #expect(await engine.recover()[returningAgent.sessionID] == [])
+        #expect(ops.calls.last == "startStayed" && store.load(returningAgent.sessionID)?.phase == .arrived)
+    }
+
+    @Test(arguments: [nil, true] as [Bool?])
+    func whoMayBeAwakeOnTheWindowsIsNotStartedOnTheMac(awake: Bool?) async throws {
+        let (store, dir) = try tempCrossingStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ops = FakeCrossingOps()
+        ops.state.withLock { $0.options = nil }
+        let engine = backEngine(ops, store)
+        _ = try await arrived(ops, engine)
+        ops.state.withLock {
+            $0.failing = ["stopWin", "commitMac"]
+            $0.aliveOnWindows = [false, false] + Array(repeating: awake, count: 20)
+        }
+
+        let events = ReturnEvents()
+        _ = await engine.sendBack(returningAgent.sessionID) { events.add($0) }
+        guard case .stayed(_, let problems) = events.all.last else { Issue.record("no stayed event"); return }
+        #expect(problems.last == CrossingEngine.notWoken(returningAgent, on: .mac, whileOn: .windows))
+        #expect(ops.calls.contains("pauseMac") && !ops.calls.contains("startStayed"))
+        #expect(store.load(returningAgent.sessionID)?.phase == .returning)
+    }
+
     @Test func anUndoThatFailsKeepsTheJournalForAPerson() async throws {
         let (store, dir) = try tempCrossingStore()
         defer { try? FileManager.default.removeItem(at: dir) }

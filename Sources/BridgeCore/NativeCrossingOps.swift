@@ -443,6 +443,10 @@ public struct NativeCrossingOps: CrossingOps {
         "Outro programa acordou o agente no \(device.label) no fim da mudança. Parei-o lá, e não mexi na conversa nem no código de lá."
     }
 
+    static func leftAsItWas(on device: SessionDevice, _ why: String) -> String {
+        "Não consegui ver os agentes do \(device.label) (\(why)). Não mexi na conversa nem no código de lá: o agente pode ter sido acordado."
+    }
+
     static func keptInList(on device: SessionDevice) -> String {
         "Ele continua na lista do Claude no \(device.label), parado, porque trabalha num worktree do Claude: outro programa ainda pode acordá-lo."
     }
@@ -454,6 +458,7 @@ public struct NativeCrossingOps: CrossingOps {
             do { _ = try await stopAgent(a, takesOff: false) } catch { return [Self.twoAwake(on: .windows)] }
             return [Self.wokenAtTheEnd(on: .windows)]
         }
+        if case .failed(let why) = listed { return [Self.leftAsItWas(on: .windows, why)] }
         var warnings: [String] = []
         let conversation = Self.conversationPath(a, folder: folder)
         if let problem = await windows.remove(conversation) {
@@ -462,8 +467,8 @@ public struct NativeCrossingOps: CrossingOps {
         let talk = CrossingFile(kind: .conversation, windowsPath: conversation, macPath: macConversation(a))
         if let left = await leaveResults(talk, onWindows: true) { warnings.append(left) }
         switch listed {
-        case .failed(let why):
-            warnings.append("Não consegui ver os agentes do Windows (\(why)): o agente pode continuar na lista de lá.")
+        case .failed:
+            break
         case .listed(let found?) where await windows.worksInWorktree(found):
             warnings.append(Self.keptInList(on: .windows))
         case .listed(let found?):

@@ -86,6 +86,18 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(!mac.log.contains { $0.contains("daemon") || $0.hasPrefix("kiwi") })
     }
 
+    @Test func parkingAgainReadsTheOptionsOfWhoIsBackOnTheList() async throws {
+        var agent = SimSession.alive("aa11aa11", "b1-web-server")
+        agent.flags = nil
+        let mac = MacSim(sessions: [agent])
+        let store = try tempParkedStore()
+        try store.save(ParkedSessions(sessions: [ParkedSession(sessionID: agent.sessionID, cwd: "/Users/dev", options: ["--model", "haiku"])]))
+        _ = await outcomes(mac.parker(store: store), await mac.agents())
+        let parked = try #require(try store.load()).sessions
+        #expect(parked.count == 1 && parked[0].options == nil && parked[0].cwd == "/Users/dev/code/b1-web-server")
+        #expect(!mac.log.contains("claude rm aa11aa11"))
+    }
+
     @Test func nobodyIsAwakeAfterParkingWheneverAnotherProgramWakesThem() async throws {
         let sessions = [SimSession.alive("aa11aa11", "b1-a"), .alive("bb22bb22", "b2-b")]
         let quiet = MacSim(sessions: sessions)
