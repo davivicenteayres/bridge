@@ -38,6 +38,11 @@ struct ComputerHubTests {
         return drawn
     }
 
+    @Test func theLineOfStayingAwakeShowsOnlyWithSomebodyFromElsewhere() {
+        #expect(ComputerHub.awakeLines(guests: 0).isEmpty)
+        #expect(ComputerHub.awakeLines(guests: 2).first?.hasPrefix("2 agentes") == true)
+    }
+
     @Test("a ponte só acende com o outro a responder; juntado e calado, fica cinzenta; sem ponte, não se desenha")
     func onlyAnswersLightTheBridge() throws {
         let torre = try one(1)

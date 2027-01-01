@@ -22,6 +22,7 @@ import {
   HOME,
   nameOf,
   placeOf,
+  awakeLines,
   pontesLines,
   spokesOf,
   cutWord,
@@ -54,6 +55,7 @@ const hubWords = [
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
+  "hubAwake",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -274,6 +276,7 @@ export function DemoHub({
   );
   const notices = [
     ...(forgets ? forgetNotices(forgot) : []),
+    ...awakeLines(word === "hubAwake" ? 2 : 0),
     ...pontesLines(standing, reach, computers, since),
   ];
   return (
