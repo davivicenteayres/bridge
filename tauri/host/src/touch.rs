@@ -15,7 +15,6 @@ use crate::net::{Host, relay_config};
 use crate::peers::MachineId;
 use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
-use crate::stirs;
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
 const WHILE_SEEN: Duration = Duration::from_secs(30);
@@ -76,7 +75,8 @@ pub struct Touch<L, S, H> {
     pub settles: Option<H>,
     pub entered: Arc<Notify>,
     pub watched: watch::Receiver<bool>,
-    pub stirs: watch::Sender<u64>,
+    pub stirred: watch::Receiver<u64>,
+    pub server_is_back: Arc<Notify>,
     pub is_relayed: bool,
     pub about: Option<Arc<AboutYou>>,
     pub inside: Option<Arc<Inside>>,
@@ -116,7 +116,6 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         let entered = Arc::clone(&self.entered);
         let mut aside = Aside::default();
         let mut was_watched = false;
-        let mut stirred = self.stirs.subscribe();
         loop {
             let _ = address.get();
             bridged.mark_unchanged();
@@ -127,8 +126,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
             let waiting = self.host.waiting().await;
             let (state, has_news) = self.once(&waiting, &mut aside, unix_millis()).await;
             if failures > 0 && state.as_ref().is_some_and(|it| it.failed.is_none()) {
-                stirs::stir(&self.stirs);
-                stirred.mark_unchanged();
+                self.server_is_back.notify_one();
             }
             failures = if state.as_ref().is_some_and(|it| it.failed.is_some()) {
                 failures + 1
@@ -175,7 +173,7 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                             break sleep_until(may_ask).await;
                         }
                     }
-                    Ok(()) = stirred.changed() => {
+                    Ok(()) = self.stirred.changed() => {
                         quick_until = Instant::now() + QUICK_FOR;
                         failures = 0;
                         break sleep_until(may_ask).await;

@@ -369,7 +369,12 @@ async fn serve(
     let mut settles = None;
     let entered = Arc::new(Notify::new());
     let stirred = watch::Sender::new(0);
-    tokio::spawn(crate::stirs::keep(endpoint.clone(), stirred.clone()));
+    let server_is_back = Arc::new(Notify::new());
+    tokio::spawn(crate::stirs::keep(
+        endpoint.clone(),
+        Arc::clone(&server_is_back),
+        stirred.clone(),
+    ));
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     let (expecting, moving) = (Arc::clone(&host), hands.clone());
     #[cfg(unix)]
@@ -487,7 +492,8 @@ async fn serve(
             settles,
             entered,
             watched,
-            stirs: stirred,
+            stirred: stirred.subscribe(),
+            server_is_back,
             is_relayed: false,
             about: about.clone(),
             inside: inside.clone(),

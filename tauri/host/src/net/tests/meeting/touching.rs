@@ -51,7 +51,8 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         settles: None,
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
-        stirs: tokio::sync::watch::Sender::default(),
+        stirred: tokio::sync::watch::Sender::default().subscribe(),
+        server_is_back: Arc::default(),
         is_relayed: false,
         about: None,
         inside: None,
@@ -184,12 +185,12 @@ async fn a_server_that_comes_back_says_that_something_changed_here() {
     let is_down = Rc::clone(&line.is_down);
     is_down.set(true);
     let of_a: Touch<_, _, Settler> = touch_by(&a, line);
-    let mut stirred = of_a.stirs.subscribe();
+    let is_back = Arc::clone(&of_a.server_is_back);
     let comes_back = async {
-        tokio::time::sleep(Duration::from_secs(4)).await;
-        assert!(!stirred.has_changed().unwrap(), "it is still down");
+        let early = timeout(Duration::from_secs(4), is_back.notified()).await;
+        assert!(early.is_err(), "it is still down");
         is_down.set(false);
-        timeout(Duration::from_secs(20), stirred.changed()).await
+        timeout(Duration::from_secs(20), is_back.notified()).await
     };
     tokio::select! {
         () = of_a.keep(|_| ()) => unreachable!(),
