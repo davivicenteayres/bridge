@@ -148,6 +148,7 @@ in_job() {
 }
 in_job tauri-build 'run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"'
 in_job tauri-build 'run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"'
+in_job tauri-build "run: rm -rf target/release/bundle/nsis"
 in_job tauri-build "run: ../scripts/stage-host.sh"
 in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"

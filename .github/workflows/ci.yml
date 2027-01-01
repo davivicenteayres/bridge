@@ -230,6 +230,8 @@ jobs:
         run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"
       - name: the tunnel program, beside the app in the installer
         run: ../scripts/stage-host.sh
+      - name: no installer of another version stays from the cache
+        run: rm -rf target/release/bundle/nsis
       - name: build the app
         run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"
       - name: no command of ours was dropped
