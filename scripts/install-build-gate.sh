@@ -46,14 +46,14 @@ BIN="$REPO/.build/release/kb-run-build"
 [ -x "$BIN" ] || die "falta o build. Rode antes, sem sudo: swift build -c release --product kb-run-build"
 
 if ! dscl . -read "/Groups/$GROUP_NAME" >/dev/null 2>&1; then
-  dseditgroup -o create -r "Kiwi Bridge build" "$GROUP_NAME"
+  dseditgroup -o create -r "Bridge build" "$GROUP_NAME"
   say "grupo $GROUP_NAME criado"
 fi
 GID=$(dscl . -read "/Groups/$GROUP_NAME" PrimaryGroupID | awk '{print $2}')
 [ -n "$GID" ] || die "não achei o gid do grupo $GROUP_NAME"
 
 if ! id "$USER_NAME" >/dev/null 2>&1; then
-  sysadminctl -addUser "$USER_NAME" -fullName "Kiwi Bridge build" -GID "$GID" -shell /usr/bin/false \
+  sysadminctl -addUser "$USER_NAME" -fullName "Bridge build" -GID "$GID" -shell /usr/bin/false \
     -home "/Users/$USER_NAME" -password "$(openssl rand -base64 33)" >/dev/null 2>&1 || true
   dsmemberutil flushcache
   id "$USER_NAME" >/dev/null 2>&1 || die "sysadminctl não criou o usuário $USER_NAME"
