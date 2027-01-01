@@ -202,10 +202,11 @@ impl Core {
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         let Moves::On(opening) = &self.moves else {
-            return self.finish_what_was_left(Vec::new()).await;
+            return self.finish_what_was_left().await;
         };
         if let Some(mover) = opening.mover.get() {
-            return self.finish_what_was_left(asked_before(mover)).await;
+            stop_what_was_asked(mover);
+            return self.finish_what_was_left().await;
         }
         let core = Arc::clone(self);
         tokio::spawn(async move {
@@ -213,28 +214,29 @@ impl Core {
                 tokio::time::sleep(OPEN_AGAIN).await;
                 let again = Arc::clone(&core);
                 let opened = tokio::task::spawn_blocking(move || again.open_again());
-                if let Ok(Some(asked)) = opened.await {
-                    return core.finish_what_was_left(asked).await;
+                if opened.await.is_ok_and(|is_open| is_open) {
+                    return core.finish_what_was_left().await;
                 }
             }
         });
     }
 
-    fn open_again(&self) -> Option<Vec<CrossingId>> {
+    fn open_again(&self) -> bool {
         let Moves::On(opening) = &self.moves else {
-            return None;
+            return false;
         };
-        let mover = (opening.opens)().ok()?;
-        let asked = asked_before(&mover);
-        opening.mover.set(mover).ok()?;
-        eprintln!("bridge-host: a pasta das mudanças já abriu.");
-        Some(asked)
+        let Ok(mover) = (opening.opens)() else {
+            return false;
+        };
+        stop_what_was_asked(&mover);
+        let is_open = opening.mover.set(mover).is_ok();
+        if is_open {
+            eprintln!("bridge-host: a pasta das mudanças já abriu.");
+        }
+        is_open
     }
 
-    async fn finish_what_was_left(self: &Arc<Self>, asked: Vec<CrossingId>) {
-        for id in asked {
-            let _is_dead = self.stop_asking(&id);
-        }
+    async fn finish_what_was_left(self: &Arc<Self>) {
         self.finish_code().await;
         self.seats_sit().await;
         self.seats_sit_from_now_on();
@@ -728,13 +730,18 @@ pub fn projects_of(home: Option<&str>) -> Option<PathBuf> {
         .map(|claude| claude.join("projects"))
 }
 
-fn asked_before(mover: &Mover) -> Vec<CrossingId> {
+fn stop_what_was_asked(mover: &Mover) {
     let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
-    let was_asked = |known: &Crossing| {
-        known.is_brought && matches!(known.phase, Phase::Asked | Phase::Receiving)
-    };
-    let asked = all.into_iter().filter(was_asked);
-    asked.map(|known| known.id).collect()
+    for known in all {
+        if known.is_brought && matches!(known.phase, Phase::Asked | Phase::Receiving) {
+            let fate = mover
+                .arrivals
+                .fate(&known.id, known.with, &known.agent, now());
+            if fate.is_err() {
+                eprintln!("bridge-host: um pedido antigo ficou por fechar.");
+            }
+        }
+    }
 }
 
 const fn waits(why: &Why) -> bool {

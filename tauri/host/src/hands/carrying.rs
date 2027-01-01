@@ -521,6 +521,7 @@ impl Core {
     }
 
     pub(super) async fn finish_code(&self) {
+        let _turn = self.changing.lock().await;
         let Ok(mover) = self.mover() else { return };
         for known in mover.arrivals.ledger().all_readable().unwrap_or_default() {
             let ended = match known.phase {

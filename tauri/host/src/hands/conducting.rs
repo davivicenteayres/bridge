@@ -963,7 +963,7 @@ impl Core {
         }
     }
 
-    pub(super) fn stop_asking(&self, id: &CrossingId) -> bool {
+    fn stop_asking(&self, id: &CrossingId) -> bool {
         let (Ok(mover), Ok(Some(known))) = (self.mover(), self.known(id)) else {
             return false;
         };
