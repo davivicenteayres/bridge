@@ -186,15 +186,14 @@ test("both apps say the same at every end", () => {
   }
 });
 
+const marks = (joining: Joining) =>
+  [...shown(joining).matchAll(/<li class="(done|now|ahead|bad|unsure)"/g)].map(([, mark]) => mark);
+
 test("whatever fails, the steps stop where it failed, and none after it looks done", () => {
   const vouched = told(confirming, { waitsForAVouch: { secondsLeft: 240, by: [] } });
   const theirs = told(confirming, "waitsForTheirYes");
   const stages = { calling, waiting, numbers, confirming, theirs, vouch: vouched };
   expect(Object.keys(stages)).toEqual(Object.keys(joinSteps.stages));
-  const marks = (joining: Joining) =>
-    [...shown(joining).matchAll(/<li class="(done|now|ahead|bad|unsure)"/g)].map(
-      ([, mark]) => mark,
-    );
   for (const [at, joining] of Object.entries(stages)) {
     const reached = joinSteps.stages[at as keyof typeof joinSteps.stages];
     for (const why of new Set(joinEnds.map((end) => end.why))) {
