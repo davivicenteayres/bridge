@@ -4,6 +4,7 @@ import Darwin
 
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
+    private(set) static var openedBy: OpenedBy?
     static var begins: (() -> Void)?
     static var goesOn: (() -> (isMoving: Bool, answersOthers: Bool))?
     private static let toldTheOthers = "toldLeavingStopsAnswering"
@@ -13,13 +14,15 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private var signalSources: [any DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let openedBy = OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent)
+        Self.openedBy = openedBy
         Self.begins?()
-        if OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent) == .thePerson { Task { await Self.opensEvenWithoutTheIcon() } }
+        if openedBy == .thePerson { Task { await Self.opensEvenWithoutTheIcon() } }
         guard !KiwiBridgeApp.isDemo else { return }
         BridgeLog.start(BridgeLog(file: LogFile()))
         let pid = ProcessInfo.processInfo.processIdentifier
         let version = BridgeVersion.ours
-        BridgeLog.write(.info, .app, "a Bridge abriu (pid \(pid), versão \(version))")
+        BridgeLog.write(.info, .app, "a Bridge abriu (pid \(pid), versão \(version))\(openedBy == .theMac ? ", com o Mac e sem janela" : "")")
         if let previous = marker.opened(pid: pid) {
             BridgeLog.write(.error, .app, previous)
         }

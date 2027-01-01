@@ -74,8 +74,11 @@ struct OpensTheWindow: ViewModifier {
     func body(content: Content) -> some View {
         content.task {
             guard !isDone else { return }
+            while AppLifecycle.openedBy == nil {
+                guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+            }
             isDone = true
-            guard OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent) == .thePerson else { return }
+            guard AppLifecycle.openedBy == .thePerson else { return }
             openWindow(id: "main")
         }
     }
