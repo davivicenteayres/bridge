@@ -122,9 +122,8 @@ count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin))
 start() {
   sandbox-exec -f "$work/only-here.sb" "$app/Contents/MacOS/KiwiBridge" --section agents >>"$work/app.log" 2>&1 &
   pid=$!
-  sleep 1
-  kill -0 "$pid" 2>/dev/null || fail "o app não abriu"
-  open "$app"
+  press says "$1"
+  open "$app" || fail "não deu para trazer a Bridge para a frente"
   sleep 2
   open_now=$(pgrep -f "$app/Contents/MacOS/KiwiBridge" || true)
   [ "$open_now" = "$pid" ] || fail "devia haver uma só Bridge aberta, a do corte ($pid), e há: $open_now"
@@ -142,8 +141,7 @@ took() {
 
 step="abrir a Bridge"
 began
-start
-press says "Entrar com GitHub"
+start "Entrar com GitHub"
 took
 
 step="tentar entrar na conta, e seguir sem ela"
@@ -195,8 +193,7 @@ took
 step="fechar, abrir e retomar"
 quit
 began
-start
-press says "1 agente estacionado no Mac"
+start "1 agente estacionado no Mac"
 press click "Retomar"
 press gone "agente estacionado no Mac"
 took
