@@ -435,12 +435,13 @@ test("a running session says for how long in the Mac's words, a sleeping or park
   );
 });
 
+const row = (endAction: "stop" | "remove") =>
+  renderToStaticMarkup(
+    <AgentsTab here={windows} agents={seen([line({ endAction })])} actions={nothing} />,
+  );
+const icon = (page: string) => /title="(?:Parar|Stop)"[^>]*>(<svg.*?<\/svg>)/.exec(page)?.[1];
+
 test("in English the agents say their state, and the stop button keeps its icon", () => {
-  const row = (endAction: "stop" | "remove") =>
-    renderToStaticMarkup(
-      <AgentsTab here={windows} agents={seen([line({ endAction })])} actions={nothing} />,
-    );
-  const icon = (page: string) => /title="(?:Parar|Stop)"[^>]*>(<svg.*?<\/svg>)/.exec(page)?.[1];
   const portuguese = icon(row("stop"));
   speak("en");
   const [stop, remove] = [row("stop"), row("remove")];
