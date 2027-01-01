@@ -126,6 +126,19 @@ pub async fn agrees_to_start_over(screen: &impl Screen) -> bool {
     agrees
 }
 
+pub async fn agrees_to_erase(screen: &impl Screen) -> bool {
+    screen.say(
+        "Sai deste computador: as pontes, as chaves, a conta, os ajustes e o serviço da Bridge.",
+    );
+    screen.say("Fica: os agentes, as conversas, o código e este programa.");
+    let typed = screen.ask("Para apagar, escreva sim:").await;
+    let agrees = typed.is_some_and(|typed| typed.trim().to_lowercase() == "sim");
+    if !agrees {
+        screen.say("Nada mudou.");
+    }
+    agrees
+}
+
 async fn asks_to_start_over(
     place: &Path,
     anyway: bool,

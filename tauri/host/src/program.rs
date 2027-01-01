@@ -11,6 +11,9 @@ use crate::client::{Call, Line, Server, ServerError, Web};
 use crate::computers::keep_telling;
 use crate::confirm::Role;
 use crate::desk::Desk;
+#[cfg(windows)]
+use crate::erasing::Ground;
+use crate::erasing::here::{self, Real};
 use crate::errands;
 use crate::hands::CoreHands;
 use crate::inside::Inside;
@@ -18,8 +21,8 @@ use crate::joins::Joins;
 use crate::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_here, tidied};
 use crate::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
 use crate::launch::{
-    Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio, mode_of, open_until,
-    peers_for, verdict,
+    Command, Erase, Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio,
+    mode_of, open_until, peers_for, verdict,
 };
 use crate::link::{End, Link, ToBridge, Wish};
 use crate::login::Provider;
@@ -56,6 +59,9 @@ pub fn run() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let said: Vec<&str> = words.iter().map(String::as_str).collect();
     if let Some(command) = command_of(&said) {
+        if let Command::Erase(how) = command {
+            return erases(how);
+        }
         return commanded(command);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
@@ -82,6 +88,9 @@ pub fn run() -> ExitCode {
     }
     let is_privileged = is_privileged();
     let may_read = !mode.weighs() && matches!(is_privileged, Ok(false));
+    if may_read && let Some(ground) = data_folder().map(here::ground) {
+        let _ = here::ends_the_rest(&ground, &Real { accounts: ACCOUNTS });
+    }
     let until = open_until(mode, cfg!(target_os = "linux"));
     #[cfg(unix)]
     let checked = match checked_after_an_update(mode, may_read) {
@@ -121,6 +130,36 @@ pub fn run() -> ExitCode {
         }
     }
     ExitCode::from(verdict.exit_code())
+}
+
+fn erases(how: Erase) -> ExitCode {
+    if !matches!(is_privileged(), Ok(false)) {
+        here::refuses_an_administrator(how == Erase::Now { in_a_box: true });
+        return ExitCode::from(Verdict::Privileged.exit_code());
+    }
+    let Some(ground) = data_folder().map(here::ground) else {
+        eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+        return ExitCode::FAILURE;
+    };
+    let outside = Real { accounts: ACCOUNTS };
+    match how {
+        Erase::OnlyTheRest => here::ends_the_rest(&ground, &outside),
+        Erase::Asks => asks_and_erases(&ground, &outside),
+        Erase::Now { in_a_box } => {
+            let told = with_the_service_stopped(|| here::erases(&ground, &outside, now()));
+            here::says(&told, &ground, in_a_box)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn asks_and_erases(_: &Ground, _: &Real) -> ExitCode {
+    by_the_bridge()
+}
+
+#[cfg(windows)]
+fn with_the_service_stopped<T>(erases: impl FnOnce() -> T) -> T {
+    erases()
 }
 
 fn tells_the_logins() -> ExitCode {
@@ -621,7 +660,7 @@ fn hears_the_terminal(_: Option<Arc<Here>>, _: Mode) -> impl Future<Output = ()>
 }
 
 #[cfg(windows)]
-fn commanded(_: crate::launch::Command<'_>) -> ExitCode {
+fn commanded(_: Command<'_>) -> ExitCode {
     by_the_bridge()
 }
 
@@ -631,7 +670,7 @@ fn by_the_bridge() -> ExitCode {
 }
 
 #[cfg(unix)]
-use terminal::{commanded, hears_the_terminal};
+use terminal::{asks_and_erases, commanded, hears_the_terminal, with_the_service_stopped};
 
 #[cfg(unix)]
 mod terminal {
@@ -645,6 +684,8 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
+    use crate::erasing::here::{self, Real};
+    use crate::erasing::{Erased, Ground, Stays};
     use crate::installing::{Installer, forgets_the_copy, may_leave, may_set_aside};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
@@ -653,8 +694,8 @@ mod terminal {
     use crate::roster::has_a_list;
     use crate::service::{self, Failed};
     use crate::terminal::{
-        Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, say_search, start_over,
-        why_not, yes,
+        Ended, Screen, Terminal, agrees_to_erase, agrees_to_start_over, join, knock, login,
+        say_search, start_over, why_not, yes,
     };
     use crate::updating::{self, Done, Refused};
 
@@ -1106,6 +1147,24 @@ mod terminal {
                 ExitCode::FAILURE
             }
         }
+    }
+
+    pub fn asks_and_erases(ground: &Ground, outside: &Real) -> ExitCode {
+        if !cfg!(target_os = "linux") {
+            return by_the_bridge();
+        }
+        if !asks(agrees_to_erase(&Terminal::open())) {
+            return ExitCode::FAILURE;
+        }
+        let told = with_the_service_stopped(|| here::erases(ground, outside, now()));
+        here::says(&told, ground, false)
+    }
+
+    pub fn with_the_service_stopped(
+        erases: impl FnOnce() -> Result<Erased, Stays>,
+    ) -> Result<Erased, Stays> {
+        let folder = service::folder().filter(|_| cfg!(target_os = "linux"));
+        service::stopped_while(&service::Here, folder.as_deref(), erases)
     }
 
     const fn no_place(why: NoPlace) -> &'static str {

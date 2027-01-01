@@ -1257,6 +1257,27 @@ if ($Demo) {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
     }
   }
+  foreach ($side in @("dark", "light")) {
+    $card = "Apagar os dados da Bridge neste computador"
+    $stays = "Nada foi apagado."
+    $erase = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-scroll-to", "erase")
+    try {
+      $page = Wait-Page $erase { param($seen) $seen -contains $card } "na Ajustes ($side), com --demo-scroll-to erase" -Visible
+      if (-not $page.Ready) { Fail-Page $page "o fim da Ajustes devia ter o cartão '$card'. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-$side-$sha.png") (Set-ShotFrame $erase "no cartão '$card'")
+      Invoke-Named $page "Apagar…"
+      $page = Wait-Page $erase { param($seen) ($seen -contains "O que sai") -and ($seen -contains "O que fica") } "na pergunta antes de apagar ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "a pergunta devia dizer o que sai e o que fica. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-ask-$side-$sha.png") (Set-ShotFrame $erase "na pergunta antes de apagar")
+      Invoke-Named $page "Apagar"
+      $page = Wait-Page $erase { param($seen) ("$seen").Contains($stays) } "na recusa ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "na demonstração, apagar devia ser recusado. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-refused-$side-$sha.png") (Set-ShotFrame $erase "na recusa")
+    }
+    finally {
+      if (-not $erase.HasExited) { & taskkill /PID $erase.Id /T /F | Out-Null }
+    }
+  }
   Test-MinimizeAndBack
   foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]

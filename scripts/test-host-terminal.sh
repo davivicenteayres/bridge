@@ -239,5 +239,47 @@ asks "$there" uninstall --anyway
 [ "$code" = 0 ] || fail "tirar o instalado deu $code"
 [ ! -e "$there" ] || fail "tirar deixou o programa"
 [ -f "$ours/computers/computers.json" ] || fail "tirar levou a lista"
+
+[ -d "$broken" ] || fail "o registro estragado devia continuar lá"
+asks "$host" erase --yes
+[ "$code" = 7 ] || fail "erase com um registro que não se lê deu $code"
+grep -q -- "--set-aside" "$work/said" || fail "erase não diz como pôr o registro de lado"
+rm -r "$broken"
+asks "$host" install
+[ "$code" = 0 ] || fail "install antes de apagar deu $code"
+soon is_open || fail "o serviço não abriu antes de apagar"
+mkdir -p "$ours/sobras"
+printf '{}' >"$ours/sobras/uma.jsonl"
+asks "$there" erase --yes
+[ "$code" = 7 ] || fail "erase com trabalho da pessoa deu $code"
+grep -qF "$ours/sobras" "$work/said" || fail "erase não diz onde está o trabalho"
+[ -f "$ours/computers/computers.json" ] || fail "a recusa levou a lista"
+soon is_open || fail "a recusa deixou o serviço fechado"
+rm -r "$ours/sobras"
+asks "$there" erase
+[ "$code" = 1 ] || fail "erase sem ninguém dizer que sim deu $code"
+[ -f "$ours/computers/computers.json" ] || fail "erase sem um sim levou a lista"
+cp "$ours/installed" "$work/installed"
+asks "$there" erase --yes
+[ "$code" = 0 ] || [ "$code" = 6 ] || fail "erase deu $code"
+grep -q "foram apagados" "$work/said" || fail "erase não diz que apagou"
+[ "$(ls -A "$ours")" = installed ] || fail "depois de apagar, ficou: $(ls -A "$ours")"
+[ -z "$(find "$HOME/.local/share" -maxdepth 1 -name 'KiwiBridge.*')" ] || fail "ficou uma pasta a meio"
+[ "$(pid)" = 0 ] || fail "depois de apagar, o serviço ficou aberto"
+[ ! -e "$HOME/.config/systemd/user/$unit" ] || fail "depois de apagar, o serviço ficou escrito"
+cmp -s "$ours/installed" "$work/installed" || fail "apagar mudou o que diz que programa está instalado"
+asks "$there" erase --yes
+[ "$code" = 0 ] || fail "erase outra vez deu $code"
+grep -q "não tinha dados" "$work/said" || fail "erase outra vez não diz que não havia nada"
+KB_LIST_TO="$ours/computers" cargo test -p bridge-host --lib --locked -- --ignored --exact keyring::tests::leaves_a_list_for_the_service
+mv "$ours" "$HOME/.local/share/KiwiBridge.apagando-1"
+mkdir "$ours"
+mv "$HOME/.local/share/KiwiBridge.apagando-1/installed" "$ours/installed"
+asks "$there" erase --rest
+[ "$code" = 0 ] || [ "$code" = 6 ] || fail "acabar o que ficou a meio deu $code"
+[ -z "$(find "$HOME/.local/share" -maxdepth 1 -name 'KiwiBridge.*')" ] || fail "o que ficou a meio não saiu"
+asks "$there" uninstall
+[ "$code" = 0 ] || fail "depois de apagar, uninstall deu $code"
+[ ! -e "$there" ] || fail "depois de apagar, uninstall deixou o programa"
 rm -rf "${work:?}"
-echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, e outro recomeça do zero."
+echo "test-host-terminal: o terminal pede ao serviço sem o parar, um comando tira-o sem fechar os agentes, outro recomeça do zero, e outro apaga os dados."

@@ -121,6 +121,21 @@ extension HostKeeper {
         await keeper.stop()
     }
 
+    @Test func stoppedForSomethingThatWasRefusedItOpensAgain() async throws {
+        let computer = Computer(closingAfter: 0)
+        let keeper = computer.keeper()
+        var events = keeper.events.makeAsyncIterator()
+        await keeper.start()
+        #expect(await events.next() == .ready)
+        await keeper.stop()
+        await keeper.start()
+        #expect(computer.pipes.withLock { $0.count } == 1)
+        await keeper.resume()
+        for _ in 0..<500 where computer.pipes.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(computer.pipes.withLock { $0.count } == 2)
+        await keeper.stop()
+    }
+
     @Test func readyJustAsTheTimeRunsOutStillTakesTheRequest() async throws {
         let computer = Computer(closingAfter: 0)
         computer.saysReady.withLock { $0 = false }

@@ -124,6 +124,11 @@ impl LogFile {
         state.closed = true;
     }
 
+    pub fn reopen(&self) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.closed = false;
+    }
+
     fn append_to(&self, state: &mut State, line: &str, now: SystemTime) -> Rotation {
         if state.closed {
             return Rotation::NotDue;
@@ -525,6 +530,9 @@ mod tests {
         fs::remove_dir_all(&folder).unwrap();
         file.append("mais uma", now);
         assert!(!folder.exists());
+        file.reopen();
+        file.append("de volta", now);
+        assert_eq!(read(file.path()), "de volta\n");
     }
 
     #[test]

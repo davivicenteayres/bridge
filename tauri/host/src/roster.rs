@@ -31,7 +31,7 @@ const LONGEST_SIGNATURE: usize = 1024;
 const DAY_SECONDS: u64 = 24 * 60 * 60;
 pub(crate) const LIST: &str = "computers.json";
 const TRIES: &str = "tries.json";
-const NAMES: &str = "key-names.json";
+pub(crate) const NAMES: &str = "key-names.json";
 const FIRST_FORMAT: u32 = 1;
 const FORMAT: u32 = 2;
 
@@ -1357,7 +1357,7 @@ fn has_its_vouch(role: Role, bridge: &Bridge, earlier: &[Bridge]) -> bool {
         })
 }
 
-fn is_key_name(name: &str) -> bool {
+pub(crate) fn is_key_name(name: &str) -> bool {
     let is_hex = |digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f');
     name.len() == 32 && name.bytes().all(is_hex)
 }

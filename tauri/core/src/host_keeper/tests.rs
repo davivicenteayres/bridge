@@ -297,6 +297,17 @@ fn stopping_closes_the_host_for_good() {
 }
 
 #[test]
+fn a_host_stopped_for_something_that_was_refused_opens_again() {
+    let kept = Kept::with(&format!("{READY}; cat >/dev/null"), true);
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    kept.keeper.stop();
+    kept.keeper.resume();
+    while kept.next() != Told::Ready {}
+    assert_eq!(kept.times_opened(), 2);
+}
+
+#[test]
 fn a_host_that_ignores_the_goodbye_is_killed() {
     let kept = Kept::with(
         &format!("echo $$ > \"$KEPT/pid\"; {READY}; exec sleep 60"),

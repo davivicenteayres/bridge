@@ -1,3 +1,23 @@
+!macro BRIDGE_ERASES_ITS_DATA
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ${If} ${Silent}
+      nsExec::Exec '"$INSTDIR\bridge-host.exe" erase --yes'
+    ${Else}
+      nsExec::Exec '"$INSTDIR\bridge-host.exe" erase --yes --box'
+    ${EndIf}
+    Pop $0
+    ${If} $0 == "error"
+      MessageBox MB_OK|MB_ICONINFORMATION "Não consegui apagar os dados da Bridge. Eles ficam em $APPDATA\KiwiBridge." /SD IDOK
+    ${EndIf}
+    ${If} $0 != "0"
+    ${AndIf} $0 != "6"
+      StrCpy $DeleteAppDataCheckboxState 0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro BRIDGE_WAITS_FOR_HOST
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
   StrCpy $R7 0
@@ -40,6 +60,7 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro BRIDGE_ERASES_ITS_DATA
   !insertmacro BRIDGE_WAITS_FOR_HOST
   ${If} $R7 = 1
     MessageBox MB_OK|MB_ICONINFORMATION "Um arquivo da Bridge está preso por outro programa e pode ficar neste computador: $INSTDIR\bridge-host.exe. O resto sai agora, e pode apagar esse à mão depois de reiniciar." /SD IDOK

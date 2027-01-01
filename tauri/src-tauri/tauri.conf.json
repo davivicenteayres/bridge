@@ -37,7 +37,8 @@
     ],
     "windows": {
       "nsis": {
-        "installerHooks": "installer.nsh"
+        "installerHooks": "installer.nsh",
+        "languages": ["PortugueseBR"]
       }
     }
   }
