@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use bridge_core::sessions::{AcceptFuture, PersonStep, WarningAccepter};
 
 use super::*;
@@ -230,7 +232,7 @@ impl There {
             Box::new(|| Ok(None)),
             shelf(&place),
             false,
-            Moves::On(mover),
+            Moves::ready(mover),
         );
         Self {
             place,
@@ -430,6 +432,77 @@ async fn a_bridge_that_closed_before_sending_turns_it_on_when_it_opens() {
         assert_eq!(there.did("--resume"), resumes);
         let phase = if was_sent { Phase::Sent } else { Phase::Back };
         assert_eq!(there.phase('a'), Some(phase));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_folder_busy_at_first_opens_later_and_finishes_what_was_left() {
+    for (was_sent, resumes) in [(false, 1), (true, 0)] {
+        let there = There::new();
+        let ledger = there.arrivals.ledger();
+        ledger
+            .paused(&id('a'), MAC, AGENT, stopped(Code::AllSent), 100)
+            .unwrap();
+        if was_sent {
+            let total = Total {
+                bytes: 1,
+                sha256: crate::order::Base64Bytes([1; 32]),
+            };
+            ledger.weighed(&id('a'), MAC, total).unwrap();
+            ledger.sent(&id('a'), MAC, 100).unwrap();
+        }
+        there.agent().status = None;
+        let folder = ledger.folder().to_owned();
+        let There {
+            place,
+            agent,
+            runner,
+            hands,
+            arrivals,
+            ..
+        } = there;
+        let (projects, runs) = (place.0.join("projects"), runner.clone());
+        let opens = move || {
+            let arrivals = Arrivals::open(&folder, Home::at(projects.clone()), 200)?;
+            Ok(Mover {
+                arrivals: Arc::new(arrivals),
+                look: Look {
+                    is_gone: Box::new(|_| true),
+                    started: Box::new(|_| None),
+                    free_bytes: Box::new(|_| Some(u64::MAX)),
+                },
+                runner: runs.clone(),
+            })
+        };
+        let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
+        let late = CoreHands::with(
+            Sessions::new(host, runner.clone()).with_accepter(Arc::new(SaysYes(agent))),
+            Kiwi::new(Some("/opt/kiwi".to_owned()), runner.clone()),
+            Box::new(|| Ok(None)),
+            shelf(&place),
+            false,
+            Moves::opening(Box::new(opens)),
+        );
+        let resumed = || {
+            let calls = runner.calls();
+            let has = |call: &&Call| call.arguments.iter().any(|it| it == "--resume");
+            calls.iter().filter(has).count()
+        };
+        let say = async || {
+            let data = serde_json::json!({"agent": AGENT, "text": "oi"}).to_string();
+            late.act(MAC, Action::Message, &data, &|| true).await
+        };
+        late.turn_on_what_never_left().await;
+        for _ in 0..2 {
+            assert_eq!(say().await, not(Why::CrossingsUnread));
+            assert!(!late.sweep() && late.has_one_open() && resumed() == 0);
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        drop((hands, arrivals));
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_ne!(say().await, not(Why::CrossingsUnread));
+        assert!(late.sweep());
+        assert_eq!((resumed(), late.has_one_open()), (resumes, was_sent));
     }
 }
 

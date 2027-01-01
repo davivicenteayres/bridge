@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bridge_core::session_end;
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::carrying::{Digest, Wanted};
 use super::receiving::{Comes, Taking};
 use super::{AgentKind, Core, Outcome, Still, Why, go, held};
-use crate::crossing::arrival::Arrivals;
+use crate::crossing::arrival::{ArrivalError, Arrivals};
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
 use crate::crossing::ledger::{
@@ -27,6 +27,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(200);
 const LOOKS: usize = 150;
 const GIT_PATIENCE: Duration = Duration::from_secs(20);
 
+const OPEN_AGAIN: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
 type FreeBytes = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
@@ -128,7 +129,14 @@ pub struct Mover {
 pub enum Moves {
     Off,
     Unread,
-    On(Mover),
+    On(Opening),
+}
+
+type Opens = Box<dyn Fn() -> Result<Mover, ArrivalError> + Send + Sync>;
+
+pub struct Opening {
+    mover: OnceLock<Mover>,
+    opens: Opens,
 }
 
 impl Core {
@@ -193,7 +201,40 @@ impl Core {
     }
 
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
-        self.stop_what_was_asked();
+        let Moves::On(opening) = &self.moves else {
+            return self.finish_what_was_left(Vec::new()).await;
+        };
+        if let Some(mover) = opening.mover.get() {
+            return self.finish_what_was_left(asked_before(mover)).await;
+        }
+        let core = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(OPEN_AGAIN).await;
+                let again = Arc::clone(&core);
+                let opened = tokio::task::spawn_blocking(move || again.open_again());
+                if let Ok(Some(asked)) = opened.await {
+                    return core.finish_what_was_left(asked).await;
+                }
+            }
+        });
+    }
+
+    fn open_again(&self) -> Option<Vec<CrossingId>> {
+        let Moves::On(opening) = &self.moves else {
+            return None;
+        };
+        let mover = (opening.opens)().ok()?;
+        let asked = asked_before(&mover);
+        opening.mover.set(mover).ok()?;
+        eprintln!("bridge-host: a pasta das mudanças já abriu.");
+        Some(asked)
+    }
+
+    async fn finish_what_was_left(self: &Arc<Self>, asked: Vec<CrossingId>) {
+        for id in asked {
+            let _is_dead = self.stop_asking(&id);
+        }
         self.finish_code().await;
         self.seats_sit().await;
         self.seats_sit_from_now_on();
@@ -284,26 +325,29 @@ impl Core {
     pub(super) fn all_holds(&self) -> Result<Holds, Why> {
         match &self.moves {
             Moves::Off => Ok(Holds::default()),
-            Moves::Unread => Err(Why::CrossingsUnread),
-            Moves::On(mover) => mover.arrivals.ledger().holds().map_err(refused),
+            Moves::Unread | Moves::On(_) => {
+                let ledger = self.mover()?.arrivals.ledger();
+                ledger.holds().map_err(refused)
+            }
         }
     }
 
     pub(super) fn sweep(&self) -> bool {
-        match &self.moves {
-            Moves::Off => true,
-            Moves::Unread => false,
-            Moves::On(mover) => mover.arrivals.sweep(now()).is_ok(),
-        }
+        self.is_done(|arrivals| arrivals.sweep(now()).is_ok())
     }
 
     pub(super) fn forget_crossings(&self, from: MachineId, for_good: bool) -> bool {
-        match &self.moves {
-            Moves::Off => true,
-            Moves::Unread => false,
-            Moves::On(mover) if for_good => mover.arrivals.forget(from, now()).is_ok(),
-            Moves::On(mover) => mover.arrivals.stop_receiving(from, now()).is_ok(),
-        }
+        self.is_done(|arrivals| {
+            if for_good {
+                arrivals.forget(from, now()).is_ok()
+            } else {
+                arrivals.stop_receiving(from, now()).is_ok()
+            }
+        })
+    }
+
+    fn is_done(&self, act: impl FnOnce(&Arrivals) -> bool) -> bool {
+        matches!(self.moves, Moves::Off) || self.mover().is_ok_and(|mover| act(&mover.arrivals))
     }
 
     fn have(&self, from: MachineId, id: &CrossingId) -> Result<Followed, Why> {
@@ -318,7 +362,7 @@ impl Core {
 
     pub(super) fn mover(&self) -> Result<&Mover, Why> {
         match &self.moves {
-            Moves::On(mover) => Ok(mover),
+            Moves::On(opening) => opening.mover.get().ok_or(Why::CrossingsUnread),
             Moves::Off | Moves::Unread => Err(Why::CrossingsUnread),
         }
     }
@@ -613,19 +657,41 @@ impl Look {
 
 impl Moves {
     pub fn here(crossings: &Path, home: Option<&str>, runner: Arc<dyn CommandRunner>) -> Self {
-        let opened = projects_of(home)
-            .and_then(|projects| Arrivals::open(crossings, Home::at(projects), now()).ok());
-        opened.map_or(Self::Unread, |arrivals| {
-            Self::On(Mover {
+        let Some(projects) = projects_of(home) else {
+            return Self::Unread;
+        };
+        let crossings = crossings.to_owned();
+        Self::opening(Box::new(move || {
+            let arrivals = Arrivals::open(&crossings, Home::at(projects.clone()), now())?;
+            Ok(Mover {
                 arrivals: Arc::new(arrivals),
                 look: Look {
                     is_gone: Box::new(is_gone),
                     started: Box::new(started),
                     free_bytes: Box::new(free_bytes),
                 },
-                runner,
+                runner: runner.clone(),
             })
+        }))
+    }
+
+    #[cfg(test)]
+    pub(super) fn ready(mover: Mover) -> Self {
+        Self::On(Opening {
+            mover: OnceLock::from(mover),
+            opens: Box::new(|| Err(ArrivalError::NotReady)),
         })
+    }
+
+    pub(super) fn opening(opens: Opens) -> Self {
+        let mover = OnceLock::new();
+        match opens() {
+            Ok(opened) => drop(mover.set(opened)),
+            Err(why) => {
+                eprintln!("bridge-host: a pasta das mudanças não abriu, e tento de novo: {why:?}");
+            }
+        }
+        Self::On(Opening { mover, opens })
     }
 }
 
@@ -660,6 +726,15 @@ pub fn projects_of(home: Option<&str>) -> Option<PathBuf> {
         .map(PathBuf::from)
         .or_else(|| home.map(|home| Path::new(home).join(".claude")))
         .map(|claude| claude.join("projects"))
+}
+
+fn asked_before(mover: &Mover) -> Vec<CrossingId> {
+    let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
+    let was_asked = |known: &Crossing| {
+        known.is_brought && matches!(known.phase, Phase::Asked | Phase::Receiving)
+    };
+    let asked = all.into_iter().filter(was_asked);
+    asked.map(|known| known.id).collect()
 }
 
 const fn waits(why: &Why) -> bool {
