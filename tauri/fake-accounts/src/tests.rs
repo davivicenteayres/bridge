@@ -282,6 +282,9 @@ fn the_links_of_all_are_seen_by_their_group_and_by_nobody_else() {
     assert_eq!(links(&server), json!([[1, 7], [2, 7]]));
     assert_eq!(links(&thief), json!([[4, 5]]));
     assert_eq!(links(&loose), json!([]));
+    note.ask(&fake, "leave", &json!({})).unwrap();
+    assert_eq!(links(&mac), whole, "one that left still has its bridge");
+    fake.enter(100, note.id());
     mac.ask(&fake, "forget", &to(&tower)).unwrap();
     assert_eq!(links(&mac), json!([[1, 7]]));
     assert_eq!(links(&tower), json!([]));

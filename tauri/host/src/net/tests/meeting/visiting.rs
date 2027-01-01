@@ -281,6 +281,20 @@ async fn only_one_that_controls_is_told_the_names_of_the_others() {
 }
 
 #[tokio::test]
+async fn a_visit_asks_for_names_only_to_one_that_controls() {
+    for role in [Role::Controls, Role::Receives] {
+        let opens: Opens = |builder| Box::pin(at_home(builder));
+        let Pair { sides: [a, b], .. } =
+            pair_of([computer(), computer_that(role)], true, opens).await;
+        a.goes_to_meet(&b).await.unwrap();
+        let (seen, there) = (visits(&a), b.keys.identity());
+        assert!(seen.addresses.put(there, b.address.clone()));
+        seen.until(&[How::Direct]).await;
+        assert_eq!(a.host.told_names().has_heard(there), role == Role::Controls);
+    }
+}
+
+#[tokio::test]
 async fn another_computer_at_a_remembered_address_gets_nothing() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     let (there, secret) = computer();

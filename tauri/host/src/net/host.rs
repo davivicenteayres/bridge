@@ -500,12 +500,16 @@ impl Host {
 
     pub async fn about_you_with(self: &Arc<Self>, machine: MachineId) -> Option<Arc<AboutYou>> {
         let about = Arc::clone(self.about_you.get()?);
+        self.is_controlled_by(machine).await.then_some(about)
+    }
+
+    pub async fn is_controlled_by(self: &Arc<Self>, machine: MachineId) -> bool {
         let host = Arc::clone(self);
         let controls = tokio::task::spawn_blocking(move || {
             let members = host.members.get();
             members.is_some_and(|it| it.controls(machine))
         });
-        controls.await.unwrap_or(false).then_some(about)
+        controls.await.unwrap_or(false)
     }
 
     pub async fn is_called(self: &Arc<Self>, machine: MachineId, called: Called) {
@@ -868,11 +872,10 @@ impl Host {
     }
 
     async fn names_for(self: &Arc<Self>, from: MachineId) -> Answer {
-        let listed = self.listed_as_they_say().await;
-        let controls = listed.iter().any(|it| it.machine == from && it.controls);
-        if !controls {
+        if !self.is_controlled_by(from).await {
             return Answer::Refused;
         }
+        let listed = self.listed_as_they_say().await;
         Answer::YourNames(self.told_names.to_tell(&listed, from))
     }
 

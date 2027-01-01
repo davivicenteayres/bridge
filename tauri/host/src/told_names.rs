@@ -90,6 +90,11 @@ impl ToldNames {
         named.collect()
     }
 
+    #[cfg(test)]
+    pub fn has_heard(&self, from: MachineId) -> bool {
+        self.held().told.contains_key(&from)
+    }
+
     pub fn seen(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
     }
