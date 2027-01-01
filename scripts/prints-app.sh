@@ -21,7 +21,7 @@ if [ -z "$only_names" ] && [ ! -x "$bin" ]; then
   exit 1
 fi
 in_pairs() {
-  [[ $1 =~ ^bridge-mac-((agents|bridge|presets|history|settings)-(light|dark)|agents-dark-(nocturne-rose|cathode-amber|ember-hollow)|agents-light-(sunlit-parchment|silver-point-light)|settings-dark-nocturne-rose|first-(login-light|login-dark|pairing-dark|agent-light|welcome-dark))-[0-9a-f]{7}\.png$ ]]
+  [[ $1 =~ ^bridge-mac-((agents|bridge|presets|history|settings|appearance)-(light|dark)|agents-dark-(nocturne-rose|cathode-amber|ember-hollow)|agents-light-(sunlit-parchment|silver-point-light)|settings-dark-nocturne-rose|first-(login-light|login-dark|pairing-dark|agent-light|welcome-dark|welcome-dark-maximo))-[0-9a-f]{7}\.png$ ]]
 }
 [ -n "$only_names" ] || { rm -rf "$shots"; mkdir -p "$shots"; }
 log=$(mktemp -t kiwibridge-prints)

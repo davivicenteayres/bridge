@@ -172,7 +172,20 @@ grep -q 'continue-on-error' <<<"$tree_body" && broken "nenhum passo do mac / pri
 grep -qx '        run: scripts/prints-app.sh rest' <<<"$tree_body" || broken "o mac / prints tira as imagens que o mac / tests and app não tira"
 names=$(for part in pairs rest; do SMOKE_SHA=abcdef1 scripts/prints-app.sh "$part" names; done | sort)
 [ -n "$names" ] && [ "$names" = "$(SMOKE_SHA=abcdef1 scripts/prints-app.sh all names | sort)" ] && [ -z "$(uniq -d <<<"$names")" ] || broken "cada imagem do Mac é tirada uma vez só, num dos dois trabalhos"
-[ "$(SMOKE_SHA=abcdef1 scripts/prints-app.sh pairs names | wc -l | tr -d ' ')" = 21 ] || broken "as 21 imagens que têm par no Windows são tiradas no macOS mais novo"
+paired=$(python3 -I - <<'PY'
+import importlib.util, sys, types
+pil = types.ModuleType("PIL")
+for name in ("Image", "ImageCms", "ImageDraw", "ImageFont", "ImageStat"):
+    setattr(pil, name, types.ModuleType(name))
+sys.modules["PIL"] = pil
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("pairs", "scripts/side-by-side.py")
+pairs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(pairs)
+print("\n".join(sorted({f"bridge-mac-{section}-{theme}{colors}-abcdef1.png" for section, theme, colors, _, _ in pairs.wanted()})))
+PY
+)
+[ -n "$paired" ] && [ "$(SMOKE_SHA=abcdef1 scripts/prints-app.sh pairs names | LC_ALL=C sort)" = "$paired" ] || broken "o mac / tests and app tira as imagens que o side-by-side.py pede, e só essas: $(diff <(echo "$paired") <(SMOKE_SHA=abcdef1 scripts/prints-app.sh pairs names | LC_ALL=C sort) | grep '^[<>]' | tr '\n' ' ')"
 grep -A1 'steps.tree.outputs.tree' <<<"$tree_body" | grep -q 'mac-tree.txt' || broken "o mac / tests and app deixa a prova mac-tree-<árvore> do que passou (T13062)"
 [ "$(grep -c '^      - ' <<<"${tree_body#*the tree that passed}")" = 1 ] || broken "a prova do mac / tests and app é o último passo: nada pode falhar depois dela (T13062)"
 awk '/the tree that passed/ { on = 1 } on && /^        if:/ { found = 1 } END { exit !found }' <<<"$tree_body" && broken "a prova só sai com todos os passos verdes: sem if próprio (T13062)"
