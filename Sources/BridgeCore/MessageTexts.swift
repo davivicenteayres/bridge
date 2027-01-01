@@ -20,12 +20,12 @@ extension MessageOutcome {
 
     public var says: String {
         switch self {
-        case .delivered: "Entregue."
-        case .queued: "Na fila: ele lê quando terminar."
-        case .queuedBehindPermission: "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder."
-        case .needsAnswer: "Não entregue. Ele está esperando uma resposta tua."
-        case .notDelivered(let why): "Não entregue: \(why)"
-        case .unsure(let why): "Não sei se chegou: \(why) Confere no agente antes de mandar de novo."
+        case .delivered: Words.MessageAnswers.delivered
+        case .queued: Words.MessageAnswers.queued
+        case .queuedBehindPermission: Words.MessageAnswers.queuedBehindPermission
+        case .needsAnswer: Words.MessageAnswers.needsAnswer
+        case .notDelivered(let why): Words.MessageAnswers.notDelivered(why: why)
+        case .unsure(let why): Words.MessageAnswers.unsure(why: why)
         }
     }
 }
@@ -34,8 +34,8 @@ extension BackgroundSession {
     public var asksPermission: Bool { waitingFor?.contains("permission") == true }
 
     public var messageProblem: String? {
-        guard kind == .background else { return "Este agente está aberto num terminal: escreve pra ele lá." }
-        guard let sessionID, BackgroundSessions.isValidSessionID(sessionID) else { return "Este agente não tem um id que a Bridge reconheça." }
+        guard kind == .background else { return Words.Sending.writeThere }
+        guard let sessionID, BackgroundSessions.isValidSessionID(sessionID) else { return Words.AgentList.noKnownId }
         return nil
     }
 }

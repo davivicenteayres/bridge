@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { messageAnswers } from "../words/agents.ts";
 
 export type Tone = "good" | "waiting" | "bad";
 
@@ -28,7 +29,7 @@ export function parseAnswer(value: unknown): MessageAnswer | null {
 
 export function unsure(why: string): MessageAnswer {
   return {
-    says: `Não sei se chegou: ${why} Confere no agente antes de mandar de novo.`,
+    says: messageAnswers.unsure({ why }),
     tone: "waiting",
     keepsText: true,
     needsAnswer: false,
@@ -39,9 +40,9 @@ function sender(command: string): SendMessage {
   return async (sessionId, text) => {
     try {
       const answer = parseAnswer(await invoke(command, { sessionId, text }));
-      return answer ?? unsure("o núcleo respondeu num formato que a tela não conhece.");
+      return answer ?? unsure(messageAnswers.strangeCore());
     } catch {
-      return unsure("o núcleo não respondeu.");
+      return unsure(messageAnswers.silentCore());
     }
   };
 }

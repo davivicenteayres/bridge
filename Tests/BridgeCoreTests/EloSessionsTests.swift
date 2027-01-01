@@ -308,6 +308,17 @@ struct EloSessionsTests {
         }
     }
 
+    @Test func inEnglishTheReasonStillCrossesInTheWordsOldBridgesKnow() throws {
+        for reason in MessageReason.allCases {
+            let sent = Language.saying(in: .en) { MessageOutcome.notDelivered(reason.says).delivery }
+            let same = Language.saying(in: .pt) { MessageOutcome.notDelivered(reason.says).delivery }
+            #expect(sent.reason == reason && sent.why == same.why && sent.why == Language.saying(in: .pt) { reason.says })
+            #expect(Language.saying(in: .en) { reason.says } != sent.why)
+        }
+        let done = EloOut.SessionDone(shortID: nil, name: nil, note: "x", delivery: "unsure", reason: .timedOut)
+        #expect(String(decoding: try JSONEncoder().encode(done), as: UTF8.self).contains(#""reason":"timedOut""#))
+    }
+
     @Test func aMovingOrParkedAgentTakesNoMessage() {
         let kept = ParkedSession(sessionID: F.running, cwd: F.folder)
         #expect(MacBusy().messageHold(F.running, parked: .success([]), by: "x") == nil)

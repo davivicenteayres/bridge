@@ -12,6 +12,7 @@ type Writer = { file: (area: string) => string; write: (words: Area) => string }
 const root = new URL("../../", import.meta.url);
 
 export const targets: Record<string, Target[]> = {
+  agents: ["swift", "rust", "typed"],
   computers: ["swift", "typed"],
   history: ["swift", "rust", "typed"],
   notices: ["swift", "rust"],

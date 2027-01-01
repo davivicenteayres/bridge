@@ -1,11 +1,12 @@
 use super::message::Message;
 use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
-use super::say::{NOT_THERE, plan_message};
+use super::say::plan_message;
 use super::start::{
     BAD_NAME, EXPIRED, NO_START, NOT_OFFERED, OPENED, REFUSED, StartAsked, answer_of, plan_start,
 };
 use crate::agents::{AgentLine, Shown};
 use crate::mac_view::{Link, MacPreset, MacSettings, MacView, ProjectFolder};
+use crate::words::agents::message_to_mac;
 
 const MESSAGE: &str = "  Confere o teste\n";
 
@@ -253,7 +254,7 @@ fn a_message_is_planned_only_for_a_background_agent_the_mac_shows() {
     );
     assert_eq!(
         plan_message(&view, "5af853de-38d0-483b-94c0-0f58eb87dc00", "oi"),
-        Err(NOT_THERE.to_owned())
+        Err(message_to_mac::not_there().to_owned())
     );
     for refused in ["/clear", "!ls", "-p", " \n"] {
         assert!(plan_message(&view, &there, refused).is_err());

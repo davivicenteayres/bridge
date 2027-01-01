@@ -52,13 +52,17 @@ extension EloOut {
         public var note: String?
         public var delivery: String?
         public var asksPermission: Bool?
+        public var reason: MessageReason?
 
-        public init(shortID: String?, name: String?, note: String? = nil, delivery: String? = nil, asksPermission: Bool? = nil) {
+        public init(
+            shortID: String?, name: String?, note: String? = nil, delivery: String? = nil, asksPermission: Bool? = nil, reason: MessageReason? = nil
+        ) {
             self.shortID = shortID
             self.name = name
             self.note = note
             self.delivery = delivery
             self.asksPermission = asksPermission
+            self.reason = reason
         }
     }
 }
@@ -368,7 +372,7 @@ public struct LiveEloSessions: EloSessions {
             return .success(
                 EloOut.SessionDone(
                     shortID: session.shortID, name: session.name, note: delivery.why, delivery: delivery.kind,
-                    asksPermission: outcome == .queuedBehindPermission ? true : nil))
+                    asksPermission: outcome == .queuedBehindPermission ? true : nil, reason: delivery.reason))
         default:
             return .failure(.notServed)
         }

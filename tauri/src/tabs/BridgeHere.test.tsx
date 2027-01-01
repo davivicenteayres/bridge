@@ -31,7 +31,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     shown: "working",
     inTerminal: false,
     canResume: false,
-    endAction: "Parar",
+    endAction: "stop",
     attachCommand: "claude attach 4c86d518",
     resumeCommand: null,
     opensTerminal: false,

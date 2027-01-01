@@ -1105,6 +1105,16 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
             "Não entregue: o motivo.",
         ),
         (
+            Ok(r#"{"delivery":"notDelivered","note":"o motivo.","reason":"agentGone"}"#),
+            Tone::Bad,
+            "Não entregue: não achei mais esse agente.",
+        ),
+        (
+            Ok(r#"{"delivery":"notDelivered","note":"o motivo.","reason":"fromTomorrow"}"#),
+            Tone::Bad,
+            "Não entregue: o motivo.",
+        ),
+        (
             Ok(r#"{"delivery":"unsure","note":"o motivo."}"#),
             Tone::Waiting,
             "Não sei se chegou: o motivo.",

@@ -51,5 +51,5 @@ pub use pair::{key_digest, pair_code};
 pub use pairing::{
     DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register, remove_key,
 };
-pub use say::{NO_MESSAGES, outcome_of, plan_message};
+pub use say::{outcome_of, plan_message};
 pub use start::{StartAnswer, StartAsked, answer_of, plan_start};

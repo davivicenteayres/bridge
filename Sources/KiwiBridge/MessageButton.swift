@@ -21,8 +21,8 @@ struct MessageButton: View {
         .buttonStyle(.glass)
         .controlSize(.small)
         .disabled(session.messageProblem != nil)
-        .accessibilityLabel("Enviar mensagem ao agente \(session.label)")
-        .help(session.messageProblem ?? "Escreve uma mensagem pra este agente, sem abrir o terminal")
+        .accessibilityLabel(Words.Sending.sendTo(name: session.label))
+        .help(session.messageProblem ?? Words.Sending.sendHelp)
         .popover(isPresented: $writing, arrowEdge: .bottom) {
             MessageBalloon(session: session, computer: computer, draft: draft) { writing = false }
         }
@@ -56,13 +56,13 @@ struct MessageBalloon: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Mensagem pra \(session.label)").scaledFont(.headline)
+            Text(Words.Sending.messageFor(name: session.label)).scaledFont(.headline)
             TextEditor(text: $draft.text)
                 .scaledFont(.body)
                 .focused($focused)
                 .disabled(draft.sending)
                 .frame(height: 110 * scale)
-                .accessibilityLabel("Mensagem")
+                .accessibilityLabel(Words.Sending.message)
             if let line {
                 Text(line.text)
                     .scaledFont(.callout)
@@ -71,7 +71,7 @@ struct MessageBalloon: View {
             }
             HStack(spacing: 10) {
                 if draft.outcome?.needsAnswer == true {
-                    Button(computer == .mac ? "Ir pro terminal" : "Copiar o comando que abre o agente") {
+                    Button(computer == .mac ? Words.AgentList.goToTerminal : Words.Sending.copyOpenCommand) {
                         model.openSession(session, on: computer)
                         close()
                     }
@@ -79,11 +79,11 @@ struct MessageBalloon: View {
                 }
                 Spacer(minLength: 0)
                 if draft.sending { ProgressView().controlSize(.small) }
-                Button("Enviar", action: send)
+                Button(Words.Sending.sendIt, action: send)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!draft.canSend)
-                    .help("Envia a mensagem (⌘↩)")
+                    .help(Words.Sending.sendKeys)
             }
         }
         .padding(16)
@@ -105,7 +105,7 @@ struct MessageBalloon: View {
             return (outcome.says, color)
         }
         if let problem = draft.problem { return (problem, AnyShapeStyle(.decideText)) }
-        return draft.sending ? ("Enviando…", AnyShapeStyle(.secondary)) : nil
+        return draft.sending ? (Words.Sending.sendingNow, AnyShapeStyle(.secondary)) : nil
     }
 
     private func send() {

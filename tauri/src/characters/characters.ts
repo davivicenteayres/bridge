@@ -1,3 +1,4 @@
+import { agentStates, windowsAgentList } from "../words/agents.ts";
 import drawings from "./personagens.json";
 
 export const roles = ["lead", "builder", "reviewer", "bug-hunter", "explorer", "releaser"] as const;
@@ -43,19 +44,19 @@ export function roleTitle(role: Role | null): string {
     case "releaser":
       return "Releaser";
     case null:
-      return "Sem papel";
+      return windowsAgentList.noRole();
   }
 }
 
 export function moodWords(mood: Mood): string {
   switch (mood) {
     case "working":
-      return "trabalhando";
+      return agentStates.working();
     case "needsYou":
-      return "precisa de você";
+      return agentStates.needsYou();
     case "resting":
-      return "descansando";
+      return windowsAgentList.resting();
     case "crossing":
-      return "atravessando…";
+      return windowsAgentList.crossing();
   }
 }

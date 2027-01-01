@@ -279,7 +279,7 @@ test("even if the core sends actions, the Mac card in Agentes has no button", ()
     background: live().background.map((line) => ({
       ...line,
       canResume: true,
-      endAction: "Parar",
+      endAction: "stop" as const,
       attachCommand: "claude attach 5e6f7a8b",
       resumeCommand: "claude --resume 5e6f7a8b-0000-4000-8000-00000000a001",
       opensTerminal: true,

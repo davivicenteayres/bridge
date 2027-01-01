@@ -3,6 +3,7 @@ use serde::Serialize;
 use crate::agents::{is_attach_id, label};
 use crate::computer::Computer;
 use crate::sessions::{Kind, Session, SessionError, SessionList, Sessions};
+use crate::words::agents::{end_agent, end_agent_on_windows};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndState {
@@ -58,26 +59,37 @@ pub fn can_end(session: &Session) -> bool {
     session.kind == Kind::Background && short_id(session).is_some()
 }
 
-pub const fn action(session: &Session) -> &'static str {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EndAction {
+    Stop,
+    Remove,
+}
+
+pub const fn action(session: &Session) -> EndAction {
     if session.is_alive() {
-        "Parar"
+        EndAction::Stop
     } else {
-        "Tirar da lista"
+        EndAction::Remove
     }
 }
 
 pub fn confirmation(session: &Session, computer: Computer) -> Confirmation {
     let here = computer.name();
     let mut lines = vec![if session.is_alive() {
-        format!("O agente para no {here} e sai da lista.")
+        end_agent::stops(here)
     } else {
-        format!("O agente não está mais rodando no {here}. Ele sai da lista.")
+        end_agent::not_running(here)
     }];
-    lines.push("A conversa fica guardada: dá pra voltar a ela com claude --resume.".to_owned());
-    lines.push("Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.".to_owned());
-    let verb = action(session);
+    lines.push(end_agent::conversation_kept().to_owned());
+    lines.push(end_agent::worktree_stays().to_owned());
+    let name = label(session);
+    let (title, verb) = match action(session) {
+        EndAction::Stop => (end_agent::asks_stop(&name), end_agent::stop()),
+        EndAction::Remove => (end_agent::asks_remove(&name), end_agent::remove()),
+    };
     Confirmation {
-        title: format!("{verb} o agente {}?", label(session)),
+        title,
         action: verb.to_owned(),
         message: lines.join(" "),
     }
@@ -86,22 +98,18 @@ pub fn confirmation(session: &Session, computer: Computer) -> Confirmation {
 pub fn notice(outcome: &EndOutcome, session: &Session, computer: Computer) -> String {
     let name = label(session);
     match &outcome.state {
-        EndState::Removed => format!("O agente {name} saiu da lista do {}.", computer.name()),
-        EndState::StoppedButListed(why) => {
-            format!("O agente {name} parou, mas continua na lista: {why}")
-        }
+        EndState::Removed => end_agent::left(&name, computer.name()),
+        EndState::StoppedButListed(why) => end_agent::stopped_but_listed(&name, why),
         EndState::Failed(error) if session.is_alive() => {
-            format!("Não parei o agente {name}: {error}")
+            end_agent::not_stopped(&name, &error.to_string())
         }
-        EndState::Failed(error) => format!("Não tirei o agente {name} da lista: {error}"),
+        EndState::Failed(error) => end_agent_on_windows::not_removed(&name, &error.to_string()),
     }
 }
 
 pub async fn end(sessions: &Sessions, session: &Session) -> EndOutcome {
     let Some(id) = short_id(session).filter(|_| can_end(session)) else {
-        return EndOutcome::failed(SessionError::Invalid(
-            "Esse agente não tem um id que a Bridge reconheça.".to_owned(),
-        ));
+        return EndOutcome::failed(SessionError::Invalid(end_agent::no_known_id().to_owned()));
     };
     let alive = session.is_alive();
     if alive && let Err(error) = sessions.stop(id).await {

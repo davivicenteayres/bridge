@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentActions, AgentLine, AgentsState, Asking } from "../agents.ts";
 import type { Here } from "../here.ts";
+import { speak } from "../words/language.ts";
 import { AgentsTab, CopyMenu, EndCard } from "./AgentsTab.tsx";
 
 const windows: Here = { state: "known", computer: "windows" };
@@ -27,7 +28,7 @@ function line(over: Partial<AgentLine>): AgentLine {
     shown: "working",
     inTerminal: false,
     canResume: false,
-    endAction: "Parar",
+    endAction: "stop",
     attachCommand: "claude attach 4c86d518",
     resumeCommand: null,
     opensTerminal: false,
@@ -68,7 +69,7 @@ test("the sessions of this computer show with their state and buttons", () => {
             label: "web-server-rev",
             shown: "asleep",
             canResume: true,
-            endAction: "Tirar da lista",
+            endAction: "remove",
             attachCommand: null,
           }),
         ],
@@ -432,4 +433,22 @@ test("a running session says for how long in the Mac's words, a sleeping or park
   expect(page).toMatch(
     /side-project-b2<\/b>.*?<span class="secondary session-running"[^>]*>–<\/span>/,
   );
+});
+
+test("in English the agents say their state, and the stop button keeps its icon", () => {
+  const row = (endAction: "stop" | "remove") =>
+    renderToStaticMarkup(
+      <AgentsTab here={windows} agents={seen([line({ endAction })])} actions={nothing} />,
+    );
+  const icon = (page: string) => /title="(?:Parar|Stop)"[^>]*>(<svg.*?<\/svg>)/.exec(page)?.[1];
+  const portuguese = icon(row("stop"));
+  speak("en");
+  const [stop, remove] = [row("stop"), row("remove")];
+  speak("pt");
+  expect(icon(stop)).toBe(portuguese);
+  expect(portuguese).toBeDefined();
+  expect(stop).toContain("In the background");
+  expect(stop).toContain('title="Stop"');
+  expect(remove).toContain('title="Remove from list"');
+  expect(stop).not.toMatch(/agente|Parar|trabalhando/);
 });
