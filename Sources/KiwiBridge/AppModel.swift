@@ -103,7 +103,7 @@ final class AppModel {
     func showHome(isClosed: Bool, kept: HomeRoad.Kept? = nil) { (isHomeClosed, homeKept) = (isClosed, kept) }
 
     func forgetHomeAnswers() {
-        UserDefaults.standard.removeObject(forKey: Self.homeAnswered)
+        UserDefaults.standard.removeObject(forKey: HomeWindows.answered)
         homeComputer?.forget()
     }
 
@@ -111,9 +111,16 @@ final class AppModel {
         for await machine in homeChanges { homeMachine = machine }
     }
 
-    private static let homeAnswered = "homeWindowsAnswered"
+    static let isDemoNew = CommandLine.arguments.contains("--demo-new-mac")
+
+    var isHomeNew: Bool {
+        guard !isDemo else { return Self.isDemoNew }
+        return HomeWindows.isNew(
+            keys: registeredKeys, kept: homeKept, answersNow: status?.windows == .reachable, hasItsAgents: !migratedAgents.isEmpty || homeMachine != nil)
+    }
+
     var hasHomeAccess: Bool {
-        !registeredKeys.isEmpty || status?.windows == .reachable || (!isDemo && UserDefaults.standard.bool(forKey: Self.homeAnswered))
+        !registeredKeys.isEmpty || status?.windows == .reachable || (!isDemo && UserDefaults.standard.bool(forKey: HomeWindows.answered))
     }
 
     var mode: BridgeStatus.Mode? { status?.mode }
@@ -192,7 +199,7 @@ final class AppModel {
         async let mac: Void = refreshMacAgents()
         let status = await service.status()
         self.status = status
-        if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: Self.homeAnswered) }
+        if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: HomeWindows.answered) }
         switch status.mode {
         case .code:
             windowsSessions = await freshSessions(on: .windows, kept: windowsSessions)

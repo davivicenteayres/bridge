@@ -7,6 +7,7 @@ import type { AccountStore } from "../host/accountStore.ts";
 import { OpensAtLogin } from "../host/OpensAtLogin.tsx";
 import { coreSettings } from "../settings/settings.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
+import { useNeverHadMac } from "../mac/newMac.ts";
 import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
 import { doingWith, type HostStore } from "../host/store.ts";
 import { other as otherOf } from "../shell/places.ts";
@@ -90,6 +91,7 @@ export function LivePonte({
   const ours = useMine();
   const mac = useSharedMacView();
   const road = useHomeRoad();
+  const isAlone = useNeverHadMac(mac) && mine === "windows" && !road.isClosed;
   const hasHome = !road.isClosed && mac !== null && mac.link !== "notLinked";
   const known = view.computers.filter(({ waiting }) => !waiting);
   const names = known.map((one) => `${one.machine} ${nameOf(one)}`).join("\n");
@@ -217,7 +219,8 @@ export function LivePonte({
         demo={demo}
         asks={asks}
         isAway={showsAway}
-        isHomeClosed={road.isClosed}
+        isHomeClosed={road.isClosed || isAlone}
+        isAlone={isAlone}
         keepsMine={isSame}
         others={otherPlaces(spokes(null), view.lists, twin)}
         renderHub={(home) => (
@@ -237,7 +240,7 @@ export function LivePonte({
                 drawn: drawnAs(mine),
               }}
               spokes={withTies(
-                asOne(spokes(road.isClosed ? null : home), twin, isAway),
+                asOne(spokes(road.isClosed || isAlone ? null : home), twin, isAway),
                 account,
                 twin,
               )}

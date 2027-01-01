@@ -1,4 +1,6 @@
 import { SymbolIcon } from "../shell/Icons.tsx";
+import { FirstJoin } from "../mac/FirstJoin.tsx";
+import { useNeverHadMac } from "../mac/newMac.ts";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
@@ -685,6 +687,9 @@ export function AgentsTab({
   moves = noMoves,
   menuFirst = false,
   start = null,
+  isAlone = false,
+  hasOthers = false,
+  onJoin = null,
 }: {
   here: Here;
   agents: AgentsState;
@@ -699,6 +704,9 @@ export function AgentsTab({
   moves?: Moves;
   menuFirst?: boolean;
   start?: MacStarting | null;
+  isAlone?: boolean;
+  hasOthers?: boolean;
+  onJoin?: (() => void) | null;
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
@@ -718,12 +726,18 @@ export function AgentsTab({
             moves={computer === "windows" ? moves : noMoves}
             menuFirst={menuFirst}
           />
-          <AwayCard
-            computer={other(computer)}
-            mac={computer === "windows" ? mac : null}
-            moves={computer === "windows" ? moves : noMoves}
-            start={computer === "windows" ? start : null}
-          />
+          {isAlone ? (
+            hasOthers ? null : (
+              <FirstJoin onJoin={onJoin} />
+            )
+          ) : (
+            <AwayCard
+              computer={other(computer)}
+              mac={computer === "windows" ? mac : null}
+              moves={computer === "windows" ? moves : noMoves}
+              start={computer === "windows" ? start : null}
+            />
+          )}
         </>
       ) : null}
       {computer === "windows" && start?.sheet && mac && canStart(mac) ? (
@@ -740,7 +754,15 @@ export function AgentsTab({
   );
 }
 
-export function LiveAgentsTab({ here }: { here: Here }) {
+export function LiveAgentsTab({
+  here,
+  hasOthers = false,
+  onJoin = null,
+}: {
+  here: Here;
+  hasOthers?: boolean;
+  onJoin?: (() => void) | null;
+}) {
   const { agents, busy, notes, asking, notice, actions, announce } = useAgents();
   const [newOpen, setNewOpen] = useState(false);
   const [menuFirst, setMenuFirst] = useState(false);
@@ -775,6 +797,7 @@ export function LiveAgentsTab({ here }: { here: Here }) {
     [announce, computer],
   );
   const mac = useSharedMacView();
+  const isAlone = useNeverHadMac(mac) && computer === "windows";
   const moves = useMacMoves(mac?.link ?? null);
   const start = useMacStart();
   const opensSheet = start.open;
@@ -798,6 +821,9 @@ export function LiveAgentsTab({ here }: { here: Here }) {
       moves={moves}
       menuFirst={menuFirst}
       start={start}
+      isAlone={isAlone}
+      hasOthers={hasOthers}
+      onJoin={onJoin}
       here={here}
       agents={agents}
       busy={busy}

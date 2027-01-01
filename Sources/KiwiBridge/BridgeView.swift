@@ -57,7 +57,8 @@ struct BridgeView: View {
 
             if let hub {
                 ComputersHub(
-                    spokes: hub.spokes(scene.asSpoke, isHomeClosed: model.isHomeClosed), chosen: hub.place(scene.asSpoke), book: hub.book,
+                    spokes: hub.spokes(scene.asSpoke, isHomeClosed: model.isHomeClosed || scene.kind == .alone), chosen: hub.place(scene.asSpoke),
+                    book: hub.book,
                     hasNotices: !hub.notices.isEmpty,
                     choose: { (isHeld, hub.chosen) = (false, $0) }, join: hub.join)
             }
@@ -83,7 +84,7 @@ struct BridgeView: View {
                     if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
                     ShutdownCard(isAway: isAway)
                 }
-            } else if model.isHomeClosed {
+            } else if model.isHomeClosed || scene.kind == .alone {
                 ShutdownCard(isAway: true)
             } else {
                 homeBridge(scene, plan)
@@ -137,7 +138,7 @@ struct PonteScene {
     enum Kind: Equatable, CaseIterable {
         case looking
         case onWindows, crossing, onMac, offline
-        case nobody, free
+        case nobody, free, alone
     }
 
     struct Token: Identifiable {
@@ -161,6 +162,7 @@ struct PonteScene {
 
     var kind: Kind {
         if run?.isRunning == true { return .crossing }
+        if model.isHomeNew { return .alone }
         switch mode {
         case nil, .unknown: return .looking
         case .offline: return .offline
@@ -197,6 +199,9 @@ struct PonteScene {
             } ?? ""
         case .onMac: WhereAgentsAre.title(here: "Mac", hasHere: true, there: "Windows", hasThere: false, others: others)
         case .offline: Words.Ponte.away
+        case .alone:
+            others.isEmpty
+                ? Words.FirstJoin.title : WhereAgentsAre.title(here: "Mac", hasHere: agentsHere > 0, there: "Windows", hasThere: false, others: others)
         case .nobody: Words.Ponte.nobody
         case .free: Words.Ponte.free
         }
@@ -218,6 +223,7 @@ struct PonteScene {
                 ? Words.Ponte.sendBack
                 : Words.Ponte.goesOnHere
         case .offline: Words.Ponte.awayLine
+        case .alone: others.isEmpty ? Words.FirstJoin.line : Words.FirstJoin.choose
         case .nobody: Words.Ponte.nobodyLine
         case .free: Words.Ponte.freeThere
         }
@@ -470,6 +476,8 @@ struct BridgeColumn: View {
                 freeButton(prominent: true)
             case .free:
                 wakeButton
+            case .alone:
+                EmptyView()
             }
             if let run = model.crossing, !run.isRunning {
                 outcome(run)

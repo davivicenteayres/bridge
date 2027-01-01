@@ -82,7 +82,7 @@ struct RootView: View {
             ScrollView {
                 Group {
                     switch tab {
-                    case .agents: AgentsView()
+                    case .agents: AgentsView(join: join)
                     case .bridge:
                         if model.isDemo, let hub = ComputersHubDemo.asked {
                             ComputersHubDemo(hub)
@@ -197,6 +197,15 @@ struct RootView: View {
         ProfileDemo.asked?.owner ?? host?.account.map { $0.isIn == false ? .nobody : $0.owner }
     }
 
+    private var join: (() -> Void)? {
+        guard let account = host?.account else { return model.isDemo ? { choose(.bridge) } : nil }
+        return {
+            guard account.isIn == true else { return choose(.profile) }
+            choose(.bridge)
+            if account.forgotYou.isEmpty { account.join() }
+        }
+    }
+
     private func choose(_ next: AppTab) {
         if tab == .presets, next != .presets, model.presetEditor.hasChanges {
             leavingTo = next
@@ -287,13 +296,13 @@ struct StatusFooter: View {
             }
             if showsWindows { Text(line).scaledFont(.caption).foregroundStyle(.secondary) }
             if showsWindows, let status = model.status {
-                Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
+                Text("· \(Words.Card.seen(when: Format.ago(status.checkedAt)))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
         }
     }
 
-    private var showsWindows: Bool { !isQuiet && !model.isHomeClosed }
+    private var showsWindows: Bool { !isQuiet && !model.isHomeClosed && !model.isHomeNew }
 
     private var line: String {
         switch model.status?.windows {

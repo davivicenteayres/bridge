@@ -38,7 +38,7 @@ struct MenuBarPanel: View {
                         .buttonStyle(.glassProminent).tint(Tone.alert)
                     }
                 }
-            } else {
+            } else if !model.isHomeNew {
                 ModeButtons(confirmGame: $confirmGame, compact: true)
             }
 
@@ -78,7 +78,8 @@ struct MenuBarPanel: View {
     }
 
     private var modeTitle: String {
-        switch model.mode {
+        if model.isHomeNew { return Words.FirstJoin.onThisMac(agents: Words.AgentList.agents(count: model.macAgents?.agents.count ?? 0)) }
+        return switch model.mode {
         case .code: Words.MenuBar.working
         case .game: Words.MenuBar.free
         case .offline: Words.MenuBar.away

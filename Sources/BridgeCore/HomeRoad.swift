@@ -23,6 +23,7 @@ public struct HomeRoad: Sendable {
     static let nowhere = "/usr/bin/false"
 
     public let url: URL
+    public var leads: @Sendable () -> Bool = { true }
 
     public init(url: URL = URL.applicationSupportDirectory.appending(path: "KiwiBridge/home-road.json")) { self.url = url }
 
@@ -31,6 +32,8 @@ public struct HomeRoad: Sendable {
         if lstat(url.path, &about) != 0 { return errno == ENOENT }
         return kept?.isClosed == false
     }
+
+    public var isUsable: Bool { isOpen && leads() }
 
     public var kept: Kept? {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }

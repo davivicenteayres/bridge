@@ -1,6 +1,7 @@
 import { homeTexts } from "../host/homeRoad.ts";
 import type { MacView } from "../mac/macView.ts";
 import { moving, ponte } from "../words/computers.ts";
+import { firstJoin } from "../words/joining.ts";
 import { whereAgentsAre, type OtherPlace } from "./whereAgentsAre.ts";
 
 export type PonteHeading = { title: string; line: string };
@@ -9,6 +10,7 @@ export type PonteState = {
   mac: MacView | null;
   isAway?: boolean;
   isHomeClosed?: boolean;
+  isAlone?: boolean;
   free: boolean;
   bringing: number | null;
   coming: number;
@@ -25,6 +27,7 @@ export function ponteHeading({
   mac,
   isAway = false,
   isHomeClosed = false,
+  isAlone = false,
   free,
   bringing,
   coming,
@@ -45,6 +48,11 @@ export function ponteHeading({
       line: ponte.freeHere(),
     };
   }
+  if (isAlone)
+    return {
+      title: firstJoin.title(),
+      line: others.length === 0 ? firstJoin.line() : firstJoin.choose(),
+    };
   if (isHomeClosed) return { title: homeTexts.title, line: homeTexts.line };
   if (isAway) {
     return {

@@ -246,6 +246,7 @@ export function BridgeTab({
   renderHub = null,
   isAway = false,
   isHomeClosed = false,
+  isAlone = false,
   keepsMine = false,
   other: another = null,
   others = [],
@@ -262,6 +263,7 @@ export function BridgeTab({
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
   isHomeClosed?: boolean;
+  isAlone?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
   others?: readonly OtherPlace[];
@@ -305,6 +307,7 @@ export function BridgeTab({
           mac: fromMac === null ? null : mac,
           isAway,
           isHomeClosed,
+          isAlone,
           free: mode !== null && isFree(mode.view),
           bringing: moves.running && button ? (moves.step?.agents ?? coming.length) : null,
           coming: coming.length,
@@ -406,6 +409,7 @@ export function LiveBridgeTab({
   renderHub = null,
   isAway = false,
   isHomeClosed = false,
+  isAlone = false,
   keepsMine = false,
   other: another = null,
   others = [],
@@ -416,6 +420,7 @@ export function LiveBridgeTab({
   renderHub?: ((home: Home) => ReactNode) | null;
   isAway?: boolean;
   isHomeClosed?: boolean;
+  isAlone?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
   others?: readonly OtherPlace[];
@@ -437,6 +442,7 @@ export function LiveBridgeTab({
       renderHub={renderHub}
       isAway={isAway}
       isHomeClosed={isHomeClosed}
+      isAlone={isAlone}
       keepsMine={keepsMine}
       other={another}
       others={others}

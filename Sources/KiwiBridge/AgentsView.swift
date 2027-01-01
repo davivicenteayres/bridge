@@ -32,6 +32,8 @@ struct AgentsView: View {
     @Environment(AppModel.self) private var model
     @State private var presets: [Preset] = Preset.builtIns
     @State private var opening: Computer?
+    @Environment(HostModel.self) private var host: HostModel?
+    var join: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -55,10 +57,14 @@ struct AgentsView: View {
             ComputerSection(
                 computer: .mac, isHere: true, subtitle: macSubtitle, empty: macEmpty,
                 presets: presets, sessions: model.sessions(on: .mac), onSession: { opening = .mac })
-            ComputerSection(
-                computer: .windows, isHere: false, subtitle: windowsSubtitle, empty: windowsEmpty,
-                presets: presets, sessions: model.sessions(on: .windows),
-                onSession: model.mode == .code ? { opening = .windows } : nil)
+            if !model.isHomeNew {
+                ComputerSection(
+                    computer: .windows, isHere: false, subtitle: windowsSubtitle, empty: windowsEmpty,
+                    presets: presets, sessions: model.sessions(on: .windows),
+                    onSession: model.mode == .code ? { opening = .windows } : nil)
+            } else if host?.computers.contains(where: { !$0.waiting }) != true {
+                FirstJoin(join: join)
+            }
         }
         .task {
             presets = model.loadPresets().presets
@@ -111,6 +117,22 @@ struct AgentsView: View {
         case .offline: Words.MacAgentList.windowsIsSilent
         case .unknown, nil: Words.MacAgentList.windowsNotYet
         }
+    }
+}
+
+struct FirstJoin: View {
+    var join: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(join == nil ? Words.FirstJoin.whenLinked : Words.FirstJoin.line)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let join { GrowingButton(Words.FirstJoin.button, action: join).buttonStyle(.bordered) }
+        }
+        .padding(14)
+        .cardGlass(in: .rect(cornerRadius: 14))
     }
 }
 

@@ -690,6 +690,17 @@ dialog > .window-buttons {
   gap: 8px;
 }
 
+.first-join {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.first-join button {
+  flex-shrink: 0;
+}
+
 .stuck h2 {
   font-size: var(--text-headline);
   font-weight: 600;

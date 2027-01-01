@@ -764,3 +764,23 @@ export const panel = {
       ? `Os agentes de ${name}, vistos daqui.`
       : `The agents on ${name}, seen from here.`,
 };
+
+export const firstJoin = {
+  title: (): string =>
+    now() === "pt" ? "Nenhum outro computador ainda" : "No other computers yet",
+  line: (): string =>
+    now() === "pt"
+      ? "Junte outro computador para abrir agentes nele e mudá-los de um para o outro."
+      : "Add another computer to start agents on it and move them between the two.",
+  whenLinked: (): string =>
+    now() === "pt"
+      ? "Os agentes dos seus outros computadores aparecem aqui quando eles estiverem ligados."
+      : "Agents on your other computers show here once they are linked.",
+  choose: (): string =>
+    now() === "pt"
+      ? "Escolha um computador para ver os agentes dele."
+      : "Choose a computer to see its agents.",
+  button: (): string => (now() === "pt" ? "Juntar computador" : "Add computer"),
+  onThisMac: ({ agents }: { agents: string }): string =>
+    now() === "pt" ? `Este Mac · ${agents}` : `This Mac · ${agents}`,
+};
