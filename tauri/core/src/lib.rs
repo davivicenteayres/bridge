@@ -9,6 +9,9 @@ pub mod demo;
 pub mod elo;
 mod fake;
 pub mod frame;
+#[cfg(test)]
+#[path = "../../host/src/frozen.rs"]
+mod frozen;
 mod game_mode;
 pub mod glass;
 mod history;

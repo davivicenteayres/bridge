@@ -461,3 +461,34 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+    use crate::glass::Glass;
+    use crate::text_size::{Motion, TextSize};
+    use crate::themes::AppearanceMode;
+
+    #[test]
+    fn the_settings_kept_by_every_earlier_bridge_still_read() {
+        let now = Settings {
+            accepts_warnings: Some(true),
+            opens_with_windows: Some(true),
+            window_glass: Some(Glass::Mica),
+            text_size: serde_json::from_value("maximo".into()).unwrap(),
+            motion: serde_json::from_value("reduzido".into()).unwrap(),
+            appearance_mode: serde_json::from_value("sistema".into()).unwrap(),
+            dark_theme: Some("nocturne-rose".to_owned()),
+            light_theme: Some("sunlit-parchment".to_owned()),
+        };
+        frozen::still_reads("settings", &now);
+        let words = [
+            ("glass", frozen::words::<Glass>()),
+            ("textSize", frozen::words::<TextSize>()),
+            ("motion", frozen::words::<Motion>()),
+            ("mode", frozen::words::<AppearanceMode>()),
+        ];
+        frozen::still_says("settings-words", &words);
+    }
+}

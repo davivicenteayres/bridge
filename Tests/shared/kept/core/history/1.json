@@ -1,0 +1,23 @@
+[
+  {
+    "agents": [
+      {
+        "agent": {
+          "args": "--resume",
+          "block": "win:4c86d518",
+          "claudeSessionID": "4c86d518-b982-4015-a022-6f47f914e501",
+          "cwd": "C:\\Users\\dev\\code\\side-project",
+          "pid": 4242,
+          "runningSeconds": 60,
+          "sessionName": "docs-1",
+          "source": "windows"
+        },
+        "state": "pending"
+      }
+    ],
+    "endedAt": "1970-01-12T13:47:40Z",
+    "endedWithoutRestore": true,
+    "id": "a1",
+    "startedAt": "1970-01-12T13:46:40Z"
+  }
+]

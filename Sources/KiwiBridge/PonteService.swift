@@ -70,8 +70,9 @@ extension WindowsBridge {
         let problems = result.filter { !ids.contains($0.key) }.flatMap { session, problems in
             problems.map { "Travessia \(session.prefix(8)): \($0)" }
         }
+        let unread = [CrossingStore().unreadLine].compactMap(\.self)
         return CrossingRecovery(
-            problems: problems.sorted(), stuck: stuck.map { StuckCrossing(record: $0, problems: result[$0.agent.sessionID] ?? []) })
+            problems: problems.sorted() + unread, stuck: stuck.map { StuckCrossing(record: $0, problems: result[$0.agent.sessionID] ?? []) })
     }
 
     func stuckCrossings() async -> [CrossingRecord] { await liveEngine.stuck() }

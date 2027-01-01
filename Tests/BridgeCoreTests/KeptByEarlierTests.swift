@@ -1,0 +1,139 @@
+import Foundation
+import Testing
+
+@testable import BridgeCore
+
+@Suite("O que as versões anteriores guardaram")
+struct KeptByEarlierTests {
+    private static let place = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .appending(path: "shared/kept/mac")
+    private let when = Date(timeIntervalSince1970: 1_000_000)
+    private let session = "4c86d518-b982-4015-a022-6f47f914e501"
+    private let folder = "/Users/dev/code/side-project"
+
+    private static func empty(in mirror: Mirror, at path: String) -> [String] {
+        if mirror.displayStyle == .optional, mirror.children.isEmpty { return [path] }
+        return mirror.children.flatMap { empty(in: Mirror(reflecting: $0.value), at: "\(path).\($0.label ?? "_")") }
+    }
+
+    private func stillReads<T: Codable>(_ name: String, _ now: T) throws {
+        #expect(Self.empty(in: Mirror(reflecting: now), at: name) == [], "a amostra tem de ter todos os campos")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let text = try encoder.encode(now) + Data("\n".utf8)
+        let folder = Self.place.appending(path: name)
+        func file(_ number: Int) -> URL { folder.appending(path: "\(number).json") }
+        var last = 0
+        while FileManager.default.fileExists(atPath: file(last + 1).path) { last += 1 }
+        if try last == 0 || Data(contentsOf: file(last)) != text {
+            guard ProcessInfo.processInfo.environment["KB_FREEZE"] != nil else {
+                Issue.record("\(name): o que se guarda mudou. Corra este teste com KB_FREEZE=1 e nunca mexa nas amostras que já lá estão.")
+                return
+            }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            last += 1
+            try text.write(to: file(last))
+        }
+        for number in 1...last {
+            let old = try Data(contentsOf: file(number))
+            #expect(throws: Never.self, "\(name) \(number)") { try decoder.decode(T.self, from: old) }
+        }
+    }
+
+    private func stillSays<E: CaseIterable & RawRepresentable<String>>(_ name: String, _: E.Type) throws {
+        let now = Set(E.allCases.map(\.rawValue))
+        try stillReads(name, now.sorted())
+        var number = 1
+        while let old = try? Data(contentsOf: Self.place.appending(path: "\(name)/\(number).json")) {
+            let words = try JSONDecoder().decode(Set<String>.self, from: old)
+            #expect(words.isSubset(of: now), "\(name) \(number)")
+            number += 1
+        }
+    }
+
+    private var preset: Preset {
+        Preset(
+            id: "docs", name: "Docs", shortcut: "d", model: .opus, effort: .xhigh, contextWindow: 500_000, tools: .lean,
+            extraInstructions: "Seja breve.", skipPermissions: true, channelsRole: "builder", builtIn: false, openFromOutside: true,
+            openFromOthers: true, readOutside: true)
+    }
+
+    @Test func presets() throws {
+        try stillReads("presets", PresetStore.File(version: 1, presets: [preset]))
+        try stillSays("presets-effort", PresetEffort.self)
+        try stillSays("presets-tools", PresetTools.self)
+        try stillReads("opened-presets", ["4c86d518": OpenedPresets.Entry(preset: "docs", openedAt: 1_000_000.5, skipPermissions: true, readOutside: true)])
+    }
+
+    @Test func aMoveHalfway() throws {
+        let seat = CrossingSeat(channelCode: "abc", roomId: "sala-1", windowsAlias: "docs", macAlias: "docs")
+        let agent = CrossingAgent(
+            handle: "b1", seat: seat, sessionID: session, pid: 4242, project: "side-project", macFolder: folder, tab: "docs-1", preset: preset,
+            neverLeaves: true, windowsFolder: "C:\\Users\\dev\\code\\side-project", filesStay: true)
+        let code = CodeSnapshot(branch: "main", base: String(repeating: "ab", count: 20), wip: String(repeating: "cd", count: 20))
+        let checkout = MacCheckout(head: "main", branchWas: String(repeating: "ab", count: 20))
+        let file = CrossingFile(kind: .conversation, windowsPath: ".claude/a.jsonl", macPath: "/Users/dev/.claude/a.jsonl", optional: true)
+        var back = WayBack(startedAt: when)
+        back.joined = JoinedSeat(handle: "b1", seat: seat, files: [file])
+        (back.done, back.code, back.windowsCheckout, back.moved) = ([.preflight], code, checkout, [.conversation])
+        (back.macSeatToken, back.pauseAsked) = ("token-inventado", true)
+        var record = CrossingRecord(agent: agent, startedAt: when)
+        (record.phase, record.done, record.undone) = (.returning, [.preflight, .stopAgent], [.stopAgent])
+        (record.seatToken, record.code, record.macCheckout) = ("token-inventado", code, checkout)
+        (record.files, record.moved, record.macHandle) = ([file], [.conversation], "4c86d518")
+        (record.arrivedAt, record.warnings, record.back) = (when, ["aviso"], back)
+        try stillReads("crossing", record)
+        try stillSays("crossing-phase", CrossingRecord.Phase.self)
+        try stillSays("crossing-step", CrossingStep.self)
+        try stillSays("crossing-return", ReturnStep.self)
+        try stillSays("crossing-kind", CrossingFile.Kind.self)
+    }
+
+    @Test func aMoveThatDoesNotReadIsSaidAndStays() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kb-kept-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = CrossingStore(folder: folder)
+        #expect(store.unreadLine == nil)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let newer = Data(#"{"phase":"doFuturo"}"#.utf8)
+        for (name, line) in [("a", "uma mudança"), ("b", "2 mudanças")] {
+            try newer.write(to: folder.appending(path: "\(name).json"))
+            #expect(store.all().isEmpty && store.unreadLine?.contains(line) == true)
+        }
+        #expect(try Data(contentsOf: folder.appending(path: "a.json")) == newer)
+    }
+
+    @Test func whoWasParked() throws {
+        let one = ParkedSession(
+            sessionID: session, shortID: "4c86d518", name: "docs-1", cwd: folder, seat: ParkedSeat(channel: "docs", handle: "b1", token: "token-inventado"))
+        try stillReads("parked", ParkedSessions(parkedAt: when, sessions: [one]))
+        #expect(!FileManager.default.fileExists(atPath: Self.place.appending(path: "parked/\(ParkedSessions.currentVersion + 1).json").path))
+    }
+
+    @Test func settingsOfThisMac() throws {
+        var road = HomeRoad.Kept(isClosed: true, machine: String(repeating: "02", count: 32), name: "Windows", by: .them, tells: true)
+        (road.isBack, road.isWaiting) = (true, true)
+        try stillReads("home-road", road)
+        try stillSays("home-road-by", HomeRoad.By.self)
+        try stillReads("stay-here", StayHereList(entries: [.init(path: folder, addedAt: when)]))
+        try stillReads("elo-keys", [EloKey(name: "Windows", publicKey: "chave-inventada", addedAt: when)])
+        try stillReads("project-folders", ["side-project": folder])
+        let made = Data(#"{"volume":"A1","inode":7,"created":1000000}"#.utf8)
+        let identity = try JSONDecoder().decode(DefaultFolderStore.Identity.self, from: made)
+        try stillReads("default-folder", DefaultFolderStore.Saved(folder: folder, made: identity))
+    }
+
+    @Test func history() throws {
+        var agent = Agent(
+            pid: 4242, block: "win:4c86d518", claudeSessionID: session, cwd: folder, args: "--resume", source: "windows", runningSeconds: 60,
+            sessionName: "docs-1")
+        agent.shown = .waiting
+        let game = GameModeSession(
+            id: "a1", startedAt: when, endedAt: when, endedWithoutRestore: true, agents: [GameModeAgent(agent: agent, state: .pending)])
+        try stillReads("history", [game])
+        try stillSays("history-state", ReturnState.self)
+    }
+}

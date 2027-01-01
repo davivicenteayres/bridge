@@ -301,3 +301,17 @@ pub fn folder_choices(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_folder_chosen_in_every_earlier_bridge_still_reads() {
+        let now = Saved {
+            folder: Some("C:\\Users\\dev\\code".to_owned()),
+        };
+        frozen::still_reads("default-folder", &now);
+    }
+}
