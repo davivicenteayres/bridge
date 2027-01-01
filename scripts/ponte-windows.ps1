@@ -1,0 +1,68 @@
+param([Parameter(Mandatory)][string]$Linux, [Parameter(Mandatory)][string]$Agent, [int]$LoadSeconds = 120)
+$ErrorActionPreference = "Stop"
+if ($env:GITHUB_ACTIONS -ne "true") { throw "abre a Bridge como outro usuário, com chaves de mentira: só corre no CI." }
+. (Join-Path $PSScriptRoot "windows-clear.ps1")
+. (Join-Path $PSScriptRoot "window-hands.ps1")
+$place = Split-Path $PSScriptRoot -Parent
+$window = "$place\home\window"
+$Shots = "$PSScriptRoot\shots"
+$profileFolder = "$env:SystemDrive\Users\kb-person"
+$silent = "Não responde agora"
+$app = $null
+New-Item -ItemType Directory -Force -Path $Shots | Out-Null
+
+function Test-Words([scriptblock]$which) { @(Get-Words | Where-Object { $_ } | Where-Object $which).Count -gt 0 }
+
+function Push-Linux {
+  foreach ($element in @(Get-Elements)) {
+    $press = $null
+    try {
+      if ($element.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { continue }
+      if (-not $element.Current.Name.Trim().StartsWith($Linux, [System.StringComparison]::Ordinal)) { continue }
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
+      if ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return $true }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+  }
+  return $false
+}
+
+try {
+  $sets = @("USERNAME=kb-person", "USERPROFILE=$profileFolder", "HOMEPATH=\Users\kb-person", "APPDATA=$profileFolder\AppData\Roaming", "LOCALAPPDATA=$profileFolder\AppData\Local", "TEMP=$profileFolder\AppData\Local\Temp", "TMP=$profileFolder\AppData\Local\Temp")
+  $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@("$place\home", "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-stderr.txt"
+  $script:found = $null
+  Wait-Until "a Bridge abrir" { $script:found = Get-Process -Name bridge -ErrorAction SilentlyContinue | Select-Object -First 1; $null -ne $script:found }
+  $app = $script:found
+  $null = $app.Handle
+  Wait-Until "passar a primeira abertura" {
+    $words = @(Get-Words)
+    foreach ($name in @("Pular", "Começar", "Não, eu decido a cada vez")) {
+      if ($words -ccontains $name) { Push-Button $name; return $false }
+    }
+    $words -ccontains "Agentes" -and $words -ccontains "Ponte"
+  }
+  Push-Button "Ponte"
+  Wait-Until "o Linux na aba Ponte, com um agente" { (Test-Words { $_.Contains($Linux) }) -and (Test-Words { $_.Contains("1 agente") }) -and -not (Test-Words { $_.Contains($silent) }) }
+  Clear-OtherWindows $app.Id
+  (Save-Window "ponte-1-linux").Dispose()
+  Wait-Until "abrir o Linux" { Push-Linux }
+  Wait-Until "o agente do Linux" { Test-Words { $_.Contains($Agent) } }
+  (Save-Window "ponte-2-agent").Dispose()
+  Set-Content -LiteralPath "$window\seen" -Value "" -NoNewline
+  Wait-Until "com o Linux fechado, a aba dizer que ele não responde" { Test-Words { $_.Contains($silent) } }
+  if (Test-Words { $_.Contains("1 agente") }) { throw "com o Linux fechado, a aba ainda conta o agente dele." }
+  (Save-Window "ponte-3-gone").Dispose()
+  Write-Host "ponte-windows: a janela verdadeira mostra um Linux só com terminal e o agente dele, e deixa de o contar quando ele se fecha."
+}
+catch {
+  $why = $_
+  try { (Save-Window "ponte-failed").Dispose() } catch { Write-Host "sem imagem da falha: $($_.Exception.Message)" }
+  foreach ($log in "$PSScriptRoot\bridge-stderr.txt", "$profileFolder\AppData\Local\Bridge\Logs\bridge.log") {
+    if (Test-Path -LiteralPath $log) { Write-Host "--- $log"; Get-Content -LiteralPath $log -Encoding UTF8 -Tail 60 | Write-Host }
+  }
+  throw $why
+}
+finally {
+  if ($null -ne $app -and -not $app.HasExited) { Stop-Process -Id $app.Id -Force }
+  Get-Process -Name "bridge-host", "bridge-host-real" -ErrorAction SilentlyContinue | Where-Object { "$($_.Path)".StartsWith($PSScriptRoot, [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -ErrorAction SilentlyContinue
+}

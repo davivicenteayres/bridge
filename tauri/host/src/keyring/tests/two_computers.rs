@@ -550,6 +550,44 @@ impl Computer {
         self.place
     }
 
+    pub(super) fn is_seen_in_the_window(self, other: Self, name: &str, agent: &str) -> [Self; 2] {
+        let (place, mut other) = (self.closes(), Some(other));
+        let window = place.root.join("window");
+        place.makes(&window.join("asks"));
+        let script = place
+            .sees(&window)
+            .replace("home\\window", "window\\ponte-windows.ps1");
+        let mut shows = Command::new(given("KB_TWO_SHELL"))
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script])
+            .args(["-Linux", name, "-Agent", agent])
+            .spawn()
+            .unwrap();
+        let mut closed = None;
+        let ended = loop {
+            for ask in std::fs::read_dir(window.join("asks")).unwrap() {
+                let ask = ask.unwrap().path();
+                if ask.extension().is_none_or(|it| it != "ask") {
+                    continue;
+                }
+                let line: Value = serde_json::from_slice(&std::fs::read(&ask).unwrap()).unwrap();
+                let answer = place.bridge.answers(&line).unwrap();
+                std::fs::remove_file(&ask).unwrap();
+                let part = ask.with_extension("answer");
+                std::fs::write(&part, format!("{answer}\n")).unwrap();
+                std::fs::rename(part, ask.with_extension("said")).unwrap();
+            }
+            if closed.is_none() && window.join("seen").exists() {
+                closed = other.take().map(Self::closes);
+            }
+            if let Some(ended) = shows.try_wait().unwrap() {
+                break ended;
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        };
+        assert!(ended.success(), "the window did not show it");
+        [place.opens(), closed.unwrap().opens()]
+    }
+
     pub(super) fn reopens(self) -> Self {
         self.closes().opens()
     }
