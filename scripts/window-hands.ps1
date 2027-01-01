@@ -45,7 +45,7 @@ function Push-Button([string]$name) {
     foreach ($element in @(Get-Elements)) {
       $press = $null
       try {
-        if ($element.Current.Name -cne $name -or -not $element.Current.IsEnabled) { continue }
+        if ($element.Current.Name.Trim() -cne $name -or -not $element.Current.IsEnabled) { continue }
         if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); $script:pressed = $true; break }
         if ($element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$press)) { $press.Select(); $script:pressed = $true; break }
       }

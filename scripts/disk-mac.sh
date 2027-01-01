@@ -52,6 +52,7 @@ printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$work/fake-cla
 chmod +x "$claude"
 swiftc -O scripts/open-at-login.swift -o "$work/open"
 swiftc -O scripts/press.swift -o "$work/press"
+export BRIDGE_LANGUAGE=pt
 hdiutil attach -quiet "${images[0]}" || fail "o .dmg não monta"
 [ "$(ls "$disk")" = $'Applications\nBridge.app' ] || fail "dentro do .dmg só devia haver a Bridge e Aplicativos: $(ls "$disk")"
 [ "$(readlink "$disk/Applications")" = /Applications ] || fail "o atalho não leva a Aplicativos"

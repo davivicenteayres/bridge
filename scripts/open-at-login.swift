@@ -25,6 +25,9 @@ if words.count == 3, words[1] == "close", let pid = pid_t(words[2]) {
 }
 guard words.count == 3, ["login", "person"].contains(words[1]) else { exit(64) }
 let setup = NSWorkspace.OpenConfiguration()
+if let language = ProcessInfo.processInfo.environment["BRIDGE_LANGUAGE"] {
+    setup.environment = ["BRIDGE_LANGUAGE": language]
+}
 if words[1] == "login" {
     let event = NSAppleEventDescriptor(
         eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication), targetDescriptor: nil,
