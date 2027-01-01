@@ -116,7 +116,7 @@ agents() { "$claude" agents --json --all; }
 field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.argv[1])) for a in json.load(sys.stdin)))' "$1"; }
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 start() {
-  cut_off "$app/Contents/MacOS/KiwiBridge" --section agents >>"$work/app.log" 2>&1 &
+  sandbox-exec -f "$work/only-here.sb" "$app/Contents/MacOS/KiwiBridge" --section agents >>"$work/app.log" 2>&1 &
   pid=$!
   sleep 1
   kill -0 "$pid" 2>/dev/null || fail "o app não abriu"
