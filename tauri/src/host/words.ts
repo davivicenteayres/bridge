@@ -1,6 +1,6 @@
 import pairs from "../../../Resources/words/host.json";
 import { shownValues, type Shown } from "../agents.ts";
-import { locale, spokenOf } from "../words/language.ts";
+import { clock, day, spokenOf } from "../words/language.ts";
 import { people } from "../words/shared.ts";
 
 const bundled = spokenOf(pairs);
@@ -593,9 +593,6 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 
 const { steps, ends, leftOut: left, because: reasons, bits } = bundled;
 
-const day = (at: number) =>
-  new Intl.DateTimeFormat(locale(), { day: "numeric", month: "long", timeZone: "UTC" }).format(at);
-
 const nobody = shownAs("", "");
 const counted = (phrase: { one: string; other: string }, howMany: number) =>
   fill(howMany === 1 ? phrase.one : phrase.other, nobody, { count: String(howMany) });
@@ -613,7 +610,7 @@ export function stepLine(step: Step, request: Request, shown: HostShown): string
     const time = counted(bits.minutes, minutes);
     const asks = fill(steps.big, shown, { size: String(size), time });
     if (slowUntil === null) return asks;
-    return `${asks} ${fill(steps.slow, shown, { day: day(slowUntil * 1000) })}`;
+    return `${asks} ${fill(steps.slow, shown, { day: day(new Date(slowUntil * 1000), "UTC") })}`;
   }
   const percent = step.of === 0 ? 0 : Math.trunc((Math.min(step.at, step.of) / step.of) * 100);
   return fill(request.kind === "bringHere" ? steps.coming : steps.going, shown, {
@@ -792,21 +789,16 @@ export const updateForPresetsLine = (there: string) =>
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
 
-const formatted = (at: Date, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(locale(), options).format(at);
-
 export function whenLine(seconds: number, now = new Date()): string {
   const at = new Date(seconds * 1000);
   const before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
   const isOn = (that: Date) => that.toDateString() === at.toDateString();
-  const date = formatted(at, { day: "numeric", month: "long" });
   const when = isOn(now)
     ? bits.today
     : isOn(before)
       ? bits.yesterday
-      : fill(bits.onDay, nobody, { day: date });
-  const clock = formatted(at, { hour: "2-digit", minute: "2-digit" });
-  return fill(bits.at, nobody, { day: when, clock });
+      : fill(bits.onDay, nobody, { day: day(at) });
+  return fill(bits.at, nobody, { day: when, clock: clock(at) });
 }
 
 function moreLine(messages: number | null): string {

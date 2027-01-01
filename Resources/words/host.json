@@ -26,7 +26,7 @@
     },
     "forget": {
       "pt": "tirar “{agent}” do computador “{there}”, e com ele os que ele deixou entrar lá. Este continua",
-      "en": "remove “{agent}” from the computer “{there}”, along with any it let in there. This one stays"
+      "en": "make the computer “{there}” forget “{agent}”, along with any computer it let in there. This one stays"
     },
     "lookAndStop": {
       "pt": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
@@ -44,7 +44,7 @@
     },
     "turnOnAnyway": {
       "pt": "Não sei se “{agent}” chegou em {there}. Aqui ele está parado. Se ele estiver ligado lá e você ligar aqui também, ficam dois.",
-      "en": "I can't tell if “{agent}” reached {there}. Here it is stopped. If it is running there and you start it here too, there will be two."
+      "en": "It's not clear if “{agent}” reached {there}. Here it is stopped. If it is running there and you start it here too, there will be two."
     },
     "cancel": {
       "pt": "“{agent}” vinha de {there} e parou no caminho. Se você cancelar, ele volta a funcionar lá, assim que os dois computadores se falarem.",
@@ -76,11 +76,11 @@
     },
     "unreadable": {
       "pt": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você voltou a uma versão antiga da Bridge, atualize-a antes de mais nada. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado.",
-      "en": "I can't read the record of some moves ({count}), so no agent can change computers. If you went back to an older Bridge, update it first. If you set that record aside, agents can move again. Nothing is deleted."
+      "en": "Bridge can't read the record of some moves ({count}), so no agent can change computers. If you went back to an older Bridge, update it first. If you set that record aside, agents can move again. Nothing is deleted."
     },
     "keptAside": {
       "pt": "Alguém mudou arquivos na pasta de “{agent}” durante uma mudança que não deu certo. A pasta voltou ao que era antes, e guardei essas mudanças à parte. Para as recuperar, abra um terminal em {folder} e rode: git branch recuperado {commit}",
-      "en": "Someone changed files in the folder of “{agent}” during a move that didn't work. The folder is back to how it was, and I kept those changes aside. To get them back, open a terminal in {folder} and run: git branch recovered {commit}"
+      "en": "Someone changed files in the folder of “{agent}” during a move that didn't work. The folder is back to how it was, and those changes were kept aside. To get them back, open a terminal in {folder} and run: git branch recovered {commit}"
     }
   },
   "noPresets": {
@@ -134,7 +134,7 @@
     },
     "slow": {
       "pt": "Você usou a passagem pela internet mais do que o normal este mês. Até {day}, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual.",
-      "en": "You used the internet path more than usual this month. Until {day}, moving an agent may take longer. On the same network, or with a direct link, nothing changes."
+      "en": "You moved more than usual over the internet this month. Until {day}, moving an agent may take longer. On the same network, or with a direct path, nothing changes."
     },
     "claude": {
       "pt": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide.",
@@ -232,7 +232,7 @@
     },
     "notSeen": {
       "pt": "Só a conversa vai. Não consegui ver o código da pasta.",
-      "en": "Only the conversation goes. I couldn't see the code in the folder."
+      "en": "Only the conversation goes. Bridge couldn't see the code in the folder."
     },
     "see": {
       "pt": "Ver o que muda",
@@ -324,7 +324,7 @@
     },
     "notSeenComes": {
       "pt": "Só a conversa vem. Não consegui ver o código da pasta.",
-      "en": "Only the conversation comes. I couldn't see the code in the folder."
+      "en": "Only the conversation comes. Bridge couldn't see the code in the folder."
     }
   },
   "ends": {
@@ -338,7 +338,7 @@
     },
     "arrivedCopy": {
       "pt": "“{agent}” chegou {where}, mas o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia.",
-      "en": "“{agent}” arrived {where}, but Claude Code opened a copy of the conversation and I couldn't stop that copy."
+      "en": "“{agent}” arrived {where}, but Claude Code opened a copy of the conversation and Bridge couldn't stop that copy."
     },
     "stillListed": {
       "pt": "Ele continua na lista do Claude {origin}, parado: outro programa ainda pode acordá-lo.",
@@ -354,7 +354,7 @@
     },
     "unsettled": {
       "pt": "Ainda não sei onde “{agent}” ficou: {why}. A Bridge volta a perguntar sozinha.",
-      "en": "I don't know yet where “{agent}” ended up: {why}. Bridge will ask again by itself."
+      "en": "It's not clear yet where “{agent}” ended up: {why}. Bridge will ask again by itself."
     },
     "twoAwake": {
       "pt": "“{agent}” está ligado aqui e em {there}. Pare um dos dois.",
@@ -370,7 +370,7 @@
     },
     "onHereCopy": {
       "pt": "O Claude Code abriu uma cópia da conversa de “{agent}” e não consegui parar essa cópia.",
-      "en": "Claude Code opened a copy of the conversation of “{agent}” and I couldn't stop that copy."
+      "en": "Claude Code opened a copy of the conversation of “{agent}” and Bridge couldn't stop that copy."
     },
     "cancelledComing": {
       "pt": "A mudança foi cancelada.",
@@ -394,7 +394,7 @@
     },
     "openedNotRead": {
       "pt": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
-      "en": "“{agent}” opened on {there}. I couldn't read what it showed when it opened: check if it is waiting for an answer."
+      "en": "“{agent}” opened on {there}. Bridge couldn't read what it showed when it opened: check if it is waiting for an answer."
     },
     "delivered": {
       "pt": "Mensagem entregue a “{agent}”.",
@@ -418,7 +418,7 @@
     },
     "notSent": {
       "pt": "Não consegui mandar o pedido a {there}. Nada mudou.",
-      "en": "I couldn't send the request to {there}. Nothing changed."
+      "en": "Bridge couldn't send the request to {there}. Nothing changed."
     },
     "notConfirmed": {
       "pt": "Não foi confirmado. Nada mudou.",
@@ -434,7 +434,7 @@
     },
     "unsure": {
       "pt": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
-      "en": "I can't tell if it was done: the connection dropped before the answer. Check on {there} before trying again."
+      "en": "It's not clear if it was done: the connection dropped before the answer. Check on {there} before trying again."
     },
     "forgotten": {
       "pt": "{there} não está mais ligado a este computador.",
@@ -524,7 +524,7 @@
     },
     "listUnread": {
       "pt": "não consegui ler a lista de agentes",
-      "en": "I couldn't read the list of agents"
+      "en": "Bridge couldn't read the list of agents"
     },
     "notFound": {
       "pt": "esse agente não está mais na lista",
@@ -544,7 +544,7 @@
     },
     "presetsUnread": {
       "pt": "não consegui ler os presets",
-      "en": "I couldn't read the presets"
+      "en": "Bridge couldn't read the presets"
     },
     "presetClosed": {
       "pt": "esse preset não existe lá ou não está marcado para abrir de fora",
@@ -644,7 +644,7 @@
     },
     "codeFilters": {
       "pt": "o projeto usa filtros do Git, como o LFS, e ainda não sei levá-los",
-      "en": "the project uses Git filters, like LFS, and I can't move those yet"
+      "en": "the project uses Git filters, like LFS, and Bridge can't move those yet"
     },
     "codeHidden": {
       "pt": "há mudanças em arquivos que o Git foi mandado esconder",
@@ -684,7 +684,7 @@
     },
     "codeFolderTaken": {
       "pt": "já existe um projeto ou uma pasta com esse nome no computador de destino, e não mexi neles",
-      "en": "a project or folder with that name already exists on the destination computer, and I didn't touch it"
+      "en": "a project or folder with that name already exists on the destination computer, and it was left alone"
     },
     "codeFolderGone": {
       "pt": "a pasta onde o código dele estava já não existe",
@@ -696,7 +696,7 @@
     },
     "codeLink": {
       "pt": "a pasta .claude tem um atalho para outro lugar, e isso não sei levar",
-      "en": "the .claude folder has a shortcut to another place, and I can't move that"
+      "en": "the .claude folder has a shortcut to another place, and Bridge can't move that"
     },
     "codeNewFiles": {
       "pt": "apareceram arquivos novos na pasta depois que você conferiu",
@@ -708,19 +708,19 @@
     },
     "codeNotUndone": {
       "pt": "não consegui deixar a pasta do projeto como estava",
-      "en": "I couldn't put the project folder back as it was"
+      "en": "Bridge couldn't put the project folder back as it was"
     },
     "codeUnread": {
       "pt": "não consegui ler ou gravar o código do projeto",
-      "en": "I couldn't read or write the project's code"
+      "en": "Bridge couldn't read or write the project's code"
     },
     "talkUnread": {
       "pt": "não consegui ler ou gravar a conversa",
-      "en": "I couldn't read or write the conversation"
+      "en": "Bridge couldn't read or write the conversation"
     },
     "talkUnpackable": {
       "pt": "a conversa tem algo que não sei levar",
-      "en": "the conversation has something I can't move"
+      "en": "the conversation has something Bridge can't move"
     },
     "talkTooBig": {
       "pt": "a conversa é grande demais",
@@ -752,7 +752,7 @@
     },
     "copyAwake": {
       "pt": "o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia",
-      "en": "Claude Code opened a copy of the conversation and I couldn't stop that copy"
+      "en": "Claude Code opened a copy of the conversation and Bridge couldn't stop that copy"
     },
     "stillRunning": {
       "pt": "o agente ainda está ligado",
@@ -776,7 +776,7 @@
     },
     "crossingsUnread": {
       "pt": "não consegui ler o registro das mudanças",
-      "en": "I couldn't read the record of moves"
+      "en": "Bridge couldn't read the record of moves"
     },
     "failed": {
       "pt": "algo falhou nesse computador",
@@ -792,7 +792,7 @@
     },
     "noClaudeOnServer": {
       "pt": "não achei o Claude em “{there}”. Rode bridge-host find-claude no terminal dele",
-      "en": "I couldn't find Claude Code on “{there}”. Run bridge-host find-claude in its terminal"
+      "en": "Claude Code wasn't found on “{there}”. Run bridge-host find-claude in its terminal"
     },
     "noClaudeHere": {
       "pt": "instale o Claude Code neste computador e tente de novo",
@@ -800,7 +800,7 @@
     },
     "worktreeThere": {
       "pt": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele. Termine o trabalho onde ele está, ou guarde-o e abra lá um agente novo",
-      "en": "it still has a Claude Code worktree on the destination computer, and landing there could delete what is in it. Finish the work where it is, or save it and open a new agent there"
+      "en": "it still has a Claude Code worktree on the destination computer, and moving it there could delete what is in it. Finish the work where it is, or save it and open a new agent there"
     }
   },
   "bits": {

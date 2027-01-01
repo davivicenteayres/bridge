@@ -39,7 +39,7 @@ extension Words {
 
 extension Words {
     public enum Times {
-        public static var now: String { Language.now == .pt ? "agora" : "now" }
+        public static var justNow: String { Language.now == .pt ? "agora" : "now" }
         public static func today(time: String) -> String { Language.now == .pt ? "hoje \(time)" : "today \(time)" }
         public static func ago(time: String) -> String { Language.now == .pt ? "há \(time)" : "\(time) ago" }
         public static func yesterday(time: String) -> String { Language.now == .pt ? "ontem \(time)" : "yesterday \(time)" }

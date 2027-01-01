@@ -123,7 +123,7 @@ pub mod times {
     use crate::language::{Language, now};
 
     #[must_use]
-    pub fn now() -> &'static str {
+    pub fn just_now() -> &'static str {
         match now() {
             Language::Pt => "agora",
             Language::En => "now",

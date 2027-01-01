@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { strange, why } from "../presets/presets.ts";
 import { pastPauses, times } from "../words/history.ts";
-import { locale } from "../words/language.ts";
+import { clock, locale } from "../words/language.ts";
 
 export type ReturnState = "returned" | "notSeen" | "pending";
 
@@ -82,8 +82,6 @@ export function parseHistory(raw: unknown): HistoryData | null {
   return { sessions: sessions.filter((card) => card !== null), problems };
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
-
 function sameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -93,7 +91,7 @@ function sameDay(a: Date, b: Date): boolean {
 }
 
 export function day(when: Date, now: Date): string {
-  const time = `${two(when.getHours())}:${two(when.getMinutes())}`;
+  const time = clock(when);
   if (sameDay(when, now)) return times.today({ time });
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
@@ -107,7 +105,7 @@ export function day(when: Date, now: Date): string {
 }
 
 export function running(seconds: number): string {
-  if (seconds < 60) return times.now();
+  if (seconds < 60) return times.justNow();
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   if (seconds < 86400) {
     const hours = Math.floor(seconds / 3600);

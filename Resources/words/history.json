@@ -41,7 +41,7 @@
     }
   },
   "times": {
-    "now": { "pt": "agora", "en": "now" },
+    "justNow": { "pt": "agora", "en": "now" },
     "today": { "pt": "hoje {time}", "en": "today {time}" },
     "ago": { "pt": "há {time}", "en": "{time} ago" },
     "yesterday": { "pt": "ontem {time}", "en": "yesterday {time}" }

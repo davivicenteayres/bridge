@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import cases from "../../../Tests/shared/language.json";
 import {
-  bare,
+  apart,
   isPair,
   made,
   swiftName,
@@ -17,8 +17,8 @@ import {
   type Pair,
   type Phrase,
 } from "../../tools/words.ts";
-import { allowed, left } from "../../tools/words-left.ts";
-import { now, speak, speaks, spokenOf } from "./language.ts";
+import { allowed, grown, left, leftIn } from "../../tools/words-left.ts";
+import { clock, day, now, speak, speaks, spokenOf } from "./language.ts";
 
 afterEach(() => speak("pt"));
 
@@ -53,7 +53,7 @@ test("every phrase has both languages, with the same values to fill in", () => {
 test("the three apps have the words as the files have them", () => {
   expect(files.toSorted()).toEqual([...Object.keys(targets), "host"].toSorted());
   for (const { file, code } of made()) {
-    expect(bare(text(file)), `${file}: run bun run words`).toBe(bare(code));
+    expect(apart(text(file), file), `${file}: run bun run words`).toEqual(apart(code, file));
   }
 });
 
@@ -110,9 +110,41 @@ test("nobody keeps a phrase that no screen says", () => {
 });
 
 test("text in Portuguese outside Resources/words only gets less", () => {
-  const before = allowed();
-  for (const [file, count] of Object.entries(left())) {
-    const why = `${file}: put the new text in Resources/words`;
-    expect(count, why).toBeLessThanOrEqual(before[file] ?? 0);
-  }
+  expect(grown(left(), allowed())).toEqual([]);
+  expect(grown({ a: 2, b: 1, c: 1 }, { a: 1, b: 1 })).toEqual(["a: 1 -> 2", "c: 0 -> 1"]);
+});
+
+test("the count sees every way of writing a phrase, and nothing else", () => {
+  const seen: [string, string, number][] = [
+    ["a.ts", 'const a = "Não há agente";', 1],
+    ["a.ts", "const a = `Chegou ${name} aqui`;", 1],
+    ["a.ts", 'const a = `${isOne ? "um agente" : "dois agentes"}`;', 2],
+    ["a.ts", "const a = 'Sair';", 1],
+    ["a.tsx", "return <p>Não há agente em {place}</p>;", 1],
+    ["a.tsx", "return <p>{place} não responde</p>;", 1],
+    ["a.tsx", "return <p>\n  Sair\n</p>;", 1],
+    ["a.swift", 'let a = """\n    Não há agente\n    """', 1],
+    ["a.swift", 'let a = #"Não "há" agente"#', 1],
+    ["a.swift", 'let a = "Parou \\(isOne ? "um agente" : "nada mais") aqui"', 3],
+    ["a.rs", 'let a = r#"Não "há" agente"#;', 1],
+    ["a.rs", 'let a = \'"\'; let b = "Não há";', 1],
+    ["a.rs", 'fn a<\'a>() {}\nlet b = "two words";\n#[cfg(test)]\nmod tests { "Não há" }', 0],
+    ["a.ts", 'const a = "no agents here"; // não há', 0],
+    ["a.ts", 'const a = "computador";', 0],
+  ];
+  for (const [file, code, count] of seen) expect(leftIn(code, file), code).toBe(count);
+});
+
+const holding = (said: string) => apart(`const a = "${said}";`, "a.ts");
+
+test("code made from older words is told apart by a comma", () => {
+  expect(holding("Abra a Bridge, agora (já).")).not.toEqual(holding("Abra a Bridge agora já."));
+});
+
+test("the clock has 24 hours in both languages, and only the day changes", () => {
+  const evening = new Date(2026, 2, 1, 20, 55);
+  expect([clock(evening), day(evening)]).toEqual(["20:55", "1 de março"]);
+  speak("en");
+  expect([clock(evening), day(evening)]).toEqual(["20:55", "March 1"]);
+  expect(clock(new Date(2026, 2, 1, 0, 5))).toBe("00:05");
 });

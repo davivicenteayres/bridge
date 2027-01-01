@@ -11,7 +11,7 @@
     "format": "oxfmt src sample trace tools vite.config.ts index.html",
     "format:check": "oxfmt --check src sample trace tools vite.config.ts index.html",
     "test": "bun test",
-    "words": "bun tools/words.ts && bun tools/words-left.ts && bun run format",
+    "words": "bun tools/words-left.ts && bun tools/words.ts && rustfmt --edition 2024 core/src/words.rs && bun run format",
     "sample": "bun tools/sample.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun test",
     "tauri": "tauri"
