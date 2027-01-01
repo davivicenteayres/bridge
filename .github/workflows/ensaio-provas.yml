@@ -1,4 +1,4 @@
-name: ensaio das provas pequenas
+name: ensaio das telas em inglês
 on:
   push:
     branches: [ensaio-provas]
@@ -6,38 +6,29 @@ permissions:
   contents: read
   actions: read
 jobs:
-  buttons:
+  english:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [padrao, maximo]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            tauri/target
-          key: tauri-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
-      - shell: bash
-        working-directory: tauri
-        run: |
-          rustup toolchain install
-          cargo build --locked -p bridge-prova --bin fake-claude
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 53201577933 -R "$GITHUB_REPOSITORY" -n tauri-windows-app-67efbb48b791fd3aea2698c847b0724998c90d64 -D app
+        run: gh run download 53206860643 -R "$GITHUB_REPOSITORY" -n tauri-windows-app-c7e76aaee3867ba16ad04796107bfbfcf97247a4 -D app
       - shell: pwsh
         run: |
           $app = @(Get-ChildItem app -Recurse -Filter bridge.exe)[0].FullName
-          ./scripts/buttons-windows.ps1 -App $app -Fake tauri/target/debug/fake-claude.exe -Shots shots
+          ./scripts/english-windows.ps1 -App $app -Shots shots -Size ${{ matrix.size }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: buttons
+          name: english-${{ matrix.size }}
           path: shots
           if-no-files-found: ignore
           retention-days: 2
