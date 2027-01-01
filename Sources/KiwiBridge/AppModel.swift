@@ -255,7 +255,8 @@ final class AppModel {
         var run = ParkRunState(kind: .resume)
         run.rows = parked.map {
             ParkRunState.Row(
-                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? "agente", project: URL(fileURLWithPath: $0.cwd).lastPathComponent, state: .working)
+                id: $0.sessionID, tab: $0.name ?? $0.shortID ?? Words.OpeningRefused.nameless, project: URL(fileURLWithPath: $0.cwd).lastPathComponent,
+                state: .working)
         }
         parkRun = run
         Task {

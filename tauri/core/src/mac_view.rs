@@ -15,6 +15,7 @@ mod over_elo;
 mod read_trail;
 
 use crate::words::asking::{mac_seen, since_then, stuck_move};
+use crate::words::opening::opening_refused;
 
 pub use over_elo::{CurrentMac, OverElo, mac_source};
 
@@ -346,7 +347,7 @@ fn label(session: &MacSession) -> String {
         .clone()
         .filter(|name| !name.is_empty())
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| "agente".to_owned())
+        .unwrap_or_else(|| opening_refused::nameless().to_owned())
 }
 
 fn role(session: &MacSession) -> Option<AgentRole> {
