@@ -1851,7 +1851,8 @@
      "waiting": false,
      "vouched": [
       "0101010101010101010101010101010101010101010101010101010101010101"
-     ]
+     ],
+     "stopped": "twoOfIt"
     },
     {
      "machine": "0101010101010101010101010101010101010101010101010101010101010101",
@@ -1859,7 +1860,8 @@
      "system": null,
      "controls": true,
      "waiting": true,
-     "vouched": []
+     "vouched": [],
+     "stopped": null
     }
    ]
   },

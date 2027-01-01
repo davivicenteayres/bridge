@@ -280,7 +280,7 @@ async fn an_order_begun_when_it_leaves_is_not_sent_and_the_bridge_is_not_said_to
         a.keys.clone(),
         NeverAnswers(Arc::clone(&is_asked)),
     );
-    let road = road.of_bridge(a.bridges.clone(), bridged.exchange);
+    let road = road.of_bridge(a.bridges.clone(), bridged);
     let leaves = async {
         is_asked.notified().await;
         inside.left();

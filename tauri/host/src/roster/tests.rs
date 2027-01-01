@@ -282,6 +282,70 @@ fn a_confirm_key_that_changed_or_is_gone_is_not_the_same_as_one_nobody_could_ask
     assert_eq!(why(&folder, &chip), None);
 }
 
+struct Elsewhere {
+    disk: Chip,
+    chip: Option<Chip>,
+}
+
+impl Keys for Elsewhere {
+    fn asks(&self) -> Asks {
+        self.disk.asks()
+    }
+
+    fn identity(&self) -> MachineId {
+        self.disk.identity()
+    }
+
+    fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
+        self.chip.as_ref().map_or(Ok(None), Keys::orders)
+    }
+
+    fn confirms(&self, bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
+        let chip = self.chip.as_ref();
+        chip.map_or(Ok(None), |chip| chip.confirms(bridge))
+    }
+
+    fn sign_list(&self, text: &str) -> Option<Vec<u8>> {
+        match &self.chip {
+            Some(chip) => chip.sign_list(text),
+            None => {
+                let signed = self.disk.computer.identity.sign(text.as_bytes());
+                Some(signed.as_ref().to_vec())
+            }
+        }
+    }
+}
+
+fn sealed_again_by(folder: &Folder, keys: &Elsewhere) {
+    let path = folder.0.join(LIST);
+    let mut sealed: Sealed = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let list = encoded::text(digest(&SHA256, sealed.body.as_bytes()).as_ref());
+    let (of, counter) = (keys.identity(), sealed.counter);
+    let text = format!("{LIST_HEADER}\nof:{of}\ncounter:{counter}\nlist:{list}\n");
+    sealed.signature = Key(keys.sign_list(&text).unwrap());
+    fs::write(&path, serde_json::to_vec(&sealed).unwrap()).unwrap();
+}
+
+#[test]
+fn the_disk_of_one_with_a_chip_opens_no_bridge_in_another_machine() {
+    let (here, there) = (computer(Role::Controls), Computer::new(Role::Controls));
+    for other in [None, Some(Chip::of(&computer(Role::Controls)))] {
+        let (folder, disk, _) = with_a_bridge(&here, &there);
+        assert_eq!(why(&folder, &disk), None, "in its own machine");
+        for seals_it_again in [false, true] {
+            let keys = || Elsewhere {
+                disk: disk.clone(),
+                chip: other.clone(),
+            };
+            if seals_it_again {
+                sealed_again_by(&folder, &keys());
+            }
+            let opened = Roster::open(&folder.0, Role::Controls, keys());
+            assert_eq!(opened.err(), Some(RosterError::Tampered));
+        }
+    }
+}
+
 #[test]
 fn forgetting_gives_back_the_name_of_the_key_and_the_computer_never_returns() {
     let (here, there) = (computer(Role::Controls), Computer::new(Role::Controls));

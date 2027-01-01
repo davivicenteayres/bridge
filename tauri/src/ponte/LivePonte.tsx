@@ -269,6 +269,7 @@ export function LivePonte({
               onForget={() => accounts.do({ kind: "forget", machine: picked.machine })}
               onAsk={onAsk}
               cut={cut}
+              stopped={picked.stopped ?? null}
               leaves={leaves(picked)}
             />
           ) : null

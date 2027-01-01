@@ -102,6 +102,7 @@ impl OrderSigner for Locker {
 }
 
 mod leaving;
+mod marking;
 mod standing;
 mod touching;
 mod visiting;
@@ -118,6 +119,7 @@ struct Side {
     told: Told,
     bridges: Bridges,
     list: Arc<Mutex<Roster<Locker>>>,
+    secret: SecretKey,
 }
 
 type Opens = fn(Builder) -> Pin<Box<dyn Future<Output = Endpoint> + Send>>;
@@ -134,10 +136,23 @@ impl Side {
         clock: &Arc<AtomicU64>,
         opens: Opens,
     ) -> Self {
-        let role = computer.0.role;
         let (folder, keys) = (Folder::new(), Locker(computer.0));
-        let mut list = Roster::open(&folder.0, role, keys.clone()).unwrap();
+        let mut list = Roster::open(&folder.0, keys.0.role, keys.clone()).unwrap();
         list.add("one", proof, None, NOW).unwrap();
+        drop(list);
+        let other = proof.machine();
+        Self::at(folder, (keys, computer.1), other, clock, opens).await
+    }
+
+    async fn at(
+        folder: Folder,
+        (keys, secret): (Locker, SecretKey),
+        other: MachineId,
+        clock: &Arc<AtomicU64>,
+        opens: Opens,
+    ) -> Self {
+        let role = keys.0.role;
+        let list = Roster::open(&folder.0, role, keys.clone()).unwrap();
         let seconds = Arc::clone(clock);
         let rules = Rules {
             clock: Box::new(move || Moment {
@@ -154,7 +169,7 @@ impl Side {
             rules,
         );
         let told = Told::default();
-        let (heard, guests, other) = (Arc::clone(&told), host.guests(), proof.machine());
+        let (heard, guests) = (Arc::clone(&told), host.guests());
         let tell = move |controllers: BTreeSet<MachineId>| {
             let may_order = guests.has(other);
             heard.lock().unwrap().push((controllers, may_order));
@@ -163,7 +178,7 @@ impl Side {
         let book = Book::new(Arc::clone(&list), Box::new(tell));
         let bridges = book.bridges();
         host.keep_members(Box::new(book));
-        let endpoint = opens(secured(computer.1, &[], host.guests())).await;
+        let endpoint = opens(secured(secret.clone(), &[], host.guests())).await;
         let sockets = endpoint.bound_sockets().into_iter().map(TransportAddr::Ip);
         let address = EndpointAddr::from_parts(endpoint.id(), sockets);
         tokio::spawn(Arc::clone(&host).serve(endpoint.clone()));
@@ -176,6 +191,7 @@ impl Side {
             told,
             bridges,
             list,
+            secret,
         }
     }
 
@@ -316,7 +332,7 @@ impl Side {
             self.keys.clone(),
             self.keys.clone(),
         );
-        let road = road.of_bridge(self.bridges.clone(), bridged.exchange);
+        let road = road.of_bridge(self.bridges.clone(), bridged);
         road.order(Action::Stop, "", &|| false).await
     }
 }

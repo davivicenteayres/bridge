@@ -499,6 +499,7 @@ impl<K: Keys> Roster<K> {
             controls: Role::from(bridge.theirs.role) == Role::Controls,
             waiting: bridge.waiting_since.is_some(),
             vouched: BTreeSet::new(),
+            stopped: None,
         })
     }
 
@@ -519,6 +520,7 @@ impl<K: Keys> Roster<K> {
                     there: bridge.theirs.role.into(),
                     exchange: bridge.proof()?.transcript().ok()?,
                     name: bridge.name.clone(),
+                    is_marked: self.role() == Role::Controls && bridge.theirs.orders.is_none(),
                 };
                 Some((bridge.machine(), bridged))
             })

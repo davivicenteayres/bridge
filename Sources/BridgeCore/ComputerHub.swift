@@ -113,7 +113,7 @@ public enum ComputerHub {
         func joined(_ one: HostComputer) -> Spoke {
             let since = account.first { $0.machine == one.machine }?.since
             let entered = called(one.name) == nil ? since.map { entered($0, now: now, calendar: calendar) } : nil
-            if let cut = cutWord(standing) {
+            if let cut = cutWord(standing) ?? one.stopped?.word {
                 return Spoke(
                     id: one.machine.text, name: name(of: one), line: cut, under: nil, entered: entered, isWell: false, isLinked: false, opens: .panel,
                     drawn: drawn(one.system))
@@ -384,14 +384,16 @@ public struct DemoHub: Sendable {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
-                "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "startAgain",
-                "startAgainAll", "startAgainServer",
+                "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "hubStopped",
+                "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
         func one(_ at: Int, _ name: String?, _ system: HostAccount.System, waiting: Bool = false) -> HostComputer? {
             HostMachine(String(repeating: "0\(at)", count: 32)).map {
-                HostComputer(machine: $0, name: name, system: system, controls: false, waiting: waiting)
+                HostComputer(
+                    machine: $0, name: name, system: system, controls: false, waiting: waiting,
+                    stopped: system == .linux && word == "hubStopped" ? .twoOfIt : nil)
             }
         }
         func entered(_ number: UInt64, _ since: UInt64, _ machine: HostMachine?) -> HostAccount.Computer {
@@ -410,7 +412,7 @@ public struct DemoHub: Sendable {
             default: nil
             }
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubBox", "hubOrders", "hubCut", "hubNoClaude", "hubNobody", "hubStopped"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"

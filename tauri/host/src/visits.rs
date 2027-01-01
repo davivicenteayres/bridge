@@ -166,7 +166,7 @@ impl Visits {
         let (host, bridges) = (Arc::clone(&self.host), self.bridges.clone());
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         going.spawn(async move {
-            let visited = visit(&host, &endpoint, address, &relays, &bridged);
+            let visited = visit(&host, &endpoint, address, &relays, (&bridges, &bridged));
             let visited = bridges.while_open(visited).await;
             let visited = visited.unwrap_or(Err(CallError::Closed(None)));
             if visited == Err(CallError::Forgotten) {
@@ -198,10 +198,10 @@ async fn visit(
     endpoint: &Endpoint,
     address: EndpointAddr,
     relays: &[RelayUrl],
-    bridged: &Bridged,
+    (bridges, bridged): (&Bridges, &Bridged),
 ) -> Result<How, CallError> {
     let machine = MachineId::new(*address.id.as_bytes());
-    let line = Caller::meet(endpoint, address, relays, bridged.exchange).await?;
+    let line = bridges.meet(endpoint, address, relays, bridged).await?;
     host.saw(machine);
     let called = line.who_are_you().await?;
     host.is_called(machine, called).await;

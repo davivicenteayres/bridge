@@ -1101,6 +1101,7 @@ if ($Demo) {
       @{ Word = "hubOpens"; Says = "Abrir a Bridge quando este computador ligar?" },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
+      @{ Word = "hubStopped"; Says = "bridge-host start-over" },
       @{ Word = "startAgain"; Says = "do zero" },
       @{ Word = "startAgainServer"; Says = "recebe agentes" },
       @{ Word = "joinNumbers"; Says = "no outro" },

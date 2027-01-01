@@ -24,9 +24,11 @@ struct HostPanel: View {
     @State private var form: HostForm?
     @State private var isForgetting = false
 
-    private var list: HostAgentList? { cut == nil ? model.lists[computer.machine] : nil }
+    private var stopped: HostStopped? { cut == nil ? computer.stopped : nil }
 
-    private var problem: String? { cut ?? model.lookProblems[computer.machine] }
+    private var list: HostAgentList? { cut == nil && stopped == nil ? model.lists[computer.machine] : nil }
+
+    private var problem: String? { cut ?? stopped?.line(computer.called) ?? model.lookProblems[computer.machine] }
 
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
@@ -41,14 +43,18 @@ struct HostPanel: View {
                 if let problem {
                     HStack(spacing: 12) {
                         Label {
-                            WithCommand(problem).fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 6) {
+                                if stopped == nil { WithCommand(problem) } else { Text(problem) }
+                                if let next = stopped?.next { HostCommand.marked(next).foregroundStyle(.primary).textSelection(.enabled) }
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         } icon: {
                             Image(systemName: "exclamationmark.triangle.fill")
                         }
                         .foregroundStyle(.decideText)
                         Spacer(minLength: 0)
-                        CopyCommand(problem)
-                        if cut == nil {
+                        if stopped == nil { CopyCommand(problem) }
+                        if cut == nil, stopped?.triesAgain != false {
                             if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
                             GrowingButton("Tentar de novo") { model.look(at: computer) }
                                 .buttonStyle(.glass)
