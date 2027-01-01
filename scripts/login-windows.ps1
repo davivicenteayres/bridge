@@ -95,7 +95,7 @@ function Close-Bridge {
 }
 
 function Open-Door {
-  Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
+  Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -WindowStyle Hidden -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
 }
 
 function Test-Profile([string]$shot) {
@@ -130,6 +130,7 @@ function Test-LastPage {
 
 function Test-Answer([string]$address, [int]$status) {
   $said = & curl.exe -s --ssl-no-revoke -o NUL -w "%{http_code}" $address
+  $global:LASTEXITCODE = 0
   return "$said" -eq "$status"
 }
 
