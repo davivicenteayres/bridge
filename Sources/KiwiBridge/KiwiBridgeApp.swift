@@ -8,6 +8,7 @@ struct KiwiBridgeApp: App {
     @State private var model = AppModel(demo: Self.isDemo)
 
     @State private var host = Self.isDemo ? nil : HostModel.here()
+    @State private var opensWithMac = OpensWithMac(Self.isDemo ? nil : SystemLoginItem())
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
@@ -40,6 +41,7 @@ struct KiwiBridgeApp: App {
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(host)
+                .environment(opensWithMac)
                 .task {
                     model.startPolling()
                     host?.start()
@@ -89,6 +91,7 @@ struct KiwiBridgeApp: App {
                 }
             }
             .task {
+                model.startPolling()
                 host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }
                 host?.account?.tellsGone = { [model] in model.homeIsGone($0, name: $1, by: $2) }
                 host?.account?.tellsJoined = { [model] in model.homeJoined($0) }

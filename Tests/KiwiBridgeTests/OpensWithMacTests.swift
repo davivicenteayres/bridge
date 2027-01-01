@@ -1,0 +1,64 @@
+import Testing
+
+@testable import KiwiBridge
+
+@MainActor
+struct OpensWithMacTests {
+    private final class Item: LoginItem {
+        var state = LoginItemState.off
+        var becomes = LoginItemState.on
+        var refuses = false
+        private(set) var calls: [String] = []
+
+        func register() throws { try change("register", becomes) }
+
+        func unregister() throws { try change("unregister", .off) }
+
+        private func change(_ name: String, _ next: LoginItemState) throws {
+            calls.append(name)
+            if refuses { throw CancellationError() }
+            state = next
+        }
+    }
+
+    @Test("o que se mostra é o que o sistema diz, e só a pessoa o muda")
+    func theSystemHasTheLastWord() {
+        let item = Item()
+        let opens = OpensWithMac(item)
+        opens.read()
+        #expect(!opens.isOn && item.calls.isEmpty)
+        opens.set(true)
+        #expect(opens.state == .on && !opens.hasFailed)
+        item.state = .off
+        opens.read()
+        #expect(!opens.isOn && item.calls == ["register"])
+        opens.set(true)
+        opens.set(false)
+        #expect(!opens.isOn && !opens.hasFailed && item.calls == ["register", "register", "unregister"])
+    }
+
+    @Test("à espera do sim nos Ajustes do Sistema, di-lo; recusado, não finge")
+    func waitingAndRefused() {
+        let item = Item()
+        item.becomes = .waitsForThePerson
+        let opens = OpensWithMac(item)
+        opens.set(true)
+        #expect(opens.isOn && opens.state == .waitsForThePerson && !opens.hasFailed)
+        opens.set(false)
+        item.refuses = true
+        opens.set(true)
+        #expect(!opens.isOn && opens.hasFailed)
+        item.refuses = false
+        opens.set(true)
+        #expect(!opens.hasFailed)
+    }
+
+    @Test("na demonstração, o interruptor mexe-se e o sistema fica como está")
+    func theDemoNeverRegisters() {
+        let opens = OpensWithMac(nil)
+        opens.set(true)
+        #expect(opens.state == .on)
+        opens.read()
+        #expect(opens.state == .on)
+    }
+}

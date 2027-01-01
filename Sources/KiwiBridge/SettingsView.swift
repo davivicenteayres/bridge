@@ -1,10 +1,12 @@
 import AppKit
 import BridgeCore
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    @Environment(OpensWithMac.self) private var opensWithMac: OpensWithMac?
     @AppStorage(LiveCrossingSwitch.key) private var liveCrossing = false
     @AppStorage(AutoAccept.key) private var acceptsAlone = false
     @AppStorage(EloSwitch.key) private var elo = false
@@ -17,6 +19,8 @@ struct SettingsView: View {
             PageHeader(title: "Ajustes", subtitle: SettingsTexts.subtitle)
 
             AppearanceCard()
+
+            if let opensWithMac { OpensWithMacCard(opens: opensWithMac) }
 
             SettingsCard("Agentes") {
                 SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
@@ -89,6 +93,27 @@ struct SettingsView: View {
         .sheet(isPresented: $showsAutoAccept) {
             AutoAcceptDetails { showsAutoAccept = false }
         }
+    }
+}
+
+struct OpensWithMacCard: View {
+    let opens: OpensWithMac
+
+    var body: some View {
+        SettingsCard("Ao ligar o Mac") {
+            SettingsToggle("Abrir a Bridge com o Mac", isOn: Binding(get: { opens.isOn }, set: { opens.set($0) }), disabled: false) {
+                Text(SettingsTexts.opensWithMac)
+                if opens.state == .waitsForThePerson {
+                    Text(SettingsTexts.opensWithMacWaits)
+                    Button("Abrir os Ajustes do Sistema") { SMAppService.openSystemSettingsLoginItems() }
+                        .buttonStyle(.link)
+                        .foregroundStyle(.tint)
+                }
+                if opens.hasFailed { Text(SettingsTexts.opensWithMacFailed) }
+            }
+        }
+        .onAppear { opens.read() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in opens.read() }
     }
 }
 
