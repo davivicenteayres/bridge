@@ -35,6 +35,7 @@ pub(crate) struct Fake {
     ended: RefCell<Vec<String>>,
     going: Cell<usize>,
     is_moving: Cell<bool>,
+    is_asking: Cell<bool>,
 }
 
 impl Fake {
@@ -107,8 +108,15 @@ impl People for Fake {
         self.until(is_given_up, types).await
     }
 
-    async fn start_over(&self) -> Result<bool, Why> {
-        (!self.is_moving.get()).then_some(true).ok_or(Why::Moving)
+    async fn start_over(&self, seen: Option<String>) -> Result<bool, Held> {
+        let may_go = !self.is_moving.get() || seen.is_some_and(|it| it == asks().seen);
+        may_go.then_some(true).ok_or_else(|| {
+            if self.is_asking.get() {
+                Held::UntilAsked(asks())
+            } else {
+                Held::Because(Why::Moving)
+            }
+        })
     }
 
     async fn ready(&self) -> Ready {
@@ -353,13 +361,22 @@ async fn starting_over_closes_the_door_only_when_it_is_done() {
         assert!(knock.say(&Says::StartOver).await);
         let refused = Tells::Ended(Done::NotDone(Why::Moving));
         assert_eq!(knock.hear().await, Some(refused));
-        room.people.is_moving.set(false);
+        room.people.is_asking.set(true);
+        let mut asked = loop {
+            if let Ok(asked) = Knock::at(&room.place).await {
+                break asked;
+            }
+        };
+        let another = "another".to_owned();
+        assert!(asked.say(&Says::StartOverAnyway { seen: another }).await);
+        assert_eq!(asked.hear().await, Some(Tells::AsksFirst(asks())));
         let mut next = loop {
             if let Ok(next) = Knock::at(&room.place).await {
                 break next;
             }
         };
-        assert!(next.say(&Says::StartOver).await);
+        let seen = asks().seen;
+        assert!(next.say(&Says::StartOverAnyway { seen }).await);
         next.hear().await
     };
     let both = async { tokio::join!(room.door.keep(&room.people), person).1 };
@@ -398,10 +415,13 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
         closes: Box::new(|| true),
         looks: Box::new(|| Box::pin(async { READY })),
         vouches: None,
-        starts_over: Box::new(move || {
+        asks_first: Box::new(|| None),
+        starts_over: Box::new(move |_| {
             let list = Arc::clone(&starting);
             Box::pin(async move {
-                start_again(&mut list.lock().unwrap(), Again::SwitchesAccount, &|| true)
+                start_again(&mut list.lock().unwrap(), Again::SwitchesAccount, &|| {
+                    Some(Vec::new())
+                })
             })
         }),
     };
@@ -535,5 +555,12 @@ async fn whoever_updates_is_told_if_it_closed_or_one_is_moving() {
             Tells::Closed
         };
         assert_eq!(told, Some(expected));
+    }
+}
+
+fn asks() -> Asks {
+    Asks {
+        lines: vec!["O agente docs está mudando para: Mac.".to_owned()],
+        seen: "docs".to_owned(),
     }
 }

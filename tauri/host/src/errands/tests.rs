@@ -105,7 +105,7 @@ impl Roads for OneRoad {
     }
 
     async fn start_again(&self, is_free: IsFree) -> Result<(), RosterError> {
-        is_free().then_some(()).ok_or(RosterError::Moving)
+        is_free().map(drop).ok_or(RosterError::Moving)
     }
 }
 

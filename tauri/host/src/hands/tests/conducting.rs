@@ -1326,10 +1326,16 @@ impl CoreHands {
     }
 }
 
+fn is_kept(there: &There, before: &[u8]) {
+    let talk = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
+    assert_eq!(talk, before, "the talk stays as it was");
+}
+
 #[tokio::test(start_paused = true)]
 async fn one_arriving_holds_the_start_over_between_two_pieces_and_not_once_it_stopped() {
     let (from, to) = (There::new(), receiver());
-    assert!(!to.hands.has_one_open());
+    let before = std::fs::read(super::moving::talk_of(&from.place)).unwrap();
+    assert_eq!(to.hands.may_start_over(None), Some(Vec::new()));
     let taking = Taking {
         crossing: super::moving::id('a'),
         agent: AGENT.to_owned(),
@@ -1339,22 +1345,90 @@ async fn one_arriving_holds_the_start_over_between_two_pieces_and_not_once_it_st
     let take = serde_json::to_string(&Moving::Take(taking)).unwrap();
     let took = to.hands.act(MAC, Action::Move, &take, &|| true).await;
     assert_eq!(took, Outcome::Followed(Followed::Have(0)));
-    assert!(to.hands.has_one_open(), "nothing runs between two pieces");
-    assert!(!to.hands.has_one_open_at(now() + MAY_STILL_GO + 5));
+    let way = to.hands.in_the_way();
+    assert!(way.is_one_going, "nothing runs between two pieces");
+    assert_eq!(to.hands.may_start_over(None), None);
+    assert_eq!(to.hands.may_start_over(Some(&way.seen())), None);
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(to.hands.may_start_over_at(None, later), Some(Vec::new()));
+    is_kept(&from, &before);
 }
 
 #[tokio::test(start_paused = true)]
-async fn one_paused_here_holds_the_start_over_however_old_it_is() {
+async fn one_paused_holds_the_start_over_until_the_person_says_so_and_comes_back_alone() {
     let there = There::new();
+    let before = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
     let ledger = there.arrivals.ledger();
     let id = super::moving::id('a');
     let stopped = super::moving::stopped(crate::crossing::ledger::Code::AllSent);
     ledger.paused(&id, MAC, AGENT, stopped, 100).unwrap();
     there.agent().status = None;
-    assert!(there.hands.has_one_open());
-    assert!(there.hands.has_one_open_at(now() + 30 * MAY_STILL_GO));
-    there.agent().comes_back = true;
-    let on = there.hands.turn_on_here(&id, May::TurnOn).await;
-    assert_eq!(on, Ok(Followed::Back));
-    assert!(!there.hands.has_one_open());
+    let old = now() + 30 * MAY_STILL_GO;
+    assert_eq!(there.hands.may_start_over(None), None);
+    assert_eq!(there.hands.may_start_over_at(None, old), None);
+    let seen = there.hands.in_the_way().seen();
+    let goes = there.hands.may_start_over(Some(&seen));
+    assert_eq!(goes, Some(vec![id.clone()]));
+    lets_go(&there, &[id]);
+    assert_eq!(there.phase('a'), Some(Phase::Paused));
+    there.hands.turn_on_what_never_left().await;
+    assert_eq!(there.phase('a'), Some(Phase::Back));
+    assert_eq!(there.did("--resume"), 1);
+    is_kept(&there, &before);
+}
+
+fn lets_go(there: &There, ids: &[CrossingId]) {
+    let list = there.place.0.join("list");
+    std::fs::create_dir_all(&list).unwrap();
+    let text = serde_json::to_vec(ids).unwrap();
+    std::fs::write(list.join("let-go"), text).unwrap();
+    crate::hands::starting::let_go_what_was_left(&there.arrivals, &list);
+    assert!(!list.join("let-go").exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_sent_long_ago_is_let_go_by_the_person_and_hears_messages_once_opened_by_hand() {
+    let there = There::new();
+    there.left('a').await;
+    let before = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
+    let id = super::moving::id('a');
+    assert!(there.hands.in_the_way().is_one_going);
+    there.started('a', now() - 2 * MAY_STILL_GO);
+    let piece = there.hands.piece(MAC, &id, 0).await;
+    assert!(piece.is_ok(), "a big one is still leaving");
+    let way = there.hands.in_the_way();
+    assert!(way.is_one_going);
+    assert_eq!(there.hands.may_start_over(Some(&way.seen())), None);
+
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(there.hands.may_start_over_at(None, later), None);
+    let seen = there.hands.in_the_way_at(later).seen();
+    let goes = there.hands.may_start_over_at(Some(&seen), later);
+    assert_eq!(goes, Some(vec![id.clone()]));
+    assert_eq!(there.hands.may_start_over_at(Some("another"), later), None);
+    assert_eq!(there.say().await, super::moving::not(Why::Moving));
+    for _ in 0..2 {
+        lets_go(&there, std::slice::from_ref(&id));
+        assert_eq!(there.phase('a'), Some(Phase::Back));
+    }
+    assert!(!there.arrivals.leaving_of(&id).exists());
+    assert_eq!(there.did("--resume"), 0, "it may be open in the other");
+    assert_eq!(there.hands.may_start_over_at(None, later), Some(Vec::new()));
+    is_kept(&there, &before);
+    there.agent().is_listed = true;
+    there.agent().status = Some("idle");
+    assert_ne!(there.say().await, super::moving::not(Why::Moving));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_cannot_be_read_holds_the_start_over_until_the_person_says_so() {
+    let there = There::new();
+    there.left('a').await;
+    let state = there.arrivals.ledger().folder_of(&super::moving::id('a'));
+    std::fs::write(state.join("state.json"), "{").unwrap();
+    let way = there.hands.in_the_way();
+    assert!(way.is_one_unread && !way.is_one_going && way.left.is_empty());
+    assert_eq!(there.hands.may_start_over(None), None);
+    let goes = there.hands.may_start_over(Some(&way.seen()));
+    assert_eq!(goes, Some(Vec::new()));
 }

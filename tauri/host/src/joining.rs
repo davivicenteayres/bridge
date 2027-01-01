@@ -15,7 +15,7 @@ use crate::order::encoded;
 use crate::peers::MachineId;
 use crate::roster::{KeptCard, Keys, Roster, RosterError, Vouch};
 use crate::signing::NoYes;
-use crate::starting_again::Again;
+use crate::starting_again::{Again, MayGo};
 use crate::vouching::NotVouched;
 use crate::vouching::giving::ToVouch;
 
@@ -97,7 +97,7 @@ pub trait JoinKeys: Keys + Clone {
     fn start_again(
         _list: &mut Roster<Self>,
         _again: Again,
-        _is_free: &dyn Fn() -> bool,
+        _is_free: MayGo<'_>,
     ) -> Result<(), RosterError> {
         Err(RosterError::NotThere)
     }

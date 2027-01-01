@@ -3,15 +3,18 @@ use std::sync::Arc;
 use std::{fs, io};
 
 use crate::crossing::bundle::new_folder;
-use crate::crossing::ledger::sync_folder;
+use crate::crossing::ledger::{CrossingId, sync_folder};
 use crate::keyring::{IDENTITY, Keyring, delete_orders, read_identity};
 use crate::link::Link;
 use crate::peers::MachineId;
-use crate::roster::{Keys, LIST, Roster, RosterError, lock_of};
+use crate::roster::{Keys, LIST, Roster, RosterError, lock_of, replace};
 
 const NEXT: &str = "again.next";
 const READY: &str = "again";
 const OLD: &str = "old-identity";
+const LET_GO: &str = "let-go";
+
+pub type MayGo<'a> = &'a dyn Fn() -> Option<Vec<CrossingId>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Again {
@@ -22,27 +25,31 @@ pub enum Again {
 pub fn start_again(
     list: &mut Roster<Keyring>,
     again: Again,
-    is_free: &dyn Fn() -> bool,
+    may_go: MayGo<'_>,
 ) -> Result<(), RosterError> {
     list.settle()?;
     list.can_join()?;
     if again == Again::WasForgotten && !list.was_shown_out() {
         return Err(RosterError::NotThere);
     }
-    if !is_free() {
-        return Err(RosterError::Moving);
-    }
+    let lets_go = may_go().ok_or(RosterError::Moving)?;
     let folder = list.folder().to_owned();
     end_what_was_begun(&folder, list.keys().link())?;
     let (next, ready) = (folder.join(NEXT), folder.join(READY));
     if next.exists() || ready.exists() {
         return Err(RosterError::CouldNotAsk);
     }
-    if let Err(why) = prepare(list, &next) {
+    let ready_to_go = prepare(list, &next).and_then(|()| {
+        if lets_go.is_empty() {
+            return Ok(());
+        }
+        replace(&next, LET_GO, &lets_go)
+    });
+    if let Err(why) = ready_to_go {
         let _ = drop_what_was_not_ready(&folder, list.keys().link());
         return Err(why);
     }
-    if !is_free() {
+    if may_go().as_ref() != Some(&lets_go) {
         let _ = drop_what_was_not_ready(&folder, list.keys().link());
         return Err(RosterError::Moving);
     }
@@ -86,6 +93,15 @@ fn end_what_was_begun(folder: &Path, link: Option<&Arc<Link>>) -> Result<(), Ros
         unless_missing(fs::rename(ready.join(name), folder.join(name)))?;
     }
     sync_folder(folder)?;
+    if let Some(now) = ids_in(&ready)? {
+        let mut all = ids_in(folder)?.unwrap_or_default();
+        for id in now {
+            if !all.contains(&id) {
+                all.push(id);
+            }
+        }
+        replace(folder, LET_GO, &all)?;
+    }
     drop_with_its_key(&ready, OLD, link)?;
     Ok(sync_folder(folder)?)
 }
@@ -111,6 +127,22 @@ fn drop_with_its_key(
         unless_missing(fs::remove_dir_all(inside))?;
     }
     Ok(())
+}
+
+fn ids_in(folder: &Path) -> Result<Option<Vec<CrossingId>>, RosterError> {
+    match fs::read(folder.join(LET_GO)) {
+        Ok(text) => Ok(serde_json::from_slice(&text).ok()),
+        Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(why) => Err(why.into()),
+    }
+}
+
+pub fn let_go(folder: &Path) -> Option<Vec<CrossingId>> {
+    ids_in(folder).ok()?
+}
+
+pub fn drop_let_go(folder: &Path) -> bool {
+    unless_missing(fs::remove_file(folder.join(LET_GO))).is_ok()
 }
 
 fn unless_missing(done: io::Result<()>) -> io::Result<()> {

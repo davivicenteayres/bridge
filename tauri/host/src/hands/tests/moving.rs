@@ -499,14 +499,15 @@ async fn a_folder_busy_at_first_opens_later_and_finishes_what_was_left() {
         late.turn_on_what_never_left().await;
         for _ in 0..2 {
             assert_eq!(say().await, not(Why::CrossingsUnread));
-            assert!(!late.sweep() && late.has_one_open() && resumed() == 0);
+            assert!(!late.sweep() && late.in_the_way().is_one_unread && resumed() == 0);
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         drop((hands, arrivals));
         tokio::time::sleep(Duration::from_secs(3)).await;
         assert_ne!(say().await, not(Why::CrossingsUnread));
         assert!(late.sweep());
-        assert_eq!((resumed(), late.has_one_open()), (resumes, was_sent));
+        let is_held = late.may_start_over(None).is_none();
+        assert_eq!((resumed(), is_held), (resumes, was_sent));
     }
 }
 

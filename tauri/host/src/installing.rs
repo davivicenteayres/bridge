@@ -157,7 +157,7 @@ pub enum Moves {
     NotSure,
 }
 
-fn told(one: &Crossing, names: &BTreeMap<MachineId, String>) -> String {
+pub fn told(one: &Crossing, names: &BTreeMap<MachineId, String>) -> String {
     let agent = one.name().and_then(clean);
     let agent = agent.map_or("Um agente".to_owned(), |it| format!("O agente {it}"));
     let there = names

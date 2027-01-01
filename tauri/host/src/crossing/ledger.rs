@@ -288,16 +288,22 @@ impl Crossing {
         landing.or_else(|| self.stood.as_ref()?.name.as_deref())
     }
 
+    pub fn is_unfinished(&self) -> bool {
+        self.is_open() || self.phase.is_coming() || self.phase == Phase::Paused
+    }
+
+    fn last_written(&self, folder: &Path) -> u64 {
+        let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
+        let written = written.ok().filter(|_| self.phase.is_coming());
+        let written = written.and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+        written.map_or(self.since, |it| self.since.max(it.as_secs()))
+    }
+
     fn still_moves(&self, folder: &Path, now: u64) -> bool {
         if !self.phase.is_coming() {
             return self.is_open() || self.phase == Phase::Paused;
         }
-        let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
-        let written = written
-            .ok()
-            .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
-        let last = written.map_or(self.since, |it| self.since.max(it.as_secs()));
-        now.saturating_sub(last) < MAY_STILL_GO
+        now.saturating_sub(self.last_written(folder)) < MAY_STILL_GO
     }
 }
 
@@ -980,6 +986,24 @@ impl Ledger {
                 known.back_by = Some(Proof::ThePerson);
             }
         })
+    }
+
+    pub fn last_written(&self, known: &Crossing) -> u64 {
+        known.last_written(&self.folder_of(&known.id))
+    }
+
+    pub fn lets_go(&self, id: &CrossingId, now: u64) -> Result<bool, LedgerError> {
+        let _turn = self.turn();
+        let Some(mut known) = self.read(id)?.filter(|it| it.phase == Phase::Sent) else {
+            return Ok(false);
+        };
+        known.phase = Phase::Back;
+        known.back_by = Some(Proof::ThePerson);
+        known.has_woken = false;
+        known.is_told = true;
+        known.since = now;
+        self.write(&known)?;
+        Ok(true)
     }
 
     pub fn gave_way(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {

@@ -19,7 +19,7 @@ use crate::roads::Bridges;
 use crate::roster::tests::Folder;
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError};
 use crate::signing::NoYes;
-use crate::starting_again::Again;
+use crate::starting_again::{Again, MayGo};
 use crate::vouching::giving::ToVouch;
 
 #[derive(Clone)]
@@ -85,9 +85,9 @@ impl JoinKeys for Locker {
     fn start_again(
         list: &mut Roster<Self>,
         _: Again,
-        is_free: &dyn Fn() -> bool,
+        is_free: MayGo<'_>,
     ) -> Result<(), RosterError> {
-        is_free().then_some(()).ok_or(RosterError::Moving)?;
+        is_free().ok_or(RosterError::Moving)?;
         list.was_replaced();
         Ok(())
     }
@@ -672,13 +672,13 @@ async fn one_that_starts_again_has_no_bridge_left_open() {
     let there = b.keys.identity();
     let refused = a
         .host
-        .start_again(Again::WasForgotten, Box::new(|| false))
+        .start_again(Again::WasForgotten, Box::new(|| None))
         .await;
     assert_eq!(refused, Err(RosterError::Moving));
     assert!(a.bridges.of(there).is_some() && a.has(&b));
     assert_eq!(
         a.host
-            .start_again(Again::WasForgotten, Box::new(|| true))
+            .start_again(Again::WasForgotten, Box::new(|| Some(Vec::new())))
             .await,
         Ok(())
     );

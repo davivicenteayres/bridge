@@ -367,16 +367,30 @@ async fn serve(
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     let (expecting, moving) = (Arc::clone(&host), hands.clone());
     #[cfg(unix)]
-    let updated = hands.clone();
+    let (updated, in_the_way) = (hands.clone(), hands.clone());
     let (starting, crossing) = (Arc::clone(&host), hands.clone());
     let people = to_server().zip(to_server()).zip(list);
     let people = people.map(|((ours, joining), list)| {
+        #[cfg(unix)]
+        let named = Arc::clone(&list);
         Arc::new(Here {
             entered: Arc::clone(&entered),
-            starts_over: Box::new(move || {
+            #[cfg(unix)]
+            asks_first: Box::new(move || {
+                let list = named
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let listed = list.listed(now()).collect::<Vec<_>>();
+                drop(list);
+                let names = listed
+                    .into_iter()
+                    .filter_map(|it| Some((it.machine, it.name?)));
+                crate::in_the_way::asks(&in_the_way.in_the_way(), &names.collect())
+            }),
+            starts_over: Box::new(move |seen| {
                 let (host, hands) = (Arc::clone(&starting), crossing.clone());
                 Box::pin(async move {
-                    let is_free = Box::new(move || !hands.has_one_open());
+                    let is_free = Box::new(move || hands.may_start_over(seen.as_deref()));
                     host.start_again(Again::SwitchesAccount, is_free).await
                 })
             }),
@@ -738,8 +752,9 @@ mod terminal {
             let _ = find_claude(true);
         }
         let screen = Terminal::open();
-        let is_over = command == Command::StartOver;
-        if is_over && !runtime.block_on(agrees_to_start_over(&screen)) {
+        let is_over = matches!(command, Command::StartOver { .. });
+        let asks_first = command == (Command::StartOver { anyway: false });
+        if asks_first && !runtime.block_on(agrees_to_start_over(&screen)) {
             return ExitCode::FAILURE;
         }
         let code = match runtime.block_on(knock(&place)) {
@@ -877,7 +892,7 @@ mod terminal {
     async fn run(command: Command<'_>, place: &Path, screen: &Terminal) -> Ended {
         match command {
             Command::Login(with) => login(place, with, known, screen).await,
-            Command::StartOver => start_over(place, screen).await,
+            Command::StartOver { anyway } => start_over(place, anyway, screen).await,
             _ => {
                 let ended = join(place, known, screen).await;
                 if let (Ended::Joined, Some(ours)) = (ended, ours()) {

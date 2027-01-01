@@ -382,17 +382,6 @@ impl CoreHands {
         self.end_of(far, &crossing, asked).await
     }
 
-    pub fn has_one_open(&self) -> bool {
-        self.has_one_open_at(now())
-    }
-
-    pub(crate) fn has_one_open_at(&self, _now: u64) -> bool {
-        let Ok((known, unreadable)) = self.crossings() else {
-            return true;
-        };
-        unreadable > 0 || known.iter().any(Crossing::is_open)
-    }
-
     pub fn closes_to_moves(&self, time: Duration) -> bool {
         let ledger = self.0.mover().map(|mover| mover.arrivals.ledger());
         ledger.is_ok_and(|it| it.closes_for(time, now()).is_ok())
