@@ -354,7 +354,7 @@ struct ProfileDemo: View {
         case .profileDelete: .delete
         case .profileRemoved: .removed
         case .profileSwitch: .change
-        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .profileAway, .enter, .enterOther, .enterSwitched: nil
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .profileAway, .enter, .enterOther, .enterSwitched, .enterGithub: nil
         }
     }
 
@@ -363,13 +363,14 @@ struct ProfileDemo: View {
         case .enter: enter(nil)
         case .enterOther: enter(.failed(.github, LoginFailure(why: .said(.inAnotherAccount), times: 1)))
         case .enterSwitched: enter(nil, hasLeftOld: true)
+        case .enterGithub: enter(nil, logins: [.github])
         case .profileAway: AwayView(owner: owner, silent: .server, isLooking: false) {}
         default: profile
         }
     }
 
-    private func enter(_ login: AccountModel.Login?, hasLeftOld: Bool? = nil) -> some View {
-        EnterView(login: login, hasLeftOld: hasLeftOld, enter: { _ in }, giveUp: {}, change: {}, openLog: {})
+    private func enter(_ login: AccountModel.Login?, logins: [HostProvider] = [.github, .google], hasLeftOld: Bool? = nil) -> some View {
+        EnterView(login: login, logins: logins, hasLeftOld: hasLeftOld, enter: { _ in }, giveUp: {}, change: {}, openLog: {})
     }
 
     private var profile: some View {

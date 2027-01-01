@@ -195,7 +195,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 50] = [
     "list",
     "moving",
     "orders",
@@ -241,9 +241,11 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "profileRemoved",
     "profileSwitch",
     "profilePhoto",
+    "profileAway",
     "enter",
     "enterOther",
     "enterSwitched",
+    "enterGithub",
 ];
 
 pub fn demo_computer<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {

@@ -10,7 +10,7 @@ struct BridgeView: View {
 
     var body: some View {
         let plan = model.plan
-        let scene = PonteScene(model: model, plan: plan)
+        let scene = PonteScene(model: model, plan: plan, others: hub?.others ?? [])
         let isAway = scene.kind != .crossing && hub?.showsAway(scene.asSpoke) == true
         let doing = hub.flatMap { hub in hub.twin.flatMap { hub.host.doing(with: $0) } }
         let isBusy = isAsking || doing != nil
@@ -151,6 +151,7 @@ struct PonteScene {
 
     let model: AppModel
     let plan: CrossingPlan
+    var others: [WhereAgentsAre.Place] = []
 
     var run: CrossingRun? { model.crossing }
     var mode: BridgeStatus.Mode? { model.mode }
@@ -169,12 +170,13 @@ struct PonteScene {
 
     private var agentsHere: Int { (model.macAgents?.agents.count ?? 0) + model.macTerminalAgents.count }
 
-    static func withAgentsThere(here: Int, mayCome: Bool) -> (title: String, line: String) {
+    static func withAgentsThere(here: Int, mayCome: Bool, others: [WhereAgentsAre.Place] = []) -> (title: String, line: String) {
+        let title = WhereAgentsAre.title(here: "Mac", hasHere: here > 0, there: "Windows", hasThere: true, others: others)
         guard here > 0 else {
-            return ("Seus agentes estão no Windows", "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
+            return (title, "Precisa do Windows livre? Traga o trabalho pro Mac e deixe o computador só pra você.")
         }
         return (
-            "Seus agentes estão nos dois computadores",
+            title,
             mayCome ? "Traga pra cá os do Windows, ou deixe cada um onde está." : "Nenhum dos que estão no Windows pode vir agora."
         )
     }
@@ -182,14 +184,14 @@ struct PonteScene {
     var title: String {
         switch kind {
         case .looking: "Procurando o Windows…"
-        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty).title
+        case .onWindows: Self.withAgentsThere(here: agentsHere, mayCome: !plan.coming.isEmpty, others: others).title
         case .crossing:
             run.map { run in
                 let agents = Format.plural(run.agents.count, "agente", "agentes")
                 if run.cancelling { return "Cancelando a travessia…" }
                 return run.direction == .toMac ? "Trazendo \(agents) pro Mac…" : "Mandando \(agents) pro Windows…"
             } ?? ""
-        case .onMac: "Seus agentes estão aqui, no Mac"
+        case .onMac: WhereAgentsAre.title(here: "Mac", hasHere: true, there: "Windows", hasThere: false, others: others)
         case .offline: "O Windows não responde"
         case .nobody: "Nenhum agente no Windows"
         case .free: "O Windows está livre"
