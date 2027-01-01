@@ -27,6 +27,7 @@ import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
 import { cutWord } from "./ponte/hub.ts";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
+import { OpensAtLogin } from "./host/OpensAtLogin.tsx";
 import {
   accountStore,
   DemoPonte,
@@ -101,6 +102,9 @@ function Content({
         );
       return (
         <>
+          {demo || hereComputer(here) !== "windows" ? null : (
+            <OpensAtLogin hosts={hostStore} source={coreSettings} />
+          )}
           <HostNotices store={hostStore} className="host-notices" />
           <LiveBridgeTab here={here} demo={demo} asks={asks} />
         </>
