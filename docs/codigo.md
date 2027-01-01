@@ -256,6 +256,7 @@ scripts/check-agent-trailer.sh BASE HEAD      # repo / static, só em PR: a linh
 scripts/test-format-rule.sh                   # mac / tests and app: o passo de formatação recusa um arquivo torto (T12023)
 swift build && swift test                     # mac / tests and app
 scripts/smoke-app.sh                          # mac / tests and app: monta o app, abre no --demo, 10 s de pé, fecha pelo pid
+scripts/buttons-mac.sh                       # mac / tests and app: carrega nos botões do app que sai, com um claude imitado; só no CI
 scripts/prints-app.sh                         # mac / tests and app, só no CI (abre janelas): um print de cada aba no claro e no escuro
 scripts/window-fits.swift PID                 # o prints-app.sh compila e roda antes de cada print: a janela do pid cabe na tela? (T8281)
 scripts/open-list.swift PID 'Pasta padrão'     # o prints-app.sh compila e roda: clica de verdade na lista e só sai com 0 se ela abrir (T13371)

@@ -183,6 +183,7 @@ struct ComputerSection: View {
                 if let onSession {
                     Button("Agente", systemImage: "plus", action: onSession)
                         .buttonStyle(.glass)
+                        .accessibilityLabel("Novo agente no \(computer.name)")
                         .help("Abre um agente em segundo plano neste \(computer.name), a partir de um preset, sem janela")
                 }
             }
