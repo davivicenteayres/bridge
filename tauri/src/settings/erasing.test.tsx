@@ -48,4 +48,5 @@ test("the card is the last one of the settings", () => {
   const page = renderToStaticMarkup(<SettingsTab here={{ state: "known", computer: "windows" }} />);
   const cards = [...page.matchAll(/aria-label="([^"]+)"/g)].map((it) => it[1]);
   expect(cards.at(-1)).toBe(eraseTexts.title);
+  expect(page).toContain('id="erase"');
 });

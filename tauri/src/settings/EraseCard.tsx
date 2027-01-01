@@ -77,22 +77,29 @@ export function EraseCard({ source }: { source: ErasingSource }) {
   }
 
   return (
-    <Glass className="card settings" label={eraseTexts.title}>
-      <h2>{eraseTexts.title}</h2>
-      <p className="secondary callout">{eraseTexts.about}</p>
-      <button
-        type="button"
-        className="capsule danger"
-        onClick={() => {
-          setRefused([]);
-          setAsking(true);
-        }}
-      >
-        {eraseTexts.button}
-      </button>
-      {isAsking ? (
-        <EraseAsk busy={busy} refused={refused} onCancel={() => setAsking(false)} onErase={erase} />
-      ) : null}
-    </Glass>
+    <div id="erase">
+      <Glass className="card settings" label={eraseTexts.title}>
+        <h2>{eraseTexts.title}</h2>
+        <p className="secondary callout">{eraseTexts.about}</p>
+        <button
+          type="button"
+          className="capsule danger"
+          onClick={() => {
+            setRefused([]);
+            setAsking(true);
+          }}
+        >
+          {eraseTexts.button}
+        </button>
+        {isAsking ? (
+          <EraseAsk
+            busy={busy}
+            refused={refused}
+            onCancel={() => setAsking(false)}
+            onErase={erase}
+          />
+        ) : null}
+      </Glass>
+    </div>
   );
 }

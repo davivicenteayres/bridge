@@ -60,6 +60,8 @@ struct HostWarning: Equatable, Identifiable {
     private var following: Task<Void, Never>?
     private var watching: Task<Void, Never>?
     private var askingAgain: Task<Void, Never>?
+    @ObservationIgnored var erases: (() async -> Erasing.Told)?
+    @ObservationIgnored var endsTheRest: (() async -> Void)?
     @ObservationIgnored private(set) var account: AccountModel?
 
     init(desk: any HostDesk, phrases: HostPhrases) {
@@ -85,6 +87,9 @@ struct HostWarning: Equatable, Identifiable {
             open: { joining in HostTalk.open(program, joining: joining, keys: keys, accounts: accounts) { BridgeLog.write(.info, .elo, $0) } })
         let model = HostModel(desk: keeper, phrases: phrases)
         asker.model = model
+        model.erases = { await Erasing.run(program) }
+        let data = folder.deletingLastPathComponent().deletingLastPathComponent()
+        model.endsTheRest = { if Erasing.hasRest(in: data) { await Erasing.endTheRest(program) } }
         if accounts != nil {
             model.hasAccounts()
             model.account?.asksLogins = { HostLogins.ask(program) }
@@ -100,7 +105,16 @@ struct HostWarning: Equatable, Identifiable {
         account?.look()
     }
 
+    func eraseHere() async -> Erasing.Told {
+        guard let erases else { return .stayed([EraseTexts.failed]) }
+        await desk.stop()
+        let told = await erases()
+        if case .stayed = told { await desk.resume() }
+        return told
+    }
+
     func follow() async {
+        await endsTheRest?()
         await desk.start()
         for await event in desk.events { hear(event) }
     }

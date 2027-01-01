@@ -113,6 +113,8 @@ struct FirstOpenViewTests {
 private struct SilentDesk: HostDesk {
     let events = AsyncStream<HostEvent> { _ in }
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 { 1 }
     func ask(_ request: HostRequest, as errand: UInt64) {}
     func cancel(_ errand: UInt64) {}

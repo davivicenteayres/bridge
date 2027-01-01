@@ -145,6 +145,10 @@ shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
+for theme in light dark; do
+  shoot settings "$theme" "bridge-mac-erase-$theme-$sha.png" --demo-scroll-to erase
+  shoot settings "$theme" "bridge-mac-erase-ask-$theme-$sha.png" --demo-scroll-to erase --demo-erase
+done
 list="Pasta padrão"
 for computer in mac windows; do
   shoot agents light "bridge-mac-new-agent-$computer-$sha.png" --demo-new-agent "$computer"

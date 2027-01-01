@@ -22,6 +22,8 @@ private actor AskedDesk: HostDesk {
     }
 
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
