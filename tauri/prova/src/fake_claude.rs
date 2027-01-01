@@ -471,6 +471,7 @@ impl Fake {
             }
         }
         line(&file, agent, "assistant", &said)?;
+        last_prompt(&file, agent, text)?;
         "idle".clone_into(&mut agent.status);
         "done".clone_into(&mut agent.state);
         self.keep(agent)
@@ -595,6 +596,12 @@ fn big(name: &str, size: usize) -> Vec<u8> {
             seed.to_le_bytes()[0]
         })
         .collect()
+}
+
+fn last_prompt(file: &Path, agent: &Agent, text: &str) -> Result<(), Refusal> {
+    let mut open = std::fs::OpenOptions::new().append(true).open(file)?;
+    let entry = json!({ "type": "last-prompt", "lastPrompt": text, "sessionId": agent.session });
+    Ok(writeln!(open, "{entry}")?)
 }
 
 fn line(file: &Path, agent: &Agent, who: &str, text: &str) -> Result<(), Refusal> {

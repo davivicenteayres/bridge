@@ -91,15 +91,22 @@ struct CrossingProof {
         return Dictionary(tree.files.map { ($0.path, $0.sha) }) { $1 }
     }
 
-    static func answered(_ conversation: Data, _ word: String) -> Bool {
-        struct Line: Decodable { let type: String? }
-        return conversation.split(separator: UInt8(ascii: "\n")).contains { line in
-            (try? JSONDecoder().decode(Line.self, from: line))?.type == "assistant" && (word.isEmpty || line.firstRange(of: Data(word.utf8)) != nil)
-        }
+    private struct Line: Decodable {
+        struct Message: Decodable { let model: String? }
+        let type: String?
+        let message: Message?
     }
 
-    static func answered(_ conversation: Data, _ word: String, after text: String) -> Bool {
-        conversation.range(of: Data(text.utf8), options: .backwards).map { answered(Data(conversation[$0.upperBound...]), word) } ?? false
+    static func answered(_ conversation: Data, _ word: String, after text: String? = nil) -> Bool {
+        var hasAsked = text == nil
+        var hasAnswered = false
+        for bytes in conversation.split(separator: UInt8(ascii: "\n")) {
+            guard let line = try? JSONDecoder().decode(Line.self, from: bytes) else { continue }
+            if line.type == "user", let text, bytes.firstRange(of: Data(text.utf8)) != nil { (hasAsked, hasAnswered) = (true, false) }
+            guard hasAsked, line.type == "assistant", line.message?.model != "<synthetic>" else { continue }
+            if word.isEmpty || bytes.firstRange(of: Data(word.utf8)) != nil { hasAnswered = true }
+        }
+        return hasAnswered
     }
 
     struct Kept: Equatable {
