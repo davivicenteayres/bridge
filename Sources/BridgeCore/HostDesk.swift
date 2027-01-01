@@ -147,9 +147,19 @@ public actor DemoHostDesk: HostDesk {
 
     private static let stuckOnes: [HostStuck] = {
         guard let server = HostMachine(String(repeating: "02", count: 32)) else { return [] }
-        let names = ["docs-1", "web-server-b1", "side-project-b1"]
-        return zip(names, HostStuck.May.allCases).enumerated().map { at, one in
-            HostStuck(crossing: String(repeating: "\(at + 1)", count: 32), with: server, agent: "\(at + 1)", name: one.0, may: one.1)
+        func two(_ here: Double, _ there: Double) -> HostStuck.BothStand {
+            func stands(_ minutes: Double, _ messages: UInt64) -> HostStuck.Stands {
+                .init(changed: UInt64(Date.now.addingTimeInterval(-60 * minutes).timeIntervalSince1970), messages: messages)
+            }
+            return .init(here: stands(here, 3), there: stands(there, 1))
+        }
+        let ones: [(String, HostStuck.May, HostStuck.BothStand?)] = [
+            ("docs-1", .turnOn, nil), ("web-server-b1", .turnOnAnyway, nil), ("side-project-b1", .cancel, nil),
+            ("docs-b2", .choose, two(12, 95)), ("docs-3", .takeBack, two(200, 130)),
+        ]
+        return ones.enumerated().map { at, one in
+            HostStuck(
+                crossing: String(repeating: "\(at + 1)", count: 32), with: server, agent: "\(at + 1)", name: one.0, may: one.1, two: one.2)
         }
     }()
 
