@@ -506,6 +506,8 @@ mod tests {
     #[cfg(unix)]
     mod bridge;
     #[cfg(target_os = "linux")]
+    mod long_away;
+    #[cfg(target_os = "linux")]
     mod two_computers;
     #[cfg(target_os = "linux")]
     mod two_houses;

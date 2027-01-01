@@ -13,6 +13,8 @@ const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
+pub(super) const UNTIL_NOTICED: Duration = Duration::from_secs(90);
+pub(super) const UNTIL_BACK: Duration = Duration::from_mins(1);
 const STAYS_RELAYED: Duration = Duration::from_secs(20);
 
 fn relayed() -> u64 {
@@ -99,13 +101,31 @@ fn becomes_direct(home: &mut Computer, on: &str) {
     }
 }
 
-fn router(wanted: &str) {
+pub(super) fn router(wanted: &str) {
     let folder = given("KB_TWO_FOLDER");
     std::fs::write(folder.join("road"), wanted).unwrap();
     until_true("the router changed", || {
         let now = std::fs::read_to_string(folder.join("road-now"));
         now.is_ok_and(|now| now.trim() == wanted)
     });
+}
+
+fn changes_network(home: &mut Computer, on: &str, to: &str, seen_from: &str) {
+    home.forgets_what_was_said();
+    router("away");
+    let took = home.is_told(on, &["none"], UNTIL_NOTICED);
+    step(&format!("sem rede, a tela soube em {took:.0?}"));
+    let asked = home.does(&json!({"agents": {"on": on}}));
+    assert!(
+        asked["done"].is_null(),
+        "it answered with no network: {asked}"
+    );
+    home.forgets_what_was_said();
+    router(to);
+    let seen = std::fs::read_to_string(given("KB_TWO_FOLDER").join("road-seen")).unwrap();
+    assert_eq!(seen.trim(), format!("heard {seen_from}"));
+    let took = home.is_told(on, &["direct", "internet"], UNTIL_BACK);
+    step(&format!("na outra rede, religou sozinho em {took:.0?}"));
 }
 
 fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
@@ -282,6 +302,16 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     router("direct");
     becomes_direct(&mut home, &on);
 
+    step("o Linux muda de rede com tudo aberto, e volta à de antes");
+    for (to, seen_from) in [("second", "10.88.0.3"), ("first", "10.88.0.2")] {
+        changes_network(&mut home, &on, to, seen_from);
+        assert!(is_listed(&home.reaches(&on), &first));
+        let saying = json!({"agent": first, "text": format!("olá de {to}")});
+        let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+        assert_eq!(said["done"]["said"], "delivered", "{said}");
+        assert!(server.place.talk(&first).contains(&format!("olá de {to}")));
+    }
+
     step("fechar e reabrir os dois, e parar");
     let (mut home, server) = (home.reopens(), server.reopens());
     assert!(is_listed(&home.reaches(&on), &first));
@@ -311,12 +341,21 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     home.still_has(&on);
     server.still_has(&ours);
     assert_eq!(server.id_of("docs-1"), first);
-    let alone = home.does(&json!({"agents": {"on": on}}));
-    step(&format!(
-        "sem servidor, perguntar ao outro deu {}",
-        alone["done"]["agents"].is_object()
-    ));
-    assert_ne!(alone, "forgotten");
+    step("sem servidor nem relé, abrir no outro, mandar mensagem e parar");
+    assert!(is_listed(&home.reaches(&on), &first));
+    let opened = home.does(&open("sem-servidor"));
+    assert_eq!(opened["done"]["opened"]["name"], "sem-servidor", "{opened}");
+    let alone = server.id_of("sem-servidor");
+    let saying = json!({"agent": alone, "text": "sem ninguém no meio"});
+    let said = home.does(&json!({"say": {"on": on, "saying": saying}}));
+    assert_eq!(said["done"]["said"], "delivered", "{said}");
+    assert!(server.place.talk(&alone).contains("sem ninguém no meio"));
+    let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": alone}}}));
+    assert!(stopped["done"]["stopped"].is_object(), "{stopped}");
+    until_true("it stopped with no server", || {
+        let left = server.agent("sem-servidor");
+        left.is_none_or(|it| it["pid"].is_null())
+    });
     router("direct");
     assert!(is_listed(&home.reaches(&on), &first));
     let stopped = home.does(&json!({"stop": {"on": on, "agent": {"agent": first}}}));

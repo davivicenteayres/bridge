@@ -2029,6 +2029,10 @@ dialog > .window-buttons {
   min-width: 0;
 }
 
+.host-rows.is-old {
+  opacity: 0.85;
+}
+
 .host-rows {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto auto;

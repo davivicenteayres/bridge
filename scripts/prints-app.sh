@@ -131,6 +131,7 @@ for theme in light dark; do
 done
 for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
+  shoot bridge "$theme" "bridge-mac-computer-silent-$theme-$sha.png" --demo-computer --demo-computer-silent
 done
 shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-computer-moving
 for form in open bring send; do
@@ -192,12 +193,12 @@ for section in agents bridge presets; do
   done
 done
 for theme in light dark; do
-  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 6
+  shoot agents "$theme" "bridge-mac-first-login-$theme-$sha.png" --demo-first-open login --demo-first-open-at 7
 done
 shoot agents dark "bridge-mac-first-pairing-dark-$sha.png" --demo-first-open film --demo-first-open-at 5.5
 shoot agents light "bridge-mac-first-agent-light-$sha.png" --demo-first-open film --demo-first-open-at 17
 shoot agents dark "bridge-mac-first-welcome-dark-$sha.png" --demo-first-open film --demo-first-open-at 24
-shoot agents dark "bridge-mac-first-login-reduzido-$sha.png" --demo-motion reduzido --demo-first-open login
+shoot agents dark "bridge-mac-first-login-reduzido-$sha.png" --demo-motion reduzido --demo-first-open login --demo-first-open-at 7
 for at in 5.5 17 24; do
   shoot agents dark "bridge-mac-first-film-$at-reduzido-$sha.png" --demo-motion reduzido --demo-first-open film --demo-first-open-at "$at"
 done

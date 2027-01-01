@@ -1,3 +1,4 @@
+import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
 import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
@@ -347,6 +348,7 @@ function AgentRow({
   text,
   onBring,
   onAsk,
+  isOld,
 }: {
   agent: HostAgent;
   computer: HostComputer;
@@ -354,6 +356,7 @@ function AgentRow({
   text: string;
   onBring: () => void;
   onAsk: Asks | undefined;
+  isOld: boolean;
 }) {
   const [open, setOpen] = useState<"message" | "stop" | null>(null);
   useAsking(open !== null, onAsk);
@@ -364,7 +367,7 @@ function AgentRow({
       className="capsule icon-only"
       aria-label={label}
       title={label}
-      disabled={disabled || agent.isMoving}
+      disabled={disabled || isOld || agent.isMoving}
       onClick={onClick}
     >
       {icon}
@@ -656,6 +659,23 @@ export function nobodyLine(isListed: boolean, answers: boolean): string {
   return answers ? panel.onAndEmpty() : panel.empty();
 }
 
+export function oldLine(last: number, now: Date): string {
+  const minutes = Math.floor((now.getTime() / 1000 - last) / 60);
+  if (minutes < 1) return panel.oldLess();
+  if (minutes < 60) return panel.oldMinutes({ count: minutes });
+  if (minutes < 24 * 60) return panel.oldHours({ count: Math.floor(minutes / 60) });
+  return panel.oldDays({ count: Math.floor(minutes / (24 * 60)) });
+}
+
+function useClock(isRunning: boolean): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!isRunning) return;
+    return lookWhileShown(() => setNow(new Date()), documentPage, 20_000);
+  }, [isRunning]);
+  return now;
+}
+
 export function HostPanel(props: PanelProps) {
   return <OnePanel key={props.computer.machine} {...props} />;
 }
@@ -687,6 +707,8 @@ function OnePanel({
   const list = cut === null && stop === null ? view.lists[machine] : undefined;
   const problem = cut ?? stop?.line ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
+  const isOld = list !== undefined && (!!problem || view.paths[machine]?.how === "none");
+  const now = useClock(isOld);
   const presets = list ? openPresets(list) : [];
   const noPresets =
     list && presets.length < list.presets.length
@@ -712,7 +734,7 @@ function OnePanel({
         <div className="host-head">
           <span className="host-title">
             <b>{there}</b>
-            {list ? (
+            {list && !isOld ? (
               <span className="secondary">
                 {` · ${card.agents({ count: list.agents.length })}`}
               </span>
@@ -757,7 +779,7 @@ function OnePanel({
               ⚠ {stop === null ? <WithCommand line={problem} /> : problem}
             </span>
             {stop === null ? <CopyCommand line={problem} /> : null}
-            {cut === null && stop?.tries !== false ? (
+            {cut === null && stop?.tries !== false && !isOld ? (
               <button
                 type="button"
                 className="capsule"
@@ -784,8 +806,21 @@ function OnePanel({
             <CopyCommand line={noPresets} />
           </div>
         ) : null}
+        {isOld ? (
+          <div className="host-problem">
+            <span className="secondary">{oldLine(view.listedAt[machine] ?? 0, now)}</span>
+            <button
+              type="button"
+              className="capsule"
+              disabled={isLooking}
+              onClick={() => store.look(computer)}
+            >
+              {buttons.again()}
+            </button>
+          </div>
+        ) : null}
         {list && list.agents.length > 0 ? (
-          <ul className="host-rows">
+          <ul className={isOld ? "host-rows is-old" : "host-rows"}>
             {list.agents.map((agent) => (
               <AgentRow
                 key={agent.id}
@@ -795,6 +830,7 @@ function OnePanel({
                 text={draftOf(view, machine, agent.id)}
                 onAsk={onAsk}
                 onBring={() => setForm({ kind: "bring", agent })}
+                isOld={isOld}
               />
             ))}
           </ul>

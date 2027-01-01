@@ -64,6 +64,7 @@ export type HostView = {
   computers: readonly HostListed[];
   errands: readonly Errand[];
   lists: Readonly<Record<string, HostList>>;
+  listedAt: Readonly<Record<string, number>>;
   problems: Readonly<Record<string, string>>;
   withoutClaude: readonly string[];
   looking: readonly string[];
@@ -209,6 +210,7 @@ const nothing: HostView = {
   computers: [],
   errands: [],
   lists: {},
+  listedAt: {},
   problems: {},
   withoutClaude: [],
   looking: [],
@@ -536,7 +538,11 @@ export class HostStore {
     this.put({
       looking: this.view.looking.filter((one) => one !== machine),
       ...(list
-        ? { lists: { ...this.view.lists, [machine]: list }, problems }
+        ? {
+            lists: { ...this.view.lists, [machine]: list },
+            listedAt: { ...this.view.listedAt, [machine]: Date.now() / 1000 },
+            problems,
+          }
         : { problems: { ...problems, [machine]: lineOf(errand) } }),
       withoutClaude: [
         ...this.view.withoutClaude.filter((one) => one !== machine),

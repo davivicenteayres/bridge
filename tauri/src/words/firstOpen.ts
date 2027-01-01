@@ -31,6 +31,8 @@ export const firstPage = {
   notLinked: (): string => (now() === "pt" ? "Pode começar." : "You're ready to start."),
   start: (): string => (now() === "pt" ? "Começar" : "Start"),
   later: (): string => (now() === "pt" ? "Entrar depois" : "Sign in later"),
+  stillTrying: (): string =>
+    now() === "pt" ? "Sem resposta até agora. Ainda tentando…" : "No response yet. Still trying…",
   filmTold: ({ locks }: { locks: string }): string =>
     now() === "pt"
       ? `No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com ${locks}. Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste.`

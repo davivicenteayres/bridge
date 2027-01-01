@@ -19,7 +19,7 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
-import { FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
+import { demoWaits, FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
@@ -421,6 +421,7 @@ export function App() {
         here={hereComputer(here) === "mac" ? "mac" : "windows"}
         linked={link === "ligado"}
         door={door}
+        live={first.waits ? demoWaits : null}
         part={first.part}
         at={first.at}
         framesPerSecond={first.framesPerSecond}

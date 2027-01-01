@@ -1263,6 +1263,24 @@ pub mod leaving {
             }
         }
     }
+    #[must_use]
+    pub fn to_applications() -> &'static str {
+        match language::now() {
+            Language::Pt => "Arraste a Bridge para Aplicativos",
+            Language::En => "Drag Bridge to Applications",
+        }
+    }
+    #[must_use]
+    pub fn to_applications_why() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Aberta daqui, ela não consegue se atualizar nem abrir com o Mac. Arraste o ícone para a pasta Aplicativos e abra a Bridge de lá."
+            }
+            Language::En => {
+                "From here, Bridge can't update itself or open with your Mac. Drag its icon to the Applications folder and open it from there."
+            }
+        }
+    }
 }
 
 pub mod frame {

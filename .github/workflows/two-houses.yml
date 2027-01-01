@@ -6,6 +6,7 @@ on:
       - .github/workflows/two-houses.yml
       - scripts/check-test-role.sh
       - scripts/get-caddy.sh
+      - scripts/long-away.sh
       - scripts/person.cs
       - scripts/two-houses.*
       - tauri/Cargo.lock
@@ -58,6 +59,22 @@ jobs:
           name: houses-linux
           path: tauri/out
           retention-days: 1
+
+  away:
+    name: houses / long away
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: houses-linux
+          path: linux
+      - name: who controls is long away, and links itself again in another network
+        run: ./scripts/long-away.sh linux
 
   windows:
     name: houses / windows and linux
