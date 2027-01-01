@@ -91,7 +91,7 @@ sudo useradd --create-home --user-group kb-private
 cp "$host" /tmp/kb-find-claude
 chmod 755 /tmp/kb-find-claude
 finds() {
-  asks sudo -u kb-private env HOME=/home/kb-private PATH=/home/kb-private/node/bin:/usr/bin:/bin /tmp/kb-find-claude find-claude
+  asks sudo -u kb-private env BRIDGE_LANGUAGE=pt HOME=/home/kb-private PATH=/home/kb-private/node/bin:/usr/bin:/bin /tmp/kb-find-claude find-claude
 }
 sudo -u kb-private sh -c 'umask 0002; mkdir -p ~/node/bin; echo "#!/bin/sh" >~/node/bin/claude; chmod 775 ~/node/bin/claude'
 finds
