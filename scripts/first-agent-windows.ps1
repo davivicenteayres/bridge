@@ -28,6 +28,7 @@ function Get-Agents {
 try {
   Copy-Item -LiteralPath $Claude -Destination $program
   $env:KB_FAKE_CLAUDE_HOME = $work
+  $env:BRIDGE_LANGUAGE = "pt"
   $setup = Start-Process -FilePath $installers[0].FullName -ArgumentList "/S" -PassThru -Wait
   if ($setup.ExitCode -ne 0) { throw "o instalador saiu com $($setup.ExitCode)." }
   if (@(Get-Agents).Count -ne 0) { throw "numa máquina limpa não devia haver agentes." }
