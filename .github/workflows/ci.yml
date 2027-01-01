@@ -14,6 +14,10 @@ on:
         description: O servidor de contas do instalador do Windows, como https://bridge.exemplo.com. Fica à vista no log. Vazio, o app sai sem login
         type: string
         default: ''
+      before_run:
+        description: O número de uma corrida do ci com o instalador do Windows de antes, para provar que se atualiza e se volta atrás
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -526,7 +530,10 @@ jobs:
     needs: [changes, tauri-build]
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -587,6 +594,20 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
+      - name: the installer of before, when a run asks for it
+        if: steps.installer.outcome == 'success' && inputs.before_run != ''
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_RUN: ${{ inputs.before_run }}
+        run: gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/before
+      - name: update over an open Bridge, go back, uninstall and install again, and lose nothing
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        env:
+          BEFORE: ${{ inputs.before_run != '' && 'tauri/target/before' || '' }}
+        run: ./scripts/update-windows.ps1 -Before $env:BEFORE
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:
