@@ -1,6 +1,8 @@
 name: two-houses
 on:
   workflow_dispatch:
+  push:
+    branches: [ensaio-casas]
   pull_request:
     paths:
       - .github/workflows/two-houses.yml
