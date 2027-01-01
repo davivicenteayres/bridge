@@ -2,7 +2,7 @@
 set -euo pipefail
 needs=${NEEDS:-}
 always="changes static"
-optional="mac mac-prints tauri-build tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh prints host host-mac"
+optional="mac mac-prints tauri-build tauri-buttons tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh prints host host-mac"
 if ! names=$(jq -r 'keys | join(" ")' <<<"$needs" 2>/dev/null); then
   echo "ci-ok: não entendi a lista de jobs." >&2
   exit 1
