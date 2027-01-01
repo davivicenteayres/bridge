@@ -840,14 +840,16 @@ function Test-WaitForTheOld {
     Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
   }
   finally {
+    $stays = @()
     foreach ($one in @($late, $new)) {
       if ($null -eq $one) { continue }
       if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
-      if (-not $one.WaitForExit(10000)) { throw "a Bridge (pid $($one.Id)) não fechou em 10 s depois do taskkill /F." }
+      if (-not $one.WaitForExit(10000)) { $stays += $one.Id }
     }
     if ($held) { $place.ReleaseMutex() }
     $place.Dispose()
     $notice.Dispose()
+    if ($stays.Count -gt 0) { throw "a Bridge (pid $($stays -join ', ')) não fechou em 10 s depois do taskkill /F." }
   }
 }
 
