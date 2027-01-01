@@ -121,6 +121,9 @@ start() {
   sleep 1
   kill -0 "$pid" 2>/dev/null || fail "o app não abriu"
   open "$app"
+  sleep 2
+  open_now=$(pgrep -f "$app/Contents/MacOS/KiwiBridge" || true)
+  [ "$open_now" = "$pid" ] || fail "devia haver uma só Bridge aberta, a do corte ($pid), e há: $open_now"
 }
 quit() {
   kill "$pid" 2>/dev/null || fail "o app fechou sozinho"
