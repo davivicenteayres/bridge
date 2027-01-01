@@ -14,6 +14,10 @@ on:
         description: O servidor de contas do instalador do Windows, como https://bridge.exemplo.com. Fica à vista no log. Vazio, o app sai sem login
         type: string
         default: ''
+      before_run:
+        description: O número de uma corrida do ci com o instalador do Windows de antes, para provar que se atualiza e se volta atrás
+        type: string
+        default: ''
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -682,6 +686,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  tauri-update:
+    name: tauri / update
+    needs: [changes, tauri-smoke]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-installer-${{ env.SMOKE_SHA }}
+          path: tauri/target/installer
+      - name: the installer of before, when a run asks for it
+        if: inputs.before_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_RUN: ${{ inputs.before_run }}
+        run: gh run download "$BEFORE_RUN" -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/before
+      - name: update over an open Bridge, go back, uninstall and install again, and lose nothing
+        shell: pwsh
+        env:
+          BEFORE: ${{ inputs.before_run != '' && 'tauri/target/before' || '' }}
+        run: ./scripts/update-windows.ps1 -Before $env:BEFORE
+
   tauri-weigh:
     name: tauri / weigh ${{ matrix.name }}
     needs: [changes, tauri-build]
@@ -783,7 +819,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, mac-prints, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, host-mac]
+    needs: [changes, static, mac, mac-prints, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
