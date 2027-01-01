@@ -390,8 +390,10 @@ impl CoreHands {
     }
 
     pub fn closes_to_moves(&self, time: Duration) -> bool {
-        let ledger = self.0.mover().map(|mover| mover.arrivals.ledger());
-        ledger.is_ok_and(|it| it.closes_for(time, now()).is_ok())
+        let core = &self.0;
+        let ledger = core.mover().map(|mover| mover.arrivals.ledger());
+        let advanced = |known: &Crossing| core.last_advance(known);
+        ledger.is_ok_and(|it| it.closes_for(time, now(), advanced).is_ok())
     }
 
     pub fn is_open_with(&self, there: MachineId) -> bool {

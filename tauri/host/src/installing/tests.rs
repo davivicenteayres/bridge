@@ -42,6 +42,7 @@ fn installer<'a>(system: &'a Fake, places: &'a Places) -> Installer<'a, Fake> {
         door: None,
         version: "0.366.10",
         patience: Duration::from_secs(60),
+        sets_aside: false,
     }
 }
 
@@ -151,10 +152,55 @@ fn a_move_it_knows_is_told_by_its_names_and_one_it_cannot_read_is_not() {
             "O agente docs está mudando para: outro computador.".to_owned()
         ])
     );
-    let known = Ledger::open_at(&places.ours.join("crossings"), 100).unwrap();
+    let known = Ledger::unfinished_at(&places.ours.join("crossings")).unwrap();
     let names = BTreeMap::from([(mac, "Mac da Ana".to_owned())]);
     let line = told(&known[0], &names);
     assert_eq!(line, "O agente docs está mudando para: Mac da Ana.");
     fs::write(ledger.folder().join(id.as_str()).join("state.json"), "{").unwrap();
     assert_eq!(installer.what_moves(), Moves::NotSure);
+}
+
+#[test]
+fn a_torn_record_is_told_as_such_and_only_set_aside_with_a_yes() {
+    let (_folder, places) = places();
+    let system = Fake::default();
+    let crossings = places.ours.join("crossings");
+    drop(Ledger::at(&crossings, 100).unwrap());
+    let one = crossings.join("a".repeat(32));
+    fs::create_dir(&one).unwrap();
+    fs::write(one.join("state.json"), "{").unwrap();
+    let refuses = installer(&system, &places);
+    assert_eq!(refuses.is_still_free(), Err(Refused::Crossing));
+    assert!(one.exists());
+    let goes = Installer {
+        sets_aside: true,
+        ..installer(&system, &places)
+    };
+    assert_eq!(goes.closes_the_door(), Ok(()));
+    assert!(one.exists(), "nothing moves while the old is open");
+    assert_eq!(goes.is_still_free(), Ok(()));
+    assert!(!one.exists());
+    let aside = crossings.join(format!("unreadable-{}", "a".repeat(32)));
+    assert_eq!(fs::read_to_string(aside.join("state.json")).unwrap(), "{");
+    assert_eq!(refuses.closes_the_door(), Ok(()));
+}
+
+#[test]
+fn a_service_that_does_not_answer_is_not_taken_for_a_moving_agent() {
+    let (folder, places) = places();
+    let door = folder.0.join("door");
+    let listens = std::os::unix::net::UnixListener::bind(&door).unwrap();
+    std::thread::spawn(move || {
+        for line in listens.incoming().flatten() {
+            let mut line = line;
+            let _ = std::io::Write::write_all(&mut line, b"{\"open\":{\"version\":999}}\n");
+        }
+    });
+    let system = Fake::default();
+    let installer = Installer {
+        door: Some(door),
+        ..installer(&system, &places)
+    };
+    assert_eq!(installer.closes_the_door(), Ok(()));
+    assert_eq!(installer.what_moves(), Moves::None);
 }

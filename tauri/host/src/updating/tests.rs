@@ -22,6 +22,7 @@ struct Machine {
     cut: Cell<Option<Step>>,
     runs: RefCell<Option<String>>,
     crossing: Cell<bool>,
+    began_since: Cell<bool>,
     writes_and_fails: Cell<bool>,
     _folder: Folder,
 }
@@ -45,6 +46,7 @@ impl Machine {
             cut: Cell::new(None),
             runs: RefCell::new(None),
             crossing: Cell::new(false),
+            began_since: Cell::new(false),
             writes_and_fails: Cell::new(false),
             _folder: folder,
         }
@@ -104,6 +106,11 @@ impl World for Machine {
     fn stops(&self) -> bool {
         self.runs.replace(None);
         true
+    }
+
+    fn is_still_free(&self) -> Result<(), Refused> {
+        let is_free = !self.began_since.get();
+        is_free.then_some(()).ok_or(Refused::Crossing)
     }
 
     fn starts(&self) -> bool {
@@ -264,6 +271,37 @@ fn what_it_refuses_leaves_the_old_open_and_untouched() {
     assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Crossing));
     assert_eq!(machine.here(), "old");
     assert!(machine.runs.borrow().is_some());
+}
+
+#[test]
+fn one_that_began_before_it_stopped_reopens_the_old() {
+    let machine = Machine::with_the_old();
+    machine.began_since.set(true);
+    for content in ["new", "old"] {
+        assert_eq!(
+            machine.installs(content, NEW_UNIT),
+            Err(Refused::Crossing),
+            "{content}"
+        );
+        assert_eq!(machine.here(), "old");
+        assert!(machine.runs.borrow().is_some(), "{content}");
+    }
+}
+
+#[test]
+fn a_disk_that_refuses_after_the_note_still_reopens_the_old() {
+    let machine = Machine::with_the_old();
+    let units = machine.places.unit.parent().unwrap();
+    let may = |mode| fs::set_permissions(units, fs::Permissions::from_mode(mode)).unwrap();
+    may(0o500);
+    let told = machine.installs("new", NEW_UNIT);
+    may(0o700);
+    assert_eq!(told, Err(Refused::NotWritten));
+    assert_eq!(machine.here(), "old");
+    assert!(machine.runs.borrow().is_some());
+    assert!(!machine.places.note().exists());
+    assert_eq!(machine.installs("new", NEW_UNIT), Ok(Done::Installed));
+    machine.is_clean();
 }
 
 #[test]

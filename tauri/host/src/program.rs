@@ -189,6 +189,10 @@ fn checked_after_an_update(
             let code = ExitCode::from(Verdict::DoesNotRead.exit_code());
             stays(&format!("{why}. Rode bridge-host install outra vez"), code)
         }
+        NotYet::JournalTorn => stays(
+            "o registo de uma mudança está estragado",
+            Verdict::DoesNotRead.exit_code().into(),
+        ),
         NotYet::NotNow(why) => stays(why, ExitCode::FAILURE),
     })?;
     if door::place().is_ok_and(|it| checking::has_someone_at(&it)) {
@@ -626,7 +630,7 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::installing::{self, Installer, forgets_the_copy, may_leave};
+    use crate::installing::{Installer, forgets_the_copy, may_leave, may_set_aside};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
@@ -694,18 +698,16 @@ mod terminal {
             return chosen_here(command);
         }
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
-        if command == Command::Install && !is_joined {
-            Out.say(NOT_JOINED);
-            return ExitCode::FAILURE;
-        }
-        if command == Command::Install
-            && let Some(why) = never_opens()
-        {
-            Out.say(&why);
-            return ExitCode::FAILURE;
-        }
-        if command == Command::Install {
-            let code = install(&Out);
+        if let Command::Install { sets_aside } = command {
+            if !is_joined {
+                Out.say(NOT_JOINED);
+                return ExitCode::FAILURE;
+            }
+            if let Some(why) = never_opens() {
+                Out.say(&why);
+                return ExitCode::FAILURE;
+            }
+            let code = install(&Out, sets_aside);
             tells_what_is_left(&Out);
             return code;
         }
@@ -931,14 +933,17 @@ mod terminal {
         };
         let code = open(Mode::Join, list.peers(), Some(list), None, person);
         if installs.get() {
-            let code = install(screen);
+            let code = install(screen, false);
             tells_what_is_left(screen);
             return code;
         }
         code
     }
 
-    fn with_installer<T>(acts: impl FnOnce(&Installer<'_, service::Here>) -> T) -> Option<T> {
+    fn with_installer<T>(
+        sets_aside: bool,
+        acts: impl FnOnce(&Installer<'_, service::Here>) -> T,
+    ) -> Option<T> {
         let places = super::places()?;
         Some(acts(&Installer {
             system: &service::Here,
@@ -946,24 +951,36 @@ mod terminal {
             door: place().ok(),
             version: bridge_core::VERSION,
             patience: OPENS_IN,
+            sets_aside,
         }))
     }
 
-    fn install(screen: &impl Screen) -> ExitCode {
-        let installed = with_installer(|installer| {
+    fn installs(sets_aside: bool) -> Result<(Done, PathBuf), Result<Refused, Failed>> {
+        let installed = with_installer(sets_aside, |installer| {
             let program = installer.places.program();
-            let text = service::text(&program).ok_or(not_installed(Failed::OddPath))?;
+            let text = service::text(&program).ok_or(Err(Failed::OddPath))?;
             if service::is_of_another(&installer.places.unit) {
-                return Err(not_installed(Failed::NotOurs));
+                return Err(Err(Failed::NotOurs));
             }
-            let from = std::env::current_exe().map_err(|_| refused(Refused::Unknown))?;
+            let from = std::env::current_exe().map_err(|_| Ok(Refused::Unknown))?;
             let done = updating::install(installer, installer.places, &from, &text);
-            done.map(|done| (done, program)).map_err(refused)
+            done.map(|done| (done, program)).map_err(Ok)
         });
-        let (done, program) = match installed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
+        installed.unwrap_or(Err(Err(Failed::NoFolder)))
+    }
+
+    fn install(screen: &impl Screen, sets_aside: bool) -> ExitCode {
+        let mut installed = installs(false);
+        if matches!(installed, Err(Ok(Refused::JournalTorn))) {
+            if !asks(|it| async move { may_set_aside(sets_aside, &it).await }) {
+                return ExitCode::FAILURE;
+            }
+            installed = installs(true);
+        }
+        let (done, program) = match installed {
             Ok(done) => done,
             Err(why) => {
-                screen.say(why);
+                screen.say(why.map_or_else(not_installed, refused));
                 return ExitCode::FAILURE;
             }
         };
@@ -995,6 +1012,9 @@ mod terminal {
             Refused::DoesNotRead => {
                 "Esta versão não lê o que está guardado neste computador. Nada mudou, e a anterior continua aberta."
             }
+            Refused::JournalTorn => {
+                "O registo de uma mudança de agente está estragado, e sem o ler não atualizo. Nada mudou."
+            }
             Refused::Older => "Já está instalada uma versão mais nova. Nada mudou.",
             Refused::Crossing => {
                 "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. Nada mudou."
@@ -1015,16 +1035,20 @@ mod terminal {
         }
     }
 
-    fn is_let_go(moves: installing::Moves, anyway: bool) -> bool {
+    fn asks<F: Future<Output = bool>>(what: impl FnOnce(Terminal) -> F) -> bool {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
-        runtime.is_ok_and(|it| it.block_on(may_leave(moves, anyway, &Terminal::open())))
+        runtime.is_ok_and(|it| it.block_on(what(Terminal::open())))
     }
 
     fn uninstall(anyway: bool) -> ExitCode {
-        let removed = with_installer(|installer| {
-            if !is_let_go(installer.what_moves(), anyway) {
+        let removed = with_installer(false, |installer| {
+            let has_folder = installer.places.ours.exists();
+            let alone = has_folder.then(|| updating::alone(installer.places));
+            let _alone = alone.transpose().map_err(refused)?;
+            let moves = installer.what_moves();
+            if !asks(|it| async move { may_leave(moves, anyway, &it).await }) {
                 return Ok(None);
             }
             let folder = service::folder().ok_or(not_installed(Failed::NoFolder))?;

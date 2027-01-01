@@ -523,9 +523,11 @@ async fn an_agent_that_went_and_was_never_heard_of_may_be_turned_on_here() {
     let begun = now() - 2 * MAY_STILL_GO;
     here.started('a', begun);
     assert_eq!(may(&here, now()).await, [May::TurnOnAnyway]);
+    assert!(here.hands.closes_to_moves(Duration::ZERO));
     let piece = here.hands.piece(MAC, &super::moving::id('a'), 0).await;
     assert!(piece.is_ok());
     assert_eq!(may(&here, now()).await, []);
+    assert!(!here.hands.closes_to_moves(Duration::from_secs(60)));
     let on = here.hands.turn_on_here_anyway(AGENT).await;
     assert_eq!(on, Ok(Followed::Back));
     assert_eq!(may(&here, later + 5).await, []);

@@ -288,15 +288,19 @@ impl Crossing {
         landing.or_else(|| self.stood.as_ref()?.name.as_deref())
     }
 
-    fn still_moves(&self, folder: &Path, now: u64) -> bool {
-        if !self.phase.is_coming() {
-            return self.is_open() || self.phase == Phase::Paused;
+    fn is_unfinished(&self) -> bool {
+        self.is_open() || self.phase.is_coming() || self.phase == Phase::Paused
+    }
+
+    fn still_moves(&self, folder: &Path, advanced: u64, now: u64) -> bool {
+        if !self.is_unfinished() || self.phase == Phase::Paused {
+            return self.is_unfinished();
         }
         let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
-        let written = written
-            .ok()
-            .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
-        let last = written.map_or(self.since, |it| self.since.max(it.as_secs()));
+        let written = written.ok().filter(|_| self.phase.is_coming());
+        let written = written.and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+        let written = written.map_or(0, |it| it.as_secs());
+        let last = self.since.max(advanced).max(written);
         now.saturating_sub(last) < MAY_STILL_GO
     }
 }
@@ -380,12 +384,17 @@ impl Ledger {
         until.is_some_and(|it| Instant::now() < it)
     }
 
-    pub fn closes_for(&self, time: Duration, now: u64) -> Result<(), LedgerError> {
+    pub fn closes_for(
+        &self,
+        time: Duration,
+        now: u64,
+        advanced: impl Fn(&Crossing) -> u64,
+    ) -> Result<(), LedgerError> {
         let _turn = self.turn();
-        let all = self.read_all()?;
+        let all = self.readable()?;
         if all
             .iter()
-            .any(|it| it.still_moves(&self.folder_of(&it.id), now))
+            .any(|it| it.still_moves(&self.folder_of(&it.id), advanced(it), now))
         {
             return Err(LedgerError::OneAtATime);
         }
@@ -394,32 +403,38 @@ impl Ledger {
         Ok(())
     }
 
-    pub fn open_at(folder: &Path, now: u64) -> Option<Vec<Crossing>> {
+    fn kept_at(folder: &Path) -> Option<Vec<(PathBuf, Crossing)>> {
         let Ok(inside) = fs::read_dir(folder) else {
             return (!folder.exists()).then(Vec::new);
         };
-        let mut open = Vec::new();
+        let mut kept = Vec::new();
         for one in inside {
             let one = one.ok()?;
-            if one.file_name().to_str().and_then(CrossingId::new).is_none() {
+            let Some(id) = one.file_name().to_str().and_then(CrossingId::new) else {
                 continue;
-            }
+            };
             match fs::read(one.path().join(STATE)) {
                 Ok(text) => {
-                    let known = serde_json::from_slice::<Crossing>(&text).ok()?;
-                    if known.still_moves(&one.path(), now) {
-                        open.push(known);
-                    }
+                    let known = serde_json::from_slice::<Crossing>(&text).ok();
+                    kept.push((one.path(), known.filter(|it| it.id == id)?));
                 }
                 Err(why) if why.kind() == io::ErrorKind::NotFound => {}
                 Err(_) => return None,
             }
         }
-        Some(open)
+        Some(kept)
+    }
+
+    pub fn unfinished_at(folder: &Path) -> Option<Vec<Crossing>> {
+        let kept = Self::kept_at(folder)?.into_iter().map(|(_, known)| known);
+        Some(kept.filter(Crossing::is_unfinished).collect())
     }
 
     pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
-        Self::open_at(folder, now).is_some_and(|it| it.is_empty())
+        Self::kept_at(folder).is_some_and(|all| {
+            !all.iter()
+                .any(|(place, known)| known.still_moves(place, known.since, now))
+        })
     }
 
     pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
@@ -432,12 +447,7 @@ impl Ledger {
             Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
             Err(TryLockError::Error(why)) => return Err(why.into()),
         }
-        let ledger = Self {
-            folder: folder.to_owned(),
-            turn: Mutex::new(lock),
-            closed_until: Mutex::default(),
-        };
-        ledger.read_all().map(|_| true).or(Ok(false))
+        Ok(Self::kept_at(folder).is_some())
     }
 
     pub fn folder(&self) -> &Path {

@@ -111,7 +111,17 @@ fn a_torn_account_or_journal_stops_the_check() {
     fs::create_dir(&one).unwrap();
     fs::write(one.join("state.json"), "torn").unwrap();
     let told = reads_all(&torn.folder, &torn.crossings).map(drop);
-    assert!(matches!(told, Err(NotYet::DoesNotRead(_))), "{told:?}");
+    assert_eq!(told, Err(NotYet::JournalTorn));
+}
+
+#[test]
+fn a_mark_of_a_stuck_disk_is_not_a_torn_record() {
+    let kept = kept();
+    let one = kept.crossings.join("0123456789abcdef0123456789abcdef");
+    fs::create_dir(&one).unwrap();
+    fs::write(one.join("stuck"), "").unwrap();
+    assert!(reads_all(&kept.folder, &kept.crossings).is_ok());
+    assert!(one.join("stuck").exists());
 }
 
 #[test]
