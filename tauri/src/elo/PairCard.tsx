@@ -6,7 +6,6 @@ import {
   formatCode,
   macKeyOf,
   pairCard,
-  pairTexts,
   problemOf,
   removeProblemOf,
   type KeyView,
@@ -15,6 +14,7 @@ import {
   type PairSource,
   type PairView,
 } from "./pairing.ts";
+import { helloKey } from "../words/hello.ts";
 
 export function PairCard({
   model,
@@ -24,8 +24,8 @@ export function PairCard({
   onAction: (action: PairAction) => void;
 }) {
   return (
-    <section className="pair" aria-label={pairTexts.title}>
-      <h3>{pairTexts.title}</h3>
+    <section className="pair" aria-label={helloKey.title()}>
+      <h3>{helloKey.title()}</h3>
       {model.code === null ? null : (
         <p className="pair-code" aria-label={`Código ${formatCode(model.code)}`}>
           {formatCode(model.code)}

@@ -3,31 +3,26 @@ import { useEffect, useState } from "react";
 import { computerName } from "../computer.ts";
 import type { Here } from "../here.ts";
 import { other } from "../shell/places.ts";
+import { linkFooter } from "../words/hello.ts";
 
 export type EloLinkState = "ligado" | "nao-ligado" | "procurando";
-
-export const linkTexts = {
-  off: "O Mac não está ligado ao Windows",
-  greeting: "Falando com o Mac…",
-  looking: "Procurando o outro computador…",
-} as const;
 
 export function parseLinkState(value: unknown): EloLinkState | null {
   return value === "ligado" || value === "nao-ligado" || value === "procurando" ? value : null;
 }
 
 export function footerLine(here: Here, link: EloLinkState | null): string {
-  if (here.state !== "known") return linkTexts.looking;
+  if (here.state !== "known") return linkFooter.looking();
   const there = computerName(other(here.computer));
-  if (here.computer === "mac") return `${there} · conectado · visto agora`;
+  if (here.computer === "mac") return linkFooter.seenNow({ there });
   switch (link) {
     case "ligado":
-      return `${there} · conectado`;
+      return linkFooter.linked({ there });
     case "procurando":
-      return linkTexts.greeting;
+      return linkFooter.greeting();
     case "nao-ligado":
     case null:
-      return linkTexts.off;
+      return linkFooter.off();
   }
 }
 

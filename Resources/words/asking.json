@@ -288,5 +288,57 @@
         "en": "Everything on Windows is paused · {count} agents kept"
       }
     }
+  },
+  "helloErrors": {
+    "unsupported": {
+      "pt": "o Windows Hello não está configurado neste Windows",
+      "en": "Windows Hello isn't set up on this computer"
+    },
+    "exists": {
+      "pt": "a chave da Bridge já existe no Windows Hello",
+      "en": "Bridge's key already exists in Windows Hello"
+    },
+    "noKey": {
+      "pt": "a chave da Bridge não existe no Windows Hello",
+      "en": "Bridge's key doesn't exist in Windows Hello"
+    },
+    "canceled": {
+      "pt": "o pedido foi cancelado",
+      "en": "the request was canceled"
+    },
+    "locked": {
+      "pt": "o Windows Hello está bloqueado por tentativas erradas",
+      "en": "Windows Hello is locked after wrong attempts"
+    },
+    "failed": {
+      "pt": "o Windows Hello falhou: {why}",
+      "en": "Windows Hello failed: {why}"
+    }
+  },
+  "helloWent": {
+    "unsupported": {
+      "pt": "não está configurado neste Windows",
+      "en": "isn't set up on this computer"
+    },
+    "exists": {
+      "pt": "já tem a chave da Bridge",
+      "en": "already has Bridge's key"
+    },
+    "noKey": {
+      "pt": "não tem a chave da Bridge",
+      "en": "doesn't have Bridge's key"
+    },
+    "canceled": {
+      "pt": "foi cancelado",
+      "en": "was canceled"
+    },
+    "locked": {
+      "pt": "está bloqueado por tentativas erradas",
+      "en": "is locked after wrong attempts"
+    },
+    "failed": {
+      "pt": "falhou ({why})",
+      "en": "failed ({why})"
+    }
   }
 }

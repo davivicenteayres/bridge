@@ -1,0 +1,184 @@
+{
+  "helloKey": {
+    "title": {
+      "pt": "Windows Hello",
+      "en": "Windows Hello"
+    },
+    "needed": {
+      "pt": "Pra este Windows pedir coisas ao Mac, a chave do Windows Hello precisa estar registrada lá. É uma vez só.",
+      "en": "For this Windows computer to ask your Mac for things, its Windows Hello key has to be registered there. You only do this once."
+    },
+    "hasKey": {
+      "pt": "Este Windows já tem a chave da Bridge. Registre no Mac pra usar a mesma, ou registre de novo com uma chave nova.",
+      "en": "This Windows computer already has Bridge's key. Register it on your Mac to use the same one, or register again with a new key."
+    },
+    "macHasThis": {
+      "pt": "O Mac já tem a chave deste Windows.",
+      "en": "Your Mac already has this Windows computer's key."
+    },
+    "macHasOther": {
+      "pt": "O Mac tem a chave de outro Windows.",
+      "en": "Your Mac has the key of another Windows computer."
+    },
+    "noLink": {
+      "pt": "Ligue o elo nos Ajustes da Bridge do Mac pra registrar.",
+      "en": "To register, turn on Live link in Bridge's Settings on your Mac."
+    },
+    "noHello": {
+      "pt": "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows.",
+      "en": "Windows Hello isn't set up on this computer. Set up a PIN or biometrics in Windows Settings."
+    },
+    "reading": {
+      "pt": "Olhando o Windows Hello…",
+      "en": "Checking Windows Hello…"
+    },
+    "unreadable": {
+      "pt": "A Bridge não conseguiu olhar o Windows Hello. Feche e abra de novo.",
+      "en": "Bridge couldn't check Windows Hello. Close it and open it again."
+    },
+    "working": {
+      "pt": "Registrando… se o Windows Hello pedir, confirme com o PIN ou a biometria.",
+      "en": "Registering… if Windows Hello asks, confirm with your PIN or biometrics."
+    },
+    "compare": {
+      "pt": "Confira no Mac: o cartão da Bridge de lá mostra o mesmo código. Se for igual, aceite no Mac com o Touch ID.",
+      "en": "Check your Mac: the card in Bridge there shows the same code. If it matches, accept it on your Mac with Touch ID."
+    },
+    "noAnswer": {
+      "pt": "O Mac não avisa este Windows: a chave vale a partir do aceite lá.",
+      "en": "Your Mac doesn't tell this computer: the key works as soon as you accept it there."
+    },
+    "register": {
+      "pt": "Registrar no Mac",
+      "en": "Register on your Mac"
+    },
+    "again": {
+      "pt": "Registrar de novo",
+      "en": "Register again"
+    },
+    "done": {
+      "pt": "Pronto",
+      "en": "Done"
+    },
+    "cancel": {
+      "pt": "Cancelar",
+      "en": "Cancel"
+    },
+    "confirmAgain": {
+      "pt": "A chave de agora deixa de valer. Até o Mac aceitar a nova, nada que mude o Mac pode ser aprovado deste Windows.",
+      "en": "The current key stops working. Until your Mac accepts the new one, nothing that changes your Mac can be approved from this computer."
+    },
+    "failed": {
+      "pt": "O registro não deu certo.",
+      "en": "Registering didn't work."
+    },
+    "remove": {
+      "pt": "Tirar a chave",
+      "en": "Remove the key"
+    },
+    "confirmRemove": {
+      "pt": "Tirar",
+      "en": "Remove"
+    },
+    "confirmRemoveSays": {
+      "pt": "A chave sai do Windows Hello deste Windows, e ele deixa de aprovar coisas no Mac até registrar uma chave de novo. O Mac guarda só a parte pública da chave, que sozinha não aprova nada. Pra limpar lá também, tire a chave “windows-hello” nos Ajustes da Bridge do Mac, em Elo com o Windows.",
+      "en": "The key is removed from Windows Hello on this computer, and it can't approve anything on your Mac until you register a key again. Your Mac keeps only the public part of the key, which approves nothing by itself. To clear it there too, remove the “windows-hello” key in Bridge's Settings on your Mac, under Live link."
+    },
+    "removing": {
+      "pt": "Tirando a chave do Windows Hello…",
+      "en": "Removing the key from Windows Hello…"
+    },
+    "removed": {
+      "pt": "A chave saiu deste Windows. No Mac ela ainda aparece em Elo com o Windows, nos Ajustes da Bridge: tire lá também.",
+      "en": "The key is gone from this computer. On your Mac it still shows under Live link, in Bridge's Settings: remove it there too."
+    },
+    "removeFailed": {
+      "pt": "A chave não saiu do Windows Hello.",
+      "en": "The key wasn't removed from Windows Hello."
+    },
+    "failedRead": {
+      "pt": "A chave pode existir, então a Bridge só oferece registrar depois de conseguir ler. Se o Windows Hello estiver bloqueado, desbloqueie com o PIN nos Ajustes do Windows. Tirar a chave funciona mesmo sem ler.",
+      "en": "The key may exist, so Bridge only offers to register after it can read it. If Windows Hello is locked, unlock it with your PIN in Windows Settings. Removing the key works even without reading it."
+    },
+    "retry": {
+      "pt": "Tentar de novo",
+      "en": "Try again"
+    },
+    "notRead": {
+      "pt": "Não deu pra ler a chave do Windows Hello: {why}.",
+      "en": "The Windows Hello key couldn't be read: {why}."
+    }
+  },
+  "approvalCard": {
+    "why": {
+      "pt": "Pedido pelo elo. Aprove só se foi você que pediu.",
+      "en": "Asked through the link. Approve only if it was you who asked."
+    },
+    "confirms": {
+      "pt": "Você também aprova:",
+      "en": "You also approve:"
+    },
+    "macSays": {
+      "pt": "O que o Mac diz que vai acontecer:",
+      "en": "What your Mac says will happen:"
+    },
+    "signing": {
+      "pt": "Esperando o Windows Hello…",
+      "en": "Waiting for Windows Hello…"
+    },
+    "approve": {
+      "pt": "Aprovar com o Windows Hello",
+      "en": "Approve with Windows Hello"
+    },
+    "refuse": {
+      "pt": "Recusar",
+      "en": "Decline"
+    },
+    "expires": {
+      "pt": "Vence em {left}",
+      "en": "Expires in {left}"
+    },
+    "message": {
+      "one": {
+        "pt": "Mensagem, {count} caractere:",
+        "en": "Message, {count} character:"
+      },
+      "other": {
+        "pt": "Mensagem, {count} caracteres:",
+        "en": "Message, {count} characters:"
+      }
+    },
+    "firstMessage": {
+      "one": {
+        "pt": "Mensagem inicial, {count} caractere:",
+        "en": "First message, {count} character:"
+      },
+      "other": {
+        "pt": "Mensagem inicial, {count} caracteres:",
+        "en": "First message, {count} characters:"
+      }
+    }
+  },
+  "linkFooter": {
+    "off": {
+      "pt": "O Mac não está ligado ao Windows",
+      "en": "Your Mac isn't linked to Windows"
+    },
+    "greeting": {
+      "pt": "Falando com o Mac…",
+      "en": "Contacting your Mac…"
+    },
+    "looking": {
+      "pt": "Procurando o outro computador…",
+      "en": "Looking for the other computer…"
+    },
+    "linked": {
+      "pt": "{there} · conectado",
+      "en": "{there} · connected"
+    },
+    "seenNow": {
+      "pt": "{there} · conectado · visto agora",
+      "en": "{there} · connected · seen now"
+    }
+  }
+}
