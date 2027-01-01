@@ -23,7 +23,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, orders, noClaude, nobody }
+    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
     }
@@ -96,7 +96,7 @@ public actor DemoHostDesk: HostDesk {
             told.yield(.news(errand: errand, asks))
             await withCheckedContinuation { waits[errand] = $0 }
         }
-        if request.isMove {
+        if request.isMove, shows != .box {
             for step in 1...10 where !Task.isCancelled {
                 told.yield(.news(errand: errand, .goes(at: UInt64(step), of: 10)))
                 await pause(.milliseconds(600))
@@ -110,7 +110,7 @@ public actor DemoHostDesk: HostDesk {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .stuck, .noClaude, .nobody, nil: nil
+        case .stuck, .box, .noClaude, .nobody, nil: nil
         }
     }
 
@@ -122,7 +122,7 @@ public actor DemoHostDesk: HostDesk {
         case .bringHere(_, let agent, _, _):
             list = list.without(agent)
             return .moved(.arrived(.awake))
-        case .sendAway: return .moved(.arrived(.awake))
+        case .sendAway: return .moved(shows == .box ? .stayed(.boxFailed) : .arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say: return .done(.said(.delivered))
         case .crossings:

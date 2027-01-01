@@ -420,10 +420,12 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
 public struct HostForgotYou: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let controls: Bool
+    public let by: HostMachine?
 
-    public init(machine: HostMachine, controls: Bool) {
+    public init(machine: HostMachine, controls: Bool, by: HostMachine? = nil) {
         self.machine = machine
         self.controls = controls
+        self.by = by
     }
 }
 

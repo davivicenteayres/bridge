@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::confirm::{Allows, confirm_text, pass_text};
 use crate::crossing::ledger::CrossingId;
+use crate::forgetting::Standing;
 use crate::join::{Accepting, Proof, Side};
 use crate::order::{Action, Nonce, encoded, signed_text};
 use crate::peers::MachineId;
@@ -67,6 +68,7 @@ pub struct UnsignedPass {
 pub enum ToConfirm {
     Order(Unsigned),
     Pass(UnsignedPass),
+    Forget(Standing),
 }
 
 impl ToConfirm {
@@ -80,6 +82,7 @@ impl ToConfirm {
                 &order.nonce,
             ),
             Self::Pass(pass) => pass_text(pass.from, pass.to, pass.allows, &pass.nonce),
+            Self::Forget(standing) => standing.text(),
         }
     }
 }

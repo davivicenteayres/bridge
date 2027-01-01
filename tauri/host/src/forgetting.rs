@@ -1,5 +1,5 @@
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, ED25519, UnparsedPublicKey};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::confirm::{Confirmation, Role};
 use crate::join::Card;
@@ -32,12 +32,21 @@ pub struct ToDeliver {
     pub stand: Stand,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Standing {
     pub at: MachineId,
     pub by: MachineId,
     pub gone: MachineId,
+    #[serde(serialize_with = "in_hex")]
     pub bridge: [u8; 32],
+}
+
+fn in_hex<S: Serializer>(bytes: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&hex(bytes))
+}
+
+fn hex(bytes: &[u8; 32]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 impl Standing {
@@ -48,8 +57,19 @@ impl Standing {
             gone,
             bridge,
         } = self;
-        let bridge: String = bridge.iter().map(|byte| format!("{byte:02x}")).collect();
+        let bridge = hex(bridge);
         format!("{STAND_HEADER}\nat:{at}\nby:{by}\ngone:{gone}\nbridge:{bridge}\n")
+    }
+
+    pub const fn signed(self, signature: Vec<u8>) -> ToDeliver {
+        let Self { at, by, gone, .. } = self;
+        let signature = Confirmation(signature);
+        let stand = Stand {
+            by,
+            gone,
+            signature,
+        };
+        ToDeliver { at, stand }
     }
 
     pub fn is_by(&self, card: &Card, signature: &Confirmation) -> bool {

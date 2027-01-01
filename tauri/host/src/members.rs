@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::called::Called;
 use crate::computers::{ForgotYou, Listed};
-use crate::forgetting::{Mail, Notice, Stand, ToDeliver};
+use crate::forgetting::{Mail, Notice, Stand, Standing, ToDeliver};
 use crate::joining::{JoinKeys, delete_left_keys};
 use crate::order::OrderSignature;
 use crate::peers::{MachineId, Peer};
@@ -40,6 +40,9 @@ pub trait Members: Send + Sync {
     ) -> Result<Vec<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
+    fn to_sign(&self, _gone: MachineId) -> Vec<(String, Standing)> {
+        Vec::new()
+    }
     fn obey(&self, _order: &Stand) -> Result<Vec<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
@@ -61,6 +64,9 @@ pub trait Members: Send + Sync {
     fn shown_out(&self) -> Vec<MachineId> {
         Vec::new()
     }
+    fn who_ordered(&self, _gone: MachineId) -> Option<MachineId> {
+        None
+    }
     fn notice_of(&self, _gone: MachineId) -> Option<Notice> {
         None
     }
@@ -68,6 +74,7 @@ pub trait Members: Send + Sync {
         &self,
         _by: MachineId,
         _signature: OrderSignature,
+        _ordered_by: Option<MachineId>,
     ) -> Result<Vec<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
@@ -199,6 +206,10 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.cuts(machine, |list| list.forget_with(machine, orders))
     }
 
+    fn to_sign(&self, gone: MachineId) -> Vec<(String, Standing)> {
+        self.list().to_sign(gone)
+    }
+
     fn obey(&self, order: &Stand) -> Result<Vec<MachineId>, RosterError> {
         let mut list = self.list();
         let before = list.machines();
@@ -270,6 +281,10 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.list().shown_out().collect()
     }
 
+    fn who_ordered(&self, gone: MachineId) -> Option<MachineId> {
+        self.list().who_ordered(gone)
+    }
+
     fn notice_of(&self, gone: MachineId) -> Option<Notice> {
         self.list().notice_of(gone)
     }
@@ -278,10 +293,11 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         &self,
         by: MachineId,
         signature: OrderSignature,
+        ordered_by: Option<MachineId>,
     ) -> Result<Vec<MachineId>, RosterError> {
         let mut list = self.list();
         let before = list.machines();
-        list.was_forgotten_by(by, signature)?;
+        list.was_forgotten_by(by, signature, ordered_by)?;
         self.publish(&list);
         let after = list.machines();
         let _ = delete_left_keys(&mut list);

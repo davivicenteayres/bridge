@@ -12,7 +12,7 @@ use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
     Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT, NOT_AN_ORDER,
-    PATIENCE, PIECE_PATIENCE, Seen, TELL_EVERY, held, machine_of_address, peer_of,
+    PATIENCE, PIECE_PATIENCE, Seen, ShownOut, TELL_EVERY, held, machine_of_address, peer_of,
 };
 use crate::about_you::AboutYou;
 use crate::account;
@@ -29,6 +29,7 @@ use crate::names::Names;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::{RosterError, is_of_the_disk};
+use crate::signing::{Confirmer, NoYes, ToConfirm};
 use crate::starting_again::Again;
 use crate::told_names::ToldNames;
 use crate::vouching::going::GoesWith;
@@ -343,11 +344,12 @@ impl Host {
                 return Err(CallError::NotUnderstood);
             }
         }
-        let Some(signature) = line.shown_out() else {
+        let Some(ShownOut { signature, by }) = line.shown_out() else {
             return Ok(());
         };
         let host = Arc::clone(self);
-        let kept = tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature));
+        let kept =
+            tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature, by));
         let is_kept = matches!(kept.await, Ok(Ok(())));
         is_kept.then_some(()).ok_or(CallError::NotUnderstood)
     }
@@ -356,10 +358,11 @@ impl Host {
         &self,
         by: MachineId,
         signature: OrderSignature,
+        ordered_by: Option<MachineId>,
     ) -> Result<(), RosterError> {
         let _one_at_a_time = held(&self.door);
         let members = self.members.get().ok_or(RosterError::NotThere)?;
-        for machine in members.was_forgotten_by(by, signature)? {
+        for machine in members.was_forgotten_by(by, signature, ordered_by)? {
             self.forget(machine);
         }
         self.see_who_is_out();
@@ -389,7 +392,7 @@ impl Host {
 
     fn reads_one(&self, from: MachineId, notice: &Notice) -> Result<(), RosterError> {
         if notice.gone == self.here {
-            return self.was_forgotten_by(from, notice.signature);
+            return self.was_forgotten_by(from, notice.signature, None);
         }
         let members = self.members.get().ok_or(RosterError::NotThere)?;
         if members.forgotten_by().contains(&from) {
@@ -633,6 +636,25 @@ impl Host {
         left.await.unwrap_or(false)
     }
 
+    pub async fn forget_confirmed<C: Confirmer>(
+        self: &Arc<Self>,
+        gone: MachineId,
+        confirmer: impl Fn(&str) -> C,
+        is_cancelled: impl Fn() -> bool,
+    ) -> Result<bool, NoYes> {
+        let asked = self.of_members(move |members| members.to_sign(gone)).await;
+        let mut orders = Vec::new();
+        for (bridge, standing) in asked {
+            let what = ToConfirm::Forget(standing);
+            let signature = confirmer(&bridge).confirm(&what).await?;
+            if is_cancelled() {
+                return Err(NoYes::SaidNo);
+            }
+            orders.push(standing.signed(signature));
+        }
+        Ok(self.forget_with(gone, orders).await)
+    }
+
     pub async fn forget_with(self: &Arc<Self>, peer: MachineId, orders: Vec<ToDeliver>) -> bool {
         let host = Arc::clone(self);
         let left = tokio::task::spawn_blocking(move || {
@@ -804,10 +826,16 @@ impl Host {
 
     async fn show_the_door(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         let (host, gone) = (Arc::clone(self), line.peer);
-        let ours = tokio::task::spawn_blocking(move || host.members.get()?.notice_of(gone));
-        let ours = ours.await.ok()??;
+        let ours = tokio::task::spawn_blocking(move || {
+            let members = host.members.get()?;
+            Some((members.notice_of(gone)?, members.who_ordered(gone)))
+        });
+        let (ours, by) = ours.await.ok()??;
         let mut greeting = connection.open_uni().await.ok()?;
-        let said = words(&Answer::ShownOut(ours.signature))?;
+        let said = words(&Answer::ShownOut {
+            signature: ours.signature,
+            by,
+        })?;
         greeting.write_all(&said).await.ok()?;
         greeting.finish().ok()?;
         for _ in 0..MOST_TALKS_AT_THE_DOOR {

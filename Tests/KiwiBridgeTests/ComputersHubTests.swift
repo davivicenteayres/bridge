@@ -196,7 +196,7 @@ struct ComputersHubTests {
 
     @Test(
         "um agente parado, uma conversa grande a falta do Claude e ninguém aberto cabem na janela",
-        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)

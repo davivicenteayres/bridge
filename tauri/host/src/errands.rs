@@ -13,8 +13,8 @@ use crate::code::repo::Sha;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, CrossingId, Landing, LeftOut, Phase};
 use crate::hands::{
-    Answers, Arrival, Because, CodeThere, CoreHands, Errand, Far, Followed, KeptHere, Looking,
-    Lost, May, Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
+    Answers, Arrival, Because, Cancelled, CodeThere, CoreHands, Errand, Far, Followed, KeptHere,
+    Looking, Lost, May, Moved, Opening, Orders, Outcome, Saying, Stuck, Which, Why, WithCode,
 };
 use crate::joins::{Asked, of_list};
 use crate::link::{Link, TO_READ_IT_ALL, ToBridge, Wish};
@@ -23,6 +23,7 @@ use crate::order::Action;
 use crate::peers::MachineId;
 use crate::photo::Photo;
 use crate::roster::RosterError;
+use crate::signing::NoYes;
 
 const MOST_TO_SHOW: usize = 200 * 1024;
 
@@ -214,7 +215,12 @@ pub type IsFree = Box<dyn Fn() -> bool + Send>;
 pub trait Roads: Send + Sync + 'static {
     type Road: Far + Orders + Send;
     fn to(&self, machine: MachineId, errand: Option<u64>) -> Option<Self::Road>;
-    fn forget(&self, machine: MachineId) -> impl Future<Output = bool> + Send;
+    fn forget(
+        &self,
+        machine: MachineId,
+        errand: u64,
+        is_cancelled: Cancelled<'_>,
+    ) -> impl Future<Output = Result<bool, NoYes>> + Send;
     fn name(
         &self,
         machine: MachineId,
@@ -361,10 +367,13 @@ async fn done(
             Err(why) => Ended::Refused(why),
         },
         Wanted::Forget { machine } => {
-            if roads.forget(machine).await {
-                Ended::Forgot
-            } else {
-                Ended::NotForgot
+            let is_cancelled = || wish.is_given_up();
+            match roads.forget(machine, wish.errand, &is_cancelled).await {
+                Ok(true) => Ended::Forgot,
+                Ok(false) => Ended::NotForgot,
+                Err(_) if wish.is_given_up() => Ended::Cancelled,
+                Err(NoYes::SaidNo) => Ended::NotConfirmed,
+                Err(NoYes::Failed) => Ended::BoxFailed,
             }
         }
         Wanted::NameComputer { machine, name } => {

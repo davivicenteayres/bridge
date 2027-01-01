@@ -1,9 +1,11 @@
+import { computerName, type Computer } from "../computer.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 
-export type ForgotUs = { machine: string; name: string | null };
+export type ForgotUs = { machine: string; name: string | null; asked?: string | null };
 
 export function StartAgain({
   by,
+  here = "windows",
   isAll,
   mayStart = true,
   problem = null,
@@ -13,6 +15,7 @@ export function StartAgain({
   onClose,
 }: {
   by: ForgotUs;
+  here?: Computer;
   isAll: boolean;
   mayStart?: boolean;
   problem?: string | null;
@@ -24,9 +27,11 @@ export function StartAgain({
   const it = by.name === null ? "o outro" : `“${by.name}”`;
   const title = isAll
     ? "Todos os seus computadores esqueceram este"
-    : by.name === null
-      ? "Outro computador seu esqueceu este"
-      : `${it} esqueceu este computador`;
+    : by.asked && !mayStart
+      ? `“${by.asked}” tirou este ${computerName(here)} de ${by.name === null ? "outro computador seu" : it}`
+      : by.name === null
+        ? "Outro computador seu esqueceu este"
+        : `${it} esqueceu este computador`;
   return (
     <Page title="Juntar computador" lines={[]} back={{ label: "Ponte", onClick: onClose }}>
       <Glass className="join-card" label={title}>

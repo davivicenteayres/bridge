@@ -228,7 +228,13 @@ extension HostTalk {
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
-        #expect(shutOut == [[HostForgotYou(machine: there, controls: true), HostForgotYou(machine: here, controls: false)]])
+        #expect(
+            shutOut == [
+                [
+                    HostForgotYou(machine: there, controls: true),
+                    HostForgotYou(machine: here, controls: false, by: HostMachine(String(repeating: "05", count: 32))),
+                ]
+            ])
         let allGone = shared.others.compactMap { if case .gone(let all) = $0 { all } else { nil } }
         #expect(allGone == [[HostGone(machine: here, isFromHere: true), HostGone(machine: there, isFromHere: false)]])
         guard case .met(let met) = news[47] else {

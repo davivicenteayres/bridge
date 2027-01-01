@@ -10,10 +10,11 @@ use windows::core::{Array, HSTRING};
 
 pub const HELLO_KEY: &str = "kiwibridge-elo";
 const CONFIRM_KEY: &str = "kiwibridge-confirmacao-";
-const CONFIRM_HEADERS: [&str; 3] = [
+const CONFIRM_HEADERS: [&str; 4] = [
     "kiwibridge-host-confirm-v1\n",
     "kiwibridge-host-pass-v1\n",
     "kiwibridge-host-join-v1\n",
+    "kiwibridge-host-stand-v1\n",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

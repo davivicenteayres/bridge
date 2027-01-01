@@ -45,7 +45,7 @@ public enum HostCommand: String, CaseIterable, Sendable {
 public struct HostPhrases: Sendable, Decodable {
     public static let fileName = "host-phrases"
 
-    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
+    enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, forget, lookAndStop, everything }
     enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stillListed, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
@@ -107,6 +107,7 @@ public struct HostPhrases: Sendable, Decodable {
             switch asked.shows {
             case .pass(.lookAndStop): .lookAndStop
             case .pass(.everything): .everything
+            case .leaves: .forget
             case .request:
                 switch asked.request {
                 case .open: .open

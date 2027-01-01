@@ -61,7 +61,9 @@ struct HubAround {
             account: account, toldNames: toldNames, standing: standing)
     }
 
-    func leaves(_ one: HostComputer) -> [String] { Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) }
+    func leaves(_ one: HostComputer) -> [String] {
+        Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) + Vouching.confirms(one, among: computers)
+    }
 
     var cut: String? { ComputerHub.cutWord(standing) }
 }
@@ -301,6 +303,7 @@ struct ComputersHubDemo: View {
         if starts {
             StartAgainView(
                 name: demo.wasForgottenByServer ? "Servidor" : "Torre", isAll: demo.wasForgottenByAll, mayStart: !demo.wasForgottenByServer,
+                by: demo.wasForgottenByServer ? "Windows" : nil,
                 forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
             JoinDemo(joins) { self.joins = nil }

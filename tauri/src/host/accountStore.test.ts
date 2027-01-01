@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import link from "../../../Tests/shared/host-link.json";
 import { AccountStore } from "./accountStore.ts";
+import { refusalLine } from "../profile/profile.ts";
 import { readEvent, type HostDesk } from "./desk.ts";
 import type { Account, AccountEnded, AccountRequest, Met, You } from "./people.ts";
 import type { Unasked } from "./words.ts";
@@ -200,6 +201,22 @@ test("a program that closes while joining is unsure only after the number was se
     if (isSent) store.type("730264");
     store.hear({ kind: "closed", left: [1] });
     expect(store.read().joining?.at).toBe(at);
+  }
+});
+
+test("forgetting without the yes, or with a box that did not open, ends and forgets nobody", async () => {
+  const machine = "02".repeat(32);
+  for (const [ended, line] of [
+    ["notConfirmed", "Não foi confirmado. Ninguém foi esquecido."],
+    ["boxFailed", "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."],
+  ] as const) {
+    const { store, asked } = fake();
+    store.do({ kind: "forget", machine });
+    await settle();
+    const event = readEvent({ news: { errand: asked.length, what: { ended } } });
+    if (event) store.hear(event);
+    const { doing, refused, done } = store.read();
+    expect([doing, done, refused && refusalLine(refused)]).toEqual([null, null, line]);
   }
 });
 

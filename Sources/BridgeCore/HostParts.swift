@@ -90,12 +90,24 @@ public struct HostPass: Sendable, Equatable, Decodable {
     }
 }
 
+public struct HostStandOrder: Sendable, Equatable, Decodable {
+    public let at: HostMachine
+    public let by: HostMachine
+    public let gone: HostMachine
+    let bridge: HostMachine
+
+    var text: String {
+        "kiwibridge-host-stand-v1\nat:\(at.text)\nby:\(by.text)\ngone:\(gone.text)\nbridge:\(bridge.text)\n"
+    }
+}
+
 public enum HostToConfirm: Sendable, Equatable, Decodable {
     case order(HostOrder)
     case pass(HostPass)
+    case forget(HostStandOrder)
 
     private enum CodingKeys: CodingKey {
-        case order, pass
+        case order, pass, forget
     }
 
     public init(from decoder: any Decoder) throws {
@@ -106,6 +118,7 @@ public enum HostToConfirm: Sendable, Equatable, Decodable {
         switch key {
         case .order: self = .order(try container.decode(HostOrder.self, forKey: .order))
         case .pass: self = .pass(try container.decode(HostPass.self, forKey: .pass))
+        case .forget: self = .forget(try container.decode(HostStandOrder.self, forKey: .forget))
         }
     }
 
@@ -113,6 +126,7 @@ public enum HostToConfirm: Sendable, Equatable, Decodable {
         switch self {
         case .order(let order): order.confirmText
         case .pass(let pass): pass.text
+        case .forget(let standing): standing.text
         }
     }
 }
