@@ -14,6 +14,14 @@
     ${Loop}
     ClearErrors
     !insertmacro CheckIfAppIsRunning "$INSTDIR\bridge-host.exe" "${PRODUCTNAME}"
+    ClearErrors
+    FileOpen $R9 "$INSTDIR\bridge-host.exe" a
+    ${If} ${Errors}
+      SetErrorLevel 2
+      MessageBox MB_OK|MB_ICONSTOP "A Bridge ainda está em uso por outro programa. Nada foi trocado. Reinicie o computador e tente de novo." /SD IDOK
+      Abort
+    ${EndIf}
+    FileClose $R9
   ${EndIf}
 !macroend
 

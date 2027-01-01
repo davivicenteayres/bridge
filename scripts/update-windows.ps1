@@ -107,6 +107,7 @@ try {
   $insideNow = Get-Inside $Now "now"
   $insideBefore = if ($isSame) { $insideNow } else { Get-Inside $Before "before" }
   if (-not $isSame -and $insideNow -ceq $insideBefore) { throw "update-windows: os dois instaladores têm os mesmos programas." }
+  Write-Output "os programas do instalador de antes:`n$insideBefore"
   $samples = Join-Path $root "Tests\shared\kept\4f2ea1d4\core"
   foreach ($one in @(("presets", "presets.json"), ("settings", "settings.json"), ("history", "game-history.json"))) {
     $sample = @(Get-ChildItem -LiteralPath (Join-Path $samples $one[0]) -Filter "*.json")[0]
@@ -124,6 +125,19 @@ try {
   Install-Over $Now $insideNow "atualizar com a Bridge aberta, e o bridge-host a demorar 5 s a fechar" 5
   Install-Over $Before $insideBefore "voltar à versão de antes, com a Bridge fechada primeiro" 0
   Install-Over $Now $insideNow "atualizar outra vez, com um bridge-host que não fecha sozinho" 90
+
+  Write-Output "com o programa do túnel preso, a instalação para e não troca nada"
+  $stuck = Join-Path $place "bridge-host.exe"
+  Add-Content -LiteralPath (Join-Path $place "bridge.exe") -Value "old" -NoNewline
+  $kept = Get-Programs $place
+  & icacls $stuck /deny "${env:USERNAME}:(W)" /Q | Out-Null
+  $setup = Start-Process -FilePath $Now -ArgumentList "/S" -PassThru -Wait
+  & icacls $stuck /remove:d $env:USERNAME /Q | Out-Null
+  Assert-Same "o instalador diz que não conseguiu" "True" "$($setup.ExitCode -ne 0)"
+  Assert-Same "os dois programas continuam os que estavam" $kept (Get-Programs $place)
+  $setup = Start-Process -FilePath $Now -ArgumentList "/S" -PassThru -Wait
+  Assert-Same "solto, instala" "0" "$($setup.ExitCode)"
+  Assert-Same "os dois programas são os deste instalador" $insideNow (Get-Programs $place)
 
   Write-Output "desinstalar e voltar a instalar"
   $kept = Get-Data
