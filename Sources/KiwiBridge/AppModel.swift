@@ -78,9 +78,9 @@ final class AppModel {
     var registeredKeys: [EloKey] = []
     var eloNotice: String?
 
-    init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions) {
+    init(demo: Bool, demoOnMac: [BackgroundSession] = DemoService.sampleMacSessions, demoService: DemoService? = nil) {
         isDemo = demo
-        service = demo ? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
+        service = demo ? demoService ?? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)

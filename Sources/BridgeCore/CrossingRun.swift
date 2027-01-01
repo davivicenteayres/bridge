@@ -48,11 +48,4 @@ public struct CrossingRun: Sendable, Equatable {
             }
         }
     }
-
-    public var failure: (agent: PonteAgent, why: String)? {
-        for agent in agents {
-            if case .returned(let why) = states[agent.id] { return (agent, why) }
-        }
-        return nil
-    }
 }

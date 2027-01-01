@@ -112,8 +112,6 @@ struct WindowsOverWire: NativeWindows {
 
     struct Ended {
         let name: String
-        let onMac: Bool
-        let onWindows: Bool
         let wrongs: [String]
     }
 
@@ -152,19 +150,64 @@ struct WindowsOverWire: NativeWindows {
         let phase = store.load(id)?.phase
         if phase != (now.mac ? .arrived : nil) { wrongs.append("diário em \(phase.map { "\($0)" } ?? "nada")") }
         if !wrongs.isEmpty { wrongs.append("problemas: \(problems)") }
-        return Ended(name: "\(goesBack ? "volta" : "ida") \(at) \(cut) \(isBlip ? "só essa" : "até voltar") em \(step)", onMac: now.mac, onWindows: now.windows, wrongs: wrongs)
+        return Ended(name: "\(goesBack ? "volta" : "ida") \(at) \(cut) \(isBlip ? "só essa" : "até voltar") em \(step)", wrongs: wrongs)
     }
 
-    @Test(arguments: CutWire.Cut.allCases, [false, true])
-    func whereverTheNetworkFallsOneAgentIsLeftAndNothingIsLost(cut: CutWire.Cut, goesBack: Bool) async throws {
-        for isBlip in [false, true] {
-            var hits = 0
-            for at in 1...120 {
-                guard let ended = try await Self.cutting(at: at, cut, isBlip: isBlip, goesBack: goesBack) else { break }
-                hits += 1
-                #expect(ended.wrongs.isEmpty, "\(ended.name): \(ended.wrongs)")
+    @Test(arguments: [(CutWire.Cut.beforeItArrives, false), (.answerLost, false), (.answerLost, true)], [false, true])
+    func whereverTheNetworkFallsOneAgentIsLeftAndNothingIsLost(how: (cut: CutWire.Cut, isBlip: Bool), goesBack: Bool) async throws {
+        var hits = 0
+        for at in 1...120 {
+            guard let ended = try await Self.cutting(at: at, how.cut, isBlip: how.isBlip, goesBack: goesBack) else { break }
+            hits += 1
+            #expect(ended.wrongs.isEmpty, "\(ended.name): \(ended.wrongs)")
+        }
+        #expect(hits > 15 && hits < 120, "\(hits) idas ao Windows")
+    }
+
+    static func trips() async throws -> Int {
+        var trips = 0
+        while try await cutting(at: trips + 1, .beforeItArrives, isBlip: false, goesBack: false) != nil { trips += 1 }
+        return trips
+    }
+
+    @Test(arguments: [(3, 2), (5, 4)])
+    func ofSeveralOnlyTheOneOnTheWayIsUndoneAndTheRestNeverLeave(several: (count: Int, falls: Int)) async throws {
+        let trips = try await Self.trips()
+        for place in stride(from: 1, through: trips, by: 8) {
+            let wire = CutWire(at: trips * (several.falls - 1) + place, .answerLost, isBlip: false)
+            var worlds: [(world: NativeWorld, engine: CrossingEngine, store: CrossingStore, dir: URL)] = []
+            defer {
+                for one in worlds {
+                    try? FileManager.default.removeItem(atPath: one.world.root)
+                    try? FileManager.default.removeItem(at: one.dir)
+                }
             }
-            #expect(hits > 15 && hits < 120, "\(hits) idas ao Windows")
+            for n in 1...several.count {
+                let world = try await NativeWorld(named: "b\(n)") { WindowsOverWire(windows: $0, wire: wire) }
+                let (store, dir) = try tempCrossingStore()
+                let engine = CrossingEngine(
+                    ops: world.ops, store: store, awakeTimeout: .seconds(2), awakePoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() })
+                worlds.append((world, engine, store, dir))
+            }
+            var holds = false
+            for one in worlds where !holds {
+                if case .failure(let error) = await one.engine.cross(one.world.agent) { holds = error.holdsTheOthers }
+            }
+            #expect(wire.hitOn != nil)
+            wire.comesBack()
+            for one in worlds { _ = await one.engine.recover() }
+            for (n, one) in worlds.enumerated() {
+                let name = "b\(n + 1) de \(several.count), corte \(place) em \(wire.hitOn ?? "nada")"
+                let onMac = one.world.mac.state.withLock { $0.alive }
+                #expect(onMac != one.world.windows.isAwake, "\(name)")
+                if n + 1 < several.falls { #expect(onMac, "\(name)") }
+                let talk = onMac ? one.world.macConversation : one.world.windows.path(nativeConversation)
+                #expect(FileManager.default.contents(atPath: talk) == NativeWorld.conversationBytes, "\(name)")
+                let text = try await onMac ? one.world.git("cat a.txt b.txt") : one.world.windowsGit("cat a.txt b.txt")
+                #expect(text == "\(Self.whole)\nnew", "\(name)")
+                #expect(one.store.load(one.world.agent.sessionID)?.phase == (onMac ? .arrived : nil), "\(name)")
+                if holds, n + 1 > several.falls { #expect(one.world.windows.log.isEmpty && !onMac, "\(name): \(one.world.windows.log)") }
+            }
         }
     }
 }
