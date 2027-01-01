@@ -24,7 +24,7 @@ use crate::launch::{
 use crate::link::{End, Link, ToBridge, Wish};
 use crate::members::Book;
 use crate::names::Names;
-use crate::net::{Host, secured, with_relays_later};
+use crate::net::{Host, has_a_trust_list, secured, with_relays_later};
 use crate::peers::{MachineId, Peers};
 use crate::photo::Unopened;
 use crate::post::Post;
@@ -41,6 +41,8 @@ use iroh::{RelayUrl, SecretKey};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
+const NO_TRUST_LIST: &str = "falta a lista de certificados de confiança deste sistema. Instale o \
+                             pacote ca-certificates e tente de novo.";
 
 pub fn run() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -148,6 +150,10 @@ async fn serve(
     talk: Option<Talk>,
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
+    if !has_a_trust_list() {
+        eprintln!("bridge-host: {NO_TRUST_LIST}");
+        return ExitCode::FAILURE;
+    }
     let relays: Vec<RelayUrl> = match mode {
         Mode::Serve | Mode::Join => ACCOUNTS
             .and_then(|place| place.parse().ok())

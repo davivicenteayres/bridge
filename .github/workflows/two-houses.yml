@@ -39,6 +39,7 @@ jobs:
           rustup toolchain install
           cargo build --locked -p fake-accounts -p bridge-host -p bridge-prova --bins
           cargo build --locked -p bridge-host --example open_relay
+          cargo test -p bridge-host --lib --no-run --locked
           tests=$(cargo test -p bridge-host --lib --no-run --locked --message-format=json | jq -r 'select(.executable != null and .target.kind == ["lib"]) | .executable')
           mkdir out
           ../scripts/get-caddy.sh out

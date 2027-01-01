@@ -193,7 +193,7 @@ impl Place {
         opener
     }
 
-    fn types(&self, words: &[&str], answers: &str) -> String {
+    pub(super) fn types(&self, words: &[&str], answers: &str) -> String {
         let mut program = self.runs(&self.programs.host, words, &self.sets(), &self.root);
         program.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut program = program.spawn().unwrap();
