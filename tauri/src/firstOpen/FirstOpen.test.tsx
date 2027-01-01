@@ -179,7 +179,7 @@ test("the login of the first opening says where it is, and always has a way on",
   ]);
   expect(loginOf(null, true, null, null, true).did).toEqual([]);
   const silent = loginOf({ at: "asking", with: "github" }, false, null, null, false, true);
-  expect(silent.page).toContain("Sem resposta da internet. Ainda tentando…");
+  expect(silent.page).toContain("Sem resposta até agora. Ainda tentando…");
   expect(silent.did).toEqual(["giveUp", "giveUp", "later"]);
   const answered = loginOf({ at: "browser", with: "github" }, false, null, null, false, true);
   expect(answered.did).toEqual(["giveUp"]);

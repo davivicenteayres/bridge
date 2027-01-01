@@ -349,6 +349,6 @@ export const firstAccount = {
   later: (): string => (now() === "pt" ? "Entrar depois" : "Sign in later"),
   stillTrying: (): string =>
     now() === "pt"
-      ? "Sem resposta da internet. Ainda tentando…"
-      : "No connection to the server. Still trying…",
+      ? "Sem resposta até agora. Ainda tentando…"
+      : "No response yet. Still trying…",
 };

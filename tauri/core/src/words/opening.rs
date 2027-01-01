@@ -952,8 +952,8 @@ pub mod first_account {
     #[must_use]
     pub fn still_trying() -> &'static str {
         match language::now() {
-            Language::Pt => "Sem resposta da internet. Ainda tentando…",
-            Language::En => "No connection to the server. Still trying…",
+            Language::Pt => "Sem resposta até agora. Ainda tentando…",
+            Language::En => "No response yet. Still trying…",
         }
     }
 }

@@ -451,8 +451,8 @@
       "en": "Sign in later"
     },
     "stillTrying": {
-      "pt": "Sem resposta da internet. Ainda tentando…",
-      "en": "No connection to the server. Still trying…"
+      "pt": "Sem resposta até agora. Ainda tentando…",
+      "en": "No response yet. Still trying…"
     }
   }
 }

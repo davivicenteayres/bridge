@@ -393,7 +393,7 @@ struct AccountModelTests {
         #expect(first.acts == [.giveUp])
         try await asked(desk, 1)
         for _ in 0..<100 where first.acts == [.giveUp] { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(first.acts == [.giveUp, .later] && first.isGoing && first.says == "Sem resposta da internet. Ainda tentando…")
+        #expect(first.acts == [.giveUp, .later] && first.isGoing && first.says == "Sem resposta até agora. Ainda tentando…")
         first.run(.later)
         #expect(wentOn == 1 && !first.isGoing && model.login == nil)
         let page = try #require(URL(string: "https://bridge.example/go/x"))
