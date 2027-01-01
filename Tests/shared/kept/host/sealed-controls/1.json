@@ -1,0 +1,11 @@
+{
+  "confirms": "BEsc3dFdY9+Zn5U/g6g3aqm8pB1lSbvxPZ2jD5N0hWt+VofbX4qcXfR6opXenxPhYqDXI9Rr/1WjKTAFE8xjGZY=",
+  "identity": "2272e65e0c8a6c094f4661973cb816f918c0cd8731db64b56bf0b4bb368a1bdf",
+  "orders": "BJeWe0KWSZue6AO5F7Q2pyd9/xLSq6YU7dVINDbHQAC884H1iCBEmGvTW1Fw1hqqIFT2Qm/SzMFV/38mP+YKn28=",
+  "role": "controls",
+  "sealed": {
+    "body": "{\"role\":\"controls\",\"bridges\":[{\"name\":\"one\",\"session\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=\",\"isSideA\":true,\"ours\":{\"identity\":\"2272e65e0c8a6c094f4661973cb816f918c0cd8731db64b56bf0b4bb368a1bdf\",\"orders\":\"BJeWe0KWSZue6AO5F7Q2pyd9/xLSq6YU7dVINDbHQAC884H1iCBEmGvTW1Fw1hqqIFT2Qm/SzMFV/38mP+YKn28=\",\"confirms\":{\"enclave\":\"BEsc3dFdY9+Zn5U/g6g3aqm8pB1lSbvxPZ2jD5N0hWt+VofbX4qcXfR6opXenxPhYqDXI9Rr/1WjKTAFE8xjGZY=\"},\"role\":\"controls\",\"salt\":\"q/vm6VTMbmf8rzLw5mClf0yRdykVuzRHytzSq0ObW5M=\"},\"theirs\":{\"identity\":\"8f649190f3889926cae334dbe7499e1ab9ad4f88ba1d12deafd65f0f2db5836a\",\"orders\":\"BEQjEuAljEo+K85kN40kz2Usb66lcWFezkYkUFPAks6y3/N60khIiudtS8B8QDJUSZD6HgNHVKk4O8VnaJ3utKs=\",\"confirms\":{\"enclave\":\"BMLbw4yalEB/X0KMgS6muC1YSK1HO5qOuRa2lm7t7ngsj8jN8yosv6e1SXQ4AWdguZ88OemRd7N9eIoMLhilDgA=\"},\"role\":\"controls\",\"salt\":\"pyrG6PvtrrEbWcf/BS1/QvtnI3GTrhNhHQSQUqlFgHw=\"},\"signedHere\":\"+N126GRLHwMP/Mu7q357aM1TQV9RbIFgqvuKPKf+L2X1ekPJx3k8H6HFVbsJHkyaoxehIE+9RcIf81mKrzHDlw==\",\"signedThere\":\"ZIGb7x0boJ5ChqO1Ip2/3yLmsgZCo9sxbfE+3ooiA5KyCjcruOH+NpG5TB1I7DqiJjs5FsL2spQGdSoAOWLMng==\",\"vouched\":null,\"waitingSince\":null,\"called\":null}],\"forgotten\":{},\"forgottenBy\":{}}",
+    "counter": 2,
+    "signature": "71nEhmTSgnXr8yx993/lKBObZiAHVj7MLCeUO4So/FnLCxTkdwvgxSbYLYYipb7xpfR3kBoNR6RGsy8wmH8rPA=="
+  }
+}

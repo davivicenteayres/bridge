@@ -16,6 +16,7 @@ use crate::computers::{Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
+use crate::frozen::Names;
 use crate::hands::{
     Agent, AgentKind, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving,
     LastMessage, Looking, May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying,
@@ -95,31 +96,6 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
         r#"{{"kind":"claude","name":"docs-1","preset":"docs","project":"novo","creates":true,"through":"{long}"}}"#
     );
     assert_eq!(serde_json::to_string(&made).unwrap(), written);
-}
-
-struct Names<'a>(&'a mut BTreeSet<&'static str>);
-
-impl<'de> serde::Deserializer<'de> for Names<'_> {
-    type Error = serde::de::value::Error;
-
-    fn deserialize_any<V: serde::de::Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
-        Err(serde::de::Error::custom("only an enum has names"))
-    }
-
-    fn deserialize_enum<V: serde::de::Visitor<'de>>(
-        self,
-        _: &'static str,
-        names: &'static [&'static str],
-        visitor: V,
-    ) -> Result<V::Value, Self::Error> {
-        self.0.extend(names);
-        self.deserialize_any(visitor)
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
-        unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
-    }
 }
 
 #[test]
