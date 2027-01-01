@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { kindOf, phrasesIn } from "./words-left.ts";
 
 export type Pair = { pt: string; en: string };
 export type Counted = { one: Pair; other: Pair };
@@ -124,7 +125,10 @@ export const made = (): { file: string; code: string }[] =>
     })),
   );
 
-export const bare = (code: string): string => code.replace(/[\s,;{}()]/g, "");
+export const apart = (code: string, file: string): { said: string[]; rest: string } => ({
+  said: phrasesIn(code, kindOf(file)),
+  rest: code.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`/g, "").replace(/[\s,;{}()]/g, ""),
+});
 
 if (import.meta.main) {
   for (const { file, code } of made()) {

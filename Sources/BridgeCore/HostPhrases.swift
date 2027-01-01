@@ -146,8 +146,9 @@ public struct HostPhrases: Sendable, Decodable {
             let time = bits.minutes.filled(UInt64(minutes))
             let asks = fill(steps[Step.big.rawValue], shown, ["size": String(size), "time": time])
             guard let until = big.slowUntil else { return asks }
-            let day = Date(timeIntervalSince1970: Double(until)).formatted(
-                Date.FormatStyle(locale: Language.now.locale, calendar: Calendar(identifier: .gregorian), timeZone: .gmt).day().month(.wide))
+            var universal = Calendar(identifier: .gregorian)
+            universal.timeZone = .gmt
+            let day = Language.day(Date(timeIntervalSince1970: Double(until)), universal)
             return asks + " " + fill(steps[Step.slow.rawValue], shown, ["day": day])
         case .claude: return fill(steps[Step.claude.rawValue], shown)
         case .going(let at, let total):
@@ -258,14 +259,17 @@ public struct HostPhrases: Sendable, Decodable {
     }
 
     func when(_ at: Date, now: Date) -> String {
-        let (calendar, locale) = (Calendar.current, Language.now.locale)
+        let calendar = Calendar.current
         let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
-        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         let day =
-            if calendar.isDate(at, inSameDayAs: now) { bits.today.now } else if let yesterday, calendar.isDate(at, inSameDayAs: yesterday) {
+            if calendar.isDate(at, inSameDayAs: now) {
+                bits.today.now
+            } else if let yesterday, calendar.isDate(at, inSameDayAs: yesterday) {
                 bits.yesterday.now
-            } else { bits.onDay.filled(["day": at.formatted(style.day().month(.wide))]) }
-        return bits.at.filled(["day": day, "clock": at.formatted(style.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))])
+            } else {
+                bits.onDay.filled(["day": Language.day(at)])
+            }
+        return bits.at.filled(["day": day, "clock": Language.clock(at)])
     }
 
     private func more(_ messages: UInt64?) -> String {

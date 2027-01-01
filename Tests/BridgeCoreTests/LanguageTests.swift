@@ -50,4 +50,10 @@ import Testing
         }
         #expect(phrases.when(now, now: now).hasPrefix("hoje às "))
     }
+
+    @Test func theClockHas24HoursInBothLanguages() throws {
+        let evening = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 20, minute: 55)))
+        #expect(Language.clock(evening) == "20:55" && Language.day(evening) == "1 de março")
+        Language.saying(in: .en) { #expect(Language.clock(evening) == "20:55" && Language.day(evening) == "March 1") }
+    }
 }

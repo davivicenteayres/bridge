@@ -32,6 +32,17 @@ public enum Language: String, Sendable, Codable, CaseIterable {
     }
 
     public var locale: Locale { Locale(identifier: self == .pt ? "pt_BR" : "en_US") }
+
+    public static func clock(_ at: Date, _ calendar: Calendar = .current) -> String {
+        at.formatted(
+            .verbatim(
+                "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: now.locale,
+                timeZone: calendar.timeZone, calendar: calendar))
+    }
+
+    public static func day(_ at: Date, _ calendar: Calendar = .current) -> String {
+        at.formatted(Date.FormatStyle(locale: now.locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide))
+    }
 }
 
 public struct Said: Sendable, Equatable, Decodable {

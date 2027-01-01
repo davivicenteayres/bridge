@@ -23,6 +23,20 @@ export const speak = (language: Language): void => {
 
 export const locale = (): string => (spoken === "pt" ? "pt-BR" : "en-US");
 
+export const clock = (at: Date): string =>
+  new Intl.DateTimeFormat("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(at);
+
+export const day = (at: Date, timeZone?: string): string =>
+  new Intl.DateTimeFormat(locale(), {
+    day: "numeric",
+    month: "long",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  }).format(at);
+
 export type Spoken<Words> = Words extends { pt: string; en: string }
   ? string
   : { readonly [Key in keyof Words]: Spoken<Words[Key]> };
