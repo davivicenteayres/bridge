@@ -15,11 +15,25 @@ const words = new Set(common.split(/\s+/));
 const accented = /[ãõáéíóúâêôçàÃÕÁÉÍÓÚÂÊÔÇÀ]/;
 const english = new Set(["as", "do", "no", "se", "as", "for", "terminal", "em", "todos", "nos"]);
 
+const same = new Set(
+  (JSON.parse(readFileSync(new URL("words-same.json", import.meta.url), "utf8")) as string[]).map(
+    (one) => one.toLowerCase(),
+  ),
+);
+const looksSaid = /^[^\p{L}]*\p{Lu}\p{Ll}*(?:[\s.,:;…!?{}()“”]|$)/u;
+
+const isCode = (said: string) =>
+  /^\p{L}?$|^"?[A-Z]:|^\.{0,2}\/|:\/\/|^-\w|^O:|^\d{4}-\d\d-|^[\w-]+(::|\.|,|\/)[\w.,:/-]*\w$/u.test(
+    said.trim(),
+  );
+
 export function isPortuguese(said: string): boolean {
+  if (isCode(said)) return false;
+  const spoken = said.toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (same.has(said.trim().toLowerCase()) || spoken.every((word) => same.has(word))) return false;
   if (accented.test(said)) return true;
-  const spoken = said.toLowerCase().match(/[a-z]+/g) ?? [];
   const known = spoken.filter((word) => words.has(word) && !english.has(word));
-  return known.length > 0 && (spoken.length > 1 || /^[A-Z]/.test(said.trim()));
+  return (known.length > 0 && spoken.length > 1) || looksSaid.test(said);
 }
 
 type Read = { said: string[]; end: number };
@@ -120,10 +134,13 @@ const shownIn = (code: string): string[] => {
   return [...bare.matchAll(/>([^<>]+)(?=<)/g)].map(([, said = ""]) => said.replace(/[{}]/g, " "));
 };
 
+const beforeTests = (code: string) =>
+  code
+    .replace(/#\[cfg\(test\)\]\s*(?:#\[path[^\]]*\]\s*)?mod \w+;/g, "")
+    .split(/#\[cfg\(test\)\]\s*mod \w*tests/)[0] ?? "";
+
 export function leftIn(code: string, file: string): number {
-  const own = file.endsWith(".rs")
-    ? (code.split(/#\[cfg\(test\)\]\s*mod \w*tests/)[0] ?? "")
-    : code;
+  const own = file.endsWith(".rs") ? beforeTests(code) : code;
   const shown = /\.(tsx|html)$/.test(file) ? shownIn(own) : [];
   const typed = file.endsWith(".html") ? [] : phrasesIn(own, kindOf(file));
   return [...typed, ...shown].filter(isPortuguese).length;
