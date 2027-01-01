@@ -49,6 +49,7 @@ const hubWords = [
   "hubNobody",
   "hubHomeForget",
   "hubHomeOff",
+  "hubStopped",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -73,6 +74,8 @@ const more = [
   listed(4, { system: "mac" }),
   listed(5, { name: "Loja", system: "windows" }),
 ];
+
+const copied = listed(2, { name: "Servidor", system: "linux", stopped: "twoOfIt" });
 
 const cloud = listed(8, { name: "Nuvem", system: "linux" });
 
@@ -150,9 +153,16 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubBox", "hubCut", "hubNoClaude", "hubNobody"].includes(
-      word,
-    )
+    [
+      "hubOther",
+      "hubForget",
+      "hubBig",
+      "hubBox",
+      "hubCut",
+      "hubNoClaude",
+      "hubNobody",
+      "hubStopped",
+    ].includes(word)
       ? server.machine
       : HOME,
   );
@@ -202,7 +212,7 @@ export function DemoHub({
       ? [server, ...more]
       : twin
         ? [same, server]
-        : [server];
+        : [word === "hubStopped" ? copied : server];
   const computers = forgets ? [] : rest;
   const inTheAccount =
     word === "hubFull"
@@ -320,6 +330,7 @@ export function DemoHub({
               here={demoHere}
               asksToForget={word === "hubForget"}
               cut={cutWord(standing)}
+              stopped={picked.stopped ?? null}
               onForget={() => setForgets(true)}
             />
           ) : null

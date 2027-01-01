@@ -8,6 +8,7 @@ import type {
   Standing,
   ToldNames,
 } from "../host/people.ts";
+import { stopOf } from "../host/stopped.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -279,7 +280,9 @@ export function spokesOf(
     ...mine,
     ...view.computers.map((one) => {
       const known = inTheAccount.find(({ machine }) => machine === one.machine);
-      return joined(one, view, known?.since ?? null, now, cutWord(view.standing ?? "fine"));
+      const stopped = one.stopped ? stopOf(one.stopped, nameOf(one)).word : null;
+      const cut = cutWord(view.standing ?? "fine") ?? stopped;
+      return joined(one, view, known?.since ?? null, now, cut);
     }),
     ...inTheAccount
       .filter((one) => !one.isYou && !one.isForgotten)

@@ -2,8 +2,10 @@ import { expect, test } from "bun:test";
 import { demoDesk, readEvent } from "../host/desk.ts";
 import { readStanding, type Path, type Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
-import type { HostListed } from "../host/words.ts";
+import { stopOf } from "../host/stopped.ts";
+import { readComputers, stops as allStops, type HostListed } from "../host/words.ts";
 import { pontesLines, enterWord, reachLines, seenAgo, spokesOf, standingLine } from "./hub.ts";
+import stops from "../../../Tests/shared/stopped.json" with { type: "json" };
 import standings from "../../../Tests/shared/standing.json" with { type: "json" };
 
 const machine = "02".repeat(32);
@@ -141,5 +143,18 @@ test("a computer without the account says so, in the same words as the other app
     expect(pontesLines(standing, null, [])).toEqual([]);
     expect(enterWord(standing, [torre])).toBe(enter);
     expect(enterWord(standing, [])).toBeNull();
+  }
+});
+
+test("uma ponte parada diz porquê na roda e no cartão, com as mesmas palavras nos dois apps", () => {
+  expect(stops.map(({ stopped }) => stopped as string)).toEqual([...allStops]);
+  for (const { stopped: said, ...words } of stops) {
+    const [read] = readComputers([{ ...torre, name: "Servidor", vouched: [], stopped: said }]);
+    if (!read?.stopped) throw new Error(`${said} was not read`);
+    expect(stopOf(read.stopped, "Servidor")).toEqual(words);
+    const view = { computers: [read], lists: { [machine]: list }, problems: {} };
+    const paths = { [machine]: { machine, how: "direct" as const, lastSeen: null } };
+    const [seen] = spokesOf(null, { ...view, paths }, [], now);
+    expect(seen).toMatchObject({ line: words.word, under: null, isLinked: false, isWell: false });
   }
 });

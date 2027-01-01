@@ -16,12 +16,14 @@ const AFTER_REOPENING: Duration = Duration::from_secs(15);
 const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
 pub(super) const PROJECT: &str = "side-project";
 
+#[derive(Clone)]
 pub(super) struct Windows {
     pub(super) opener: PathBuf,
     pub(super) killer: PathBuf,
     pub(super) folder: String,
 }
 
+#[derive(Clone)]
 pub(super) struct Programs {
     pub(super) host: PathBuf,
     pub(super) claude: PathBuf,
@@ -152,6 +154,7 @@ impl Place {
         vec![
             ("HOME", root.clone()),
             ("XDG_DATA_HOME", self.sees(&self.root.join("data"))),
+            ("XDG_RUNTIME_DIR", self.sees(&session_folder(&self.root))),
             ("KB_FAKE_CLAUDE_HOME", root),
         ]
     }
@@ -185,6 +188,42 @@ impl Place {
         drop(keyboard);
         let said = program.wait_with_output().unwrap();
         assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn copied(&self, name: &'static str) -> Self {
+        let root = self.root.with_file_name(name);
+        let copy = Command::new("cp")
+            .arg("-a")
+            .args([&self.root, &root])
+            .status();
+        assert!(copy.unwrap().success());
+        Self {
+            root,
+            name,
+            controls: self.controls,
+            bridge: self.bridge.clone(),
+            preset: self.preset.clone(),
+            programs: self.programs.clone(),
+        }
+    }
+
+    fn starts_over(&self) -> String {
+        let mut program = self.runs(
+            &self.programs.host,
+            &["start-over"],
+            &self.sets(),
+            &self.root,
+        );
+        program
+            .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut program = program.spawn().unwrap();
+        let mut keyboard = program.stdin.take().unwrap();
+        keyboard.write_all(b"sim\n").unwrap();
+        drop(keyboard);
+        let said = program.wait_with_output().unwrap();
         String::from_utf8(said.stdout).unwrap()
     }
 
@@ -280,11 +319,9 @@ impl Place {
 
 impl Typed {
     fn at(place: Place, words: &[&str]) -> Self {
-        let session = session_folder(&place.root);
         let host = &place.programs.host;
         let mut program = place.runs(host, words, &place.sets(), &place.root);
         program
-            .env("XDG_RUNTIME_DIR", session)
             .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
             .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
             .stdin(Stdio::piped())
@@ -482,7 +519,7 @@ impl Computer {
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
     }
 
-    pub(super) fn reopens(mut self) -> Self {
+    fn closes(mut self) -> Place {
         let keeps_none = Command::new("true")
             .stdin(Stdio::piped())
             .spawn()
@@ -495,7 +532,11 @@ impl Computer {
             keeps_none,
         ));
         assert!(self.program.wait().unwrap().success());
-        self.place.opens()
+        self.place
+    }
+
+    pub(super) fn reopens(self) -> Self {
+        self.closes().opens()
     }
 
     pub(super) fn dies(&mut self) {
@@ -578,6 +619,108 @@ impl Computer {
             );
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+}
+
+impl Computer {
+    fn finds_two_of(&mut self, other: &str) {
+        let until = Instant::now() + PATIENCE;
+        let is_it = |one: &Value| one["machine"] == other && one["stopped"] == "twoOfIt";
+        loop {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            assert!(ended["done"]["agents"].is_null(), "the copy answered");
+            let all = self
+                .unread
+                .iter()
+                .filter_map(|it| it["computers"].as_array());
+            if all.flatten().any(is_it) {
+                return;
+            }
+            assert!(Instant::now() < until, "it never saw the copy: {ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn sends_nothing_to(&mut self, other: &str) {
+        let until = Instant::now() + AFTER_REOPENING;
+        while Instant::now() < until {
+            let ended = self.does(&json!({"agents": {"on": other}}));
+            assert!(ended == "noRoad" || ended == "forgotten", "{ended}");
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    fn hears_it_was_forgotten(&mut self) {
+        self.until("it was forgotten", |line| {
+            let by = line["forgotYou"].as_array()?;
+            (!by.is_empty()).then_some(Value::Null)
+        });
+    }
+}
+
+pub(super) struct Copied {
+    pub(super) home: Computer,
+    pub(super) server: Computer,
+    copy: Place,
+    on: String,
+}
+
+pub(super) fn is_copied_and_caught(home: Computer, server: Computer, on: &str) -> Copied {
+    step("copiar a pasta do que recebe, e seguir com o original: nada muda");
+    let place = server.closes();
+    let copy = place.copied("copy");
+    let server = place.opens();
+    let mut home = home.reopens();
+    home.reaches(on);
+
+    step("fechar o original e abrir a cópia: é apanhada, e nenhuma ordem passa");
+    let place = server.closes();
+    let copied = copy.opens();
+    home.finds_two_of(on);
+    home.sends_nothing_to(on);
+    let copy = copied.closes();
+
+    step("o original também fica parado, mesmo depois de reabrir os dois");
+    let server = place.opens();
+    let mut home = home.reopens();
+    home.finds_two_of(on);
+    home.sends_nothing_to(on);
+    Copied {
+        home,
+        server,
+        copy,
+        on: on.to_owned(),
+    }
+}
+
+impl Copied {
+    pub(super) fn the_good_one_comes_back(self) -> (Computer, Computer, String) {
+        let Self {
+            mut home,
+            mut server,
+            copy,
+            on,
+        } = self;
+        step("esquecer aqui, e recomeçar e juntar o bom");
+        assert_eq!(home.does(&json!({"forget": {"machine": on}})), "forgot");
+        server.hears_it_was_forgotten();
+        let place = server.closes();
+        let said = place.starts_over();
+        assert!(said.contains("Este computador recomeçou"), "{said}");
+        let mut server = place.opens();
+        server.enters();
+        let here = home.wants(&json!("join"));
+        let [here, _] = join(&mut home, here, &mut server, true);
+        let now = text(&here["joined"]["machine"]);
+        assert_ne!(now, on);
+        home.reaches(&now);
+
+        step("a cópia que ficou de fora continua de fora");
+        let copied = copy.opens();
+        home.sends_nothing_to(&on);
+        home.reaches(&now);
+        copied.closes();
+        (home, server, now)
     }
 }
 
@@ -1041,4 +1184,21 @@ fn two_real_computers_enter_join_and_use_each_other_until_one_forgets() {
         "recusado sempre, por {:.0?}: {said:?}",
         slowest + AFTER_REOPENING
     ));
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and a server: only the CI runs it"]
+fn a_copied_computer_is_caught_with_the_server_silent_and_the_good_one_comes_back() {
+    let mut home = Place::new("at-home", true).opens();
+    let mut server = Place::new("machine", false).opens();
+    home.enters();
+    server.enters();
+    let here = home.wants(&json!("join"));
+    let [here, _] = join(&mut home, here, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    home.reaches(&on);
+    the_server_answers(false);
+    let caught = is_copied_and_caught(home, server, &on);
+    the_server_answers(true);
+    caught.the_good_one_comes_back();
 }

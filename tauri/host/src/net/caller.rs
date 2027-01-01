@@ -1,13 +1,15 @@
 use std::time::Duration;
 
-use iroh::endpoint::{ConnectError, ConnectWithOptsError, ConnectingError, Connection, RecvStream};
+use iroh::endpoint::{
+    ConnectError, ConnectOptions, ConnectWithOptsError, ConnectingError, Connection, RecvStream,
+};
 use iroh::{Endpoint, EndpointAddr, RelayUrl};
 use tokio::time::{Instant, sleep, timeout};
 
 use super::frame::{Frame, MARK};
 use super::{
-    ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, is_direct_now, machine_of,
-    machine_of_address, stays_in,
+    ALPN, Answer, Asked, LONGEST_ACTION, PATIENCE, PIECE_PATIENCE, WITHOUT_MARKS, is_direct_now,
+    machine_of, machine_of_address, stays_in,
 };
 use crate::about_you::{Stamp, Told};
 use crate::called::Called;
@@ -16,6 +18,7 @@ use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
 use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::{Followed, MAX_ANSWER_BYTES, Outcome, Why};
+use crate::marks::{Holds, Mark, NextMark, Took};
 use crate::members::Transcript;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
@@ -40,6 +43,7 @@ pub enum CallError {
     NotUnderstood,
     NotTheSame,
     Forgotten,
+    Stopped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,7 +103,7 @@ impl Caller {
             return Err(CallError::ForeignRelay);
         }
         let there = machine_of_address(&address);
-        let connection = timeout(PATIENCE, endpoint.connect(address, ALPN))
+        let connection = timeout(PATIENCE, connected(endpoint, address))
             .await
             .map_err(|_| CallError::Late)?
             .map_err(|why| why_not(&why))?;
@@ -136,10 +140,43 @@ impl Caller {
     }
 
     pub async fn is_the_same(&self, ours: Transcript) -> Result<(), CallError> {
+        self.is_the_same_marked(ours, None).await
+    }
+
+    pub async fn is_the_same_marked(
+        &self,
+        ours: Transcript,
+        mark: Option<Mark>,
+    ) -> Result<(), CallError> {
         let same = Base64Bytes(ours);
-        match self.ask(&Asked::SameBridge(same)).await? {
+        let asked = match mark.filter(|_| self.knows_marks()) {
+            Some(mark) => Asked::SameBridgeMarked {
+                exchange: same,
+                mark,
+            },
+            None => Asked::SameBridge(same),
+        };
+        match self.ask(&asked).await? {
             Answer::SameBridge(theirs) if theirs == same => Ok(()),
             _ => Err(CallError::NotTheSame),
+        }
+    }
+
+    pub fn knows_marks(&self) -> bool {
+        self.connection.alpn() == ALPN
+    }
+
+    pub async fn mark(&self) -> Result<Holds, CallError> {
+        match self.ask(&Asked::Mark).await? {
+            Answer::Holds(holds) => Ok(holds),
+            _ => Err(CallError::NotUnderstood),
+        }
+    }
+
+    pub async fn give_mark(&self, next: NextMark) -> Result<Took, CallError> {
+        match self.ask(&Asked::TakeMark(next)).await? {
+            Answer::Took(took) => Ok(took),
+            _ => Err(CallError::NotUnderstood),
         }
     }
 
@@ -341,6 +378,9 @@ impl Caller {
             | Asked::Pass(_)
             | Asked::Piece { .. }
             | Asked::SameBridge(_)
+            | Asked::SameBridgeMarked { .. }
+            | Asked::Mark
+            | Asked::TakeMark(_)
             | Asked::Stand(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
@@ -398,9 +438,19 @@ impl Caller {
             .ok_or_else(|| closed(&self.connection))
     }
 
+    pub const fn there(&self) -> MachineId {
+        self.there
+    }
+
     pub const fn connection(&self) -> &Connection {
         &self.connection
     }
+}
+
+async fn connected(endpoint: &Endpoint, address: EndpointAddr) -> Result<Connection, ConnectError> {
+    let also = ConnectOptions::new().with_additional_alpns(vec![WITHOUT_MARKS.to_vec()]);
+    let connecting = endpoint.connect_with_opts(address, ALPN, also).await?;
+    Ok(connecting.await?)
 }
 
 fn refusal(bytes: &[u8]) -> NoPiece {

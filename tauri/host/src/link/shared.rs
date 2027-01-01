@@ -752,6 +752,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 controls: false,
                 waiting: false,
                 vouched: BTreeSet::from([FROM]),
+                stopped: Some(crate::marks::Stopped::TwoOfIt),
             },
             Listed {
                 machine: FROM,
@@ -760,6 +761,7 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 controls: true,
                 waiting: true,
                 vouched: BTreeSet::new(),
+                stopped: None,
             },
         ]),
         ToBridge::ToldNames(vec![ToldName {

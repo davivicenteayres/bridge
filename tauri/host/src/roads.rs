@@ -9,8 +9,9 @@ use crate::confirm::Role;
 use crate::errands::{self, IsFree, Roads};
 use crate::hands::{Cancelled, CoreHands};
 use crate::link::Link;
+use crate::marks::{Mark, Marks};
 use crate::members::Transcript;
-use crate::net::{Caller, Host, Road};
+use crate::net::{CallError, Caller, Host, Road};
 use crate::peers::MachineId;
 use crate::roster::RosterError;
 use crate::signing::NoYes;
@@ -22,10 +23,12 @@ pub struct Bridged {
     pub there: Role,
     pub exchange: Transcript,
     pub name: String,
+    pub is_marked: bool,
 }
 
 #[derive(Clone, Default)]
 pub struct Bridges {
+    marks: Marks,
     open: Arc<watch::Sender<BTreeMap<MachineId, Bridged>>>,
     all: Arc<Mutex<BTreeMap<MachineId, Bridged>>>,
     closed: Arc<watch::Sender<bool>>,
@@ -37,9 +40,86 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Bridges {
+    pub fn with(marks: Marks) -> Self {
+        Self {
+            marks,
+            ..Self::default()
+        }
+    }
+
+    pub const fn marks(&self) -> &Marks {
+        &self.marks
+    }
+
+    pub async fn meet(
+        &self,
+        endpoint: &Endpoint,
+        address: EndpointAddr,
+        relays: &[RelayUrl],
+        bridged: &Bridged,
+    ) -> Result<Caller, CallError> {
+        let line = Caller::meet(endpoint, address, relays, bridged.exchange).await?;
+        self.check(&line, bridged).await?;
+        Ok(line)
+    }
+
+    pub async fn check(&self, line: &Caller, bridged: &Bridged) -> Result<(), CallError> {
+        if !bridged.is_marked {
+            return Ok(());
+        }
+        let machine = line.there();
+        let before = self.marks.why_stopped(machine);
+        let checked = self.marks.check(line, machine, bridged.exchange).await;
+        if self.marks.why_stopped(machine) != before {
+            self.show(&held(&self.all));
+        }
+        checked
+    }
+
+    pub fn lets_in(&self, machine: MachineId, mark: Option<Mark>, knows_marks: bool) -> bool {
+        let Some(bridged) = self.known(machine).filter(|it| it.is_marked) else {
+            return true;
+        };
+        let is_in = self
+            .marks
+            .lets_in(machine, bridged.exchange, mark, knows_marks);
+        if !is_in {
+            self.open.send_modify(|_| ());
+        }
+        is_in
+    }
+
+    pub fn known(&self, machine: MachineId) -> Option<Bridged> {
+        held(&self.all).get(&machine).cloned()
+    }
+
+    pub fn has_stopped(&self, machine: MachineId) -> bool {
+        let is_marked = self.known(machine).is_some_and(|it| it.is_marked);
+        is_marked && self.marks.is_stopped(machine)
+    }
+
+    pub async fn is_stopped(&self, machine: MachineId) {
+        let mut seen = self.open.subscribe();
+        let has_ended = seen
+            .wait_for(|_| self.marks.is_stopped(machine))
+            .await
+            .is_err();
+        if has_ended {
+            std::future::pending().await
+        }
+    }
+
     pub fn put(&self, all: BTreeMap<MachineId, Bridged>) {
         held(&self.shut).retain(|machine| all.contains_key(machine));
         let mut kept = held(&self.all);
+        for (machine, now) in all.iter().filter(|(_, it)| it.is_marked) {
+            if kept.get(machine).map(|it| it.exchange) != Some(now.exchange) {
+                self.marks.starts(*machine, now.exchange);
+            }
+        }
+        if kept.is_empty() {
+            self.marks.sweep(&all.keys().copied().collect());
+        }
         *kept = all;
         self.show(&kept);
     }
@@ -60,7 +140,9 @@ impl Bridges {
         let shown = if self.is_closed() {
             BTreeMap::new()
         } else {
-            kept.clone()
+            let mut shown = kept.clone();
+            shown.retain(|machine, _| !self.marks.is_stopped(*machine));
+            shown
         };
         self.open.send_replace(shown);
     }
@@ -219,7 +301,9 @@ impl Ways {
         let Some((bridged, address)) = known else {
             return false;
         };
-        let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
+        let met = self
+            .bridges
+            .meet(&self.endpoint, address, &self.relays, &bridged);
         self.bridges
             .while_open(met)
             .await
@@ -258,7 +342,7 @@ impl Roads for Ways {
         let confirmer = signer.clone();
         let (endpoint, relays) = (self.endpoint.clone(), self.relays.clone());
         let road = Road::new(endpoint, address, relays, bridged.there, signer, confirmer);
-        Some(road.of_bridge(self.bridges.clone(), bridged.exchange))
+        Some(road.of_bridge(self.bridges.clone(), bridged))
     }
 
     async fn forget(
