@@ -298,8 +298,11 @@ struct HostStuckRow: View {
             Label(text, systemImage: "pause.circle.fill")
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            GrowingButton(button, action: act).buttonStyle(.glass).controlSize(.small)
-            if let other { GrowingButton(other.button, action: other.act).buttonStyle(.glass).controlSize(.small) }
+            VStack(alignment: .trailing, spacing: 8) {
+                GrowingButton(button, action: act)
+                if let other { GrowingButton(other.button, action: other.act) }
+            }
+            .buttonStyle(.glass).controlSize(.small)
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))

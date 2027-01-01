@@ -153,14 +153,16 @@ function StuckCard({
   return (
     <Glass className="host-errand">
       <p role="status">{line}</p>
-      <button type="button" className="capsule" onClick={act}>
-        {button}
-      </button>
-      {other === null ? null : (
-        <button type="button" className="capsule" onClick={other.act}>
-          {other.button}
+      <div className="host-choices">
+        <button type="button" className="capsule" onClick={act}>
+          {button}
         </button>
-      )}
+        {other === null ? null : (
+          <button type="button" className="capsule" onClick={other.act}>
+            {other.button}
+          </button>
+        )}
+      </div>
     </Glass>
   );
 }
