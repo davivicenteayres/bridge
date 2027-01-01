@@ -27,6 +27,8 @@ pub mod forgetting;
 mod frozen;
 pub mod hands;
 pub mod inside;
+#[cfg(unix)]
+pub mod installing;
 pub mod join;
 pub mod joining;
 pub mod joins;

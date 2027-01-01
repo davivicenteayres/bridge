@@ -66,6 +66,7 @@ pub trait World {
     fn stops(&self) -> bool;
     fn starts(&self) -> bool;
     fn answers(&self, sum: &str) -> bool;
+    fn runs(&self, sum: &str) -> bool;
     fn goes_on_after(&self, _step: Step) -> bool {
         true
     }
@@ -241,6 +242,11 @@ fn settle(places: &Places, sum: &str) -> Result<(), Refused> {
 
 fn adopt(world: &impl World, places: &Places, unit: &str, sum: &str) -> Result<Done, Refused> {
     let is_same = fs::read_to_string(&places.unit).is_ok_and(|it| it == unit);
+    if is_same && world.runs(sum) {
+        settle(places, sum)?;
+        return Ok(Done::AlreadyThere);
+    }
+    world.closes_the_door()?;
     if !is_same {
         write(&places.unit, unit.as_bytes(), 0o644).map_err(|_| Refused::NotWritten)?;
         after(world, Step::UnitWritten)?;
@@ -366,6 +372,10 @@ pub fn is_halfway(places: &Places, mine: &Path) -> bool {
         Ok(None) => false,
         Err(_) => true,
     }
+}
+
+pub fn is_noted(places: &Places) -> bool {
+    places.note().exists()
 }
 
 pub fn it_opened(places: &Places) -> io::Result<()> {

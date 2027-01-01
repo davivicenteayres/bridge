@@ -177,6 +177,29 @@ fn only_one_crossing_comes_in_at_a_time() {
 }
 
 #[test]
+fn closed_to_update_nothing_new_begins_and_with_one_open_it_does_not_close() {
+    let place = Place::new();
+    let ledger = place.open();
+    let long = std::time::Duration::from_secs(60);
+    begin(&ledger, &id('a')).unwrap();
+    assert!(!Ledger::has_none_open_at(ledger.folder()));
+    assert_eq!(ledger.closes_for(long), Err(LedgerError::OneAtATime));
+    assert!(begin(&ledger, &id('a')).is_ok(), "the open one goes on");
+    ledger.fate(&id('a'), MAC, AGENT, 101).unwrap();
+    assert!(Ledger::has_none_open_at(ledger.folder()));
+    assert_eq!(ledger.closes_for(long), Ok(()));
+    let comes = begin(&ledger, &id('b')).err();
+    assert_eq!(comes, Some(LedgerError::OneAtATime));
+    let leaves = ledger.paused(&id('c'), MAC, AGENT, stopped(Code::NotChecked), 102);
+    assert_eq!(leaves, Err(LedgerError::OneAtATime));
+    assert_eq!(ledger.closes_for(std::time::Duration::ZERO), Ok(()));
+    let leaves = ledger.paused(&id('c'), MAC, AGENT, stopped(Code::NotChecked), 103);
+    assert_eq!(leaves, Ok(()), "it opens again by itself");
+    assert_eq!(ledger.closes_for(long), Err(LedgerError::OneAtATime));
+    assert!(!Ledger::has_none_open_at(ledger.folder()));
+}
+
+#[test]
 fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let place = Place::new();
     let ledger = place.open();

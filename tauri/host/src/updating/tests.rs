@@ -126,6 +126,10 @@ impl World for Machine {
         self.runs.borrow().as_deref() == Some(sum)
     }
 
+    fn runs(&self, sum: &str) -> bool {
+        self.answers(sum)
+    }
+
     fn goes_on_after(&self, step: Step) -> bool {
         self.cut.get() != Some(step)
     }

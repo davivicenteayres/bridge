@@ -53,6 +53,22 @@ fn what_is_whole_is_read_and_nothing_is_written() {
 }
 
 #[test]
+fn while_the_old_works_a_copy_is_read_and_nothing_of_it_stays() {
+    let kept = kept();
+    let aside = kept._all.0.join("aside");
+    let list = list_or_new(&kept.folder, None, NOW).unwrap();
+    let ledger = Ledger::at(&kept.crossings, NOW).unwrap();
+    let before = everything(&kept._all.0);
+    assert_eq!(reads_a_copy(&kept.folder, &kept.crossings, &aside), Ok(()));
+    assert_eq!(everything(&kept._all.0), before);
+    fs::write(kept.folder.join("you.json"), "torn").unwrap();
+    let told = reads_a_copy(&kept.folder, &kept.crossings, &aside);
+    assert!(matches!(told, Err(NotYet::DoesNotRead(_))), "{told:?}");
+    assert!(!aside.exists(), "no copy of the identity stays");
+    drop((list, ledger));
+}
+
+#[test]
 fn nothing_is_made_where_there_is_nothing() {
     let all = Folder::new();
     let folder = all.0.join("computers");

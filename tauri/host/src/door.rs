@@ -39,6 +39,7 @@ pub enum Says {
     Join,
     StartOver,
     Status,
+    Updates,
     Number(String),
     GivesUp,
 }
@@ -64,6 +65,8 @@ pub enum Tells {
         has_left: bool,
     },
     Ready(Ready),
+    Closed,
+    Moving,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +92,8 @@ pub trait People {
     fn start_over(&self) -> impl Future<Output = Result<bool, Why>>;
 
     fn ready(&self) -> impl Future<Output = Ready>;
+
+    fn closes_to_moves(&self) -> bool;
 }
 
 impl People for Here {
@@ -115,6 +120,10 @@ impl People for Here {
 
     async fn ready(&self) -> Ready {
         (self.looks)().await
+    }
+
+    fn closes_to_moves(&self) -> bool {
+        (self.closes)()
     }
 }
 
@@ -266,6 +275,15 @@ async fn serve(line: UnixStream, people: &impl People) -> bool {
             },
             Says::Status => {
                 drop(tells.send(Tells::Ready(people.ready().await)));
+                return;
+            }
+            Says::Updates => {
+                let is_closed = people.closes_to_moves();
+                drop(tells.send(if is_closed {
+                    Tells::Closed
+                } else {
+                    Tells::Moving
+                }));
                 return;
             }
             Says::Number(_) | Says::GivesUp => return,

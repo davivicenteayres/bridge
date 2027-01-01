@@ -18,6 +18,7 @@ pub enum Command<'a> {
     Uninstall,
     Install,
     Status,
+    Version,
     Allow { off: bool },
     Folder(Folders<'a>),
 }
@@ -112,6 +113,7 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
         ["uninstall"] => Some(Command::Uninstall),
         ["install"] => Some(Command::Install),
         ["status"] => Some(Command::Status),
+        ["version"] => Some(Command::Version),
         ["allow"] => Some(Command::Allow { off: false }),
         ["allow", "--off"] => Some(Command::Allow { off: true }),
         ["folder", "list"] => Some(Command::Folder(Folders::List)),

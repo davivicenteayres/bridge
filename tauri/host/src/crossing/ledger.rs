@@ -3,6 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -276,6 +277,10 @@ impl Crossing {
             Phase::Paused | Phase::Released | Phase::GaveWay => false,
         }
     }
+
+    pub fn is_midway(&self) -> bool {
+        self.is_open() || self.phase.is_coming() || self.phase == Phase::Paused
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -308,6 +313,7 @@ impl From<io::Error> for LedgerError {
 pub struct Ledger {
     folder: PathBuf,
     turn: Mutex<File>,
+    closed_until: Mutex<Option<Instant>>,
 }
 
 impl Ledger {
@@ -331,6 +337,7 @@ impl Ledger {
         let ledger = Self {
             folder: folder.to_owned(),
             turn: Mutex::new(lock),
+            closed_until: Mutex::default(),
         };
         for id in ledger.ids()? {
             match fs::remove_file(ledger.folder_of(&id).join(STUCK)) {
@@ -349,6 +356,40 @@ impl Ledger {
         Ok(ledger)
     }
 
+    fn is_closed(&self) -> bool {
+        let until = self.closed_until.lock();
+        let until = until.unwrap_or_else(PoisonError::into_inner);
+        until.is_some_and(|it| Instant::now() < it)
+    }
+
+    pub fn closes_for(&self, time: Duration) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        if self.read_all()?.iter().any(Crossing::is_midway) {
+            return Err(LedgerError::OneAtATime);
+        }
+        let until = self.closed_until.lock();
+        *until.unwrap_or_else(PoisonError::into_inner) = Instant::now().checked_add(time);
+        Ok(())
+    }
+
+    pub fn has_none_open_at(folder: &Path) -> bool {
+        let Ok(inside) = fs::read_dir(folder) else {
+            return !folder.exists();
+        };
+        inside.into_iter().all(|one| {
+            let Ok(one) = one else { return false };
+            if one.file_name().to_str().and_then(CrossingId::new).is_none() {
+                return true;
+            }
+            match fs::read(one.path().join(STATE)) {
+                Ok(text) => {
+                    serde_json::from_slice::<Crossing>(&text).is_ok_and(|known| !known.is_midway())
+                }
+                Err(why) => why.kind() == io::ErrorKind::NotFound,
+            }
+        })
+    }
+
     pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
         let lock = match File::open(folder.join("lock")) {
             Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(!folder.exists()),
@@ -362,6 +403,7 @@ impl Ledger {
         let ledger = Self {
             folder: folder.to_owned(),
             turn: Mutex::new(lock),
+            closed_until: Mutex::default(),
         };
         ledger.read_all().map(|_| true).or(Ok(false))
     }
@@ -484,7 +526,7 @@ impl Ledger {
             }
         } else {
             let is_busy = self.read_all()?.iter().any(|other| other.phase.is_coming());
-            if is_busy {
+            if is_busy || self.is_closed() {
                 return Err(LedgerError::OneAtATime);
             }
             self.write(&Crossing {
@@ -525,7 +567,7 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| other.phase.is_coming()) {
+        if self.is_closed() || self.read_all()?.iter().any(|other| other.phase.is_coming()) {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {
@@ -743,10 +785,11 @@ impl Ledger {
         if self.known(id, with)?.is_some() {
             return Err(LedgerError::Finished);
         }
-        if self.read_all()?.iter().any(|other| {
+        let is_busy = self.read_all()?.iter().any(|other| {
             matches!(other.phase, Phase::Paused | Phase::Sent)
                 && other.agent.eq_ignore_ascii_case(agent)
-        }) {
+        });
+        if is_busy || self.is_closed() {
             return Err(LedgerError::OneAtATime);
         }
         self.write(&Crossing {

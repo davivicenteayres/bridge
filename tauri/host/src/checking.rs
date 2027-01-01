@@ -1,9 +1,11 @@
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::{fs, io};
 
 use iroh::SecretKey;
 
 use crate::about_you;
+use crate::crossing::bundle::new_folder;
 use crate::crossing::ledger::{Ledger, LedgerError};
 use crate::keyring::{Keyring, ListError, list_as_it_is};
 use crate::last_seen_at::{EVERYWHERE, Ports, bind};
@@ -44,6 +46,44 @@ pub fn reads_all(folder: &Path, crossings: &Path) -> Result<Roster<Keyring>, Not
             "não li as mudanças de agentes guardadas".to_owned(),
         )),
     }
+}
+
+pub fn reads_a_copy(folder: &Path, crossings: &Path, aside: &Path) -> Result<(), NotYet> {
+    let failed = |_| NotYet::NotNow("não consegui copiar os dados para os conferir");
+    drop_the_copy(aside).map_err(failed)?;
+    let (list, moves) = (aside.join("computers"), aside.join("crossings"));
+    let copied = new_folder(aside)
+        .and_then(|()| copy(folder, &list))
+        .and_then(|()| copy(crossings, &moves));
+    let read = copied
+        .map_err(failed)
+        .and_then(|()| reads_all(&list, &moves).map(drop));
+    drop_the_copy(aside).map_err(failed)?;
+    read
+}
+
+pub fn drop_the_copy(aside: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(aside) {
+        Err(why) if why.kind() != io::ErrorKind::NotFound => Err(why),
+        _ => Ok(()),
+    }
+}
+
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    if !from.exists() {
+        return Ok(());
+    }
+    new_folder(to)?;
+    for one in fs::read_dir(from)? {
+        let one = one?;
+        let (kind, name) = (one.file_type()?, one.file_name());
+        if kind.is_dir() && name != "parts" {
+            copy(&one.path(), &to.join(name))?;
+        } else if kind.is_file() {
+            fs::copy(one.path(), to.join(name))?;
+        }
+    }
+    Ok(())
 }
 
 pub fn has_someone_at(door: &Path) -> bool {
