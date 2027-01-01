@@ -26,6 +26,8 @@ fail() {
 [ ! -e "$claude" ] || fail "já há um claude em $claude"
 [ "$half" = home ] || [ ! -e "$ours/presets.json" ] || fail "a Bridge já foi usada aqui"
 [ ! -e "$HOME/.ssh/config" ] || fail "já há um ~/.ssh/config"
+was_new=yes
+[ ! -e "$HOME/Bridge" ] || was_new=no
 work=$(mktemp -d)
 mkdir -p "$shots" "$(dirname "$claude")"
 finish() {
@@ -217,5 +219,9 @@ echo "offline-mac: $(wc -l <"$work/inside" | tr -d ' ') aberturas de agente expe
 echo "offline-mac: o ssh que não responde recebeu $(knocks ssh) ligações."
 echo "offline-mac: sem internet, a Bridge abre, abre agentes, manda mensagens, desliga e retoma."
 echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações: a entrada desiste dele, e sem conta tudo o que é de casa funciona."
-echo "offline-mac: aceitar uma pasta nova correu fora do corte: a Bridge usa o screen, que não trabalha dentro do sandbox-exec."
+if [ "$was_new" = yes ]; then
+  echo "offline-mac: aceitar uma pasta nova correu fora do corte: a Bridge usa o screen, que não trabalha dentro do sandbox-exec."
+else
+  echo "offline-mac: a pasta padrão já existia, e aceitar uma nova não se provou aqui."
+fi
 echo "offline-mac: NÃO PROVADO aqui: quem já entrou na conta, que no Mac pede o chip. Para esse caso, two-houses, no Windows e no Linux."
