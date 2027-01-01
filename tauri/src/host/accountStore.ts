@@ -41,10 +41,12 @@ export type Refused = {
   why: AccountWhy | "unsure" | "notConfirmed" | "boxFailed";
 };
 
+export type Silent = "server" | "here";
+
 export type AccountView = {
   isIn: boolean | null;
   account: Account | null;
-  isSilent: boolean;
+  silent: Silent | null;
   isLooking: boolean;
   you: You;
   login: Login | null;
@@ -74,7 +76,7 @@ export const nobody: You = {
 const nothing: AccountView = {
   isIn: null,
   account: null,
-  isSilent: false,
+  silent: null,
   isLooking: false,
   you: nobody,
   login: null,
@@ -351,7 +353,7 @@ export class AccountStore {
     if (unasked === null) return;
     if (request.kind === "account") {
       this.going.delete(errand);
-      return this.out();
+      return unasked === "nothingKept" ? this.out() : this.silent("here");
     }
     this.lost(errand, request, "lost");
   }
@@ -363,16 +365,16 @@ export class AccountStore {
       machine === null ? [] : [[machine, since] as const],
     );
     const since = { ...this.view.since, ...Object.fromEntries(entered) };
-    const seen = { isSilent: false, isLooking: false };
+    const seen = { silent: null, isLooking: false };
     this.put({ ...seen, isIn: true, account, since, login: hasEntered ? null : login });
   }
 
   private out(): void {
-    this.put({ isIn: false, account: null, isSilent: false, isLooking: false });
+    this.put({ isIn: false, account: null, silent: null, isLooking: false });
   }
 
-  private silent(): void {
-    this.put({ isSilent: true, isLooking: false });
+  private silent(silent: Silent): void {
+    this.put({ silent, isLooking: false });
   }
 
   private opened(errand: number): void {
@@ -403,7 +405,7 @@ export class AccountStore {
     switch (request.kind) {
       case "account":
         if (typeof ended === "object" && "account" in ended) return this.found(ended.account);
-        return whyOf(ended) === "notInAnAccount" ? this.out() : this.silent();
+        return whyOf(ended) === "notInAnAccount" ? this.out() : this.silent("server");
       case "login":
         return this.entered(request.with, ended);
       case "renameMe":
@@ -470,7 +472,7 @@ export class AccountStore {
     this.going.delete(errand);
     switch (request.kind) {
       case "account":
-        return this.silent();
+        return this.silent("here");
       case "login":
         return this.failed(request.with, why);
       case "join": {

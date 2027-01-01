@@ -80,12 +80,13 @@ struct EnterView: View {
 
 struct AwayView: View {
     let owner: AccountOwner
+    let silent: AccountModel.Silent
     let isLooking: Bool
     let look: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            PageHeader(title: "Perfil", subtitle: "Sem contato com o servidor. O que é deste computador continua funcionando.")
+            PageHeader(title: "Perfil", subtitle: silent.line)
             HStack(spacing: 14) {
                 Face(letter: owner.letter, photo: owner.photo, size: 58)
                 Text(verbatim: owner.name.isEmpty ? "A sua conta" : owner.name).scaledFont(.title3) { $0.bold() }.lineLimit(1)
@@ -136,8 +137,8 @@ struct LiveProfile: View {
                 change: { account.act(.switchAccount) }, openLog: { LogFile().show() }
             )
             .task { await account.seeLogins() }
-        } else if account.isSilent {
-            AwayView(owner: account.owner, isLooking: account.isLooking, look: account.look)
+        } else if let silent = account.silent {
+            AwayView(owner: account.owner, silent: silent, isLooking: account.isLooking, look: account.look)
                 .task {
                     while (try? await Task.sleep(for: Self.looksAgain)) != nil {
                         if NSApplication.shared.occlusionState.contains(.visible) { account.look() }

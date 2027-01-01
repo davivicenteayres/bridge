@@ -198,7 +198,7 @@ fn nothing_opens_without_a_list_until_there_is_one() {
     let asked = Instant::now();
     assert_eq!(
         kept.keeper.ask(1, &json!("crossings")),
-        Err(Unasked::NotOpen)
+        Err(Unasked::NothingKept)
     );
     assert!(asked.elapsed() < Duration::from_secs(5));
     assert_eq!(kept.times_opened(), 0);
@@ -374,11 +374,24 @@ fn the_first_entry_opens_it_without_a_list() {
     for what in [json!({"login": {"with": "github"}}), json!("join")] {
         let kept = Kept::with(&format!("{READY}; cat >/dev/null"), false);
         kept.keeper.wake();
-        assert_eq!(kept.keeper.ask(1, &json!("account")), Err(Unasked::NotOpen));
+        let account = kept.keeper.ask(1, &json!("account"));
+        assert_eq!(account, Err(Unasked::NothingKept));
         assert_eq!(kept.times_opened(), 0);
         assert_eq!(kept.keeper.ask(2, &what), Ok(()));
         assert_eq!(kept.keeper.ask(3, &json!("account")), Ok(()));
         assert_eq!(kept.openings(), ["x--join"]);
+    }
+}
+
+#[test]
+fn what_is_kept_and_does_not_open_is_not_the_same_as_nothing_kept() {
+    for name in ["computers.json", "you.json"] {
+        let kept = Kept::with("exit 1", false);
+        let account = kept.keeper.ask(1, &json!("account"));
+        assert_eq!(account, Err(Unasked::NothingKept), "{name}");
+        std::fs::write(kept.folder.join(name), "{}").unwrap();
+        let account = kept.keeper.ask(2, &json!("account"));
+        assert_eq!(account, Err(Unasked::NotOpen), "{name}");
     }
 }
 

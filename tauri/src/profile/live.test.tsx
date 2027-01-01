@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { Login, LoginFailure } from "../host/accountStore.ts";
+import type { Login, LoginFailure, Silent } from "../host/accountStore.ts";
 import { nobody } from "../host/accountStore.ts";
 import { Away, Enter } from "./LiveProfile.tsx";
 import { closedLine } from "./profile.ts";
@@ -69,8 +69,10 @@ test("a login the server closed is said, and is not offered", () => {
   expect(closedLine(null, ["github"])).toBeNull();
 });
 
-const away = (name: string, isLooking = false) =>
-  renderToStaticMarkup(<Away owner={{ ...nobody, name }} isLooking={isLooking} onLook={nothing} />);
+const away = (name: string, isLooking = false, silent: Silent = "server") =>
+  renderToStaticMarkup(
+    <Away owner={{ ...nobody, name }} silent={silent} isLooking={isLooking} onLook={nothing} />,
+  );
 
 test("with a silent server the profile says who you are, and never asks to enter", () => {
   const page = away("Ana");
@@ -83,4 +85,7 @@ test("with a silent server the profile says who you are, and never asks to enter
   expect(page).not.toContain("disabled");
   expect(away("Ana", true)).toContain("disabled");
   expect(away("")).toContain("A sua conta");
+  const here = away("Ana", false, "here");
+  expect(here).toContain("Não deu para abrir a sua conta agora.");
+  expect(here).not.toContain("servidor");
 });

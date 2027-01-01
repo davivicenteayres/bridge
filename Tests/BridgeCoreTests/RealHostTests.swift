@@ -78,7 +78,7 @@ private struct TestKeys: HostKeys, Decodable {
         let keeper = keeper(at: "empty") { line in said.withLock { $0.append(line) } }
         var events = keeper.events.makeAsyncIterator()
         await keeper.start()
-        await #expect(throws: HostUnasked.notOpen) { try await keeper.ask(.account) }
+        await #expect(throws: HostUnasked.nothingKept) { try await keeper.ask(.account) }
         try await Task.sleep(for: .seconds(3))
         #expect(try await running() == 0)
         let errand = try await keeper.ask(.login(with: .github))

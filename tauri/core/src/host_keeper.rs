@@ -54,6 +54,7 @@ pub enum Closing {
 #[serde(rename_all = "camelCase")]
 pub enum Unasked {
     NotOpen,
+    NothingKept,
     TooLong,
     AlreadyAsked,
 }
@@ -293,6 +294,17 @@ impl HostKeeper {
     }
 
     pub fn ask(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
+        self.sends(errand, what).map_err(|why| {
+            let is_kept = self.0.joins(what) || self.0.list().is_some();
+            if why == Unasked::NotOpen && !is_kept {
+                Unasked::NothingKept
+            } else {
+                why
+            }
+        })
+    }
+
+    fn sends(&self, errand: u64, what: &Value) -> Result<(), Unasked> {
         let line = json!({"wants": {"errand": errand, "what": what}}).to_string();
         if !fits(what) || line.len() >= LONGEST_LINE {
             return Err(Unasked::TooLong);

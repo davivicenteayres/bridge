@@ -363,7 +363,7 @@ struct ProfileDemo: View {
         case .enter: enter(nil)
         case .enterOther: enter(.failed(.github, LoginFailure(why: .said(.inAnotherAccount), times: 1)))
         case .enterSwitched: enter(nil, hasLeftOld: true)
-        case .profileAway: AwayView(owner: owner, isLooking: false) {}
+        case .profileAway: AwayView(owner: owner, silent: .server, isLooking: false) {}
         default: profile
         }
     }

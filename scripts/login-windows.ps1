@@ -81,6 +81,14 @@ function Push-Button([string]$name) {
   }
 }
 
+function Test-Enabled([string]$name) {
+  foreach ($element in @(Get-Elements)) {
+    try { if ($element.Current.Name -ceq $name -and $element.Current.IsEnabled) { return $true } }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+  }
+  return $false
+}
+
 function Open-Bridge {
   Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c", "`"$work\app\run.cmd`"" -WorkingDirectory "$work\app" -Credential $who -LoadUserProfile -WindowStyle Hidden
   $script:found = $null
@@ -264,9 +272,11 @@ avatars.githubusercontent.com {
   if (-not ($words -join " ").Contains("Sem contato com o servidor.")) { throw "o Perfil não diz que o servidor não responde: $($words -join ' | ')" }
   Write-Host "login-windows: com o servidor em baixo, a Bridge volta a abrir, mostra os agentes daqui e não esquece a conta."
 
+  Wait-Until "a Bridge deixar de perguntar" { Test-Enabled "Tentar de novo" }
   $door = Open-Door
   $started += $door
   Wait-Until "a conta voltar sozinha ao Perfil, com o servidor de volta" { @(Get-Words) -ccontains "Computadores nesta conta" }
+  Clear-OtherWindows $app.Id
   (Save-Window "login-9-server-back").Dispose()
   Write-Host "login-windows: o servidor volta, e o Perfil completa-se sem ninguém tocar."
 }
