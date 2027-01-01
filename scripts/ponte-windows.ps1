@@ -18,7 +18,7 @@ function Push-Linux {
     $press = $null
     try {
       if ($element.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button) { continue }
-      if (-not $element.Current.Name.Trim().StartsWith($Linux, [System.StringComparison]::Ordinal)) { continue }
+      if (-not "$($element.Current.Name)".Trim().StartsWith($Linux, [System.StringComparison]::Ordinal)) { continue }
       if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
       if ($element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return $true }
     }
