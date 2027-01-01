@@ -327,6 +327,11 @@ impl Typed {
         writeln!(self.keyboard, "{line}").unwrap();
     }
 
+    fn ends(mut self) -> Place {
+        assert!(self.program.wait().unwrap().success());
+        self.place
+    }
+
     fn closes(mut self) {
         self.program.kill().unwrap();
         self.program.wait().unwrap();
@@ -341,11 +346,15 @@ fn session_folder(root: &Path) -> PathBuf {
 }
 
 fn joins_by_the_terminal(home: &mut Computer) -> (Typed, String) {
-    let mut third = Typed::at(Place::new("third", false), &["join"]);
-    third.shows("Entrar com: 1 GitHub, 2 Google.");
-    third.types("1");
-    third.shows("digite este código: AB-CD");
+    let mut enters = Typed::at(Place::new("third", false), &["login"]);
+    enters.shows("Entrar com: 1 GitHub, 2 Google.");
+    enters.types("1");
+    enters.shows("digite este código: AB-CD");
+    enters.shows("Este computador entrou na conta");
+    let mut third = Typed::at(enters.ends(), &["join"]);
     third.shows("À espera do outro computador");
+    let said = third.said.lock().unwrap().clone();
+    assert!(!said.contains("Entrar com"), "{said}");
     let here = home.wants(&json!("join"));
     let shown_here = shown(&home.news(here, "met"));
     let after = third.shows("Digite no outro computador este número: ");

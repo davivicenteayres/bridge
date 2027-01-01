@@ -25,6 +25,7 @@ import Observation
 
     private(set) var isIn: Bool?
     private(set) var account: HostAccount?
+    private(set) var isSilent = false
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
     private(set) var logins: [HostProvider]?
@@ -291,8 +292,11 @@ import Observation
         }
     }
 
+    var isLooking: Bool { isGoing(.account) }
+
     private func out() {
         isIn = false
+        isSilent = false
         account = nil
     }
 
@@ -319,11 +323,12 @@ import Observation
         switch ended {
         case .account(let account):
             isIn = true
+            isSilent = false
             self.account = account
             since.merge(ComputerHub.since(account.machines)) { $1 }
             if case .failed(_, let failure) = login, failure.why == .lost { login = nil }
         case .notDone(.notInAnAccount): out()
-        default: break
+        default: isSilent = true
         }
     }
 
@@ -382,7 +387,7 @@ import Observation
     private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
         going[errand] = nil
         switch request {
-        case .account: break
+        case .account: isSilent = true
         case .login(let provider): failed(provider, why)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
         case .nameComputer: hasFailedToName = true

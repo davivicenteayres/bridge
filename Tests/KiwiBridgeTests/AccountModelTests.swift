@@ -129,6 +129,25 @@ struct AccountModelTests {
         #expect(model.isIn == true && model.account == seen)
     }
 
+    @Test("abrir com o servidor calado não pede para entrar, e a conta volta quando ele responde")
+    func openingWithASilentServer() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        for (at, why) in [HostWhy.noAnswer, .failed].enumerated() {
+            model.look()
+            try await asked(desk, at + 1)
+            #expect(model.isLooking)
+            model.hear(.news(errand: UInt64(at + 1), .ended(.notDone(why))))
+            #expect(model.isIn == nil && model.account == nil && model.isSilent && !model.isLooking)
+            #expect(model.owner.name == "Ana")
+        }
+        model.look()
+        try await asked(desk, 3)
+        #expect(model.isSilent && model.isLooking)
+        model.hear(.news(errand: 3, .ended(.account(seen))))
+        #expect(model.isIn == true && model.account == seen && !model.isSilent)
+    }
+
     @Test("desistir logo depois de pedir não pede nada")
     func givingUpAtOnce() async throws {
         let desk = AskedDesk()
