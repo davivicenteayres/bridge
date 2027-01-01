@@ -416,5 +416,35 @@
       "pt": "todas as ferramentas",
       "en": "all tools"
     }
+  },
+  "presetBits": {
+    "shortcutHint": {
+      "pt": "atalho",
+      "en": "shortcut"
+    },
+    "noShortcut": {
+      "pt": "sem atalho",
+      "en": "no shortcut"
+    },
+    "others": {
+      "pt": "os seus outros computadores",
+      "en": "your other computers"
+    },
+    "fromOutside": {
+      "pt": "De fora",
+      "en": "From outside"
+    },
+    "fromOutsideTag": {
+      "pt": "de fora",
+      "en": "from outside"
+    },
+    "million": {
+      "pt": "1 milhão",
+      "en": "1 million"
+    },
+    "thousands": {
+      "pt": "{tokens} mil",
+      "en": "{tokens}k"
+    }
   }
 }

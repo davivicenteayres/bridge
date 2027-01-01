@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use bridge_core::words::presets::preset_problems;
 use bridge_core::{AgentRole, ClaudeModels, Preset, PresetChoices, PresetStore};
 use tauri::State;
 
@@ -26,7 +27,7 @@ impl Presets {
             .map_err(|e| e.to_string())?
             .into_iter()
             .find(|preset| preset.id == id)
-            .ok_or_else(|| format!("Não achei o preset {id}."))
+            .ok_or_else(|| preset_problems::not_found(id))
     }
 
     pub fn role(&self, id: &str) -> Option<AgentRole> {

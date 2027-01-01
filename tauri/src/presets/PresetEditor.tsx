@@ -20,6 +20,7 @@ import {
   type Preset,
 } from "./presets.ts";
 import {
+  presetBits,
   presetElsewhere,
   presetFields,
   presetHints,
@@ -141,7 +142,7 @@ export function PresetEditor({
             aria-label={presetFields.shortcut()}
             className="mono shortcut"
             value={draft.shortcut}
-            placeholder="atalho"
+            placeholder={presetBits.shortcutHint()}
             onChange={(event) => change({ shortcut: event.target.value })}
           />
           <small className="secondary">{shortcutHint(draft.shortcut)}</small>

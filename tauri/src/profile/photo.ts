@@ -1,10 +1,12 @@
+import { profilePage } from "../words/profile.ts";
+
 export const SIDE = 128;
 const MOST_BYTES = 50 * 1024 * 1024;
 const MOST_DOTS = 50_000_000;
 
 export const photoProblems = {
-  notOpened: "Não consegui abrir essa imagem. Escolha outra.",
-  tooBig: "Essa imagem é grande demais.",
+  notOpened: profilePage.photoNotOpened,
+  tooBig: profilePage.photoTooBig,
 } as const;
 export type PhotoProblem = keyof typeof photoProblems;
 

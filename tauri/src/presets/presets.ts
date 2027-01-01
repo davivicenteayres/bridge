@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { roles, type Role } from "../characters/characters.ts";
 import { windowsAgentList } from "../words/agents.ts";
 import {
+  presetBits,
   presetFields,
   presetHints,
   presetProblems,
@@ -193,13 +194,15 @@ export function summaryOf(preset: Preset, choices: Choices): string {
 }
 
 export function shortcutHint(shortcut: string): string {
-  if (shortcut === "") return "sem atalho";
+  if (shortcut === "") return presetBits.noShortcut();
   if (shortcut === "lead") return presetsPage.oneLead();
   return presetsPage.turnInto({ name: shortcut });
 }
 
 export function windowText(tokens: number): string {
-  return tokens >= 1_000_000 ? "1 milhão" : `${Math.floor(tokens / 1000)} mil`;
+  return tokens >= 1_000_000
+    ? presetBits.million()
+    : presetBits.thousands({ tokens: String(Math.floor(tokens / 1000)) });
 }
 
 export const windowSlider = { min: 200_000, max: 1_000_000, step: 50_000 } as const;

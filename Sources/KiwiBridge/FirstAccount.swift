@@ -2,11 +2,17 @@ import BridgeCore
 
 @MainActor
 struct FirstAccount {
-    enum Act: String {
-        case giveUp = "Cancelar"
-        case change = "Trocar de conta…"
-        case openLog = "Abrir o log"
-        case later = "Entrar depois"
+    enum Act {
+        case giveUp, change, openLog, later
+
+        var label: String {
+            switch self {
+            case .giveUp: Words.Buttons.cancel
+            case .change: Words.ProfilePage.change
+            case .openLog: Words.ProfilePage.openLog
+            case .later: Words.FirstPage.later
+            }
+        }
     }
 
     let model: AccountModel

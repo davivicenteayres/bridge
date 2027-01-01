@@ -10,15 +10,15 @@ extension FirstOpen {
         var start: Double
     }
 
-    static let desk = Spoke(kind: .desk, x: 262, y: -318, name: "Desktop", agent: .builder, start: 1.3)
-    static let spokes = [
+    static var desk: Spoke { Spoke(kind: .desk, x: 262, y: -318, name: Words.FirstHub.desktop, agent: .builder, start: 1.3) }
+    static var spokes: [Spoke] { [
         desk,
-        Spoke(kind: .cloud, x: 345, y: 0, name: "Nuvem", agent: .reviewer, start: 2.1),
-        Spoke(kind: .server, x: 262, y: 318, name: "Servidor", agent: .bugHunter, start: 2.9),
-        Spoke(kind: .desk, x: -262, y: 318, name: "Outro desktop", agent: .builder, start: 3.7),
-        Spoke(kind: .cloud, x: -345, y: 0, name: "VM na nuvem", agent: .releaser, start: 4.5),
-        Spoke(kind: .note, x: -262, y: -318, name: "Outro notebook", agent: .explorer, start: 5.3),
-    ]
+        Spoke(kind: .cloud, x: 345, y: 0, name: Words.FirstHub.cloud, agent: .reviewer, start: 2.1),
+        Spoke(kind: .server, x: 262, y: 318, name: Words.FirstHub.server, agent: .bugHunter, start: 2.9),
+        Spoke(kind: .desk, x: -262, y: 318, name: Words.FirstHub.otherDesktop, agent: .builder, start: 3.7),
+        Spoke(kind: .cloud, x: -345, y: 0, name: Words.FirstHub.cloudVm, agent: .releaser, start: 4.5),
+        Spoke(kind: .note, x: -262, y: -318, name: Words.FirstHub.otherLaptop, agent: .explorer, start: 5.3),
+    ] }
 
     public static let loop = 12.6..<21.5
 
@@ -121,15 +121,15 @@ extension FirstOpen {
             let first = index == 0
             let share = first ? (swapped ? noteDone : deskDone) : wrapped((clock - spoke.start) / (20 + Double(index)) * 1.02 + 0.08)
             shapes += stage.label(
-                spoke.x, spoke.y, far, first && swapped ? "Notebook" : spoke.name, progress: share, alpha: shown(spoke) * (first ? turnover : 1))
+                spoke.x, spoke.y, far, first && swapped ? Words.FirstHub.laptop : spoke.name, progress: share, alpha: shown(spoke) * (first ? turnover : 1))
         }
         let here = ramp(t, 0.5, 0.4) * turnover
-        shapes += stage.label(0, 0, centre, swapped ? "Desktop" : "Notebook", progress: swapped ? deskDone : noteDone, alpha: here)
+        shapes += stage.label(0, 0, centre, swapped ? Words.FirstHub.desktop : Words.FirstHub.laptop, progress: swapped ? deskDone : noteDone, alpha: here)
         if here > 0 {
             let at = stage.project(0, 0)
             let top = at.y + (centre * tilt + 30) * stage.zoom + 18
             shapes.append(rect(at.x - 62, top, 124, 24, 12, .live, here))
-            shapes.append(text(at.x, top + 16.5, 13, .onLive, "Você está aqui", weight: 700, alpha: here))
+            shapes.append(text(at.x, top + 16.5, 13, .onLive, Words.FirstHub.youAreHere, weight: 700, alpha: here))
         }
         return shapes
     }

@@ -224,3 +224,15 @@ extension Words {
         public static var allTools: String { Language.now == .pt ? "todas as ferramentas" : "all tools" }
     }
 }
+
+extension Words {
+    public enum PresetBits {
+        public static var shortcutHint: String { Language.now == .pt ? "atalho" : "shortcut" }
+        public static var noShortcut: String { Language.now == .pt ? "sem atalho" : "no shortcut" }
+        public static var others: String { Language.now == .pt ? "os seus outros computadores" : "your other computers" }
+        public static var fromOutside: String { Language.now == .pt ? "De fora" : "From outside" }
+        public static var fromOutsideTag: String { Language.now == .pt ? "de fora" : "from outside" }
+        public static var million: String { Language.now == .pt ? "1 milhão" : "1 million" }
+        public static func thousands(tokens: String) -> String { Language.now == .pt ? "\(tokens) mil" : "\(tokens)k" }
+    }
+}

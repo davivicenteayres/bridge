@@ -16,7 +16,13 @@ import {
   type PresetActions,
   type PresetsState,
 } from "./presets.ts";
-import { presetAsks, presetButtons, presetElsewhere, presetsPage } from "../words/presets.ts";
+import {
+  presetBits,
+  presetAsks,
+  presetButtons,
+  presetElsewhere,
+  presetsPage,
+} from "../words/presets.ts";
 import { buttons as said } from "../words/shared.ts";
 
 type Ask = { title: string; says: string; yes: string; run: () => void };
@@ -101,7 +107,7 @@ function PresetList({
               ) : null}
               {outsideOf(preset, onMac) !== "off" ? (
                 <span className="pill" title={presetElsewhere.name()}>
-                  {outsideOf(preset, onMac) === "on" ? "de fora" : "Windows"}
+                  {outsideOf(preset, onMac) === "on" ? presetBits.fromOutsideTag() : "Windows"}
                 </span>
               ) : null}
               {preset.skipPermissions ? (

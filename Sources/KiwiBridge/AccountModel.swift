@@ -28,8 +28,8 @@ import Observation
 
         var line: String {
             switch self {
-            case .server: "Sem contato com o servidor. O que é deste computador continua funcionando."
-            case .here: "Não deu para abrir a sua conta agora. A Bridge tenta de novo sozinha."
+            case .server: Words.ProfilePage.noServer
+            case .here: Words.ProfilePage.notOpened
             }
         }
     }

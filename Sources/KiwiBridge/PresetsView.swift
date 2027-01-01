@@ -63,19 +63,19 @@ struct PresetsView: View {
         }
         .alert(Words.PresetAsks.skip(name: editor.draft.name), isPresented: $confirmingSkip) {
             Button(Words.PresetButtons.turnOn, role: .destructive) { editor.draft.skipPermissions = true }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
             Text(Words.PresetAsks.skipSays)
         }
         .alert(Words.PresetAsks.reset(name: editor.saved.name), isPresented: $confirmingReset) {
             Button(Words.PresetButtons.reset, role: .destructive) { resetToCcd() }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
             Text(Words.PresetAsks.resetSays)
         }
         .alert(Words.PresetAsks.delete(name: editor.saved.name), isPresented: $confirmingDelete) {
             Button(Words.PresetButtons.delete, role: .destructive) { deleteSelected() }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
             Text(Words.PresetAsks.deleteSays)
         }
@@ -120,7 +120,7 @@ struct PresetsView: View {
                 HStack(spacing: 10) {
                     TextField(Words.PresetFields.name, text: $model.presetEditor.draft.name)
                         .textFieldStyle(.roundedBorder).frame(width: 220)
-                    TextField("atalho", text: $model.presetEditor.draft.shortcut)
+                    TextField(Words.PresetBits.shortcutHint, text: $model.presetEditor.draft.shortcut)
                         .textFieldStyle(.roundedBorder).frame(width: 80)
                         .scaledFont(.body) { $0.monospaced() }
                     Text(shortcutHint).scaledFont(.callout).foregroundStyle(.secondary)
@@ -197,7 +197,7 @@ struct PresetsView: View {
                     choiceText(ReadOutsideTexts.name, ReadOutsideTexts.says(editor.draft))
                 }
             }
-            row("De fora", "os seus outros computadores") {
+            row(Words.PresetBits.fromOutside, Words.PresetBits.others) {
                 HStack(alignment: .top, spacing: 12) {
                     Toggle(EloSessionTexts.presetSwitch, isOn: $model.presetEditor.draft.opensElsewhere)
                         .toggleStyle(.switch).labelsHidden()
@@ -283,7 +283,7 @@ struct PresetsView: View {
 
     private var shortcutHint: String {
         let s = editor.draft.shortcut
-        if s.isEmpty { return "sem atalho" }
+        if s.isEmpty { return Words.PresetBits.noShortcut }
         if s == "lead" { return Words.PresetsPage.oneLead }
         return Words.PresetsPage.turnInto(name: s)
     }
@@ -468,7 +468,7 @@ struct WindowSlider: View {
     }
 
     static func text(_ tokens: Int) -> String {
-        tokens >= 1_000_000 ? "1 milhão" : "\(tokens / 1000) mil"
+        tokens >= 1_000_000 ? Words.PresetBits.million : Words.PresetBits.thousands(tokens: String(tokens / 1000))
     }
 }
 
@@ -495,7 +495,7 @@ struct ToolChips: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 3)
             .background(on ? AnyShapeStyle(.live.opacity(0.12)) : AnyShapeStyle(Color.secondary.opacity(0.12)), in: .capsule)
-            .accessibilityLabel(on ? text : "\(text), fora")
+            .accessibilityLabel(on ? text : text + Words.PresetsPage.butNot)
     }
 }
 

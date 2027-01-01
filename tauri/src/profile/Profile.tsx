@@ -19,6 +19,8 @@ import {
   sitesOf,
   type ProfileRow,
 } from "./profile.ts";
+import { profileAsks, profileMarked, profilePage } from "../words/profile.ts";
+import { buttons, tabs } from "../words/shared.ts";
 
 export type ProfileActs = {
   onRename: (name: string) => void;
@@ -69,19 +71,19 @@ function PhotoButtons({ owner, photo }: { owner: You; photo: PhotoActs }) {
         }}
       />
       <button type="button" className="capsule" onClick={() => field.current?.click()}>
-        Trocar foto…
+        {profilePage.choosePhoto()}
       </button>
       {owner.hasAccountPhoto && !owner.usesAccountPhoto ? (
         <button type="button" className="capsule" onClick={photo.onUseAccount}>
-          Usar a da conta
+          {profilePage.accountPhoto()}
         </button>
       ) : null}
       {owner.photo === null ? null : (
         <button type="button" className="capsule" onClick={photo.onRemove}>
-          Tirar a foto
+          {profilePage.removePhoto()}
         </button>
       )}
-      {problem === null ? null : <p role="alert">{photoProblems[problem]}</p>}
+      {problem === null ? null : <p role="alert">{photoProblems[problem]()}</p>}
     </div>
   );
 }
@@ -103,10 +105,10 @@ function Nickname({
     setEdited(null);
   }
   return (
-    <Glass className="card profile-you" label="Apelido">
+    <Glass className="card profile-you" label={profilePage.nickname()}>
       <Face name={edited ?? owner.name} photo={owner.photo} />
       <label>
-        <span className="callout">Apelido</span>
+        <span className="callout">{profilePage.nickname()}</span>
         <input
           ref={field}
           type="text"
@@ -118,7 +120,7 @@ function Nickname({
             if (event.key === "Enter") field.current?.blur();
           }}
         />
-        <small className="secondary">É assim que os seus computadores mostram você.</small>
+        <small className="secondary">{profilePage.nicknameLine()}</small>
       </label>
       <PhotoButtons owner={owner} photo={photo} />
     </Glass>
@@ -135,8 +137,8 @@ function Computers({
   onRemove: (number: number) => void;
 }) {
   return (
-    <Glass className="card settings" label="Computadores nesta conta">
-      <h2>Computadores nesta conta</h2>
+    <Glass className="card settings" label={profilePage.computers()}>
+      <h2>{profilePage.computers()}</h2>
       <ul className="rows profile-computers">
         {rows.map((row) => (
           <li key={row.number}>
@@ -153,7 +155,7 @@ function Computers({
               )}
               {row.mayRemove ? (
                 <button type="button" className="capsule" onClick={() => onRemove(row.number)}>
-                  Não fui eu
+                  {profilePage.notMe()}
                 </button>
               ) : null}
             </span>
@@ -187,27 +189,20 @@ export function SwitchAsk({
 }) {
   return (
     <Modal onCancel={onDone}>
-      <Glass className="ask" label="Trocar de conta?">
-        <h2 className="ask-title">Trocar de conta?</h2>
-        <p className="ask-message">
-          As pontes deste computador caem, e você junta os outros de novo com a conta nova. Os
-          agentes continuam.
-        </p>
-        {onDelete ? (
-          <p className="ask-message ask-note">
-            Este é o único computador da conta antiga. Ela fica vazia no nosso servidor.
-          </p>
-        ) : null}
+      <Glass className="ask" label={profileAsks.change()}>
+        <h2 className="ask-title">{profileAsks.change()}</h2>
+        <p className="ask-message">{profileAsks.changeSays()}</p>
+        {onDelete ? <p className="ask-message ask-note">{profileAsks.changeAlone()}</p> : null}
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onDone}>
-            Cancelar
+            {buttons.cancel()}
           </button>
           <button type="button" className="capsule danger" onClick={onSwitch}>
-            Trocar de conta
+            {profileAsks.changeYes()}
           </button>
           {onDelete ? (
             <button type="button" className="capsule ask-aside" onClick={onDelete}>
-              Apagar a conta antiga…
+              {profileAsks.deleteOld()}
             </button>
           ) : null}
         </div>
@@ -236,7 +231,7 @@ function Ask({
   onAsk: (ask: ProfileAsk) => void;
 }) {
   const known = providersOf(owner.provider);
-  const ofSite = sitesOf(owner.provider, "do");
+  const ofSite = sitesOf(owner.provider);
   const then = (act: () => void) => () => {
     onDone();
     act();
@@ -244,22 +239,19 @@ function Ask({
   if (ask.at === "removed") {
     return (
       <Modal onCancel={onDone}>
-        <Glass className="ask" label="O computador saiu da sua conta">
-          <h2 className="ask-title">O computador saiu da sua conta</h2>
+        <Glass className="ask" label={profileAsks.removed()}>
+          <h2 className="ask-title">{profileAsks.removed()}</h2>
+          <p className="ask-message">{profileAsks.removedSays()}</p>
           <p className="ask-message">
-            Ele não tem ponte com este computador nem com os que estão ligados a este.
-          </p>
-          <p className="ask-message">
-            <b>Alguém entrou na sua conta {ofSite}.</b> Se você não trocar a senha, essa pessoa
-            entra de novo.
+            <b>{profileAsks.someone({ sites: ofSite })}</b> {profileAsks.someoneAgain()}
           </p>
           <ol className="ask-message ask-steps">
-            <li>Troque a senha {ofSite}.</li>
-            <li>Lá, desconecte os aparelhos que não conhece.</li>
+            <li>{profileAsks.changePassword({ sites: ofSite })}</li>
+            <li>{profileAsks.dropOthers()}</li>
           </ol>
           <div className="ask-buttons">
             <button type="button" className="capsule" onClick={onDone}>
-              Agora não
+              {profileAsks.notNow()}
             </button>
             {known.map((one, at) => (
               <button
@@ -269,7 +261,7 @@ function Ask({
                 autoFocus={at === 0}
                 onClick={then(() => acts.onOpenProvider(one))}
               >
-                Abrir o {providerName[one]}
+                {profilePage.open({ site: providerName[one] })}
               </button>
             ))}
           </div>
@@ -280,18 +272,15 @@ function Ask({
   if (ask.at === "leave") {
     return (
       <Modal onCancel={onDone}>
-        <Glass className="ask" label="Sair da conta?">
-          <h2 className="ask-title">Sair da conta?</h2>
-          <p className="ask-message">
-            Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes
-            ficam guardadas, e os agentes abertos continuam.
-          </p>
+        <Glass className="ask" label={profileAsks.leave()}>
+          <h2 className="ask-title">{profileAsks.leave()}</h2>
+          <p className="ask-message">{profileAsks.leaveSays()}</p>
           <div className="ask-buttons">
             <button type="button" className="capsule" autoFocus onClick={onDone}>
-              Cancelar
+              {buttons.cancel()}
             </button>
             <button type="button" className="capsule danger" onClick={then(acts.onLeave)}>
-              Sair
+              {profileAsks.leaveYes()}
             </button>
           </div>
         </Glass>
@@ -312,20 +301,16 @@ function Ask({
   const notTold = notToldLine(account, computers, here);
   return (
     <Modal onCancel={onDone}>
-      <Glass className="ask" label="Apagar a conta?">
-        <h2 className="ask-title">Apagar a conta?</h2>
-        <p className="ask-message">
-          O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se
-          encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo
-          nela.
-        </p>
+      <Glass className="ask" label={profileAsks.delete()}>
+        <h2 className="ask-title">{profileAsks.delete()}</h2>
+        <p className="ask-message">{profileAsks.deleteSays()}</p>
         {notTold ? <p className="ask-message ask-note">{notTold}</p> : null}
         <p className="ask-message">
           <b>{words.first}</b> {words.rest}
         </p>
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onDone}>
-            Cancelar
+            {buttons.cancel()}
           </button>
           {known.map((one) => (
             <button
@@ -334,9 +319,7 @@ function Ask({
               className="capsule danger"
               onClick={then(() => acts.onDelete(one))}
             >
-              {owner.provider === null
-                ? words.yes.replace("de novo", `com ${providerName[one]}`)
-                : words.yes}
+              {owner.provider === null ? words.yesWith({ site: providerName[one] }) : words.yes}
             </button>
           ))}
         </div>
@@ -374,7 +357,7 @@ export function Profile({
   const marked = markedOf(account, computers, here, owner.provider, now);
   return (
     <Page
-      title="Perfil"
+      title={tabs.profile()}
       lines={problem ? [{ text: problem, problem: true }] : busy ? [{ text: busy }] : []}
     >
       {marked ? (
@@ -384,19 +367,18 @@ export function Profile({
           {marked.cancel ? <p>{marked.cancel}</p> : null}
           {account.mayCancel ? (
             <button type="button" className="capsule primary" onClick={acts.onKeep}>
-              Não apagar
+              {profileMarked.keep()}
             </button>
           ) : null}
         </Glass>
       ) : null}
       {account.hasNoOwner ? (
-        <Glass className="card profile-alert" tint="orange" label="Esta conta está bloqueada">
-          <h2>Esta conta está bloqueada</h2>
+        <Glass className="card profile-alert" tint="orange" label={profilePage.blocked()}>
+          <h2>{profilePage.blocked()}</h2>
           <p>
-            Dois computadores se esqueceram um ao outro. Troque a senha{" "}
-            {sitesOf(owner.provider, "do")}
-            {marked ? "." : " e peça para apagar a conta: em 7 dias ela recomeça limpa."} Os que não
-            foram esquecidos continuam ligados.
+            {marked
+              ? profilePage.blockedMarked({ sites: sitesOf(owner.provider) })
+              : profilePage.blockedAsk({ sites: sitesOf(owner.provider) })}
           </p>
           <div className="profile-buttons">
             {providersOf(owner.provider).map((one) => (
@@ -406,7 +388,7 @@ export function Profile({
                 className="capsule"
                 onClick={() => acts.onOpenProvider(one)}
               >
-                Abrir o {providerName[one]}
+                {profilePage.open({ site: providerName[one] })}
               </button>
             ))}
             {marked ? null : (
@@ -415,7 +397,7 @@ export function Profile({
                 className="capsule quiet-danger"
                 onClick={() => setAsk({ at: "delete" })}
               >
-                Apagar a conta…
+                {profilePage.deleteIt()}
               </button>
             )}
           </div>
@@ -424,16 +406,18 @@ export function Profile({
       <Nickname photo={acts.photo} owner={owner} onRename={acts.onRename} />
       <Line
         title={
-          owner.provider === null ? "A sua conta" : `Entrou com o ${providerName[owner.provider]}`
+          owner.provider === null
+            ? profilePage.yours()
+            : profilePage.signedInWith({ site: providerName[owner.provider] })
         }
-        says={`Ligue a verificação em duas etapas ${sitesOf(owner.provider, "no")}, se ainda não ligou.`}
+        says={profilePage.twoSteps({ sites: sitesOf(owner.provider, "inSite") })}
       >
         <span className="profile-buttons">
           <button type="button" className="capsule" onClick={() => setAsk({ at: "switch" })}>
-            Trocar de conta…
+            {profilePage.change()}
           </button>
           <button type="button" className="capsule" onClick={() => setAsk({ at: "leave" })}>
-            Sair…
+            {profilePage.leave()}
           </button>
         </span>
       </Line>
@@ -443,16 +427,13 @@ export function Profile({
         onRemove={acts.onRemove}
       />
       {marked || account.hasNoOwner ? null : (
-        <Line
-          title="Apagar a conta"
-          says="Tira do nosso servidor tudo o que ele guarda da sua conta. Fica só um número sem nome, por 30 dias, para avisar os seus computadores."
-        >
+        <Line title={profilePage.deleteAccount()} says={profilePage.deleteLine()}>
           <button
             type="button"
             className="capsule quiet-danger"
             onClick={() => setAsk({ at: "delete" })}
           >
-            Apagar…
+            {profilePage.delete()}
           </button>
         </Line>
       )}

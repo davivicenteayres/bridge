@@ -795,3 +795,57 @@ pub mod preset_hints {
         }
     }
 }
+
+pub mod preset_bits {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn shortcut_hint() -> &'static str {
+        match language::now() {
+            Language::Pt => "atalho",
+            Language::En => "shortcut",
+        }
+    }
+    #[must_use]
+    pub fn no_shortcut() -> &'static str {
+        match language::now() {
+            Language::Pt => "sem atalho",
+            Language::En => "no shortcut",
+        }
+    }
+    #[must_use]
+    pub fn others() -> &'static str {
+        match language::now() {
+            Language::Pt => "os seus outros computadores",
+            Language::En => "your other computers",
+        }
+    }
+    #[must_use]
+    pub fn from_outside() -> &'static str {
+        match language::now() {
+            Language::Pt => "De fora",
+            Language::En => "From outside",
+        }
+    }
+    #[must_use]
+    pub fn from_outside_tag() -> &'static str {
+        match language::now() {
+            Language::Pt => "de fora",
+            Language::En => "from outside",
+        }
+    }
+    #[must_use]
+    pub fn million() -> &'static str {
+        match language::now() {
+            Language::Pt => "1 milhão",
+            Language::En => "1 million",
+        }
+    }
+    #[must_use]
+    pub fn thousands(tokens: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("{tokens} mil"),
+            Language::En => format!("{tokens}k"),
+        }
+    }
+}
