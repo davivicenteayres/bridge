@@ -282,7 +282,7 @@
     },
     "onlyHome": {
       "pt": "Hoje, só o Windows de casa.",
-      "en": "Today, only the Windows computer at home."
+      "en": "Today, only the Windows computer linked over SSH."
     },
     "alsoOthers": {
       "pt": "Permitir também os outros computadores",

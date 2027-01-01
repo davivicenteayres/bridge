@@ -21,7 +21,7 @@
       "en": "End-to-end encrypted."
     },
     "sealedMore": {
-      "pt": "Nem nós conseguimos ler o que passa entre as suas máquinas.",
+      "pt": "Nem nós conseguimos ler o que passa entre os seus computadores.",
       "en": "Not even we can read what passes between your computers."
     },
     "how": {
@@ -29,7 +29,7 @@
       "en": "How it works"
     },
     "howMore": {
-      "pt": "Ao parear, as duas máquinas trocam chaves, e você digita em cada uma o número que aparece na outra. Depois disso, só elas abrem o que passa pela ponte.",
+      "pt": "Ao juntar dois computadores, eles trocam chaves, e você digita em cada um o número que aparece no outro. Depois disso, só eles abrem o que passa pela ponte.",
       "en": "When you link two computers, they exchange keys, and you type on each one the number shown on the other. From then on, only they can open what passes between them."
     },
     "skip": {
@@ -41,7 +41,7 @@
       "en": "Welcome to Bridge"
     },
     "linked": {
-      "pt": "Suas máquinas estão ligadas. Pode começar.",
+      "pt": "Seus computadores estão ligados. Pode começar.",
       "en": "Your computers are linked. You're ready to start."
     },
     "notLinked": {
@@ -61,7 +61,7 @@
       "en": "No response yet. Still trying…"
     },
     "filmTold": {
-      "pt": "Na outra máquina, abra a Bridge e entre com a mesma conta. Digite em cada uma o número que aparece na outra e confirme com {locks}. Depois, a outra máquina aparece na aba Ponte, e abrir um agente nela é igual a abrir nesta.",
+      "pt": "No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com {locks}. Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste.",
       "en": "On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with {locks}. Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here."
     },
     "macFirst": {
@@ -75,11 +75,11 @@
   },
   "firstFilm": {
     "title": {
-      "pt": "Como parear outra máquina",
+      "pt": "Como juntar outro computador",
       "en": "How to link another computer"
     },
     "found": {
-      "pt": "Achou a máquina",
+      "pt": "Achou o computador",
       "en": "Found the computer"
     },
     "keys": {
@@ -99,23 +99,23 @@
       "en": "Add computer"
     },
     "answered": {
-      "pt": "Uma máquina respondeu.",
+      "pt": "Um computador respondeu.",
       "en": "A computer answered."
     },
     "waiting": {
-      "pt": "Esperando a outra máquina…",
+      "pt": "Esperando o outro computador…",
       "en": "Waiting for the other computer…"
     },
     "another": {
-      "pt": "Há outra máquina na sua conta.",
+      "pt": "Há outro computador na sua conta.",
       "en": "Another computer is in your account."
     },
     "pairAsk": {
-      "pt": "Quer parear?",
+      "pt": "Quer juntar os dois?",
       "en": "Link the two?"
     },
     "pair": {
-      "pt": "Parear",
+      "pt": "Juntar",
       "en": "Link"
     },
     "numberHere": {
@@ -123,7 +123,7 @@
       "en": "This computer's number"
     },
     "typeTheirs": {
-      "pt": "Digite o que aparece na outra máquina",
+      "pt": "Digite o que aparece no outro computador",
       "en": "Type the number shown on the other one"
     },
     "onlySeen": {
@@ -131,7 +131,7 @@
       "en": "Only type a number you can see"
     },
     "onYours": {
-      "pt": "numa máquina sua.",
+      "pt": "num computador seu.",
       "en": "on a computer of yours."
     },
     "confirmed": {
@@ -151,7 +151,7 @@
       "en": "Over the internet, end-to-end encrypted"
     },
     "around": {
-      "pt": "Esta máquina no centro. As outras em volta.",
+      "pt": "Este computador no centro. Os outros em volta.",
       "en": "This computer in the center. The others around it."
     },
     "addOne": {
@@ -163,7 +163,7 @@
       "en": "No agents running."
     },
     "linkedEmpty": {
-      "pt": "Ligada. Nenhum agente aberto.",
+      "pt": "Ligado. Nenhum agente aberto.",
       "en": "Linked. No agents running."
     },
     "working": {
@@ -175,7 +175,7 @@
       "en": "+ Agent"
     },
     "same": {
-      "pt": "Abrir um agente na outra máquina é igual a abrir nesta.",
+      "pt": "Abrir um agente no outro computador é igual a abrir neste.",
       "en": "Starting an agent on the other computer is just like starting one here."
     }
   },
