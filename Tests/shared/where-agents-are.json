@@ -1,0 +1,118 @@
+{
+  "cases": [
+    {
+      "here": "Mac",
+      "there": "Windows",
+      "hasHere": true,
+      "hasThere": true,
+      "others": [],
+      "title": "Seus agentes estão nos dois computadores"
+    },
+    {
+      "here": "Mac",
+      "there": "Windows",
+      "hasHere": false,
+      "hasThere": true,
+      "others": [],
+      "title": "Seus agentes estão no Windows"
+    },
+    {
+      "here": "Windows",
+      "there": "Mac",
+      "hasHere": true,
+      "hasThere": false,
+      "others": [],
+      "title": "Seus agentes estão aqui, no Windows"
+    },
+    {
+      "here": "Windows",
+      "there": "Mac",
+      "hasHere": true,
+      "hasThere": true,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 2
+        }
+      ],
+      "title": "Seus agentes estão em 3 computadores"
+    },
+    {
+      "here": "Mac",
+      "there": "Windows",
+      "hasHere": true,
+      "hasThere": true,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 0
+        }
+      ],
+      "title": "Seus agentes estão em 2 computadores"
+    },
+    {
+      "here": "Mac",
+      "there": "Windows",
+      "hasHere": true,
+      "hasThere": false,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 1
+        },
+        {
+          "name": "Nuvem",
+          "agents": 0
+        }
+      ],
+      "title": "Seus agentes estão em 2 computadores"
+    },
+    {
+      "here": "Mac",
+      "there": "Windows",
+      "hasHere": false,
+      "hasThere": true,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 0
+        }
+      ],
+      "title": "Seus agentes estão no Windows"
+    },
+    {
+      "here": "Windows",
+      "there": "Mac",
+      "hasHere": false,
+      "hasThere": false,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 3
+        }
+      ],
+      "title": "Seus agentes estão em Servidor"
+    },
+    {
+      "here": "Windows",
+      "there": "Mac",
+      "hasHere": true,
+      "hasThere": true,
+      "others": [
+        {
+          "name": "Servidor",
+          "agents": 1
+        },
+        {
+          "name": "Nuvem",
+          "agents": 1
+        },
+        {
+          "name": "Torre",
+          "agents": 4
+        }
+      ],
+      "title": "Seus agentes estão em 5 computadores"
+    }
+  ]
+}

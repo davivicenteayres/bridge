@@ -55,6 +55,8 @@ struct HubAround {
         return ComputerHub.withTies(shown, links: links, account: account, twin: twin)
     }
 
+    @MainActor var others: [WhereAgentsAre.Place] { WhereAgentsAre.others(all(nil), lists: host.lists, besides: twin) }
+
     @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,

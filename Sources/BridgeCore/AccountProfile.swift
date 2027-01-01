@@ -237,7 +237,7 @@ public struct LoginFailure: Sendable, Equatable {
 
 public enum DemoProfile: String, Sendable, CaseIterable {
     case profile, profileMarked, profileElsewhere, profileBlocked, profileDelete, profileRemoved, profileSwitch, profilePhoto, profileAway, enter, enterOther
-    case enterSwitched
+    case enterSwitched, enterGithub
 
     public var owner: AccountOwner {
         let photo = self == .profilePhoto ? Self.photo : nil

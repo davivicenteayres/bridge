@@ -67,6 +67,7 @@ const words = [
   "enter",
   "enterOther",
   "enterSwitched",
+  "enterGithub",
 ] as const;
 export type DemoComputer = (typeof words)[number];
 

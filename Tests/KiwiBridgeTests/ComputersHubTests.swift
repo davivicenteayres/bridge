@@ -298,6 +298,12 @@ struct ComputersHubTests {
         #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
     }
 
+    @Test("o título conta os outros computadores que têm agentes")
+    func agentsInThree() {
+        let others = [WhereAgentsAre.Place(name: "Servidor", agents: 2), .init(name: "Nuvem", agents: 0)]
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: true, others: others).title == "Seus agentes estão em 3 computadores")
+    }
+
     @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])
     func onlyTheMac(onlyMac: Bool) async throws {
         let model = AppModel(demo: true)

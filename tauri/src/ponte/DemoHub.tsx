@@ -11,6 +11,7 @@ import { HostStore } from "../host/store.ts";
 import { shownAs, type HostListed } from "../host/words.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
 import { LiveBridgeTab } from "../tabs/BridgeTab.tsx";
+import { otherPlaces } from "../tabs/whereAgentsAre.ts";
 import { DemoJoin, isJoinWord } from "./DemoJoin.tsx";
 import { farewell } from "../host/homeRoad.ts";
 import { AlsoInTheAccount, forgetNotices, maybeHome, Notices } from "./Forget.tsx";
@@ -76,8 +77,7 @@ const more = [
 
 const copied = listed(2, { name: "Servidor", system: "linux", stopped: "twoOfIt" });
 
-const tower = listed(5, { name: "Torre", system: "windows" });
-const cloud = listed(4, { name: "Nuvem", system: "linux" });
+const cloud = listed(8, { name: "Nuvem", system: "linux" });
 
 const loose: AccountMachine = {
   number: 3,
@@ -187,6 +187,7 @@ export function DemoHub({
       server,
       listed(7, { name: "Mac" }),
       ...more.filter(({ waiting }) => !waiting),
+      cloud,
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store, word]);
@@ -199,12 +200,12 @@ export function DemoHub({
   const same = listed(7, { name: computerName(theirs), system: theirs });
   const [isHomeOff, setHomeOff] = useState(word === "hubHomeOff");
   const isOne = word === "hubOne" || word === "hubHomeForget";
-  const twin = isAway || isOne ? same.machine : null;
+  const isTied = word === "hubThree" || word === "hubFive";
+  const twin = isAway || isOne || isTied ? same.machine : null;
   const at = placeOf(chosen, twin, isAway);
   const showsAway = isAway && at === twin;
   useAway(showsAway, onAway);
-  const isTied = word === "hubThree" || word === "hubFive";
-  const tied = word === "hubThree" ? [tower, server] : [tower, server, cloud];
+  const tied = word === "hubThree" ? [same, server] : [same, server, cloud];
   const rest = isTied
     ? tied
     : word === "hubFull"
@@ -281,6 +282,11 @@ export function DemoHub({
         isAway={showsAway}
         isHomeClosed={isHomeOff}
         keepsMine={showsAway}
+        others={otherPlaces(
+          spokesOf(null, { ...view, computers, paths, standing }),
+          view.lists,
+          twin,
+        )}
         renderHub={(home) => (
           <>
             {isHomeOff ? (
@@ -300,7 +306,7 @@ export function DemoHub({
               spokes={withTies(
                 asOne(
                   spokesOf(
-                    isHomeOff || isTied ? null : isAway ? { ...home, ...away } : home,
+                    isHomeOff ? null : isAway ? { ...home, ...away } : home,
                     { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
                     inTheAccount,
                   ),
