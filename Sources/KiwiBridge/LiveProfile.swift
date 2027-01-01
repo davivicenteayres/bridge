@@ -78,7 +78,31 @@ struct EnterView: View {
     }
 }
 
+struct AwayView: View {
+    let owner: AccountOwner
+    let isLooking: Bool
+    let look: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            PageHeader(title: "Perfil", subtitle: "Sem contato com o servidor. O que é deste computador continua funcionando.")
+            HStack(spacing: 14) {
+                Face(letter: owner.letter, photo: owner.photo, size: 58)
+                Text(verbatim: owner.name.isEmpty ? "A sua conta" : owner.name).scaledFont(.title3) { $0.bold() }.lineLimit(1)
+                Spacer(minLength: 0)
+                GrowingButton("Tentar de novo", action: look).buttonStyle(.bordered).disabled(isLooking)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardGlass(in: .rect(cornerRadius: 20))
+        }
+        .preference(key: QuietFooter.self, value: true)
+    }
+}
+
 struct LiveProfile: View {
+    private static let looksAgain = Duration.seconds(15)
     let host: HostModel
     let account: AccountModel
 
@@ -112,6 +136,13 @@ struct LiveProfile: View {
                 change: { account.act(.switchAccount) }, openLog: { LogFile().show() }
             )
             .task { await account.seeLogins() }
+        } else if account.isSilent {
+            AwayView(owner: account.owner, isLooking: account.isLooking, look: account.look)
+                .task {
+                    while (try? await Task.sleep(for: Self.looksAgain)) != nil {
+                        if NSApplication.shared.occlusionState.contains(.visible) { account.look() }
+                    }
+                }
         } else {
             PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
         }

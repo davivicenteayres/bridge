@@ -44,6 +44,8 @@ export type Refused = {
 export type AccountView = {
   isIn: boolean | null;
   account: Account | null;
+  isSilent: boolean;
+  isLooking: boolean;
   you: You;
   login: Login | null;
   joining: Joining | null;
@@ -72,6 +74,8 @@ export const nobody: You = {
 const nothing: AccountView = {
   isIn: null,
   account: null,
+  isSilent: false,
+  isLooking: false,
   you: nobody,
   login: null,
   joining: null,
@@ -120,7 +124,9 @@ export class AccountStore {
   };
 
   look(): void {
-    if (!this.isGoing("account")) void this.ask({ kind: "account" });
+    if (this.isGoing("account")) return;
+    this.put({ isLooking: true });
+    void this.ask({ kind: "account" });
   }
 
   login(provider: Provider): void {
@@ -357,11 +363,16 @@ export class AccountStore {
       machine === null ? [] : [[machine, since] as const],
     );
     const since = { ...this.view.since, ...Object.fromEntries(entered) };
-    this.put({ isIn: true, account, since, login: hasEntered ? null : login });
+    const seen = { isSilent: false, isLooking: false };
+    this.put({ ...seen, isIn: true, account, since, login: hasEntered ? null : login });
   }
 
   private out(): void {
-    this.put({ isIn: false, account: null });
+    this.put({ isIn: false, account: null, isSilent: false, isLooking: false });
+  }
+
+  private silent(): void {
+    this.put({ isSilent: true, isLooking: false });
   }
 
   private opened(errand: number): void {
@@ -392,8 +403,7 @@ export class AccountStore {
     switch (request.kind) {
       case "account":
         if (typeof ended === "object" && "account" in ended) return this.found(ended.account);
-        if (whyOf(ended) === "notInAnAccount") return this.out();
-        return;
+        return whyOf(ended) === "notInAnAccount" ? this.out() : this.silent();
       case "login":
         return this.entered(request.with, ended);
       case "renameMe":
@@ -460,7 +470,7 @@ export class AccountStore {
     this.going.delete(errand);
     switch (request.kind) {
       case "account":
-        return;
+        return this.silent();
       case "login":
         return this.failed(request.with, why);
       case "join": {

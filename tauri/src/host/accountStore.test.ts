@@ -162,6 +162,33 @@ test("without a list of computers nobody has entered yet; a silent server change
   expect(store.read()).toMatchObject({ isIn: true, account });
 });
 
+test("opening with a silent server never asks to enter, and the account comes back when it answers", async () => {
+  const { store, end } = fake();
+  for (const why of ["noAnswer", "failed"] as const) {
+    store.look();
+    await settle();
+    expect(store.read().isLooking).toBe(true);
+    await end({ notDone: why });
+    expect(store.read()).toMatchObject({
+      isIn: null,
+      account: null,
+      isSilent: true,
+      isLooking: false,
+    });
+  }
+  store.look();
+  await settle();
+  expect(store.read()).toMatchObject({ isSilent: true, isLooking: true });
+  await end({ account });
+  expect(store.read()).toMatchObject({ isIn: true, account, isSilent: false, isLooking: false });
+
+  const out = fake();
+  out.store.look();
+  await settle();
+  await out.end({ notDone: "notInAnAccount" });
+  expect(out.store.read()).toMatchObject({ isIn: false, isSilent: false });
+});
+
 test("joining waits for the server, then for the other, and types the number once", async () => {
   const { store, typed, end } = fake();
   store.join();

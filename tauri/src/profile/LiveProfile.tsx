@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Computer } from "../computer.ts";
 import type { AccountStore, AccountView, Login, LoginFailure } from "../host/accountStore.ts";
-import type { Provider } from "../host/people.ts";
+import type { Provider, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { documentPage, lookWhileShown } from "../shell/looking.ts";
+import { Face } from "./Face.tsx";
 import { Profile, SwitchAsk } from "./Profile.tsx";
 import { standingLine } from "../ponte/hub.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
@@ -121,6 +123,37 @@ export function Enter({
   );
 }
 
+export function Away({
+  owner,
+  isLooking,
+  onLook,
+}: {
+  owner: You;
+  isLooking: boolean;
+  onLook: () => void;
+}) {
+  return (
+    <Page
+      title="Perfil"
+      lines={[
+        {
+          text: "Sem contato com o servidor. O que é deste computador continua funcionando.",
+        },
+      ]}
+    >
+      <Glass className="card profile-you profile-away" label="Você">
+        <Face name={owner.name} photo={owner.photo} />
+        <b>{owner.name === "" ? "A sua conta" : owner.name}</b>
+        <button type="button" className="capsule" disabled={isLooking} onClick={onLook}>
+          Tentar de novo
+        </button>
+      </Glass>
+    </Page>
+  );
+}
+
+const LOOKS_AGAIN = 15_000;
+
 type EnterProps = Parameters<typeof Enter>[0];
 
 function LiveEnter({
@@ -142,7 +175,13 @@ export function LiveProfile({
 }) {
   const view = useAccount(store);
   useEffect(() => store.look(), [store]);
-  if (view.isIn === null)
+  useEffect(() => {
+    if (!view.isSilent) return;
+    return lookWhileShown(() => store.look(), documentPage, LOOKS_AGAIN);
+  }, [store, view.isSilent]);
+  if (view.account === null && view.isIn !== false && view.isSilent)
+    return <Away owner={view.you} isLooking={view.isLooking} onLook={() => store.look()} />;
+  if (view.account === null && view.isIn !== false)
     return (
       <Page title="Perfil" lines={[{ text: "Falando com o servidor…" }]}>
         {null}

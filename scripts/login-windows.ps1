@@ -94,6 +94,10 @@ function Close-Bridge {
   Wait-Until "a Bridge fechar" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
 }
 
+function Open-Door {
+  Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
+}
+
 function Test-Profile([string]$shot) {
   Push-Button "Perfil"
   Wait-Until "o nome da conta no Perfil" { @(Get-Words) -ccontains $shownName }
@@ -174,7 +178,7 @@ avatars.githubusercontent.com {
 "@
   $front = [System.IO.File]::ReadAllText((Join-Path $root "tauri\fake-accounts\Caddyfile"))
   [System.IO.File]::WriteAllText("$work\Caddyfile", ($front + $avatars).Replace("`r`n", "`n"))
-  $door = Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
+  $door = Open-Door
   $started += $door
   $certificate = "$work\caddy\caddy\pki\authorities\local\root.crt"
   Wait-Until "o certificado de teste" { if ($door.HasExited) { throw "o Caddy saiu com $($door.ExitCode)." }; Test-Path -LiteralPath $certificate }
@@ -248,12 +252,22 @@ avatars.githubusercontent.com {
   Write-Host "login-windows: a Bridge fecha e reabre sem nenhum computador juntado, e não esquece a conta."
 
   Close-Bridge
-  foreach ($one in $server, $door) { $one.Kill(); $one.WaitForExit() }
+  $door.Kill()
+  $door.WaitForExit()
   if (Test-Answer "$origin/go/x" 400) { throw "o servidor ainda responde, e assim a prova não prova nada." }
   $app = Open-Bridge
   Test-Agents "login-7-no-server-agents"
   Test-Profile "login-8-no-server-profile"
+  $words = @(Get-Words)
+  if ($words -ccontains "Entrar com GitHub") { throw "com o servidor em baixo, pede para entrar outra vez." }
+  if (-not ($words -join " ").Contains("Sem contato com o servidor.")) { throw "o Perfil não diz que o servidor não responde: $($words -join ' | ')" }
   Write-Host "login-windows: com o servidor em baixo, a Bridge volta a abrir, mostra os agentes daqui e não esquece a conta."
+
+  $door = Open-Door
+  $started += $door
+  Wait-Until "a conta voltar sozinha ao Perfil, com o servidor de volta" { @(Get-Words) -ccontains "Computadores nesta conta" }
+  (Save-Window "login-9-server-back").Dispose()
+  Write-Host "login-windows: o servidor volta, e o Perfil completa-se sem ninguém tocar."
 }
 catch {
   $why = $_

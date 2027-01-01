@@ -2792,6 +2792,10 @@ body:has(.join-card) .footer > .secondary {
   gap: 16px;
 }
 
+.profile-away > button {
+  margin-left: auto;
+}
+
 .profile-photo {
   display: flex;
   flex-wrap: wrap;

@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Login, LoginFailure } from "../host/accountStore.ts";
-import { Enter } from "./LiveProfile.tsx";
+import { nobody } from "../host/accountStore.ts";
+import { Away, Enter } from "./LiveProfile.tsx";
 import { closedLine } from "./profile.ts";
 
 const nothing = () => undefined;
@@ -66,4 +67,20 @@ test("a login the server closed is said, and is not offered", () => {
   expect(closedLine("google", null)).toBeNull();
   expect(closedLine("github", ["github"])).toBeNull();
   expect(closedLine(null, ["github"])).toBeNull();
+});
+
+const away = (name: string, isLooking = false) =>
+  renderToStaticMarkup(<Away owner={{ ...nobody, name }} isLooking={isLooking} onLook={nothing} />);
+
+test("with a silent server the profile says who you are, and never asks to enter", () => {
+  const page = away("Ana");
+  expect(page).toContain("Ana");
+  expect(page).toContain(
+    "Sem contato com o servidor. O que é deste computador continua funcionando.",
+  );
+  expect(page).toContain("Tentar de novo");
+  expect(page).not.toContain("Entrar");
+  expect(page).not.toContain("disabled");
+  expect(away("Ana", true)).toContain("disabled");
+  expect(away("")).toContain("A sua conta");
 });
