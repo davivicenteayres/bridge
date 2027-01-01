@@ -281,6 +281,7 @@ extension HostTalk {
         }
         #expect(account.deletesNow && !account.mayCancel && account.machines.map(\.isLinkedToYou) == [true, false])
         #expect(account.deletion?.askedBy == 2 && account.notDelivered == [2] && !account.hasNoOwner)
+        #expect(account.links == [.init(2, 3)])
         #expect(account.machines.map(\.saysItIs) == [.mac, .linux] && account.machines.map(\.isYou) == [true, false])
         #expect(account.machines[0].machine != nil && account.machines[1].machine == nil && account.machines[1].enteredByCode)
         #expect(

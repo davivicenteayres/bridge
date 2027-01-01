@@ -349,7 +349,7 @@ public struct HostAccount: Sendable, Equatable, Decodable {
     public let mayCancel: Bool
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
-    public let links: [Link]?
+    public var links: [Link]?
     public let machines: [Computer]
 }
 

@@ -282,7 +282,7 @@ export function spokesOf(
 
 const MOST_NAMED = 3;
 
-function tiedLine(names: readonly string[]): string | null {
+export function tiedLine(names: readonly string[]): string | null {
   const [first, ...others] = names.map((name) =>
     unnamed.includes(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name,
   );

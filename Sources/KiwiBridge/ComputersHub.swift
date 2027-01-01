@@ -18,6 +18,7 @@ struct HubAround {
     let host: HostModel
     let computers: [HostComputer]
     var account: [HostAccount.Computer] = []
+    var links: [HostAccount.Link] = []
     var book = FirstOpenColors.book
     @Binding var chosen: String
     var notices: [String] = []
@@ -49,7 +50,8 @@ struct HubAround {
     }
 
     @MainActor func spokes(_ home: ComputerHub.Home, isHomeClosed: Bool = false) -> [ComputerHub.Spoke] {
-        isHomeClosed ? all(nil) : ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+        let shown = isHomeClosed ? all(nil) : ComputerHub.asOne(all(home), twin: twin, isAway: isAway(home))
+        return ComputerHub.withTies(shown, links: links, account: account, twin: twin)
     }
 
     @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
@@ -197,6 +199,9 @@ struct ComputersHub: View {
                 if let under = spoke.under, spoke.isWell || !(isShort || inRow) {
                     Text(under).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
+                if let tied = spoke.tied, spoke.opens != .join, inRow {
+                    Text(tied).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
+                }
                 if spoke.opens == .join {
                     Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
                 }
@@ -205,6 +210,7 @@ struct ComputersHub: View {
         }
         .buttonStyle(HubButton(isChosen: isChosen, warns: !spoke.isWell))
         .help(spoke.name)
+        .accessibilityHint(inRow || spoke.opens == .join ? "" : spoke.tied ?? "")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
@@ -298,7 +304,8 @@ struct ComputersHubDemo: View {
         } else if let host {
             BridgeView(
                 hub: HubAround(
-                    host: host, computers: forgets ? [] : demo.computers, account: demo.account, book: book, chosen: $chosen,
+                    host: host, computers: forgets ? [] : demo.computers, account: demo.account, links: demo.links, book: book,
+                    chosen: $chosen,
                     notices: (forgets ? notices : [])
                         + ComputerHub.pontesLines(
                             demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),

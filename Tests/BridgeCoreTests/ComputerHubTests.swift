@@ -186,4 +186,61 @@ struct ComputerHubTests {
             #expect(ComputerHub.enterWord(said.standing, among: [torre]) == said.enter && ComputerHub.enterWord(said.standing, among: []) == nil)
         }
     }
+
+    private func five(_ links: [HostAccount.Link]) throws -> [ComputerHub.Spoke] {
+        let all = [try one(1, "Torre"), try one(2, "Servidor"), try one(3, "Nuvem")]
+        let account = [entered(1, machine: all[0].machine), entered(2, machine: all[1].machine), entered(3, machine: all[2].machine), entered(4)]
+        return ComputerHub.withTies(spokes(all, answers: true, account: account), links: links, account: account)
+    }
+
+    private func linksDrawn(_ spokes: [ComputerHub.Spoke]) -> [[SVGPoint]] {
+        ComputerHub.layers(here: .note, .init(spokes), chosen: "").flatMap(\.shapes).compactMap { shape in
+            if case .poly(let points, _) = shape.form, shape.dash.first == 1 { points } else { nil }
+        }
+    }
+
+    @Test("o que se desenha entre os outros é o que se escreve deles")
+    func linksAreDrawnAndWritten() throws {
+        let spokes = try five([.init(1, 2), .init(1, 4), .init(2, 4)])
+        #expect(spokes.map(\.tied) == ["Ligado a Servidor e um Mac", "Ligado a Torre e um Mac", nil, "Ligado a Torre e Servidor"])
+        #expect(spokes[3].line == "Ligado a Torre e Servidor" && spokes[3].opens == .join && !spokes[3].isLinked)
+        #expect(linksDrawn(spokes).count * 2 == spokes.map(\.tiedTo.count).reduce(0, +))
+    }
+
+    @Test("uma ligação dos outros nunca faz uma ponte nossa")
+    func linksOfOthersAreNotOurs() throws {
+        let without = try five([])
+        #expect(try five([.init(4, 8), .init(1, 9), .init(3, 3)]) == without)
+        #expect(without[3].line == "Sem ponte")
+        #expect(bridges(try five([.init(1, 4)])) == bridges(without))
+    }
+
+    @Test("a linha dos outros passa à volta deste computador")
+    func linksGoAround() throws {
+        let drawn = linksDrawn(try five([.init(1, 2), .init(1, 3), .init(1, 4), .init(2, 3), .init(2, 4), .init(3, 4)]))
+        #expect(drawn.count == 6)
+        #expect(drawn.joined().allSatisfy { hypot(($0.x - 590) / 78, ($0.y - 178) / 44) > 1 })
+    }
+
+    @Test("o Windows de casa é um só nas ligações também")
+    func homeIsOneInTheLinks() throws {
+        let (windows, server) = (try one(7, "Windows", .windows), try one(2, "Servidor"))
+        let account = [entered(7, machine: windows.machine), entered(2, machine: server.machine)]
+        let home = ComputerHub.Home(name: "Windows", drawn: .desk, reach: .answers(agents: 1))
+        let all = ComputerHub.spokes(home: home, computers: [windows, server], lists: [:], problems: [], account: account)
+        let shown = ComputerHub.withTies(
+            ComputerHub.asOne(all, twin: windows.machine, isAway: false), links: [.init(2, 7)], account: account, twin: windows.machine)
+        #expect(shown.map(\.tiedTo) == [[server.machine.text], [ComputerHub.home]])
+    }
+
+    private struct Tied: Decodable {
+        let names: [String]
+        let says: String?
+    }
+
+    @Test("os dois apps escrevem as ligações com as mesmas palavras")
+    func sameWords() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/tied-lines.json")
+        for tied in try JSONDecoder().decode([Tied].self, from: Data(contentsOf: file)) { #expect(ComputerHub.tiedLine(tied.names) == tied.says) }
+    }
 }

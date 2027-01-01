@@ -5,6 +5,7 @@ import type { HostListed } from "../host/words.ts";
 import { demoList } from "../host/desk.ts";
 import { unlinked as unlinkedMac } from "../mac/macView.ts";
 import { ponteHeading } from "../tabs/ponteHeading.ts";
+import tiedLines from "../../../Tests/shared/tied-lines.json";
 import { hubLayers } from "./drawing.ts";
 import {
   around,
@@ -17,6 +18,7 @@ import {
   placeOf,
   twinOf,
   withTies,
+  tiedLine,
   spokesOf,
   type Home,
   type Spoke,
@@ -403,4 +405,8 @@ test("the computer at home is one in the links too", () => {
     [HOME, [one(2).machine]],
     [one(2).machine, [HOME]],
   ]);
+});
+
+test("both apps write the links with the same words", () => {
+  for (const { names, says } of tiedLines) expect(tiedLine(names)).toBe(says);
 });
