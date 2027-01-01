@@ -19,7 +19,7 @@ enum CodeBundle {
         defer { try? FileManager.default.removeItem(at: aside) }
         do {
             try? FileManager.default.removeItem(at: aside)
-            try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: false)
+            try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         } catch {
             return CommandResult(exitCode: 1, stderr: "não consegui conferir o pacote do código: \(error.localizedDescription)")
         }

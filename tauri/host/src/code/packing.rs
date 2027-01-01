@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::repo::{CodeWhy, Repo, Sha, said};
 use super::snapshot::Snapshot;
+use crate::crossing::bundle::new_folder;
 use crate::crossing::home::TalkId;
 
 const MOST_HAVES: usize = 400;
@@ -87,7 +88,7 @@ impl Aside {
         if aside.0.exists() {
             fs::remove_dir_all(&aside.0)?;
         }
-        fs::create_dir(&aside.0)?;
+        new_folder(&aside.0)?;
         Ok(aside)
     }
 }
