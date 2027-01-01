@@ -274,7 +274,7 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     }
     assert_eq!(std::fs::read(there_now.join("big.bin")).unwrap(), heavy(8));
     let changed = server.place.git(&["status", "--porcelain"]);
-    assert_eq!(changed, "M a.txt\n?? big.bin\n?? ends.txt\n?? new.txt");
+    assert_eq!(changed, "M  a.txt\nA  big.bin\nA  ends.txt\nA  new.txt");
 
     assert_eq!(home.was_asked("confirm"), once_a_day);
 
