@@ -2082,6 +2082,12 @@ dialog > .window-buttons {
   flex: 1 1 20ch;
 }
 
+.host-next {
+  margin: 0;
+  padding-bottom: 10px;
+}
+
+.host-next code,
 .host-command {
   font-family: var(--font-mono);
   white-space: nowrap;

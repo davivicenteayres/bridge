@@ -6,6 +6,7 @@ use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
 use crate::hands::{Arrival, Because, Errand, Far, Lost, Moved, Orders, WithCode};
+use crate::marks::Stopped;
 use crate::members::{Leaving, Members, Transcript};
 use crate::net::Road;
 use crate::roads::{Bridged, Bridges};
@@ -297,6 +298,7 @@ fn bridged(house: &House, there: Role) -> Bridges {
         there,
         exchange: [7; 32],
         name: "uma".to_owned(),
+        is_marked: false,
     };
     bridges.put(BTreeMap::from([(house.there, bridged)]));
     bridges
@@ -326,7 +328,8 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
         let door = house.door(house.mac.clone()).await;
         let address = house.address.clone();
         let road = Road::new(door, address, Vec::new(), role, key, finger);
-        let road = road.of_bridge(bridges, [7; 32]);
+        let met = bridges.of(house.there).unwrap();
+        let road = road.of_bridge(bridges, met);
         let errand = Errand {
             told: &|_, _| {},
             is_cancelled: &|| false,
@@ -349,7 +352,8 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
     let house = house_of(&there).await;
     house.host.keep_members(Box::new(Same));
     let bridges = bridged(&house, Role::Controls);
-    let road = road(&house).await.of_bridge(bridges.clone(), [7; 32]);
+    let met = bridges.of(house.there).unwrap();
+    let road = road(&house).await.of_bridge(bridges.clone(), met);
     let seen = Mutex::new(Vec::new());
     let told = |at: u64, _: Total| {
         seen.lock().unwrap().push(at);
@@ -394,4 +398,50 @@ async fn an_older_bridge_there_is_told_as_older_and_not_as_a_lost_line() {
     assert_eq!(moved, Moved::Stayed(why));
     assert_eq!(there.did("stop"), 0);
     assert!(there.agent().status.is_some());
+}
+
+#[tokio::test]
+async fn a_copy_caught_between_pieces_erases_nothing_where_the_agent_was() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let from = if brings { &there } else { &here };
+        std::fs::write(talk_of(&from.place), long_talk()).unwrap();
+        let house = house_of(&there).await;
+        house.host.keep_members(Box::new(Same));
+        let bridges = bridged(&house, Role::Controls);
+        let met = bridges.of(house.there).unwrap();
+        let exchange = met.exchange;
+        let road = road(&house).await.of_bridge(bridges.clone(), met);
+        let seen = Mutex::new(Vec::new());
+        let told = |at: u64, _: Total| {
+            seen.lock().unwrap().push(at);
+            if at > 0 {
+                bridges.marks().stops(house.there, Stopped::TwoOfIt);
+                bridges.close(false);
+            }
+        };
+        let errand = Errand {
+            told: &told,
+            is_cancelled: &|| false,
+            opens_without: &|_| {},
+            big: u64::MAX,
+            goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
+            code: None,
+        };
+        let moved = if brings {
+            here.hands.bring_here(&road, AGENT, landing(), errand).await
+        } else {
+            here.hands.send_away(&road, AGENT, landing(), errand).await
+        };
+        assert!(
+            bridges.of(house.there).is_none(),
+            "{brings} {exchange:?} is stopped"
+        );
+        let ended = Moved::Unsettled(Because::LineLost);
+        assert_eq!(moved, ended, "{brings}");
+        let last = seen.lock().unwrap().iter().max().copied();
+        assert_eq!(last, Some(PIECE as u64), "{brings}");
+        let kept = std::fs::read_to_string(talk_of(&from.place)).unwrap();
+        assert!(kept == long_talk(), "{brings}");
+    }
 }

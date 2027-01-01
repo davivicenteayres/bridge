@@ -79,6 +79,7 @@ impl Far {
             there: Role::Controls,
             exchange: EXCHANGE,
             name: "uma".to_owned(),
+            is_marked: false,
         };
         bridges.put(BTreeMap::from([(self.house.there, bridged)]));
         bridges
@@ -97,7 +98,9 @@ impl Far {
             key,
             finger,
         );
-        road.of_bridge(self.bridges(), EXCHANGE)
+        let bridges = self.bridges();
+        let bridged = bridges.of(house.there).unwrap();
+        road.of_bridge(bridges, bridged)
     }
 
     async fn is_seen(&self) -> How {

@@ -106,7 +106,9 @@ impl Ways {
     async fn line(&self, machine: MachineId) -> Result<Caller, CallError> {
         let known = self.bridges.of(machine).zip(self.addresses.of(machine));
         let (bridged, address) = known.ok_or(CallError::Unreachable)?;
-        let met = Caller::meet(&self.endpoint, address, &self.relays, bridged.exchange);
+        let met = self
+            .bridges
+            .meet(&self.endpoint, address, &self.relays, &bridged);
         let met = self.bridges.while_open(met).await;
         let met = met.unwrap_or(Err(CallError::Closed(None)));
         if matches!(met, Err(CallError::Forgotten)) {

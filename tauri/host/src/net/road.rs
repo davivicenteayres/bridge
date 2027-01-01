@@ -6,10 +6,9 @@ use super::{Answer, NOT_AN_ORDER, machine_of_address};
 use crate::confirm::{Need, Role};
 use crate::crossing::ledger::CrossingId;
 use crate::hands::{Cancelled, Far, Following, Looking, Lost, Moving, Orders, Outcome, Why};
-use crate::members::Transcript;
 use crate::order::{Action, Order};
 use crate::peers::MachineId;
-use crate::roads::Bridges;
+use crate::roads::{Bridged, Bridges};
 use crate::signing::{Confirmer, OrderSigner};
 
 pub struct Road<S, C> {
@@ -19,7 +18,7 @@ pub struct Road<S, C> {
     there: Role,
     signer: S,
     confirmer: C,
-    bridge: Option<(Bridges, Transcript)>,
+    bridge: Option<(Bridges, Bridged)>,
     line: Mutex<Option<Caller>>,
 }
 
@@ -44,18 +43,19 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
         }
     }
 
-    pub fn of_bridge(mut self, bridges: Bridges, exchange: Transcript) -> Self {
-        self.bridge = Some((bridges, exchange));
+    pub fn of_bridge(mut self, bridges: Bridges, bridged: Bridged) -> Self {
+        self.bridge = Some((bridges, bridged));
         self
     }
 
     async fn while_bridged<T>(&self, work: impl Future<Output = T> + Send) -> Result<T, Lost> {
-        let Some((bridges, exchange)) = &self.bridge else {
+        let Some((bridges, bridged)) = &self.bridge else {
             return Ok(work.await);
         };
+        let there = machine_of_address(&self.address);
         tokio::select! {
             biased;
-            () = bridges.gone(machine_of_address(&self.address), *exchange) => Err(if bridges.is_closed() {
+            () = bridges.gone(there, bridged.exchange) => Err(if bridges.is_closed() || bridges.marks().is_stopped(there) {
                 Lost::Line
             } else {
                 Lost::Forgotten
@@ -65,10 +65,18 @@ impl<S: OrderSigner + Send + Sync, C: Confirmer + Send + Sync> Road<S, C> {
     }
 
     async fn dialled<'a>(&self, line: &'a mut Option<Caller>) -> Result<&'a Caller, Lost> {
+        if let (Some(open), Some((bridges, bridged))) = (&line, &self.bridge)
+            && bridges.marks().is_due(open.there())
+            && bridges.check(open, bridged).await.is_err()
+        {
+            hang_up(line);
+        }
         if line.is_none() {
             let (endpoint, address) = (&self.endpoint, self.address.clone());
             let caller = match &self.bridge {
-                Some((_, ours)) => Caller::meet(endpoint, address, &self.relays, *ours).await,
+                Some((bridges, bridged)) => {
+                    bridges.meet(endpoint, address, &self.relays, bridged).await
+                }
                 None => Caller::dial(endpoint, address, &self.relays).await,
             };
             if let (Err(CallError::Forgotten), Some((bridges, _))) = (&caller, &self.bridge) {

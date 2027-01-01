@@ -214,7 +214,7 @@ extension HostTalk {
         }
         #expect(standings == [.fine, .loosens(at: 1_798_000_000), .cut, .anotherAccount])
         let here = paths[1].machine
-        #expect(listed.first?.map(\.vouched) == [[here], []])
+        #expect(listed.first?.map(\.vouched) == [[here], []] && listed.first?.map(\.stopped) == [.twoOfIt, nil])
         let vouches = shared.others.compactMap { line in
             if case .vouchAsked(let all) = line { all } else { nil }
         }

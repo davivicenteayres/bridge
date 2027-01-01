@@ -196,7 +196,7 @@ struct ComputersHubTests {
 
     @Test(
         "um agente parado, uma conversa grande a falta do Claude e ninguém aberto cabem na janela",
-        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody"], [1, 1.5])
+        arguments: ["hubStuck", "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubStopped"], [1, 1.5])
     func whatWaitsForThePersonFits(word: String, scale: Double) async throws {
         for isDark in [true, false] {
             let view = try await shown(word, scale: scale, height: 900, isDark: isDark)
@@ -296,6 +296,12 @@ struct ComputersHubTests {
         #expect(both.title == "Seus agentes estão nos dois computadores")
         #expect(both.line == "Traga pra cá os do Windows, ou deixe cada um onde está.")
         #expect(PonteScene.withAgentsThere(here: 1, mayCome: false).line == "Nenhum dos que estão no Windows pode vir agora.")
+    }
+
+    @Test("o título conta os outros computadores que têm agentes")
+    func agentsInThree() {
+        let others = [WhereAgentsAre.Place(name: "Servidor", agents: 2), .init(name: "Nuvem", agents: 0)]
+        #expect(PonteScene.withAgentsThere(here: 1, mayCome: true, others: others).title == "Seus agentes estão em 3 computadores")
     }
 
     @Test("desligar só o Mac nunca libera o Windows, mesmo que ele volte a responder", arguments: [true, false])

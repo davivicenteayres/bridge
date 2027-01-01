@@ -187,6 +187,32 @@ struct ComputerHubTests {
         }
     }
 
+    private struct Stop: Decodable {
+        let stopped: HostStopped
+        let word: String
+        let line: String
+        let next: String?
+        let tries: Bool
+    }
+
+    @Test("uma ponte parada diz porquê na roda e no cartão, com as mesmas palavras nos dois apps")
+    func aStoppedBridgeSaysWhy() throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "shared/stopped.json")
+        let all = try JSONDecoder().decode([Stop].self, from: Data(contentsOf: file))
+        #expect(all.map(\.stopped) == HostStopped.allCases)
+        let server = try one(1, "Servidor")
+        for said in all {
+            let it = said.stopped
+            #expect(it.word == said.word && it.line("Servidor") == said.line && it.next == said.next && it.triesAgain == said.tries)
+            let stopped = HostComputer(machine: server.machine, name: "Servidor", system: .linux, controls: false, waiting: false, stopped: it)
+            let seen = ComputerHub.spokes(
+                home: nil, computers: [stopped], lists: [server.machine: list], problems: [],
+                paths: [server.machine: HostPath(machine: server.machine, how: .direct)]
+            ).first
+            #expect(seen?.line == said.word && seen?.under == nil && seen?.isLinked == false && seen?.isWell == false)
+        }
+    }
+
     private func five(_ links: [HostAccount.Link]) throws -> [ComputerHub.Spoke] {
         let all = [try one(1, "Torre"), try one(2, "Servidor"), try one(3, "Nuvem")]
         let account = [entered(1, machine: all[0].machine), entered(2, machine: all[1].machine), entered(3, machine: all[2].machine), entered(4)]

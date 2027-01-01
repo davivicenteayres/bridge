@@ -34,6 +34,7 @@ import { Modal } from "../shell/Modal.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
 import { ponteHeading, timeLine } from "./ponteHeading.ts";
+import type { OtherPlace } from "./whereAgentsAre.ts";
 import { DayEndCard } from "./DayEndCard.tsx";
 import { coreDayEnd, useDayEnd, type DayEnd, type DayEndFacts } from "./dayEnd.ts";
 import {
@@ -244,6 +245,7 @@ export function BridgeTab({
   isHomeClosed = false,
   keepsMine = false,
   other: another = null,
+  others = [],
 }: {
   here: Here;
   demo: Demo;
@@ -259,6 +261,7 @@ export function BridgeTab({
   isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
+  others?: readonly OtherPlace[];
 }) {
   const computer = hereComputer(here) ?? "windows";
   const there = other(computer);
@@ -305,6 +308,7 @@ export function BridgeTab({
           here: mine.place.agents.length,
           hereInTerminal: inTerminalHere(sessions),
           there: therePlace?.agents.length ?? 0,
+          others,
         })
       : {
           title: "Ponte",
@@ -401,6 +405,7 @@ export function LiveBridgeTab({
   isHomeClosed = false,
   keepsMine = false,
   other: another = null,
+  others = [],
 }: {
   here: Here;
   demo: Demo;
@@ -410,6 +415,7 @@ export function LiveBridgeTab({
   isHomeClosed?: boolean;
   keepsMine?: boolean;
   other?: ReactNode;
+  others?: readonly OtherPlace[];
 }) {
   const mac = useSharedMacView();
   const { agents } = useAgents();
@@ -430,6 +436,7 @@ export function LiveBridgeTab({
       isHomeClosed={isHomeClosed}
       keepsMine={keepsMine}
       other={another}
+      others={others}
     />
   );
 }

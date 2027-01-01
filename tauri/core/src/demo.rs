@@ -32,11 +32,13 @@ pub const DEMO_APPROVAL_FLAG: &str = "--demo-approval";
 pub const DEMO_APPROVAL_MESSAGE_FLAG: &str = "--demo-approval-message";
 pub const DEMO_APPROVAL_AGENT_FLAG: &str = "--demo-approval-agent";
 pub const DEMO_STUCK_FLAG: &str = "--demo-stuck";
+pub const DEMO_FAIL_FLAG: &str = "--demo-fail";
+pub const DEMO_SHARED_FOLDER_FLAG: &str = "--demo-shared-folder";
 
-pub fn wants_demo_stuck<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
+pub fn wants_demo_fail<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
     arguments
         .into_iter()
-        .any(|argument| argument.as_ref() == DEMO_STUCK_FLAG)
+        .any(|argument| argument.as_ref() == DEMO_FAIL_FLAG)
 }
 
 pub fn wants_demo_approval<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
@@ -195,7 +197,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 51] = [
     "list",
     "moving",
     "orders",
@@ -220,6 +222,7 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "hubNobody",
     "hubHomeForget",
     "hubHomeOff",
+    "hubStopped",
     "startAgain",
     "startAgainAll",
     "startAgainServer",
@@ -241,9 +244,11 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "profileRemoved",
     "profileSwitch",
     "profilePhoto",
+    "profileAway",
     "enter",
     "enterOther",
     "enterSwitched",
+    "enterGithub",
 ];
 
 pub fn demo_computer<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
@@ -751,9 +756,21 @@ impl DemoSession {
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
+    pub shares_folder: bool,
+    pub has_more: bool,
 }
 
 impl DemoMac {
+    pub fn told<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Self {
+        let words: Vec<S> = arguments.into_iter().collect();
+        let has = |flag: &str| words.iter().any(|argument| argument.as_ref() == flag);
+        Self {
+            stuck: has(DEMO_STUCK_FLAG),
+            shares_folder: has(DEMO_SHARED_FOLDER_FLAG),
+            has_more: has(DEMO_FAIL_FLAG),
+        }
+    }
+
     pub fn stuck_crossing() -> MacStuckCrossing {
         MacStuckCrossing {
             agent: "b2".to_owned(),
@@ -767,14 +784,23 @@ impl DemoMac {
     pub fn reading(&self) -> MacReading {
         let story = demo_story();
         let now = Stamp::now().unix();
-        let sessions = story
-            .mac
-            .iter()
+        let shown = || {
+            let all = story.mac.iter();
+            all.filter(|session| self.has_more || !session.more)
+        };
+        let moves = shown()
+            .find(|session| session.kind == StoryKind::Background)
+            .filter(|_| self.shares_folder)
+            .map(|session| &session.project);
+        let sessions = shown()
             .map(|session| MacSession {
                 session: Some(session.session.clone()),
                 short_id: session.short.clone(),
                 name: Some(session.name.clone()),
-                folder: session.project.clone(),
+                folder: moves
+                    .filter(|_| session.kind == StoryKind::Interactive)
+                    .unwrap_or(&session.project)
+                    .clone(),
                 kind: match session.kind {
                     StoryKind::Background => "background",
                     StoryKind::Interactive => "terminal",
@@ -1252,6 +1278,20 @@ mod tests {
     }
 
     #[test]
+    fn every_word_the_smoke_asks_for_opens_something() {
+        let smoke = include_str!("../../../scripts/smoke-tauri.ps1");
+        let asked: Vec<&str> = smoke
+            .split("@{ Word = \"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(asked.len() > 30, "{asked:?}");
+        for word in asked {
+            assert!(DEMO_COMPUTER_WORDS.contains(&word), "{word}");
+        }
+    }
+
+    #[test]
     fn only_the_demo_flag_turns_it_on() {
         assert!(wants_demo(["bridge", "--demo"]));
         assert!(!wants_demo(["bridge"]));
@@ -1465,6 +1505,31 @@ mod tests {
             told.project_folders.into_iter().collect::<Vec<_>>()
         );
         assert!(!folders.is_empty());
+    }
+
+    #[test]
+    fn the_demo_mac_shares_a_folder_or_sends_three_only_when_asked() {
+        let shown = |flags: &[&str]| -> Vec<(String, String)> {
+            let words = ["bridge", "--demo"].iter().chain(flags);
+            let sessions = DemoMac::told(words).reading().sessions.sessions;
+            sessions
+                .into_iter()
+                .map(|it| (it.name.unwrap_or_default(), it.folder))
+                .collect()
+        };
+        let pair = |name: &str, folder: &str| (name.to_owned(), folder.to_owned());
+        let usual = [
+            pair("web-server-exp", "web-server"),
+            pair("notas", "side-project"),
+        ];
+        assert_eq!(shown(&[]), usual);
+        let shared = [
+            pair("web-server-exp", "web-server"),
+            pair("notas", "web-server"),
+        ];
+        assert_eq!(shown(&[DEMO_SHARED_FOLDER_FLAG]), shared);
+        let more = [pair("docs-b1", "docs"), pair("docs-b2", "docs")];
+        assert_eq!(shown(&[DEMO_FAIL_FLAG]), [usual, more].concat());
     }
 
     #[tokio::test]
@@ -1946,7 +2011,7 @@ mod tests {
         let told = story.windows.iter().filter(|session| !session.more).count();
         assert_eq!(told, DEMO_SESSIONS_DEFAULT);
         let mac: Vec<&str> = story.mac.iter().map(shown_on_mac).collect();
-        assert_eq!(mac, ["waiting", "working"]);
+        assert_eq!(mac, ["waiting", "working", "working", "waiting"]);
         let freeings: Vec<(&str, bool)> = story
             .history
             .iter()

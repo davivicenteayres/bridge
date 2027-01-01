@@ -1,6 +1,7 @@
 import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
 import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
+import { stopOf } from "./stopped.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
 import { ForgetAsk, type Leaving } from "../ponte/Forget.tsx";
@@ -51,6 +52,7 @@ import {
   updateWords,
   type HostAgent,
   type HostPreset,
+  type Stopped,
 } from "./words.ts";
 
 export type MyAgent = { sessionId: string; name: string };
@@ -638,6 +640,7 @@ type PanelProps = {
   asksToForget?: boolean;
   onAsk?: Asks;
   cut?: string | null;
+  stopped?: Stopped | null;
   leaves?: readonly string[];
 };
 
@@ -663,6 +666,7 @@ function OnePanel({
   asksToForget = false,
   onAsk,
   cut = null,
+  stopped = null,
   leaves,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
@@ -672,8 +676,9 @@ function OnePanel({
   useEffect(() => store.watch(computer), [store, computer]);
   const { machine } = computer;
   const there = clean(computer.name);
-  const list = cut === null ? view.lists[machine] : undefined;
-  const problem = cut ?? view.problems[machine];
+  const stop = cut === null && stopped !== null ? stopOf(stopped, there) : null;
+  const list = cut === null && stop === null ? view.lists[machine] : undefined;
+  const problem = cut ?? stop?.line ?? view.problems[machine];
   const isLooking = view.looking.includes(machine);
   const presets = list ? openPresets(list) : [];
   const noPresets =
@@ -742,10 +747,10 @@ function OnePanel({
         {problem ? (
           <div className="host-problem">
             <span className="host-warning" role="status">
-              ⚠ <WithCommand line={problem} />
+              ⚠ {stop === null ? <WithCommand line={problem} /> : problem}
             </span>
-            <CopyCommand line={problem} />
-            {cut === null ? (
+            {stop === null ? <CopyCommand line={problem} /> : null}
+            {cut === null && stop?.tries !== false ? (
               <button
                 type="button"
                 className="capsule"
@@ -756,6 +761,13 @@ function OnePanel({
               </button>
             ) : null}
           </div>
+        ) : null}
+        {stop?.next ? (
+          <p className="host-next">
+            {stop.next
+              .split("`")
+              .map((words, at) => (at % 2 === 0 ? words : <code key={words}>{words}</code>))}
+          </p>
         ) : null}
         {noPresets ? (
           <div className="host-problem">

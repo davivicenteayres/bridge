@@ -2,6 +2,7 @@ use super::*;
 use crate::computers::ForgotYou;
 use crate::confirm::Confirmation;
 use crate::forgetting::{Stand, Standing, ToDeliver};
+use crate::marks::Stopped;
 use crate::roster::Vouch;
 use crate::roster::tests::vouch;
 use crate::signing::{Confirmer, NoYes, ToConfirm};
@@ -407,4 +408,84 @@ async fn one_that_forgot_us_asks_for_a_box_only_if_it_could_let_others_in() {
         assert_eq!(person.boxes(), boxes);
         assert!(windows.has(server));
     }
+}
+
+#[tokio::test]
+async fn each_of_two_sees_the_copy_alone_and_when_one_forgets_the_other_stops_saying_it() {
+    let home = home().await;
+    let Home {
+        server,
+        windows,
+        tower,
+        ..
+    } = &home;
+    let there = server.keys.identity();
+    let asks = async |side: &Side| {
+        let bridged = side.bridges.of(there).unwrap();
+        let address = server.address.clone();
+        let asked = side.bridges.meet(&side.endpoint, address, &[], &bridged);
+        asked.await.map(drop)
+    };
+    asks(windows).await.unwrap();
+    asks(tower).await.unwrap();
+    let mine = format!("mark-mine-{}", tower.keys.identity());
+    std::fs::remove_file(server.folder.0.join(mine)).unwrap();
+    tower.bridges.marks().grows_old();
+    assert_eq!(asks(tower).await, Err(CallError::Stopped));
+    let stopped = async |side: &Side| {
+        let listed = side.host.listed().await;
+        let it = listed.into_iter().find(|it| it.machine == there);
+        it.map(|it| it.stopped)
+    };
+    assert_eq!(stopped(tower).await, Some(Some(Stopped::TwoOfIt)));
+    assert_eq!(stopped(windows).await, Some(None));
+    assert!(windows.host.leave(there, Leaving::Forgotten).await);
+    tells(windows, tower).await.unwrap();
+    assert_eq!((stopped(windows).await, stopped(tower).await), (None, None));
+}
+
+#[tokio::test]
+async fn one_already_stopped_is_told_nothing_however_often_it_is_called() {
+    let home = home().await;
+    let Home {
+        server,
+        windows,
+        tower,
+        ..
+    } = &home;
+    let there = server.keys.identity();
+    let bridged = windows.bridges.of(there).unwrap();
+    let asks = async || {
+        let address = server.address.clone();
+        let asked = windows
+            .bridges
+            .meet(&windows.endpoint, address, &[], &bridged);
+        asked.await
+    };
+    let open = asks().await.unwrap();
+    let mine = format!("mark-mine-{}", windows.keys.identity());
+    std::fs::remove_file(server.folder.0.join(mine)).unwrap();
+    windows.bridges.marks().grows_old();
+    assert_eq!(asks().await.err(), Some(CallError::Stopped));
+
+    let on_the_open_line = windows.host.deliver(&open, there, vec![home.order()]);
+    assert_eq!(on_the_open_line.await, Err(CallError::Stopped));
+    assert!(!home.has_forgotten(server));
+
+    let gone = tower.keys.identity();
+    assert!(windows.host.leave(gone, Leaving::Forgotten).await);
+    let untold = || windows.list.lock().unwrap().to_tell(there).len();
+    assert_eq!(untold(), 1);
+    for is_closed in [false, false, true] {
+        windows.bridges.close(is_closed);
+        let told = tells(windows, server).await;
+        assert_eq!(told, Err(CallError::Stopped), "closed: {is_closed}");
+        let address = server.address.clone();
+        let met = windows.host.go_meet(&windows.endpoint, address, &[]).await;
+        assert_eq!(met, Err(CallError::Stopped), "closed: {is_closed}");
+        assert_eq!(untold(), 1);
+    }
+    windows.bridges.close(false);
+    assert!(windows.host.leave(there, Leaving::Forgotten).await);
+    assert!(!windows.bridges.has_stopped(there));
 }
