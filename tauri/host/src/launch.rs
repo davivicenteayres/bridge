@@ -13,11 +13,12 @@ pub const LOGINS: &str = "--logins";
 pub enum Command<'a> {
     Login(Option<Provider>),
     Join,
-    StartOver,
+    StartOver { anyway: bool },
     FindClaude,
-    Uninstall,
-    Install,
+    Uninstall { anyway: bool },
+    Install { sets_aside: bool },
     Status,
+    Version,
     Allow { off: bool },
     Folder(Folders<'a>),
 }
@@ -53,6 +54,7 @@ pub enum Verdict {
     Open,
     NoBridge,
     Privileged,
+    DoesNotRead,
 }
 
 impl Verdict {
@@ -60,6 +62,7 @@ impl Verdict {
         match self {
             Self::Open | Self::NoBridge => 0,
             Self::Privileged => 3,
+            Self::DoesNotRead => 5,
         }
     }
 }
@@ -105,11 +108,15 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
         ["login", "github"] => Some(Command::Login(Some(Provider::GitHub))),
         ["login", "google"] => Some(Command::Login(Some(Provider::Google))),
         ["join"] => Some(Command::Join),
-        ["start-over"] => Some(Command::StartOver),
+        ["start-over"] => Some(Command::StartOver { anyway: false }),
+        ["start-over", "--anyway"] => Some(Command::StartOver { anyway: true }),
         ["find-claude"] => Some(Command::FindClaude),
-        ["uninstall"] => Some(Command::Uninstall),
-        ["install"] => Some(Command::Install),
+        ["uninstall"] => Some(Command::Uninstall { anyway: false }),
+        ["uninstall", "--anyway"] => Some(Command::Uninstall { anyway: true }),
+        ["install"] => Some(Command::Install { sets_aside: false }),
+        ["install", "--set-aside"] => Some(Command::Install { sets_aside: true }),
         ["status"] => Some(Command::Status),
+        ["version"] => Some(Command::Version),
         ["allow"] => Some(Command::Allow { off: false }),
         ["allow", "--off"] => Some(Command::Allow { off: true }),
         ["folder", "list"] => Some(Command::Folder(Folders::List)),
@@ -234,11 +241,24 @@ mod tests {
             (&["login"][..], Some(Command::Login(None))),
             (&["login", "google"], Some(Command::Login(google))),
             (&["join"], Some(Command::Join)),
-            (&["start-over"], Some(Command::StartOver)),
+            (&["start-over"], Some(Command::StartOver { anyway: false })),
+            (
+                &["start-over", "--anyway"],
+                Some(Command::StartOver { anyway: true }),
+            ),
             (&["start-over", "now"], None),
             (&["find-claude"], Some(Command::FindClaude)),
-            (&["uninstall"], Some(Command::Uninstall)),
-            (&["install"], Some(Command::Install)),
+            (&["uninstall"], Some(Command::Uninstall { anyway: false })),
+            (
+                &["uninstall", "--anyway"],
+                Some(Command::Uninstall { anyway: true }),
+            ),
+            (&["uninstall", "--all"], None),
+            (&["install"], Some(Command::Install { sets_aside: false })),
+            (
+                &["install", "--set-aside"],
+                Some(Command::Install { sets_aside: true }),
+            ),
             (&["status"], Some(Command::Status)),
             (&["allow"], Some(Command::Allow { off: false })),
             (&["allow", "--off"], Some(Command::Allow { off: true })),

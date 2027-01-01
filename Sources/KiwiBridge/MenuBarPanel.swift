@@ -43,6 +43,14 @@ struct MenuBarPanel: View {
             }
 
             ThemeLine()
+            if let inSight = host?.inSight { Text(inSight).scaledFont(.callout).fixedSize(horizontal: false, vertical: true) }
+            if let asked = host?.account?.vouching, !asked.isOver {
+                Button("Um computador espera a sua autorização") {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                }
+                .buttonStyle(.glassProminent)
+            }
             if host?.answersOthers == true {
                 Text(SettingsTexts.leavesOthers)
                     .scaledFont(.caption)

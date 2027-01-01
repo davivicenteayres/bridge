@@ -14,7 +14,7 @@ use crate::joining::{JoinKeys, delete_left_keys};
 use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
-use crate::starting_again::{Again, finish, start_again};
+use crate::starting_again::{Again, MayGo, finish, start_again};
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -70,9 +70,23 @@ pub fn list_or_new(
     now: u64,
 ) -> Result<Roster<Keyring>, ListError> {
     finish(folder, link.as_ref()).map_err(ListError::List)?;
+    tidied(opened(folder, link)?, now)
+}
+
+fn opened(folder: &Path, link: Option<Arc<Link>>) -> Result<Roster<Keyring>, ListError> {
     let mut keys = Keyring::at(folder).map_err(|why| ListError::Identity(why.kind()))?;
     keys.link = link;
-    let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
+    Roster::open(folder, role_here(), keys).map_err(ListError::List)
+}
+
+pub fn list_as_it_is(folder: &Path) -> Result<Roster<Keyring>, ListError> {
+    if !folder.join(IDENTITY).is_file() {
+        return Err(ListError::Identity(io::ErrorKind::NotFound));
+    }
+    opened(folder, None)
+}
+
+pub fn tidied(mut list: Roster<Keyring>, now: u64) -> Result<Roster<Keyring>, ListError> {
     list.drop_the_late(now).map_err(ListError::List)?;
     let _ = delete_left_keys(&mut list);
     Ok(list)
@@ -210,7 +224,7 @@ mod here {
     };
 
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::chip::{ChipSigner, yes_here};
@@ -283,7 +297,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }
@@ -329,7 +343,7 @@ mod here {
 #[cfg(any(unix, feature = "keys-from-the-bridge"))]
 mod here {
     use super::{
-        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId,
+        Accepting, Again, Asks, ConfirmKey, CouldNotAsk, JoinKeys, Keyring, Keys, MachineId, MayGo,
         OrderKey, Roster, RosterError, start_again,
     };
     use crate::link::{Answer, QUICK, Question, yes_of};
@@ -435,7 +449,7 @@ mod here {
         fn start_again(
             list: &mut Roster<Self>,
             again: Again,
-            is_free: &dyn Fn() -> bool,
+            is_free: MayGo<'_>,
         ) -> Result<(), RosterError> {
             start_again(list, again, is_free)
         }

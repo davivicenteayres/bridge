@@ -14,6 +14,7 @@ mod host;
 mod log_place;
 mod mac_moves;
 mod mac_view;
+mod notice;
 mod presets;
 mod settings;
 mod snap;
@@ -352,10 +353,15 @@ fn main() -> ExitCode {
                 data.join("KiwiBridge").join("opened-presets.json"),
             ));
             let bridge_folder = data.join("KiwiBridge");
+            app.manage(notice::Notice::of(&app.config().identifier));
             app.manage(if demo {
                 host::Host::demo()
             } else {
-                host::Host::at(&bridge_folder, link.link())
+                let tray = app.handle().clone();
+                host::Host::at(&bridge_folder, link.link(), move || {
+                    tray::refresh_others_soon(&tray);
+                    notice::follow_soon(&tray);
+                })
             });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
@@ -511,6 +517,8 @@ fn main() -> ExitCode {
             settings::set_opens_with_windows,
             tray::page_visibility,
             tray::tray_asks,
+            notice::notices_are_off,
+            notice::open_notice_settings,
             log_place::log_folder,
             log_place::page_font,
             log_place::page_theme,
@@ -557,6 +565,7 @@ fn main() -> ExitCode {
             if let Some(host) = app.try_state::<host::Host>() {
                 host.stop();
             }
+            notice::leave(app);
             closing.end();
             if demo {
                 log.release();

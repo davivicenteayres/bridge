@@ -22,11 +22,13 @@ unwrap_used = "deny"
 [target.'cfg(windows)'.dependencies]
 tokio = { version = "1", features = ["net"] }
 windows = { version = "0.62.2", features = [
+    "Data_Xml_Dom",
     "Foundation",
     "Security_Credentials",
     "Security_Cryptography",
     "Security_Cryptography_Core",
     "Storage_Streams",
+    "UI_Notifications",
     "UI_ViewManagement",
 ] }
 windows-sys = { version = "0.61.2", features = [

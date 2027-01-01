@@ -466,6 +466,19 @@ struct AccountModelTests {
         #expect(await desk.asked == [.vouch(request: 1, typed: nil)])
     }
 
+    @Test("o aviso de quem espera segue o pedido por responder, e para quando não há nenhum")
+    func whoWaitsIsTold() throws {
+        let model = model(AskedDesk())
+        var told: [UInt64?] = []
+        model.tellsWaiting = { told.append($0) }
+        model.hear(.vouchAsked([try asks(1)]))
+        model.vouch(nil)
+        model.hear(.vouchAsked([try asks(1), try asks(2)]))
+        model.hear(.vouchAsked([try asks(2, answered: true)]))
+        model.hear(.vouchAsked([]))
+        #expect(told == [1, 2, nil, nil])
+    }
+
     @Test("respondido em outro computador diz-se; o que só acabou fecha calado")
     func answeredElsewhere() throws {
         let model = model(AskedDesk())

@@ -104,7 +104,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       prints: ${{ steps.prints_mac.outcome }}
     env:
@@ -170,6 +170,10 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         timeout-minutes: 4
         run: scripts/buttons-mac.sh
+      - name: app / opened by the Mac itself it stays in the menu bar, opened by a person it shows the window
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 3
+        run: scripts/opens-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
         with:
@@ -351,6 +355,8 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: test
         run: cargo test --workspace --locked
+      - name: a Windows notice comes, is taken back, and goes when its time ends
+        run: cargo test -p bridge-win-sys --lib --locked -- --ignored --exact notice::tests::a_notice_stays_until_it_is_taken_back_or_its_time_ends
       - name: the real program, opened and closed by the keeper of the Bridge
         run: ../scripts/real-host.sh
       - name: the final proof of the Windows side, line by line
@@ -591,6 +597,12 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
+      - name: the installer over a Bridge open in the tray
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        timeout-minutes: 8
+        run: ./scripts/test-install-over.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:

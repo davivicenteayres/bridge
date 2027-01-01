@@ -178,6 +178,10 @@ impl Kept {
     }
 }
 
+pub fn can_be_read(folder: &Path) -> bool {
+    !folder.join(FILE).exists() || kept::read::<Kept>(folder, FILE).is_some()
+}
+
 pub fn is_in_an_account(folder: &Path) -> bool {
     kept::read::<Kept>(folder, FILE).is_some_and(|it| it.is_in)
 }

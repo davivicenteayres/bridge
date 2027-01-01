@@ -5,6 +5,7 @@ import { hereComputer, type Here } from "../here.ts";
 import { demoDesk } from "../host/desk.ts";
 import { useAway } from "../host/homeComputer.ts";
 import { HostNotices, HostPanel, useHost } from "../host/HostPanel.tsx";
+import { OpensQuestion } from "../host/OpensAtLogin.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
 import { HostStore } from "../host/store.ts";
@@ -47,6 +48,7 @@ const hubWords = [
   "hubBox",
   "hubNoClaude",
   "hubNobody",
+  "hubOpens",
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
@@ -191,6 +193,7 @@ export function DemoHub({
     ])
       store.look({ machine: one.machine, name: nameOf(one) });
   }, [store, word]);
+  const [opened, setOpened] = useState(false);
   const [starts, setStarts] = useState(word.startsWith("startAgain"));
   const [forgets, setForgets] = useState(word === "hubForgot");
   const mine = hereComputer(here) ?? "windows";
@@ -274,6 +277,14 @@ export function DemoHub({
   return (
     <>
       <Notices lines={notices} enter={enterWord(standing, computers)} />
+      {word === "hubOpens" && !opened ? (
+        <OpensQuestion
+          problem={null}
+          isSaving={false}
+          onYes={() => setOpened(true)}
+          onNo={() => setOpened(true)}
+        />
+      ) : null}
       <HostNotices store={store} className="host-notices" startsOpen={word === "hubStuckAll"} />
       <LiveBridgeTab
         here={here}

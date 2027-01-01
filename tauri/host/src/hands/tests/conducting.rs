@@ -523,9 +523,11 @@ async fn an_agent_that_went_and_was_never_heard_of_may_be_turned_on_here() {
     let begun = now() - 2 * MAY_STILL_GO;
     here.started('a', begun);
     assert_eq!(may(&here, now()).await, [May::TurnOnAnyway]);
+    assert!(here.hands.closes_to_moves(Duration::ZERO));
     let piece = here.hands.piece(MAC, &super::moving::id('a'), 0).await;
     assert!(piece.is_ok());
     assert_eq!(may(&here, now()).await, []);
+    assert!(!here.hands.closes_to_moves(Duration::from_secs(60)));
     let on = here.hands.turn_on_here_anyway(AGENT).await;
     assert_eq!(on, Ok(Followed::Back));
     assert_eq!(may(&here, later + 5).await, []);
@@ -1324,4 +1326,180 @@ impl CoreHands {
         let _turn = self.0.changing.lock().await;
         tokio::time::sleep(time).await;
     }
+}
+
+fn listed() -> BTreeSet<MachineId> {
+    BTreeSet::from([MAC])
+}
+
+fn is_kept(there: &There, before: &[u8]) {
+    let talk = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
+    assert_eq!(talk, before, "the talk stays as it was");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_arriving_holds_the_start_over_between_two_pieces_and_not_once_it_stopped() {
+    let (from, to) = (There::new(), receiver());
+    let before = std::fs::read(super::moving::talk_of(&from.place)).unwrap();
+    assert_eq!(to.hands.may_start_over(None, &listed()), Some(Vec::new()));
+    let taking = Taking {
+        crossing: super::moving::id('a'),
+        agent: AGENT.to_owned(),
+        total: from.left('a').await,
+        landing: landing(),
+    };
+    let take = serde_json::to_string(&Moving::Take(taking)).unwrap();
+    let took = to.hands.act(MAC, Action::Move, &take, &|| true).await;
+    assert_eq!(took, Outcome::Followed(Followed::Have(0)));
+    let way = to.hands.in_the_way(&listed());
+    assert!(way.is_one_going, "nothing runs between two pieces");
+    assert_eq!(to.hands.may_start_over(None, &listed()), None);
+    assert_eq!(to.hands.may_start_over(Some(&way.seen()), &listed()), None);
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(
+        to.hands.may_start_over_at(None, &listed(), later),
+        Some(Vec::new())
+    );
+    is_kept(&from, &before);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_paused_holds_the_start_over_until_the_person_says_so_and_comes_back_alone() {
+    let there = There::new();
+    let before = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
+    let ledger = there.arrivals.ledger();
+    let id = super::moving::id('a');
+    let stopped = super::moving::stopped(crate::crossing::ledger::Code::AllSent);
+    ledger.paused(&id, MAC, AGENT, stopped, 100).unwrap();
+    there.agent().status = None;
+    let old = now() + 30 * MAY_STILL_GO;
+    assert_eq!(there.hands.may_start_over(None, &listed()), None);
+    assert_eq!(there.hands.may_start_over_at(None, &listed(), old), None);
+    let seen = there.hands.in_the_way(&listed()).seen();
+    let goes = there.hands.may_start_over(Some(&seen), &listed());
+    assert_eq!(goes, Some(vec![id.clone()]));
+    lets_go(&there, &[id]);
+    assert_eq!(there.phase('a'), Some(Phase::Paused));
+    there.hands.turn_on_what_never_left().await;
+    assert_eq!(there.phase('a'), Some(Phase::Back));
+    assert_eq!(there.did("--resume"), 1);
+    is_kept(&there, &before);
+}
+
+fn lets_go(there: &There, ids: &[CrossingId]) {
+    let list = there.place.0.join("list");
+    std::fs::create_dir_all(&list).unwrap();
+    let text = serde_json::to_vec(ids).unwrap();
+    std::fs::write(list.join("let-go"), text).unwrap();
+    crate::hands::starting::let_go_what_was_left(&there.arrivals, &list);
+    assert!(!list.join("let-go").exists());
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_sent_long_ago_is_let_go_by_the_person_and_hears_messages_once_opened_by_hand() {
+    let there = There::new();
+    there.left('a').await;
+    let before = std::fs::read(super::moving::talk_of(&there.place)).unwrap();
+    let id = super::moving::id('a');
+    assert!(there.hands.in_the_way(&listed()).is_one_going);
+    there.started('a', now() - 2 * MAY_STILL_GO);
+    let piece = there.hands.piece(MAC, &id, 0).await;
+    assert!(piece.is_ok(), "a big one is still leaving");
+    let way = there.hands.in_the_way(&listed());
+    assert!(way.is_one_going);
+    assert_eq!(
+        there.hands.may_start_over(Some(&way.seen()), &listed()),
+        None
+    );
+
+    let later = now() + MAY_STILL_GO + 5;
+    assert_eq!(there.hands.may_start_over_at(None, &listed(), later), None);
+    let seen = there.hands.in_the_way_at(&listed(), later).seen();
+    let goes = there.hands.may_start_over_at(Some(&seen), &listed(), later);
+    assert_eq!(goes, Some(vec![id.clone()]));
+    assert_eq!(
+        there
+            .hands
+            .may_start_over_at(Some("another"), &listed(), later),
+        None
+    );
+    assert_eq!(there.say().await, super::moving::not(Why::Moving));
+    for _ in 0..2 {
+        lets_go(&there, std::slice::from_ref(&id));
+        assert_eq!(there.phase('a'), Some(Phase::Back));
+    }
+    assert!(!there.arrivals.leaving_of(&id).exists());
+    assert_eq!(there.did("--resume"), 0, "it may be open in the other");
+    assert_eq!(
+        there.hands.may_start_over_at(None, &listed(), later),
+        Some(Vec::new())
+    );
+    is_kept(&there, &before);
+    there.agent().is_listed = true;
+    there.agent().status = Some("idle");
+    assert_ne!(there.say().await, super::moving::not(Why::Moving));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_cannot_be_read_holds_the_start_over_until_the_person_says_so() {
+    let there = There::new();
+    there.left('a').await;
+    let state = there.arrivals.ledger().folder_of(&super::moving::id('a'));
+    std::fs::write(state.join("state.json"), "{").unwrap();
+    let way = there.hands.in_the_way(&listed());
+    assert!(way.is_one_unread && !way.is_one_going && way.left.is_empty());
+    assert_eq!(there.hands.may_start_over(None, &listed()), None);
+    let goes = there.hands.may_start_over(Some(&way.seen()), &listed());
+    assert_eq!(goes, Some(Vec::new()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_other_was_not_told_holds_the_start_over_until_told_or_forgotten() {
+    for phase in ["dead", "arrived", "back", "waking", "asked"] {
+        let (to, id) = (receiver(), super::moving::id('a'));
+        let ledger = to.arrivals.ledger();
+        ledger.asking(&id, MAC, AGENT, landing(), now()).unwrap();
+        if phase == "dead" {
+            to.arrivals.fate(&id, MAC, AGENT, now()).unwrap();
+        } else {
+            to.says('a', "phase", phase.into());
+            to.says('a', "backBy", "thePerson".into());
+        }
+        assert!(to.hands.in_the_way(&listed()).is_one_going, "{phase}");
+        to.started('a', now() - 2 * MAY_STILL_GO);
+        assert!(ledger.get(&id).unwrap().unwrap().is_open());
+        assert_eq!(to.hands.may_start_over(None, &listed()), None, "{phase}");
+        let seen = to.hands.in_the_way(&listed()).seen();
+        let goes = to.hands.may_start_over(Some(&seen), &listed());
+        assert_eq!(goes, Some(vec![id.clone()]), "{phase}");
+        lets_go(&to, std::slice::from_ref(&id));
+        assert!(
+            ledger.get(&id).unwrap().unwrap().is_open(),
+            "only one that left"
+        );
+
+        let nobody = BTreeSet::new();
+        let goes = to.hands.may_start_over(None, &nobody);
+        assert_eq!(goes, Some(Vec::new()), "{phase}: nobody is left to tell");
+        ledger.told(&id).unwrap();
+        let goes = to.hands.may_start_over(None, &listed());
+        assert_eq!(goes, Some(Vec::new()), "{phase}: told");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_left_or_still_comes_holds_the_start_over_even_with_the_other_forgotten() {
+    let nobody = BTreeSet::new();
+    let there = There::new();
+    there.left('a').await;
+    let later = now() + MAY_STILL_GO + 5;
+    assert!(there.hands.in_the_way(&nobody).is_one_going);
+    assert_eq!(there.hands.may_start_over_at(None, &nobody, later), None);
+    let (to, id) = (receiver(), super::moving::id('a'));
+    let ledger = to.arrivals.ledger();
+    ledger.asking(&id, MAC, AGENT, landing(), now()).unwrap();
+    assert!(to.hands.in_the_way(&nobody).is_one_going);
+    to.arrivals.forget(MAC, now()).unwrap();
+    let goes = to.hands.may_start_over(None, &nobody);
+    assert_eq!(goes, Some(Vec::new()), "forgetting lets it go at once");
 }

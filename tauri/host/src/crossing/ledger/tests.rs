@@ -177,6 +177,84 @@ fn only_one_crossing_comes_in_at_a_time() {
 }
 
 #[test]
+fn closed_to_update_nothing_new_begins_and_with_one_open_it_does_not_close() {
+    let place = Place::new();
+    let ledger = place.open();
+    let long = std::time::Duration::from_secs(60);
+    begin(&ledger, &id('a')).unwrap();
+    assert!(!Ledger::has_none_open_at(ledger.folder(), 104));
+    assert_eq!(
+        ledger.closes_for(long, 104, |it| it.since),
+        Err(LedgerError::OneAtATime)
+    );
+    assert!(begin(&ledger, &id('a')).is_ok(), "the open one goes on");
+    ledger.fate(&id('a'), MAC, AGENT, 101).unwrap();
+    assert!(Ledger::has_none_open_at(ledger.folder(), 104));
+    assert_eq!(ledger.closes_for(long, 104, |it| it.since), Ok(()));
+    let comes = begin(&ledger, &id('b')).err();
+    assert_eq!(comes, Some(LedgerError::OneAtATime));
+    let leaves = ledger.paused(&id('c'), MAC, AGENT, stopped(Code::NotChecked), 102);
+    assert_eq!(leaves, Err(LedgerError::OneAtATime));
+    assert_eq!(
+        ledger.closes_for(std::time::Duration::ZERO, 104, |it| it.since),
+        Ok(())
+    );
+    let leaves = ledger.paused(&id('c'), MAC, AGENT, stopped(Code::NotChecked), 103);
+    assert_eq!(leaves, Ok(()), "it opens again by itself");
+    assert_eq!(
+        ledger.closes_for(long, 104, |it| it.since),
+        Err(LedgerError::OneAtATime)
+    );
+    assert!(!Ledger::has_none_open_at(ledger.folder(), 104));
+}
+
+#[test]
+fn one_sent_that_nobody_confirms_stops_holding_an_update_but_a_paused_never_does() {
+    let place = Place::new();
+    let ledger = place.open();
+    let pauses = |id: &CrossingId| ledger.paused(id, MAC, AGENT, stopped(Code::NotChecked), 100);
+    pauses(&id('a')).unwrap();
+    let later = 100 + 30 * 24 * 60 * 60;
+    assert!(!Ledger::has_none_open_at(ledger.folder(), later));
+    let known = ledger.get(&id('a')).unwrap().unwrap();
+    for (phase, by) in [(Phase::Sent, None), (Phase::Back, Some(Proof::ThePerson))] {
+        let known = Crossing {
+            phase,
+            back_by: by,
+            ..known.clone()
+        };
+        ledger.write(&known).unwrap();
+        let at = |now| Ledger::has_none_open_at(ledger.folder(), now);
+        assert!(!at(100 + MAY_STILL_GO - 1), "{phase:?}");
+        assert!(at(100 + MAY_STILL_GO), "{phase:?}");
+        let unfinished = Ledger::unfinished_at(ledger.folder()).unwrap();
+        assert_eq!(unfinished.len(), 1, "leaving for good still tells of it");
+    }
+}
+
+#[test]
+fn an_arrival_left_behind_does_not_hold_an_update_and_goes_on_after_it() {
+    let place = Place::new();
+    let ledger = place.open();
+    let comes = begin(&ledger, &id('a')).unwrap();
+    comes.add(0, b"01234").unwrap();
+    let parts = ledger.folder_of(&id('a')).join(PARTS);
+    let written = fs::metadata(&parts).unwrap().modified().unwrap();
+    let written = written.duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let (moving, left) = (written + MAY_STILL_GO - 1, written + MAY_STILL_GO);
+    let long = Duration::from_secs(60);
+    assert!(!Ledger::has_none_open_at(ledger.folder(), moving));
+    assert_eq!(
+        ledger.closes_for(long, moving, |it| it.since),
+        Err(LedgerError::OneAtATime)
+    );
+    assert!(Ledger::has_none_open_at(ledger.folder(), left));
+    assert_eq!(ledger.closes_for(long, left, |it| it.since), Ok(()));
+    drop(ledger);
+    assert_eq!(begin(&place.open(), &id('a')).unwrap().have(), Ok(5));
+}
+
+#[test]
 fn an_agent_paused_here_is_released_or_comes_back_and_never_both() {
     let place = Place::new();
     let ledger = place.open();
