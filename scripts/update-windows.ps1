@@ -1,7 +1,6 @@
 param(
   [string]$Now = "",
-  [string]$Before = "",
-  [int]$HostTakes = 5
+  [string]$Before = ""
 )
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true") { throw "update-windows: instala e desinstala a Bridge de verdade, só corre no CI." }
@@ -10,6 +9,10 @@ $data = Join-Path $env:APPDATA "KiwiBridge"
 $place = Join-Path $env:LOCALAPPDATA "Bridge"
 $work = Join-Path $env:RUNNER_TEMP "bridge-update-$PID"
 $programs = "bridge.exe", "bridge-host.exe"
+$person = "kb-person"
+$bytes = [byte[]]::new(24)
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$secret = ConvertTo-SecureString ("aA1!" + [Convert]::ToBase64String($bytes)) -AsPlainText -Force
 
 function Find-Installer([string]$Folder) {
   $found = @(Get-ChildItem -LiteralPath $Folder -Filter "*-setup.exe" -File -Recurse)
@@ -47,7 +50,14 @@ function Open-Bridge {
 
 function Open-HostThatWaits {
   $start = New-Object System.Diagnostics.ProcessStartInfo (Join-Path $place "bridge-host.exe"), "--join"
+  & icacls $place /grant "${person}:(OI)(CI)RX" /T /Q | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "update-windows: o icacls saiu com $LASTEXITCODE." }
   $start.UseShellExecute = $false
+  $start.UserName = $person
+  $start.Domain = $env:COMPUTERNAME
+  $start.Password = $secret
+  $start.LoadUserProfile = $true
+  $start.WorkingDirectory = $env:SystemRoot
   $start.RedirectStandardInput = $true
   $waits = [System.Diagnostics.Process]::Start($start)
   Start-Sleep -Seconds 3
@@ -55,11 +65,16 @@ function Open-HostThatWaits {
   return $waits
 }
 
-function Install-Over([string]$Installer, [string]$Inside, [string]$What) {
+function Install-Over([string]$Installer, [string]$Inside, [string]$What, [int]$HostTakes) {
   Write-Output $What
   foreach ($name in $programs) { Add-Content -LiteralPath (Join-Path $place $name) -Value "old" -NoNewline }
   $app = Open-Bridge
   $waits = Open-HostThatWaits
+  if ($HostTakes -eq 0) {
+    Stop-Process -Id $app.Id -Force
+    $waits.StandardInput.Close()
+    if (-not $waits.WaitForExit(20000)) { throw "update-windows: o bridge-host não fechou com a Bridge." }
+  }
   $kept = Get-Data
   $setup = Start-Process -FilePath $Installer -ArgumentList "/S" -PassThru
   $null = $setup.Handle
@@ -85,7 +100,9 @@ $Before = if ($isSame) { $Now } else { Find-Installer $Before }
 if (Test-Path -LiteralPath $data) { throw "update-windows: já há dados da Bridge em $data." }
 if (Test-Path -LiteralPath $place) { throw "update-windows: já há uma Bridge em $place." }
 
+New-LocalUser -Name $person -Password $secret -AccountNeverExpires | Out-Null
 try {
+  Add-LocalGroupMember -SID "S-1-5-32-545" -Member $person -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force -Path $work, $data, (Join-Path $data "conversas-guardadas") | Out-Null
   $insideNow = Get-Inside $Now "now"
   $insideBefore = if ($isSame) { $insideNow } else { Get-Inside $Before "before" }
@@ -104,9 +121,9 @@ try {
   Assert-Same "os dois programas são os deste instalador" $insideBefore (Get-Programs $place)
   Assert-Same "os dados da pessoa ficaram iguais" $kept (Get-Data)
 
-  Install-Over $Now $insideNow "atualizar com a Bridge aberta, e o bridge-host a demorar $HostTakes s a fechar"
-  Install-Over $Before $insideBefore "voltar à versão de antes da mesma maneira"
-  Install-Over $Now $insideNow "atualizar outra vez"
+  Install-Over $Now $insideNow "atualizar com a Bridge aberta, e o bridge-host a demorar 5 s a fechar" 5
+  Install-Over $Before $insideBefore "voltar à versão de antes, com a Bridge fechada primeiro" 0
+  Install-Over $Now $insideNow "atualizar outra vez, com um bridge-host que não fecha sozinho" 90
 
   Write-Output "desinstalar e voltar a instalar"
   $kept = Get-Data
@@ -124,6 +141,7 @@ finally {
     if ("$($process.Path)".StartsWith($place, [System.StringComparison]::OrdinalIgnoreCase)) { Stop-Process -Id $process.Id -Force }
   }
   Start-Sleep -Seconds 1
+  Remove-LocalUser -Name $person -ErrorAction SilentlyContinue
   foreach ($folder in $work, $place, $data) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
 }
 Write-Output "update-windows: atualizar, voltar atrás e reinstalar não perdem nada."
