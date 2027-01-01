@@ -338,7 +338,9 @@ public actor EloLink {
                     queue.yield(line)
                     continue
                 }
-                pipe.send(EloOut.failure(Self.requestID(line), .busyNow))
+                await Language.answering(in: await talk.speaks) {
+                    pipe.send(EloOut.failure(Self.requestID(line), .busyNow))
+                }
             }
         }
         queue.finish()
@@ -360,7 +362,7 @@ public actor EloLink {
 }
 
 extension Elo.Failure {
-    static let busyNow = Elo.Failure(.busy, "O Mac já tem 8 pedidos na fila. Tente de novo daqui a pouco.")
+    static var busyNow: Elo.Failure { Elo.Failure(.busy, Words.LinkLines.tooMany) }
 }
 
 public struct LiveEloMac: EloMac {

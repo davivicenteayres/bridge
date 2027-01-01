@@ -19,6 +19,8 @@ public enum Language: String, Sendable, Codable, CaseIterable {
 
     public static var now: Language { asked ?? spoken.withLock { $0 } }
 
+    public static var home: Language { spoken.withLock { $0 } }
+
     public static func speak(_ language: Language) { spoken.withLock { $0 = language } }
 
     public static func answering<Answer>(

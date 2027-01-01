@@ -65,6 +65,8 @@ pub enum Command {
     EloChallenge(Box<Command>),
     #[serde(rename = "elo.ping")]
     EloPing(NoArgs),
+    #[serde(rename = "elo.language")]
+    EloLanguage(Spoken),
     #[serde(rename = "elo.computer")]
     EloComputer(OfComputer),
     #[serde(rename = "elo.pair")]
@@ -85,6 +87,12 @@ pub enum Command {
     CrossingToMac(Session),
     #[serde(rename = "crossing.toWindowsBatch")]
     CrossingToWindowsBatch(Sessions),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Spoken {
+    pub language: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +128,7 @@ impl Command {
             Self::MacStuck(_) => "mac.stuck",
             Self::EloChallenge(_) => "elo.challenge",
             Self::EloPing(_) => "elo.ping",
+            Self::EloLanguage(_) => "elo.language",
             Self::EloComputer(_) => "elo.computer",
             Self::EloPair(_) => "elo.pair",
             Self::SessionStart(_) => "session.start",

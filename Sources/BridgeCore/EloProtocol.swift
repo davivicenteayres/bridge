@@ -5,9 +5,9 @@ public enum Elo {
         path.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
     }
 
-    public static let sessionsUnread = "Não consegui ler os agentes do Mac."
-    public static let historyUnread = "Não consegui ler parte do histórico do Mac."
-    public static let warningsOnMac = "Ficaram avisos no Mac: abra a Ponte lá."
+    public static var sessionsUnread: String { Words.LinkLines.sessionsUnread }
+    public static var historyUnread: String { Words.LinkLines.historyUnread }
+    public static var warningsOnMac: String { Words.LinkLines.warningsOnMac }
 
     public static let version = 1
     public static let maxLineBytes = 64 * 1024
@@ -24,6 +24,7 @@ public enum Elo {
         case eloPing = "elo.ping"
         case eloPair = "elo.pair"
         case eloComputer = "elo.computer"
+        case eloLanguage = "elo.language"
         case sessionStart = "session.start"
         case sessionStop = "session.stop"
         case sessionMessage = "session.message"
@@ -36,7 +37,7 @@ public enum Elo {
         public var changesTheMac: Bool {
             switch self {
             case .macStatus, .macSessions, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge, .eloPing,
-                .eloPair, .eloComputer:
+                .eloPair, .eloComputer, .eloLanguage:
                 false
             case .sessionStart, .sessionStop, .sessionMessage, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch:
                 true
@@ -64,15 +65,15 @@ public enum Elo {
             self.message = message
         }
 
-        static let tooLong = Failure(.badMessage, "A linha passou de 64 KiB.")
-        static let notJSON = Failure(.badMessage, "A linha não é uma mensagem do elo.")
-        static let badID = Failure(.badMessage, "O id do pedido não tem uma forma que o Mac aceite.")
-        static let badArgs = Failure(.badArgs, "Os dados do pedido não têm a forma dessa ação.")
-        static let unknown = Failure(.unknownAction, "Essa ação não existe no elo.")
-        static let notServed = Failure(.unknownAction, "Este Mac ainda não atende essa ação.")
-        static let noApproval = Failure(.notAllowed, "Essa ação muda o Mac e precisa da aprovação pelo Windows Hello.")
-        static let approvalOnRead = Failure(.badArgs, "Uma leitura não leva aprovação.")
-        static let notGreeted = Failure(.badMessage, "Falta a apresentação do Windows.")
+        static var tooLong: Failure { Failure(.badMessage, Words.LinkLines.tooLong) }
+        static var notJSON: Failure { Failure(.badMessage, Words.LinkLines.notALine) }
+        static var badID: Failure { Failure(.badMessage, Words.LinkLines.badID) }
+        static var badArgs: Failure { Failure(.badArgs, Words.LinkLines.badArgs) }
+        static var unknown: Failure { Failure(.unknownAction, Words.LinkLines.unknown) }
+        static var notServed: Failure { Failure(.unknownAction, Words.LinkLines.notServed) }
+        static var noApproval: Failure { Failure(.notAllowed, Words.LinkLines.noApproval) }
+        static var approvalOnRead: Failure { Failure(.badArgs, Words.LinkLines.approvalOnRead) }
+        static var notGreeted: Failure { Failure(.badMessage, Words.LinkLines.notGreeted) }
     }
 
     public struct Start: Sendable, Equatable, Decodable {
@@ -174,6 +175,15 @@ public enum Elo {
         var isWellFormed: Bool { computer.map { HostMachine($0) != nil } ?? true }
     }
 
+    struct Spoken: Decodable {
+        var language: Language
+
+        init(from decoder: any Decoder) throws {
+            try Strict.only(["language"], in: decoder)
+            language = try decoder.container(keyedBy: Strict.Key.self).decode(Language.self, forKey: "language")
+        }
+    }
+
     public struct Approval: Sendable, Equatable, Decodable {
         public var key: String
         public var nonce: String
@@ -204,6 +214,7 @@ public enum Elo {
         case eloPing
         case eloPair(Pair)
         case eloComputer(OfComputer)
+        case eloLanguage(Language)
         case sessionStart(Start)
         case sessionStop(session: String)
         case sessionMessage(Said)
@@ -225,6 +236,7 @@ public enum Elo {
             case .eloPing: .eloPing
             case .eloPair: .eloPair
             case .eloComputer: .eloComputer
+            case .eloLanguage: .eloLanguage
             case .sessionStart: .sessionStart
             case .sessionStop: .sessionStop
             case .sessionMessage: .sessionMessage
@@ -336,6 +348,8 @@ public enum Elo {
             case .eloComputer:
                 let said = try decoder.decode(Body<OfComputer>.self, from: data).args
                 return said.isWellFormed ? .eloComputer(said) : nil
+            case .eloLanguage:
+                return .eloLanguage(try decoder.decode(Body<Spoken>.self, from: data).args.language)
             case .eloChallenge:
                 let inner = try decoder.decode(Body<ChallengeArgs>.self, from: data).args
                 guard let asked = Action(rawValue: inner.action), asked.changesTheMac else { return nil }

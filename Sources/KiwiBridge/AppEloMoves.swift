@@ -45,7 +45,7 @@ final class AppEloMoves: EloMoveTarget {
         }
         defer {
             model.endEloMove()
-            Task { await model.refresh() }
+            Language.saying(in: .home) { _ = Task { await model.refresh() } }
         }
         switch move {
         case .park(let now): return await park(model, now: now, progress)
@@ -65,9 +65,9 @@ final class AppEloMoves: EloMoveTarget {
         guard let model, case .toMac(let session) = move,
             let agent = model.windowsCrossable.first(where: { $0.claudeSessionID == session })
         else { return .gone }
-        switch await model.service.resolveCrossing(agent) {
+        switch await Language.answering(in: .home, { await model.service.resolveCrossing(agent) }) {
         case .success(let found): return .found(found)
-        case .failure(let refusal): return .refused(agent, refusal.reason)
+        case .failure(let refusal): return .refused(agent, Language.saying(in: .home) { refusal.reason })
         }
     }
 
@@ -96,7 +96,7 @@ final class AppEloMoves: EloMoveTarget {
         let agents = model.macAgents?.agents ?? []
         var park = EloParkProgress(of: agents.count)
         let rule = model.askedNames.rule(now: now)
-        for await event in model.service.parkMac(agents, rule) {
+        for await event in Language.saying(in: .home, { model.service.parkMac(agents, rule) }) {
             if case .stillWorking(let who) = event { model.askedNames.remember(who.sessionIDs) }
             if let step = park.apply(event) { progress(step) }
         }
@@ -105,7 +105,7 @@ final class AppEloMoves: EloMoveTarget {
 
     private func resume(_ model: AppModel) async -> Result<EloMoved, Elo.Failure> {
         let parked = model.parked
-        return .success(.resumed(parked, failures: await model.service.resumeMac()))
+        return .success(.resumed(parked, failures: await Language.answering(in: .home) { await model.service.resumeMac() }))
     }
 
     private func toMac(
@@ -127,11 +127,11 @@ final class AppEloMoves: EloMoveTarget {
         defer { finish(shown, on: model) }
         let total = CrossingStep.steps(of: agent).count
         var done = 0
-        for await event in model.service.cross(agent).events {
+        for await event in Language.saying(in: .home, { model.service.cross(agent) }).events {
             switch event {
             case .step(let step):
                 progress(EloProgress(step: step.title, done: done, of: total))
-                mark(shown, .crossing(step.title), on: model)
+                mark(shown, .crossing(Language.saying(in: .home) { step.title }), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
                 progress(EloProgress(step: Words.CrossingStep.undoing(step: step.title), done: done, of: total))
@@ -140,7 +140,7 @@ final class AppEloMoves: EloMoveTarget {
                 mark(shown, .arrived, problems: record.warnings, on: model)
                 return .success(.crossed(agent.handle, warnings: record.warnings))
             case .returned(let error, let problems):
-                mark(shown, .returned(error.description), problems: problems, on: model)
+                mark(shown, .returned(Language.saying(in: .home) { error.description }), problems: problems, on: model)
                 return .failure(EloMoves.untrusted(error, trustable: DefaultFolderStore().trustable()) ?? EloMoves.crossingStopped(error))
             }
         }
@@ -154,11 +154,11 @@ final class AppEloMoves: EloMoveTarget {
         defer { finish(shown, on: model) }
         let total = CrossingStore().load(session).map { ReturnStep.steps(of: $0.agent).count } ?? ReturnStep.allCases.count
         var done = 0
-        for await event in model.service.sendBack(session).events {
+        for await event in Language.saying(in: .home, { model.service.sendBack(session) }).events {
             switch event {
             case .step(let step):
                 progress(EloProgress(step: step.title, done: done, of: max(total, done + 1)))
-                mark(shown, .crossing(step.title), on: model)
+                mark(shown, .crossing(Language.saying(in: .home) { step.title }), on: model)
             case .stepDone: done += 1
             case .undoing(let step):
                 progress(EloProgress(step: Words.CrossingStep.undoing(step: step.title), done: done, of: max(total, done + 1)))
@@ -167,7 +167,7 @@ final class AppEloMoves: EloMoveTarget {
                 mark(shown, .arrived, problems: warnings, on: model)
                 return .success(.crossed(record.agent.handle, warnings: warnings))
             case .stayed(let error, let problems):
-                mark(shown, .returned(error.description), problems: problems, on: model)
+                mark(shown, .returned(Language.saying(in: .home) { error.description }), problems: problems, on: model)
                 return .failure(EloMoves.crossingStopped(error))
             }
         }

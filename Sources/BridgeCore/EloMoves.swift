@@ -86,7 +86,7 @@ public protocol EloMoveTarget: Sendable {
 
 public struct EloMoves: Sendable {
     public static let heartbeat: Duration = .seconds(30)
-    public static let working = EloProgress(step: "trabalhando", done: 0, of: 0)
+    public static var working: EloProgress { EloProgress(step: Words.LinkMoves.working, done: 0, of: 0) }
 
     let target: any EloMoveTarget
     let liveCrossing: @Sendable () -> Bool
@@ -108,17 +108,17 @@ public struct EloMoves: Sendable {
         switch move {
         case .park(let now):
             let n = await target.parkCount()
-            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há agente rodando no Mac pra desligar.")) }
-            if now { return .success(["Desligar agora no Mac: \(Self.sessions(n)) param já, sem esperar um ponto seguro."]) }
-            return .success(["Desligar tudo no Mac: \(Self.sessions(n)) param num ponto seguro."])
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, Words.LinkMoves.nobodyToPause)) }
+            if now { return .success([Words.LinkMoves.pausesNow(count: n)]) }
+            return .success([Words.LinkMoves.pauses(count: n)])
         case .resume:
             let n = await target.resumeCount()
-            guard n > 0 else { return .failure(Elo.Failure(.notFound, "Não há agente desligado no Mac pra religar.")) }
-            return .success(["Religar o Mac: \(Self.sessions(n)) voltam de onde pararam."])
+            guard n > 0 else { return .failure(Elo.Failure(.notFound, Words.LinkMoves.nobodyToResume)) }
+            return .success([Words.LinkMoves.resumes(count: n)])
         case .toWindows(let session), .toMac(let session):
             guard WindowsBridge.isValidSessionID(session) else { return .failure(.badArgs) }
             if !liveCrossing() {
-                return .failure(Elo.Failure(.notAllowed, "A Ponte está travada: \(LiveCrossingSwitch.offReason)."))
+                return .failure(Elo.Failure(.notAllowed, Words.LinkMoves.locked(why: LiveCrossingSwitch.offReason)))
             }
             let subject: EloMoveSubject
             switch await target.subject(move) {
@@ -126,9 +126,11 @@ public struct EloMoves: Sendable {
             case .failure(let failure): return .failure(failure)
             }
             if let refusal = stayHereRefusal(subject) { return .failure(refusal) }
-            let toWindows = move == .toWindows(session: session)
-            let files = subject.filesStay ? " Só a conversa: os arquivos ficam no \(toWindows ? "Mac" : "Windows")." : ""
-            return .success(["\(subject.name) (\(subject.project)) vai \(toWindows ? "do Mac pro Windows" : "do Windows pro Mac").\(files)"])
+            let (agent, project) = (subject.name, subject.project)
+            if move == .toWindows(session: session) {
+                return .success([Words.LinkMoves.goesToWindows(agent: agent, project: project) + (subject.filesStay ? Words.LinkMoves.filesOnMac : "")])
+            }
+            return .success([Words.LinkMoves.goesToMac(agent: agent, project: project) + (subject.filesStay ? Words.LinkMoves.filesOnWindows : "")])
         }
     }
 
@@ -198,7 +200,7 @@ public struct EloMoves: Sendable {
     }
 
     static func inBatch(_ failure: Elo.Failure, at agent: Int, of agents: Int) -> Elo.Failure {
-        agents == 1 ? failure : Elo.Failure(failure.code, "Agente \(agent) de \(agents): \(failure.message)")
+        agents == 1 ? failure : Elo.Failure(failure.code, Words.LinkMoves.inBatch(at: "\(agent)", all: "\(agents)", why: failure.message))
     }
 
     private func stayHereRefusal(_ subject: EloMoveSubject) -> Elo.Failure? {
@@ -206,19 +208,15 @@ public struct EloMoves: Sendable {
         do {
             list = try stayHere()
         } catch {
-            return Elo.Failure(.notAllowed, "Não consegui ler a lista \"nunca sai daqui\": ninguém muda de computador até ela voltar.")
+            return Elo.Failure(.notAllowed, Words.LinkMoves.stayUnread)
         }
         guard let folder = subject.macFolder, let why = list.eloRefusal(handle: subject.name, macFolder: folder) else { return nil }
         return Elo.Failure(.notAllowed, why)
     }
 
     public static func notHere(_ move: EloMove) -> Elo.Failure {
-        if case .toMac = move { return Elo.Failure(.notFound, "Esse agente não está no Windows agora.") }
-        return Elo.Failure(.notFound, "Esse agente não está no Mac agora.")
-    }
-
-    static func sessions(_ n: Int) -> String {
-        n == 1 ? "1 agente" : "\(n) agentes"
+        if case .toMac = move { return Elo.Failure(.notFound, Words.LinkMoves.notOnWindows) }
+        return Elo.Failure(.notFound, Words.LinkMoves.notOnMac)
     }
 }
 
@@ -227,9 +225,9 @@ extension EloMoved {
         var moved = EloMoved()
         for session in parked {
             let name = session.name ?? session.shortID ?? session.sessionID
-            if failures[session.sessionID] != nil { moved.problems.append("\(name) não voltou.") } else { moved.done.append(name) }
+            if failures[session.sessionID] != nil { moved.problems.append(Words.LinkMoves.notBack(agent: name)) } else { moved.done.append(name) }
         }
-        if failures[""] != nil { moved.problems.append("Não consegui religar tudo no Mac.") }
+        if failures[""] != nil { moved.problems.append(Words.LinkMoves.notAllBack) }
         return moved
     }
 }
@@ -251,26 +249,24 @@ public struct MacBusy: Sendable, Equatable {
     public var canPark: Bool { !parking && !switching && elo == nil }
     public func messageHold(_ sessionID: String, parked: Result<[ParkedSession], ParkedSessionsError>, by button: String) -> String? {
         if crossing || parking || switching || elo != nil {
-            return "os agentes estão mudando de computador, desligando ou religando. Espera terminar e manda de novo."
+            return Words.LinkMoves.holdMoving
         }
-        guard case .success(let kept) = parked else { return "não consegui ler quem o \"\(button)\" guardou." }
+        guard case .success(let kept) = parked else { return Words.LinkMoves.holdUnread(button: button) }
         guard kept.contains(where: { $0.sessionID.lowercased() == sessionID.lowercased() }) else { return nil }
-        return "o \"\(button)\" guardou esse agente. Religa antes de mandar."
+        return Words.LinkMoves.holdKept(button: button)
     }
 
     public var canSwitchMode: Bool { !switching && elo == nil }
     public var canStartElo: Bool { !crossing && !parking && !switching && elo == nil }
 
     public var eloLine: String? {
-        let doing: String
         switch elo {
-        case nil: return nil
-        case .park: doing = "O Windows está estacionando os agentes do Mac."
-        case .resume: doing = "O Windows está retomando os agentes do Mac."
-        case .toWindows: doing = "O Windows está levando um agente do Mac pra lá."
-        case .toMac: doing = "O Windows está mandando um agente pra cá."
+        case nil: nil
+        case .park: Words.LinkMoves.windowsPauses
+        case .resume: Words.LinkMoves.windowsResumes
+        case .toWindows: Words.LinkMoves.windowsTakes
+        case .toMac: Words.LinkMoves.windowsSends
         }
-        return "\(doing) Os botões voltam quando ele terminar."
     }
 }
 
@@ -312,7 +308,7 @@ final class EloHeartbeat: Sendable {
 }
 
 public struct EloParkProgress: Sendable {
-    public static let stopping = "desligando os agentes"
+    public static var stopping: String { Words.LinkMoves.pausing }
 
     public let of: Int
     public private(set) var done = 0
@@ -328,8 +324,8 @@ public struct EloParkProgress: Sendable {
     public static func waitingStep(_ waiting: [Agent]) -> String? {
         switch waiting.count {
         case 0: nil
-        case 1: "esperando o turno de \(name(waiting[0]))"
-        default: "esperando o turno de \(waiting.count) agentes"
+        case 1: Words.LinkMoves.waitsFor(agent: name(waiting[0]))
+        default: Words.LinkMoves.waitsForMany(total: "\(waiting.count)")
         }
     }
 
@@ -348,7 +344,7 @@ public struct EloParkProgress: Sendable {
             (moved.stillWorking, moved.problems) = (words, [words])
             return nil
         case .openedMeanwhile(let names):
-            moved.problems += names.map { "\($0) continua rodando no Mac." }
+            moved.problems += names.map { Words.LinkMoves.stillRuns(agent: $0) }
             return nil
         case .done(let agent, let outcome):
             guard moved.stillWorking == nil else { return nil }
@@ -357,9 +353,9 @@ public struct EloParkProgress: Sendable {
             let name = Self.name(agent)
             switch outcome {
             case .parked, .parkedButMayWake: moved.done.append(name)
-            case .leftRunning: moved.problems.append("\(name) continua rodando no Mac.")
+            case .leftRunning: moved.problems.append(Words.LinkMoves.stillRuns(agent: name))
             }
-            return progress("\(name) parou")
+            return progress(Words.LinkMoves.stopped(agent: name))
         }
     }
 
@@ -375,21 +371,20 @@ extension EloMoved {
 }
 
 extension EloMoves {
-    public static let crossingRefused = Elo.Failure(.notAllowed, "O Mac não deixou essa travessia. \(Elo.warningsOnMac)")
+    public static var crossingRefused: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkMoves.refused(look: Elo.warningsOnMac)) }
 
     public static func untrusted(_ error: CrossingError, trustable: Bool) -> Elo.Failure? {
-        guard error == .refused(NativeCrossingOps.standardUntrusted, twin: false) else { return nil }
-        let other = trustable ? ", ou traga este pela Bridge do Mac" : ""
-        return Elo.Failure(
-            .notAllowed, "O Claude do Mac ainda não confia na pasta padrão do Mac. No Mac, abra um agente nela uma vez e diga que confia\(other).")
+        let known = Language.allCases.map { language in Language.saying(in: language) { NativeCrossingOps.standardUntrusted } }
+        guard known.contains(where: { error == .refused($0, twin: false) }) else { return nil }
+        return Elo.Failure(.notAllowed, trustable ? Words.LinkMoves.untrustedOr : Words.LinkMoves.untrusted)
     }
 
     public static func crossingStopped(_ error: CrossingError) -> Elo.Failure {
         switch error {
         case .refused: crossingRefused
-        case .failed(let step, _): Elo.Failure(.failed, "\(step.title): não deu certo no Mac. \(Elo.warningsOnMac)")
-        case .failedBack(let step, _): Elo.Failure(.failed, "\(step.title): não deu certo no Mac. \(Elo.warningsOnMac)")
-        case .cancelled: Elo.Failure(.failed, "A travessia foi cancelada.")
+        case .failed(let step, _): Elo.Failure(.failed, Words.LinkMoves.stepFailed(step: step.title, look: Elo.warningsOnMac))
+        case .failedBack(let step, _): Elo.Failure(.failed, Words.LinkMoves.stepFailed(step: step.title, look: Elo.warningsOnMac))
+        case .cancelled: Elo.Failure(.failed, Words.LinkMoves.canceled)
         }
     }
 }

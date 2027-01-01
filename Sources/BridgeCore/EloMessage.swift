@@ -51,7 +51,7 @@ extension Elo {
         return nil
     }
 
-    static let oldWindows = Failure(.badArgs, "A Bridge do Windows está desatualizada. Atualize lá pra abrir um agente neste Mac.")
+    static var oldWindows: Failure { Failure(.badArgs, Words.LinkLines.oldWindows) }
 
     struct LooseStart: Decodable {
         var args: Raw
