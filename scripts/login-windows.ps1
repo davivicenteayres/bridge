@@ -209,7 +209,7 @@ avatars.githubusercontent.com {
     "if exist `"%KB_CLAUDE%`" goto open",
     "mkdir `"$profileFolder\.local\bin`" `"$profileFolder\fake-claude`"",
     "copy /y `"$work\app\fake-claude.exe`" `"%KB_CLAUDE%`" > nul",
-    "(echo 2&echo 2)| `"%KB_CLAUDE%`" > `"$work\app\claude.txt`" 2>&1",
+    "(echo 2&echo 2)| `"%KB_CLAUDE%`" --settings {} > `"$work\app\claude.txt`" 2>&1",
     "`"%KB_CLAUDE%`" --bg --name $agent -- ensaio >> `"$work\app\claude.txt`" 2>&1",
     ":open",
     "`"$work\app\bridge.exe`" 2>> `"$work\app\bridge-stderr.txt`""
