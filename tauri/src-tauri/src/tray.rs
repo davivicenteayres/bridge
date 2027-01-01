@@ -194,7 +194,7 @@ fn leave(app: &AppHandle) {
     app.exit(0);
 }
 
-fn quit(app: &AppHandle) {
+fn ask_then_quit(app: &AppHandle) {
     let told = app.path().data_dir().ok();
     let told = told.map(|data| data.join("KiwiBridge").join("told-leaving"));
     let was_told = told.as_deref().is_some_and(Path::exists);
@@ -249,7 +249,7 @@ fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, Vec<MenuItem<Wry>>)
         .on_menu_event(|app, event| match event.id.as_ref() {
             OPEN => show(app),
             MODE => ask_from_tray(app),
-            QUIT => quit(app),
+            QUIT => ask_then_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
