@@ -4,11 +4,15 @@ import Darwin
 
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
+    static var begins: (() -> Void)?
+    private static let waitsForTheWindow: Duration = .seconds(3)
     private var reason: String?
     private let marker = AppRunMarker()
     private var signalSources: [any DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.begins?()
+        if OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent) == .thePerson { Task { await Self.opensEvenWithoutTheIcon() } }
         guard !KiwiBridgeApp.isDemo else { return }
         BridgeLog.start(BridgeLog(file: LogFile()))
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -23,6 +27,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.reason = "o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)" }
         }
         signalSources = ExitSignals.watch()
+    }
+
+    private static func opensEvenWithoutTheIcon() async {
+        try? await Task.sleep(for: waitsForTheWindow)
+        guard !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) else { return }
+        BridgeLog.write(.info, .app, "o ícone da barra não abriu a janela: a Bridge pede-a ao macOS")
+        _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: .init())
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

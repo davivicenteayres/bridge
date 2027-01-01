@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "opens-mac: abre o app e põe um claude imitado na pasta da pessoa, só corre no CI." >&2; exit 2; }
+cd "$(dirname "$0")/.."
+app="$PWD/build/app.noindex/Bridge.app"
+fake="$PWD/tauri/target/debug/fake-claude"
+claude="$HOME/.local/bin/claude"
+pid=
+fail() {
+  echo "opens-mac: $1" >&2
+  mkdir -p build/prints
+  screencapture -x build/prints/failed-opens.png || true
+  tail -n 30 "$HOME/Library/Logs/Bridge/bridge.log" >&2 || true
+  exit 1
+}
+[ -x "$app/Contents/MacOS/KiwiBridge" ] || fail "falta o app. Monte antes: scripts/build-app.sh release"
+[ -x "$fake" ] || fail "falta o claude imitado: cargo build -p bridge-prova"
+[ ! -e "$claude" ] || fail "já há um claude em $claude"
+work=$(mktemp -d)
+finish() {
+  [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
+  rm -rf "${work:?}" "$claude"
+}
+trap finish EXIT
+mkdir -p "$(dirname "$claude")"
+printf '#!/bin/sh\necho "$@" >> "%s/asked"\nKB_FAKE_CLAUDE_HOME="%s" exec "%s" "$@"\n' "$work" "$work" "$fake" >"$claude"
+chmod +x "$claude"
+swiftc -O scripts/open-at-login.swift -o "$work/open"
+windows() { "$work/open" windows "$pid"; }
+has_window() { for _ in {1..40}; do [ "$(windows)" = 0 ] || return 0; sleep 0.25; done; return 1; }
+quit() {
+  kill "$pid"
+  for _ in {1..50}; do kill -0 "$pid" 2>/dev/null || { pid=; return 0; }; sleep 0.1; done
+  fail "o app não fechou em 5 s"
+}
+
+pid=$("$work/open" login "$app") || fail "o app não abriu como no arranque do Mac"
+for _ in {1..32}; do
+  kill -0 "$pid" 2>/dev/null || fail "aberto pelo arranque do Mac, o app fechou sozinho"
+  [ "$(windows)" = 0 ] || fail "aberto pelo arranque do Mac, mostrou uma janela"
+  sleep 0.25
+done
+grep -q agents "$work/asked" 2>/dev/null || fail "sem janela, a Bridge não leu os agentes: nada arrancou"
+open "$app"
+has_window || fail "já aberta na barra, a Bridge não mostrou a janela quando a pessoa a abriu"
+quit
+pid=$("$work/open" person "$app") || fail "o app não abriu"
+has_window || fail "aberto pela pessoa, o app não mostrou a janela"
+quit
+echo "opens-mac: pelo arranque do Mac a Bridge fica só na barra e já trabalha; pela pessoa, mostra a janela."
