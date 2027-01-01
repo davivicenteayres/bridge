@@ -55,6 +55,7 @@ import {
   type HostPreset,
   type Stopped,
 } from "./words.ts";
+import { card } from "../words/computers.ts";
 import { forgetting, panel } from "../words/joining.ts";
 import { buttons } from "../words/shared.ts";
 
@@ -735,7 +736,7 @@ function OnePanel({
             <b>{there}</b>
             {list && !isOld ? (
               <span className="secondary">
-                {` · ${list.agents.length} ${list.agents.length === 1 ? "agente" : "agentes"}`}
+                {` · ${card.agents({ count: list.agents.length })}`}
               </span>
             ) : null}
           </span>
@@ -768,7 +769,7 @@ function OnePanel({
           </button>
           {onForget ? (
             <button type="button" className="capsule" onClick={() => setForgetting(true)}>
-              Esquecer…
+              {forgetting.begin()}
             </button>
           ) : null}
         </div>

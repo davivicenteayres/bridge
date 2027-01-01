@@ -100,6 +100,10 @@
     }
   },
   "keyRegistered": {
+    "reason": {
+      "pt": "registrar a chave do Windows Hello com o código {code}",
+      "en": "register the Windows Hello key with the code {code}"
+    },
     "notConfirmed": {
       "pt": "O Touch ID não confirmou. A chave não foi registrada.",
       "en": "Touch ID didn't confirm. The key wasn't registered."

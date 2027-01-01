@@ -211,7 +211,7 @@ try {
   Write-Output "a língua, sem ninguém a forçar, num Windows em inglês"
   Install-Bridge
   Assert-Same "começa sem dados nenhuns" "" (Get-Data)
-  foreach ($time in @("primeira", "segunda")) { Test-Language "nova, na $time vez" "en" @("Skip", "Start", "Agents") }
+  foreach ($time in @("primeira", "segunda")) { Test-Language "nova, na $time vez" "en" @("Skip", "Start", "No, let me decide each time", "Agents") }
   Invoke-AsPerson @("(echo {`"aceitaAvisos`":true})> `"$data\settings.json`"", "exit /b %errorlevel%") "deixar os ajustes de uma Bridge de antes"
   Test-Language "com dados de antes" "pt" @("Pular", "Começar", "Agentes")
   Invoke-AsPerson @("rmdir /s /q `"$data`"", "exit /b 0") "tirar os dados da prova da língua"

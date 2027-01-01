@@ -145,6 +145,10 @@ export const card = {
   receiving: (): string => (now() === "pt" ? "recebendo os agentes" : "receiving the agents"),
   onBattery: (): string => (now() === "pt" ? "na bateria" : "on battery"),
   pluggedIn: (): string => (now() === "pt" ? "na tomada" : "plugged in"),
+  lidOpen: (): string => (now() === "pt" ? "tampa aberta" : "lid open"),
+  lidClosed: (): string => (now() === "pt" ? "tampa fechada" : "lid closed"),
+  seen: ({ when }: { when: string }): string =>
+    now() === "pt" ? `visto ${when}` : `last seen ${when}`,
   staysAwake: (): string => (now() === "pt" ? "não dorme sozinho" : "won't sleep by itself"),
   searching: (): string => (now() === "pt" ? "procurando…" : "searching…"),
   silent: (): string => (now() === "pt" ? "sem resposta" : "no answer"),
