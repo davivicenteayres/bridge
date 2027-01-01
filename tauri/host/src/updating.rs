@@ -261,7 +261,25 @@ fn settle(places: &Places, sum: &str) -> Result<(), Refused> {
     kept.map_err(|_| Refused::NotWritten)
 }
 
+fn is_ours_from_now(places: &Places, sum: &str) -> Result<(), Refused> {
+    let file = places.ours.join(INSTALLED);
+    let mut sums = match fs::read_to_string(&file) {
+        Err(why) if why.kind() == io::ErrorKind::NotFound => String::new(),
+        sums => sums.map_err(|_| Refused::NotWritten)?,
+    };
+    if sums.lines().any(|it| it == sum) {
+        return Ok(());
+    }
+    if !sums.is_empty() && !sums.ends_with('\n') {
+        sums.push('\n');
+    }
+    sums.push_str(sum);
+    sums.push('\n');
+    write(&file, sums.as_bytes(), 0o600).map_err(|_| Refused::NotWritten)
+}
+
 fn adopt(world: &impl World, places: &Places, unit: &str, sum: &str) -> Result<Done, Refused> {
+    is_ours_from_now(places, sum)?;
     let is_same = fs::read_to_string(&places.unit).is_ok_and(|it| it == unit);
     if is_same && world.runs(sum) {
         settle(places, sum)?;
@@ -317,7 +335,8 @@ fn replace(
         return Err(Refused::NotWritten);
     }
     after(world, Step::Copied)?;
-    let Some(before) = here else {
+    let Some(before) = here.filter(|_| places.unit.exists()) else {
+        is_ours_from_now(places, new)?;
         fs::rename(places.new_one(), places.program())
             .and_then(|()| sync_folder_of(&places.program()))
             .map_err(|_| Refused::NotWritten)?;

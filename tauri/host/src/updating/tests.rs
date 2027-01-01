@@ -164,6 +164,64 @@ fn a_first_time_cut_midway_ends_well_the_next_time() {
     }
 }
 
+fn first_times_that_did_not_end() -> Vec<(&'static str, Machine)> {
+    let cut = [Step::Swapped, Step::UnitWritten].map(|step| {
+        let machine = Machine::empty();
+        machine.cut.set(Some(step));
+        assert_eq!(machine.installs("old", OLD_UNIT), Err(Refused::Cut));
+        machine.loses_power();
+        ("cut", machine)
+    });
+    let machine = Machine::empty();
+    assert_eq!(machine.installs("broken", OLD_UNIT), Err(Refused::System));
+    let by_hand = Machine::empty();
+    fs::create_dir_all(&by_hand.places.programs).unwrap();
+    fs::write(by_hand.places.program(), "broken").unwrap();
+    assert_eq!(by_hand.installs("broken", OLD_UNIT), Err(Refused::System));
+    let mut all = Vec::from(cut);
+    all.extend([("did not open", machine), ("by hand", by_hand)]);
+    all
+}
+
+#[test]
+fn a_first_time_that_did_not_end_lets_another_version_in() {
+    for (why, machine) in first_times_that_did_not_end() {
+        assert_eq!(
+            machine.installs("new", NEW_UNIT),
+            Ok(Done::Installed),
+            "{why}"
+        );
+        assert_eq!(machine.here(), "new", "{why}");
+        let unit = fs::read_to_string(&machine.places.unit).unwrap();
+        assert_eq!(unit, NEW_UNIT, "{why}");
+        assert!(machine.runs.borrow().is_some(), "{why}");
+        machine.is_clean();
+    }
+}
+
+#[test]
+fn a_first_time_that_did_not_end_is_taken_out_whole() {
+    for (why, machine) in first_times_that_did_not_end() {
+        assert_eq!(remove(&machine.places), Ok(true), "{why}");
+        assert_eq!(fs::read_dir(&machine.places.programs).unwrap().count(), 0);
+        assert!(!machine.places.ours.join(INSTALLED).exists(), "{why}");
+    }
+}
+
+#[test]
+fn another_version_cut_over_a_first_time_that_did_not_end_is_still_ours() {
+    for step in [Step::Copied, Step::Swapped, Step::UnitWritten] {
+        for (why, machine) in first_times_that_did_not_end() {
+            machine.cut.set(Some(step));
+            assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Cut));
+            machine.loses_power();
+            let third = machine.installs("third", NEW_UNIT);
+            assert_eq!(third, Ok(Done::Installed), "{why} {step:?}");
+            assert_eq!(machine.here(), "third", "{why} {step:?}");
+        }
+    }
+}
+
 #[test]
 fn whatever_the_step_a_power_cut_leaves_a_whole_program_open() {
     for step in STEPS {
