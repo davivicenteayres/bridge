@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::{fs, io};
@@ -10,6 +11,7 @@ use crate::crossing::ledger::{Ledger, LedgerError};
 use crate::keyring::{Keyring, ListError, list_as_it_is};
 use crate::last_seen_at::{EVERYWHERE, Ports, bind};
 use crate::net::{Guests, secured};
+use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
 use crate::starting_again;
 
@@ -60,6 +62,21 @@ pub fn reads_a_copy(folder: &Path, crossings: &Path, aside: &Path) -> Result<(),
         .and_then(|()| reads_all(&list, &moves).map(drop));
     drop_the_copy(aside).map_err(failed)?;
     read
+}
+
+pub fn names_in(folder: &Path, aside: &Path, now: u64) -> BTreeMap<MachineId, String> {
+    let list = aside.join("computers");
+    let copied = drop_the_copy(aside)
+        .and_then(|()| new_folder(aside))
+        .and_then(|()| copy(folder, &list));
+    let read = copied.ok().and_then(|()| list_as_it_is(&list).ok());
+    let named = read.iter().flat_map(|it| it.listed(now));
+    let names = named
+        .filter_map(|it| Some((it.machine, it.name?)))
+        .collect();
+    drop(read);
+    let _ = drop_the_copy(aside);
+    names
 }
 
 pub fn drop_the_copy(aside: &Path) -> io::Result<()> {

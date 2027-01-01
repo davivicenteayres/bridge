@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::fs;
 
 use super::*;
+use crate::crossing::ledger::{Code, CrossingId, Stood, Stopped};
 use crate::roster::tests::Folder;
 use crate::terminal::tests::Paper;
 
@@ -99,18 +100,61 @@ fn it_starts_clean_of_earlier_failures_and_gives_up_on_one_that_failed() {
 
 #[tokio::test]
 async fn nobody_is_kept_from_leaving_but_they_are_asked_when_it_is_not_sure() {
-    for (is_free, anyway, types, leaves, says) in [
-        (true, false, None, true, 0),
-        (false, false, Some("s"), true, 2),
-        (false, false, Some("n"), false, 2),
-        (false, false, None, false, 3),
-        (false, true, None, true, 1),
+    let one = || Moves::These(vec!["O agente docs está mudando para: Mac.".to_owned()]);
+    for (moves, anyway, types, leaves, says) in [
+        (Moves::None, false, None, true, 0),
+        (Moves::NotSure, false, Some("s"), true, 2),
+        (Moves::NotSure, false, Some("n"), false, 2),
+        (Moves::NotSure, false, None, false, 3),
+        (Moves::NotSure, true, None, true, 1),
+        (one(), false, Some("s"), true, 3),
+        (one(), true, None, true, 2),
     ] {
         let paper = Paper::that_types(types.as_slice());
-        assert_eq!(may_leave(is_free, anyway, &paper).await, leaves);
+        assert_eq!(may_leave(moves, anyway, &paper).await, leaves);
         let said = paper.said.borrow();
         assert_eq!(said.len(), says, "{said:?}");
         let tells_how = said.last().is_some_and(|it| it.contains("--anyway"));
-        assert_eq!(tells_how, says == 3);
+        assert_eq!(tells_how, !leaves && types.is_none());
     }
+}
+
+#[test]
+fn a_move_it_knows_is_told_by_its_names_and_one_it_cannot_read_is_not() {
+    let (_folder, places) = places();
+    let system = Fake::default();
+    let installer = installer(&system, &places);
+    let ledger = Ledger::at(&places.ours.join("crossings"), 100).unwrap();
+    let stopped = Stopped {
+        process: None,
+        code: Code::NotChecked,
+        stood: Some(Stood {
+            folder: "/home/a".to_owned(),
+            name: Some("docs".to_owned()),
+            options: None,
+        }),
+    };
+    let id = CrossingId::new(&"a".repeat(32)).unwrap();
+    let mac = MachineId::new([7; 32]);
+    ledger
+        .paused(
+            &id,
+            mac,
+            "4c86d518-b982-4015-a022-6f47f914e501",
+            stopped,
+            100,
+        )
+        .unwrap();
+    assert_eq!(
+        installer.what_moves(),
+        Moves::These(vec![
+            "O agente docs está mudando para: outro computador.".to_owned()
+        ])
+    );
+    let known = Ledger::open_at(&places.ours.join("crossings"), 100).unwrap();
+    let names = BTreeMap::from([(mac, "Mac da Ana".to_owned())]);
+    let line = told(&known[0], &names);
+    assert_eq!(line, "O agente docs está mudando para: Mac da Ana.");
+    fs::write(ledger.folder().join(id.as_str()).join("state.json"), "{").unwrap();
+    assert_eq!(installer.what_moves(), Moves::NotSure);
 }

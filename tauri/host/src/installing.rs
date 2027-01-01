@@ -1,10 +1,13 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::checking::{NotYet, drop_the_copy, has_someone_at, reads_a_copy};
-use crate::crossing::ledger::Ledger;
+use crate::called::clean;
+use crate::checking::{NotYet, drop_the_copy, has_someone_at, names_in, reads_a_copy};
+use crate::crossing::ledger::{Crossing, Ledger};
 use crate::door::{Knock, NoAnswer, Says, Tells};
 use crate::hands::moving::now;
+use crate::peers::MachineId;
 use crate::service::{NAME, System};
 use crate::terminal::{Screen, decides};
 use crate::updating::{Places, Refused, World, is_noted, sum_of};
@@ -15,6 +18,8 @@ mod tests;
 const LOOKS_EVERY: Duration = Duration::from_millis(250);
 const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
                         ficar parado até a Bridge ser instalada outra vez.";
+const MAY_STAY_STOPPED: &str =
+    "Se tirar a Bridge agora, ele pode ficar parado até ela ser instalada outra vez.";
 const LEAVES: &str = "Tirar a Bridge mesmo assim?";
 const NOBODY_TO_ASK: &str =
     "Nada mudou. Para a tirar sem esta pergunta: bridge-host uninstall --anyway";
@@ -69,6 +74,18 @@ impl<S: System> Installer<'_, S> {
 
     fn shown(&self, what: &str) -> Option<String> {
         self.user(&["show", NAME, &format!("--property={what}"), "--value"])
+    }
+
+    pub fn what_moves(&self) -> Moves {
+        if self.closes_the_door().is_ok() {
+            return Moves::None;
+        }
+        let open = Ledger::open_at(&self.records("crossings"), now());
+        let Some(open) = open.filter(|it| !it.is_empty()) else {
+            return Moves::NotSure;
+        };
+        let names = names_in(&self.records("computers"), &self.records(COPY), now());
+        Moves::These(open.iter().map(|it| told(it, &names)).collect())
     }
 
     fn is_the_one_open(&self, sum: &str) -> bool {
@@ -133,11 +150,35 @@ impl<S: System> World for Installer<'_, S> {
     }
 }
 
-pub async fn may_leave(is_free: bool, anyway: bool, screen: &impl Screen) -> bool {
-    if is_free {
-        return true;
+#[derive(Debug, PartialEq, Eq)]
+pub enum Moves {
+    None,
+    These(Vec<String>),
+    NotSure,
+}
+
+fn told(one: &Crossing, names: &BTreeMap<MachineId, String>) -> String {
+    let agent = one.name().and_then(clean);
+    let agent = agent.map_or("Um agente".to_owned(), |it| format!("O agente {it}"));
+    let there = names
+        .get(&one.with)
+        .map_or("outro computador", String::as_str);
+    if one.is_leaving() {
+        format!("{agent} está mudando para: {there}.")
+    } else {
+        format!("{agent} está chegando de: {there}.")
     }
-    screen.say(NOT_SURE);
+}
+
+pub async fn may_leave(moves: Moves, anyway: bool, screen: &impl Screen) -> bool {
+    match moves {
+        Moves::None => return true,
+        Moves::NotSure => screen.say(NOT_SURE),
+        Moves::These(lines) => {
+            lines.iter().for_each(|it| screen.say(it));
+            screen.say(MAY_STAY_STOPPED);
+        }
+    }
     if anyway {
         return true;
     }

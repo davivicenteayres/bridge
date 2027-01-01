@@ -626,7 +626,7 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::installing::{Installer, forgets_the_copy, may_leave};
+    use crate::installing::{self, Installer, forgets_the_copy, may_leave};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
@@ -637,7 +637,7 @@ mod terminal {
         Ended, Screen, Terminal, agrees_to_start_over, join, knock, login, say_search, start_over,
         why_not, yes,
     };
-    use crate::updating::{self, Done, Refused, World};
+    use crate::updating::{self, Done, Refused};
 
     use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
 
@@ -1015,16 +1015,16 @@ mod terminal {
         }
     }
 
-    fn is_let_go(is_free: bool, anyway: bool) -> bool {
+    fn is_let_go(moves: installing::Moves, anyway: bool) -> bool {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
-        runtime.is_ok_and(|it| it.block_on(may_leave(is_free, anyway, &Terminal::open())))
+        runtime.is_ok_and(|it| it.block_on(may_leave(moves, anyway, &Terminal::open())))
     }
 
     fn uninstall(anyway: bool) -> ExitCode {
         let removed = with_installer(|installer| {
-            if !is_let_go(installer.closes_the_door().is_ok(), anyway) {
+            if !is_let_go(installer.what_moves(), anyway) {
                 return Ok(None);
             }
             let folder = service::folder().ok_or(not_installed(Failed::NoFolder))?;

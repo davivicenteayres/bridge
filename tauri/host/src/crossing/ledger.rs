@@ -279,6 +279,15 @@ impl Crossing {
         }
     }
 
+    pub const fn is_leaving(&self) -> bool {
+        matches!(self.phase, Phase::Paused | Phase::Sent | Phase::Back)
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        let landing = self.landing.as_ref().map(|it| it.name.as_str());
+        landing.or_else(|| self.stood.as_ref()?.name.as_deref())
+    }
+
     fn still_moves(&self, folder: &Path, now: u64) -> bool {
         if !self.phase.is_coming() {
             return self.is_open() || self.phase == Phase::Paused;
@@ -385,21 +394,32 @@ impl Ledger {
         Ok(())
     }
 
-    pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
+    pub fn open_at(folder: &Path, now: u64) -> Option<Vec<Crossing>> {
         let Ok(inside) = fs::read_dir(folder) else {
-            return !folder.exists();
+            return (!folder.exists()).then(Vec::new);
         };
-        inside.into_iter().all(|one| {
-            let Ok(one) = one else { return false };
+        let mut open = Vec::new();
+        for one in inside {
+            let one = one.ok()?;
             if one.file_name().to_str().and_then(CrossingId::new).is_none() {
-                return true;
+                continue;
             }
             match fs::read(one.path().join(STATE)) {
-                Ok(text) => serde_json::from_slice::<Crossing>(&text)
-                    .is_ok_and(|known| !known.still_moves(&one.path(), now)),
-                Err(why) => why.kind() == io::ErrorKind::NotFound,
+                Ok(text) => {
+                    let known = serde_json::from_slice::<Crossing>(&text).ok()?;
+                    if known.still_moves(&one.path(), now) {
+                        open.push(known);
+                    }
+                }
+                Err(why) if why.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => return None,
             }
-        })
+        }
+        Some(open)
+    }
+
+    pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
+        Self::open_at(folder, now).is_some_and(|it| it.is_empty())
     }
 
     pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
