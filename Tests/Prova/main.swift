@@ -57,9 +57,29 @@ func refusesOthers(_ world: World) async throws {
     }
 }
 
-func opensOnMac(_ world: World) async throws {
+func opensOnMac(_ world: World, _ lines: Lines) async throws {
     let folder = try DefaultFolderStore(url: world.data.appending(path: "pasta-padrao.json"), home: world.data).ready()
+    let asked = try await asksForTrust(world, in: folder)
     try await opens(world, in: folder, on: .mac)
+    try check(try await !asksForTrust(world, in: folder), "a confiança na pasta padrão foi pedida outra vez")
+    lines.note(asked ? "a pasta padrão era nova: a confiança foi pedida, e só dessa vez" : "a pasta padrão já tinha a confiança, e ela não foi pedida")
+}
+
+func asksForTrust(_ world: World, in folder: String) async throws -> Bool {
+    var config = world.mac.config
+    config.accepts = []
+    let new = NewSession(device: .mac, preset: World.preset(), folder: folder, name: "kb-prova-confiar", message: "")
+    let listed = BackgroundSessionList(device: .mac, sessions: try await world.ours.list(.mac))
+    let request = try SessionLaunch.request(new, among: listed, mcpConfig: nil, models: ClaudeModels.shared.list).get()
+    switch await BackgroundSessions(device: .mac, config: config).start(request) {
+    case .success(let started):
+        let opened = try await world.ours.adopt(started.shortID, on: .mac)
+        if let id = opened.sessionID { try await world.ours.close(id) }
+        return false
+    case .failure(let error):
+        guard SessionLaunch.needsTrust(error) else { throw error }
+        return true
+    }
 }
 
 func opens(_ world: World, in folder: String, on side: Side) async throws {
@@ -182,8 +202,8 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
         if !passed, ready { await lines.step("fechar o agente do passo que falhou") { try await world.ours.closeAll() } }
         return passed
     }
-    _ = await step("abrir vazio no Mac, na pasta padrão e sem Channels; mensagem acordado, a trabalhar e a dormir; parar") {
-        try await opensOnMac(world)
+    _ = await step("abrir vazio no Mac, na pasta padrão e sem Channels; a confiança pedida uma vez só; mensagem acordado, a trabalhar e a dormir; parar") {
+        try await opensOnMac(world, lines)
     }
     _ = await step("desligar tudo no Mac com um a trabalhar: pergunta antes; fechar a Bridge, abrir e Retomar os dois") {
         try await turnsOffAndResumes(world)
