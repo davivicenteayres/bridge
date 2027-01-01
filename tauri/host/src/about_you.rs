@@ -325,7 +325,7 @@ impl AboutYou {
             if !is_chosen(kept.photo.as_ref()) {
                 kept.photo = Some(Dated {
                     stamp: stamp(kept.owner, false, now),
-                    what: Some(photo.clone()),
+                    what: None,
                 });
             }
             (kept.account_photo, kept.coming) = (Some(photo), None);
@@ -508,3 +508,39 @@ fn short(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_profile_kept_by_every_earlier_bridge_still_reads() {
+        let machine = MachineId::new([1; 32]);
+        let stamp = Stamp {
+            is_chosen: true,
+            at: 1_000_000,
+            by: machine,
+        };
+        let photo = Photo::of(vec![7; 128 * 128 * 3]).unwrap();
+        let now = Kept {
+            owner: machine,
+            account: Some("a1".repeat(16)),
+            is_in: true,
+            provider: Some(Provider::GitHub),
+            name: Some(Dated {
+                stamp,
+                what: "Pessoa".to_owned(),
+            }),
+            photo: Some(Dated { stamp, what: None }),
+            account_photo: Some(photo),
+            coming: Some(Coming {
+                place: "https://avatars.githubusercontent.com/u/1".to_owned(),
+                failed: 1,
+                shown: 2,
+            }),
+        };
+        frozen::still_reads("you", &now);
+        frozen::still_says("you-words", &[("provider", frozen::words::<Provider>())]);
+    }
+}
