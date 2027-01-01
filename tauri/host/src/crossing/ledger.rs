@@ -116,6 +116,8 @@ pub struct Crossing {
     pub has_code: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub two: Option<Stands>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_talk: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -488,6 +490,7 @@ impl Ledger {
                 kept_aside: None,
                 has_code: false,
                 two: None,
+                kept_talk: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -528,6 +531,7 @@ impl Ledger {
             kept_aside: None,
             has_code: false,
             two: None,
+            kept_talk: None,
         })
     }
 
@@ -656,6 +660,7 @@ impl Ledger {
                 kept_aside: None,
                 has_code: false,
                 two: None,
+                kept_talk: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -747,6 +752,7 @@ impl Ledger {
             kept_aside: None,
             has_code: false,
             two: None,
+            kept_talk: None,
         })
     }
 
@@ -918,6 +924,20 @@ impl Ledger {
 
     pub fn is_the_latest(&self, known: &Crossing) -> Result<bool, LedgerError> {
         Ok(is_latest(known, &self.all()?))
+    }
+
+    pub fn lost_one_of_two(&self, agent: &str) -> Result<bool, LedgerError> {
+        let all = self.all()?;
+        Ok(all.iter().any(|known| {
+            matches!(known.phase, Phase::GaveWay | Phase::Released)
+                && known.agent.eq_ignore_ascii_case(agent)
+                && known.were_two()
+                && is_latest(known, &all)
+        }))
+    }
+
+    pub fn kept_talk(&self, id: &CrossingId, folder: Option<String>) -> Result<(), LedgerError> {
+        self.note(id, |known| known.kept_talk = folder)
     }
 
     pub fn there_are_two(

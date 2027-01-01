@@ -1290,3 +1290,26 @@ async fn without_an_answer_the_person_is_warned_and_still_decides() {
     assert_eq!(on, Ok(Followed::Back));
     assert!(awake(&here));
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_one_who_stayed_can_move_there_and_the_other_talk_is_kept() {
+    for brings in [false, true] {
+        let (here, there, id) = both_told(brings).await;
+        lost(&here, &Wire::new(&there, None), &id).await;
+        for (side, words) in [(&here, "a\nhere\n"), (&there, "a\nthere\n")] {
+            fs::write(talk_of(&side.place), words).unwrap();
+        }
+        here.place.with_choices();
+        let moved = go(&there, &back(&here, None), false).await;
+        assert_eq!(moved, Moved::Arrived(Arrival::Awake), "{brings}");
+        assert!(awake(&here) && !awake(&there), "{brings}");
+        let talk = fs::read_to_string(talk_of(&here.place)).unwrap();
+        assert_eq!(talk, "a\nthere\n", "{brings}");
+        let kept = here.hands.kept_aside().unwrap();
+        assert_eq!((kept.len(), &kept[0].commit), (1, &None), "{brings}");
+        let folder = std::path::Path::new(&kept[0].folder);
+        assert!(folder.to_str().unwrap().contains("conversas-guardadas"));
+        let words = fs::read_to_string(folder.join("talk.jsonl")).unwrap();
+        assert_eq!(words, "a\nhere\n", "{brings}");
+    }
+}

@@ -1,5 +1,4 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
-use crate::crossing::ledger::KeptAside;
 use crate::hands::KeptHere;
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
@@ -323,6 +322,11 @@ fn what_the_bridge_wants_is_read_as_it_was_meant() {
         Wanted::Crossings,
         Wanted::SawKeptAside {
             crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+            is_talk: false,
+        },
+        Wanted::SawKeptAside {
+            crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+            is_talk: true,
         },
         Wanted::SetUnreadableAside,
         Wanted::Login {
@@ -402,6 +406,7 @@ fn news() -> Vec<News> {
         kept_aside: None,
         has_code: false,
         two: None,
+        kept_talk: None,
     };
     let agents = AgentList {
         agents: vec![Agent {
@@ -448,14 +453,14 @@ fn news() -> Vec<News> {
             ]
             .map(stuck)
             .to_vec(),
-            kept: vec![KeptHere {
-                crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
-                name: Some("docs-1".to_owned()),
-                kept: KeptAside {
-                    folder: "/work/docs".to_owned(),
-                    commit: tree(),
-                },
-            }],
+            kept: [("/work/docs", Some(tree())), ("/work/kept", None)]
+                .map(|(folder, commit)| KeptHere {
+                    crossing: CrossingId::new(&"b".repeat(32)).unwrap(),
+                    name: Some("docs-1".to_owned()),
+                    folder: folder.to_owned(),
+                    commit,
+                })
+                .to_vec(),
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),

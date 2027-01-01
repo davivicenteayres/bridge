@@ -65,6 +65,8 @@ pub enum Wanted {
     Crossings,
     SawKeptAside {
         crossing: CrossingId,
+        #[serde(default)]
+        is_talk: bool,
     },
     SetUnreadableAside,
     Agents {
@@ -330,10 +332,12 @@ async fn done(
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
         Wanted::Choose { crossing, stays } => chooses(hands, roads, wish, &crossing, stays).await,
         Wanted::Crossings => crossings(hands).await,
-        Wanted::SawKeptAside { crossing } => match hands.saw_kept_aside(&crossing).await {
-            Ok(()) => crossings(hands).await,
-            Err(why) => Ended::Refused(why),
-        },
+        Wanted::SawKeptAside { crossing, is_talk } => {
+            match hands.saw_kept_aside(&crossing, is_talk).await {
+                Ok(()) => crossings(hands).await,
+                Err(why) => Ended::Refused(why),
+            }
+        }
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
         Wanted::Stop { on, agent } => told(roads, wish, on, Action::Stop, &agent).await,
         Wanted::Open { on, opening } => told(roads, wish, on, Action::Open, &opening).await,

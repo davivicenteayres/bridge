@@ -12,8 +12,8 @@ use super::moving::{
 use super::receiving::{Comes, Taking};
 use super::stuck::May;
 use super::{Core, CoreHands, Outcome, Why};
+use crate::code::repo::Sha;
 use crate::crossing::bundle::Total;
-use crate::crossing::ledger::KeptAside;
 use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LeftOut, Phase, Proof};
 use crate::crossing::parcel::PIECE;
 use crate::order::Action;
@@ -196,8 +196,9 @@ const fn arrived(arrival: Arrival, still_listed: bool) -> Moved {
 pub struct KeptHere {
     pub crossing: CrossingId,
     pub name: Option<String>,
-    #[serde(flatten)]
-    pub kept: KeptAside,
+    pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<Sha>,
 }
 
 #[derive(Clone, Copy)]
@@ -874,20 +875,31 @@ impl CoreHands {
 
     pub fn kept_aside(&self) -> Result<Vec<KeptHere>, Why> {
         let all = self.0.mover()?.arrivals.ledger().all_readable();
-        let kept = all.map_err(refused)?.into_iter().filter_map(|known| {
-            Some(KeptHere {
-                crossing: known.id,
-                name: known.landing.map(|landing| landing.name),
-                kept: known.kept_aside?,
+        let kept = all.map_err(refused)?.into_iter().flat_map(|known| {
+            let name = known.landing.map(|landing| landing.name);
+            let code = known.kept_aside.map(|it| (it.folder, Some(it.commit)));
+            let talk = known.kept_talk.map(|folder| (folder, None));
+            let here = [code, talk].into_iter().flatten();
+            here.map(move |(folder, commit)| KeptHere {
+                crossing: known.id.clone(),
+                name: name.clone(),
+                folder,
+                commit,
             })
+            .collect::<Vec<_>>()
         });
         Ok(kept.take(MOST_SHOWN).collect())
     }
 
-    pub async fn saw_kept_aside(&self, id: &CrossingId) -> Result<(), Why> {
+    pub async fn saw_kept_aside(&self, id: &CrossingId, is_talk: bool) -> Result<(), Why> {
         let _turn = self.0.changing.lock().await;
         let ledger = self.0.mover()?.arrivals.ledger();
-        ledger.kept_aside(id, None).map_err(refused)
+        let seen = if is_talk {
+            ledger.kept_talk(id, None)
+        } else {
+            ledger.kept_aside(id, None)
+        };
+        seen.map_err(refused)
     }
 
     pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {

@@ -122,7 +122,7 @@ fn closing_between_placing_and_waking_puts_the_old_talk_back() {
         let docs = place.at("docs");
         arrivals
             .home()
-            .place(&talk, &docs, &unpacked, &folder)
+            .place(&talk, &docs, &unpacked, &folder, None)
             .unwrap();
         assert_eq!(place.says().unwrap(), "a\nb\n");
         if is_dead {
@@ -212,7 +212,7 @@ fn landing_twice_at_once_wakes_one_and_keeps_its_talk() {
         let land = &|late: u32| {
             gate.wait();
             std::thread::sleep(std::time::Duration::from_micros(500) * late);
-            matches!(arrivals.land(&id, MAC, &docs, 101), Ok(Landed::Wake(_)))
+            matches!(arrivals.land(&id, MAC, &docs, 101), Ok(Landed::Wake(..)))
         };
         let woke = std::thread::scope(|scope| {
             let both = [0, number].map(|late| scope.spawn(move || land(late)));
