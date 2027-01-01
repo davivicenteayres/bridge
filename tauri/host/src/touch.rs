@@ -17,7 +17,7 @@ use crate::post::{Post, Round, With};
 use crate::roads::{Addresses, Bridges};
 
 const WHILE_ONE_WAITS: Duration = Duration::from_secs(3);
-const AT_REST: Duration = Duration::from_secs(60);
+pub(crate) const AT_REST: Duration = Duration::from_secs(60);
 const LONGEST_REST: Duration = Duration::from_secs(5 * 60);
 const QUICK_FOR: Duration = Duration::from_mins(2);
 const MOST_HURRIES: u32 = 6;
