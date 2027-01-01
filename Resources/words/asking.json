@@ -340,5 +340,139 @@
       "pt": "falhou ({why})",
       "en": "failed ({why})"
     }
+  },
+  "macSeen": {
+    "notLinked": {
+      "pt": "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
+      "en": "The agents on your Mac show here once Bridge is linked on both."
+    },
+    "linkLost": {
+      "pt": "O elo com o Mac caiu.",
+      "en": "The link with your Mac dropped."
+    },
+    "noAnswerYet": {
+      "pt": "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.",
+      "en": "Your Mac is linked but didn't answer. Bridge there may be out of date."
+    },
+    "noAnswer": {
+      "pt": "O Mac está ligado, mas não respondeu.",
+      "en": "Your Mac is linked but didn't answer."
+    },
+    "homeClosed": {
+      "pt": "A Bridge não usa o acesso de casa ao Mac.",
+      "en": "Bridge isn't using the SSH link to your Mac."
+    },
+    "unknownAnswer": {
+      "pt": "O Mac respondeu num formato que esta Bridge não conhece.",
+      "en": "Your Mac answered in a format this Bridge can't read."
+    }
+  },
+  "stuckMove": {
+    "title": {
+      "pt": "A travessia do {agent} ficou no meio",
+      "en": "The move of {agent} stopped halfway"
+    },
+    "noStep": {
+      "pt": "Nenhum passo tinha sido feito.",
+      "en": "No step had been done."
+    },
+    "lastStep": {
+      "pt": "O último passo feito foi \"{step}\".",
+      "en": "The last step done was “{step}”."
+    },
+    "partlyUndone": {
+      "pt": "{last} A Bridge já desfez parte dela.",
+      "en": "{last} Bridge has already undone part of it."
+    },
+    "began": {
+      "pt": "Começou {since}.",
+      "en": "Started {since}."
+    },
+    "note": {
+      "pt": "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto.",
+      "en": "For now, move it back to Windows from Bridge on your Mac."
+    }
+  },
+  "sinceThen": {
+    "justNow": {
+      "pt": "agora",
+      "en": "now"
+    },
+    "seconds": {
+      "pt": "há {seconds} s",
+      "en": "{seconds} s ago"
+    },
+    "minutes": {
+      "pt": "há {minutes} min",
+      "en": "{minutes} min ago"
+    },
+    "hours": {
+      "pt": "há {hours} h",
+      "en": "{hours} h ago"
+    },
+    "hoursAndMinutes": {
+      "pt": "há {hours} h {minutes} min",
+      "en": "{hours} h {minutes} min ago"
+    },
+    "days": {
+      "pt": "há {days} d {hours} h",
+      "en": "{days} d {hours} h ago"
+    }
+  },
+  "trayMenu": {
+    "free": {
+      "pt": "Liberar o Windows",
+      "en": "Pause all on Windows"
+    },
+    "wake": {
+      "pt": "Religar o Windows",
+      "en": "Resume all on Windows"
+    },
+    "quit": {
+      "pt": "Sair",
+      "en": "Quit"
+    },
+    "quitAnswering": {
+      "pt": "Sair (este computador deixa de responder aos outros)",
+      "en": "Quit (this computer stops answering the others)"
+    },
+    "open": {
+      "pt": "Abrir a Bridge",
+      "en": "Open Bridge"
+    },
+    "asksAboutMove": {
+      "pt": "Um agente está mudando de computador. Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.\n\nSair mesmo assim?",
+      "en": "An agent is moving to another computer. If you quit now, the move stops halfway, and Bridge only sorts it out when it opens again.\n\nQuit anyway?"
+    },
+    "tellsOthers": {
+      "pt": "Os seus outros computadores deixam de ver este até a Bridge abrir de novo. Para continuar à vista, feche só a janela: a Bridge fica na bandeja.\n\nSair da Bridge?",
+      "en": "Your other computers stop seeing this one until Bridge opens again. To stay visible, just close the window: Bridge stays in the tray.\n\nQuit Bridge?"
+    },
+    "unseen": {
+      "pt": "Bridge: nenhum dos seus outros computadores está vendo este",
+      "en": "Bridge: none of your other computers can see this one"
+    },
+    "seenByOne": {
+      "pt": "Bridge: à vista de 1 computador",
+      "en": "Bridge: visible to 1 computer"
+    },
+    "seenByMany": {
+      "pt": "Bridge: à vista de {many} computadores",
+      "en": "Bridge: visible to {many} computers"
+    }
+  },
+  "pausedList": {
+    "safePoint": {
+      "pt": "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade.",
+      "en": "{opening} You were paused at a safe point and resumed where you were: check whether anything was left half done."
+    },
+    "unread": {
+      "pt": "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado.",
+      "en": "Bridge couldn't read the record of the paused agents ({path}); nothing was resumed."
+    },
+    "unwritten": {
+      "pt": "Não consegui gravar o diário de quem está estacionado ({path}).",
+      "en": "Bridge couldn't save the record of the paused agents ({path})."
+    }
   }
 }

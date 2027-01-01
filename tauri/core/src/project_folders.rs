@@ -5,13 +5,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::Serialize;
 
 use crate::default_folder::{DefaultFolder, write_json};
+use crate::words::settings::{settings_folder_not, settings_folders};
 
 pub const NAME_MAX: usize = 120;
-pub const NAME_TAKEN: &str = "Já existe um projeto com esse nome. Dê outro nome a este.";
-pub const NAME_BAD: &str = "Escreva um nome curto para o projeto, numa linha só.";
-pub const LIST_UNREAD: &str =
-    "Não consegui ler a lista das pastas dos projetos, e por isso não mexi nela.";
-pub const GONE: &str = "Esse projeto já não está na lista.";
 
 pub struct ProjectFolders {
     path: PathBuf,
@@ -49,9 +45,9 @@ impl ProjectFolders {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(BTreeMap::new());
             }
-            Err(_) => return Err(LIST_UNREAD.to_owned()),
+            Err(_) => return Err(settings_folder_not::projects_unread().to_owned()),
         };
-        serde_json::from_slice(&text).map_err(|_| LIST_UNREAD.to_owned())
+        serde_json::from_slice(&text).map_err(|_| settings_folder_not::projects_unread().to_owned())
     }
 
     pub fn view(&self, standard: &DefaultFolder) -> ProjectFoldersView {
@@ -85,7 +81,7 @@ impl ProjectFolders {
         let folder = folder.trim_matches([' ', '\t']);
         let is_long = project.chars().count() > NAME_MAX;
         if project.is_empty() || is_long || project.chars().any(char::is_control) {
-            return Err(NAME_BAD.to_owned());
+            return Err(settings_folder_not::name_bad().to_owned());
         }
         if let Some(problem) = standard.refusal(folder) {
             return Err(problem);
@@ -95,11 +91,11 @@ impl ProjectFolders {
         if let Some(before) = before
             && all.remove(before).is_none()
         {
-            return Err(GONE.to_owned());
+            return Err(settings_folder_not::project_gone().to_owned());
         }
         let same = project.to_lowercase();
         if all.keys().any(|kept| kept.to_lowercase() == same) {
-            return Err(NAME_TAKEN.to_owned());
+            return Err(settings_folder_not::name_taken().to_owned());
         }
         all.insert(project.to_owned(), folder.to_owned());
         self.write(&all)
@@ -115,7 +111,7 @@ impl ProjectFolders {
     }
 
     fn write(&self, all: &BTreeMap<String, String>) -> Result<(), String> {
-        write_json(&self.path, all).map_err(|error| format!("Não consegui gravar: {error}"))
+        write_json(&self.path, all).map_err(|error| settings_folders::not_saved(&error.to_string()))
     }
 }
 
@@ -126,7 +122,6 @@ mod tests {
 
     use super::*;
     use crate::computer::Computer;
-    use crate::default_folder::{NOT_THERE, WHOLE_HOME};
 
     struct Place {
         root: PathBuf,
@@ -193,12 +188,15 @@ mod tests {
         place.keep(None, "docs", &docs).unwrap();
         place.keep(None, "site", &site).unwrap();
         for (before, name) in [(None, "docs"), (None, "Docs"), (Some("site"), "docs")] {
-            assert_eq!(place.keep(before, name, &site), Err(NAME_TAKEN.to_owned()));
+            assert_eq!(
+                place.keep(before, name, &site),
+                Err(settings_folder_not::name_taken().to_owned())
+            );
         }
         assert_eq!(place.list.load().unwrap()["docs"], docs);
         assert_eq!(place.names(), ["docs", "site"]);
         let gone = place.keep(Some("nada"), "novo", &site);
-        assert_eq!(gone, Err(GONE.to_owned()));
+        assert_eq!(gone, Err(settings_folder_not::project_gone().to_owned()));
     }
 
     #[test]
@@ -206,13 +204,23 @@ mod tests {
         let place = Place::new("refuses");
         let home = place.root.join("home").to_string_lossy().into_owned();
         let missing = place.folder("nada");
-        assert_eq!(place.keep(None, "a", &home), Err(WHOLE_HOME.to_owned()));
-        assert_eq!(place.keep(None, "a", &missing), Err(NOT_THERE.to_owned()));
+        assert_eq!(
+            place.keep(None, "a", &home),
+            Err(settings_folder_not::whole_home().to_owned())
+        );
+        assert_eq!(
+            place.keep(None, "a", &missing),
+            Err(settings_folder_not::not_there().to_owned())
+        );
         assert!(place.keep(None, "a", "docs").is_err());
         let long = "a".repeat(NAME_MAX + 1);
         for name in ["", "  ", "a\nb", long.as_str()] {
             let kept = place.keep(None, name, &place.folder("docs"));
-            assert_eq!(kept, Err(NAME_BAD.to_owned()), "{name}");
+            assert_eq!(
+                kept,
+                Err(settings_folder_not::name_bad().to_owned()),
+                "{name}"
+            );
         }
         assert!(place.names().is_empty());
     }
@@ -222,11 +230,20 @@ mod tests {
         let place = Place::new("unread");
         fs::write(&place.list.path, "{").unwrap();
         let docs = place.folder("docs");
-        assert_eq!(place.keep(None, "docs", &docs), Err(LIST_UNREAD.to_owned()));
-        assert_eq!(place.list.forget("docs"), Err(LIST_UNREAD.to_owned()));
+        assert_eq!(
+            place.keep(None, "docs", &docs),
+            Err(settings_folder_not::projects_unread().to_owned())
+        );
+        assert_eq!(
+            place.list.forget("docs"),
+            Err(settings_folder_not::projects_unread().to_owned())
+        );
         assert_eq!(fs::read_to_string(&place.list.path).unwrap(), "{");
         let view = place.list.view(&place.standard);
-        assert_eq!(view.problem.as_deref(), Some(LIST_UNREAD));
+        assert_eq!(
+            view.problem.as_deref(),
+            Some(settings_folder_not::projects_unread())
+        );
     }
 
     #[test]
@@ -236,7 +253,10 @@ mod tests {
         place.keep(None, "docs", &docs).unwrap();
         fs::remove_dir(&docs).unwrap();
         let view = place.list.view(&place.standard);
-        assert_eq!(view.kept[0].problem.as_deref(), Some(NOT_THERE));
+        assert_eq!(
+            view.kept[0].problem.as_deref(),
+            Some(settings_folder_not::not_there())
+        );
     }
 }
 

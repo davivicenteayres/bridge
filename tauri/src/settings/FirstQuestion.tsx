@@ -1,9 +1,5 @@
-import { texts } from "./settings.ts";
-
-export const firstAnswers = {
-  no: "Não, eu decido a cada vez",
-  yes: "Sim, pode aceitar sozinha",
-} as const;
+import { explanation } from "./settings.ts";
+import { acceptsAlone } from "../words/opening.ts";
 
 export function FirstQuestion({
   saving,
@@ -16,20 +12,20 @@ export function FirstQuestion({
 }) {
   return (
     <div className="first-question">
-      <h2>{texts.question}</h2>
-      {texts.explanation.map((paragraph) => (
+      <h2>{acceptsAlone.question()}</h2>
+      {explanation().map((paragraph) => (
         <p key={paragraph} className="secondary callout">
           {paragraph}
         </p>
       ))}
-      <p className="secondary callout">{texts.changeLater}</p>
+      <p className="secondary callout">{acceptsAlone.changeLater()}</p>
       {problem ? <p className="problem">{problem}</p> : null}
       <div className="buttons">
         <button type="button" className="capsule" disabled={saving} onClick={() => onAnswer(false)}>
-          {firstAnswers.no}
+          {acceptsAlone.no()}
         </button>
         <button type="button" className="capsule" disabled={saving} onClick={() => onAnswer(true)}>
-          {firstAnswers.yes}
+          {acceptsAlone.yes()}
         </button>
       </div>
     </div>

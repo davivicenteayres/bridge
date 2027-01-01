@@ -73,7 +73,7 @@ final class OpensWithMac {
         read()
         guard mayAsk, isOn else { return [] }
         set(false)
-        return hasFailed ? [EraseTexts.stillOpens] : []
+        return hasFailed ? [Words.EraseTold.stillOpens] : []
     }
 }
 

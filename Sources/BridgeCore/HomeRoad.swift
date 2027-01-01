@@ -17,7 +17,7 @@ public struct HomeRoad: Sendable {
         }
     }
 
-    public static let closedLine = "A Bridge não usa o acesso de casa ao Windows."
+    public static var closedLine: String { Words.WindowsFiles.homeClosed }
     static let ssh = "/usr/bin/ssh"
     static let scp = "/usr/bin/scp"
     static let nowhere = "/usr/bin/false"

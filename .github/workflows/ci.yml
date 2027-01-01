@@ -26,6 +26,9 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  BRIDGE_LANGUAGE: pt
+
 jobs:
   changes:
     name: repo / changes

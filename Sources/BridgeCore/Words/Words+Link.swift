@@ -41,7 +41,7 @@ extension Words {
         public static var pairClash: String {
             Language.now == .pt
                 ? "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
-                : "Two registration requests arrived at the same time. Neither was accepted: ask again in Bridge on Windows."
+                : "Two registration requests arrived at the same time. Neither was approved: ask again in Bridge on Windows."
         }
         public static func keyNotSaved(why: String) -> String {
             Language.now == .pt ? "Não consegui gravar a chave (\(why))." : "Bridge couldn't save the key (\(why))."

@@ -6,15 +6,10 @@ use serde::{Deserialize, Serialize};
 use crate::computer::Computer;
 use crate::elo::is_hidden;
 use crate::sessions::{Kind, Session, folder_problem};
+use crate::words::settings::{settings_folder_not, settings_folders};
 
 pub const FACTORY_NAME: &str = "Bridge";
 pub const KEPT: usize = 20;
-pub const WHOLE_HOME: &str =
-    "Essa pasta alcança a tua pasta pessoal inteira. Escolha uma pasta de dentro dela.";
-pub const WHOLE_DISK: &str = "Essa pasta é o disco inteiro. Escolha uma pasta de dentro dele.";
-pub const NOT_THERE: &str = "Essa pasta não existe neste computador.";
-pub const UNREADABLE: &str =
-    "Não consegui ler qual é a pasta padrão deste computador. Escolha de novo nos Ajustes.";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct Saved {
@@ -67,7 +62,10 @@ impl DefaultFolder {
     }
 
     pub fn factory(&self) -> Result<String, String> {
-        let home = self.home.as_deref().ok_or(UNREADABLE)?;
+        let home = self
+            .home
+            .as_deref()
+            .ok_or_else(settings_folder_not::unread)?;
         let slash = match self.computer {
             Computer::Windows => '\\',
             Computer::Mac => '/',
@@ -82,16 +80,16 @@ impl DefaultFolder {
         let text = match std::fs::read(&self.path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(UNREADABLE.to_owned()),
+            Err(_) => return Err(settings_folder_not::unread().to_owned()),
         };
         let text = text.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&text);
         let saved: Saved =
             serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(text)
                 .and_then(|fields| serde_json::from_value(fields.into()))
-                .map_err(|_| UNREADABLE.to_owned())?;
+                .map_err(|_| settings_folder_not::unread().to_owned())?;
         match saved.folder {
             Some(folder) if folder_problem(self.computer, &folder).is_some() => {
-                Err(UNREADABLE.to_owned())
+                Err(settings_folder_not::unread().to_owned())
             }
             folder => Ok(folder),
         }
@@ -109,12 +107,9 @@ impl DefaultFolder {
             return Ok(folder);
         }
         if is_chosen {
-            return Err(format!(
-                "A pasta padrão, {folder}, não existe mais. Troque nos Ajustes."
-            ));
+            return Err(settings_folder_not::gone(&folder));
         }
-        std::fs::create_dir(&folder)
-            .map_err(|_| format!("Não consegui criar a pasta padrão, {folder}."))?;
+        std::fs::create_dir(&folder).map_err(|_| settings_folder_not::not_made(&folder))?;
         Ok(folder)
     }
 
@@ -124,7 +119,9 @@ impl DefaultFolder {
             Ok(chosen) => DefaultFolderView {
                 chosen: chosen.is_some(),
                 folder: chosen.or_else(|| factory.clone()),
-                problem: factory.is_none().then(|| UNREADABLE.to_owned()),
+                problem: factory
+                    .is_none()
+                    .then(|| settings_folder_not::unread().to_owned()),
                 factory,
             },
             Err(problem) => DefaultFolderView {
@@ -144,23 +141,23 @@ impl DefaultFolder {
             return None;
         }
         let Ok(real) = Path::new(folder).canonicalize() else {
-            return Some(NOT_THERE.to_owned());
+            return Some(settings_folder_not::not_there().to_owned());
         };
         if !real.is_dir() {
-            return Some(NOT_THERE.to_owned());
+            return Some(settings_folder_not::not_there().to_owned());
         }
         if !real
             .components()
             .any(|part| matches!(part, Component::Normal(_)))
         {
-            return Some(WHOLE_DISK.to_owned());
+            return Some(settings_folder_not::whole_disk().to_owned());
         }
         let own = self
             .home
             .as_deref()
             .and_then(|home| Path::new(home).canonicalize().ok());
         own.is_some_and(|own| own.starts_with(&real))
-            .then(|| WHOLE_HOME.to_owned())
+            .then(|| settings_folder_not::whole_home().to_owned())
     }
 
     pub fn choose(&self, folder: Option<&str>) -> Result<(), String> {
@@ -178,7 +175,8 @@ impl DefaultFolder {
                 })
                 .map(str::to_owned),
         };
-        write_json(&self.path, &saved).map_err(|error| format!("Não consegui gravar: {error}"))
+        write_json(&self.path, &saved)
+            .map_err(|error| settings_folders::not_saved(&error.to_string()))
     }
 }
 

@@ -8,15 +8,16 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Semaphore;
 
 use super::{
-    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacCardAgent, MacFuture, MacLink, MacPreset,
-    MacPresets, MacProblem, MacReading, MacSessions, MacSettings, MacSource, MacStatus, MacStuck,
-    MacStuckCrossing, MacWatch, Moment, Mood, NO_ANSWER, NO_ANSWER_YET, ProjectFolder, STUCK_NOTE,
-    StuckCard, WindowsHello, ago, read_over_elo,
+    Link, MAC_TICK, MacAgent, MacAsk, MacCardAgent, MacFuture, MacLink, MacPreset, MacPresets,
+    MacProblem, MacReading, MacSessions, MacSettings, MacSource, MacStatus, MacStuck,
+    MacStuckCrossing, MacWatch, Moment, Mood, ProjectFolder, StuckCard, WindowsHello, ago,
+    read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
+use crate::words::asking::{mac_seen, stuck_move};
 
 const STATUS: &str = r#"{"availableBytes":8589934592,"bridge":"0.1.0","externalDisplay":false,"lidOpen":true,"memoryTotalBytes":17179869184,"memoryUsedBytes":8589934592,"onPower":true}"#;
 
@@ -192,7 +193,7 @@ async fn when_the_link_drops_the_last_reading_stays_marked_old_with_the_reason()
     let dropped = watch.view(at(16));
     assert_eq!(dropped.link, Link::Stale);
     assert_eq!(dropped.seen.as_deref(), Some("há 16 s"));
-    assert_eq!(dropped.problem.as_deref(), Some(LINK_LOST));
+    assert_eq!(dropped.problem.as_deref(), Some(mac_seen::link_lost()));
     assert_eq!(dropped.background.len(), 3);
 
     watch.refresh(&mac, at(30)).await;
@@ -229,8 +230,8 @@ async fn a_linked_mac_that_never_answers_says_so_instead_of_asking_to_link_the_b
     let (quiet, at) = watching([Err(MacProblem::NoAnswer)]).await;
     let view = quiet.view(at(0));
     assert_eq!(view.link, Link::NotLinked);
-    assert_eq!(view.problem.as_deref(), Some(NO_ANSWER_YET));
-    assert!(!NO_ANSWER_YET.contains("quando as duas Bridges estiverem ligadas"));
+    assert_eq!(view.problem.as_deref(), Some(mac_seen::no_answer_yet()));
+    assert!(!mac_seen::no_answer_yet().contains("quando as duas Bridges estiverem ligadas"));
 
     let watch = MacWatch::default();
     let at = clock();
@@ -239,7 +240,7 @@ async fn a_linked_mac_that_never_answers_says_so_instead_of_asking_to_link_the_b
     watch.refresh(&mac, at(15)).await;
     let stopped = watch.view(at(16));
     assert_eq!(stopped.link, Link::Stale);
-    assert_eq!(stopped.problem.as_deref(), Some(NO_ANSWER));
+    assert_eq!(stopped.problem.as_deref(), Some(mac_seen::no_answer()));
 }
 
 #[tokio::test]
@@ -837,7 +838,7 @@ fn a_stuck_card_says_what_the_mac_card_says_and_where_to_undo_it() {
         card.note,
         "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto."
     );
-    assert_eq!(card.note, STUCK_NOTE);
+    assert_eq!(card.note, stuck_move::note());
     let nothing = StuckCard::of(&crossing(None, false, 30), 0);
     assert_eq!(nothing.reached, "Nenhum passo tinha sido feito.");
     assert_eq!(nothing.since, "Começou há 30 s.");

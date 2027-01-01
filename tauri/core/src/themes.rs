@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::text_size::{Motion, TextSize};
+use crate::words::settings::settings_look;
 
 pub const BRIDGE_THEME: &str = "bridge";
 pub const THEME_ID_MAX: usize = 64;
@@ -278,7 +279,7 @@ pub fn theme_choice(book: &ThemeBook, side: ThemeSide, id: &str) -> Result<Optio
     }
     book.on_side(Some(id), side)
         .map(|theme| Some(theme.id.clone()))
-        .ok_or_else(|| "Esse tema não existe deste lado.".to_owned())
+        .ok_or_else(|| settings_look::theme_not_here().to_owned())
 }
 
 pub const FIRST_PAINT_LINE: &str = "Tema na primeira pintura";

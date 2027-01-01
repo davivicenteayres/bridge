@@ -1,6 +1,7 @@
 import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
 import { asks } from "./PresetsScreen.tsx";
+import { presetButtons } from "../words/presets.ts";
 
 export function LeaveDrafts({
   name,
@@ -19,7 +20,7 @@ export function LeaveDrafts({
         <p className="ask-message">{says}</p>
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onStay}>
-            Continuar editando
+            {presetButtons.keepEditing()}
           </button>
           <button type="button" className="capsule danger" onClick={onLeave}>
             {yes}

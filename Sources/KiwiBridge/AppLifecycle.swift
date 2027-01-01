@@ -24,7 +24,9 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         guard !KiwiBridgeApp.isDemo else { return }
         let pid = ProcessInfo.processInfo.processIdentifier
         let version = BridgeVersion.ours
-        BridgeLog.write(.info, .app, "a Bridge abriu (pid \(pid), versão \(version))\(openedBy == .theMac ? ", com o Mac e sem janela" : "")")
+        BridgeLog.write(
+            .info, .app,
+            "a Bridge abriu (pid \(pid), versão \(version), língua \(Language.home.rawValue))\(openedBy == .theMac ? ", com o Mac e sem janela" : "")")
         if let previous = marker.opened(pid: pid) {
             BridgeLog.write(.error, .app, previous)
         }

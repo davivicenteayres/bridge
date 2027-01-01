@@ -5,7 +5,7 @@ import Observation
 extension HostComputer: Identifiable {
     static var another: String { Words.People.another }
     static let demo = HostMachine(String(repeating: "02", count: 32)).map {
-        HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
+        HostComputer(machine: $0, name: Words.DemoNames.server, system: .linux, controls: false, waiting: false)
     }
 
     public var id: String { machine.text }
@@ -107,7 +107,7 @@ struct HostWarning: Equatable, Identifiable {
     }
 
     func eraseHere() async -> Erasing.Told {
-        guard let erases else { return .stayed([EraseTexts.failed]) }
+        guard let erases else { return .stayed([Words.EraseTold.notOpened]) }
         await desk.stop()
         let log = BridgeLog.stop()
         let told = await erases()
@@ -186,10 +186,10 @@ struct HostWarning: Equatable, Identifiable {
 
         var line: String {
             switch self {
-            case .waits: "Um pedido no Windows espera a sua resposta."
-            case .going: "Um pedido no Windows ainda está em andamento."
-            case .over: "Um pedido no Windows terminou. Veja o resultado."
-            case .draft: "Você começou uma mensagem para um agente do Windows."
+            case .waits: Words.DoingElsewhere.waits
+            case .going: Words.DoingElsewhere.going
+            case .over: Words.DoingElsewhere.over
+            case .draft: Words.DoingElsewhere.draft
             }
         }
     }

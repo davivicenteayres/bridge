@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import type { ThemeSide } from "../design/themes.ts";
 import { Glass } from "../shell/Glass.tsx";
 import { Segmented } from "../shell/Segmented.tsx";
+import { LanguageRow } from "./LanguageRow.tsx";
 import {
-  appearanceTexts,
   coreAppearance,
   demoScrollTarget,
   followChoice,
   gridID,
+  modeNames,
   modes,
+  motionNames,
   motions,
   holdDemoTarget,
+  sizeNames,
   textSizes,
   themeBook,
   themeItems,
@@ -31,6 +34,7 @@ import {
   type Motion,
   type ThemeItem,
 } from "./appearance.ts";
+import { settingsLook } from "../words/settings.ts";
 
 const thumbDots = ["accent", "live", "decide", "alert"];
 
@@ -67,7 +71,7 @@ function ThemeGrid({
   onChoose: (side: ThemeSide, id: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const name = side === "dark" ? appearanceTexts.dark : appearanceTexts.light;
+  const name = side === "dark" ? settingsLook.darkTheme() : settingsLook.lightTheme();
   const items = themeItems(themeBook, side, query);
   return (
     <div className="theme-side" id={gridID(side)}>
@@ -76,8 +80,8 @@ function ThemeGrid({
         <input
           type="search"
           className="field"
-          placeholder={appearanceTexts.search}
-          aria-label={`${appearanceTexts.search}: ${name}`}
+          placeholder={settingsLook.search()}
+          aria-label={settingsLook.searchIn({ side: name })}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
@@ -95,11 +99,11 @@ function ThemeGrid({
             <Thumbnail item={item} side={side} />
             <span>{item.name}</span>
             {item.theme === null ? (
-              <small className="secondary">{appearanceTexts.bridgeSays}</small>
+              <small className="secondary">{settingsLook.usual()}</small>
             ) : null}
           </button>
         ))}
-        {items.length === 0 ? <p className="secondary">{appearanceTexts.nothingFound}</p> : null}
+        {items.length === 0 ? <p className="secondary">{settingsLook.noTheme()}</p> : null}
       </div>
     </div>
   );
@@ -121,23 +125,24 @@ export function AppearanceCardView({
   const view = state.state === "read" ? state.view : null;
   const busy = state.state !== "read" || state.saving;
   return (
-    <Glass className="card settings" label={appearanceTexts.title}>
-      <h2>{appearanceTexts.title}</h2>
-      <p className="secondary callout">{appearanceTexts.says}</p>
-      {state.state === "reading" ? <p className="secondary">{appearanceTexts.reading}</p> : null}
+    <Glass className="card settings" label={settingsLook.title()}>
+      <h2>{settingsLook.title()}</h2>
+      <p className="secondary callout">{settingsLook.onWindows()}</p>
+      {state.state === "reading" ? <p className="secondary">{settingsLook.reading()}</p> : null}
       {state.state === "unreadable" ? <p className="problem">{state.problem}</p> : null}
       {view ? (
         <>
           <ul className="rows">
+            <LanguageRow />
             <li>
               <div>
-                <span>{appearanceTexts.mode}</span>
+                <span>{settingsLook.mode()}</span>
               </div>
               <Segmented
-                name={appearanceTexts.mode}
+                name={settingsLook.mode()}
                 options={modes.map((id) => ({
                   id,
-                  label: appearanceTexts.modes[id],
+                  label: modeNames[id](),
                   disabled: busy,
                 }))}
                 chosen={view.mode}
@@ -146,32 +151,32 @@ export function AppearanceCardView({
             </li>
             <li>
               <div>
-                <span>{appearanceTexts.textSize}</span>
+                <span>{settingsLook.textSize()}</span>
               </div>
               <select
                 className="text-size"
-                aria-label={appearanceTexts.textSize}
+                aria-label={settingsLook.textSize()}
                 value={view.size}
                 disabled={busy}
                 onChange={(event) => onTextSize(event.target.value)}
               >
                 {textSizes.map((size) => (
                   <option key={size.id} value={size.id}>
-                    {size.name}
+                    {sizeNames[size.id]?.() ?? size.name}
                   </option>
                 ))}
               </select>
             </li>
             <li>
               <div>
-                <span>{appearanceTexts.motion}</span>
-                <small className="secondary">{appearanceTexts.motionNote}</small>
+                <span>{settingsLook.motion()}</span>
+                <small className="secondary">{settingsLook.motionWindows()}</small>
               </div>
               <Segmented
-                name={appearanceTexts.motion}
+                name={settingsLook.motion()}
                 options={motions.map((id) => ({
                   id,
-                  label: appearanceTexts.motions[id],
+                  label: motionNames[id](),
                   disabled: busy,
                 }))}
                 chosen={view.motion}
@@ -184,7 +189,7 @@ export function AppearanceCardView({
         </>
       ) : null}
       {state.state === "read" && state.problem ? <p className="problem">{state.problem}</p> : null}
-      <p className="tertiary callout">{appearanceTexts.keeps}</p>
+      <p className="tertiary callout">{settingsLook.keeps()}</p>
     </Glass>
   );
 }

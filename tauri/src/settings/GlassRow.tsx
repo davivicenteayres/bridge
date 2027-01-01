@@ -4,14 +4,14 @@ import {
   chosenOf,
   coreGlass,
   glassLines,
-  glassTexts,
   type GlassSource,
   type GlassState,
   type GlassWord,
 } from "./windowGlass.ts";
+import { settingsGlass, settingsPage } from "../words/settings.ts";
 
 function problemOf(error: unknown): string {
-  return error instanceof Error ? error.message : "erro sem texto";
+  return error instanceof Error ? error.message : settingsPage.noText();
 }
 
 export function GlassRowView({
@@ -27,7 +27,7 @@ export function GlassRowView({
   return (
     <li>
       <div>
-        <span>{glassTexts.name}</span>
+        <span>{settingsGlass.name()}</span>
         {glassLines(state).map((line) => (
           <small key={line} className="secondary">
             {line}
@@ -35,7 +35,7 @@ export function GlassRowView({
         ))}
       </div>
       <Segmented
-        name={glassTexts.name}
+        name={settingsGlass.name()}
         options={choices.map((choice) => ({
           id: choice.glass,
           label: choice.label,

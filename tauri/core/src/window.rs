@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use crate::autostart::{PageReport, PageWaiter};
 use crate::computer::Computer;
+use crate::words::speaking::opens;
 
 pub const WEBVIEW_BUSY: &str = "A pasta do WebView2 ainda está em uso por uma Bridge que fechou; abra de novo em alguns segundos.";
 pub const OPEN_TRIES: u32 = 10;
@@ -53,7 +54,6 @@ pub const PAGE_START_LIMIT: Duration = Duration::from_secs(10);
 pub const PAGE_START_ASKS: u32 = 3;
 pub const KICKED_LINE: &str =
     "A página não começou a carregar em 10 s; a janela pediu o endereço do app de novo.";
-pub const NOT_OPENED_TEXT: &str = "A Bridge não conseguiu abrir a tela. Use o Sair do ícone da Bridge na bandeja e abra a Bridge de novo.";
 
 pub const fn app_url(computer: Computer, https: bool) -> &'static str {
     match (computer, https) {
@@ -84,8 +84,9 @@ pub fn kicked_line(ask: u32) -> String {
 }
 
 pub fn not_opened_script() -> String {
+    let said = serde_json::Value::from(opens::no_screen());
     format!(
-        "document.documentElement.innerHTML = '<body></body>'; document.body.style.font = '16px system-ui, sans-serif'; document.body.style.margin = '32px'; document.body.textContent = '{NOT_OPENED_TEXT}';"
+        "document.documentElement.innerHTML = '<body></body>'; document.body.style.font = '16px system-ui, sans-serif'; document.body.style.margin = '32px'; document.body.textContent = {said};"
     )
 }
 
@@ -280,9 +281,7 @@ mod tests {
     #[test]
     fn the_blank_window_script_writes_the_text_without_html() {
         let script = not_opened_script();
-        assert!(script.contains(&format!("textContent = '{NOT_OPENED_TEXT}'")));
-        assert!(!NOT_OPENED_TEXT.contains('\''));
-        assert!(!NOT_OPENED_TEXT.contains('\\'));
+        assert!(script.contains(&format!("textContent = \"{}\"", opens::no_screen())));
     }
 
     #[test]

@@ -114,12 +114,13 @@ pub fn notices_are_off(notice: tauri::State<'_, Notice>) -> bool {
 #[cfg(windows)]
 #[tauri::command]
 pub fn open_notice_settings() -> Result<(), String> {
-    bridge_win_sys::open_notice_settings()
-        .map_err(|why| format!("Não deu pra abrir as Configurações do Windows: {why}"))
+    bridge_win_sys::open_notice_settings().map_err(|why| {
+        bridge_core::words::settings::settings_windows::notices_not_opened(&why.to_string())
+    })
 }
 
 #[cfg(not(windows))]
 #[tauri::command]
 pub fn open_notice_settings() -> Result<(), String> {
-    Err("Isto é das Configurações do Windows.".to_owned())
+    Err(bridge_core::words::settings::settings_windows::notices_only_windows().to_owned())
 }
