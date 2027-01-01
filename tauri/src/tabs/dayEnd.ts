@@ -24,6 +24,7 @@ export type DayEndResult = {
   windows: boolean | null;
   message: string;
   asks: DayEndAsks | null;
+  done: boolean;
 };
 
 export type DayEndProgress = { mac: string | null; windows: Progress };
@@ -175,7 +176,11 @@ export function parseDayEnd(value: unknown): DayEndResult | null {
   const windows: unknown = Reflect.get(value, "windows");
   if (typeof message !== "string") return null;
   if (windows !== null && typeof windows !== "boolean") return null;
-  return { windows, message, asks: parseAsks(Reflect.get(value, "asks")) };
+  const asks = parseAsks(Reflect.get(value, "asks"));
+  const mac: unknown = Reflect.get(value, "mac");
+  const macDone = typeof mac === "object" && mac !== null && Reflect.get(mac, "is") === "done";
+  const done = asks === null && (windows ?? macDone);
+  return { windows, message, asks, done };
 }
 
 const unknownAnswer = "A Bridge respondeu num formato que a tela não conhece.";
@@ -212,7 +217,7 @@ export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void =
         .then(
           (answer) => {
             const result = parseDayEnd(answer);
-            setOk(result !== null && result.windows !== false && result.asks === null);
+            setOk(result?.done === true);
             setAsks(result?.asks ?? null);
             setMessage(result?.message ?? unknownAnswer);
           },

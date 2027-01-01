@@ -10,7 +10,8 @@ use crate::elo::{
     MacMover, MoverFuture, Progress,
 };
 use crate::game_mode::{
-    Asks, DayEnd, DayEndAsk, GameMode, MacPart, MacSide, ModeEvent, end_the_day,
+    Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, GameMode, MacPart, MacSide, ModeEvent,
+    end_the_day,
 };
 use crate::log::Level;
 
@@ -365,5 +366,16 @@ fn the_answer_to_the_question_reads_as_plain_json() -> Result<(), serde_json::Er
     let ask: DayEndAsk = serde_json::from_str(r#"{"stopAnyway":{"knowing":["a"]}}"#)?;
     let knowing = vec!["a".to_owned()];
     assert_eq!(ask, DayEndAsk::StopAnyway { knowing });
+    Ok(())
+}
+
+#[test]
+fn the_sides_asked_read_as_plain_json() -> Result<(), serde_json::Error> {
+    let first: DayEndReach = serde_json::from_str(r#"{"withMac":true,"again":null}"#)?;
+    assert!(first.with_mac && first.again.is_none());
+    let again: DayEndReach =
+        serde_json::from_str(r#"{"withMac":false,"again":{"withWindows":true}}"#)?;
+    assert!(!again.with_mac);
+    assert_eq!(again.again, Some(DayEndAgain { with_windows: true }));
     Ok(())
 }

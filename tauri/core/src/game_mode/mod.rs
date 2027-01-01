@@ -21,7 +21,8 @@ mod old_kiwi;
 mod still_working;
 
 pub use day_end::{
-    Asks, DayEnd, DayEndAsk, DayEndStep, MacPart, MacSide, end_the_day, still_working_in,
+    Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, DayEndStep, MacPart, MacSide, end_the_day,
+    still_working_in,
 };
 pub use old_kiwi::find_kiwi;
 pub use still_working::{StillWorking, TurnsRule, Why};
@@ -437,6 +438,9 @@ impl GameMode {
                 seat: None,
                 options: self.sessions.kept_options(session, &instructions),
             });
+        }
+        if cancel.load(Ordering::SeqCst) {
+            return (false, CANCELLED.to_owned());
         }
         if let Err(error) = self.store.save(&parked) {
             return Self::fail(emit, ModeStep::ListSessions, error.to_string());

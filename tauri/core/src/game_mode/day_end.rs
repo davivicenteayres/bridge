@@ -16,6 +16,19 @@ pub enum DayEndAsk {
     Resume,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayEndAgain {
+    pub with_windows: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DayEndReach {
+    pub with_mac: bool,
+    pub again: Option<DayEndAgain>,
+}
+
 impl DayEndAsk {
     const fn mac_move(&self) -> MacMove {
         match self {

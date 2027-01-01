@@ -8,9 +8,9 @@ use bridge_core::elo::{LINK_DOWN, MOVING, MacMover, MoveStep};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
-    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndStep, GameMode, HistoryStore,
-    MacPart, MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore, ProcessRunner,
-    WindowsMode, end_the_day, find_kiwi,
+    ClaudeHost, CommandRunner, Computer, DayEnd, DayEndAsk, DayEndReach, DayEndStep, GameMode,
+    HistoryStore, MacPart, MacSide, ModeEvent, ModeTarget, OldSeats, ParkedStore, PresetStore,
+    ProcessRunner, WindowsMode, end_the_day, find_kiwi,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
@@ -151,19 +151,6 @@ fn untouched(why: &str) -> DayEnd {
         message: format!("{why} Nada mudou no Mac nem no Windows."),
         asks: None,
     }
-}
-
-#[derive(Debug, Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DayEndAgain {
-    with_windows: bool,
-}
-
-#[derive(Debug, Clone, Copy, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DayEndReach {
-    with_mac: bool,
-    again: Option<DayEndAgain>,
 }
 
 #[tauri::command]

@@ -6,7 +6,7 @@ use super::{
     BUILDER, CLAUDE, GAME, REVIEWER, Setup, World, build, finished, run, two_sessions, words,
 };
 use crate::Computer;
-use crate::game_mode::{ModeEvent, ModeTarget, StillWorking, TurnsRule, Why};
+use crate::game_mode::{ModeEvent, ModeStep, ModeTarget, StepState, StillWorking, TurnsRule, Why};
 
 #[derive(Deserialize)]
 struct Case {
@@ -195,4 +195,31 @@ fn the_question_reaches_the_screen_as_plain_json() -> Result<(), serde_json::Err
         r#"{"kind":"stillWorking","text":"b1","sessionIds":["a"]}"#
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn cancelling_when_the_wait_has_just_ended_stops_nobody() {
+    let setup = build(world(2), true);
+    let cancel = AtomicBool::new(false);
+    let events = std::sync::Mutex::new(Vec::new());
+    let ok = setup
+        .mode
+        .switch(GAME, &cancel, &|event| {
+            if matches!(
+                event,
+                ModeEvent::Step {
+                    step: ModeStep::WaitTurns,
+                    state: StepState::Done(None)
+                }
+            ) {
+                cancel.store(true, Ordering::SeqCst);
+            }
+            events.lock().unwrap().push(event);
+        })
+        .await;
+    assert!(cancel.load(Ordering::SeqCst), "the wait ended");
+    assert!(!ok, "cancelled, and yet the Windows was freed");
+    assert!(finished(&events.into_inner().unwrap()).starts_with("Cancelado"));
+    assert!(nobody_was_touched(&setup));
+    assert!(!setup.mode.mode().free);
 }
