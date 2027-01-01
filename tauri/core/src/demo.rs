@@ -464,7 +464,7 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
 
 pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
-    turn_wait: Duration::from_secs(60),
+    turn_wait: Duration::from_secs(45),
     poll_every: Duration::from_secs(1),
 };
 
