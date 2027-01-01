@@ -7,6 +7,7 @@ pub enum Language {
 }
 
 pub const SYSTEM: &str = "system";
+pub const TOLD_IN: &str = "BRIDGE_LANGUAGE";
 
 static SPEAKS_ENGLISH: AtomicBool = AtomicBool::new(false);
 

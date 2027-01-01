@@ -1,6 +1,6 @@
 use std::io;
 
-use bridge_core::language::Language;
+use bridge_core::language::{Language, TOLD_IN};
 
 use crate::link::End;
 use crate::login::Provider;
@@ -10,10 +10,9 @@ pub const WEIGH: &str = "--weigh";
 pub const WEIGH_ALONE: &str = "--weigh-alone";
 pub const JOIN: &str = "--join";
 pub const LOGINS: &str = "--logins";
-pub const LANGUAGE: &str = "BRIDGE_LANGUAGE";
 
 pub fn spoken(told: impl Fn(&str) -> Option<String>, by_the_system: bool) -> Language {
-    if let Some(chosen) = told(LANGUAGE).as_deref().and_then(Language::of) {
+    if let Some(chosen) = told(TOLD_IN).as_deref().and_then(Language::of) {
         return chosen;
     }
     if !by_the_system {

@@ -56,4 +56,13 @@ import Testing
         #expect(Language.clock(evening) == "20:55" && Language.day(evening) == "1 de março")
         Language.saying(in: .en) { #expect(Language.clock(evening) == "20:55" && Language.day(evening) == "March 1") }
     }
+
+    @Test func theHostIsToldTheLanguageOfTheBridge() async throws {
+        #expect(HostTalk.spoken == ["BRIDGE_LANGUAGE": "pt"])
+        let told = Language.saying(in: .en) { HostTalk.spoken }
+        let pipe = try #require(ProcessEloPipe.start("/bin/sh", ["-c", "echo $BRIDGE_LANGUAGE"], telling: told))
+        var heard: [EloLineEvent] = []
+        for await line in pipe.incoming { heard.append(line) }
+        #expect(heard == [.line("en")])
+    }
 }

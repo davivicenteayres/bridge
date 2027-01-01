@@ -131,11 +131,13 @@ final class ProcessEloPipe: EloPipe {
     }
 
     static func start(
-        _ executable: String, _ arguments: [String], limit: Int = Elo.maxLineBytes, says: (@Sendable (String) -> Void)? = nil
+        _ executable: String, _ arguments: [String], limit: Int = Elo.maxLineBytes, telling: [String: String] = [:],
+        says: (@Sendable (String) -> Void)? = nil
     ) -> ProcessEloPipe? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if !telling.isEmpty { process.environment = ProcessInfo.processInfo.environment.merging(telling) { $1 } }
         let out = Pipe()
         let inPipe = Pipe()
         process.standardOutput = out

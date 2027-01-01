@@ -4,9 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use bridge_core::language::now;
+use bridge_core::language::{TOLD_IN, now};
 
-use crate::launch::LANGUAGE;
 use crate::readiness::Known;
 
 pub const NAME: &str = "bridge-host.service";
@@ -51,7 +50,7 @@ pub fn text(program: &Path) -> Option<String> {
     let is_plain = |it: char| it.is_alphanumeric() || "/._+-@ ".contains(it);
     path.chars().all(is_plain).then(|| {
         format!(
-            "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nEnvironment={LANGUAGE}={}\n\
+            "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nEnvironment={TOLD_IN}={}\n\
              ExecStart=\"{path}\"\n\
              KillMode=process\nRestart=on-failure\nRestartSec=5\n\
              RestartPreventExitStatus=2 3 5\n\n[Install]\nWantedBy=default.target\n",
