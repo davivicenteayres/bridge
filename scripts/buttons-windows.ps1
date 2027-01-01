@@ -59,8 +59,7 @@ function Test-Says([string]$text) { return @(Get-Words | Where-Object { $_ -and 
 function Wait-Says([string]$text) { Wait-Until "a janela dizer '$text'" { Test-Says $text } }
 function Wait-Gone([string]$text) { Wait-Until "'$text' sair da janela" { (Test-Says "Agentes") -and -not (Test-Says $text) } }
 
-function Find-Button([string]$name, [switch]$Starts, [switch]$Last) {
-  $found = $null
+function Find-Button([string]$name, [switch]$Starts) {
   foreach ($element in @(Get-Elements)) {
     try {
       $said = $element.Current.Name.Trim()
@@ -68,21 +67,17 @@ function Find-Button([string]$name, [switch]$Starts, [switch]$Last) {
       if (-not $same -or -not $element.Current.IsEnabled) { continue }
       foreach ($kind in @([System.Windows.Automation.InvokePattern], [System.Windows.Automation.TogglePattern], [System.Windows.Automation.SelectionItemPattern])) {
         $press = $null
-        if ($element.TryGetCurrentPattern($kind::Pattern, [ref]$press)) {
-          if (-not $Last) { return $press }
-          $found = $press
-          break
-        }
+        if ($element.TryGetCurrentPattern($kind::Pattern, [ref]$press)) { return $press }
       }
     }
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
-  return $found
+  return $null
 }
 
-function Push-Button([string]$name, [switch]$Starts, [switch]$Last) {
+function Push-Button([string]$name, [switch]$Starts) {
   $script:press = $null
-  Wait-Until "haver o botão '$name' aceso" { $script:press = Find-Button $name -Starts:$Starts -Last:$Last; $null -ne $script:press }
+  Wait-Until "haver o botão '$name' aceso" { $script:press = Find-Button $name -Starts:$Starts; $null -ne $script:press }
   if ($script:press -is [System.Windows.Automation.InvokePattern]) { $script:press.Invoke() }
   elseif ($script:press -is [System.Windows.Automation.TogglePattern]) { $script:press.Toggle() }
   else { $script:press.Select() }
@@ -266,7 +261,7 @@ try {
   if (-not (Test-Saved "Ensaio")) { throw "cancelar apagou o preset." }
   Push-Button "Apagar"
   Wait-Says "Apagar o preset Ensaio?"
-  Push-Button "Apagar" -Last
+  Push-Button "Apagar"
   Wait-Until "apagar o preset" { -not (Test-Saved "Ensaio") }
 
   Start-Step "modo e movimento, e abrir de novo"
