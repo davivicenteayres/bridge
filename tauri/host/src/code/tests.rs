@@ -708,20 +708,89 @@ async fn an_object_git_would_not_make_is_refused_on_the_way_in() {
     let (here, there) = (two.repo("here").await, two.repo("there").await);
     let good = two.photo("here").await.unwrap();
     let blob = two.git("here", &["rev-parse", "HEAD:a.txt"]);
-    let mut raw = b"100644 .git\0".to_vec();
-    raw.extend((0..20).map(|at| u8::from_str_radix(&blob[at * 2..at * 2 + 2], 16).unwrap()));
-    fs::write(two.at("raw"), raw).unwrap();
-    let words = ["hash-object", "-t", "tree", "-w", "--literally", "../raw"];
-    let tree = super::repo::Sha::new(&two.git("here", &words)).unwrap();
-    let words = ["commit-tree", tree.as_str(), "-p", good.base.as_str()];
-    let tip = two.git("here", &[words.as_slice(), &["-m", "bad"]].concat());
-    let tip = super::repo::Sha::new(&tip).unwrap();
-    let bad = Snapshot { tip, tree, ..good };
-    let bundle = two.at("bundle");
-    assert!(pack(&here, &agent(), &bad, &[], &bundle).await.unwrap());
-    let got = fetch(&there, &agent(), &bad, Some(&bundle)).await;
-    assert_eq!(got, Err(CodeWhy::Git));
+    let known = haves(&there).await.unwrap();
+    for name in [
+        ".",
+        "..",
+        ".git",
+        ".GIT",
+        "git~1",
+        "a/b",
+        ".claude/settings.json",
+    ] {
+        let mut raw = format!("100644 {name}\0").into_bytes();
+        raw.extend((0..20).map(|at| u8::from_str_radix(&blob[at * 2..at * 2 + 2], 16).unwrap()));
+        fs::write(two.at("raw"), raw).unwrap();
+        let words = ["hash-object", "-t", "tree", "-w", "--literally", "../raw"];
+        let tree = super::repo::Sha::new(&two.git("here", &words)).unwrap();
+        let words = ["commit-tree", tree.as_str(), "-p", good.base.as_str()];
+        let tip = two.git("here", &[words.as_slice(), &["-m", "bad"]].concat());
+        let tip = super::repo::Sha::new(&tip).unwrap();
+        let bad = Snapshot {
+            tip: tip.clone(),
+            tree,
+            ..good.clone()
+        };
+        for haves in [&[][..], &known] {
+            let bundle = two.at("bundle");
+            assert!(pack(&here, &agent(), &bad, haves, &bundle).await.unwrap());
+            let got = fetch(&there, &agent(), &bad, Some(&bundle)).await;
+            assert_eq!(got, Err(CodeWhy::Git), "{name}");
+            let has = there.git(&["cat-file", "-e", tip.as_str()]).await;
+            assert!(!has.succeeded(), "{name}");
+        }
+    }
     assert_eq!(two.git("there", &["for-each-ref", "refs/kiwibridge"]), "");
+    assert_eq!(beside(&two), ["bundle"]);
+}
+
+fn beside(two: &Two) -> Vec<String> {
+    let names = fs::read_dir(&two.0).unwrap().flatten();
+    let names = names.map(|it| it.file_name().to_string_lossy().into_owned());
+    names.filter(|it| it.starts_with("bundle")).collect()
+}
+
+#[tokio::test]
+async fn a_bundle_comes_in_on_what_is_already_there_and_a_torn_one_does_not() {
+    let two = Two::new();
+    let (here, there) = (two.repo("here").await, two.repo("there").await);
+    let long: String = (0..4000).map(|at| format!("line {at}\n")).collect();
+    two.write("here/long.txt", &long);
+    two.save("here", "long");
+    two.git("there", &["fetch", "-q", "origin", "work"]);
+    two.git("there", &["update-ref", "refs/heads/old", "FETCH_HEAD"]);
+    two.write("here/long.txt", &format!("{long}one more\n"));
+    let photo = two.photo("here").await.unwrap();
+    let bundle = two.at("bundle");
+    let known = haves(&there).await.unwrap();
+    assert!(
+        pack(&here, &agent(), &photo, &known, &bundle)
+            .await
+            .unwrap()
+    );
+    let whole = fs::read(&bundle).unwrap();
+    let blank = whole.windows(2).position(|it| it == b"\n\n").unwrap();
+    assert!(whole.starts_with(b"# v2 git bundle\n-"));
+    let v3 = [b"# v3 git bundle\n", &whole[16..]].concat();
+    let torn = [
+        &whole[..blank + 1],
+        &whole[..whole.len() - 30],
+        &whole[16..],
+        &[&whole[..blank + 1], &whole[blank + 2..]].concat(),
+        &[&whole[..], b"more"].concat(),
+        &v3,
+        b"",
+    ];
+    for bytes in torn {
+        fs::write(&bundle, bytes).unwrap();
+        let got = fetch(&there, &agent(), &photo, Some(&bundle)).await;
+        assert_eq!(got, Err(CodeWhy::Git));
+    }
+    fs::write(&bundle, whole).unwrap();
+    fetch(&there, &agent(), &photo, Some(&bundle))
+        .await
+        .unwrap();
+    assert_eq!(beside(&two), ["bundle"]);
 }
 
 #[tokio::test]

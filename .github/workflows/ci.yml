@@ -308,6 +308,10 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-side.ps1
+      - name: the code that arrives is checked before it enters
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-fetch.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -364,6 +368,8 @@ jobs:
         run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
       - name: test
         run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
+      - name: the code that arrives, checked with the git of Ubuntu 24.04
+        run: ../scripts/test-old-git.sh
       - name: fifty connections, weighed
         run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
       - name: the accounts server and its front door keep nobody in the log

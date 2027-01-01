@@ -191,7 +191,7 @@ impl Ran {
         Self {
             executable: request.executable.clone(),
             arguments: request.arguments.clone(),
-            had_input: request.stdin.is_some(),
+            had_input: request.stdin.is_some() || request.stdin_file.is_some(),
             hint: request.log.clone(),
         }
     }

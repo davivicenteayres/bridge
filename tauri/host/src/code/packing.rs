@@ -1,11 +1,13 @@
-use std::fs;
-use std::path::Path;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
 use super::repo::{CodeWhy, Repo, Sha, said};
 use super::snapshot::Snapshot;
 use crate::crossing::home::TalkId;
 
 const MOST_HAVES: usize = 400;
+const LONGEST_HEADER: u64 = 1024 * 1024;
 
 pub fn left_ref(agent: &TalkId) -> String {
     format!("refs/kiwibridge/left/{}", agent.as_str())
@@ -77,6 +79,50 @@ pub async fn pack(
     said(made).map(|_| true)
 }
 
+struct Aside(PathBuf);
+
+impl Aside {
+    fn new(bundle: &Path) -> Result<Self, CodeWhy> {
+        let aside = Self(bundle.with_extension("checked"));
+        if aside.0.exists() {
+            fs::remove_dir_all(&aside.0)?;
+        }
+        fs::create_dir(&aside.0)?;
+        Ok(aside)
+    }
+}
+
+impl Drop for Aside {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+fn header(bundle: &Path) -> Result<u64, CodeWhy> {
+    let mut start = Vec::new();
+    File::open(bundle)?
+        .take(LONGEST_HEADER)
+        .read_to_end(&mut start)?;
+    let end = start.windows(2).position(|two| two == b"\n\n");
+    let end = end.ok_or(CodeWhy::Git)? + 2;
+    let is_ours = start.starts_with(b"# v2 git bundle\n") && start[end..].starts_with(b"PACK");
+    is_ours.then_some(end as u64).ok_or(CodeWhy::Git)
+}
+
+async fn check(repo: &Repo, bundle: &Path) -> Result<(), CodeWhy> {
+    let skipping = header(bundle)?;
+    let aside = Aside::new(bundle)?;
+    let pack = plain(&aside.0.join("code.pack").to_string_lossy());
+    let words = [
+        "index-pack",
+        "--stdin",
+        "--fix-thin",
+        "--fsck-objects",
+        &pack,
+    ];
+    said(repo.reading(&words, bundle, skipping).await).map(|_| ())
+}
+
 pub async fn fetch(
     repo: &Repo,
     agent: &TalkId,
@@ -87,6 +133,7 @@ pub async fn fetch(
     if let Some(bundle) = bundle {
         let wanted = format!("+{left}:{arrived}");
         let bundle = fs::canonicalize(bundle)?;
+        check(repo, &bundle).await?;
         let bundle = plain(&bundle.to_string_lossy());
         said(
             repo.git(&[

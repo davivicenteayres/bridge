@@ -332,10 +332,11 @@ public struct NativeCrossingOps: CrossingOps {
         case .success(nil): throw .failed(.bringCode, "o pacote do código sumiu do Windows antes de vir")
         case .success: break
         }
-        let fetched = await macSide.git(
+        defer { try? FileManager.default.removeItem(atPath: local) }
+        let checked = await CodeBundle.check(local) { await macSide.git(a, $0, reading: $1) }
+        guard checked.succeeded else { return checked }
+        return await macSide.git(
             a, ["-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", local, "+refs/heads/\(code.branch):\(incoming)"])
-        try? FileManager.default.removeItem(atPath: local)
-        return fetched
     }
 
     public func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {

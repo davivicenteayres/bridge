@@ -57,11 +57,17 @@ impl FakeRunner {
 
 impl CommandRunner for FakeRunner {
     fn run(&self, request: CommandRequest) -> CommandFuture<'_> {
+        let from_file = request.stdin_file.and_then(|(file, skipping)| {
+            let bytes = std::fs::read(file).ok()?;
+            bytes
+                .get(usize::try_from(skipping).ok()?..)
+                .map(<[u8]>::to_vec)
+        });
         let call = Call {
             executable: request.executable,
             arguments: request.arguments,
             env: request.env,
-            stdin: request.stdin,
+            stdin: request.stdin.or(from_file),
             folder: request.folder,
             dies_with_bridge: request.dies_with_bridge,
         };
