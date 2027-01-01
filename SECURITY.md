@@ -29,10 +29,11 @@ This is the job of `bridge-host`. It only starts when a computer has been joined
 - A program already running as you on a controlling computer can ask the chip for signatures. With the day's pass, that is enough to command a computer that only receives. On the others it still needs your confirmation, but it can make the box appear. **If a confirmation box appears and you didn't ask for anything, cancel it.**
 - The Windows Hello box doesn't show what it is signing, and it accepts the PIN. What you are approving is on Bridge's screen, before it.
 - On Mac and Windows, a program already running as you can sign the list. It can't invent a bridge, but it can remove one or empty the list. On Windows it can also start `bridge-host` itself.
-- On Linux, whoever gets into your user account, or is root, speaks for that computer, changes its list, and can ask for `login` and `join`. A computer that only receives gives no orders to the others.
+- On Linux, whoever runs as your user, agents included, or is root, speaks for that computer, changes its list, and can ask for `login` and `join`. A computer that only receives gives no orders to the others.
 - On Linux, whoever manages to put back an old copy of the list brings back a forgotten computer. On Mac and Windows, only if that bridge's key was never erased; Bridge tries again when it opens.
 - A controlling computer that was taken over can make the others forget good computers, and a stolen one already forgotten can still cut bridges between the good ones. A bridge is lost; nobody gains one.
 - A stolen computer that never talks to the server doesn't hear that it left the account. "Forget", on the others, cuts it off from them.
+- **Forgetting a computer also removes from the server machine the ones it let in.** Check which those are before you forget it.
 - Switching accounts gives this computer a new identity, and the others aren't told: forget the old one there.
 - A message to an agent sits for a moment on the `claude` command line, where other users of that computer may read it, and then in the conversation.
 
@@ -40,15 +41,17 @@ This is the job of `bridge-host`. It only starts when a computer has been joined
 
 The accounts server only exists so your computers can find each other. The relay is for when the network won't let them connect directly. The code of both is not here. The app treats them as hostile: they can't open a bridge, can't sign orders, and can't read what passes between two computers.
 
-- **What the server keeps:** your GitHub or Google account number, scrambled with a key of its own; the computers' identities, each one's system, when it joined, and which have a bridge to each other; and how many bytes the account sent through the relay that month.
+- **What the server keeps:** your GitHub or Google account number, scrambled with a key of its own; the computers' identities, each one's system, when it joined, whether it joined by code, and which have a bridge to each other; when computers joined in the last day; "forget" notices, with who told whom; a request to delete the account; and how many bytes the account sent through the relay that month.
 - **What it doesn't keep:** name, photo and e-mail. The name and the photo's address pass through once, at sign-in, on their way to your computer.
 - **After you delete the account,** each computer's identity and the date stay for 30 days, so it can be told.
-- **The photo** only comes from `avatars.githubusercontent.com` or `lh3.googleusercontent.com`, over `https`, up to 128 KB, and is checked again before it is shown. The nickname and photo go to your other controlling computers over the encrypted connection, and prove nothing.
+- **The photo** only comes from `avatars.githubusercontent.com` or `lh3.googleusercontent.com`, over `https`, up to 128 KB, and is checked again before it is shown. The nickname and photo go to your other controlling computers over the encrypted connection, and prove nothing. On the Mac the photo is opened inside the app itself; on Windows, in the window's isolated part.
 - **No account, no connections:** when you sign out, or the account ends, `bridge-host` closes everything and doesn't run an order that was on its way. Only a clear answer from the server does this; an error or silence changes nothing.
 - **Each computer's last address** is kept for up to 7 days, so they can find each other while the server is down.
 
 **Limits:**
 
+- **Only accounts we let in can sign in for now.** Anyone else is told it isn't open yet.
+- **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
 - **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "Não fui eu" ("It wasn't me").
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.
@@ -76,8 +79,9 @@ The accounts server only exists so your computers can find each other. The relay
 **Limits:**
 
 - **The conversation that arrives is not trusted:** whoever delivers it may have changed it. So it opens without skipping permissions and without reading outside the folder, except between two controlling computers, with a preset you marked. Between those two, the other's word about where it has been is accepted.
+- **A conversation that went through a computer that only receives stays marked,** even if it later arrives from one that controls.
+- The mark follows the conversation's id. A copy opened under another id doesn't carry it.
 - A program already running as you can write to the list of accepted files, just as it can change `.claude/` directly.
-- That mark follows the conversation's id. A copy opened under another id doesn't carry it.
 - The conversation and its saved results may contain what the agent read, secrets included.
 - **The same agent can end up running on both computers, if you tell it to.** "Start here anyway" is for when the other one doesn't answer, and the screen says beforehand what may happen.
 - If the agent never comes back, its seat in the channel stays held until someone frees it with `kiwi seat release --stale --force`.
@@ -120,11 +124,11 @@ A request only runs if it is signed, by an agent you authorized, less than 30 mi
 
 - **Bridge neither keeps nor asks for** passwords, `ssh` keys or API tokens.
 - **What comes from outside** is checked before it goes into a command or a path.
-- **Its files** stay in your user folder, and only your user reads them. The token that holds an agent's seat stays in one of them until the agent comes back.
+- **Its files** stay in your user folder, closed to other users. On Windows, the system and administrators can read them too. The token that holds an agent's seat stays in one of them until the agent comes back.
 - **The log** keeps the shape of commands, not their content. Messages, invites and tokens don't go in, and the name of your folder is removed.
 - **The Windows app's window** only loads what came inside the app and has no plugin permissions. It opens no debugging port.
 - **On Windows,** Bridge writes a single registry value, to start with the system, and only if you turn that on.
-- **Dependencies** have fixed versions. CI refuses RustSec advisories and licenses outside the list in `tauri/deny.toml`.
+- **Dependencies** have fixed versions. CI refuses RustSec advisories and licenses outside the list in `tauri/deny.toml`. There is one exception today: RUSTSEC-2026-0543, for `chrono`, which has no maintainer and comes with iroh. It has no known flaw, and the exception goes when iroh replaces it.
 
 **Limit:** the Windows installer is not signed yet.
 
