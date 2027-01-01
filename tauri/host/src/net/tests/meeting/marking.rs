@@ -410,3 +410,33 @@ async fn forgotten_after_the_stop_each_copy_hears_it_when_it_calls_and_may_start
         assert!(home.asks(side).await.is_err());
     }
 }
+
+#[tokio::test]
+async fn asking_for_the_mark_costs_little() {
+    let home = Home::new().await;
+    let there = home.there();
+    let asked = home.home.asks(&home.vm).await.unwrap();
+    let bridged = home.home.bridges.of(there).unwrap();
+    let mut costs = Vec::new();
+    for is_due in [false, true] {
+        if is_due {
+            home.a_minute_goes_by();
+        }
+        let sent = || {
+            let all = asked.line.connection().stats();
+            all.udp_tx.bytes + all.udp_rx.bytes
+        };
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let (before, began) = (sent(), std::time::Instant::now());
+        let checked = home.home.bridges.check(&asked.line, &bridged).await;
+        checked.unwrap();
+        let took = began.elapsed();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        costs.push(sent() - before);
+        println!(
+            "marca, vencida={is_due}: {took:?}, {} bytes",
+            sent() - before
+        );
+    }
+    assert!(costs[0] < 1024 && costs[1] < 2048, "{costs:?}");
+}
