@@ -47,6 +47,18 @@ impl Two {
         fs::write(path, text).unwrap();
     }
 
+    fn write_at_once(&self, path: &str, text: &str) {
+        let (folder, _) = path.split_once('/').unwrap();
+        let (file, index) = (self.at(path), self.at(folder).join(".git/index"));
+        self.git(folder, &["config", "core.trustctime", "false"]);
+        let written = fs::metadata(&file).unwrap().modified().unwrap();
+        self.write(path, text);
+        for one in [file, index] {
+            let one = fs::File::options().write(true).open(one).unwrap();
+            one.set_modified(written).unwrap();
+        }
+    }
+
     fn apart(&self, into: &str, from: Option<&str>) -> Apart {
         Apart {
             runner: Arc::new(ProcessRunner),
@@ -249,6 +261,23 @@ async fn undoing_puts_everything_back_even_after_a_fall_midway() {
     let half = format!("{}:a.txt", kept.unwrap().as_str());
     assert_eq!(two.git("there", &["show", &half]), "half writ");
     undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_change_of_the_same_size_in_the_same_instant_is_seen() {
+    let two = Two::new();
+    two.write_at_once("here/a.txt", "b\n");
+    let photo = two.carry("here", "there").await;
+    let shown = format!("{}:a.txt", photo.tree.as_str());
+    assert_eq!(two.git("here", &["show", &shown]), "b");
+
+    let there = two.repo("there").await;
+    two.put("there", &photo).await.unwrap();
+    two.write_at_once("there/a.txt", "c\n");
+    let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+    assert_eq!(two.read("there/a.txt"), "a\n");
+    let mine = format!("{}:a.txt", kept.unwrap().as_str());
+    assert_eq!(two.git("there", &["show", &mine]), "c");
 }
 
 #[tokio::test]

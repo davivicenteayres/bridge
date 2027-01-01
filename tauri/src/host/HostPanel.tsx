@@ -623,6 +623,11 @@ type PanelProps = {
   leaves?: readonly string[];
 };
 
+export function nobodyLine(isListed: boolean, answers: boolean): string {
+  if (!isListed) return "Procurando os agentes…";
+  return answers ? "Ligada. Nenhum agente aberto." : "Nenhum agente aberto.";
+}
+
 export function HostPanel(props: PanelProps) {
   return <OnePanel key={props.computer.machine} {...props} />;
 }
@@ -757,7 +762,7 @@ function OnePanel({
             ))}
           </ul>
         ) : list || !problem ? (
-          <p className="secondary">{list ? "Nenhum agente aberto." : "Procurando os agentes…"}</p>
+          <p className="secondary">{nobodyLine(list !== undefined, !problem)}</p>
         ) : null}
       </Glass>
       {isForgetting && onForget ? (
