@@ -27,6 +27,7 @@ import Observation
     private(set) var account: HostAccount?
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
+    private(set) var logins: [HostProvider]?
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
     private(set) var isInBrowser = false
@@ -58,6 +59,7 @@ import Observation
     private var asked: [Vouching.Asked] = []
     private var replied: Set<UInt64> = []
     private var typing: UInt64?
+    @ObservationIgnored var asksLogins: () -> AsyncStream<[HostProvider]> = { AsyncStream { $0.finish() } }
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
@@ -68,6 +70,14 @@ import Observation
 
     func look() {
         if !isGoing(.account) { ask(.account) }
+    }
+
+    var offered: [HostProvider] { logins ?? [.github] }
+
+    var closedLine: String? { owner.closedLine(logins) }
+
+    func seeLogins() async {
+        for await told in asksLogins() { logins = told }
     }
 
     func enter(_ provider: HostProvider) {

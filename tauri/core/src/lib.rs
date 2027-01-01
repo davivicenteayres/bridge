@@ -15,6 +15,7 @@ mod history;
 mod history_screen;
 mod home_road;
 pub mod host_keeper;
+pub mod host_logins;
 pub mod host_page;
 pub mod instance;
 pub mod log;

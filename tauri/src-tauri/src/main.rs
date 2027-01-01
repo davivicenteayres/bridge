@@ -474,6 +474,7 @@ fn main() -> ExitCode {
             host::host_watched,
             host::host_in_sight,
             host::host_accounts,
+            host::host_logins,
             host::come_to_front,
             host::open_provider,
             first_open,

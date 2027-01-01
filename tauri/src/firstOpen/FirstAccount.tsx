@@ -1,5 +1,8 @@
 import { useEffect } from "react";
 import type { AccountStore, AccountView, LoginFailure } from "../host/accountStore.ts";
+import { offeredUntold, useLogins } from "../host/logins.ts";
+import type { Provider } from "../host/people.ts";
+import { closedLine } from "../profile/profile.ts";
 import { loginSays, mayNeedTheLog, useAccount } from "../profile/LiveProfile.tsx";
 import { FirstOpen, type LiveLogin } from "./FirstOpen.tsx";
 import type { Side } from "./film.ts";
@@ -20,7 +23,8 @@ export const mayEnterLater = (failure: LoginFailure): boolean =>
   ) || mayNeedTheLog(failure);
 
 export function liveLogin(
-  { isIn, login }: Pick<AccountView, "isIn" | "login">,
+  { isIn, login, you }: Pick<AccountView, "isIn" | "login" | "you">,
+  logins: readonly Provider[] | null,
   store: Pick<AccountStore, "login" | "giveUp">,
   onProfile: () => void,
   onOpenLog: () => void,
@@ -28,11 +32,13 @@ export function liveLogin(
 ): LiveLogin {
   const failure = login?.at === "failed" ? login.failure : null;
   const isGoing = login !== null && failure === null;
+  const closed = closedLine(you.provider, logins);
   return {
     hasEntered: isIn === true,
     page: {
       isGoing,
-      says: login === null ? [] : loginSays(login),
+      says: login === null ? (closed === null ? [] : [closed]) : loginSays(login),
+      logins: logins ?? offeredUntold,
       acts: [
         ...(isGoing ? [{ label: "Cancelar", act: () => store.giveUp("login") }] : []),
         ...(failure?.why === "inAnotherAccount"
@@ -68,12 +74,13 @@ export function FirstAccount({
   onDone: () => void;
 }) {
   const view = useAccount(store);
+  const logins = useLogins();
   useEffect(() => store.look(), [store]);
   return (
     <FirstOpen
       here={here}
       linked={linked}
-      live={liveLogin(view, store, onProfile, onOpenLog, onLater)}
+      live={liveLogin(view, logins, store, onProfile, onOpenLog, onLater)}
       onDone={onDone}
     />
   );

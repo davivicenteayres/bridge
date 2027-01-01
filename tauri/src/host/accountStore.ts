@@ -56,7 +56,7 @@ export type AccountView = {
   since: Readonly<Record<string, number>>;
 };
 
-const nobody: You = {
+export const nobody: You = {
   machine: null,
   name: "",
   provider: null,
