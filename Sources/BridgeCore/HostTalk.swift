@@ -41,6 +41,7 @@ public enum HostEvent: Sendable, Equatable {
 
 public enum HostUnasked: Error, Equatable {
     case notOpen
+    case nothingKept
     case tooLong
     case alreadyAsked
 }

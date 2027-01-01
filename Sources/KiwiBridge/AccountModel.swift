@@ -23,8 +23,20 @@ import Observation
         }
     }
 
+    enum Silent: CaseIterable {
+        case server, here
+
+        var line: String {
+            switch self {
+            case .server: "Sem contato com o servidor. O que é deste computador continua funcionando."
+            case .here: "Não deu para abrir a sua conta agora. A Bridge tenta de novo sozinha."
+            }
+        }
+    }
+
     private(set) var isIn: Bool?
     private(set) var account: HostAccount?
+    private(set) var silent: Silent?
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
     private(set) var logins: [HostProvider]?
@@ -284,15 +296,18 @@ import Observation
                 guard going[errand] != nil else { return }
                 if request == .account {
                     going[errand] = nil
-                    return out()
+                    return error == .nothingKept ? out() : (silent = .here)
                 }
                 lost(errand, request, .lost)
             }
         }
     }
 
+    var isLooking: Bool { isGoing(.account) }
+
     private func out() {
         isIn = false
+        silent = nil
         account = nil
     }
 
@@ -319,11 +334,12 @@ import Observation
         switch ended {
         case .account(let account):
             isIn = true
+            silent = nil
             self.account = account
             since.merge(ComputerHub.since(account.machines)) { $1 }
             if case .failed(_, let failure) = login, failure.why == .lost { login = nil }
         case .notDone(.notInAnAccount): out()
-        default: break
+        default: silent = .server
         }
     }
 
@@ -382,7 +398,7 @@ import Observation
     private func lost(_ errand: UInt64, _ request: HostRequest, _ why: LoginFailure.Why) {
         going[errand] = nil
         switch request {
-        case .account: break
+        case .account: silent = .here
         case .login(let provider): failed(provider, why)
         case .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto: unchanged(.unsure)
         case .nameComputer: hasFailedToName = true

@@ -1112,6 +1112,7 @@ if ($Demo) {
       @{ Word = "vouchWrong"; Says = "pode estar no meio" },
       @{ Word = "profile"; Says = "Computadores nesta conta" },
       @{ Word = "profileMarked"; Says = "Quem pediu foi" },
+      @{ Word = "profileAway"; Says = "continua funcionando" },
       @{ Word = "profileDelete"; Says = "Entrar de novo e marcar" },
       @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
       @{ Word = "profilePhoto"; Says = "Tirar a foto" },

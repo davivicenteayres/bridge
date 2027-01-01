@@ -3,7 +3,7 @@ import { hereComputer, type Here } from "../here.ts";
 import type { DemoComputer } from "../host/live.tsx";
 import type { Account, AccountMachine, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
-import { Enter } from "./LiveProfile.tsx";
+import { Away, Enter } from "./LiveProfile.tsx";
 import { packed, SIDE } from "./photo.ts";
 import { Profile, type ProfileAsk } from "./Profile.tsx";
 
@@ -16,6 +16,7 @@ const profileWords = [
   "profileRemoved",
   "profileSwitch",
   "profilePhoto",
+  "profileAway",
   "enter",
   "enterOther",
   "enterSwitched",
@@ -130,6 +131,8 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
         onOpenLog={() => undefined}
       />
     );
+  if (word === "profileAway")
+    return <Away owner={owner} silent="server" isLooking={false} onLook={() => undefined} />;
   return (
     <Profile
       owner={owner}

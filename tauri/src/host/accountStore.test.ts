@@ -147,7 +147,7 @@ test("a page that is not ours stops the login", async () => {
 });
 
 test("without a list of computers nobody has entered yet; a silent server changes nothing", async () => {
-  const closed = fake(() => "notOpen");
+  const closed = fake(() => "nothingKept");
   closed.store.look();
   await settle();
   expect(closed.store.read()).toMatchObject({ isIn: false, account: null });
@@ -160,6 +160,33 @@ test("without a list of computers nobody has entered yet; a silent server change
   await settle();
   await end({ notDone: "noAnswer" });
   expect(store.read()).toMatchObject({ isIn: true, account });
+});
+
+test("opening with a silent server never asks to enter, and the account comes back when it answers", async () => {
+  const { store, end } = fake();
+  for (const why of ["noAnswer", "failed"] as const) {
+    store.look();
+    await settle();
+    expect(store.read().isLooking).toBe(true);
+    await end({ notDone: why });
+    expect(store.read()).toMatchObject({
+      isIn: null,
+      account: null,
+      silent: "server",
+      isLooking: false,
+    });
+  }
+  store.look();
+  await settle();
+  expect(store.read()).toMatchObject({ silent: "server", isLooking: true });
+  await end({ account });
+  expect(store.read()).toMatchObject({ isIn: true, account, silent: null, isLooking: false });
+
+  const out = fake();
+  out.store.look();
+  await settle();
+  await out.end({ notDone: "notInAnAccount" });
+  expect(out.store.read()).toMatchObject({ isIn: false, silent: null });
 });
 
 test("joining waits for the server, then for the other, and types the number once", async () => {
@@ -350,4 +377,17 @@ test("a computer gets a name only here, and a name that was not kept says so", a
     you: ana,
     refused: { kind: "nameComputer", why: "failed" },
   });
+});
+
+test("what is kept here and does not open is no reason to ask to enter", async () => {
+  let why: Unasked | null = "notOpen";
+  const { store, end } = fake(() => why);
+  store.look();
+  await settle();
+  expect(store.read()).toMatchObject({ isIn: null, silent: "here", isLooking: false });
+  why = null;
+  store.look();
+  await settle();
+  await end({ account });
+  expect(store.read()).toMatchObject({ isIn: true, account, silent: null });
 });

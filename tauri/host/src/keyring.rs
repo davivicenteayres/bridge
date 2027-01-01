@@ -5,6 +5,7 @@ use std::{fmt, fs};
 
 use iroh::SecretKey;
 
+use crate::about_you::is_in_an_account;
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
@@ -50,7 +51,7 @@ pub fn list_at(
     link: Option<Arc<Link>>,
     now: u64,
 ) -> Result<Option<Roster<Keyring>>, ListError> {
-    if !has_a_list(folder) {
+    if !has_a_list(folder) && !is_in_an_account(folder) {
         return Ok(None);
     }
     list_or_new(folder, link, now).map(Some)
@@ -613,8 +614,10 @@ mod tests {
         use std::rc::Rc;
         use std::sync::Mutex;
 
+        use crate::about_you::{AboutYou, Entered, Fetches};
         use crate::join::tests::NOW;
         use crate::joining::tests::{Safe, joins, list_of};
+        use crate::login::Provider;
 
         let folder = std::env::var_os("KB_LIST_TO").unwrap();
         let keys_to = std::env::var_os("KB_KEYS_TO").unwrap();
@@ -627,9 +630,22 @@ mod tests {
         let mut list = ours.into_inner().unwrap();
         let said = list.transcript_of(other.identity()).unwrap();
         list.met(other.identity(), &said, NOW).unwrap();
-        let mut identity = new_file(&folder.join(IDENTITY)).unwrap();
+        let entered = std::env::var_os("KB_ENTERED_TO").unwrap();
+        let entered = Path::new(&entered);
+        fs::create_dir_all(entered).unwrap();
         let secret = safe.secret_for_tests().to_bytes();
-        identity.write_all(&secret).unwrap();
+        for folder in [folder, entered] {
+            let mut identity = new_file(&folder.join(IDENTITY)).unwrap();
+            identity.write_all(&secret).unwrap();
+        }
+        let fetches: Fetches = Box::new(|_| Box::pin(std::future::pending()));
+        let about = AboutYou::at(entered, safe.identity(), Box::new(|| NOW), fetches);
+        about.entered(Entered {
+            account: Some("conta".to_owned()),
+            with: Provider::GitHub,
+            name: Some("Pessoa de Teste"),
+            photo: None,
+        });
         fs::write(keys_to, safe.keys_for_the_mac().to_string()).unwrap();
     }
 }

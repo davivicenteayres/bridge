@@ -153,7 +153,7 @@ export type Request =
   | { kind: "sawKeptAside"; crossing: string; isTalk: boolean }
   | { kind: "crossings" };
 
-export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
+export type Unasked = "notOpen" | "nothingKept" | "tooLong" | "alreadyAsked";
 export type Big = { bytes: number; slowUntil: number | null };
 
 export type Step =
