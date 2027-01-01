@@ -6,7 +6,7 @@ extension Words {
         public static var failed: String { Language.now == .pt ? "Não deu pra entrar. Tente de novo." : "Bridge couldn't sign you in. Try again." }
         public static var sealed: String { Language.now == .pt ? "Cifrado de ponta a ponta." : "End-to-end encrypted." }
         public static var sealedMore: String {
-            Language.now == .pt ? "Nem nós conseguimos ler o que passa entre as suas máquinas." : "Not even we can read what passes between your computers."
+            Language.now == .pt ? "Nem nós conseguimos ler o que passa entre os seus computadores." : "Not even we can read what passes between your computers."
         }
         public static var how: String { Language.now == .pt ? "Como funciona" : "How it works" }
         public static var howMore: String {

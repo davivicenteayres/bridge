@@ -15,7 +15,7 @@ export const firstPage = {
   sealed: (): string => (now() === "pt" ? "Cifrado de ponta a ponta." : "End-to-end encrypted."),
   sealedMore: (): string =>
     now() === "pt"
-      ? "Nem nós conseguimos ler o que passa entre as suas máquinas."
+      ? "Nem nós conseguimos ler o que passa entre os seus computadores."
       : "Not even we can read what passes between your computers.",
   how: (): string => (now() === "pt" ? "Como funciona" : "How it works"),
   howMore: (): string =>
