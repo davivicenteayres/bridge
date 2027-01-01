@@ -164,7 +164,7 @@ in_job changes 'scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA"'
 kept="\${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}"
 in_job changes "MAC_KEEPS: mac-host-macOS-ARM64-$kept"
 in_job mac "key: mac-host-\${{ runner.os }}-\${{ runner.arch }}-$kept"
-for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 \
+for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 ./scripts/test-windows-fetch.ps1 \
   "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
   in_job tauri-checks "run: $run"
 done

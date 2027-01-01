@@ -1,5 +1,8 @@
 use std::fmt;
+use std::fs::File;
 use std::future::Future;
+use std::io::{self, Seek, SeekFrom};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -72,6 +75,7 @@ pub struct CommandRequest {
     pub arguments: Vec<String>,
     pub env: Vec<(String, Secret)>,
     pub stdin: Option<Vec<u8>>,
+    pub stdin_file: Option<(PathBuf, u64)>,
     pub folder: Option<String>,
     pub timeout: Duration,
     pub on_line: Option<LineSink>,
@@ -91,6 +95,7 @@ impl CommandRequest {
             arguments: arguments.into_iter().map(Into::into).collect(),
             env: Vec::new(),
             stdin: None,
+            stdin_file: None,
             folder: None,
             timeout,
             on_line: None,
@@ -115,6 +120,12 @@ impl CommandRequest {
     #[must_use]
     pub fn with_stdin(mut self, bytes: impl Into<Vec<u8>>) -> Self {
         self.stdin = Some(bytes.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_stdin_from(mut self, file: impl Into<PathBuf>, skipping: u64) -> Self {
+        self.stdin_file = Some((file.into(), skipping));
         self
     }
 
@@ -202,14 +213,30 @@ pub(crate) fn tie_to_bridge(process_id: Option<u32>) {
 #[cfg(not(windows))]
 pub(crate) const fn tie_to_bridge(_process_id: Option<u32>) {}
 
+fn given(file: &(PathBuf, u64)) -> io::Result<Stdio> {
+    let mut open = File::open(&file.0)?;
+    open.seek(SeekFrom::Start(file.1))?;
+    Ok(Stdio::from(open))
+}
+
 async fn run_process(request: CommandRequest) -> CommandResult {
+    let given = match request.stdin_file.as_ref().map(given).transpose() {
+        Ok(given) => given,
+        Err(error) => {
+            let why = format!(
+                "não consegui ler a entrada de {}: {error}",
+                request.executable
+            );
+            return CommandResult::failure(-1, why);
+        }
+    };
     let mut command = Command::new(&request.executable);
     command
         .args(&request.arguments)
-        .stdin(if request.stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
+        .stdin(match given {
+            Some(given) => given,
+            None if request.stdin.is_some() => Stdio::piped(),
+            None => Stdio::null(),
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -448,6 +475,22 @@ mod tests {
         let shown = format!("{:?}", request.env);
         assert!(!shown.contains("tok_abc"), "{shown}");
         assert!(shown.contains("***"));
+    }
+
+    #[tokio::test]
+    async fn a_file_reaches_the_command_from_where_it_is_told() {
+        let file = std::env::temp_dir().join(format!("bridge-core-stdin-{}", std::process::id()));
+        std::fs::write(&file, "salta\numa linha\n").unwrap();
+        let result = ProcessRunner
+            .run(copy_stdin().with_stdin_from(&file, 6))
+            .await;
+        std::fs::remove_file(&file).unwrap();
+        assert!(result.succeeded(), "{result:?}");
+        assert_eq!(result.stdout.trim_end(), "uma linha");
+        let none = ProcessRunner
+            .run(copy_stdin().with_stdin_from(&file, 0))
+            .await;
+        assert!(!none.succeeded());
     }
 
     #[tokio::test]

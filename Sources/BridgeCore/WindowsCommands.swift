@@ -135,7 +135,7 @@ public struct WindowsCommands: Sendable {
         function Find($name) {
           Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path
         }
-        function Run($exe, $argline, $dir) {
+        function Run($exe, $argline, $dir, $from) {
           $psi = New-Object System.Diagnostics.ProcessStartInfo
           $psi.FileName = $exe
           $psi.Arguments = $argline
@@ -148,11 +148,38 @@ public struct WindowsCommands: Sendable {
           $psi.StandardErrorEncoding = [Text.Encoding]::UTF8
           $psi.EnvironmentVariables['GIT_TERMINAL_PROMPT'] = '0'
           $p = [System.Diagnostics.Process]::Start($psi)
-          $p.StandardInput.Close()
           $err = $p.StandardError.ReadToEndAsync()
+          if ($from) { try { $from.CopyTo($p.StandardInput.BaseStream) } catch { } }
+          try { $p.StandardInput.BaseStream.Close() } catch { }
           $out = $p.StandardOutput.ReadToEnd()
           $p.WaitForExit()
           @{ code = $p.ExitCode; out = $out; err = $err.Result }
+        }
+        function Check($git, $bundle, $dir) {
+          $aside = "$bundle.checked"
+          $in = [IO.File]::Open($bundle, 'Open', 'Read', 'Read')
+          try {
+            $start = New-Object byte[] ([int][Math]::Min(1048576, $in.Length))
+            $got = 0
+            while ($got -lt $start.Length) {
+              $n = $in.Read($start, $got, $start.Length - $got)
+              if ($n -le 0) { break }
+              $got += $n
+            }
+            $text = [Text.Encoding]::GetEncoding(28591).GetString($start, 0, $got)
+            $blank = $text.IndexOf("`n`n", [StringComparison]::Ordinal)
+            if (-not $text.StartsWith("# v2 git bundle`n", [StringComparison]::Ordinal) -or $blank -lt 0 -or
+              [string]::CompareOrdinal($text, $blank + 2, 'PACK', 0, 4) -ne 0) { return 'o pacote do código não é um que a Bridge faça' }
+            if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Recurse -Force }
+            New-Item -ItemType Directory -Path $aside | Out-Null
+            [Console]::InputEncoding = New-Object Text.UTF8Encoding $false
+            $null = $in.Seek($blank + 2, 'Begin')
+            $r = Run $git "index-pack --stdin --fix-thin --fsck-objects `"$aside\\code.pack`"" $dir $in
+            if ($r.code -ne 0) { return 'o git recusou o pacote do código: ' + $r.err }
+          } catch { return "não consegui conferir o pacote do código: $_" } finally {
+            $in.Close()
+            if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Recurse -Force }
+          }
         }
         $dir = $env:USERPROFILE
         if ($job.dir) {
@@ -190,6 +217,8 @@ public struct WindowsCommands: Sendable {
             if (-not $git) { [Console]::Error.WriteLine('git.exe não encontrado'); exit 127 }
             $b = Join-Path $env:USERPROFILE ($job.bundle -replace '/', '\\')
             if (-not (Test-Path -LiteralPath $b -PathType Leaf)) { [Console]::Error.WriteLine('o pacote do código não está no Windows'); exit 8 }
+            $why = Check $git $b $dir
+            if ($why) { [Console]::Error.Write($why); exit 5 }
             $r = Run $git ("-c transfer.fsckObjects=true fetch --quiet --no-tags `"$b`" +refs/heads/$($job.branch):$($job.ref)") $dir
             [Console]::Error.Write($r.err)
             if ($r.code -ne 0) { exit 5 }

@@ -40,6 +40,11 @@ public struct MacCrossingSide: Sendable {
         await local(mac.git, ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null"] + arguments, timeout: timeout)
     }
 
+    func git(_ a: CrossingAgent, _ arguments: [String], reading input: Data) async -> CommandResult {
+        let words = ["-C", a.macFolder, "-c", "core.hooksPath=/dev/null"] + arguments
+        return await runner.run(mac.git, words, stdin: input, timeout: .seconds(120), onLine: nil)
+    }
+
     static func why(_ r: CommandResult) -> String {
         if r.timedOut { return "demorou demais" }
         if r.exitCode == WindowsBridge.sshConnectionFailed { return "o Windows não respondeu (ele está livre, sem os agentes ligados?)" }

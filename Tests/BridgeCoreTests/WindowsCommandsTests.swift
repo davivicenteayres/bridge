@@ -99,6 +99,7 @@ struct CommandsJob: Decodable, Equatable {
             try job(#require(runner.calls.first))
                 == CommandsJob(op: "fetch", dir: "C:\\x", branch: "t12-fix", bundle: ".kiwibridge/v.bundle", ref: ref))
         #expect(WindowsCommands.script.contains("transfer.fsckObjects=true fetch"))
+        #expect(WindowsCommands.command.utf8.count < 30_000)
     }
 
     @Test func aliveReadsYesNoAndUnknown() async throws {
@@ -111,7 +112,7 @@ struct CommandsJob: Decodable, Equatable {
 
     @Test func theScriptClosesStdinAndKnowsNoKiwi() {
         let script = WindowsCommands.script
-        #expect(script.contains("$p.StandardInput.Close()"))
+        #expect(script.contains("$p.StandardInput.BaseStream.Close()"))
         #expect(!script.contains(".kiwi\\") && !script.contains("KIWI_SEAT_TOKEN"))
         #expect(script.contains("GIT_TERMINAL_PROMPT"))
         for word in ["Invoke-Expression", "iex ", "cmd.exe", "cmd /c", "Start-Process", "Get-Content", "Set-Content", "Out-File"] {
