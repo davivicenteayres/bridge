@@ -87,6 +87,7 @@ struct HostWarning: Equatable, Identifiable {
         asker.model = model
         if accounts != nil {
             model.hasAccounts()
+            model.account?.asksLogins = { HostLogins.ask(program) }
             model.account?.openPage = { NSWorkspace.shared.open($0) }
             model.account?.comeToFront = { NSApp.activate() }
         }

@@ -32,12 +32,14 @@ export type LoginActs = { label: string; act: () => void };
 export function Login({
   isGoing,
   says,
+  logins = ["github", "google"],
   acts = [],
   onEnter,
   children,
 }: {
   isGoing: boolean;
   says: readonly string[];
+  logins?: readonly Account[];
   acts?: readonly LoginActs[];
   onEnter: (account: Account) => void;
   children?: ReactNode;
@@ -54,12 +56,11 @@ export function Login({
         <br />
         {texts.line[1]}
       </p>
-      <button type="button" disabled={isGoing} onClick={() => onEnter("github")}>
-        {texts.github}
-      </button>
-      <button type="button" disabled={isGoing} onClick={() => onEnter("google")}>
-        {texts.google}
-      </button>
+      {logins.map((one) => (
+        <button type="button" key={one} disabled={isGoing} onClick={() => onEnter(one)}>
+          {texts[one]}
+        </button>
+      ))}
       <p className="first-problem" role="status">
         {says.join(" ")}
       </p>
@@ -232,6 +233,7 @@ export type LiveLogin = {
   page: {
     isGoing: boolean;
     says: readonly string[];
+    logins: readonly Account[];
     acts: readonly LoginActs[];
     onEnter: (account: Account) => void;
   };

@@ -59,6 +59,24 @@ struct AccountModelTests {
         try await Task.sleep(for: .milliseconds(5))
     }
 
+    @Test("só a tela de entrar pergunta que entradas há, e até lá só há o GitHub")
+    func logins() async throws {
+        let desk = AskedDesk()
+        let model = model(desk)
+        var times = 0
+        model.asksLogins = {
+            times += 1
+            return AsyncStream {
+                $0.yield([.github, .google]); $0.finish()
+            }
+        }
+        model.look()
+        try await asked(desk, 1)
+        #expect(times == 0 && model.offered == [.github] && model.closedLine == nil)
+        await model.seeLogins()
+        #expect(times == 1 && model.offered == [.github, .google])
+    }
+
     @Test("entrar passa pelo navegador e lê a conta")
     func entering() async throws {
         let desk = AskedDesk()

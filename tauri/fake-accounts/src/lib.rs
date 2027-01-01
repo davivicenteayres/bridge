@@ -46,6 +46,7 @@ struct Held {
     statuses: BTreeMap<String, StatusCode>,
     next: VecDeque<String>,
     browser: Option<String>,
+    logins: Vec<&'static str>,
     house: House,
 }
 
@@ -73,6 +74,7 @@ impl Fake {
             statuses: statuses.collect::<io::Result<_>>()?,
             next: VecDeque::new(),
             browser: None,
+            logins: vec!["github", "google"],
             house: House::default(),
         };
         Ok(Self {
@@ -109,11 +111,16 @@ impl Fake {
         self.held().browser = why.map(str::to_owned);
     }
 
+    pub fn has_no_google(&self) {
+        self.held().logins = vec!["github"];
+    }
+
     pub async fn serve(&self, port: u16) -> io::Result<(SocketAddr, JoinHandle<()>)> {
         let door = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
         let place = door.local_addr()?;
         let router = Router::new()
             .route("/v1/nonce", get(nonce))
+            .route("/v1/logins", get(logins))
             .route("/v1/{action}", post(asked))
             .route("/go/{ticket}", get(go))
             .layer(DefaultBodyLimit::max(LONGEST_BODY))
@@ -185,6 +192,11 @@ async fn nonce(State(fake): State<Fake>) -> Response {
     let new = (Instant::now(), false);
     fake.held().nonces.insert(nonce.clone(), new);
     nonce.into_response()
+}
+
+async fn logins(State(fake): State<Fake>) -> Response {
+    let logins = serde_json::json!({ "logins": fake.held().logins });
+    json(StatusCode::OK, &logins)
 }
 
 async fn asked(

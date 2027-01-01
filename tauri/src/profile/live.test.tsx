@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Login, LoginFailure } from "../host/accountStore.ts";
 import { Enter } from "./LiveProfile.tsx";
+import { closedLine } from "./profile.ts";
 
 const nothing = () => undefined;
 const shown = (login: Login | null, hasLeftOld: boolean | null = null) =>
@@ -45,4 +46,24 @@ test("after switching it says what is left to do in the other computers", () => 
       "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
     );
   expect(shown(null, false)).toContain("ainda aparece na conta antiga");
+});
+
+test("a login the server closed is said, and is not offered", () => {
+  const page = renderToStaticMarkup(
+    <Enter
+      login={null}
+      logins={["github"]}
+      closed={closedLine("google", ["github"])}
+      onEnter={nothing}
+      onGiveUp={nothing}
+      onSwitch={nothing}
+      onOpenLog={nothing}
+    />,
+  );
+  expect(page).toContain("Entrar com GitHub");
+  expect(page).not.toContain("Entrar com Google");
+  expect(page).toContain("e o servidor já não o aceita");
+  expect(closedLine("google", null)).toBeNull();
+  expect(closedLine("github", ["github"])).toBeNull();
+  expect(closedLine(null, ["github"])).toBeNull();
 });

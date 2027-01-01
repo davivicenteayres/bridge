@@ -7,7 +7,8 @@ import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { Profile, SwitchAsk } from "./Profile.tsx";
 import { standingLine } from "../ponte/hub.ts";
-import { loginLines, providerName, refusalLine } from "./profile.ts";
+import { offeredUntold, useLogins } from "../host/logins.ts";
+import { closedLine, loginLines, providerName, refusalLine } from "./profile.ts";
 
 export const useAccount = (store: AccountStore): AccountView =>
   useSyncExternalStore(store.subscribe, store.read, store.read);
@@ -38,6 +39,8 @@ function LoginSays({ login }: { login: Login }) {
 
 export function Enter({
   login,
+  logins = ["github", "google"],
+  closed = null,
   hasLeftOld = null,
   standing = null,
   onEnter,
@@ -46,6 +49,8 @@ export function Enter({
   onOpenLog,
 }: {
   login: Login | null;
+  logins?: readonly Provider[];
+  closed?: string | null;
   hasLeftOld?: boolean | null;
   standing?: string | null;
   onEnter: (provider: Provider) => void;
@@ -72,6 +77,7 @@ export function Enter({
         <h2>Entre com a mesma conta em todos os seus computadores, e eles se encontram.</h2>
         {standing ? <p>{standing}</p> : null}
         <p>Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.</p>
+        {closed ? <p>{closed}</p> : null}
         {login ? <LoginSays login={login} /> : null}
         <div className="profile-buttons">
           {isGoing ? (
@@ -79,7 +85,7 @@ export function Enter({
               Cancelar
             </button>
           ) : (
-            (["github", "google"] as const).map((provider) => (
+            logins.map((provider) => (
               <button
                 key={provider}
                 type="button"
@@ -115,6 +121,16 @@ export function Enter({
   );
 }
 
+type EnterProps = Parameters<typeof Enter>[0];
+
+function LiveEnter({
+  entered,
+  ...rest
+}: Omit<EnterProps, "logins" | "closed"> & { entered: Provider | null }) {
+  const logins = useLogins(true);
+  return <Enter {...rest} logins={logins ?? offeredUntold} closed={closedLine(entered, logins)} />;
+}
+
 export function LiveProfile({
   store,
   computers,
@@ -135,7 +151,8 @@ export function LiveProfile({
   const standing = computers.length > 0 ? standingLine(view.standing) : null;
   if (view.account === null)
     return (
-      <Enter
+      <LiveEnter
+        entered={view.you.provider}
         login={view.login}
         hasLeftOld={view.done?.kind === "switched" ? view.done.hasLeft : null}
         standing={standing}

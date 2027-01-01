@@ -22,7 +22,7 @@ struct FirstAccount {
 
     var isGoing: Bool { model.login != nil && failure == nil }
 
-    var says: String? { model.login.map { EnterView.says($0).joined(separator: " ") } }
+    var says: String? { model.login.map { EnterView.says($0).joined(separator: " ") } ?? model.closedLine }
 
     var acts: [Act] {
         if isGoing { return [.giveUp] }

@@ -32,6 +32,11 @@ public struct AccountOwner: Sendable, Equatable {
             usesAccountPhoto: you.usesAccountPhoto)
     }
 
+    public func closedLine(_ logins: [HostProvider]?) -> String? {
+        guard let provider, let logins, !logins.contains(provider) else { return nil }
+        return "Da última vez você entrou com \(provider.site), e o servidor já não o aceita. Entrar de outra forma abre outra conta."
+    }
+
     public var providers: [HostProvider] { provider.map { [$0] } ?? [.github, .google] }
 
     public func sites(_ link: String) -> String { providers.map { "\(link) \($0.site)" }.joined(separator: " ou ") }

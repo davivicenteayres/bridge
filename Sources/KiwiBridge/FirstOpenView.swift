@@ -62,6 +62,7 @@ struct FirstOpenView: View {
                 FirstOpenPlayer(at: at, still: FirstOpen.loop.lowerBound) { t in
                     FirstOpenLogin(t: t, calm: still, colors: colors, door: door, account: account) { part = .film }
                 }
+                .task { await account?.model.seeLogins() }
             case .film:
                 FirstOpenPlayer(at: at, still: jumped ? 5 : FirstOpen.welcomeAt + 5) { t in
                     FirstOpenFilm(t: jumped ? t + FirstOpen.welcomeAt : t, calm: still, linked: linked, colors: colors, onDone: onDone) {
@@ -181,8 +182,8 @@ struct FirstOpenLogin: View {
                 .padding(.top, compact ? 4 : 9)
                 .padding(.bottom, compact ? 12 : 28)
             VStack(spacing: 12) {
-                Button(FirstOpenTexts.github) { enter(.github) }
-                Button(FirstOpenTexts.google) { enter(.google) }
+                if offered.contains(.github) { Button(FirstOpenTexts.github) { enter(.github) } }
+                if offered.contains(.google) { Button(FirstOpenTexts.google) { enter(.google) } }
             }
             .buttonStyle(FirstOpenButton(colors: colors, height: compact ? 42 : 52))
             .disabled(isGoing)
@@ -232,6 +233,7 @@ struct FirstOpenLogin: View {
         .font(.system(size: 14 * scale))
     }
 
+    private var offered: [HostProvider] { account?.model.offered ?? [.github, .google] }
     private var isGoing: Bool { account?.isGoing ?? entering }
     private var says: String? { account == nil ? problem : account?.says }
 

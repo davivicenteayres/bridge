@@ -5,6 +5,8 @@ struct EnterView: View {
     static let inBrowser = "Termine de entrar no navegador. Esta tela espera por você."
 
     let login: AccountModel.Login?
+    var logins: [HostProvider] = [.github, .google]
+    var closedLine: String?
     var hasLeftOld: Bool?
     var standing: String?
     let enter: (HostProvider) -> Void
@@ -43,11 +45,11 @@ struct EnterView: View {
                 Text("Entre com a mesma conta em todos os seus computadores, e eles se encontram.").scaledFont(.headline)
                 if let standing { Text(standing) }
                 Text("Sem entrar, a Bridge só chega aos outros computadores pela rede de casa.")
+                if let closedLine { Text(closedLine) }
                 ForEach(login.map(Self.says) ?? [], id: \.self) { Text($0) }
                 HStack(spacing: 8) {
                     if login == nil || failure != nil {
-                        GrowingButton("Entrar com GitHub") { enter(.github) }
-                        GrowingButton("Entrar com Google") { enter(.google) }
+                        ForEach(logins, id: \.self) { provider in GrowingButton("Entrar com \(provider.site)") { enter(provider) } }
                     } else {
                         GrowingButton("Cancelar", action: giveUp)
                     }
@@ -105,8 +107,11 @@ struct LiveProfile: View {
             ProfileView(profile: profile(seen), acts: acts, problem: problem ?? standing, busy: busy)
         } else if account.isIn == false {
             EnterView(
-                login: account.login, hasLeftOld: account.hasLeftOld, standing: standing, enter: account.enter, giveUp: account.giveUpLogin,
-                change: { account.act(.switchAccount) }, openLog: { LogFile().show() })
+                login: account.login, logins: account.offered, closedLine: account.closedLine, hasLeftOld: account.hasLeftOld, standing: standing,
+                enter: account.enter, giveUp: account.giveUpLogin,
+                change: { account.act(.switchAccount) }, openLog: { LogFile().show() }
+            )
+            .task { await account.seeLogins() }
         } else {
             PageHeader(title: "Perfil", subtitle: "Falando com o servidor…")
         }

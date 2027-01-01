@@ -20,6 +20,14 @@ export const providerName: Record<Provider, string> = { github: "GitHub", google
 export const providersOf = (known: Provider | null): readonly Provider[] =>
   known === null ? ["github", "google"] : [known];
 
+export const closedLine = (
+  entered: Provider | null,
+  logins: readonly Provider[] | null,
+): string | null =>
+  entered === null || logins === null || logins.includes(entered)
+    ? null
+    : `Da última vez você entrou com ${providerName[entered]}, e o servidor já não o aceita. Entrar de outra forma abre outra conta.`;
+
 export const sitesOf = (known: Provider | null, link: "do" | "no") =>
   providersOf(known)
     .map((one) => `${link} ${providerName[one]}`)
