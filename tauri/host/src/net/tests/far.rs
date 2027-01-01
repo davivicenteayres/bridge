@@ -115,6 +115,7 @@ impl Far {
             bridges: self.bridges(),
             watched: watched.subscribe(),
             person_asks: asks.subscribe(),
+            stirred: watch::Sender::default().subscribe(),
         };
         let (says, mut told) = tokio::sync::mpsc::unbounded_channel();
         let visiting = visits.keep(move |what| drop(says.send(what)));

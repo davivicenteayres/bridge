@@ -51,6 +51,8 @@ fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
         settles: None,
         entered: Arc::default(),
         watched: tokio::sync::watch::Sender::default().subscribe(),
+        stirred: tokio::sync::watch::Sender::default().subscribe(),
+        server_is_back: Arc::default(),
         is_relayed: false,
         about: None,
         inside: None,
@@ -172,6 +174,27 @@ async fn a_network_that_comes_back_starts_the_wait_over() {
     tokio::select! {
         () = of_a.keep(|_| ()) => unreachable!(),
         asked = asked_after_it_came_back => assert!(asked >= 2, "{asked}"),
+    }
+}
+
+#[tokio::test]
+async fn a_server_that_comes_back_says_that_something_changed_here() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    let (place, _fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+    let line = line_to(&place, None);
+    let is_down = Rc::clone(&line.is_down);
+    is_down.set(true);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
+    let is_back = Arc::clone(&of_a.server_is_back);
+    let comes_back = async {
+        let early = timeout(Duration::from_secs(4), is_back.notified()).await;
+        assert!(early.is_err(), "it is still down");
+        is_down.set(false);
+        timeout(Duration::from_secs(20), is_back.notified()).await
+    };
+    tokio::select! {
+        () = of_a.keep(|_| ()) => unreachable!(),
+        told = comes_back => assert!(told.is_ok(), "nobody was told"),
     }
 }
 

@@ -60,11 +60,11 @@ pub(super) fn given(name: &str) -> PathBuf {
 }
 
 impl Place {
-    fn new(name: &'static str, controls: bool) -> Self {
+    pub(super) fn new(name: &'static str, controls: bool) -> Self {
         Self::of(given("KB_REAL_HOST"), name, controls)
     }
 
-    fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
+    pub(super) fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
         let root = given("KB_TWO_FOLDER").join(name);
         std::fs::create_dir_all(root.join(PROJECT)).unwrap();
         let programs = Programs {
@@ -519,10 +519,16 @@ impl Computer {
         } else {
             ("curl", vec!["--cacert", root.to_str().unwrap()])
         };
+        let beside = place.programs.host.with_file_name("curl");
+        let curl = if beside.is_file() {
+            beside
+        } else {
+            PathBuf::from(curl)
+        };
         let url = page["url"].as_str().unwrap();
         let words = ["-sSfL", "--max-time", "30", "-b", "", "-c", &jar, url];
         let words = [words.as_slice(), trusts.as_slice()].concat();
-        let said = output(place.runs(Path::new(curl), &words, &[], &place.root));
+        let said = output(place.runs(&curl, &words, &[], &place.root));
         assert!(said.status.success(), "{said:?}");
         let ended = self.news(errand, "ended");
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
@@ -550,6 +556,18 @@ impl Computer {
 
     fn changes_to(self, host: &Path) -> Self {
         self.closes().now_runs(host).opens()
+    }
+
+    pub(super) fn spent(&self) -> Duration {
+        let said = std::fs::read_to_string(format!("/proc/{}/stat", self.program.id())).unwrap();
+        let (_, after_the_name) = said.rsplit_once(')').unwrap();
+        let ticks: u64 = after_the_name
+            .split_whitespace()
+            .skip(11)
+            .take(4)
+            .map(|it| it.parse::<u64>().unwrap())
+            .sum();
+        Duration::from_millis(ticks * 10)
     }
 
     pub(super) fn dies(&mut self) {
@@ -617,6 +635,21 @@ impl Computer {
             let has = all.iter().any(|it| it["machine"] == other);
             has.then_some(Value::Null)
         });
+    }
+
+    pub(super) fn forgets_what_was_said(&mut self) {
+        while self.heard.try_recv().is_ok() {}
+        self.unread.clear();
+    }
+
+    pub(super) fn is_told(&mut self, other: &str, hows: &[&str], within: Duration) -> Duration {
+        let since = Instant::now();
+        self.until_within(within, &format!("the road is {hows:?}"), |line| {
+            let path = &line["path"];
+            let is_it = path["machine"] == other && hows.iter().any(|how| path["how"] == *how);
+            is_it.then_some(Value::Null)
+        });
+        since.elapsed()
     }
 
     pub(super) fn reaches(&mut self, other: &str) -> Value {

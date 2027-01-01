@@ -21,18 +21,29 @@ step "a casa do Linux fica atrás de um roteador, e o Windows só chega à inter
 windows=$(ip route | awk '/^default/ {print $3}')
 here=$(ip -4 -o addr show eth0 | awk '{sub("/.*", "", $4); print $4}')
 ip netns add router
+ip netns add router2
 ip netns add casa
 ip link add internet type veth peer name wan netns router
+ip link add internet2 type veth peer name wan netns router2
 ip link add lan netns router type veth peer name eth0 netns casa
 ip addr add 10.88.0.1/24 dev internet
 ip link set internet up
 ip -n router addr add 10.88.0.2/24 dev wan
 ip -n router addr add 10.77.0.1/24 dev lan
 ip -n casa addr add 10.77.0.2/24 dev eth0
-for at in "router lo" "router wan" "router lan" "casa lo" "casa eth0"; do
+ip link add name street type bridge
+ip addr del 10.88.0.1/24 dev internet
+ip link set internet master street
+ip link set internet2 master street
+ip addr add 10.88.0.1/24 dev street
+ip link set street up
+ip link set internet2 up
+ip -n router2 addr add 10.88.0.3/24 dev wan
+for at in "router2 lo" "router2 wan" "router lo" "router wan" "router lan" "casa lo" "casa eth0"; do
   ip -n "${at% *}" link set "${at#* }" up
 done
 ip -n router route add default via 10.88.0.1
+ip -n router2 route add default via 10.88.0.1
 ip -n casa route add default via 10.77.0.1
 sysctl -qw net.ipv4.ip_forward=1
 iptables -P FORWARD ACCEPT
@@ -49,6 +60,27 @@ in_router iptables -P FORWARD DROP
 in_router iptables -P INPUT DROP
 in_router iptables -A FORWARD -i lan -o wan -j ACCEPT
 in_router iptables -A FORWARD -i wan -o lan -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+ip netns exec router2 sysctl -qw net.ipv4.ip_forward=1
+ip netns exec router2 iptables -t nat -A POSTROUTING -o wan -j MASQUERADE
+ip netns exec router2 iptables -P FORWARD DROP
+ip netns exec router2 iptables -P INPUT DROP
+ip netns exec router2 iptables -A FORWARD -i lan -o wan -j ACCEPT
+ip netns exec router2 iptables -A FORWARD -i wan -o lan -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+plugs_into() {
+  ip -n "$1" link set lan netns "$2"
+  ip -n "$2" addr add "$3.1/24" dev lan
+  ip -n "$2" link set lan up
+  ip -n casa addr flush dev eth0
+  ip -n casa addr add "$3.2/24" dev eth0
+  ip -n casa link set eth0 up
+  ip -n casa route add default via "$3.1"
+  python3 "$work/hears.py" 10.88.0.1 47004 8 >"$work/computers/road-seen" &
+  ear=$!
+  sleep 1
+  in_casa python3 "$work/calls.py" 10.88.0.1 47004
+  wait "$ear"
+  chmod 644 "$work/computers/road-seen"
+}
 "$system/route.exe" add 10.88.0.0 mask 255.255.255.0 "$here"
 
 step "o servidor imitado e o relé aberto"
@@ -150,6 +182,9 @@ step "a prova"
         router_gives
         iptables -F INPUT
         ;;
+      away) ip -n casa link set eth0 down ;;
+      second) plugs_into router router2 10.66.0 ;;
+      first) plugs_into router2 router 10.77.0 ;;
       alone) iptables -I INPUT -d 10.88.0.1 -j DROP ;;
     esac
     now=$wanted
