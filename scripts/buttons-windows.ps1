@@ -62,7 +62,7 @@ function Wait-Gone([string]$text) { Wait-Until "'$text' sair da janela" { (Test-
 function Find-Button([string]$name, [switch]$Starts) {
   foreach ($element in @(Get-Elements)) {
     try {
-      $said = $element.Current.Name.Trim()
+      $said = "$($element.Current.Name)".Trim()
       $same = if ($Starts) { $said.StartsWith($name, [StringComparison]::Ordinal) } else { $said -ceq $name }
       if (-not $same -or -not $element.Current.IsEnabled) { continue }
       foreach ($kind in @([System.Windows.Automation.InvokePattern], [System.Windows.Automation.TogglePattern], [System.Windows.Automation.SelectionItemPattern])) {
@@ -109,7 +109,7 @@ function Test-Chosen([string]$name) {
   foreach ($element in @(Get-Elements)) {
     try {
       $toggle = $null
-      if ($element.Current.Name.Trim() -ceq $name -and $element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return $true }
+      if ("$($element.Current.Name)".Trim() -ceq $name -and $element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return $true }
     }
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
