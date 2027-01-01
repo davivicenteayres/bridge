@@ -2,6 +2,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::{fs, io::ErrorKind};
 
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::crossing::bundle::new_file;
@@ -58,7 +59,7 @@ pub fn set_aside(folder: &Path, name: &str) -> io::Result<()> {
     Err(ErrorKind::AlreadyExists.into())
 }
 
-pub fn from_aside<T: DeserializeOwned>(folder: &Path, name: &str) -> Vec<(PathBuf, T)> {
+fn from_aside<T: DeserializeOwned>(folder: &Path, name: &str) -> Vec<(PathBuf, T)> {
     let all = (1..=MOST_ASIDE)
         .rev()
         .map(|number| aside(folder, name, number));
@@ -69,6 +70,43 @@ pub fn from_aside<T: DeserializeOwned>(folder: &Path, name: &str) -> Vec<(PathBu
         Some((path, it))
     };
     all.filter_map(read).collect()
+}
+
+pub struct Known<T> {
+    pub what: Option<T>,
+    pub may_write: bool,
+}
+
+pub fn with_what_waited<T: Serialize + DeserializeOwned>(
+    folder: &Path,
+    name: &str,
+    joins: impl Fn(Option<T>, T) -> Option<T>,
+) -> Known<T> {
+    let (mut what, may_write) = match look(folder, name) {
+        Look::Read(what) => (Some(what), true),
+        Look::Missing => (None, true),
+        Look::Unknown => (None, set_aside(folder, name).is_ok()),
+        Look::Disk => (None, false),
+    };
+    let waited = if may_write {
+        from_aside::<T>(folder, name)
+    } else {
+        Vec::new()
+    };
+    if waited.is_empty() {
+        return Known { what, may_write };
+    }
+    let (files, older): (Vec<_>, Vec<_>) = waited.into_iter().unzip();
+    what = older.into_iter().fold(what, joins);
+    let bytes = what.as_ref().map(serde_json::to_vec);
+    let is_written =
+        bytes.is_none_or(|bytes| bytes.is_ok_and(|bytes| write(folder, name, &bytes).is_ok()));
+    if is_written {
+        for file in files {
+            let _ = fs::remove_file(file);
+        }
+    }
+    Known { what, may_write }
 }
 
 pub fn write(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {

@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::{fs, io};
 
 use tokio::sync::watch;
 
 use crate::called::clean;
-use crate::kept::{self, Look};
+use crate::kept::{self, Known};
 use crate::peers::MachineId;
 
 const FILE: &str = "names.json";
@@ -22,15 +22,13 @@ pub struct Names {
 
 impl Names {
     pub fn at(folder: &Path) -> Arc<Self> {
-        let (mut given, mut may_write) = match kept::look::<Given>(folder, FILE) {
-            Look::Read(given) => (given, true),
-            Look::Missing => (Given::new(), true),
-            Look::Unknown => (Given::new(), kept::set_aside(folder, FILE).is_ok()),
-            Look::Disk => (Given::new(), false),
-        };
-        if may_write {
-            may_write = brings_back(folder, &mut given).is_ok();
-        }
+        let Known { what, may_write } =
+            kept::with_what_waited(folder, FILE, |given: Option<Given>, older| {
+                let mut all = older;
+                all.extend(given.unwrap_or_default());
+                Some(all)
+            });
+        let given = what.unwrap_or_default();
         let clean = |(machine, name): (MachineId, String)| Some((machine, clean(&name)?));
         Arc::new(Self {
             folder: folder.to_owned(),
@@ -76,22 +74,6 @@ impl Names {
         }
         Ok(())
     }
-}
-
-fn brings_back(folder: &Path, given: &mut Given) -> io::Result<()> {
-    let aside = kept::from_aside::<Given>(folder, FILE);
-    if aside.is_empty() {
-        return Ok(());
-    }
-    let mut files = Vec::new();
-    for (file, older) in aside {
-        for (machine, name) in older {
-            given.entry(machine).or_insert(name);
-        }
-        files.push(file);
-    }
-    kept::write(folder, FILE, &serde_json::to_vec(given)?)?;
-    files.into_iter().try_for_each(fs::remove_file)
 }
 
 #[cfg(test)]
