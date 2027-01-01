@@ -68,6 +68,8 @@ jobs:
           echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >>"$GITHUB_ENV"
       - name: build it with no library of the system
+        env:
+          KIWIBRIDGE_ACCOUNTS: https://127.0.0.1:9
         run: |
           cargo build --release --locked --config host/size.toml -p bridge-host --bin bridge-host --target "$TARGET"
           mkdir -p target/release
