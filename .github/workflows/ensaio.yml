@@ -1,40 +1,49 @@
-name: ensaio-git-windows
+name: ensaio-ssh-windows
 on:
   push:
     branches: [ensaio-git-windows]
 permissions: {}
 jobs:
-  git:
+  ssh:
     runs-on: windows-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 20
     steps:
-      - run: |
-          git --version
-          git config --global user.name d; git config --global user.email d@example.invalid
-          git config --global core.autocrlf true
-          novo() {
-            cd "$RUNNER_TEMP"; rm -rf r; git init -q -b main r; cd r
-            printf 'um\r\ndois\r\n' > a.txt; printf 'x\r\n' > c.txt; git add -A; git commit -qm base
-            printf 'um\r\ndois\r\ntres\r\n' > a.txt; printf 'lf\nso\n' > lf.txt; printf 'n\r\n' > b.txt
-            git add -A; git commit -qm wip
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0 | Out-Null }
+          Start-Service sshd
+          $k = "$env:RUNNER_TEMP\k"
+          cmd /c "ssh-keygen -q -t ed25519 -N """" -f $k"
+          $a = 'C:\ProgramData\ssh\administrators_authorized_keys'
+          Copy-Item "$k.pub" $a
+          icacls $a /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
+          Restart-Service sshd
+          (Get-Item C:\Windows\System32\OpenSSH\sshd.exe).VersionInfo.ProductVersion
+          Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern 'MaxStartups|MaxSessions' | ForEach-Object { $_.Line }
+          $me = "$env:USERNAME@127.0.0.1"
+          $opt = "-i $k -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5"
+          $cmd = 'powershell -NoProfile -NonInteractive -Command "Get-Date | Out-Null; Write-Output certo"'
+          function Once($n) {
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            $all = 1..$n | ForEach-Object {
+              $i = New-Object Diagnostics.ProcessStartInfo 'C:\Windows\System32\OpenSSH\ssh.exe', "$opt $me $cmd"
+              $i.UseShellExecute = $false; $i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+              [Diagnostics.Process]::Start($i)
+            }
+            $bad = 0; $why = ''
+            foreach ($p in $all) {
+              $e = $p.StandardError.ReadToEndAsync(); $o = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+              if ($p.ExitCode -ne 0 -or $o.Trim() -ne 'certo') { $bad++; $why = "$($p.ExitCode) $($e.Result.Trim())" }
+            }
+            @{ ms = $t.ElapsedMilliseconds; bad = $bad; why = $why }
           }
-          deixa() {
-            git update-index -q --refresh || true
-            if [ -z "$(git ls-files --deleted)" ] && git reset -q --keep HEAD~1; then echo limpo; else git reset -q --mixed HEAD~1; echo ficou; fi
+          Once 1 | Out-Null
+          foreach ($n in 1, 5, 8, 10, 15, 25) {
+            $rounds = if ($n -eq 5) { 40 } else { 10 }
+            $ms = @(); $bad = 0; $why = ''
+            foreach ($r in 1..$rounds) { $x = Once $n; $ms += $x.ms; $bad += $x.bad; if ($x.why) { $why = $x.why } }
+            $s = $ms | Sort-Object
+            "AO MESMO TEMPO ${n}: $rounds vezes, falhas $bad de $($n * $rounds), mediana $($s[[int]($s.Count / 2)]) ms, pior $($s[-1]) ms $why"
           }
-          falhas=0
-          espera() { if [ "$2" = "$3" ]; then echo "certo: $1 -> $2"; else echo "ERRADO: $1 -> $2, esperava $3"; falhas=1; fi; }
-          novo; espera "ninguem mexeu" "$(deixa)" limpo; espera "estado" "$(git status --porcelain)" ""
-          novo; touch -d 2020-01-01 a.txt b.txt c.txt lf.txt; espera "so a data" "$(deixa)" limpo; espera "estado" "$(git status --porcelain)" ""
-          novo; printf 'um\ndois\ntres\n' > a.txt; espera "so os fins de linha" "$(deixa)" limpo
-          novo; printf 'tarde\r\n' >> a.txt; espera "mudado" "$(deixa)" ficou; espera "a mudanca" "$(grep -c tarde a.txt)" 1
-          novo; printf 'tarde\r\n' >> c.txt; espera "outro arquivo" "$(deixa)" limpo; espera "a mudanca" "$(grep -c tarde c.txt)" 1
-          novo; printf 'tarde\r\n' > novo.txt; espera "novo" "$(deixa)" limpo; espera "a mudanca" "$(grep -c tarde novo.txt)" 1
-          novo; printf 'tarde\r\n' >> a.txt; git add a.txt; espera "no git add" "$(deixa)" ficou; espera "a mudanca" "$(grep -c tarde a.txt)" 1
-          novo; rm a.txt; espera "apagado" "$(deixa)" ficou; espera "continua apagado" "$(ls a.txt 2>/dev/null | wc -l | tr -d ' ')" 0
-          novo; git add -A; espera "guardar: a arvore e a mesma" "$(git write-tree)" "$(git rev-parse 'HEAD^{tree}')"
-          novo; git reset -q --mixed HEAD~1; git add -A; espera "guardar: depois de por o codigo" "$(git write-tree)" "$(git rev-parse 'HEAD@{1}^{tree}')"
-          exit $falhas
+          exit 0
