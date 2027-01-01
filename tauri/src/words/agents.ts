@@ -452,3 +452,30 @@ export const messageChecks = {
       ? "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
       : "The message can't start with -, / or !, because Claude Code may read it as a command.",
 };
+
+export const staysAwake = {
+  reason: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Bridge: 1 agente veio de outro computador`
+        : `Bridge: 1 agent came from another computer`
+      : now() === "pt"
+        ? `Bridge: ${count} agentes vieram de outro computador`
+        : `Bridge: ${count} agents came from another computer`,
+  mac: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `1 agente de outro computador está aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme.`
+        : `1 agent from another computer is here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep.`
+      : now() === "pt"
+        ? `${count} agentes de outro computador estão aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme.`
+        : `${count} agents from another computer are here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep.`,
+  windows: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `1 agente de outro computador está aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme.`
+        : `1 agent from another computer is here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep.`
+      : now() === "pt"
+        ? `${count} agentes de outro computador estão aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme.`
+        : `${count} agents from another computer are here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep.`,
+};

@@ -37,7 +37,7 @@ pub enum Told {
     Reach(Value),
     Standing(Value),
     VouchAsked(Value),
-    Guests(u64),
+    Guests(usize),
     You(Value),
     AccountPhoto(Value),
     Closed { how: Closing, left: BTreeSet<u64> },
@@ -106,7 +106,7 @@ enum Line {
     Reach(Value),
     Standing(Value),
     VouchAsked(Value),
-    Guests(u64),
+    Guests(usize),
     You(Value),
     AccountPhoto(Value),
 }

@@ -23,7 +23,7 @@ struct OpenedByAnother {
     by: MachineId,
 }
 
-pub(super) fn remember(folder: &Path, short_id: &str, by: MachineId) {
+pub(super) fn remember(folder: &Path, short_id: &str, by: MachineId) -> bool {
     let mut all: Vec<OpenedByAnother> = kept::read(folder, FILE).unwrap_or_default();
     all.retain(|one| one.agent != short_id);
     all.push(OpenedByAnother {
@@ -31,10 +31,7 @@ pub(super) fn remember(folder: &Path, short_id: &str, by: MachineId) {
         by,
     });
     let from = all.len().saturating_sub(MOST_KEPT);
-    let bytes = serde_json::to_vec(&all[from..]).unwrap_or_default();
-    if kept::write(folder, FILE, &bytes).is_err() {
-        eprintln!("bridge-host: não consegui guardar que outro computador abriu um agente aqui.");
-    }
+    serde_json::to_vec(&all[from..]).is_ok_and(|bytes| kept::write(folder, FILE, &bytes).is_ok())
 }
 
 fn opened_by_others(folder: &Path) -> BTreeSet<String> {
@@ -76,22 +73,22 @@ impl Came {
 
 #[derive(Debug, Default)]
 struct Count {
-    told: usize,
+    told: Option<usize>,
     misses: u8,
 }
 
 impl Count {
     fn next(&mut self, seen: Option<usize>) -> Option<usize> {
         let seen = seen?;
-        if seen < self.told {
+        if self.told.is_some_and(|told| seen < told) {
             self.misses += 1;
             if self.misses < MISSES_TO_LET_GO {
                 return None;
             }
         }
         self.misses = 0;
-        let is_new = seen != self.told;
-        self.told = seen;
+        let is_new = self.told != Some(seen);
+        self.told = Some(seen);
         is_new.then_some(seen)
     }
 }

@@ -215,6 +215,7 @@ import Observation
             forgotYou = by
             tellGone()
         case .standing(let now): standing = now
+        case .guests: break
         case .vouchAsked(let all):
             asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
             replied.formIntersection(all.map(\.request))

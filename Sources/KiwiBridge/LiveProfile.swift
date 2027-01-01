@@ -200,6 +200,7 @@ struct LivePonte: View {
                     host: host, computers: host.computers, account: account.account?.machines ?? [], links: account.account?.links ?? [],
                     toldNames: account.toldNames, chosen: $chosen,
                     notices: account.forgottenLines
+                        + ComputerHub.awakeLines(guests: host.guests + app.homeGuests)
                         + ComputerHub.pontesLines(
                             account.standing, host.reach, among: host.computers, since: account.since),
                     forget: { account.act(.forget($0)) },

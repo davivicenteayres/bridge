@@ -72,7 +72,8 @@ fn one_of_this_computer_that_went_and_came_back_is_not_from_elsewhere() {
 #[test]
 fn a_list_that_failed_or_came_short_once_lets_nobody_sleep() {
     let mut count = Count::default();
-    assert_eq!(count.next(Some(0)), None);
+    assert_eq!(count.next(None), None);
+    assert_eq!(count.next(Some(0)), Some(0));
     assert_eq!(count.next(Some(2)), Some(2));
     assert_eq!(count.next(None), None);
     assert_eq!(count.next(Some(0)), None);

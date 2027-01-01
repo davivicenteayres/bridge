@@ -52,22 +52,47 @@ final class FakeAssertions: SleepAssertions {
     @Test func holdsOnlyWhileAgentsAreHere() {
         let fake = FakeAssertions()
         let guardian = SleepGuard(assertions: fake)
-        guardian.update(migratedAgents: 0)
+        guardian.update(.home, guests: 0)
         #expect(!guardian.isHolding)
-        guardian.update(migratedAgents: 1)
-        guardian.update(migratedAgents: 3)
+        guardian.update(.home, guests: 1)
+        guardian.update(.home, guests: 3)
         #expect(guardian.isHolding)
-        guardian.update(migratedAgents: 0)
+        guardian.update(.home, guests: 0)
         #expect(!guardian.isHolding)
-        guardian.update(migratedAgents: 0)
+        guardian.update(.home, guests: 0)
         #expect(fake.events == ["hold Bridge: 1 agente veio de outro computador", "release 7"])
+    }
+
+    @Test func holdsForBothRoadsUntilTheLastOneIsGone() {
+        let fake = FakeAssertions()
+        let guardian = SleepGuard(assertions: fake)
+        guardian.update(.home, guests: 1)
+        guardian.update(.others, guests: 2)
+        guardian.update(.home, guests: 0)
+        #expect(guardian.isHolding)
+        guardian.update(.others, guests: 0)
+        #expect(!guardian.isHolding)
+        #expect(fake.events.count == 2)
+    }
+
+    @Test func aListThatFailedOrCameShortOnceLetsNobodySleep() {
+        let guardian = SleepGuard(assertions: FakeAssertions())
+        guardian.looked(atHome: 1)
+        guardian.looked(atHome: nil)
+        guardian.looked(atHome: 0)
+        #expect(guardian.isHolding)
+        guardian.looked(atHome: 1)
+        guardian.looked(atHome: 0)
+        #expect(guardian.isHolding)
+        guardian.looked(atHome: 0)
+        #expect(!guardian.isHolding)
     }
 
     @Test func releasesWhenGoneAway() {
         let fake = FakeAssertions()
         do {
             let guardian = SleepGuard(assertions: fake)
-            guardian.update(migratedAgents: 2)
+            guardian.update(.home, guests: 2)
         }
         #expect(fake.events == ["hold Bridge: 2 agentes vieram de outro computador", "release 7"])
     }

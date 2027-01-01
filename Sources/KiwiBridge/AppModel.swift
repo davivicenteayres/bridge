@@ -43,6 +43,7 @@ final class AppModel {
     var macPlace: MacPlace?
     var crossingAgents: [String: Result<CrossingAgent, CrossingRefusal>] = [:]
     var arrived: [CrossingRecord] = []
+    var homeGuests = 0
     var crossing: CrossingRun? {
         didSet {
             if crossing != nil, bringNotice != nil { bringNotice = nil }

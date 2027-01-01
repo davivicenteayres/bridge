@@ -1233,3 +1233,52 @@ pub mod message_checks {
         }
     }
 }
+
+pub mod stays_awake {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn reason(count: usize) -> String {
+        if count == 1 {
+            match language::now() {
+                Language::Pt => "Bridge: 1 agente veio de outro computador".to_owned(),
+                Language::En => "Bridge: 1 agent came from another computer".to_owned(),
+            }
+        } else {
+            match language::now() {
+                Language::Pt => format!("Bridge: {count} agentes vieram de outro computador"),
+                Language::En => format!("Bridge: {count} agents came from another computer"),
+            }
+        }
+    }
+    #[must_use]
+    pub fn mac(count: usize) -> String {
+        if count == 1 {
+            match language::now() { Language::Pt => "1 agente de outro computador está aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme.".to_owned(), Language::En => "1 agent from another computer is here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep.".to_owned(), }
+        } else {
+            match language::now() {
+                Language::Pt => format!(
+                    "{count} agentes de outro computador estão aqui: com a Bridge aberta, o Mac não dorme sozinho. Se você fechar a tampa, ele dorme."
+                ),
+                Language::En => format!(
+                    "{count} agents from another computer are here, so your Mac won't go to sleep on its own while Bridge is open. Closing the lid still puts it to sleep."
+                ),
+            }
+        }
+    }
+    #[must_use]
+    pub fn windows(count: usize) -> String {
+        if count == 1 {
+            match language::now() { Language::Pt => "1 agente de outro computador está aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme.".to_owned(), Language::En => "1 agent from another computer is here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep.".to_owned(), }
+        } else {
+            match language::now() {
+                Language::Pt => format!(
+                    "{count} agentes de outro computador estão aqui: na tomada e com a Bridge aberta, o Windows não dorme sozinho. Se você fechar a tampa, ele dorme."
+                ),
+                Language::En => format!(
+                    "{count} agents from another computer are here, so Windows won't go to sleep on its own while it's plugged in and Bridge is open. Closing the lid still puts it to sleep."
+                ),
+            }
+        }
+    }
+}

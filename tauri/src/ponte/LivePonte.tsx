@@ -23,6 +23,7 @@ import { AlsoInTheAccount, forgetNotices, maybeHome, Notices, type Leaving } fro
 import { HomeClosedCard } from "./HomeClosed.tsx";
 import {
   asOne,
+  awakeLines,
   cutWord,
   enterWord,
   drawnAs,
@@ -199,6 +200,7 @@ export function LivePonte({
   ];
   const notices = [
     ...forgetNotices(people),
+    ...awakeLines(people.guests),
     ...pontesLines(people.standing, view.reach, view.computers, people.since),
   ];
   return (

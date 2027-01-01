@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod accent;
 #[cfg(windows)]
+mod awake;
+#[cfg(windows)]
 pub mod children;
 #[cfg(windows)]
 mod chip;
@@ -40,6 +42,8 @@ mod system_menu;
 
 #[cfg(windows)]
 pub use accent::{AccentRead, accent_tones};
+#[cfg(windows)]
+pub use awake::{StaysAwake, is_plugged_in};
 #[cfg(windows)]
 pub use children::wait_for_children;
 #[cfg(windows)]

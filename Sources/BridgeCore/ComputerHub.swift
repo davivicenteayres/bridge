@@ -231,6 +231,8 @@ public enum ComputerHub {
         return standing == .anotherAccount ? Words.Hub.openProfile : Words.Hub.enter
     }
 
+    public static func awakeLines(guests: Int) -> [String] { guests > 0 ? [Words.StaysAwake.mac(count: guests)] : [] }
+
     public static func pontesLines(
         _ standing: HostStanding, _ reach: HostReach?, among computers: [HostComputer], since: [HostMachine: UInt64] = [:]
     ) -> [String] {

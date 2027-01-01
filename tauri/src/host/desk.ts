@@ -59,6 +59,7 @@ export type HostEvent =
   | { kind: "gone"; all: Gone[] }
   | { kind: "standing"; standing: Standing }
   | { kind: "vouchAsked"; all: VouchAsked[] }
+  | { kind: "guests"; count: number }
   | { kind: "you"; you: You }
   | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
@@ -110,6 +111,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return { kind: "forgotten", all: readForgotten(inside) };
       case "vouchAsked":
         return { kind: "vouchAsked", all: readVouchAsked(inside) };
+      case "guests":
+        return isNumber(inside) ? { kind: "guests", count: inside } : null;
       case "path":
         return { kind: "path", path: readPath(inside) };
       case "reach":
