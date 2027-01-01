@@ -179,6 +179,7 @@ final class WindowsSim: CommandRunner {
             if s.refuseRm { return CommandResult(exitCode: 1, stderr: "worktree has unpushed commits") }
             s.forgotten += s.sessions.filter { $0.shortID == argv[1] }
             s.sessions.removeAll { $0.shortID == argv[1] }
+            for i in s.forgotten.indices { s.forgotten[i].alive = false }
             return CommandResult(exitCode: 0)
         case "daemon":
             return s.failDaemonStop ? CommandResult(exitCode: 1, stderr: "daemon stuck") : CommandResult(exitCode: 0)
@@ -272,6 +273,20 @@ func position(_ log: [String], _ prefix: String) -> Int {
             _ = await collect(sim.bridge(store: store).switchMode(to: .code))
             #expect(sim.sessions.filter(\.alive).count == 2, "chamada \(call)")
         }
+    }
+
+    @Test func whoeverStaysListedIsStoppedAgainWhenAnotherProgramWakesThem() async throws {
+        var odd = rev
+        odd.flags = ["--add-dir", "/x"]
+        let quiet = WindowsSim(sessions: [odd])
+        _ = await collect(quiet.bridge(store: try tempParkedStore()).switchMode(to: .game(now: true)))
+        let stop = try #require(quiet.log.firstIndex(of: "claude stop cc33dd44")) + 1
+        let sim = WindowsSim(sessions: [odd])
+        sim.set { $0.wakes = .once(after: stop) }
+        let events = await collect(sim.bridge(store: try tempParkedStore()).switchMode(to: .game(now: true)))
+        guard case .finished(true, _)? = events.last else { Issue.record("devia ter parado de novo: \(events)"); return }
+        #expect(sim.log.filter { $0 == "claude stop cc33dd44" }.count == 2)
+        #expect(sim.sessions.filter(\.alive).isEmpty)
     }
 
     @Test func aWindowsWhereSomeoneKeepsWakingIsNotCalledFree() async throws {

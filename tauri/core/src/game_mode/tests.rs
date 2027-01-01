@@ -150,7 +150,8 @@ impl World {
                 let Some(at) = self.sessions.iter().position(|l| l.short_id == *short) else {
                     return CommandResult::failure(1, "não está na lista");
                 };
-                let gone = self.sessions.remove(at);
+                let mut gone = self.sessions.remove(at);
+                gone.alive = false;
                 self.forgotten.push(gone);
                 CommandResult::success("removed\n")
             }
@@ -998,6 +999,33 @@ async fn whoever_has_unknown_options_or_a_worktree_stays_listed_and_is_named() {
                 .to_owned()
         ))
     );
+}
+
+#[tokio::test]
+async fn whoever_stays_listed_is_stopped_again_when_another_program_wakes_them() {
+    let world = |another_wakes| {
+        let mut builder = World::builder_working();
+        builder.flags = &["--add-dir", "/x"];
+        World {
+            sessions: vec![builder],
+            another_wakes,
+            ..World::default()
+        }
+    };
+    let stops = |setup: &Setup| {
+        let claude = words(&setup.runner.calls(), CLAUDE);
+        let at = claude.iter().enumerate();
+        at.filter(|(_, line)| *line == "stop 4c86d518")
+            .map(|(at, _)| at + 1)
+            .collect::<Vec<_>>()
+    };
+    let quiet = build(world(Waker::Nobody), false);
+    assert!(run(&quiet, GAME).await.0);
+    let setup = build(world(Waker::OnceAfter(stops(&quiet)[0])), false);
+    let (ok, events) = run(&setup, GAME).await;
+    assert!(ok, "devia ter parado de novo: {events:?}");
+    assert_eq!(stops(&setup).len(), 2);
+    assert_eq!(awake(&setup), Vec::<&str>::new());
 }
 
 #[tokio::test]
