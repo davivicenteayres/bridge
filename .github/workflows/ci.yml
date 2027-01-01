@@ -107,6 +107,7 @@ jobs:
     timeout-minutes: 60
     outputs:
       prints: ${{ steps.prints_mac.outcome }}
+      app: ${{ steps.app_kept.outcome }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -162,10 +163,22 @@ jobs:
       - name: app / the test login never ships
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         run: scripts/check-test-login.sh mac
-      - name: app / a print of every tab, light and dark
+      - name: app / packed for the pictures of the other macOS
+        id: app_packed
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: scripts/pack-mac-app.sh build/to-print
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: app_kept
+        if: ${{ !cancelled() && steps.app_packed.outcome == 'success' }}
+        with:
+          name: mac-to-print-${{ env.SMOKE_SHA }}
+          path: build/to-print
+          if-no-files-found: error
+          retention-days: 1
+      - name: app / the pictures that sit beside the ones of the Windows, on the newest macOS
         id: prints_mac
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: scripts/prints-app.sh
+        run: scripts/prints-app.sh pairs
       - name: app / the buttons of the app that ships, pressed with a fake claude
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         timeout-minutes: 4
@@ -192,6 +205,43 @@ jobs:
           path: build/handed
           if-no-files-found: error
           retention-days: 7
+
+  mac-prints:
+    name: mac / prints
+    needs: [changes, mac]
+    if: ${{ !cancelled() && needs.changes.outputs.mac == 'true' && needs.mac.outputs.app == 'success' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-to-print-${{ env.SMOKE_SHA }}
+          path: build/to-print
+      - name: the app the Mac job built
+        run: |
+          (cd build/to-print && shasum -a 256 -c ./*.sha256)
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - name: every other picture, on the oldest macOS the app runs on
+        id: prints_rest
+        run: scripts/prints-app.sh rest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
+        with:
+          name: prints-mac-rest-${{ env.SMOKE_SHA }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: the Mac job passed too
+        env:
+          MAC: ${{ needs.mac.result }}
+        run: test "$MAC" = success
       - name: the tree that passed, for main to know it needs no Mac
         id: tree
         run: |
@@ -769,7 +819,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
+    needs: [changes, static, mac, mac-prints, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

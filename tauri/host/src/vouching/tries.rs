@@ -22,7 +22,11 @@ impl Tries {
         let mut spent_at = match kept::look::<u64>(folder, SPENT) {
             Look::Missing => None,
             Look::Read(at) => Some(at.min(now)),
-            Look::Unknown | Look::Disk => Some(now),
+            Look::Unknown => {
+                write(folder, SPENT, &now);
+                Some(now)
+            }
+            Look::Disk => Some(now),
         };
         let known = match kept::look::<Known>(folder, FILE) {
             Look::Read(known) => known,
@@ -125,6 +129,17 @@ mod tests {
         let after = NOW + DAY_SECONDS;
         assert!(Tries::at(&folder.0, after).count_one(ONE, after));
         assert!(Tries::at(&folder.0, after).are_left(ONE, after));
+    }
+
+    #[test]
+    fn a_broken_note_of_the_spent_day_ends_even_if_the_computer_restarts_every_night() {
+        let folder = folder();
+        fs::write(folder.0.join(SPENT), "{").unwrap();
+        for later in [0, 60, DAY_SECONDS - 1] {
+            assert!(!Tries::at(&folder.0, NOW + later).are_left(ONE, NOW + later));
+        }
+        let after = NOW + DAY_SECONDS;
+        assert!(Tries::at(&folder.0, after).count_one(ONE, after));
     }
 
     #[test]

@@ -139,6 +139,18 @@ try {
   Assert-Same "solto, instala" "0" "$($setup.ExitCode)"
   Assert-Same "os dois programas são os deste instalador" $insideNow (Get-Programs $place)
 
+  Write-Output "com o programa do túnel preso, desinstalar avisa e segue"
+  $kept = Get-Data
+  & icacls $stuck /deny "${env:USERNAME}:(W)" /Q | Out-Null
+  $setup = Start-Process -FilePath (Join-Path $place "uninstall.exe") -ArgumentList "/S", "_?=$place" -PassThru -Wait
+  Assert-Same "o desinstalador acabou bem" "0" "$($setup.ExitCode)"
+  Assert-Same "o app saiu" "False" "$(Test-Path -LiteralPath (Join-Path $place "bridge.exe"))"
+  Assert-Same "os dados da pessoa ficaram iguais" $kept (Get-Data)
+  Write-Output "  o programa do túnel ficou na pasta: $(Test-Path -LiteralPath $stuck)"
+  if (Test-Path -LiteralPath $stuck) { & icacls $stuck /remove:d $env:USERNAME /Q | Out-Null }
+  $setup = Start-Process -FilePath $Now -ArgumentList "/S" -PassThru -Wait
+  Assert-Same "volta a instalar" $insideNow (Get-Programs $place)
+
   Write-Output "desinstalar e voltar a instalar"
   $kept = Get-Data
   Start-Process -FilePath (Join-Path $place "uninstall.exe") -ArgumentList "/S", "_?=$place" -Wait
