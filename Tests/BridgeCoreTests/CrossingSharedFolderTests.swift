@@ -92,6 +92,7 @@ import Testing
 
     enum Meanwhile: String, CaseIterable, Sendable {
         case deletes = "rm a.txt"
+        case renames = "mv a.txt outro.txt && git add -N outro.txt"
         case stages = "echo 'escrito a meio da travessia' >> a.txt && git add a.txt"
         case commits = "echo 'escrito a meio da travessia' >> a.txt && git commit -qam 'de outra pessoa'"
     }
@@ -103,6 +104,9 @@ import Testing
         #expect(moved.result.failureValue == nil && moved.said.count == 1, "\(moved.said)")
         switch does {
         case .deletes: #expect(!FileManager.default.fileExists(atPath: "\(moved.folder)/a.txt"))
+        case .renames:
+            #expect(!FileManager.default.fileExists(atPath: "\(moved.folder)/a.txt"))
+            #expect(FileManager.default.fileExists(atPath: "\(moved.folder)/outro.txt"))
         case .stages: #expect(moved.text(.changed).contains(Self.late))
         case .commits:
             #expect(moved.text(.changed).contains(Self.late) && moved.said[0].contains("Entrou um commit"))
@@ -117,8 +121,9 @@ import Testing
         #expect(moved.result.failureValue != nil && moved.said.count == 1, "\(moved.said)")
         let kept = try await NativeWorld.sh(
             moved.folder, "r=$(git for-each-ref --format='%(refname)' refs/kiwibridge/guardado); git ls-tree --name-only $r; git show $r:a.txt 2>&1 || true")
-        #expect(kept.contains(Self.late) == (does != .deletes) && kept.contains("b.txt"), "\(kept)")
-        #expect(kept.hasPrefix("a.txt") == (does != .deletes), "\(kept)")
+        let keepsTheName = ![.deletes, .renames].contains(does)
+        #expect(kept.contains(Self.late) == keepsTheName && kept.contains("b.txt"), "\(kept)")
+        #expect(kept.hasPrefix("a.txt") == keepsTheName && kept.contains("outro.txt") == (does == .renames), "\(kept)")
     }
 
     @Test(arguments: [false, true]) func theNextMoveWaitsForTheFolderAndThenWorks(startsOnMac: Bool) async throws {
