@@ -163,6 +163,10 @@ press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 took
 
+step="o Windows de casa não responde"
+press says "O Windows não responde."
+[ "$(knocks ssh)" != 0 ] || fail "a Bridge não procurou o Windows: não prova nada"
+
 step="abrir um agente"
 began
 press click "Novo agente no Mac"
