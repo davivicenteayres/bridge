@@ -158,7 +158,7 @@ public enum MessageAnswers {
 public static var delivered: String { Language.now == .pt ? "Entregue." : "Delivered." }
 public static var queued: String { Language.now == .pt ? "Na fila: ele lê quando terminar." : "Queued: the agent reads it when it finishes." }
 public static var queuedBehindPermission: String { Language.now == .pt ? "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder." : "Queued: the agent is waiting for an answer to a permission request. Open it to answer." }
-public static var queuedOnTheMac: String { Language.now == .pt ? "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder." : "Queued: the agent is waiting for an answer to a permission request. Open it on the Mac to answer." }
+public static var queuedOnTheMac: String { Language.now == .pt ? "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder." : "Queued: the agent is waiting for an answer to a permission request. Open it on your Mac to answer." }
 public static var needsAnswer: String { Language.now == .pt ? "Não entregue. Ele está esperando uma resposta tua." : "Not delivered. The agent is waiting for an answer from you." }
 public static func notDelivered(why: String) -> String { Language.now == .pt ? "Não entregue: \(why)" : "Not delivered: \(why)" }
 public static func unsure(why: String) -> String { Language.now == .pt ? "Não sei se chegou: \(why) Confere no agente antes de mandar de novo." : "It's not clear whether it arrived: \(why) Check the agent before sending again." }
@@ -179,7 +179,7 @@ public static var inTerminal: String { Language.now == .pt ? "esse agente está 
 public static var timedOut: String { Language.now == .pt ? "o Claude Code passou do tempo." : "Claude Code timed out." }
 public static var whoWoke: String { Language.now == .pt ? "o Claude Code não disse qual agente acordou." : "Claude Code didn't say which agent it woke." }
 public static var copyStopped: String { Language.now == .pt ? "o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia." : "Claude Code opened a copy of the agent instead of waking it. Bridge stopped the copy." }
-public static var toldOnTheMac: String { Language.now == .pt ? "o motivo está na Bridge do Mac: tenta por lá." : "the reason is in Bridge on the Mac: try from there." }
+public static var toldOnTheMac: String { Language.now == .pt ? "o motivo está na Bridge do Mac: tenta por lá." : "the reason is in Bridge on your Mac: try from there." }
 public static var unclear: String { Language.now == .pt ? "a resposta do Claude Code não foi clara." : "Claude Code's answer wasn't clear." }
 }
 }
@@ -210,21 +210,21 @@ public static var noClaude: String { Language.now == .pt ? "não consegui chamar
 
 extension Words {
 public enum MessageToMac {
-public static var oldBridge: String { Language.now == .pt ? "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá." : "Bridge on the Mac doesn't take messages from here yet. Update Bridge there." }
-public static var notThere: String { Language.now == .pt ? "não achei esse agente em segundo plano no Mac." : "this agent isn't in the background on the Mac." }
+public static var oldBridge: String { Language.now == .pt ? "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá." : "Bridge on your Mac can't receive messages from here yet. Update Bridge there." }
+public static var notThere: String { Language.now == .pt ? "não achei esse agente em segundo plano no Mac." : "that background agent wasn't found on your Mac." }
 public static var refused: String { Language.now == .pt ? "você recusou o pedido." : "you declined the request." }
 public static var expired: String { Language.now == .pt ? "o pedido venceu antes da aprovação." : "the request expired before it was approved." }
-public static var strange: String { Language.now == .pt ? "o Mac respondeu num formato que esta Bridge não conhece." : "the Mac answered in a format this Bridge doesn't know." }
-public static var waitsThere: String { Language.now == .pt ? "ele está esperando uma resposta tua. Responde no Mac." : "the agent is waiting for an answer from you. Answer on the Mac." }
-public static var noReason: String { Language.now == .pt ? "o Mac não disse o motivo." : "the Mac didn't give a reason." }
+public static var strange: String { Language.now == .pt ? "o Mac respondeu num formato que esta Bridge não conhece." : "your Mac answered in a format this Bridge can't read." }
+public static var waitsThere: String { Language.now == .pt ? "ele está esperando uma resposta tua. Responde no Mac." : "it is waiting for your answer. Answer on your Mac." }
+public static var noReason: String { Language.now == .pt ? "o Mac não disse o motivo." : "your Mac didn't say why." }
 }
 }
 
 extension Words {
 public enum MessageChecks {
 public static func hidden(code: String) -> String { Language.now == .pt ? "A mensagem tem um caractere que não aparece na tela (U+\(code)). Tire e tente de novo." : "The message has a character that doesn't show on screen (U+\(code)). Remove it and try again." }
-public static var blank: String { Language.now == .pt ? "A mensagem está em branco." : "The message is blank." }
+public static var blank: String { Language.now == .pt ? "A mensagem está em branco." : "The message is empty." }
 public static func tooLong(most: String) -> String { Language.now == .pt ? "A mensagem passou de \(most) caracteres." : "The message is over \(most) characters." }
-public static var startsLikeCommand: String { Language.now == .pt ? "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando." : "The message can't start with -, / or !: Claude Code may read it as a command." }
+public static var startsLikeCommand: String { Language.now == .pt ? "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando." : "The message can't start with -, / or !, because Claude Code may read it as a command." }
 }
 }

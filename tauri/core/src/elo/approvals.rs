@@ -1,3 +1,4 @@
+use crate::words::asking::approval;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -5,18 +6,31 @@ use serde::Serialize;
 use tokio::sync::{oneshot, watch};
 use tokio::time::Instant;
 
-use super::approval::TRUST_WORDS;
+use super::approval::trust_words;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 use super::message::Message;
 use super::pairing::MAC_KEY_NAME;
 use crate::log::{self, Area, Level, Note};
 
-pub const NOTHING_CHANGED: &str = "nada mudou no Mac.";
-pub const EXPIRED: &str = "O pedido venceu antes da aprovação: nada mudou no Mac.";
-pub const BUSY: &str = "Já tinha outra aprovação aberta na tela: nada mudou no Mac.";
-pub const REFUSED: &str = "Você recusou o pedido: nada mudou no Mac.";
-pub const CANCELED: &str = "Você cancelou o Windows Hello: nada mudou no Mac.";
-pub const STOPPED: &str = "O Windows Hello parou no meio: nada mudou no Mac.";
+pub fn expired() -> &'static str {
+    approval::expired()
+}
+
+pub fn busy() -> &'static str {
+    approval::busy()
+}
+
+pub fn refused() -> &'static str {
+    approval::refused()
+}
+
+pub fn canceled() -> &'static str {
+    approval::canceled()
+}
+
+pub fn stopped() -> &'static str {
+    approval::stopped()
+}
 
 pub const BUSY_LINE: &str = "Aprovação pelo elo não abriu: já tinha outra na tela.";
 pub const EXPIRED_LINE: &str = "Aprovação pelo elo: o prazo venceu antes da resposta.";
@@ -40,10 +54,8 @@ pub enum SignFailure {
 impl SignFailure {
     pub(super) fn words(&self) -> String {
         match self {
-            Self::Canceled => CANCELED.to_owned(),
-            Self::Failed(what_happened) => {
-                format!("O Windows Hello {what_happened}: {NOTHING_CHANGED}")
-            }
+            Self::Canceled => canceled().to_owned(),
+            Self::Failed(what_happened) => approval::hello_failed(what_happened),
         }
     }
 }
@@ -113,7 +125,7 @@ pub fn demo_start_ask(deadline: Instant) -> ApprovalAsk {
                 message.chars().count()
             ),
         ],
-        confirms: vec![TRUST_WORDS.to_owned()],
+        confirms: vec![trust_words().to_owned()],
         message: Some(Message::new(message)),
         text: "kiwibridge-elo-action-v1\naction:session.start\nnonce:demonstracao\n".to_owned(),
         deadline,
@@ -252,7 +264,7 @@ impl Approvals {
         });
         if !opened {
             (self.note)(Level::Info, BUSY_LINE);
-            return ApprovalAnswer::Failed(BUSY.to_owned());
+            return ApprovalAnswer::Failed(busy().to_owned());
         }
         *self.answer.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, said));
         let _closing = CloseOnDrop {
@@ -263,7 +275,7 @@ impl Approvals {
             yes = heard => yes.unwrap_or(false),
             () = tokio::time::sleep_until(ask.deadline) => {
                 (self.note)(Level::Info, EXPIRED_LINE);
-                return ApprovalAnswer::Failed(EXPIRED.to_owned());
+                return ApprovalAnswer::Failed(expired().to_owned());
             }
         };
         if !yes {
@@ -281,7 +293,7 @@ impl Approvals {
             signed = tokio::task::spawn_blocking(move || signer.sign(&text)) => signed,
             () = tokio::time::sleep_until(ask.deadline) => {
                 (self.note)(Level::Info, EXPIRED_LINE);
-                return ApprovalAnswer::Failed(EXPIRED.to_owned());
+                return ApprovalAnswer::Failed(expired().to_owned());
             }
         };
         let (line, answer) = match signed {
@@ -301,7 +313,7 @@ impl Approvals {
             ),
             Err(_) => (
                 HELLO_STOPPED_LINE,
-                ApprovalAnswer::Failed(STOPPED.to_owned()),
+                ApprovalAnswer::Failed(stopped().to_owned()),
             ),
         };
         (self.note)(Level::Info, line);

@@ -190,7 +190,8 @@ mod tests {
 
     #[test]
     fn it_speaks_what_the_bridge_says_or_what_the_linux_speaks() {
-        let cases: [(&[(&str, &str)], bool, Language); 8] = [
+        type Told = &'static [(&'static str, &'static str)];
+        let cases: [(Told, bool, Language); 8] = [
             (
                 &[("BRIDGE_LANGUAGE", "pt"), ("LANG", "en_US.UTF-8")],
                 true,

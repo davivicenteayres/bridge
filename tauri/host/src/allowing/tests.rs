@@ -86,13 +86,10 @@ async fn a_choice_it_could_not_keep_says_to_repeat_the_same_command() {
     let kept = (allow_none(&folder.0, &off), allow(&folder.0, &no).await);
     may_write(0o700).unwrap();
     assert_eq!(kept, (false, false));
-    for (paper, command) in [(off, "bridge-host allow --off"), (no, "bridge-host allow")] {
+    for (paper, command) in [(off, "allow --off"), (no, "allow")] {
         let said = paper.said.borrow();
         let last = said.last().unwrap();
-        assert!(
-            last.starts_with(UNWRITTEN) && last.ends_with(command),
-            "{last}"
-        );
+        assert_eq!(*last, linux_allow::unwritten(command));
     }
 }
 

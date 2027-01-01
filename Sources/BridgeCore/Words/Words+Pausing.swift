@@ -152,6 +152,8 @@ public static func slowMany(agents: String, time: String) -> String { Language.n
 public static func unread(time: String) -> String { Language.now == .pt ? "passaram \(time) e não consegui ver se os agentes terminaram" : "\(time) passed and Bridge couldn't see if the agents finished" }
 public static func changedOne(agents: String) -> String { Language.now == .pt ? "\(agents) começou a trabalhar depois da pergunta" : "\(agents) started working after the question" }
 public static func changedMany(agents: String) -> String { Language.now == .pt ? "\(agents) começaram a trabalhar depois da pergunta" : "\(agents) started working after the question" }
+public static func andSeconds(minutes: String, seconds: String) -> String { Language.now == .pt ? "\(minutes) min e \(seconds) s" : "\(minutes) min \(seconds) s" }
+public static func and(head: String, last: String) -> String { Language.now == .pt ? "\(head) e \(last)" : "\(head) and \(last)" }
 }
 }
 

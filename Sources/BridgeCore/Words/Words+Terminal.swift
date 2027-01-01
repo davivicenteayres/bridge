@@ -20,7 +20,7 @@ public static func notWritten(why: String) -> String { Language.now == .pt ? "N�
 
 extension Words {
 public enum ToTerminalOnWindows {
-public static var opensOnlyOnWindows: String { Language.now == .pt ? "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando." : "Opening in the terminal from Bridge is only on Windows. On the Mac, copy the command." }
+public static var opensOnlyOnWindows: String { Language.now == .pt ? "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando." : "Opening in the terminal from Bridge is only on Windows. On your Mac, copy the command." }
 public static var goesOnlyOnWindows: String { Language.now == .pt ? "Ir pro terminal por aqui é só no Windows." : "Going to the terminal from here is only on Windows." }
 public static var noClaude: String { Language.now == .pt ? "Não achei o Claude Code neste computador." : "Claude Code isn't on this computer." }
 public static var alreadyOpen: String { Language.now == .pt ? "O terminal desse agente já está aberto, mas não achei a janela dele. Se acabou de abrir, espere um instante." : "This agent's terminal is already open, but Bridge couldn't find its window. If it has just opened, wait a moment." }

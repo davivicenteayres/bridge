@@ -52,9 +52,15 @@ fn what_happens(one: &Crossing) -> String {
         Phase::Paused => (linux_moves::not_left(), linux_moves::unless_joins()),
         Phase::Sent => (linux_moves::stays(), linux_moves::unless_open()),
         Phase::Arrived | Phase::Back => {
-            return format!("{linux_moves::in_both()} {linux_moves::tells_it()}");
+            return format!("{} {}", linux_moves::in_both(), linux_moves::tells_it());
         }
-        _ => return format!("{linux_moves::stopped_there()} {linux_moves::tells_it()}"),
+        _ => {
+            return format!(
+                "{} {}",
+                linux_moves::stopped_there(),
+                linux_moves::tells_it()
+            );
+        }
     };
     if TalkId::new(&one.agent).is_none() {
         return says.to_owned();

@@ -46,7 +46,7 @@
   "toTerminalOnWindows": {
     "opensOnlyOnWindows": {
       "pt": "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando.",
-      "en": "Opening in the terminal from Bridge is only on Windows. On the Mac, copy the command."
+      "en": "Opening in the terminal from Bridge is only on Windows. On your Mac, copy the command."
     },
     "goesOnlyOnWindows": {
       "pt": "Ir pro terminal por aqui é só no Windows.",

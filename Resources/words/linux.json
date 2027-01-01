@@ -221,12 +221,12 @@
       "en": "The service that's open is another version. Open it again: systemctl --user restart bridge-host"
     },
     "noSession": {
-      "pt": "não há uma pasta de sessão deste usuário (XDG_RUNTIME_DIR). Entre por SSH ou pela tela com o próprio usuário, sem su nem sudo.",
-      "en": "this user has no session folder (XDG_RUNTIME_DIR). Log in over SSH or on the screen as the user itself, without su or sudo."
+      "pt": "não há uma pasta temporária deste usuário (XDG_RUNTIME_DIR). Entre por SSH ou pela tela com o próprio usuário, sem su nem sudo.",
+      "en": "this user has no temporary folder (XDG_RUNTIME_DIR). Log in over SSH or on the screen as the user itself, without su or sudo."
     },
     "sessionOfOthers": {
-      "pt": "a pasta de sessão (XDG_RUNTIME_DIR) não é só deste usuário, e por isso não a uso.",
-      "en": "the session folder (XDG_RUNTIME_DIR) isn't only this user's, so Bridge won't use it."
+      "pt": "a pasta temporária (XDG_RUNTIME_DIR) não é só deste usuário, e por isso não a uso.",
+      "en": "the temporary folder (XDG_RUNTIME_DIR) isn't only this user's, so Bridge won't use it."
     }
   },
   "linuxStartOver": {

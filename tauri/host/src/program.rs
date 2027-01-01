@@ -1077,11 +1077,11 @@ mod terminal {
         match removed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
             Ok(None) => ExitCode::FAILURE,
             Ok(Some(true)) => {
-                println!(linux_uninstall::done());
+                println!("{}", linux_uninstall::done());
                 ExitCode::SUCCESS
             }
             Ok(Some(false)) => {
-                println!(linux_uninstall::nothing());
+                println!("{}", linux_uninstall::nothing());
                 ExitCode::SUCCESS
             }
             Err(why) => {

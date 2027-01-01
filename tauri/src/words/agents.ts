@@ -319,7 +319,7 @@ export const messageAnswers = {
   queuedOnTheMac: (): string =>
     now() === "pt"
       ? "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder."
-      : "Queued: the agent is waiting for an answer to a permission request. Open it on the Mac to answer.",
+      : "Queued: the agent is waiting for an answer to a permission request. Open it on your Mac to answer.",
   needsAnswer: (): string =>
     now() === "pt"
       ? "Não entregue. Ele está esperando uma resposta tua."
@@ -372,7 +372,7 @@ export const messageReasons = {
   toldOnTheMac: (): string =>
     now() === "pt"
       ? "o motivo está na Bridge do Mac: tenta por lá."
-      : "the reason is in Bridge on the Mac: try from there.",
+      : "the reason is in Bridge on your Mac: try from there.",
   unclear: (): string =>
     now() === "pt"
       ? "a resposta do Claude Code não foi clara."
@@ -415,11 +415,11 @@ export const messageToMac = {
   oldBridge: (): string =>
     now() === "pt"
       ? "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá."
-      : "Bridge on the Mac doesn't take messages from here yet. Update Bridge there.",
+      : "Bridge on your Mac can't receive messages from here yet. Update Bridge there.",
   notThere: (): string =>
     now() === "pt"
       ? "não achei esse agente em segundo plano no Mac."
-      : "this agent isn't in the background on the Mac.",
+      : "that background agent wasn't found on your Mac.",
   refused: (): string => (now() === "pt" ? "você recusou o pedido." : "you declined the request."),
   expired: (): string =>
     now() === "pt"
@@ -428,13 +428,13 @@ export const messageToMac = {
   strange: (): string =>
     now() === "pt"
       ? "o Mac respondeu num formato que esta Bridge não conhece."
-      : "the Mac answered in a format this Bridge doesn't know.",
+      : "your Mac answered in a format this Bridge can't read.",
   waitsThere: (): string =>
     now() === "pt"
       ? "ele está esperando uma resposta tua. Responde no Mac."
-      : "the agent is waiting for an answer from you. Answer on the Mac.",
+      : "it is waiting for your answer. Answer on your Mac.",
   noReason: (): string =>
-    now() === "pt" ? "o Mac não disse o motivo." : "the Mac didn't give a reason.",
+    now() === "pt" ? "o Mac não disse o motivo." : "your Mac didn't say why.",
 };
 
 export const messageChecks = {
@@ -442,7 +442,7 @@ export const messageChecks = {
     now() === "pt"
       ? `A mensagem tem um caractere que não aparece na tela (U+${code}). Tire e tente de novo.`
       : `The message has a character that doesn't show on screen (U+${code}). Remove it and try again.`,
-  blank: (): string => (now() === "pt" ? "A mensagem está em branco." : "The message is blank."),
+  blank: (): string => (now() === "pt" ? "A mensagem está em branco." : "The message is empty."),
   tooLong: ({ most }: { most: string }): string =>
     now() === "pt"
       ? `A mensagem passou de ${most} caracteres.`
@@ -450,5 +450,5 @@ export const messageChecks = {
   startsLikeCommand: (): string =>
     now() === "pt"
       ? "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
-      : "The message can't start with -, / or !: Claude Code may read it as a command.",
+      : "The message can't start with -, / or !, because Claude Code may read it as a command.",
 };

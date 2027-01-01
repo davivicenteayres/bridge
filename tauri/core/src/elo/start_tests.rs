@@ -1,8 +1,8 @@
 use super::message::Message;
-use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
+use super::moves::{MacMove, MoveOutcome, unknown_answer};
 use super::say::plan_message;
 use super::start::{
-    BAD_NAME, EXPIRED, NO_START, NOT_OFFERED, OPENED, REFUSED, StartAsked, answer_of, plan_start,
+    BAD_NAME, StartAsked, answer_of, expired, no_start, not_offered, opened, plan_start, refused,
 };
 use crate::agents::{AgentLine, Shown};
 use crate::mac_view::{Link, MacPreset, MacSettings, MacView, ProjectFolder};
@@ -121,7 +121,7 @@ fn without_a_project_the_agent_opens_in_the_standard_folder_when_the_mac_has_one
     }
     assert_eq!(
         plan_start(&old, &standard).err().as_deref(),
-        Some(NOT_OFFERED)
+        Some(not_offered())
     );
 }
 
@@ -144,7 +144,7 @@ fn only_what_the_mac_offered_is_asked() {
     for case in cases {
         assert_eq!(
             plan_start(&view(), &case).err().as_deref(),
-            Some(NOT_OFFERED)
+            Some(not_offered())
         );
     }
     let closed = MacView {
@@ -153,7 +153,7 @@ fn only_what_the_mac_offered_is_asked() {
     };
     assert_eq!(
         plan_start(&closed, &asked()).err().as_deref(),
-        Some(NOT_OFFERED)
+        Some(not_offered())
     );
     let unread = MacView {
         settings: None,
@@ -161,7 +161,7 @@ fn only_what_the_mac_offered_is_asked() {
     };
     assert_eq!(
         plan_start(&unread, &asked()).err().as_deref(),
-        Some(NOT_OFFERED)
+        Some(not_offered())
     );
 }
 
@@ -196,14 +196,14 @@ fn the_outcome_becomes_the_sheet_answer() {
     assert_eq!(done.note, "O agente abriu.");
     let named = answer_of(MoveOutcome::Done(r#"{"name":"b1-x"}"#.to_owned()));
     assert_eq!(named.note, "O agente b1-x abriu no Mac.");
-    assert_eq!(answer_of(MoveOutcome::Done("{}".to_owned())).note, OPENED);
+    assert_eq!(answer_of(MoveOutcome::Done("{}".to_owned())).note, opened());
     for (outcome, words) in [
-        (MoveOutcome::NotOffered, NO_START),
-        (MoveOutcome::Refused, REFUSED),
-        (MoveOutcome::Expired, EXPIRED),
+        (MoveOutcome::NotOffered, no_start()),
+        (MoveOutcome::Refused, refused()),
+        (MoveOutcome::Expired, expired()),
         (MoveOutcome::Failed("O elo caiu.".to_owned()), "O elo caiu."),
-        (MoveOutcome::NotTried, UNKNOWN_ANSWER),
-        (MoveOutcome::Unread, UNKNOWN_ANSWER),
+        (MoveOutcome::NotTried, unknown_answer()),
+        (MoveOutcome::Unread, unknown_answer()),
     ] {
         let answer = answer_of(outcome);
         assert!(!answer.opened);

@@ -1,4 +1,5 @@
 use super::command::Command;
+use crate::words::asking::approval as said;
 
 pub const HEADER: &str = "kiwibridge-elo-action-v1";
 
@@ -38,7 +39,9 @@ fn is_clean(text: &str) -> bool {
 }
 
 pub const TRUST_LINE: &str = "mac.trust:default-folder";
-pub const TRUST_WORDS: &str = "Confiar na pasta padrão do Mac, daqui em diante";
+pub fn trust_words() -> &'static str {
+    said::trust()
+}
 
 pub fn is_hidden(text: &str) -> bool {
     text.chars().any(is_format)
@@ -52,7 +55,7 @@ pub fn confirms(mac_lines: &[String]) -> Vec<String> {
     mac_lines
         .iter()
         .filter(|line| *line == TRUST_LINE)
-        .map(|_| TRUST_WORDS.to_owned())
+        .map(|_| trust_words().to_owned())
         .collect()
 }
 
@@ -289,7 +292,7 @@ mod tests {
             signed_text(&command, &lines, NONCE).unwrap(),
             include_str!("signed-start-default-folder.txt")
         );
-        assert_eq!(confirms(&lines), [TRUST_WORDS]);
+        assert_eq!(confirms(&lines), [trust_words()]);
         assert!(confirms(&lines[..1]).is_empty());
         assert_eq!(
             serde_json::to_string(&command).unwrap(),

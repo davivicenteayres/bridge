@@ -583,6 +583,14 @@
     "changedMany": {
       "pt": "{agents} começaram a trabalhar depois da pergunta",
       "en": "{agents} started working after the question"
+    },
+    "andSeconds": {
+      "pt": "{minutes} min e {seconds} s",
+      "en": "{minutes} min {seconds} s"
+    },
+    "and": {
+      "pt": "{head} e {last}",
+      "en": "{head} and {last}"
     }
   },
   "menuBar": {

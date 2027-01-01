@@ -303,7 +303,9 @@ async fn talk(
             Tells::Code(code) => {
                 let minutes = code.life / 60;
                 screen.say(&linux_account::open_page(&code.page, &code.code));
-                screen.say(&linux_account::lasts(minutes));
+                screen.say(&linux_account::lasts(
+                    usize::try_from(minutes).unwrap_or(usize::MAX),
+                ));
             }
             Tells::WaitsForOther => {
                 screen.say(linux_account::waits_for_other());

@@ -490,7 +490,7 @@
     },
     "queuedOnTheMac": {
       "pt": "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder.",
-      "en": "Queued: the agent is waiting for an answer to a permission request. Open it on the Mac to answer."
+      "en": "Queued: the agent is waiting for an answer to a permission request. Open it on your Mac to answer."
     },
     "needsAnswer": {
       "pt": "Não entregue. Ele está esperando uma resposta tua.",
@@ -556,7 +556,7 @@
     },
     "toldOnTheMac": {
       "pt": "o motivo está na Bridge do Mac: tenta por lá.",
-      "en": "the reason is in Bridge on the Mac: try from there."
+      "en": "the reason is in Bridge on your Mac: try from there."
     },
     "unclear": {
       "pt": "a resposta do Claude Code não foi clara.",
@@ -608,11 +608,11 @@
   "messageToMac": {
     "oldBridge": {
       "pt": "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá.",
-      "en": "Bridge on the Mac doesn't take messages from here yet. Update Bridge there."
+      "en": "Bridge on your Mac can't receive messages from here yet. Update Bridge there."
     },
     "notThere": {
       "pt": "não achei esse agente em segundo plano no Mac.",
-      "en": "this agent isn't in the background on the Mac."
+      "en": "that background agent wasn't found on your Mac."
     },
     "refused": {
       "pt": "você recusou o pedido.",
@@ -624,15 +624,15 @@
     },
     "strange": {
       "pt": "o Mac respondeu num formato que esta Bridge não conhece.",
-      "en": "the Mac answered in a format this Bridge doesn't know."
+      "en": "your Mac answered in a format this Bridge can't read."
     },
     "waitsThere": {
       "pt": "ele está esperando uma resposta tua. Responde no Mac.",
-      "en": "the agent is waiting for an answer from you. Answer on the Mac."
+      "en": "it is waiting for your answer. Answer on your Mac."
     },
     "noReason": {
       "pt": "o Mac não disse o motivo.",
-      "en": "the Mac didn't give a reason."
+      "en": "your Mac didn't say why."
     }
   },
   "messageChecks": {
@@ -642,7 +642,7 @@
     },
     "blank": {
       "pt": "A mensagem está em branco.",
-      "en": "The message is blank."
+      "en": "The message is empty."
     },
     "tooLong": {
       "pt": "A mensagem passou de {most} caracteres.",
@@ -650,7 +650,7 @@
     },
     "startsLikeCommand": {
       "pt": "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando.",
-      "en": "The message can't start with -, / or !: Claude Code may read it as a command."
+      "en": "The message can't start with -, / or !, because Claude Code may read it as a command."
     }
   }
 }

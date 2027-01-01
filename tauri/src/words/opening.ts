@@ -160,7 +160,7 @@ export const acceptsAlone = {
   choice: (): string =>
     now() === "pt"
       ? "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora."
-      : "With yes, Bridge accepts both by itself, on the Mac and on Windows. With no, it shows a button each time, and you decide then.",
+      : "With yes, Bridge accepts both by itself, on your Mac and on Windows. With no, it shows a button each time, and you decide then.",
   changeLater: (): string =>
     now() === "pt" ? "Dá pra trocar depois em Ajustes." : "You can change this later in Settings.",
   no: (): string => (now() === "pt" ? "Não, eu decido a cada vez" : "No, let me decide each time"),
