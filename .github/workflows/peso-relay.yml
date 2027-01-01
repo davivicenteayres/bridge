@@ -1,0 +1,31 @@
+name: peso-relay
+on:
+  push:
+    branches: [ensaio-peso-rele]
+permissions:
+  contents: read
+env:
+  KIWIBRIDGE_ACCOUNTS: https://bridge.internal:8443
+jobs:
+  weigh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install
+          size() { cargo build --release --locked --config host/size.toml -p bridge-host --bin bridge-host; for it in target/release/bridge-host target/release/bridge-host.exe; do [ ! -f "$it" ] || echo "PESO $1 ${{ matrix.os }} $(wc -c <"$it")"; done; }
+          size depois
+          sed -i.bak 's/\["platform-verifier", "tls-aws-lc-rs"\]/["tls-aws-lc-rs"]/' host/Cargo.toml
+          sed -i.bak -e '/^        .ca_tls_config(CaTlsConfig::system())$/d' -e 's/CaTlsConfig::system()/CaTlsConfig::embedded()/' host/src/net.rs
+          size antes
