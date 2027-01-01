@@ -63,8 +63,8 @@ pub use default_folder::{
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, DayEndStep, GameMode, MacPart, MacSide,
-    ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, RESUME_OPENING, StepState, StillWorking,
-    TurnsRule, Why, WindowsMode, end_the_day, find_kiwi, is_token,
+    ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, StepState, StillWorking, TurnsRule, Why,
+    WindowsMode, end_the_day, find_kiwi, is_token, resume_opening,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

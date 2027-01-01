@@ -1,15 +1,24 @@
+use crate::words::asking::start_there;
 use serde::{Deserialize, Serialize};
 
 use super::command::Start;
 use super::message::{Message, message_problem};
-use super::moves::{MacMove, MoveOutcome, UNKNOWN_ANSWER};
+use super::moves::{MacMove, MoveOutcome, unknown_answer};
 use crate::mac_view::MacView;
 
-pub const NOT_OFFERED: &str = "O Mac não oferece esse preset ou esse projeto pra abrir de fora.";
+pub fn not_offered() -> &'static str {
+    start_there::not_offered()
+}
+
 pub const BAD_NAME: &str = "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.";
-pub use super::approvals::{EXPIRED, REFUSED};
-pub const NO_START: &str = "O Mac não oferece abrir agentes de fora.";
-pub const OPENED: &str = "O agente abriu no Mac.";
+pub use super::approvals::{expired, refused};
+pub fn no_start() -> &'static str {
+    start_there::no_start()
+}
+
+pub fn opened() -> &'static str {
+    start_there::started()
+}
 
 #[derive(Clone, Deserialize)]
 pub struct StartAsked {
@@ -52,7 +61,7 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
         .starts
         .iter()
         .find(|offered| offered.id == asked.preset)
-        .ok_or(NOT_OFFERED)?;
+        .ok_or(not_offered())?;
     let project_known = view
         .settings
         .as_ref()
@@ -64,7 +73,7 @@ pub fn plan_start(view: &MacView, asked: &StartAsked) -> Result<Planned, String>
                 .any(|kept| kept.project == *asked),
         });
     if !project_known {
-        return Err(NOT_OFFERED.to_owned());
+        return Err(not_offered().to_owned());
     }
     let name = asked
         .name
@@ -110,15 +119,15 @@ pub fn answer_of(outcome: MoveOutcome) -> StartAnswer {
                 .filter(|note| !note.trim().is_empty())
                 .or_else(|| {
                     done.and_then(|done| done.name)
-                        .map(|name| format!("O agente {name} abriu no Mac."))
+                        .map(|name| start_there::started_named(&name))
                 })
-                .unwrap_or_else(|| OPENED.to_owned());
+                .unwrap_or_else(|| opened().to_owned());
             StartAnswer { opened: true, note }
         }
-        MoveOutcome::NotOffered => StartAnswer::problem(NO_START),
-        MoveOutcome::Refused => StartAnswer::problem(REFUSED),
-        MoveOutcome::Expired => StartAnswer::problem(EXPIRED),
+        MoveOutcome::NotOffered => StartAnswer::problem(no_start()),
+        MoveOutcome::Refused => StartAnswer::problem(refused()),
+        MoveOutcome::Expired => StartAnswer::problem(expired()),
         MoveOutcome::Failed(why) | MoveOutcome::Unanswered(why) => StartAnswer::problem(why),
-        MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(UNKNOWN_ANSWER),
+        MoveOutcome::NotTried | MoveOutcome::Unread => StartAnswer::problem(unknown_answer()),
     }
 }

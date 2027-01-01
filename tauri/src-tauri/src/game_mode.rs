@@ -1,10 +1,11 @@
+use bridge_core::words::asking::both_ends;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bridge_core::agents::ParkedRead;
 use bridge_core::demo;
-use bridge_core::elo::{LINK_DOWN, MOVING, MacMover, MoveStep};
+use bridge_core::elo::{MacMover, MoveStep, link_down, moving};
 use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::sessions::Sessions;
 use bridge_core::{
@@ -64,7 +65,7 @@ impl WindowsGameMode {
     fn start(&self) -> Result<Running<'_>, String> {
         let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
         if running.is_some() {
-            return Err("O Windows já está trocando de estado. Espere terminar.".to_owned());
+            return Err(both_ends::switching().to_owned());
         }
         let cancel = Arc::new(AtomicBool::new(false));
         *running = Some(cancel.clone());
@@ -94,7 +95,7 @@ fn only_windows() -> Result<(), String> {
     if Computer::current() == Computer::Windows {
         Ok(())
     } else {
-        Err("Só a Bridge do Windows libera e religa o próprio Windows.".to_owned())
+        Err(both_ends::only_windows().to_owned())
     }
 }
 
@@ -114,7 +115,7 @@ pub async fn switch_windows_mode(
 ) -> Result<bool, String> {
     only_windows()?;
     let target = ModeTarget::parse(&target, knowing.unwrap_or_default())
-        .ok_or_else(|| format!("Pedido desconhecido: {target}"))?;
+        .ok_or_else(|| both_ends::unknown_ask(&target))?;
     let running = game.start()?;
     let ok = game
         .mode
@@ -148,7 +149,7 @@ fn untouched(why: &str) -> DayEnd {
             why: why.to_owned(),
         },
         windows: None,
-        message: format!("{why} Nada mudou no Mac nem no Windows."),
+        message: format!("{why} {}", both_ends::nothing_changed()),
         asks: None,
     }
 }
@@ -167,11 +168,11 @@ pub async fn end_the_day_on_both(
     let DayEndReach { with_mac, again } = reach;
     let running = game.start()?;
     let Some(_turn) = moves.try_start() else {
-        return Ok(untouched(MOVING));
+        return Ok(untouched(moving()));
     };
     let mover: Option<Arc<dyn MacMover>> = if with_mac {
         let Some(mover) = elo.mover() else {
-            return Ok(untouched(LINK_DOWN));
+            return Ok(untouched(link_down()));
         };
         Some(mover)
     } else {

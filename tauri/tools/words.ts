@@ -12,11 +12,12 @@ type Writer = { file: (area: string) => string; write: (words: Area) => string }
 const root = new URL("../../", import.meta.url);
 
 export const targets: Record<string, Target[]> = {
+  asking: ["rust"],
   computers: ["swift", "typed"],
   crossing: ["swift"],
   joining: ["swift", "typed"],
   notices: ["swift", "rust"],
-  pausing: ["swift", "typed"],
+  pausing: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
 };
 
@@ -66,10 +67,11 @@ function rustPhrase(key: string, phrase: Phrase): string {
   const needs = asks(phrase);
   const said = (one: string) => {
     const told = JSON.stringify(one).replace(/\{(\w+)\}/g, (_, name: string) => `{${snake(name)}}`);
-    return needs.length === 0 ? told : `format!(${told})`;
+    if (needs.length === 0) return told;
+    return names(one).length === 0 ? `${told}.to_owned()` : `format!(${told})`;
   };
   const pick = ({ pt, en }: Pair) =>
-    `match now() { Language::Pt => ${said(pt)}, Language::En => ${said(en)}, }`;
+    `match language::now() { Language::Pt => ${said(pt)}, Language::En => ${said(en)}, }`;
   const body = isPair(phrase)
     ? pick(phrase)
     : `if count == 1 { ${pick(phrase.one)} } else { ${pick(phrase.other)} }`;
@@ -110,7 +112,7 @@ const writers: Record<Target, Writer> = {
       each(
         words,
         (name, section) =>
-          `pub mod ${snake(name)} {\nuse crate::language::{Language, now};\n\n${lines(section, rustPhrase)}\n}`,
+          `pub mod ${snake(name)} {\nuse crate::language::{self, Language};\n\n${lines(section, rustPhrase)}\n}`,
       ),
   },
   typed: {

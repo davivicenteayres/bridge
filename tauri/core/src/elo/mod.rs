@@ -24,12 +24,12 @@ mod start_tests;
 #[cfg(test)]
 mod tests;
 
-pub use approval::{HEADER, TRUST_LINE, TRUST_WORDS, confirms, is_hidden, signed_text};
+pub use approval::{HEADER, TRUST_LINE, confirms, is_hidden, signed_text, trust_words};
 pub use approvals::{
-    ApprovalCard, ApprovalChanges, Approvals, BUSY, BUSY_LINE, CANCELED, DemoHello, EXPIRED,
-    EXPIRED_LINE, HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE,
-    REFUSED, REFUSED_LINE, STOPPED, SignFailure, Signer, asked_line, demo_ask, demo_message_ask,
-    demo_start_ask,
+    ApprovalCard, ApprovalChanges, Approvals, BUSY_LINE, DemoHello, EXPIRED_LINE,
+    HELLO_CANCELED_LINE, HELLO_FAILED_LINE, HELLO_SIGNED_LINE, HELLO_STOPPED_LINE, REFUSED_LINE,
+    SignFailure, Signer, asked_line, busy, canceled, demo_ask, demo_message_ask, demo_start_ask,
+    expired, refused, stopped,
 };
 pub use approver::{ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture};
 pub use client::{
@@ -42,14 +42,14 @@ pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use message::{MAX_MESSAGE, Message, message_problem};
 pub use moves::{
-    APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LATE_LINE, LINK_DOWN, MAX_BATCH, MOVING,
-    MacMove, MacMover, MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn,
-    MoverFuture, NONCE_LIFE, NOT_SIGNABLE, OLD_MAC, agents_in, batch_outcomes, batch_title,
-    numbered, result_line, run_move, run_move_within, run_moves,
+    APPROVE_WITHIN, Asked, BATCH_ACTION, DemoMover, LATE_LINE, MAX_BATCH, MacMove, MacMover,
+    MoveGate, MoveKind, MoveOutcome, MoveResult, MoveStep, MoveTurn, MoverFuture, NONCE_LIFE,
+    agents_in, batch_outcomes, batch_title, link_down, moving, not_signable, numbered, old_mac,
+    result_line, run_move, run_move_within, run_moves,
 };
 pub use pair::{key_digest, pair_code};
 pub use pairing::{
     DEMO_CODE, HelloKeys, KeyState, MAC_KEY_NAME, PairProblem, key_state, register, remove_key,
 };
-pub use say::{NO_MESSAGES, outcome_of, plan_message};
+pub use say::{no_messages, outcome_of, plan_message};
 pub use start::{StartAnswer, StartAsked, answer_of, plan_start};

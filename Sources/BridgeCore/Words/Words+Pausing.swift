@@ -349,6 +349,10 @@ extension Words {
         public static func changedMany(agents: String) -> String {
             Language.now == .pt ? "\(agents) começaram a trabalhar depois da pergunta" : "\(agents) started working after the question"
         }
+        public static func andSeconds(minutes: String, seconds: String) -> String {
+            Language.now == .pt ? "\(minutes) min e \(seconds) s" : "\(minutes) min \(seconds) s"
+        }
+        public static func and(head: String, last: String) -> String { Language.now == .pt ? "\(head) e \(last)" : "\(head) and \(last)" }
     }
 }
 

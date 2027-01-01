@@ -1,3 +1,4 @@
+use crate::words::asking::pair_mac;
 use std::fmt;
 use std::sync::Arc;
 
@@ -53,22 +54,13 @@ pub enum PairProblem {
 impl fmt::Display for PairProblem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NoLink => write!(
-                f,
-                "O elo com o Mac não está ligado. Ligue nos Ajustes da Bridge do Mac e tente de novo."
-            ),
-            Self::MacTooOld => write!(
-                f,
-                "A Bridge do Mac ainda não aceita registro. Atualize a Bridge do Mac."
-            ),
-            Self::NoHello => write!(
-                f,
-                "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows."
-            ),
-            Self::Hello(why) => write!(f, "Não deu pra usar o Windows Hello: {why}."),
+            Self::NoLink => write!(f, "{}", pair_mac::no_link()),
+            Self::MacTooOld => write!(f, "{}", pair_mac::mac_too_old()),
+            Self::NoHello => write!(f, "{}", pair_mac::no_hello()),
+            Self::Hello(why) => write!(f, "{}", pair_mac::hello(why)),
             Self::Refused(why) => write!(f, "{why}"),
-            Self::TimedOut => write!(f, "O Mac não respondeu ao registro. Tente de novo."),
-            Self::Link => write!(f, "O elo caiu no meio do registro. Tente de novo."),
+            Self::TimedOut => write!(f, "{}", pair_mac::timed_out()),
+            Self::Link => write!(f, "{}", pair_mac::dropped()),
         }
     }
 }
@@ -88,7 +80,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, PairProblem> {
     tokio::task::spawn_blocking(work)
         .await
-        .map_err(|_| PairProblem::Hello("a chamada parou no meio".to_owned()))
+        .map_err(|_| PairProblem::Hello(pair_mac::halfway().to_owned()))
 }
 
 pub async fn key_state<K: HelloKeys>(keys: &Arc<K>) -> KeyState {

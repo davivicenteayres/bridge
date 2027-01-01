@@ -385,7 +385,7 @@ async fn a_mac_refusal_comes_back_in_the_mac_words() {
         mac.answer = Err(down);
         assert_eq!(
             run(&mac, &approver).await,
-            MoveOutcome::Failed(LINK_DOWN.to_owned())
+            MoveOutcome::Failed(link_down().to_owned())
         );
     }
 }
@@ -449,7 +449,7 @@ async fn a_challenge_with_a_mac_line_named_like_an_arg_is_never_put_before_the_p
         session: SESSION.to_owned(),
     };
     let outcome = run_move(&mac, &approver, "Parar @b1".to_owned(), &stop, |_| {}).await;
-    assert_eq!(outcome, MoveOutcome::Failed(NOT_SIGNABLE.to_owned()));
+    assert_eq!(outcome, MoveOutcome::Failed(not_signable().to_owned()));
     assert!(approver.asked().is_empty());
     assert!(mac.0.sent().is_empty());
 }
@@ -600,7 +600,7 @@ async fn a_mac_refusing_one_session_stops_the_ones_still_to_come() {
 async fn a_hello_that_fails_or_is_busy_never_opens_the_next_card() {
     for answer in [
         ApprovalAnswer::Failed("O Windows Hello não abriu.".to_owned()),
-        ApprovalAnswer::Failed(crate::elo::BUSY.to_owned()),
+        ApprovalAnswer::Failed(crate::elo::busy().to_owned()),
     ] {
         let mac = FakeMac::serving(&["crossing.toWindows"]);
         let approver = ScriptedApprover::new([answer, signed(), signed()]);
@@ -618,7 +618,7 @@ async fn a_link_that_drops_in_the_middle_stops_the_batch() {
     mac.answer = Err(EloError::Closed);
     let approver = ScriptedApprover::new([signed(), signed(), signed()]);
     let outcomes = run_moves(&mac, &approver, &three(), |_, _| {}).await;
-    assert_eq!(outcomes, [MoveOutcome::Failed(LINK_DOWN.to_owned())]);
+    assert_eq!(outcomes, [MoveOutcome::Failed(link_down().to_owned())]);
 }
 
 #[tokio::test]
@@ -1032,7 +1032,7 @@ async fn the_card_shows_the_whole_message_apart_and_a_changed_one_is_never_signe
     for kind in [opening, start(None)] {
         assert_eq!(
             run_move(&mac, &approver, what(), &kind, |_| {}).await,
-            MoveOutcome::Failed(NOT_SIGNABLE.to_owned())
+            MoveOutcome::Failed(not_signable().to_owned())
         );
     }
     assert_eq!(approver.asked().len(), 2);
@@ -1043,7 +1043,7 @@ async fn only_the_old_generic_refusal_of_a_start_says_the_mac_is_out_of_date() {
     let approver = FakeApprover::answering(signed());
     let generic = "Os dados do pedido não têm a forma dessa ação.";
     for (kind, action, said, expected) in [
-        (start(None), "session.start", generic, OLD_MAC),
+        (start(None), "session.start", generic, old_mac()),
         (
             start(None),
             "session.start",
@@ -1138,7 +1138,7 @@ async fn a_message_is_only_delivered_when_the_mac_says_so() {
     let mut mac = FakeMac::serving(&["session.message"]);
     mac.echo = Some(Message::new("outra coisa"));
     let outcome = run_move(&mac, &approver, "x".to_owned(), &said, |_| {}).await;
-    assert_eq!(outcome, MoveOutcome::Failed(NOT_SIGNABLE.to_owned()));
+    assert_eq!(outcome, MoveOutcome::Failed(not_signable().to_owned()));
     let refusing = FakeApprover::answering(ApprovalAnswer::Refused);
     for (mac, approver) in [
         (FakeMac::serving(&["session.stop"]), &approver),

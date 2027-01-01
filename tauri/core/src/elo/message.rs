@@ -1,3 +1,4 @@
+use crate::words::asking::say_mac;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_MESSAGE: usize = 4000;
@@ -63,21 +64,15 @@ pub fn message_problem(message: &str) -> Option<String> {
             .any(|(low, high)| (*low..=*high).contains(&code))
     };
     if let Some(bad) = message.chars().find(refused) {
-        return Some(format!(
-            "A mensagem tem um caractere que não aparece na tela (U+{:04X}). Tire e tente de novo.",
-            u32::from(bad)
-        ));
+        return Some(say_mac::bad_mark(&format!("{:04X}", u32::from(bad))));
     }
     let Some(first) = message.chars().find(|c| !c.is_whitespace()) else {
-        return Some("A mensagem está em branco.".to_owned());
+        return Some(say_mac::blank().to_owned());
     };
     if message.chars().count() > MAX_MESSAGE {
-        return Some(format!("A mensagem passou de {MAX_MESSAGE} caracteres."));
+        return Some(say_mac::too_long(&MAX_MESSAGE.to_string()));
     }
-    matches!(first, '-' | '/' | '!').then(|| {
-        "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando."
-            .to_owned()
-    })
+    matches!(first, '-' | '/' | '!').then(|| say_mac::bad_start().to_owned())
 }
 
 #[cfg(test)]

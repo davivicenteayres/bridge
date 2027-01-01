@@ -402,6 +402,10 @@ export const stillWorking = {
     now() === "pt"
       ? `${agents} começaram a trabalhar depois da pergunta`
       : `${agents} started working after the question`,
+  andSeconds: ({ minutes, seconds }: { minutes: string; seconds: string }): string =>
+    now() === "pt" ? `${minutes} min e ${seconds} s` : `${minutes} min ${seconds} s`,
+  and: ({ head, last }: { head: string; last: string }): string =>
+    now() === "pt" ? `${head} e ${last}` : `${head} and ${last}`,
 };
 
 export const menuBar = {

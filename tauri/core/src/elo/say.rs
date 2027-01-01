@@ -1,3 +1,4 @@
+use crate::words::asking::say_mac;
 use serde::Deserialize;
 
 use super::command::Said;
@@ -6,13 +7,29 @@ use super::moves::{MacMove, MoveOutcome};
 use crate::mac_view::MacView;
 use crate::sessions::MessageOutcome;
 
-pub const NO_MESSAGES: &str =
-    "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá.";
-pub const NOT_THERE: &str = "não achei esse agente em segundo plano no Mac.";
-const REFUSED: &str = "você recusou o pedido.";
-const EXPIRED: &str = "o pedido venceu antes da aprovação.";
-const UNCLEAR: &str = "o Mac respondeu num formato que esta Bridge não conhece.";
-const WAITS_THERE: &str = "ele está esperando uma resposta tua. Responde no Mac.";
+pub fn no_messages() -> &'static str {
+    say_mac::no_messages()
+}
+
+pub fn not_there() -> &'static str {
+    say_mac::not_there()
+}
+
+fn refused() -> &'static str {
+    say_mac::refused()
+}
+
+fn expired() -> &'static str {
+    say_mac::expired()
+}
+
+fn unclear() -> &'static str {
+    say_mac::unclear()
+}
+
+fn waits_there() -> &'static str {
+    say_mac::waits_there()
+}
 
 pub fn plan_message(view: &MacView, session: &str, text: &str) -> Result<MacMove, String> {
     if let Some(problem) = message_problem(text) {
@@ -23,7 +40,7 @@ pub fn plan_message(view: &MacView, session: &str, text: &str) -> Result<MacMove
         .iter()
         .any(|line| line.session_id.as_deref() == Some(session) && !line.in_terminal);
     if !there || !crate::log::is_session_id(session) {
-        return Err(NOT_THERE.to_owned());
+        return Err(not_there().to_owned());
     }
     Ok(MacMove::Message(Said {
         session: session.to_owned(),
@@ -54,28 +71,28 @@ enum Delivery {
 pub fn outcome_of(outcome: MoveOutcome) -> MessageOutcome {
     match outcome {
         MoveOutcome::Done(raw) => told(&raw),
-        MoveOutcome::NotOffered => MessageOutcome::NotDelivered(NO_MESSAGES.to_owned()),
-        MoveOutcome::Refused => MessageOutcome::NotDelivered(REFUSED.to_owned()),
-        MoveOutcome::Expired => MessageOutcome::NotDelivered(EXPIRED.to_owned()),
+        MoveOutcome::NotOffered => MessageOutcome::NotDelivered(no_messages().to_owned()),
+        MoveOutcome::Refused => MessageOutcome::NotDelivered(refused().to_owned()),
+        MoveOutcome::Expired => MessageOutcome::NotDelivered(expired().to_owned()),
         MoveOutcome::Failed(why) => MessageOutcome::NotDelivered(why),
         MoveOutcome::Unanswered(why) => MessageOutcome::Unsure(why),
-        MoveOutcome::NotTried | MoveOutcome::Unread => MessageOutcome::Unsure(UNCLEAR.to_owned()),
+        MoveOutcome::NotTried | MoveOutcome::Unread => MessageOutcome::Unsure(unclear().to_owned()),
     }
 }
 
 fn told(raw: &str) -> MessageOutcome {
     let Ok(told) = serde_json::from_str::<Told>(raw) else {
-        return MessageOutcome::Unsure(UNCLEAR.to_owned());
+        return MessageOutcome::Unsure(unclear().to_owned());
     };
     let why = told
         .note
         .filter(|note| !note.trim().is_empty())
-        .unwrap_or_else(|| "o Mac não disse o motivo.".to_owned());
+        .unwrap_or_else(|| say_mac::no_reason().to_owned());
     match told.delivery {
         Delivery::Delivered => MessageOutcome::Delivered,
         Delivery::Queued if told.asks_permission => MessageOutcome::QueuedBehindPermissionOnTheMac,
         Delivery::Queued => MessageOutcome::Queued,
-        Delivery::NeedsAnswer => MessageOutcome::NotDelivered(WAITS_THERE.to_owned()),
+        Delivery::NeedsAnswer => MessageOutcome::NotDelivered(waits_there().to_owned()),
         Delivery::NotDelivered => MessageOutcome::NotDelivered(why),
         Delivery::Unsure => MessageOutcome::Unsure(why),
     }
