@@ -40,6 +40,7 @@ final class OpensWithMac {
     }
 
     var isOn: Bool { state != .off }
+    var mayAsk: Bool { item != nil }
 
     func read() {
         guard let item else { return }

@@ -66,6 +66,38 @@ struct ComputersHubTests {
         return view
     }
 
+    private final class NotYet: LoginItem {
+        var state = LoginItemState.off
+        func register() { state = .on }
+        func unregister() { state = .off }
+    }
+
+    @Test("com um computador juntado, a página da conta pergunta uma vez se a Bridge abre com o Mac")
+    func asksToOpenWithTheMac() async throws {
+        UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked)
+        defer { UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked) }
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let host = HostModel(desk: PatientDesk(), phrases: phrases)
+        let computer = try #require(HostComputer.demo)
+        host.hear(.computers([computer]))
+        let app = AppModel(demo: true)
+        func height(_ opens: OpensWithMac) async throws -> CGFloat {
+            let page = PonteOnTheRoad(road: Road(), host: host, computer: computer).environment(app).environment(opens)
+            return scrolled(in: try await laidOut(page, scale: 1, height: 600))?.documentView?.frame.height ?? 0
+        }
+        let (item, already) = (NotYet(), NotYet())
+        already.register()
+        let quiet = try await height(OpensWithMac(nil))
+        let asks = OpensWithMac(item)
+        let asking = try await height(asks)
+        #expect(quiet > 0 && asking > quiet)
+        #expect(try await height(OpensWithMac(already)) == quiet)
+        asks.set(true)
+        #expect(try await height(asks) == quiet)
+        UserDefaults.standard.set(true, forKey: OpensAtLoginQuestion.asked)
+        #expect(try await height(OpensWithMac(NotYet())) == quiet)
+    }
+
     private func shown(_ word: String, scale: Double, height: Double = 600, isDark: Bool = true) async throws -> NSView {
         let demo = try #require(DemoHub(word: word))
         let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
