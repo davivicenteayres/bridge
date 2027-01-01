@@ -23,6 +23,7 @@ struct AppearanceCard: View {
 
     var body: some View {
         SettingsCard("Aparência", note: AppearanceTexts.note) {
+            LanguageRow()
             HStack {
                 Text("Modo")
                 Spacer()

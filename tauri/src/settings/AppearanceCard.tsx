@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ThemeSide } from "../design/themes.ts";
 import { Glass } from "../shell/Glass.tsx";
 import { Segmented } from "../shell/Segmented.tsx";
+import { LanguageRow } from "./LanguageRow.tsx";
 import {
   appearanceTexts,
   coreAppearance,
@@ -129,6 +130,7 @@ export function AppearanceCardView({
       {view ? (
         <>
           <ul className="rows">
+            <LanguageRow />
             <li>
               <div>
                 <span>{appearanceTexts.mode}</span>

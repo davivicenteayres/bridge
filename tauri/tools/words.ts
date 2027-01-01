@@ -26,6 +26,7 @@ export const targets: Record<string, Target[]> = {
   opening: ["swift", "rust", "typed"],
   pausing: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
+  speaking: ["swift", "rust", "typed"],
   terminal: ["swift", "rust"],
 };
 

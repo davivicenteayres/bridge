@@ -6,4 +6,5 @@ pub mod login;
 pub mod notices;
 pub mod opening;
 pub mod pausing;
+pub mod speaking;
 pub mod terminal;

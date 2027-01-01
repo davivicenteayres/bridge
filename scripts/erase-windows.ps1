@@ -33,6 +33,7 @@ function Start-AsPerson([string[]]$lines) {
   Set-Content -LiteralPath $file -Encoding ascii -Value (@(
       "@echo off",
       "set USERNAME=$person",
+      "set BRIDGE_LANGUAGE=pt",
       "set USERPROFILE=$homeOf",
       "set HOMEPATH=\Users\$person",
       "set APPDATA=$homeOf\AppData\Roaming",

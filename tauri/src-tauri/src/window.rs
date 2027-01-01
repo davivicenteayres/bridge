@@ -45,6 +45,7 @@ pub fn open_main(
                 .map_err(|error| error.to_string())?
                 .visible(!hidden)
                 .initialization_script(first_paint.as_str())
+                .initialization_script(bridge_core::language::first_script())
                 .theme(look.side.map(|side| match side {
                     ThemeSide::Dark => tauri::Theme::Dark,
                     ThemeSide::Light => tauri::Theme::Light,

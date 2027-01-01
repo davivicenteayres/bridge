@@ -1,4 +1,5 @@
 import { computerName, type Computer } from "./computer.ts";
+import { hereNow } from "./words/speaking.ts";
 
 export type Here =
   | { state: "asking" }
@@ -14,10 +15,10 @@ export function hereLine(here: Here): { text: string; problem?: boolean } | null
     case "asking":
       return null;
     case "known":
-      return { text: `Você está no ${computerName(here.computer)}.` };
+      return { text: hereNow.youAreOn({ computer: computerName(here.computer) }) };
     case "unknown":
       return {
-        text: "A Bridge não conseguiu saber em que computador está. Feche e abra de novo.",
+        text: hereNow.unknown(),
         problem: true,
       };
   }

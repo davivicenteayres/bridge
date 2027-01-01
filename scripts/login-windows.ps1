@@ -222,6 +222,7 @@ avatars.githubusercontent.com {
     "set TEMP=$profileFolder\AppData\Local\Temp",
     "set TMP=$profileFolder\AppData\Local\Temp",
     "for %%v in (KB_ORIGIN KB_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
+    "set BRIDGE_LANGUAGE=pt",
     "set KB_FAKE_CLAUDE_HOME=$profileFolder\fake-claude",
     "set KB_CLAUDE=$profileFolder\.local\bin\claude.exe",
     "if exist `"%KB_CLAUDE%`" goto open",
