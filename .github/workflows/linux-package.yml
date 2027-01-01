@@ -90,7 +90,7 @@ jobs:
   attest:
     name: linux / where it came from
     needs: package
-    if: github.event_name == 'workflow_dispatch' && inputs.attest && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.attest && inputs.accounts != '' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
