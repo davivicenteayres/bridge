@@ -9,7 +9,7 @@ use crate::elo::Elo;
 
 pub fn link(demo: bool, stuck: bool, elo: Arc<EloLink>) -> Arc<MacLink> {
     Arc::new(MacLink::new(mac_source(
-        demo.then(|| DemoMac { stuck }),
+        demo.then_some(DemoMac { stuck }),
         elo,
     )))
 }
