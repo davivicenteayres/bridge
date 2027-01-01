@@ -1,0 +1,40 @@
+name: ensaio-git-windows
+on:
+  push:
+    branches: [ensaio-git-windows]
+permissions: {}
+jobs:
+  git:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          git --version
+          git config --global user.name d; git config --global user.email d@example.invalid
+          git config --global core.autocrlf true
+          novo() {
+            cd "$RUNNER_TEMP"; rm -rf r; git init -q -b main r; cd r
+            printf 'um\r\ndois\r\n' > a.txt; printf 'x\r\n' > c.txt; git add -A; git commit -qm base
+            printf 'um\r\ndois\r\ntres\r\n' > a.txt; printf 'lf\nso\n' > lf.txt; printf 'n\r\n' > b.txt
+            git add -A; git commit -qm wip
+          }
+          deixa() {
+            git update-index -q --refresh || true
+            if [ -z "$(git ls-files --deleted)" ] && git reset -q --keep HEAD~1; then echo limpo; else git reset -q --mixed HEAD~1; echo ficou; fi
+          }
+          falhas=0
+          espera() { if [ "$2" = "$3" ]; then echo "certo: $1 -> $2"; else echo "ERRADO: $1 -> $2, esperava $3"; falhas=1; fi; }
+          novo; espera "ninguem mexeu" "$(deixa)" limpo; espera "estado" "$(git status --porcelain)" ""
+          novo; touch -d 2020-01-01 a.txt b.txt c.txt lf.txt; espera "so a data" "$(deixa)" limpo; espera "estado" "$(git status --porcelain)" ""
+          novo; printf 'um\ndois\ntres\n' > a.txt; espera "so os fins de linha" "$(deixa)" limpo
+          novo; printf 'tarde\r\n' >> a.txt; espera "mudado" "$(deixa)" ficou; espera "a mudanca" "$(grep -c tarde a.txt)" 1
+          novo; printf 'tarde\r\n' >> c.txt; espera "outro arquivo" "$(deixa)" limpo; espera "a mudanca" "$(grep -c tarde c.txt)" 1
+          novo; printf 'tarde\r\n' > novo.txt; espera "novo" "$(deixa)" limpo; espera "a mudanca" "$(grep -c tarde novo.txt)" 1
+          novo; printf 'tarde\r\n' >> a.txt; git add a.txt; espera "no git add" "$(deixa)" ficou; espera "a mudanca" "$(grep -c tarde a.txt)" 1
+          novo; rm a.txt; espera "apagado" "$(deixa)" ficou; espera "continua apagado" "$(ls a.txt 2>/dev/null | wc -l | tr -d ' ')" 0
+          novo; git add -A; espera "guardar: a arvore e a mesma" "$(git write-tree)" "$(git rev-parse 'HEAD^{tree}')"
+          novo; git reset -q --mixed HEAD~1; git add -A; espera "guardar: depois de por o codigo" "$(git write-tree)" "$(git rev-parse 'HEAD@{1}^{tree}')"
+          exit $falhas
