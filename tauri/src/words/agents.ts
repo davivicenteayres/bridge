@@ -91,7 +91,7 @@ export const macAgentStates = {
       : "Stopped at a question or a permission request. Open the agent to answer.",
   asleep: (): string =>
     now() === "pt"
-      ? "Ficou parado e o Claude Code encerrou o processo pra poupar a máquina. Ele volta de onde parou quando alguém abre ou responde."
+      ? "Ficou parado e o Claude Code encerrou o processo pra poupar o computador. Ele volta de onde parou quando alguém abre ou responde."
       : "It was idle, so Claude Code ended the process to save resources. It picks up where it left off when someone opens it or answers.",
   stopped: (): string =>
     now() === "pt"

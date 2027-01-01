@@ -2,11 +2,17 @@ import BridgeCore
 
 @MainActor
 struct FirstAccount {
-    enum Act: String {
-        case giveUp = "Cancelar"
-        case change = "Trocar de conta…"
-        case openLog = "Abrir o log"
-        case later = "Entrar depois"
+    enum Act {
+        case giveUp, change, openLog, later
+
+        var label: String {
+            switch self {
+            case .giveUp: Words.Buttons.cancel
+            case .change: Words.ProfilePage.change
+            case .openLog: Words.ProfilePage.openLog
+            case .later: Words.FirstPage.later
+            }
+        }
     }
 
     let model: AccountModel
@@ -20,13 +26,16 @@ struct FirstAccount {
         if case .failed(_, let failure) = model.login { failure } else { nil }
     }
 
+    private var isSilent: Bool { if case .asking = model.login { model.isLoginSilent } else { false } }
+
     var isGoing: Bool { model.login != nil && failure == nil }
 
-    var says: String? { model.login.map { EnterView.says($0).joined(separator: " ") } ?? model.closedLine }
+    var says: String? { isSilent ? Words.FirstPage.stillTrying : model.login.map { EnterView.says($0).joined(separator: " ") } ?? model.closedLine }
 
     var acts: [Act] {
+        if isSilent { return [.giveUp, .later] }
         if isGoing { return [.giveUp] }
-        guard let failure else { return [] }
+        guard let failure else { return model.hasGivenUpLogin && !hasEntered ? [.later] : [] }
         return (failure.why == .said(.inAnotherAccount) ? [.change] : []) + (failure.mayNeedTheLog ? [.openLog] : [])
             + (failure.mayEnterLater ? [.later] : [])
     }
@@ -36,7 +45,9 @@ struct FirstAccount {
         case .giveUp: model.giveUpLogin()
         case .change: onProfile()
         case .openLog: onOpenLog()
-        case .later: onLater()
+        case .later:
+            if isGoing { model.giveUpLogin() }
+            onLater()
         }
     }
 

@@ -16,7 +16,10 @@ export const targets: Record<string, Target[]> = {
   asking: ["rust"],
   computers: ["swift", "typed"],
   crossing: ["swift"],
+  erasing: ["swift", "rust", "typed"],
+  firstOpen: ["swift", "typed"],
   hello: ["typed"],
+  demo: ["swift", "rust", "typed"],
   history: ["swift", "rust", "typed"],
   joining: ["swift", "typed"],
   link: ["swift"],
@@ -25,7 +28,11 @@ export const targets: Record<string, Target[]> = {
   notices: ["swift", "rust"],
   opening: ["swift", "rust", "typed"],
   pausing: ["swift", "rust", "typed"],
+  presets: ["swift", "rust", "typed"],
+  profile: ["swift", "typed"],
+  settings: ["swift", "rust", "typed"],
   shared: ["swift", "typed"],
+  speaking: ["swift", "rust", "typed"],
   terminal: ["swift", "rust"],
 };
 

@@ -25,7 +25,14 @@ struct KiwiBridgeApp: App {
 
     static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
 
+    private static func speaks() -> Language {
+        if isDemo { return LanguageChoice.demo(CommandLine.arguments) }
+        if let told = ProcessInfo.processInfo.environment[LanguageChoice.toldIn].flatMap(Language.init(rawValue:)) { return told }
+        return LanguageChoice.atOpening(.standard, folder: LanguageChoice.folder).speaks()
+    }
+
     init() {
+        Language.speak(Self.speaks())
         let (model, host) = (AppModel(demo: Self.isDemo), Self.isDemo ? nil : HostModel.here())
         _model = State(initialValue: model)
         _host = State(initialValue: host)
@@ -87,6 +94,7 @@ struct KiwiBridgeApp: App {
 
         MenuBarExtra {
             MenuBarPanel()
+                .modifier(Respoken())
                 .themed(demo: Self.demoColors)
                 .buttonBorderShape(.capsule)
                 .environment(model)

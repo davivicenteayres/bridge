@@ -1,0 +1,216 @@
+{
+  "firstPage": {
+    "lineOne": {
+      "pt": "Todos os seus agentes,",
+      "en": "All your agents,"
+    },
+    "lineTwo": {
+      "pt": "em todos os seus computadores.",
+      "en": "on all your computers."
+    },
+    "noLogin": {
+      "pt": "Entrar ainda não funciona nesta versão.",
+      "en": "Signing in doesn't work in this version yet."
+    },
+    "failed": {
+      "pt": "Não deu pra entrar. Tente de novo.",
+      "en": "Bridge couldn't sign you in. Try again."
+    },
+    "sealed": {
+      "pt": "Cifrado de ponta a ponta.",
+      "en": "End-to-end encrypted."
+    },
+    "sealedMore": {
+      "pt": "Nem nós conseguimos ler o que passa entre os seus computadores.",
+      "en": "Not even we can read what passes between your computers."
+    },
+    "how": {
+      "pt": "Como funciona",
+      "en": "How it works"
+    },
+    "howMore": {
+      "pt": "Ao juntar dois computadores, eles trocam chaves, e você digita em cada um o número que aparece no outro. Depois disso, só eles abrem o que passa pela ponte.",
+      "en": "When you link two computers, they exchange keys, and you type on each one the number shown on the other. From then on, only they can open what passes between them."
+    },
+    "skip": {
+      "pt": "Pular",
+      "en": "Skip"
+    },
+    "welcome": {
+      "pt": "Boas-vindas à Bridge",
+      "en": "Welcome to Bridge"
+    },
+    "linked": {
+      "pt": "Seus computadores estão ligados. Pode começar.",
+      "en": "Your computers are linked. You're ready to start."
+    },
+    "notLinked": {
+      "pt": "Pode começar.",
+      "en": "You're ready to start."
+    },
+    "start": {
+      "pt": "Começar",
+      "en": "Start"
+    },
+    "later": {
+      "pt": "Entrar depois",
+      "en": "Sign in later"
+    },
+    "stillTrying": {
+      "pt": "Sem resposta até agora. Ainda tentando…",
+      "en": "No response yet. Still trying…"
+    },
+    "filmTold": {
+      "pt": "No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com {locks}. Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste.",
+      "en": "On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with {locks}. Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here."
+    },
+    "macFirst": {
+      "pt": "o Touch ID no Mac e o Windows Hello no Windows",
+      "en": "Touch ID on your Mac and Windows Hello on Windows"
+    },
+    "windowsFirst": {
+      "pt": "o Windows Hello no Windows e o Touch ID no Mac",
+      "en": "Windows Hello on Windows and Touch ID on your Mac"
+    }
+  },
+  "firstFilm": {
+    "title": {
+      "pt": "Como juntar outro computador",
+      "en": "How to link another computer"
+    },
+    "found": {
+      "pt": "Achou o computador",
+      "en": "Found the computer"
+    },
+    "keys": {
+      "pt": "Trocou as chaves",
+      "en": "Exchanged keys"
+    },
+    "numbers": {
+      "pt": "Conferiu os números",
+      "en": "Checked the numbers"
+    },
+    "tunnel": {
+      "pt": "Abriu o túnel",
+      "en": "Opened the tunnel"
+    },
+    "add": {
+      "pt": "Juntar computador",
+      "en": "Add computer"
+    },
+    "answered": {
+      "pt": "Um computador respondeu.",
+      "en": "A computer answered."
+    },
+    "waiting": {
+      "pt": "Esperando o outro computador…",
+      "en": "Waiting for the other computer…"
+    },
+    "another": {
+      "pt": "Há outro computador na sua conta.",
+      "en": "Another computer is in your account."
+    },
+    "pairAsk": {
+      "pt": "Quer juntar os dois?",
+      "en": "Link the two?"
+    },
+    "pair": {
+      "pt": "Juntar",
+      "en": "Link"
+    },
+    "numberHere": {
+      "pt": "O número deste computador",
+      "en": "This computer's number"
+    },
+    "typeTheirs": {
+      "pt": "Digite o que aparece no outro computador",
+      "en": "Type the number shown on the other one"
+    },
+    "onlySeen": {
+      "pt": "Digite só um número que você está vendo",
+      "en": "Only type a number you can see"
+    },
+    "onYours": {
+      "pt": "num computador seu.",
+      "en": "on a computer of yours."
+    },
+    "confirmed": {
+      "pt": "Confirmado",
+      "en": "Confirmed"
+    },
+    "confirm": {
+      "pt": "Confirme que é você",
+      "en": "Confirm it's you"
+    },
+    "linkedTo": {
+      "pt": "Ligado ao {name}",
+      "en": "Linked to {name}"
+    },
+    "sealed": {
+      "pt": "Pela internet, cifrado de ponta a ponta",
+      "en": "Over the internet, end-to-end encrypted"
+    },
+    "around": {
+      "pt": "Este computador no centro. Os outros em volta.",
+      "en": "This computer in the center. The others around it."
+    },
+    "addOne": {
+      "pt": "+ Computador",
+      "en": "+ Computer"
+    },
+    "empty": {
+      "pt": "Nenhum agente aberto.",
+      "en": "No agents running."
+    },
+    "linkedEmpty": {
+      "pt": "Ligado. Nenhum agente aberto.",
+      "en": "Linked. No agents running."
+    },
+    "working": {
+      "pt": "b1 trabalhando",
+      "en": "b1 working"
+    },
+    "newAgent": {
+      "pt": "+ Agente",
+      "en": "+ Agent"
+    },
+    "same": {
+      "pt": "Abrir um agente no outro computador é igual a abrir neste.",
+      "en": "Starting an agent on the other computer is just like starting one here."
+    }
+  },
+  "firstHub": {
+    "desktop": {
+      "pt": "Desktop",
+      "en": "Desktop"
+    },
+    "laptop": {
+      "pt": "Notebook",
+      "en": "Laptop"
+    },
+    "cloud": {
+      "pt": "Nuvem",
+      "en": "Cloud"
+    },
+    "server": {
+      "pt": "Servidor",
+      "en": "Server"
+    },
+    "otherDesktop": {
+      "pt": "Outro desktop",
+      "en": "Another desktop"
+    },
+    "cloudVm": {
+      "pt": "VM na nuvem",
+      "en": "Cloud VM"
+    },
+    "otherLaptop": {
+      "pt": "Outro notebook",
+      "en": "Another laptop"
+    },
+    "youAreHere": {
+      "pt": "Você está aqui",
+      "en": "You are here"
+    }
+  }
+}

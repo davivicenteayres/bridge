@@ -1,4 +1,5 @@
 import type { Demo } from "./shell/places.ts";
+import { demoSays } from "./words/demo.ts";
 
 export const demo: Demo = {
   places: [
@@ -34,11 +35,36 @@ export const demo: Demo = {
     },
   ],
   presets: [
-    { role: "lead", name: "Lead", model: "Opus · esforço alto", noConfirm: false },
-    { role: "builder", name: "Builder", model: "Opus · esforço médio", noConfirm: false },
-    { role: "reviewer", name: "Reviewer", model: "Opus · esforço alto", noConfirm: false },
-    { role: "bug-hunter", name: "Bug hunter", model: "Sonnet · esforço alto", noConfirm: true },
-    { role: "explorer", name: "Explorer", model: "Sonnet · esforço médio", noConfirm: false },
-    { role: "releaser", name: "Releaser", model: "Sonnet · esforço baixo", noConfirm: false },
+    { role: "lead", name: "Lead", model: demoSays.high({ model: "Opus" }), noConfirm: false },
+    {
+      role: "builder",
+      name: "Builder",
+      model: demoSays.medium({ model: "Opus" }),
+      noConfirm: false,
+    },
+    {
+      role: "reviewer",
+      name: "Reviewer",
+      model: demoSays.high({ model: "Opus" }),
+      noConfirm: false,
+    },
+    {
+      role: "bug-hunter",
+      name: "Bug hunter",
+      model: demoSays.high({ model: "Sonnet" }),
+      noConfirm: true,
+    },
+    {
+      role: "explorer",
+      name: "Explorer",
+      model: demoSays.medium({ model: "Sonnet" }),
+      noConfirm: false,
+    },
+    {
+      role: "releaser",
+      name: "Releaser",
+      model: demoSays.low({ model: "Sonnet" }),
+      noConfirm: false,
+    },
   ],
 };

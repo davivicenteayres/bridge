@@ -18,7 +18,7 @@ import { useApproval } from "./elo/approval.ts";
 import { useLink, type EloLinkState } from "./elo/link.ts";
 import { firstOpenAsked, type Asked } from "./firstOpen/asked.ts";
 import { loginDoor, type LoginDoor } from "./firstOpen/door.ts";
-import { FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
+import { demoWaits, FirstAccount, oweFilm, owesFilm } from "./firstOpen/FirstAccount.tsx";
 import { FirstOpen } from "./firstOpen/FirstOpen.tsx";
 import { hereComputer, type Here } from "./here.ts";
 import { DemoHub, isHubWord } from "./ponte/DemoHub.tsx";
@@ -58,6 +58,7 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
+import { now as spoken, watch } from "./words/language.ts";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({
@@ -280,6 +281,7 @@ function LiveVouch({ here }: { here: Here }) {
 const readsIn = () => accountStore.read().isIn === true;
 
 export function App() {
+  useSyncExternalStore(watch, spoken, spoken);
   const [here, setHere] = useState<Here>({ state: "asking" });
   const [startAsked, setStart] = useState<TabId>(firstTab);
   const [ask, setAsk] = useState<FirstAsk>({ state: "checking" });
@@ -404,6 +406,7 @@ export function App() {
         here={hereComputer(here) === "mac" ? "mac" : "windows"}
         linked={link === "ligado"}
         door={door}
+        live={first.waits ? demoWaits : null}
         part={first.part}
         at={first.at}
         framesPerSecond={first.framesPerSecond}

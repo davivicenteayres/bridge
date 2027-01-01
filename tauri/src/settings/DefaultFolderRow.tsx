@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
-import {
-  coreFolder,
-  folderTexts,
-  saidBy,
-  type FolderSource,
-  type FolderView,
-} from "./defaultFolder.ts";
+import { coreFolder, saidBy, type FolderSource, type FolderView } from "./defaultFolder.ts";
+import { settingsFolders } from "../words/settings.ts";
+import { buttons } from "../words/shared.ts";
 
 export type RowState = {
   view: FolderView | null;
@@ -42,11 +38,11 @@ export function DefaultFolderRowView({
   return (
     <li className="folder-row">
       <div>
-        <span>{folderTexts.name}</span>
-        <small className="secondary">{folderTexts.about}</small>
+        <span>{settingsFolders.standardShort()}</span>
+        <small className="secondary">{settingsFolders.standardHere()}</small>
         {view?.folder ? <span className="mono">{view.folder}</span> : null}
         {view === null && problem === null ? (
-          <small className="secondary">{folderTexts.reading}</small>
+          <small className="secondary">{settingsFolders.reading()}</small>
         ) : null}
         {problem ? (
           <small className="problem" role="status">
@@ -61,14 +57,14 @@ export function DefaultFolderRowView({
         {state.editing ? (
           <>
             <input
-              aria-label={folderTexts.field}
+              aria-label={settingsFolders.newPath()}
               className="mono"
               value={state.typed}
               placeholder={view?.factory ?? ""}
               disabled={working}
               onChange={(event) => onType(event.target.value)}
             />
-            <small className="secondary">{folderTexts.trust}</small>
+            <small className="secondary">{settingsFolders.trust()}</small>
           </>
         ) : null}
       </div>
@@ -81,7 +77,7 @@ export function DefaultFolderRowView({
               disabled={working}
               onClick={() => onEdit(false)}
             >
-              {folderTexts.cancel}
+              {buttons.cancel()}
             </button>
             <button
               type="button"
@@ -89,7 +85,7 @@ export function DefaultFolderRowView({
               disabled={working || state.typed.trim() === ""}
               onClick={() => onChoose(state.typed.trim())}
             >
-              {working ? folderTexts.using : folderTexts.use}
+              {working ? settingsFolders.using() : settingsFolders.trustAndUse()}
             </button>
           </>
         ) : (
@@ -101,7 +97,7 @@ export function DefaultFolderRowView({
                 disabled={working}
                 onClick={() => onChoose(null)}
               >
-                {folderTexts.back(factory)}
+                {settingsFolders.backTo({ folder: factory })}
               </button>
             ) : null}
             <button
@@ -110,7 +106,7 @@ export function DefaultFolderRowView({
               disabled={view === null || working}
               onClick={() => onEdit(true)}
             >
-              {folderTexts.change}
+              {settingsFolders.change()}
             </button>
           </>
         )}
@@ -126,7 +122,7 @@ export async function choosing(
 ): Promise<RowState> {
   try {
     const { view, trusted } = await source.choose(folder);
-    return { ...firstRow, view, note: trusted ? null : folderTexts.asksLater };
+    return { ...firstRow, view, note: trusted ? null : settingsFolders.asksIfNeeded() };
   } catch (error) {
     return { ...state, working: false, note: null, problem: saidBy(error) };
   }

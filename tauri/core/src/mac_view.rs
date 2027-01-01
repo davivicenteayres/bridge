@@ -14,16 +14,12 @@ use crate::stamp::Stamp;
 mod over_elo;
 mod read_trail;
 
+use crate::words::asking::{mac_seen, since_then, stuck_move};
+
 pub use over_elo::{CurrentMac, OverElo, mac_source};
 
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
 pub const MAC_FRESH_FOR: Duration = Duration::from_secs(45);
-pub const NOT_LINKED: &str =
-    "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
-pub const LINK_LOST: &str = "O elo com o Mac caiu.";
-pub const NO_ANSWER_YET: &str =
-    "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada.";
-pub const NO_ANSWER: &str = "O Mac está ligado, mas não respondeu.";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -169,8 +165,6 @@ pub struct MacStuck {
     pub crossings: Vec<MacStuckCrossing>,
 }
 
-pub const STUCK_NOTE: &str = "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto.";
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StuckCard {
@@ -184,21 +178,21 @@ pub struct StuckCard {
 impl StuckCard {
     pub fn of(crossing: &MacStuckCrossing, elapsed: i64) -> Self {
         let last = crossing.last_step.as_ref().map_or_else(
-            || "Nenhum passo tinha sido feito.".to_owned(),
-            |step| format!("O último passo feito foi \"{step}\"."),
+            || stuck_move::no_step().to_owned(),
+            |step| stuck_move::last_step(step),
         );
         let reached = if crossing.partly_undone {
-            format!("{last} A Bridge já desfez parte dela.")
+            stuck_move::partly_undone(&last)
         } else {
             last
         };
         let seconds = crossing.seconds.max(0).saturating_add(elapsed.max(0));
         Self {
             session: crossing.session.clone(),
-            title: format!("A travessia do {} ficou no meio", crossing.agent),
+            title: stuck_move::title(&crossing.agent),
             reached,
-            since: format!("Começou {}.", ago(seconds)),
-            note: STUCK_NOTE.to_owned(),
+            since: stuck_move::began(&ago(seconds)),
+            note: stuck_move::note().to_owned(),
         }
     }
 }
@@ -225,8 +219,6 @@ pub type MacFuture<'a> = Pin<Box<dyn Future<Output = Result<MacReading, MacProbl
 pub trait MacSource: Send + Sync {
     fn read(&self) -> MacFuture<'_>;
 }
-
-pub const HOME_CLOSED: &str = "A Bridge não usa o acesso de casa ao Mac.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -302,7 +294,7 @@ impl MacView {
     }
 
     pub fn home_closed() -> Self {
-        Self::not_linked(Some(HOME_CLOSED.to_owned()))
+        Self::not_linked(Some(mac_seen::home_closed().to_owned()))
     }
 
     pub fn name_of(&self, session: &str) -> Option<String> {
@@ -321,24 +313,18 @@ impl MacView {
 }
 
 pub fn ago(seconds: i64) -> String {
-    if seconds < 5 {
-        return "agora".to_owned();
+    let (minutes, hours) = (seconds % 3600 / 60, seconds / 3600);
+    match seconds {
+        ..5 => since_then::just_now().to_owned(),
+        5..60 => since_then::seconds(&seconds.to_string()),
+        60..3600 => since_then::minutes(&minutes.to_string()),
+        3600..86_400 if minutes == 0 => since_then::hours(&hours.to_string()),
+        3600..86_400 => since_then::hours_and_minutes(&hours.to_string(), &minutes.to_string()),
+        _ => since_then::days(
+            &(seconds / 86_400).to_string(),
+            &(seconds % 86_400 / 3600).to_string(),
+        ),
     }
-    if seconds < 60 {
-        return format!("há {seconds} s");
-    }
-    if seconds < 3600 {
-        return format!("há {} min", seconds / 60);
-    }
-    if seconds < 86_400 {
-        let minutes = seconds % 3600 / 60;
-        return if minutes == 0 {
-            format!("há {} h", seconds / 3600)
-        } else {
-            format!("há {} h {minutes} min", seconds / 3600)
-        };
-    }
-    format!("há {} d {} h", seconds / 86_400, seconds % 86_400 / 3600)
 }
 
 fn shown(state: &str) -> Shown {
@@ -524,9 +510,7 @@ fn problem_of(error: EloError) -> MacProblem {
         | EloError::BadLine
         | EloError::OtherVersion
         | EloError::BadResult
-        | EloError::NotSignable => MacProblem::Failed(
-            "O Mac respondeu num formato que esta Bridge não conhece.".to_owned(),
-        ),
+        | EloError::NotSignable => MacProblem::Failed(mac_seen::unknown_answer().to_owned()),
     }
 }
 
@@ -661,8 +645,8 @@ impl MacWatch {
     pub fn view(&self, now: Moment) -> MacView {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
-            MacProblem::NotLinked => LINK_LOST.to_owned(),
-            MacProblem::NoAnswer => NO_ANSWER.to_owned(),
+            MacProblem::NotLinked => mac_seen::link_lost().to_owned(),
+            MacProblem::NoAnswer => mac_seen::no_answer().to_owned(),
             MacProblem::Failed(why) => why.clone(),
         });
         let no_answer = matches!(watched.problem, Some(MacProblem::NoAnswer));
@@ -671,7 +655,7 @@ impl MacWatch {
                 no_answer,
                 ..MacView::not_linked(match &watched.problem {
                     Some(MacProblem::Failed(why)) => Some(why.clone()),
-                    Some(MacProblem::NoAnswer) => Some(NO_ANSWER_YET.to_owned()),
+                    Some(MacProblem::NoAnswer) => Some(mac_seen::no_answer_yet().to_owned()),
                     Some(MacProblem::NotLinked) | None => None,
                 })
             };

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Glass } from "../shell/Glass.tsx";
 import { Modal } from "../shell/Modal.tsx";
-import { eraseTexts, type ErasingSource } from "./erasing.ts";
+import { eraseAsk } from "../words/erasing.ts";
+import { buttons } from "../words/shared.ts";
+import { type ErasingSource, goes, stays } from "./erasing.ts";
 
 function Lines({ title, lines }: { title: string; lines: readonly string[] }) {
   return (
@@ -33,8 +35,8 @@ export function EraseAsk({
   useEffect(() => cancel.current?.focus(), []);
   return (
     <Modal onCancel={busy ? () => undefined : onCancel}>
-      <Glass className="ask" label={eraseTexts.question}>
-        <h2 className="ask-title">{eraseTexts.question}</h2>
+      <Glass className="ask" label={eraseAsk.question()}>
+        <h2 className="ask-title">{eraseAsk.question()}</h2>
         {refused.length > 0 ? (
           <div role="alert">
             {refused.map((line) => (
@@ -45,17 +47,17 @@ export function EraseAsk({
           </div>
         ) : (
           <>
-            <Lines title={eraseTexts.goesTitle} lines={eraseTexts.goes} />
-            <Lines title={eraseTexts.staysTitle} lines={eraseTexts.stays} />
-            <p className="ask-message ask-note">{eraseTexts.warning}</p>
+            <Lines title={eraseAsk.goesTitle()} lines={goes()} />
+            <Lines title={eraseAsk.staysTitle()} lines={stays()} />
+            <p className="ask-message ask-note">{eraseAsk.warning()}</p>
           </>
         )}
         <div className="ask-buttons">
           <button type="button" className="capsule" ref={cancel} disabled={busy} onClick={onCancel}>
-            {refused.length > 0 ? eraseTexts.close : eraseTexts.cancel}
+            {refused.length > 0 ? buttons.close() : buttons.cancel()}
           </button>
           <button type="button" className="capsule danger" disabled={busy} onClick={onErase}>
-            {busy ? eraseTexts.busy : refused.length > 0 ? eraseTexts.again : eraseTexts.confirm}
+            {busy ? eraseAsk.busy() : refused.length > 0 ? buttons.again() : eraseAsk.confirm()}
           </button>
         </div>
       </Glass>
@@ -78,9 +80,9 @@ export function EraseCard({ source }: { source: ErasingSource }) {
 
   return (
     <div id="erase">
-      <Glass className="card settings" label={eraseTexts.title}>
-        <h2>{eraseTexts.title}</h2>
-        <p className="secondary callout">{eraseTexts.about}</p>
+      <Glass className="card settings" label={eraseAsk.title()}>
+        <h2>{eraseAsk.title()}</h2>
+        <p className="secondary callout">{eraseAsk.about()}</p>
         <button
           type="button"
           className="capsule erase-open"
@@ -89,7 +91,7 @@ export function EraseCard({ source }: { source: ErasingSource }) {
             setAsking(true);
           }}
         >
-          {eraseTexts.button}
+          {eraseAsk.button()}
         </button>
         {isAsking ? (
           <EraseAsk

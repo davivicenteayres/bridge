@@ -639,3 +639,271 @@ pub mod hello_went {
         }
     }
 }
+
+pub mod mac_seen {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn not_linked() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+            }
+            Language::En => "The agents on your Mac show here once Bridge is linked on both.",
+        }
+    }
+    #[must_use]
+    pub fn link_lost() -> &'static str {
+        match language::now() {
+            Language::Pt => "O elo com o Mac caiu.",
+            Language::En => "The link with your Mac dropped.",
+        }
+    }
+    #[must_use]
+    pub fn no_answer_yet() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "O Mac está ligado, mas não respondeu. A Bridge de lá pode estar desatualizada."
+            }
+            Language::En => {
+                "Your Mac is linked but didn't answer. Bridge there may be out of date."
+            }
+        }
+    }
+    #[must_use]
+    pub fn no_answer() -> &'static str {
+        match language::now() {
+            Language::Pt => "O Mac está ligado, mas não respondeu.",
+            Language::En => "Your Mac is linked but didn't answer.",
+        }
+    }
+    #[must_use]
+    pub fn home_closed() -> &'static str {
+        match language::now() {
+            Language::Pt => "A Bridge não usa o acesso de casa ao Mac.",
+            Language::En => "Bridge isn't using the SSH link to your Mac.",
+        }
+    }
+    #[must_use]
+    pub fn unknown_answer() -> &'static str {
+        match language::now() {
+            Language::Pt => "O Mac respondeu num formato que esta Bridge não conhece.",
+            Language::En => "Your Mac answered in a format this Bridge can't read.",
+        }
+    }
+}
+
+pub mod stuck_move {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn title(agent: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("A travessia do {agent} ficou no meio"),
+            Language::En => format!("The move of {agent} stopped halfway"),
+        }
+    }
+    #[must_use]
+    pub fn no_step() -> &'static str {
+        match language::now() {
+            Language::Pt => "Nenhum passo tinha sido feito.",
+            Language::En => "No step had been done.",
+        }
+    }
+    #[must_use]
+    pub fn last_step(step: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("O último passo feito foi \"{step}\"."),
+            Language::En => format!("The last step done was “{step}”."),
+        }
+    }
+    #[must_use]
+    pub fn partly_undone(last: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("{last} A Bridge já desfez parte dela."),
+            Language::En => format!("{last} Bridge has already undone part of it."),
+        }
+    }
+    #[must_use]
+    pub fn began(since: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Começou {since}."),
+            Language::En => format!("Started {since}."),
+        }
+    }
+    #[must_use]
+    pub fn note() -> &'static str {
+        match language::now() {
+            Language::Pt => "O \"Devolver ao Windows\" se faz na Bridge do Mac, por enquanto.",
+            Language::En => "For now, move it back to Windows from Bridge on your Mac.",
+        }
+    }
+}
+
+pub mod since_then {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn just_now() -> &'static str {
+        match language::now() {
+            Language::Pt => "agora",
+            Language::En => "now",
+        }
+    }
+    #[must_use]
+    pub fn seconds(seconds: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("há {seconds} s"),
+            Language::En => format!("{seconds} s ago"),
+        }
+    }
+    #[must_use]
+    pub fn minutes(minutes: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("há {minutes} min"),
+            Language::En => format!("{minutes} min ago"),
+        }
+    }
+    #[must_use]
+    pub fn hours(hours: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("há {hours} h"),
+            Language::En => format!("{hours} h ago"),
+        }
+    }
+    #[must_use]
+    pub fn hours_and_minutes(hours: &str, minutes: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("há {hours} h {minutes} min"),
+            Language::En => format!("{hours} h {minutes} min ago"),
+        }
+    }
+    #[must_use]
+    pub fn days(days: &str, hours: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("há {days} d {hours} h"),
+            Language::En => format!("{days} d {hours} h ago"),
+        }
+    }
+}
+
+pub mod tray_menu {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn free() -> &'static str {
+        match language::now() {
+            Language::Pt => "Liberar o Windows",
+            Language::En => "Pause all on Windows",
+        }
+    }
+    #[must_use]
+    pub fn wake() -> &'static str {
+        match language::now() {
+            Language::Pt => "Religar o Windows",
+            Language::En => "Resume all on Windows",
+        }
+    }
+    #[must_use]
+    pub fn quit() -> &'static str {
+        match language::now() {
+            Language::Pt => "Sair",
+            Language::En => "Quit",
+        }
+    }
+    #[must_use]
+    pub fn quit_answering() -> &'static str {
+        match language::now() {
+            Language::Pt => "Sair (este computador deixa de responder aos outros)",
+            Language::En => "Quit (this computer stops answering the others)",
+        }
+    }
+    #[must_use]
+    pub fn open() -> &'static str {
+        match language::now() {
+            Language::Pt => "Abrir a Bridge",
+            Language::En => "Open Bridge",
+        }
+    }
+    #[must_use]
+    pub fn asks_about_move() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Um agente está mudando de computador. Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.\n\nSair mesmo assim?"
+            }
+            Language::En => {
+                "An agent is moving to another computer. If you quit now, the move stops halfway, and Bridge only sorts it out when it opens again.\n\nQuit anyway?"
+            }
+        }
+    }
+    #[must_use]
+    pub fn tells_others() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Os seus outros computadores deixam de ver este até a Bridge abrir de novo. Para continuar à vista, feche só a janela: a Bridge fica na bandeja.\n\nSair da Bridge?"
+            }
+            Language::En => {
+                "Your other computers stop seeing this one until Bridge opens again. To stay visible, just close the window: Bridge stays in the tray.\n\nQuit Bridge?"
+            }
+        }
+    }
+    #[must_use]
+    pub fn unseen() -> &'static str {
+        match language::now() {
+            Language::Pt => "Bridge: nenhum dos seus outros computadores está vendo este",
+            Language::En => "Bridge: none of your other computers can see this one",
+        }
+    }
+    #[must_use]
+    pub fn seen_by_one() -> &'static str {
+        match language::now() {
+            Language::Pt => "Bridge: à vista de 1 computador",
+            Language::En => "Bridge: visible to 1 computer",
+        }
+    }
+    #[must_use]
+    pub fn seen_by_many(many: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("Bridge: à vista de {many} computadores"),
+            Language::En => format!("Bridge: visible to {many} computers"),
+        }
+    }
+}
+
+pub mod paused_list {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn safe_point(opening: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
+            ),
+            Language::En => format!(
+                "{opening} You were paused at a safe point and resumed where you were: check whether anything was left half done."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn unread(path: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado."
+            ),
+            Language::En => format!(
+                "Bridge couldn't read the record of the paused agents ({path}); nothing was resumed."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn unwritten(path: &str) -> String {
+        match language::now() {
+            Language::Pt => {
+                format!("Não consegui gravar o diário de quem está estacionado ({path}).")
+            }
+            Language::En => {
+                format!("Bridge couldn't save the record of the paused agents ({path}).")
+            }
+        }
+    }
+}

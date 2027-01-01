@@ -8,6 +8,7 @@ use serde_json::value::RawValue;
 
 use crate::presets::{PresetEffort, PresetModel};
 use crate::sessions::Sessions;
+use crate::words::presets::preset_problems;
 
 pub const FRESH_FOR: Duration = Duration::from_secs(3600);
 const TIMEOUT: Duration = Duration::from_secs(15);
@@ -124,12 +125,9 @@ impl ModelList {
     }
 
     pub fn problem(&self, family: &PresetModel) -> Option<String> {
-        self.current(family).is_none().then(|| {
-            format!(
-                "O modelo {} não está na lista do Claude Code deste computador. Escolha outro modelo no preset.",
-                family.name()
-            )
-        })
+        self.current(family)
+            .is_none()
+            .then(|| preset_problems::model_not_listed(&family.name()))
     }
 
     fn never_below(self, floor: &Self) -> Self {

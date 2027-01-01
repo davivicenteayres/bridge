@@ -335,10 +335,10 @@ struct JoinDemo: View {
 
     var body: some View {
         JoinView(
-            joining: joining, name: "Torre",
+            joining: joining, name: Words.DemoNames.tower,
             acts: JoinActs(
                 send: { joining = joining.sending($0) }, again: { joining = .waiting }, close: close, account: close, openAgent: close, rename: { _ in }),
-            place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = "Torre" }, among: []) }
+            place: { by in Vouching.place(by, names: by.reduce(into: [:]) { $0[$1] = Words.DemoNames.tower }, among: []) }
         )
         .task(id: joining) {
             guard demo == .join, let news = DemoJoin.next(after: joining) else { return }

@@ -51,6 +51,8 @@ export type AccountView = {
   isLooking: boolean;
   you: You;
   login: Login | null;
+  hasGivenUp: boolean;
+  isSilent: boolean;
   joining: Joining | null;
   doing: AccountRequest["kind"] | null;
   isInBrowser: boolean;
@@ -81,6 +83,8 @@ const nothing: AccountView = {
   isLooking: false,
   you: nobody,
   login: null,
+  hasGivenUp: false,
+  isSilent: false,
   joining: null,
   doing: null,
   isInBrowser: false,
@@ -108,6 +112,7 @@ export class AccountStore {
   private asked: Asked[] = [];
   private readonly replied = new Set<number>();
   private typing: number | null = null;
+  private waiting: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly desk: HostDesk,
@@ -115,6 +120,7 @@ export class AccountStore {
     private readonly now: () => number = Date.now,
     private readonly open: typeof openOfAccount = openOfAccount,
     private readonly comeToFront: () => void = () => {},
+    private readonly patience = 5000,
   ) {}
 
   readonly read = () => this.view;
@@ -134,7 +140,11 @@ export class AccountStore {
 
   login(provider: Provider): void {
     if (this.isGoing("login")) return;
-    this.put({ login: { at: "asking", with: provider } });
+    this.put({ login: { at: "asking", with: provider }, hasGivenUp: false, isSilent: false });
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => {
+      if (this.view.login?.at === "asking") this.put({ isSilent: true });
+    }, this.patience);
     void this.ask({ kind: "login", with: provider });
   }
 
@@ -179,7 +189,7 @@ export class AccountStore {
       this.going.delete(errand);
       this.desk.cancel(errand).catch(() => {});
     }
-    if (kind === "login") this.put({ login: null });
+    if (kind === "login") this.put({ login: null, hasGivenUp: true });
     else if (kind === "join") this.put({ joining: null });
     else if (this.view.doing === kind) this.put({ doing: null });
     if (kind !== "join") this.look();

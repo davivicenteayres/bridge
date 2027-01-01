@@ -26,19 +26,19 @@ struct ProjectFoldersSection: View {
     }
 
     var body: some View {
-        SettingsCard("Pastas dos projetos", note: SettingsTexts.projectFolders) {
+        SettingsCard(Words.SettingsFolders.projects, note: Words.SettingsFolders.projectsMac) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
             }
             if projects.isEmpty, !isUnread {
-                Text(SettingsTexts.projectFoldersEmpty)
+                Text(Words.SettingsFolders.noProjectsMac)
                     .foregroundStyle(.secondary)
             }
             if !isUnread { ForEach(projects, id: \.self) { row($0) } }
             if isUnread {
                 EmptyView()
             } else if adding == nil {
-                GrowingButton("Adicionar pasta…") { pickNew() }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton(Words.SettingsFolders.add) { pickNew() }.buttonStyle(.glass).controlSize(.small)
             } else {
                 form
             }
@@ -49,11 +49,13 @@ struct ProjectFoldersSection: View {
             }
             read()
         }
-        .alert("Esquecer \(forgetting ?? "")?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })) {
-            Button("Esquecer", role: .destructive) { if let forgetting { set(forgetting, nil) } }
-            Button("Cancelar", role: .cancel) {}
+        .alert(
+            Words.SettingsFolders.forgetAsk(project: forgetting ?? ""), isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } })
+        ) {
+            Button(Words.SettingsFolders.forget, role: .destructive) { if let forgetting { set(forgetting, nil) } }
+            Button(Words.Buttons.cancel, role: .cancel) {}
         } message: {
-            Text(SettingsTexts.projectForgetStays)
+            Text(Words.SettingsFolders.stays)
         }
     }
 
@@ -69,31 +71,31 @@ struct ProjectFoldersSection: View {
             } else if let guess {
                 Text("\(Format.homeRelative(guess))?").scaledFont(.body) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
             } else {
-                Text("sem pasta").foregroundStyle(.secondary)
+                Text(Words.SettingsFolders.noFolder).foregroundStyle(.secondary)
             }
             Spacer()
             if let guess {
-                Button("Usar esta") { set(project, guess) }.buttonStyle(.borderless)
+                Button(Words.SettingsFolders.useThis) { set(project, guess) }.buttonStyle(.borderless)
             }
-            Button(folder == nil ? "Escolher…" : "Trocar…") { choose(project) }.buttonStyle(.borderless)
+            Button(folder == nil ? Words.SettingsFolders.choose : Words.SettingsFolders.change) { choose(project) }.buttonStyle(.borderless)
             if folder != nil {
-                Button("Esquecer") { forgetting = project }.buttonStyle(.borderless)
+                Button(Words.SettingsFolders.forget) { forgetting = project }.buttonStyle(.borderless)
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(project) no Mac: \(folder.map(Format.homeRelative) ?? "sem pasta")")
+        .accessibilityLabel(Words.SettingsFolders.onMac(project: project, folder: folder.map(Format.homeRelative) ?? Words.SettingsFolders.noFolder))
     }
 
     @ViewBuilder private var form: some View {
         if let folder = adding?.folder {
             VStack(alignment: .leading, spacing: 8) {
                 Text(Format.homeRelative(folder)).scaledFont(.body) { $0.monospaced() }
-                TextField("Nome do projeto", text: Binding(get: { adding?.name ?? "" }, set: { adding?.name = $0 }))
+                TextField(Words.SettingsFolders.projectName, text: Binding(get: { adding?.name ?? "" }, set: { adding?.name = $0 }))
                     .textFieldStyle(.roundedBorder).onSubmit(add)
-                Text(SettingsTexts.projectSameName).foregroundStyle(.secondary)
+                Text(Words.SettingsFolders.sameName).foregroundStyle(.secondary)
                 HStack(spacing: 8) {
-                    GrowingButton("Cancelar", role: .cancel) { (adding, problem) = (nil, nil) }.buttonStyle(.glass)
-                    GrowingButton("Guardar", action: add).buttonStyle(.glassProminent)
+                    GrowingButton(Words.Buttons.cancel, role: .cancel) { (adding, problem) = (nil, nil) }.buttonStyle(.glass)
+                    GrowingButton(Words.SettingsFolders.keep, action: add).buttonStyle(.glassProminent)
                 }
                 .controlSize(.small)
             }
@@ -109,8 +111,8 @@ struct ProjectFoldersSection: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Usar"
-        panel.message = "Qual é a pasta do projeto neste Mac?"
+        panel.prompt = Words.SettingsFolders.pick
+        panel.message = Words.SettingsFolders.whichFolder
         guard panel.runModal() == .OK, let url = panel.url else { return }
         (adding, problem) = (Adding(folder: url.path, name: url.lastPathComponent), nil)
     }
@@ -131,8 +133,8 @@ struct ProjectFoldersSection: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Usar"
-        panel.message = "Onde fica o projeto \(project) neste Mac?"
+        panel.prompt = Words.SettingsFolders.pick
+        panel.message = Words.SettingsFolders.whereIs(project: project)
         if let current = folders[project] { panel.directoryURL = URL(fileURLWithPath: current) }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         set(project, url.path)
@@ -145,7 +147,7 @@ struct ProjectFoldersSection: View {
         } catch let refused as ProjectFolderRefusal {
             problem = refused.description
         } catch {
-            problem = "Não consegui gravar: \(error.localizedDescription)"
+            problem = Words.SettingsFolders.notSaved(why: error.localizedDescription)
         }
     }
 }

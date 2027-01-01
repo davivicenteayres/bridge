@@ -48,6 +48,7 @@ struct RootView: View {
     @State private var isIntroduced = false
     @AppStorage(FirstAccount.owed) private var owesFilm = false
     @State private var firstOpen = KiwiBridgeApp.firstOpen
+    @AppStorage(LanguageChoice.key) private var language: String?
 
     var body: some View {
         page.themed(demo: KiwiBridgeApp.demoColors)
@@ -103,6 +104,7 @@ struct RootView: View {
                         }
                     }
                 }
+                .id(language)
                 .padding(.horizontal, 32)
                 .padding(.vertical, 24)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,6 +136,7 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StatusFooter(isQuiet: quietFooter)
+                .id(language)
                 .padding(.horizontal, 32)
                 .padding(.vertical, 10)
                 .contentShape(.rect)
@@ -173,7 +176,7 @@ struct RootView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                TabStrip(selection: Binding(get: { tab }, set: choose), owner: owner)
+                TabStrip(selection: Binding(get: { tab }, set: choose), owner: owner).id(language)
             }
             ToolbarItem {
                 Button {

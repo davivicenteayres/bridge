@@ -29,7 +29,7 @@ struct MessageButton: View {
         .task {
             let args = CommandLine.arguments
             guard model.isDemo, let at = args.firstIndex(of: "--demo-message"), args.dropFirst(at + 1).first == session.label else { return }
-            draft.text = "Confere o teste e me diz se passou."
+            draft.text = Words.DemoSays.checkTheTest
             writing = true
         }
     }

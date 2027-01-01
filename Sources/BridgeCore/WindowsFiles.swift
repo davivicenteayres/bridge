@@ -23,12 +23,12 @@ public struct WindowsFiles: Sendable {
 
         public var description: String {
             switch self {
-            case .invalidPath(let path): "Caminho inválido pro Windows: \(path)"
-            case .unreachable: "O Windows não respondeu."
-            case .timedOut: "O Windows demorou demais."
-            case .exists(let path): "Já existe: \(path)"
-            case .missing(let path): "Não achei: \(path)"
-            case .changed(let path): "\(path) chegou diferente do que saiu (o hash não confere)."
+            case .invalidPath(let path): Words.WindowsFiles.invalidPath(path: path)
+            case .unreachable: Words.WindowsFiles.noAnswer
+            case .timedOut: Words.WindowsFiles.tooLong
+            case .exists(let path): Words.WindowsFiles.exists(path: path)
+            case .missing(let path): Words.WindowsFiles.missing(path: path)
+            case .changed(let path): Words.WindowsFiles.changed(path: path)
             case .failed(let why): why
             }
         }
@@ -55,13 +55,13 @@ public struct WindowsFiles: Sendable {
         if fields["state"] == "none" { return .success(nil) }
         guard fields["state"] == "file", let sha = fields["sha"].map({ $0.lowercased() }), Self.isSHA256(sha),
             let size = fields["size"].flatMap(Int.init), size >= 0
-        else { return .failure(.failed("O Windows respondeu num formato que não conheço.")) }
+        else { return .failure(.failed(Words.WindowsFiles.unknownAnswer)) }
         return .success(RemoteFile(sha256: sha, size: size))
     }
 
     public func download(_ path: String, to local: String, replace: Bool) async -> Result<RemoteFile?, Problem> {
         guard Self.isValid(path) else { return .failure(.invalidPath(path)) }
-        guard local.hasPrefix("/") else { return .failure(.failed("Caminho do Mac inválido: \(local)")) }
+        guard local.hasPrefix("/") else { return .failure(.failed(Words.WindowsFiles.invalidMacPath(path: local))) }
         let remote: RemoteFile
         switch await info(path) {
         case .failure(let problem): return .failure(problem)
@@ -73,7 +73,7 @@ public struct WindowsFiles: Sendable {
         do {
             try fm.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         } catch {
-            return .failure(.failed("Não consegui criar \(dir) no Mac: \(error.localizedDescription)"))
+            return .failure(.failed(Words.WindowsFiles.notCreated(path: dir, why: error.localizedDescription)))
         }
         let tmp = "\(local).kb-\(Self.tag())"
         let copied = await scp(from: "\(bridge.config.windowsHost):\(path)", to: tmp)
@@ -89,14 +89,14 @@ public struct WindowsFiles: Sendable {
             let exists = errno == EEXIST
             let why = String(cString: strerror(errno))
             try? fm.removeItem(atPath: tmp)
-            return .failure(exists ? .exists(local) : .failed("Não consegui gravar \(local) no Mac: \(why)"))
+            return .failure(exists ? .exists(local) : .failed(Words.WindowsFiles.notWritten(path: local, why: why)))
         }
         return .success(remote)
     }
 
     public func upload(_ local: String, to path: String, replace: Bool) async -> Problem? {
         guard Self.isValid(path) else { return .invalidPath(path) }
-        guard local.hasPrefix("/") else { return .failed("Caminho do Mac inválido: \(local)") }
+        guard local.hasPrefix("/") else { return .failed(Words.WindowsFiles.invalidMacPath(path: local)) }
         guard let sha = Self.sha256(ofFile: local) else { return .missing(local) }
         let tmp = "\(path).kb-\(Self.tag())"
         let made = await script(["op": "folder", "path": path])
@@ -156,10 +156,10 @@ public struct WindowsFiles: Sendable {
         case alreadyThere: return .exists(path)
         case hashDiffers: return .changed(path)
         case notThere: return .missing(path)
-        case stillThere: return .failed("Não consegui apagar \(path) no Windows.")
+        case stillThere: return .failed(Words.WindowsFiles.notErased(path: path))
         default:
             let detail = WindowsBridge.firstLine(r.stderr) ?? WindowsBridge.firstLine(r.stdout)
-            return .failed("O Windows saiu com erro \(r.exitCode)" + (detail.map { ": \(String($0.prefix(200)))" } ?? ""))
+            return .failed(Words.WindowsFiles.exited(code: "\(r.exitCode)") + (detail.map { ": \(String($0.prefix(200)))" } ?? ""))
         }
     }
 

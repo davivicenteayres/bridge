@@ -840,14 +840,16 @@ function Test-WaitForTheOld {
     Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
   }
   finally {
+    $stays = @()
     foreach ($one in @($late, $new)) {
       if ($null -eq $one) { continue }
       if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
-      if (-not $one.WaitForExit(10000)) { throw "a Bridge (pid $($one.Id)) não fechou em 10 s depois do taskkill /F." }
+      if (-not $one.WaitForExit(10000)) { $stays += $one.Id }
     }
     if ($held) { $place.ReleaseMutex() }
     $place.Dispose()
     $notice.Dispose()
+    if ($stays.Count -gt 0) { throw "a Bridge (pid $($stays -join ', ')) não fechou em 10 s depois do taskkill /F." }
   }
 }
 
@@ -1287,10 +1289,10 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 6, "light"), @("waiting", "waiting", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
-    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $want = @{ login = "Entrar com GitHub"; waiting = "Ainda tentando"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
     $large = "$($sample[4])"
     $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
     if ($large) { $options += @("--demo-text-size", "maximo") }

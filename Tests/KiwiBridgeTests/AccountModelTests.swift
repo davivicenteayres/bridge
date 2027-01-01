@@ -241,7 +241,7 @@ struct AccountModelTests {
         try await asked(desk, 4)
         model.hear(.you(HostYou(machine: nil, name: "Bia", provider: nil, photo: nil, hasAccountPhoto: false, usesAccountPhoto: false)))
         model.hear(.news(errand: 4, .ended(.youChanged)))
-        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites("no") == "no GitHub ou no Google")
+        #expect(model.owner.name == "Bia" && model.problem == nil && model.owner.sites { Words.ProfilePage.inSite(site: $0.site) } == "no GitHub ou no Google")
         #expect(await desk.asked == [.logout, .renameMe("Bia"), .useAccountPhoto, .renameMe("Bia")])
     }
 
@@ -368,7 +368,7 @@ struct AccountModelTests {
         #expect(first.isGoing && first.says == "Abrindo o Google…" && first.acts == [.giveUp])
         try await asked(desk, 1)
         first.run(.giveUp)
-        #expect(!first.isGoing && first.says == nil)
+        #expect(!first.isGoing && first.says == nil && first.acts == [.later])
         try await asked(desk, 2)
 
         model.enter(.google)
@@ -377,6 +377,30 @@ struct AccountModelTests {
         #expect(!first.isGoing && first.acts == [.change])
         first.run(.change)
         #expect(went == ["perfil"])
+    }
+
+    @Test("sem resposta, a entrada di-lo e deixa seguir; seguir sem conta para a tentativa de vez")
+    func aSilentServer() async throws {
+        let desk = AskedDesk()
+        let model = AccountModel(desk: desk, now: { .distantPast }, patience: .milliseconds(30))
+        var (pages, wentOn) = (0, 0)
+        model.openPage = { _ in
+            pages += 1
+            return true
+        }
+        let first = FirstAccount(model: model, onProfile: {}, onLater: { wentOn += 1 })
+        model.enter(.github)
+        #expect(first.acts == [.giveUp])
+        try await asked(desk, 1)
+        for _ in 0..<100 where first.acts == [.giveUp] { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(first.acts == [.giveUp, .later] && first.isGoing && first.says == "Sem resposta até agora. Ainda tentando…")
+        first.run(.later)
+        #expect(wentOn == 1 && !first.isGoing && model.login == nil)
+        let page = try #require(URL(string: "https://bridge.example/go/x"))
+        model.hear(.opens(errand: 1, page))
+        #expect(pages == 0 && model.login == nil)
+        model.enter(.github)
+        #expect(first.acts == [.giveUp])
     }
 
     @Test("a porta é só de quem nunca usou a Bridge, e quem deixou para depois vê o filme ao entrar")
