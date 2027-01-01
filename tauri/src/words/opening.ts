@@ -348,7 +348,5 @@ export const pausedAgents = {
 export const firstAccount = {
   later: (): string => (now() === "pt" ? "Entrar depois" : "Sign in later"),
   stillTrying: (): string =>
-    now() === "pt"
-      ? "Sem resposta até agora. Ainda tentando…"
-      : "No response yet. Still trying…",
+    now() === "pt" ? "Sem resposta até agora. Ainda tentando…" : "No response yet. Still trying…",
 };
