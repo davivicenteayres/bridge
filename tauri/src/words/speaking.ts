@@ -56,7 +56,7 @@ export const macReady = {
   onBattery: (): string =>
     now() === "pt"
       ? "O Mac está na bateria. Ligue na tomada pra trazer agentes."
-      : "Your Mac is on battery. Plug it in to bring agents here.",
+      : "Your Mac is on battery. Plug it in to move agents here.",
   lidSleeps: (): string =>
     now() === "pt"
       ? "Sem monitor externo, fechar a tampa faz o Mac dormir, e os agentes param até abrir de novo."
@@ -137,5 +137,5 @@ export const windowsFiles = {
   homeClosed: (): string =>
     now() === "pt"
       ? "A Bridge não usa o acesso de casa ao Windows."
-      : "Bridge doesn't use the home access to Windows.",
+      : "Bridge isn't using the SSH link to Windows.",
 };

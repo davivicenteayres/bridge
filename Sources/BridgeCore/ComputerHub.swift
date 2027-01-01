@@ -419,11 +419,11 @@ public struct DemoHub: Sendable {
         let isTied = word == "hubThree" || word == "hubFive"
         let same = isAway || isTied || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
         twin = same?.machine
-        let server = one(2, "Servidor", .linux)
+        let server = one(2, Words.DemoNames.server, .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
         guard word == "hubFull" else {
             news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
-            let cloud = word == "hubFive" ? one(8, "Nuvem", .linux) : nil
+            let cloud = word == "hubFive" ? one(8, Words.DemoNames.cloud, .linux) : nil
             computers = [same, server, cloud].compactMap(\.self)
             let since = UInt64(now.timeIntervalSince1970) - 600
             let loose = word == "hubFive" ? [entered(9, since, nil)] : []
@@ -441,7 +441,7 @@ public struct DemoHub: Sendable {
                     .reach(HostReach(server: .ok, wrongClocks: [$0.machine])),
                 ]
             } ?? [])
-        computers = [server, one(3, "Computador da sala de reuniões", .windows, waiting: true), unnamed, one(5, "Loja", .windows)].compactMap(\.self)
+        computers = [server, one(3, Words.DemoNames.meetingRoom, .windows, waiting: true), unnamed, one(5, Words.DemoNames.shop, .windows)].compactMap(\.self)
         let since = UInt64(now.timeIntervalSince1970) - 600
         links = []
         account = [entered(3, since, nil), entered(4, since - 1_500_000, unnamed?.machine)]

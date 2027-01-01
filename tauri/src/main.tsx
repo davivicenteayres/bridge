@@ -1,3 +1,4 @@
+import "./words/first.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
@@ -13,16 +14,9 @@ import { startFollowing, warmAppearance } from "./settings/appearance.ts";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
 import { NO_WARM, traceIfAsked, type WarmSpans } from "./trace/measure.ts";
 import "./style.css";
-import { firstLanguage, speak, watch, now } from "./words/language.ts";
 
 sayFirstTheme(firstTheme(document.documentElement));
 sayFirstText(firstText(document.documentElement));
-speak(firstLanguage(window));
-const sayLanguage = () => {
-  document.documentElement.lang = now() === "pt" ? "pt-BR" : "en";
-};
-sayLanguage();
-watch(sayLanguage);
 startFollowing(document.documentElement);
 startLight(document);
 
