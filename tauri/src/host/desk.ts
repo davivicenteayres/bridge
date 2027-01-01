@@ -22,7 +22,8 @@ import {
   readAccountNews,
   readForgotten,
   readGone,
-  readMachines,
+  readForgotYou,
+  type ForgotYou,
   readPath,
   readReach,
   readStanding,
@@ -51,7 +52,7 @@ export type HostEvent =
   | { kind: "forgotten"; all: Forgotten[] }
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
-  | { kind: "forgotYou"; by: string[] }
+  | { kind: "forgotYou"; by: ForgotYou[] }
   | { kind: "gone"; all: Gone[] }
   | { kind: "standing"; standing: Standing }
   | { kind: "vouchAsked"; all: VouchAsked[] }
@@ -109,7 +110,7 @@ export function readEvent(value: unknown): HostEvent | null {
       case "reach":
         return { kind: "reach", reach: readReach(inside) };
       case "forgotYou":
-        return { kind: "forgotYou", by: readMachines(inside) };
+        return { kind: "forgotYou", by: readForgotYou(inside) };
       case "gone":
         return { kind: "gone", all: readGone(inside) };
       case "you":

@@ -47,6 +47,7 @@ impl Two {
         let ours = address_of(self.ids[at], 5000);
         let with = With {
             bridges: &bridges,
+            controllers: &BTreeSet::from([self.ids[0]]),
             out: &BTreeSet::new(),
             mail: &BTreeMap::new(),
         };
@@ -274,6 +275,27 @@ async fn after_the_account_is_deleted_and_entered_again_the_two_find_each_other(
     assert_eq!(has, [true, true], "nobody joined them again");
 }
 
+#[tokio::test]
+async fn the_server_hears_who_only_receives() {
+    let two = Two::new().await;
+    let (place, fake) = accounts_with(two.ids).await;
+    let (mut mac, mut linux) = (post(&two.scene, 0), post(&two.scene, 1));
+    *mac.server.line_mut() = line_to(&place, None);
+    *linux.server.line_mut() = line_to(&place, None);
+    for _ in 0..2 {
+        two.round(0, &mut mac, NOW).await;
+        two.round(1, &mut linux, NOW).await;
+    }
+    let machine = two.ids[0];
+    let forgets = linux.server.ask("forget", &Other { machine }).await;
+    assert_eq!(is_done(forgets), Ok(true));
+    let seen = mac.server.ask("account", &Nothing {}).await;
+    let seen: serde_json::Value = seen.unwrap();
+    assert_eq!(seen["machines"][0]["isForgotten"], false, "{seen}");
+    assert_eq!(seen["mayCancel"], true);
+    drop(fake);
+}
+
 #[test]
 fn the_post_is_as_the_contract_says() {
     use crate::client::tests::{contract, reads, writes};
@@ -284,7 +306,12 @@ fn the_post_is_as_the_contract_says() {
     let machine: MachineId = serde_json::from_value(forget["machine"].clone()).unwrap();
     let bytes = |text: &str| Bytes(text.as_bytes().to_vec());
     let notice = || bytes("a notice");
-    for action in ["say-bridge", "undo-bridge", "forget"] {
+    let bridged = Bridged {
+        machine,
+        other_controls: true,
+    };
+    writes("say-bridge", &bridged);
+    for action in ["undo-bridge", "forget"] {
         writes(action, &Other { machine });
     }
     for action in ["notice", "notices-read"] {

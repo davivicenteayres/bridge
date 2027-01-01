@@ -110,7 +110,7 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubSeat hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll; do
+for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubSeat hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll startAgainServer; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow

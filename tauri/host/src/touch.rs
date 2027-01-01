@@ -264,8 +264,13 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         if bridges.is_empty() && out.is_empty() && mail.is_empty() {
             return None;
         }
-        let mail = &mail;
-        let with = With { bridges, out, mail };
+        let controllers = self.host.controllers().await;
+        let with = With {
+            bridges,
+            controllers: &controllers,
+            out,
+            mail: &mail,
+        };
         let mut round = self.post.round(&with, &self.endpoint.addr(), now).await;
         for (from, text) in std::mem::take(&mut round.mail) {
             if self.host.reads_mail(from, &text).await {

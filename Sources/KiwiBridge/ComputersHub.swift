@@ -292,7 +292,9 @@ struct ComputersHubDemo: View {
 
     var body: some View {
         if starts {
-            StartAgainView(name: "Servidor", isAll: demo.wasForgottenByAll, forget: { starts = false }, start: { starts = false }, close: { starts = false })
+            StartAgainView(
+                name: demo.wasForgottenByServer ? "Servidor" : "Torre", isAll: demo.wasForgottenByAll, mayStart: !demo.wasForgottenByServer,
+                forget: { starts = false }, start: { starts = false }, close: { starts = false })
         } else if let joins {
             JoinDemo(joins) { self.joins = nil }
         } else if let host {

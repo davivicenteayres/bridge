@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::called::Called;
 use crate::client::System;
-use crate::computers::Listed;
+use crate::computers::{ForgotYou, Listed};
 use crate::confirm::{ConfirmKey, Role};
 use crate::crossing::bundle::{new_file, new_folder};
 use crate::crossing::ledger::sync_folder;
@@ -670,6 +670,18 @@ impl<K: Keys> Roster<K> {
 
     pub fn forgotten_by(&self) -> impl Iterator<Item = MachineId> {
         self.body.forgotten_by.keys().copied()
+    }
+
+    pub fn who_forgot_us(&self) -> impl Iterator<Item = ForgotYou> {
+        let by = self.body.forgotten_by.iter();
+        by.map(|(&machine, card)| ForgotYou {
+            machine,
+            controls: card.role == KeptRole::Controls,
+        })
+    }
+
+    pub fn was_shown_out(&self) -> bool {
+        self.who_forgot_us().any(|it| it.controls)
     }
 
     pub fn gone(&self) -> BTreeMap<MachineId, bool> {

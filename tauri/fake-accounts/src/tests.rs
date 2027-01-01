@@ -245,6 +245,35 @@ fn two_say_their_bridge_and_forgetting_cuts_it() {
     assert_eq!(linux.ask(&fake, "account", &json!({})), Err("accountEnded"));
 }
 
+#[test]
+fn a_linux_that_only_receives_cuts_its_bridge_and_nothing_else() {
+    let (fake, mac, linux) = (Fake::new(NAME).unwrap(), Computer::new(1), Computer::new(2));
+    for id in [mac.id(), linux.id()] {
+        fake.enter(1, id);
+    }
+    let to = |it: Id| json!({"machine": HEXLOWER.encode(&it)});
+    let says = |it: Id, other_controls: bool| json!({"machine": HEXLOWER.encode(&it), "otherControls": other_controls});
+    mac.ask(&fake, "say-bridge", &says(linux.id(), false))
+        .unwrap();
+    linux
+        .ask(&fake, "say-bridge", &says(mac.id(), true))
+        .unwrap();
+    let seen = |who: &Computer| who.ask(&fake, "account", &json!({})).unwrap();
+    assert_eq!(seen(&mac)["machines"][1]["isLinkedToYou"], true);
+    assert_eq!(
+        (&seen(&mac)["mayCancel"], &seen(&linux)["mayCancel"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(seen(&mac)["deletesNow"], false, "a second one entered");
+    linux.ask(&fake, "forget", &to(mac.id())).unwrap();
+    assert_eq!(seen(&mac)["machines"][0]["isForgotten"], false);
+    assert_eq!(seen(&mac)["mayCancel"], true);
+    let again = mac.ask(&fake, "say-bridge", &says(linux.id(), false));
+    assert_eq!(again, Err("forgotten"));
+    mac.ask(&fake, "forget", &to(linux.id())).unwrap();
+    assert_eq!(seen(&mac)["machines"][1]["isForgotten"], true);
+}
+
 #[tokio::test]
 async fn it_opens_only_here_and_says_the_no_it_is_told_to() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

@@ -231,6 +231,7 @@ pub const DEMO_COMPUTER_WORDS: [&str; 45] = [
     "hubHomeOff",
     "startAgain",
     "startAgainAll",
+    "startAgainServer",
     "join",
     "joinNumbers",
     "joinConfirm",

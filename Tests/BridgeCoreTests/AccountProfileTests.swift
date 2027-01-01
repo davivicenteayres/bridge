@@ -17,12 +17,12 @@ struct AccountProfileTests {
 
     private func one(
         _ number: UInt64, _ system: HostAccount.System = .mac, isYou: Bool = false, isLinked: Bool = false, isLoose: Bool = false,
-        isForgotten: Bool = false, isMet: Bool = true, today: Bool = false
+        isForgotten: Bool = false, isMet: Bool = true, today: Bool = false, byCode: Bool = false
     ) throws -> HostAccount.Computer {
         let since = try today ? at(2026, 12, 30, 14, 20) : at(2026, 12, 12, 9, 0)
         return HostAccount.Computer(
             number: number, since: UInt64(since.timeIntervalSince1970), saysItIs: system, machine: isMet ? try machine(number) : nil, isYou: isYou,
-            isLinkedToYou: isLinked, isLoose: isLoose, isForgotten: isForgotten, enteredByCode: false)
+            isLinkedToYou: isLinked, isLoose: isLoose, isForgotten: isForgotten, enteredByCode: byCode)
     }
 
     private func machine(_ number: UInt64) throws -> HostMachine {
@@ -31,14 +31,14 @@ struct AccountProfileTests {
 
     private func profile(
         _ machines: [HostAccount.Computer]? = nil, hasNoOwner: Bool = false, deletesNow: Bool = false, mayCancel: Bool = false,
-        deletion: HostAccount.Deletion? = nil, notDelivered: [UInt64] = []
+        deletion: HostAccount.Deletion? = nil, notDelivered: [UInt64] = [], controls: Bool = true
     ) throws -> AccountProfile {
         let usual = [try one(1, isYou: true, isLinked: true), try one(2, isLinked: true), try one(9, isMet: false, today: true)]
         return AccountProfile(
             account: HostAccount(
                 hasNoOwner: hasNoOwner, deletesNow: deletesNow, mayCancel: mayCancel, deletion: deletion, notDelivered: notDelivered,
                 machines: machines ?? usual),
-            computers: [HostComputer(machine: try machine(2), name: "Torre", system: .windows, controls: false, waiting: false)],
+            computers: [HostComputer(machine: try machine(2), name: "Torre", system: .windows, controls: controls, waiting: false)],
             owner: AccountOwner(name: "Ana", provider: .github), now: try at(2026, 12, 30, 15, 0), calendar: calendar)
     }
 
@@ -86,6 +86,18 @@ struct AccountProfileTests {
         #expect(try profile(deletion: .init(at: 0, askedBy: 1)).marked?.who == "Você pediu neste computador.")
         #expect(try profile(hasNoOwner: true, deletion: deletion).marked?.who.contains("cancele") == false)
         #expect(try profile().marked == nil)
+    }
+
+    @Test("quem só recebe, ou entrou por código, nunca é onde se cancela")
+    func onlyOneThatControlsCancels() throws {
+        let deletion = HostAccount.Deletion(at: 9, askedBy: 9)
+        let you = try one(1, isYou: true)
+        func cancel(_ other: HostAccount.Computer, controls: Bool = true) throws -> String? {
+            try profile([you, other], deletion: deletion, controls: controls).marked?.cancel
+        }
+        #expect(try cancel(one(2, isLinked: true)) == "Para cancelar, abra a Bridge em “Torre”.")
+        #expect(try cancel(one(2, isLinked: true), controls: false) == "Daqui não dá para cancelar.")
+        #expect(try cancel(one(2, isLinked: true, byCode: true)) == "Daqui não dá para cancelar.")
     }
 
     @Test("apagar diz quem ainda não soube que foi esquecido, e quanto demora daqui")

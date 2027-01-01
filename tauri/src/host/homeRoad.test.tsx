@@ -105,7 +105,7 @@ test("only a computer that is really joined counts as back", async () => {
 
 test("without a yes from here the screen says who, until it is closed", async () => {
   const told: [HostEvent, string][] = [
-    [{ kind: "forgotYou", by: [mac] }, "“Mac” esqueceu este Windows."],
+    [{ kind: "forgotYou", by: [{ machine: mac, controls: true }] }, "“Mac” esqueceu este Windows."],
     [
       { kind: "gone", all: [{ machine: mac, isFromHere: false }] },
       "“Mac” foi esquecido em outro computador seu.",

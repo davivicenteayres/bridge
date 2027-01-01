@@ -41,6 +41,7 @@ const words = [
   "hubHomeOff",
   "startAgain",
   "startAgainAll",
+  "startAgainServer",
   "join",
   "joinNumbers",
   "joinConfirm",

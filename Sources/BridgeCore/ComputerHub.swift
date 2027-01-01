@@ -309,6 +309,7 @@ public struct DemoHub: Sendable {
     public let isHomeOff: Bool
     public let startsAgain: Bool
     public let wasForgottenByAll: Bool
+    public let wasForgottenByServer: Bool
     public let news: [HostEvent]
     public let shows: DemoHostDesk.Shows?
     public let showsAllStuck: Bool
@@ -321,7 +322,7 @@ public struct DemoHub: Sendable {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubOrders",
-                "hubSeat", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll",
+                "hubSeat", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -348,6 +349,7 @@ public struct DemoHub: Sendable {
         forgets = word == "hubForgot"
         startsAgain = word.hasPrefix("startAgain")
         wasForgottenByAll = word == "startAgainAll"
+        wasForgottenByServer = word == "startAgainServer"
         isAway = word == "hubAway"
         let same = isAway || word == "hubOne" || word == "hubHomeForget" ? one(7, "Windows", .windows) : nil
         twin = same?.machine

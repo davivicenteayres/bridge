@@ -56,6 +56,8 @@ struct Account {
     machines: BTreeMap<Id, Machine>,
     said: BTreeSet<(Id, Id)>,
     met: BTreeSet<(Id, Id)>,
+    only_receives: BTreeSet<(Id, Id)>,
+    by_code: BTreeSet<(Id, Id)>,
     forgot: BTreeSet<(Id, Id)>,
     keys: BTreeMap<Id, String>,
     letters: BTreeMap<(Id, Id), String>,
@@ -139,6 +141,14 @@ struct Nothing {}
 #[serde(deny_unknown_fields)]
 struct Other {
     machine: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Bridged {
+    machine: String,
+    #[serde(default)]
+    other_controls: bool,
 }
 
 #[derive(Deserialize)]
@@ -312,12 +322,12 @@ impl House {
             "code-delete" => {
                 let Nothing {} = read(body)?;
                 self.code_of(from)?;
-                self.delete(from, true)
+                self.delete(from)
             }
             "delete" => {
                 let Proof { pass, secret } = read(body)?;
                 self.proved(from, &pass, &secret)?;
-                self.delete(from, false)
+                self.delete(from)
             }
             _ => self.account_of(from)?.answer(from, action, body),
         }
@@ -363,14 +373,13 @@ impl House {
         Ok(json!({"state": "entered", "profile": profile, "account": hash(&[PERSON])}))
     }
 
-    fn delete(&mut self, from: Id, by_code: bool) -> Said {
+    fn delete(&mut self, from: Id) -> Said {
         let account = self.account_of(from)?;
         if account.home != PERSON {
             return Err("anotherAccount");
         }
         let account = account.account;
-        let is_alone = account.machines.len() == 1;
-        if is_alone || (account.is_first(from) && !by_code) {
+        if account.was_always_alone() {
             self.end(from);
             return Ok(json!({"state": "deleted"}));
         }
@@ -428,7 +437,10 @@ impl Inside<'_> {
                 }
                 account.deletion = None;
             }
-            "say-bridge" => account.say(from, other(body)?)?,
+            "say-bridge" => {
+                let bridged: Bridged = read(body)?;
+                account.say(from, id(&bridged.machine)?, bridged.other_controls)?;
+            }
             "undo-bridge" => account.undo(from, other(body)?),
             "forget" => account.forget(from, other(body)?)?,
             "was-not-me" => {
@@ -555,18 +567,62 @@ impl Account {
         others.filter(move |it| self.has_bridge(machine, *it))
     }
 
+    fn was_always_alone(&self) -> bool {
+        self.drawn == 1 && self.machines.len() == 1
+    }
+
+    fn number(&self, machine: Id) -> Option<u64> {
+        self.machines.get(&machine).map(|it| it.number)
+    }
+
+    fn without_power(&self) -> BTreeSet<Id> {
+        let mut without = BTreeSet::new();
+        let mut oldest_first: Vec<_> = self.machines.iter().collect();
+        oldest_first.sort_by_key(|(_, it)| it.number);
+        for (&machine, about) in oldest_first {
+            let is_told = self.met.iter().any(|&(one, other)| {
+                let is_ours = one == machine || other == machine;
+                let other = if one == machine { other } else { one };
+                let only_receives = self.only_receives.contains(&(machine, other))
+                    && self.number(other) < Some(about.number)
+                    && !without.contains(&other);
+                is_ours && (self.by_code.contains(&(machine, other)) || only_receives)
+            });
+            if is_told {
+                without.insert(machine);
+            }
+        }
+        without
+    }
+
+    fn carries(&self, one: Id, other: Id) -> bool {
+        let is_marked = |it| self.only_receives.contains(it) || self.by_code.contains(it);
+        self.met.contains(&pair(one, other)) && ![(one, other), (other, one)].iter().any(is_marked)
+    }
+
     fn group(&self, machine: Id) -> BTreeSet<Id> {
-        let (mut group, mut to_see) = (BTreeSet::from([machine]), vec![machine]);
+        let mut group = BTreeSet::from([machine]);
+        let without = self.without_power();
+        let stands = |it: Id| !self.is_forgotten(it) && !without.contains(&it);
+        if !stands(machine) {
+            return group;
+        }
+        let mut to_see = vec![machine];
         while let Some(one) = to_see.pop() {
             for &other in self.machines.keys() {
-                let has_met = self.met.contains(&pair(one, other));
-                let is_out = self.is_forgotten(one) || self.is_forgotten(other);
-                if has_met && !is_out && group.insert(other) {
+                if self.carries(one, other) && stands(other) && group.insert(other) {
                     to_see.push(other);
                 }
             }
         }
         group
+    }
+
+    fn linked_to(&self, machine: Id) -> BTreeSet<Id> {
+        let group = self.group(machine);
+        let others = self.machines.keys().filter(|it| !self.is_forgotten(**it));
+        let near = others.filter(|it| group.iter().any(|one| self.met.contains(&pair(*one, **it))));
+        group.iter().chain(near).copied().collect()
     }
 
     fn age(&self, group: &BTreeSet<Id>) -> Option<u64> {
@@ -575,20 +631,39 @@ impl Account {
     }
 
     fn is_first(&self, machine: Id) -> bool {
-        let there = self.machines.values().filter(|it| !it.is_forgotten);
-        let first = there.map(|it| it.number).min();
-        !self.is_forgotten(machine) && self.age(&self.group(machine)) == first
+        let without = self.without_power();
+        let has_power = |it: Id| !self.is_forgotten(it) && !without.contains(&it);
+        let all: BTreeSet<Id> = self
+            .machines
+            .keys()
+            .copied()
+            .filter(|it| has_power(*it))
+            .collect();
+        has_power(machine) && self.age(&self.group(machine)) == self.age(&all)
     }
 
-    fn say(&mut self, by: Id, with: Id) -> Result<(), &'static str> {
+    fn say(&mut self, by: Id, with: Id, other_controls: bool) -> Result<(), &'static str> {
         if by == with {
             return Err("sameGroup");
         }
         if !self.machines.contains_key(&with) {
             return Err("notThere");
         }
-        if self.is_forgotten(by) || self.is_forgotten(with) {
+        let is_cut = self.has_forgotten(by, with);
+        if self.is_forgotten(by) || self.is_forgotten(with) || is_cut {
             return Err("forgotten");
+        }
+        if !self.met.contains(&pair(by, with)) {
+            for (one, other) in [(by, with), (with, by)] {
+                if self.machines.get(&one).is_some_and(|it| it.by_code) {
+                    self.by_code.insert((one, other));
+                }
+            }
+            if other_controls {
+                self.only_receives.remove(&(with, by));
+            } else {
+                self.only_receives.insert((with, by));
+            }
         }
         self.said.insert((by, with));
         if self.said.contains(&(with, by)) {
@@ -613,8 +688,9 @@ impl Account {
         if self.is_forgotten(by) && !self.forgot.contains(&(gone, by)) {
             return Err("forgotten");
         }
+        let has_power = !self.without_power().contains(&by);
         self.forgot.insert((by, gone));
-        if let Some(it) = self.machines.get_mut(&gone) {
+        if let Some(it) = self.machines.get_mut(&gone).filter(|_| has_power) {
             it.is_forgotten = true;
         }
         self.undo(by, gone);
@@ -632,14 +708,14 @@ impl Account {
         let mut machines = self.machines.iter();
         let gone = machines.find(|(_, it)| it.number == number);
         let gone = *gone.ok_or("notThere")?.0;
-        if self.is_forgotten(by) {
+        if self.is_forgotten(by) || self.without_power().contains(&by) {
             return Err("noPower");
         }
         if self.is_forgotten(gone) {
             return Err("forgotten");
         }
         let ours = self.group(by);
-        if ours.contains(&gone) {
+        if self.linked_to(by).contains(&gone) {
             return Err("sameGroup");
         }
         if self.age(&self.group(gone)) <= self.age(&ours) {
@@ -649,6 +725,8 @@ impl Account {
         let stays = |(a, b): &(Id, Id)| *a != gone && *b != gone;
         self.said.retain(stays);
         self.met.retain(stays);
+        self.only_receives.retain(stays);
+        self.by_code.retain(stays);
         self.forgot.retain(stays);
         self.letters.retain(|it, _| stays(it));
         self.notices.retain(|it, _| stays(it));
@@ -660,7 +738,7 @@ impl Account {
     fn seen_by(&self, from: Id, home: u8) -> Value {
         let is_seen =
             |it: Id| it == from || !self.is_forgotten(from) || self.forgot.contains(&(it, from));
-        let group = self.group(from);
+        let linked = self.linked_to(from);
         let mut machines: Vec<_> = self.machines.iter().filter(|it| is_seen(*it.0)).collect();
         machines.sort_by_key(|(_, it)| it.number);
         let shown = machines.iter().map(|(id, it)| {
@@ -672,7 +750,7 @@ impl Account {
                 "saysItIs": it.system,
                 "machine": has_met.then(|| HEXLOWER.encode(&id)),
                 "isYou": is_you,
-                "isLinkedToYou": group.contains(&id),
+                "isLinkedToYou": linked.contains(&id),
                 "isLoose": false,
                 "isForgotten": it.is_forgotten,
                 "enteredByCode": it.by_code,
@@ -686,7 +764,7 @@ impl Account {
         json!({
             "account": hash(&[home]),
             "hasNoOwner": false,
-            "deletesNow": self.machines.len() == 1 || self.is_first(from),
+            "deletesNow": self.was_always_alone(),
             "mayCancel": self.is_first(from),
             "deletion": deletion.map(|(at, by)| json!({"at": at, "askedBy": by})),
             "notDelivered": waiting.map(|it| it.number).collect::<Vec<_>>(),

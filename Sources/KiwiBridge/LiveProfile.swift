@@ -143,12 +143,13 @@ struct LivePonte: View {
     private var known: [HostComputer] { host.computers.filter { !$0.waiting } }
 
     var body: some View {
-        if let by = account.forgotYou.first, isAsking || account.joining?.wasForgotten == true {
-            let isAll = host.computers.allSatisfy { account.forgotYou.contains($0.machine) }
+        if let by = account.whoForgotYou, isAsking || account.joining?.wasForgotten == true {
+            let forgot = Set(account.forgotYou.map(\.machine))
+            let isAll = by.controls && host.computers.allSatisfy { forgot.contains($0.machine) }
             StartAgainView(
-                name: account.names[by], isAll: isAll, problem: account.problem?.line, isBusy: account.doing != nil,
+                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, problem: account.problem?.line, isBusy: account.doing != nil,
                 forget: {
-                    account.act(.forget(by))
+                    account.act(.forget(by.machine))
                     if !isAll { leave() }
                 }, start: { account.act(.startAgain) }, close: leave)
         } else if let joining = account.joining {

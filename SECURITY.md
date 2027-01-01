@@ -54,6 +54,9 @@ The accounts server only exists so your computers can find each other. The relay
 - **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
 - **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "Não fui eu" ("It wasn't me").
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
+- **Any computer in the account can ask to delete it.** It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
+- **A computer that only receives has no say in the account.** It can't cancel a deletion or take anyone out, and if it forgets another computer, only the bridge between them ends. To join again, it starts over as a new computer. This also holds for one that joined by code and later signed in with the browser.
+- If one that only receives joined the account before your Mac or Windows, a computer that came in between them is older than yours, and yours can't take it out. Check the list when you join.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.
 - The relay sees which identity talks to which, when, and how much. It doesn't see the content, or whose they are.
 - A forgotten computer can keep passing through the relay for up to 5 minutes, or an hour while the accounts server is down. The others refuse it all the same.

@@ -46,6 +46,7 @@ struct Left {
 
 pub struct With<'a> {
     pub bridges: &'a BTreeSet<MachineId>,
+    pub controllers: &'a BTreeSet<MachineId>,
     pub out: &'a BTreeSet<MachineId>,
     pub mail: &'a BTreeMap<MachineId, Mail>,
 }
@@ -93,6 +94,13 @@ struct AddressPut {
 #[derive(Serialize)]
 struct Other {
     machine: MachineId,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Bridged {
+    machine: MachineId,
+    other_controls: bool,
 }
 
 #[derive(Deserialize)]
@@ -180,7 +188,11 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
         for machine in wanted.bridges {
             if with.iter().all(|it| it.machine != *machine) {
                 round.has_news |= !self.said.contains_key(machine);
-                self.say_bridge(*machine, now).await?;
+                let bridged = Bridged {
+                    machine: *machine,
+                    other_controls: wanted.controllers.contains(machine),
+                };
+                self.say_bridge(bridged, now).await?;
             }
         }
         let address = serde_json::to_vec(&packed(ours)).unwrap_or_default();
@@ -313,16 +325,20 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
 
     #[cfg(test)]
     pub(crate) async fn says_bridge_for_tests(&self, machine: MachineId) {
-        let other = Other { machine };
-        let said = self.server.ask("say-bridge", &other).await;
+        let bridged = Bridged {
+            machine,
+            other_controls: true,
+        };
+        let said = self.server.ask("say-bridge", &bridged).await;
         assert_eq!(is_done(said), Ok(true));
     }
 
-    async fn say_bridge(&mut self, machine: MachineId, now: u64) -> Result<(), ServerError> {
+    async fn say_bridge(&mut self, bridged: Bridged, now: u64) -> Result<(), ServerError> {
+        let machine = bridged.machine;
         if !is_due(self.said.get(&machine).copied(), SAY_AGAIN_AFTER, now) {
             return Ok(());
         }
-        if is_done(self.server.ask("say-bridge", &Other { machine }).await)? {
+        if is_done(self.server.ask("say-bridge", &bridged).await)? {
             self.said.insert(machine, now);
         }
         Ok(())

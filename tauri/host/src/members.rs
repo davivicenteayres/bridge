@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::called::Called;
-use crate::computers::Listed;
+use crate::computers::{ForgotYou, Listed};
 use crate::forgetting::{Mail, Notice};
 use crate::joining::{JoinKeys, delete_left_keys};
 use crate::order::OrderSignature;
@@ -54,6 +54,12 @@ pub trait Members: Send + Sync {
     }
     fn forgotten_by(&self) -> Vec<MachineId> {
         Vec::new()
+    }
+    fn who_forgot_us(&self) -> Vec<ForgotYou> {
+        Vec::new()
+    }
+    fn controllers(&self) -> BTreeSet<MachineId> {
+        BTreeSet::new()
     }
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         BTreeMap::new()
@@ -224,6 +230,14 @@ impl<K: JoinKeys + Send> Members for Book<K> {
 
     fn forgotten_by(&self) -> Vec<MachineId> {
         self.list().forgotten_by().collect()
+    }
+
+    fn who_forgot_us(&self) -> Vec<ForgotYou> {
+        self.list().who_forgot_us().collect()
+    }
+
+    fn controllers(&self) -> BTreeSet<MachineId> {
+        self.list().controllers()
     }
 
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
