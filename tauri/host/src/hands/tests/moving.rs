@@ -679,7 +679,7 @@ async fn one_that_could_not_be_stopped_goes_on_untouched_and_hears_messages() {
     assert_ne!(there.say().await, not(Why::Moving));
 }
 
-const fn stopped(code: Code) -> Stopped {
+pub(super) const fn stopped(code: Code) -> Stopped {
     Stopped {
         process: None,
         code,

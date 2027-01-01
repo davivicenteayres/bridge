@@ -383,6 +383,10 @@ impl CoreHands {
     }
 
     pub fn has_one_open(&self) -> bool {
+        self.has_one_open_at(now())
+    }
+
+    pub(crate) fn has_one_open_at(&self, _now: u64) -> bool {
         let Ok((known, unreadable)) = self.crossings() else {
             return true;
         };

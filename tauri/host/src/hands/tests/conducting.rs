@@ -1325,3 +1325,36 @@ impl CoreHands {
         tokio::time::sleep(time).await;
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn one_arriving_holds_the_start_over_between_two_pieces_and_not_once_it_stopped() {
+    let (from, to) = (There::new(), receiver());
+    assert!(!to.hands.has_one_open());
+    let taking = Taking {
+        crossing: super::moving::id('a'),
+        agent: AGENT.to_owned(),
+        total: from.left('a').await,
+        landing: landing(),
+    };
+    let take = serde_json::to_string(&Moving::Take(taking)).unwrap();
+    let took = to.hands.act(MAC, Action::Move, &take, &|| true).await;
+    assert_eq!(took, Outcome::Followed(Followed::Have(0)));
+    assert!(to.hands.has_one_open(), "nothing runs between two pieces");
+    assert!(!to.hands.has_one_open_at(now() + MAY_STILL_GO + 5));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_paused_here_holds_the_start_over_however_old_it_is() {
+    let there = There::new();
+    let ledger = there.arrivals.ledger();
+    let id = super::moving::id('a');
+    let stopped = super::moving::stopped(crate::crossing::ledger::Code::AllSent);
+    ledger.paused(&id, MAC, AGENT, stopped, 100).unwrap();
+    there.agent().status = None;
+    assert!(there.hands.has_one_open());
+    assert!(there.hands.has_one_open_at(now() + 30 * MAY_STILL_GO));
+    there.agent().comes_back = true;
+    let on = there.hands.turn_on_here(&id, May::TurnOn).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert!(!there.hands.has_one_open());
+}
