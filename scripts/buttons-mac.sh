@@ -58,6 +58,7 @@ quit() {
 }
 saved() { grep -q "\"$1\"" "$HOME/Library/Application Support/KiwiBridge/presets.json"; }
 kept() { [ "$(defaults read "$bundle" "$1" 2>/dev/null)" = "$2" ] || fail "'$1' devia ter ficado '$2'"; }
+settings_left() { { defaults read "$1" 2>/dev/null || true; } | tr -d '{}[:space:]'; }
 bundle=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
 
 start agents
@@ -184,6 +185,7 @@ sleep 2
 left=$(find "$data" -maxdepth 1 -name 'KiwiBridge*')
 [ -z "$left" ] || fail "ficou: $left"
 [ ! -e "$HOME/Library/Logs/Bridge" ] || fail "o log voltou: $(cat "$HOME/Library/Logs/Bridge/"*)"
-! defaults read "$bundle" 2>/dev/null || fail "os ajustes do app ficaram"
+left=$(settings_left "$bundle")
+[ -z "$left" ] || fail "ajustes do app que ficaram: $left"
 [ -f "$talk" ] || fail "apagar os dados da Bridge levou a conversa"
 echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets e Ajustes fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."
