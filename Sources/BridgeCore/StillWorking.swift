@@ -22,7 +22,7 @@ public struct StillWorking: Sendable, Equatable {
 
     init(why: Why, naming: [BackgroundSession], busy: [BackgroundSession], waited: Duration) {
         self.init(
-            why: why, names: naming.map { $0.name ?? $0.shortID ?? "um agente" }, sessionIDs: Set(busy.compactMap(\.sessionID)),
+            why: why, names: naming.map { $0.name ?? $0.shortID ?? Words.People.someAgent }, sessionIDs: Set(busy.compactMap(\.sessionID)),
             waited: MacParker.waitWords(seconds: Int(waited.components.seconds)))
     }
 

@@ -47,7 +47,7 @@ struct HostPanelTests {
     private let computer: HostComputer
 
     init() throws {
-        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         computer = try #require(HostComputer.demo)
     }
 

@@ -160,7 +160,7 @@ public struct MacParker: Sendable {
         for (item, outcome) in stopped { finish(item.agent, outcome) }
         let asked = Set(agents.map(\.claudeSessionID))
         let opened = await sessions.list().sessions.filter { $0.kind == .background && $0.isAlive && $0.sessionID.map(asked.contains) == false }
-        if !opened.isEmpty { onEvent(.openedMeanwhile(opened.map { $0.name ?? $0.shortID ?? "um agente" })) }
+        if !opened.isEmpty { onEvent(.openedMeanwhile(opened.map { $0.name ?? $0.shortID ?? Words.People.someAgent })) }
         return outcomes
     }
 

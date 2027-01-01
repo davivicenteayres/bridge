@@ -1,0 +1,856 @@
+{
+  "box": {
+    "open": {
+      "pt": "abrir o agente “{agent}” no computador “{there}”",
+      "en": "open the agent “{agent}” on the computer “{there}”"
+    },
+    "message": {
+      "pt": "mandar a sua mensagem ao agente “{agent}” no computador “{there}”",
+      "en": "send your message to the agent “{agent}” on the computer “{there}”"
+    },
+    "sendAway": {
+      "pt": "levar o agente “{agent}” para o computador “{there}”",
+      "en": "move the agent “{agent}” to the computer “{there}”"
+    },
+    "bringHere": {
+      "pt": "trazer o agente “{agent}” do computador “{there}” para cá",
+      "en": "move the agent “{agent}” here from the computer “{there}”"
+    },
+    "join": {
+      "pt": "juntar este computador ao que mostra o número {number}",
+      "en": "link this computer to the one showing the number {number}"
+    },
+    "vouch": {
+      "pt": "autorizar em “{there}” o computador que mostra o número {number}",
+      "en": "approve on “{there}” the computer showing the number {number}"
+    },
+    "forget": {
+      "pt": "tirar “{agent}” do computador “{there}”, e com ele os que ele deixou entrar lá. Este continua",
+      "en": "remove “{agent}” from the computer “{there}”, along with any it let in there. This one stays"
+    },
+    "lookAndStop": {
+      "pt": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
+      "en": "let this computer see and stop the agents on the computer “{there}” for 24 hours"
+    },
+    "everything": {
+      "pt": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas",
+      "en": "let this computer see, open, stop, move and message the agents on the computer “{there}” for 24 hours"
+    }
+  },
+  "stuck": {
+    "turnOn": {
+      "pt": "“{agent}” está neste computador, mas parado.",
+      "en": "“{agent}” is on this computer, but stopped."
+    },
+    "turnOnAnyway": {
+      "pt": "Não sei se “{agent}” chegou em {there}. Aqui ele está parado. Se ele estiver ligado lá e você ligar aqui também, ficam dois.",
+      "en": "I can't tell if “{agent}” reached {there}. Here it is stopped. If it is running there and you start it here too, there will be two."
+    },
+    "cancel": {
+      "pt": "“{agent}” vinha de {there} e parou no caminho. Se você cancelar, ele volta a funcionar lá, assim que os dois computadores se falarem.",
+      "en": "“{agent}” was coming from {there} and stopped on the way. If you cancel, it starts working there again as soon as the two computers can talk."
+    },
+    "takeBack": {
+      "pt": "“{agent}” está parado aqui e em {there}. Se você ligar aqui, ele continua com a conversa deste computador, e a outra não se apaga: fica guardada em {there}.",
+      "en": "“{agent}” is stopped here and on {there}. If you start it here, it goes on with this computer's conversation. The other one is not deleted: it is kept on {there}."
+    },
+    "choose": {
+      "pt": "“{agent}” está ligado aqui e em {there}, e cada um seguiu a sua conversa. Escolha qual fica. O outro para, e a conversa dele não se apaga: fica guardada no computador dele.",
+      "en": "“{agent}” is running here and on {there}, and each went on with its own conversation. Choose which one stays. The other stops, and its conversation is not deleted: it is kept on its computer."
+    },
+    "talkHere": {
+      "pt": "A conversa daqui mudou {when}{more}.",
+      "en": "The conversation here changed {when}{more}."
+    },
+    "talkThere": {
+      "pt": "A de {there} mudou {when}{more}.",
+      "en": "The one on {there} changed {when}{more}."
+    },
+    "keptTalk": {
+      "pt": "“{agent}” voltou para este computador com outra conversa. A que estava aqui não se apagou: está inteira em {folder}.",
+      "en": "“{agent}” came back to this computer with a different conversation. The one that was here was not deleted: it is all in {folder}."
+    },
+    "many": {
+      "pt": "{count} agentes precisam de você.",
+      "en": "{count} agents need you."
+    },
+    "unreadable": {
+      "pt": "Não consigo ler o registro de algumas mudanças ({count}), e por isso nenhum agente muda de computador. Se você voltou a uma versão antiga da Bridge, atualize-a antes de mais nada. Se você deixar esse registro de lado, eles voltam a poder mudar. Nada é apagado.",
+      "en": "I can't read the record of some moves ({count}), so no agent can change computers. If you went back to an older Bridge, update it first. If you set that record aside, agents can move again. Nothing is deleted."
+    },
+    "keptAside": {
+      "pt": "Alguém mudou arquivos na pasta de “{agent}” durante uma mudança que não deu certo. A pasta voltou ao que era antes, e guardei essas mudanças à parte. Para as recuperar, abra um terminal em {folder} e rode: git branch recuperado {commit}",
+      "en": "Someone changed files in the folder of “{agent}” during a move that didn't work. The folder is back to how it was, and I kept those changes aside. To get them back, open a terminal in {folder} and run: git branch recovered {commit}"
+    }
+  },
+  "noPresets": {
+    "linux": {
+      "pt": "Nenhum preset pode abrir em {there}. No terminal dele, rode: bridge-host allow",
+      "en": "No preset can open on {there}. In its terminal, run: bridge-host allow"
+    },
+    "other": {
+      "pt": "Nenhum preset pode abrir em {there}. Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”.",
+      "en": "No preset can open on {there}. In its Bridge, under Presets, turn on “Can open from another computer”."
+    }
+  },
+  "update": {
+    "agent": {
+      "pt": "Atualize a Bridge daqui",
+      "en": "Update Bridge here"
+    },
+    "hint": {
+      "pt": "Esta Bridge ainda não conhece este tipo de agente",
+      "en": "This Bridge doesn't know this kind of agent yet"
+    },
+    "presets": {
+      "pt": "{there} tem presets de agentes que esta Bridge ainda não conhece. Atualize a Bridge daqui.",
+      "en": "{there} has presets for agents this Bridge doesn't know yet. Update Bridge here."
+    }
+  },
+  "steps": {
+    "asking": {
+      "pt": "“{agent}”: falando com {there}…",
+      "en": "“{agent}”: talking to {there}…"
+    },
+    "askingFirst": {
+      "pt": "Perguntando a {there} se “{agent}” está lá…",
+      "en": "Asking {there} if “{agent}” is there…"
+    },
+    "confirming": {
+      "pt": "“{agent}”: esperando você confirmar…",
+      "en": "“{agent}”: waiting for you to confirm…"
+    },
+    "going": {
+      "pt": "Levando “{agent}”: {percent}%",
+      "en": "Moving “{agent}” there: {percent}%"
+    },
+    "coming": {
+      "pt": "Trazendo “{agent}”: {percent}%",
+      "en": "Moving “{agent}” here: {percent}%"
+    },
+    "big": {
+      "pt": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
+      "en": "The conversation of “{agent}” is {size} MB and there is no direct path to {there}. It should take about {time}. The agent stays stopped while you decide."
+    },
+    "slow": {
+      "pt": "Você usou a passagem pela internet mais do que o normal este mês. Até {day}, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual.",
+      "en": "You used the internet path more than usual this month. Until {day}, moving an agent may take longer. On the same network, or with a direct link, nothing changes."
+    },
+    "claude": {
+      "pt": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide.",
+      "en": "The changes coming with “{agent}” touch Claude Code's permissions and settings for this project. The agent stays stopped while you decide."
+    }
+  },
+  "code": {
+    "title": {
+      "pt": "Código",
+      "en": "Code"
+    },
+    "looking": {
+      "pt": "Vendo o código da pasta…",
+      "en": "Looking at the code in the folder…"
+    },
+    "send": {
+      "pt": "Levar também o código",
+      "en": "Move the code too"
+    },
+    "bring": {
+      "pt": "Trazer também o código",
+      "en": "Move the code too"
+    },
+    "branch": {
+      "pt": "Vai a branch “{branch}”, com o que ainda não tem commit.",
+      "en": "The branch “{branch}” goes, with everything not committed yet."
+    },
+    "branchComes": {
+      "pt": "Vem a branch “{branch}”, com o que ainda não tem commit.",
+      "en": "The branch “{branch}” comes, with everything not committed yet."
+    },
+    "changed": {
+      "pt": "Arquivos mudados: {count}.",
+      "en": "Changed files: {count}."
+    },
+    "new": {
+      "pt": "Arquivos novos: {files}.",
+      "en": "New files: {files}."
+    },
+    "newMore": {
+      "pt": "Arquivos novos: {files} e mais {count}.",
+      "en": "New files: {files} and {count} more."
+    },
+    "newProject": {
+      "pt": "{project} (projeto novo)",
+      "en": "{project} (new project)"
+    },
+    "makes": {
+      "pt": "“{project}” ainda não existe em {there}. Vai ser criada uma pasta nova para ele, dentro da pasta padrão de lá.",
+      "en": "“{project}” doesn't exist on {there} yet. A new folder will be created for it, inside the default folder there."
+    },
+    "makesHere": {
+      "pt": "“{project}” ainda não existe neste computador. Vai ser criada uma pasta nova para ele, dentro da pasta padrão.",
+      "en": "“{project}” doesn't exist on this computer yet. A new folder will be created for it, inside the default folder."
+    },
+    "apart": {
+      "pt": "{there} só recebe. Por isso o código abre numa pasta nova, ao lado da pasta do projeto, que não muda.",
+      "en": "{there} is receive-only. So the code opens in a new folder, next to the project folder, which doesn't change."
+    },
+    "apartThrough": {
+      "pt": "A conversa passou por {there}, que só recebe. Por isso o código abre numa pasta nova, ao lado da pasta do projeto, que não muda.",
+      "en": "The conversation went through {there}, which is receive-only. So the code opens in a new folder, next to the project folder, which doesn't change."
+    },
+    "noAddress": {
+      "pt": "O endereço do repositório não vem. Junte-o você, se quiser mandar o código para o GitHub.",
+      "en": "The repository address doesn't come along. Add it yourself if you want to push the code to GitHub."
+    },
+    "someoneElse": {
+      "pt": "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
+      "en": "Another agent works in this folder. Its work goes too."
+    },
+    "ignored": {
+      "pt": "O que o .gitignore esconde, como .env, não vai.",
+      "en": "What .gitignore hides, like .env, doesn't go."
+    },
+    "ignoredComes": {
+      "pt": "O que o .gitignore esconde, como .env, não vem.",
+      "en": "What .gitignore hides, like .env, doesn't come."
+    },
+    "stays": {
+      "pt": "Os arquivos ficam também na pasta de onde saem. Se você mudar os dois lados, vai ter de escolher.",
+      "en": "The files also stay in the folder they leave. If you change both sides, you will have to choose."
+    },
+    "needsFolder": {
+      "pt": "Para o código ir junto, escolha a pasta do projeto.",
+      "en": "To move the code too, choose the project folder."
+    },
+    "onlyTalk": {
+      "pt": "Só a conversa vai. O código fica onde está.",
+      "en": "Only the conversation goes. The code stays where it is."
+    },
+    "cannot": {
+      "pt": "Só a conversa vai: {why}.",
+      "en": "Only the conversation goes: {why}."
+    },
+    "notSeen": {
+      "pt": "Só a conversa vai. Não consegui ver o código da pasta.",
+      "en": "Only the conversation goes. I couldn't see the code in the folder."
+    },
+    "see": {
+      "pt": "Ver o que muda",
+      "en": "See what changes"
+    },
+    "ordersTitle": {
+      "pt": "O que muda nas ordens do Claude",
+      "en": "What changes in Claude Code's permissions and settings"
+    },
+    "ordersNote": {
+      "pt": "Estes arquivos dizem ao Claude o que ele pode fazer sem perguntar e que programas ele abre. Aceite só se reconhecer as mudanças.",
+      "en": "These files tell Claude Code what it can do without asking and which programs it opens. Accept only if you recognize the changes."
+    },
+    "ordersCome": {
+      "pt": "Estas mudanças vêm de {there}.",
+      "en": "These changes come from {there}."
+    },
+    "ordersGo": {
+      "pt": "Estas mudanças saem deste computador e vão valer em {there}.",
+      "en": "These changes leave this computer and will apply on {there}."
+    },
+    "refusing": {
+      "pt": "Se você não aceitar, o agente continua onde está, com o código dele.",
+      "en": "If you don't accept, the agent stays where it is, with its code."
+    },
+    "added": {
+      "pt": "Arquivo novo",
+      "en": "New file"
+    },
+    "removed": {
+      "pt": "Arquivo apagado",
+      "en": "Deleted file"
+    },
+    "edited": {
+      "pt": "Arquivo mudado",
+      "en": "Changed file"
+    },
+    "counts": {
+      "pt": "linhas que entram: {come}, linhas que saem: {go}",
+      "en": "lines added: {come}, lines removed: {go}"
+    },
+    "onlyMode": {
+      "pt": "O texto é o mesmo. Muda só a permissão de executar o arquivo.",
+      "en": "The text is the same. Only the permission to run the file changes."
+    },
+    "cut": {
+      "pt": "Mostrado só em parte: o arquivo é comprido demais para caber aqui.",
+      "en": "Shown only in part: the file is too long to fit here."
+    },
+    "skips": {
+      "pt": "linhas iguais",
+      "en": "unchanged lines"
+    },
+    "comes": {
+      "pt": "Entra",
+      "en": "Added"
+    },
+    "goes": {
+      "pt": "Sai",
+      "en": "Removed"
+    },
+    "lastMinute": {
+      "pt": "Falta menos de 1 minuto para responder. Sem resposta, é como não aceitar.",
+      "en": "Less than 1 minute left to answer. No answer counts as not accepting."
+    },
+    "accept": {
+      "pt": "Aceitar e continuar",
+      "en": "Accept and continue"
+    },
+    "refuse": {
+      "pt": "Não aceitar",
+      "en": "Don't accept"
+    },
+    "someoneElseComes": {
+      "pt": "Outro agente trabalha nessa pasta. O trabalho dele também vem.",
+      "en": "Another agent works in that folder. Its work comes too."
+    },
+    "onlyTalkComes": {
+      "pt": "Só a conversa vem. O código fica onde está.",
+      "en": "Only the conversation comes. The code stays where it is."
+    },
+    "needsFolderComes": {
+      "pt": "Para o código vir junto, escolha a pasta do projeto.",
+      "en": "To move the code here too, choose the project folder."
+    },
+    "cannotComes": {
+      "pt": "Só a conversa vem: {why}.",
+      "en": "Only the conversation comes: {why}."
+    },
+    "notSeenComes": {
+      "pt": "Só a conversa vem. Não consegui ver o código da pasta.",
+      "en": "Only the conversation comes. I couldn't see the code in the folder."
+    }
+  },
+  "ends": {
+    "arrived": {
+      "pt": "“{agent}” chegou {where} e já está ligado.",
+      "en": "“{agent}” arrived {where} and is already running."
+    },
+    "arrivedAsleep": {
+      "pt": "“{agent}” chegou {where}, mas não ligou.",
+      "en": "“{agent}” arrived {where}, but didn't start."
+    },
+    "arrivedCopy": {
+      "pt": "“{agent}” chegou {where}, mas o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia.",
+      "en": "“{agent}” arrived {where}, but Claude Code opened a copy of the conversation and I couldn't stop that copy."
+    },
+    "stillListed": {
+      "pt": "Ele continua na lista do Claude {origin}, parado: outro programa ainda pode acordá-lo.",
+      "en": "It is still in the Claude Code list {origin}, stopped: another program could still wake it."
+    },
+    "stayed": {
+      "pt": "“{agent}” continua {origin}: {why}.",
+      "en": "“{agent}” is still {origin}: {why}."
+    },
+    "stayedAsleep": {
+      "pt": "“{agent}” continua {origin}, mas parado: {why}.",
+      "en": "“{agent}” is still {origin}, but stopped: {why}."
+    },
+    "unsettled": {
+      "pt": "Ainda não sei onde “{agent}” ficou: {why}. A Bridge volta a perguntar sozinha.",
+      "en": "I don't know yet where “{agent}” ended up: {why}. Bridge will ask again by itself."
+    },
+    "twoAwake": {
+      "pt": "“{agent}” está ligado aqui e em {there}. Pare um dos dois.",
+      "en": "“{agent}” is running here and on {there}. Stop one of them."
+    },
+    "onHere": {
+      "pt": "“{agent}” está ligado aqui.",
+      "en": "“{agent}” is running here."
+    },
+    "onHereAsleep": {
+      "pt": "“{agent}” ficou aqui, mas não ligou.",
+      "en": "“{agent}” stayed here, but didn't start."
+    },
+    "onHereCopy": {
+      "pt": "O Claude Code abriu uma cópia da conversa de “{agent}” e não consegui parar essa cópia.",
+      "en": "Claude Code opened a copy of the conversation of “{agent}” and I couldn't stop that copy."
+    },
+    "cancelledComing": {
+      "pt": "A mudança foi cancelada.",
+      "en": "The move was canceled."
+    },
+    "setAside": {
+      "pt": "Pronto: os agentes podem voltar a mudar de computador.",
+      "en": "Done: agents can change computers again."
+    },
+    "stopped": {
+      "pt": "“{agent}” parou.",
+      "en": "“{agent}” stopped."
+    },
+    "stoppedListed": {
+      "pt": "“{agent}” parou, mas continua na lista de {there}.",
+      "en": "“{agent}” stopped, but is still in the list on {there}."
+    },
+    "opened": {
+      "pt": "“{agent}” abriu em {there}.",
+      "en": "“{agent}” opened on {there}."
+    },
+    "openedNotRead": {
+      "pt": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
+      "en": "“{agent}” opened on {there}. I couldn't read what it showed when it opened: check if it is waiting for an answer."
+    },
+    "delivered": {
+      "pt": "Mensagem entregue a “{agent}”.",
+      "en": "Message delivered to “{agent}”."
+    },
+    "queued": {
+      "pt": "“{agent}” está trabalhando. A mensagem é entregue quando ele terminar.",
+      "en": "“{agent}” is working. The message will be delivered when it finishes."
+    },
+    "queuedBehindPermission": {
+      "pt": "“{agent}” está parado, à espera da resposta a um pedido de permissão. Responda em {there}, e a mensagem é entregue depois.",
+      "en": "“{agent}” is waiting for an answer to a permission request. Answer it on {there}, and the message is delivered after that."
+    },
+    "refused": {
+      "pt": "Não deu certo: {why}.",
+      "en": "It didn't work: {why}."
+    },
+    "noRoad": {
+      "pt": "{there} não respondeu. Nada mudou.",
+      "en": "{there} didn't answer. Nothing changed."
+    },
+    "notSent": {
+      "pt": "Não consegui mandar o pedido a {there}. Nada mudou.",
+      "en": "I couldn't send the request to {there}. Nothing changed."
+    },
+    "notConfirmed": {
+      "pt": "Não foi confirmado. Nada mudou.",
+      "en": "It wasn't confirmed. Nothing changed."
+    },
+    "boxFailed": {
+      "pt": "Não deu para abrir a confirmação. Nada mudou.",
+      "en": "The confirmation couldn't open. Nothing changed."
+    },
+    "cancelled": {
+      "pt": "Você cancelou.",
+      "en": "You canceled."
+    },
+    "unsure": {
+      "pt": "Não sei se foi feito: a ligação caiu antes da resposta. Veja em {there} antes de tentar de novo.",
+      "en": "I can't tell if it was done: the connection dropped before the answer. Check on {there} before trying again."
+    },
+    "forgotten": {
+      "pt": "{there} não está mais ligado a este computador.",
+      "en": "{there} is no longer linked to this computer."
+    },
+    "joinAgain": {
+      "pt": "A ligação com {there} ficou pela metade. Junte os dois de novo.",
+      "en": "The link with {there} was left half done. Link the two again."
+    },
+    "notAnswered": {
+      "pt": "{there} não respondeu.",
+      "en": "{there} didn't answer."
+    },
+    "tooLong": {
+      "pt": "A mensagem é comprida demais. Nada foi mandado.",
+      "en": "The message is too long. Nothing was sent."
+    },
+    "notOpen": {
+      "pt": "A Bridge não conseguiu ligar aos outros computadores. Nada mudou.",
+      "en": "Bridge couldn't connect to the other computers. Nothing changed."
+    }
+  },
+  "because": {
+    "notConfirmed": {
+      "pt": "não foi confirmado",
+      "en": "it wasn't confirmed"
+    },
+    "boxFailed": {
+      "pt": "não deu para abrir a confirmação",
+      "en": "the confirmation couldn't open"
+    },
+    "lineLost": {
+      "pt": "a ligação com {there} caiu",
+      "en": "the connection with {there} dropped"
+    },
+    "cancelled": {
+      "pt": "você cancelou",
+      "en": "you canceled"
+    },
+    "twoAwake": {
+      "pt": "ele está ligado nos dois computadores",
+      "en": "it is running on both computers"
+    },
+    "forgotten": {
+      "pt": "{there} não está mais ligado a este computador",
+      "en": "{there} is no longer linked to this computer"
+    },
+    "joinAgain": {
+      "pt": "a ligação com {there} ficou pela metade; junte os dois de novo",
+      "en": "the link with {there} was left half done; link the two again"
+    },
+    "noAnswer": {
+      "pt": "ninguém respondeu em 2 minutos",
+      "en": "nobody answered within 2 minutes"
+    }
+  },
+  "leftOut": {
+    "skipsPermissions": {
+      "pt": "Abriu sem o ⚡.",
+      "en": "Opened without ⚡."
+    },
+    "readsOutside": {
+      "pt": "Abriu sem ler fora da pasta do projeto.",
+      "en": "Opened without reading outside the project folder."
+    },
+    "notOpenFromOutside": {
+      "pt": "Este preset não está marcado para abrir de fora.",
+      "en": "This preset isn't set to open from another computer."
+    },
+    "claudeCodeWontRead": {
+      "pt": "O Claude Code daquele computador não aceita essa opção.",
+      "en": "Claude Code on that computer doesn't accept this option."
+    },
+    "through": {
+      "pt": "A conversa passou por {through}, que só recebe.",
+      "en": "The conversation went through {through}, which is receive-only."
+    }
+  },
+  "why": {
+    "notUnderstood": {
+      "pt": "o outro computador não entendeu o pedido",
+      "en": "the other computer didn't understand the request"
+    },
+    "kindUnknown": {
+      "pt": "a Bridge de {there} ainda não conhece este tipo de agente. Atualize a Bridge de lá",
+      "en": "Bridge on {there} doesn't know this kind of agent yet. Update Bridge there"
+    },
+    "listUnread": {
+      "pt": "não consegui ler a lista de agentes",
+      "en": "I couldn't read the list of agents"
+    },
+    "notFound": {
+      "pt": "esse agente não está mais na lista",
+      "en": "that agent is no longer in the list"
+    },
+    "inTerminal": {
+      "pt": "o agente está aberto num terminal, e só dá pra mexer nele por lá",
+      "en": "the agent is open in a terminal, and can only be handled there"
+    },
+    "notRunning": {
+      "pt": "o agente não está ligado",
+      "en": "the agent isn't running"
+    },
+    "parked": {
+      "pt": "o agente está guardado porque o Windows foi liberado",
+      "en": "the agent is paused because everything on Windows was paused"
+    },
+    "presetsUnread": {
+      "pt": "não consegui ler os presets",
+      "en": "I couldn't read the presets"
+    },
+    "presetClosed": {
+      "pt": "esse preset não existe lá ou não está marcado para abrir de fora",
+      "en": "that preset doesn't exist there or isn't set to open from another computer"
+    },
+    "projectOutside": {
+      "pt": "esse projeto não está nas Pastas dos projetos",
+      "en": "that project isn't in Project folders"
+    },
+    "noStandardFolder": {
+      "pt": "falta escolher a pasta padrão nesse computador",
+      "en": "that computer has no default folder chosen yet"
+    },
+    "badMessage": {
+      "pt": "a mensagem está vazia ou é comprida demais",
+      "en": "the message is empty or too long"
+    },
+    "nameTaken": {
+      "pt": "já há um agente com esse nome",
+      "en": "there is already an agent with that name"
+    },
+    "needsPerson": {
+      "pt": "o Claude Code pede uma resposta de uma pessoa nesse computador",
+      "en": "Claude Code needs an answer from someone at that computer"
+    },
+    "needsAnswer": {
+      "pt": "o agente está esperando uma resposta",
+      "en": "the agent is waiting for an answer"
+    },
+    "tooManyWaiting": {
+      "pt": "já há mensagens demais esperando esse agente",
+      "en": "too many messages are already waiting for that agent"
+    },
+    "tooManyOrders": {
+      "pt": "o outro computador está com pedidos demais",
+      "en": "the other computer has too many requests"
+    },
+    "orderRefused": {
+      "pt": "o outro computador recusou o pedido",
+      "en": "the other computer refused the request"
+    },
+    "notDelivered": {
+      "pt": "a mensagem não foi entregue",
+      "en": "the message wasn't delivered"
+    },
+    "unsure": {
+      "pt": "o outro computador não disse se foi feito",
+      "en": "the other computer didn't say if it was done"
+    },
+    "stoppedNotBack": {
+      "pt": "ele parou e não voltou a ligar",
+      "en": "it stopped and didn't start again"
+    },
+    "stopped": {
+      "pt": "o agente foi parado",
+      "en": "the agent was stopped"
+    },
+    "forgotten": {
+      "pt": "os dois computadores não estão mais ligados",
+      "en": "the two computers are no longer linked"
+    },
+    "waitedTooLong": {
+      "pt": "o agente não ficou livre a tempo",
+      "en": "the agent wasn't free in time"
+    },
+    "busy": {
+      "pt": "o agente está trabalhando",
+      "en": "the agent is working"
+    },
+    "messagesWaiting": {
+      "pt": "há mensagens esperando esse agente",
+      "en": "there are messages waiting for that agent"
+    },
+    "codeToSend": {
+      "pt": "há código nessa pasta que ainda não foi enviado",
+      "en": "there is code in that folder that hasn't been pushed yet"
+    },
+    "codeNotThere": {
+      "pt": "a pasta desse projeto não tem Git nesse computador",
+      "en": "that project's folder has no Git on that computer"
+    },
+    "codeBelow": {
+      "pt": "o agente está numa pasta de dentro do projeto, e só dá pra levar o projeto inteiro",
+      "en": "the agent is in a folder inside the project, and only the whole project can move"
+    },
+    "codeNoBranch": {
+      "pt": "o projeto não está em nenhuma branch, ou ainda não tem nenhum commit",
+      "en": "the project isn't on any branch, or has no commits yet"
+    },
+    "codeShallow": {
+      "pt": "essa cópia do projeto não tem o histórico inteiro do Git",
+      "en": "this copy of the project doesn't have the full Git history"
+    },
+    "codeMidway": {
+      "pt": "há um merge, um rebase ou outra operação do Git pela metade nessa pasta",
+      "en": "a merge, a rebase or another Git operation is unfinished in that folder"
+    },
+    "codeFilters": {
+      "pt": "o projeto usa filtros do Git, como o LFS, e ainda não sei levá-los",
+      "en": "the project uses Git filters, like LFS, and I can't move those yet"
+    },
+    "codeHidden": {
+      "pt": "há mudanças em arquivos que o Git foi mandado esconder",
+      "en": "there are changes in files Git was told to hide"
+    },
+    "codeInnerRepo": {
+      "pt": "há outro repositório dentro da pasta do projeto",
+      "en": "there is another repository inside the project folder"
+    },
+    "codeOtherRepo": {
+      "pt": "a pasta desse projeto, no computador de destino, é de outro repositório",
+      "en": "that project's folder, on the destination computer, belongs to another repository"
+    },
+    "codeFolderChanged": {
+      "pt": "há trabalho sem commit na pasta do projeto, no computador de destino",
+      "en": "there is uncommitted work in the project folder on the destination computer"
+    },
+    "codeSomeoneThere": {
+      "pt": "outro agente está usando essa pasta no computador de destino",
+      "en": "another agent is using that folder on the destination computer"
+    },
+    "codeLosesCommits": {
+      "pt": "a mesma branch tem, no computador de destino, commits que se perderiam",
+      "en": "the same branch has commits on the destination computer that would be lost"
+    },
+    "codeBranchElsewhere": {
+      "pt": "essa branch já está aberta em outra pasta do computador de destino",
+      "en": "that branch is already open in another folder on the destination computer"
+    },
+    "codeNames": {
+      "pt": "há nomes de arquivo que não servem no computador de destino",
+      "en": "some file names don't work on the destination computer"
+    },
+    "codeTooBig": {
+      "pt": "o código é grande demais",
+      "en": "the code is too big"
+    },
+    "codeFolderTaken": {
+      "pt": "já existe um projeto ou uma pasta com esse nome no computador de destino, e não mexi neles",
+      "en": "a project or folder with that name already exists on the destination computer, and I didn't touch it"
+    },
+    "codeFolderGone": {
+      "pt": "a pasta onde o código dele estava já não existe",
+      "en": "the folder where its code was no longer exists"
+    },
+    "olderThere": {
+      "pt": "o outro computador não conhece este pedido. Atualize a Bridge de lá",
+      "en": "the other computer doesn't know this request. Update Bridge there"
+    },
+    "codeLink": {
+      "pt": "a pasta .claude tem um atalho para outro lugar, e isso não sei levar",
+      "en": "the .claude folder has a shortcut to another place, and I can't move that"
+    },
+    "codeNewFiles": {
+      "pt": "apareceram arquivos novos na pasta depois que você conferiu",
+      "en": "new files appeared in the folder after you checked"
+    },
+    "codeNotAccepted": {
+      "pt": "as ordens para o Claude que vinham com o código não foram aceitas",
+      "en": "the changes to Claude Code's permissions and settings that came with the code weren't accepted"
+    },
+    "codeNotUndone": {
+      "pt": "não consegui deixar a pasta do projeto como estava",
+      "en": "I couldn't put the project folder back as it was"
+    },
+    "codeUnread": {
+      "pt": "não consegui ler ou gravar o código do projeto",
+      "en": "I couldn't read or write the project's code"
+    },
+    "talkUnread": {
+      "pt": "não consegui ler ou gravar a conversa",
+      "en": "I couldn't read or write the conversation"
+    },
+    "talkUnpackable": {
+      "pt": "a conversa tem algo que não sei levar",
+      "en": "the conversation has something I can't move"
+    },
+    "talkTooBig": {
+      "pt": "a conversa é grande demais",
+      "en": "the conversation is too big"
+    },
+    "talkChanged": {
+      "pt": "a conversa mudou no meio do caminho",
+      "en": "the conversation changed along the way"
+    },
+    "didNotLeave": {
+      "pt": "o agente não parou",
+      "en": "the agent didn't stop"
+    },
+    "noRoom": {
+      "pt": "falta espaço no disco",
+      "en": "there isn't enough disk space"
+    },
+    "talkTwice": {
+      "pt": "essa conversa está em mais de uma pasta nesse computador",
+      "en": "that conversation is in more than one folder on that computer"
+    },
+    "talkNotTheSame": {
+      "pt": "já existe lá outra conversa com o mesmo identificador",
+      "en": "another conversation with the same identifier already exists there"
+    },
+    "folderName": {
+      "pt": "o nome da pasta não serve para guardar a conversa",
+      "en": "the folder name can't be used to store the conversation"
+    },
+    "copyAwake": {
+      "pt": "o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia",
+      "en": "Claude Code opened a copy of the conversation and I couldn't stop that copy"
+    },
+    "stillRunning": {
+      "pt": "o agente ainda está ligado",
+      "en": "the agent is still running"
+    },
+    "moving": {
+      "pt": "o agente está mudando de computador",
+      "en": "the agent is changing computers"
+    },
+    "oneAtATime": {
+      "pt": "já há outra mudança em andamento, e só dá uma de cada vez",
+      "en": "another move is already in progress, and only one can happen at a time"
+    },
+    "wentElsewhere": {
+      "pt": "“{agent}” já seguiu de {there} para outro computador",
+      "en": "“{agent}” already went on from {there} to another computer"
+    },
+    "crossingClosed": {
+      "pt": "essa mudança já acabou",
+      "en": "that move is already over"
+    },
+    "crossingsUnread": {
+      "pt": "não consegui ler o registro das mudanças",
+      "en": "I couldn't read the record of moves"
+    },
+    "failed": {
+      "pt": "algo falhou nesse computador",
+      "en": "something failed on that computer"
+    },
+    "notYet": {
+      "pt": "a Bridge desse computador ainda não sabe fazer isso",
+      "en": "Bridge on that computer can't do this yet"
+    },
+    "noClaude": {
+      "pt": "instale o Claude Code em “{there}” e tente de novo",
+      "en": "install Claude Code on “{there}” and try again"
+    },
+    "noClaudeOnServer": {
+      "pt": "não achei o Claude em “{there}”. Rode bridge-host find-claude no terminal dele",
+      "en": "I couldn't find Claude Code on “{there}”. Run bridge-host find-claude in its terminal"
+    },
+    "noClaudeHere": {
+      "pt": "instale o Claude Code neste computador e tente de novo",
+      "en": "install Claude Code on this computer and try again"
+    },
+    "worktreeThere": {
+      "pt": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele. Termine o trabalho onde ele está, ou guarde-o e abra lá um agente novo",
+      "en": "it still has a Claude Code worktree on the destination computer, and landing there could delete what is in it. Finish the work where it is, or save it and open a new agent there"
+    }
+  },
+  "bits": {
+    "here": {
+      "pt": "aqui",
+      "en": "here"
+    },
+    "on": {
+      "pt": "em {there}",
+      "en": "on {there}"
+    },
+    "minutes": {
+      "one": {
+        "pt": "{count} minuto",
+        "en": "{count} minute"
+      },
+      "other": {
+        "pt": "{count} minutos",
+        "en": "{count} minutes"
+      }
+    },
+    "today": {
+      "pt": "hoje",
+      "en": "today"
+    },
+    "yesterday": {
+      "pt": "ontem",
+      "en": "yesterday"
+    },
+    "onDay": {
+      "pt": "em {day}",
+      "en": "on {day}"
+    },
+    "at": {
+      "pt": "{day} às {clock}",
+      "en": "{day} at {clock}"
+    },
+    "noneNew": {
+      "pt": ", sem mensagens novas desde que se separaram",
+      "en": ", with no new messages since they split"
+    },
+    "moreNew": {
+      "one": {
+        "pt": ", com {count} mensagem nova desde que se separaram",
+        "en": ", with {count} new message since they split"
+      },
+      "other": {
+        "pt": ", com {count} mensagens novas desde que se separaram",
+        "en": ", with {count} new messages since they split"
+      }
+    }
+  }
+}

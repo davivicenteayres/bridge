@@ -205,7 +205,7 @@ export function HostNotices({
           act={() =>
             void store.ask(
               { kind: "sawKeptAside", crossing: kept.crossing, isTalk: kept.commit === null },
-              shownAs("", another),
+              shownAs("", another()),
             )
           }
         />
@@ -237,7 +237,7 @@ export function HostNotices({
         <StuckCard
           line={unreadable}
           button="Deixar de lado"
-          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another))}
+          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another()))}
         />
       )}
       {alone.map((errand) => (

@@ -284,7 +284,7 @@ struct ComputersHubDemo: View {
 
     init(
         _ demo: DemoHub, book: FirstOpenBook = FirstOpenColors.book,
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder))
     ) {
         self.demo = demo
         self.book = book

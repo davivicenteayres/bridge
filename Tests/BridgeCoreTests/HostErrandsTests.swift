@@ -6,7 +6,7 @@ import Testing
 @Suite struct HostErrandsTests {
     private static let file = URL(filePath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appending(path: "Resources/host-phrases.json")
+        .appending(path: "Resources/words/host.json")
 
     private let phrases: HostPhrases
     private let there: HostMachine
@@ -109,7 +109,10 @@ import Testing
         let folder = FileManager.default.temporaryDirectory.appending(path: "phrases-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for changed in [whole.replacing("\"busy\":", with: "\"other\":"), whole.replacing("\"why\": {", with: "\"why\": {\"x\": \"y\",")] {
+        for changed in [
+            whole.replacing("\"busy\":", with: "\"other\":"), whole.replacing("\"why\": {", with: "\"why\": {\"x\": {\"pt\": \"y\", \"en\": \"y\"},"),
+            whole.replacing("\"en\": \"Code\"", with: "\"en\": \"\""),
+        ] {
             let file = folder.appending(path: "x.json")
             try Data(changed.utf8).write(to: file)
             #expect(changed != whole && HostPhrases.load(file) == nil)
@@ -231,7 +234,7 @@ import Testing
         let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 15)))
         let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
             let date = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
-            return HostPhrases.when(Calendar.current.date(from: date) ?? now, now: now)
+            return phrases.when(Calendar.current.date(from: date) ?? now, now: now)
         }
         #expect(at(2026, 3, 1, 10, 12) == "hoje às 10:12")
         #expect(at(2026, 2, 28, 23, 59) == "ontem às 23:59")

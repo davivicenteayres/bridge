@@ -3,7 +3,7 @@ import BridgeCore
 import Observation
 
 extension HostComputer: Identifiable {
-    static let another = "outro computador"
+    static var another: String { Words.People.another }
     static let demo = HostMachine(String(repeating: "02", count: 32)).map {
         HostComputer(machine: $0, name: "Servidor", system: .linux, controls: false, waiting: false)
     }
@@ -74,7 +74,7 @@ struct HostWarning: Equatable, Identifiable {
     static func here(
         in folder: URL = .applicationSupportDirectory.appending(path: "KiwiBridge/computers"),
         program: URL? = Bundle.main.url(forAuxiliaryExecutable: "bridge-host"),
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json")),
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder)),
         accounts: HostAccounts? = HostAccounts(Bundle.main.object(forInfoDictionaryKey: "KBAccounts") as? String)
     ) -> HostModel? {
         guard let program, let phrases else { return nil }
@@ -123,7 +123,7 @@ struct HostWarning: Equatable, Identifiable {
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 
     private func shown(_ who: HostWho?) -> HostShown {
-        guard let who else { return HostShown(agent: "um agente", there: HostComputer.another) }
+        guard let who else { return HostShown(agent: Words.People.someAgent, there: HostComputer.another) }
         let computer = computers.first { $0.machine == who.machine }
         return HostShown(agent: who.shown.agent, there: computer?.name ?? who.shown.there)
     }
@@ -149,7 +149,7 @@ struct HostWarning: Equatable, Identifiable {
     var unreadable: Int { errands.inSight.contains { !$0.isOver && $0.request == .setUnreadableAside } ? 0 : keptUnreadable }
 
     func shown(_ stuck: HostStuck) -> HostShown {
-        HostShown(agent: stuck.name ?? "um agente", there: name(of: stuck.with))
+        HostShown(agent: stuck.name ?? Words.People.someAgent, there: name(of: stuck.with))
     }
 
     func unstick(_ stuck: HostStuck) { ask(stuck.request, shown(stuck)) }
@@ -348,7 +348,7 @@ struct HostWarning: Equatable, Identifiable {
             if case .crossings(let known) = errand.ended {
                 (kept, keptUnreadable, keptAside) = (known.stuck, known.unreadable, known.kept)
                 for crossing in known.known {
-                    let shown = HostShown(agent: crossing.landing?.name ?? "um agente", there: HostComputer.another)
+                    let shown = HostShown(agent: crossing.landing?.name ?? Words.People.someAgent, there: HostComputer.another)
                     errands.name(crossing.id, HostWho(shown, on: crossing.with))
                 }
             }

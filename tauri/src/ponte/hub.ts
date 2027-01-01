@@ -10,7 +10,7 @@ import type {
 } from "../host/people.ts";
 import { stopOf } from "../host/stopped.ts";
 import type { HostView } from "../host/store.ts";
-import { clean, NAMELESS, type HostListed } from "../host/words.ts";
+import { clean, nameless, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
 
 export type Spoke = {
@@ -73,11 +73,11 @@ export const drawnAs = (system: System | null): Machine =>
   system === null ? "note" : machineOf[system];
 
 const isNameless = ({ name }: Pick<HostListed, "name">) =>
-  name === null || clean(name) === NAMELESS;
+  name === null || clean(name) === nameless();
 
 export function nameOf({ name, system }: Pick<HostListed, "name" | "system">): string {
-  const said = name === null ? NAMELESS : clean(name);
-  if (said !== NAMELESS) return said;
+  const said = name === null ? nameless() : clean(name);
+  if (said !== nameless()) return said;
   return system === null ? "Outro computador" : aSystem[system];
 }
 
@@ -212,7 +212,7 @@ function joined(
 
 const alone = (machine: AccountMachine, now: Date, told: string | undefined): Spoke => ({
   key: `account:${machine.number}`,
-  name: clean(told ?? "") === NAMELESS ? aSystem[machine.saysItIs] : clean(told ?? ""),
+  name: clean(told ?? "") === nameless() ? aSystem[machine.saysItIs] : clean(told ?? ""),
   line: "Sem ponte",
   under: enteredAt(machine.since, now),
   isWell: true,

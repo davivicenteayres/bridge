@@ -1,6 +1,3 @@
-pub const TITLE: &str = "Um computador espera a sua autorização";
-pub const BODY: &str = "Abra a Bridge para responder. O pedido acaba em poucos minutos.";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Waits {
     pub request: u64,

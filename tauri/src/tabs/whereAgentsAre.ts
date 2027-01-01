@@ -1,4 +1,5 @@
 import type { Spoke } from "../ponte/hub.ts";
+import { whereAgentsAre as said } from "../words/computers.ts";
 
 export type OtherPlace = { name: string; agents: number };
 
@@ -9,15 +10,10 @@ export function whereAgentsAre(
 ): string {
   const busy = others.filter(({ agents }) => agents > 0);
   const count = Number(here.has) + Number(there.has) + busy.length;
-  if (count > 1)
-    return others.length === 0
-      ? "Seus agentes estão nos dois computadores"
-      : `Seus agentes estão em ${count} computadores`;
+  if (count > 1) return others.length === 0 ? said.both() : said.many({ count });
   const [only] = busy;
-  if (only) return `Seus agentes estão em ${only.name}`;
-  return here.has
-    ? `Seus agentes estão aqui, no ${here.name}`
-    : `Seus agentes estão no ${there.name}`;
+  if (only) return said.only({ computer: only.name });
+  return here.has ? said.here({ computer: here.name }) : said.there({ computer: there.name });
 }
 
 export const otherPlaces = (

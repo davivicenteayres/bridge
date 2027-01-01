@@ -1,0 +1,105 @@
+{
+  "cases": [
+    {
+      "why": "quem já tinha a Bridge fica em português",
+      "saved": null,
+      "hadBridge": true,
+      "preferred": [
+        "en-US",
+        "pt-BR"
+      ],
+      "speaks": "pt"
+    },
+    {
+      "why": "uma instalação nova segue a primeira das duas que o sistema diz",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [
+        "en-US",
+        "pt-BR"
+      ],
+      "speaks": "en"
+    },
+    {
+      "why": "outra língua à frente não conta",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [
+        "fr-FR",
+        "pt-PT",
+        "en-GB"
+      ],
+      "speaks": "pt"
+    },
+    {
+      "why": "nenhuma das duas é inglês",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [
+        "fr-FR"
+      ],
+      "speaks": "en"
+    },
+    {
+      "why": "sem lista é inglês",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [],
+      "speaks": "en"
+    },
+    {
+      "why": "a escolha da pessoa manda",
+      "saved": "pt",
+      "hadBridge": false,
+      "preferred": [
+        "en-US"
+      ],
+      "speaks": "pt"
+    },
+    {
+      "why": "a escolha da pessoa manda, mesmo em quem já tinha",
+      "saved": "en",
+      "hadBridge": true,
+      "preferred": [
+        "pt-BR"
+      ],
+      "speaks": "en"
+    },
+    {
+      "why": "escolher o sistema segue o sistema, mesmo em quem já tinha",
+      "saved": "system",
+      "hadBridge": true,
+      "preferred": [
+        "en-US"
+      ],
+      "speaks": "en"
+    },
+    {
+      "why": "uma escolha que esta Bridge não conhece é como nenhuma",
+      "saved": "es",
+      "hadBridge": true,
+      "preferred": [
+        "en-US"
+      ],
+      "speaks": "pt"
+    },
+    {
+      "why": "maiúsculas e sublinhado são a mesma língua",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [
+        "PT_br"
+      ],
+      "speaks": "pt"
+    },
+    {
+      "why": "pti não é português",
+      "saved": null,
+      "hadBridge": false,
+      "preferred": [
+        "pti"
+      ],
+      "speaks": "en"
+    }
+  ]
+}

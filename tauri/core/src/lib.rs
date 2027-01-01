@@ -21,6 +21,7 @@ pub mod host_keeper;
 pub mod host_logins;
 pub mod host_page;
 pub mod instance;
+pub mod language;
 pub mod log;
 pub mod mac_view;
 mod models;
@@ -43,6 +44,7 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod waiting_notice;
 pub mod window;
+pub mod words;
 
 pub const VERSION: &str = match option_env!("KB_VERSION") {
     Some(version) => version,

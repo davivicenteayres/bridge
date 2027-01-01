@@ -1,0 +1,30 @@
+{
+  "whereAgentsAre": {
+    "both": {
+      "pt": "Seus agentes estão nos dois computadores",
+      "en": "Your agents are on both computers"
+    },
+    "many": {
+      "one": {
+        "pt": "Seus agentes estão em {count} computador",
+        "en": "Your agents are on {count} computer"
+      },
+      "other": {
+        "pt": "Seus agentes estão em {count} computadores",
+        "en": "Your agents are on {count} computers"
+      }
+    },
+    "only": {
+      "pt": "Seus agentes estão em {computer}",
+      "en": "Your agents are on {computer}"
+    },
+    "here": {
+      "pt": "Seus agentes estão aqui, no {computer}",
+      "en": "Your agents are here, on {computer}"
+    },
+    "there": {
+      "pt": "Seus agentes estão no {computer}",
+      "en": "Your agents are on {computer}"
+    }
+  }
+}

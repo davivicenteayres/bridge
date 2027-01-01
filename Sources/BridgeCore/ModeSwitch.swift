@@ -236,7 +236,7 @@ struct ModeRun: Sendable {
     }
 
     static func names(_ sessions: [BackgroundSession]) -> String {
-        sessions.map { $0.name ?? $0.shortID ?? "um agente" }.joined(separator: ", ")
+        sessions.map { $0.name ?? $0.shortID ?? Words.People.someAgent }.joined(separator: ", ")
     }
 
     func recordHistory(_ write: (GameHistoryStore) throws -> Void) {

@@ -14,9 +14,9 @@ public enum WhereAgentsAre {
     public static func title(here: String, hasHere: Bool, there: String, hasThere: Bool, others: [Place] = []) -> String {
         let busy = others.filter { $0.agents > 0 }
         let count = (hasHere ? 1 : 0) + (hasThere ? 1 : 0) + busy.count
-        if count > 1 { return others.isEmpty ? "Seus agentes estão nos dois computadores" : "Seus agentes estão em \(count) computadores" }
-        if let only = busy.first { return "Seus agentes estão em \(only.name)" }
-        return hasHere ? "Seus agentes estão aqui, no \(here)" : "Seus agentes estão no \(there)"
+        if count > 1 { return others.isEmpty ? Words.WhereAgentsAre.both : Words.WhereAgentsAre.many(count: count) }
+        if let only = busy.first { return Words.WhereAgentsAre.only(computer: only.name) }
+        return hasHere ? Words.WhereAgentsAre.here(computer: here) : Words.WhereAgentsAre.there(computer: there)
     }
 
     public static func others(_ spokes: [ComputerHub.Spoke], lists: [HostMachine: HostAgentList], besides twin: HostMachine?) -> [Place] {

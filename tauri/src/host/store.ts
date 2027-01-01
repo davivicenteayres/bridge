@@ -1,3 +1,4 @@
+import { people } from "../words/shared.ts";
 import {
   documentPage,
   lookWhileShown,
@@ -139,7 +140,7 @@ export function lineOf(errand: Errand): string {
 }
 
 function whoOf(view: HostView, who: Who | undefined): HostShown {
-  if (who === undefined) return shownAs("um agente", another);
+  if (who === undefined) return shownAs(people.someAgent(), another());
   const there = view.computers.find((one) => one.machine === who.machine)?.name;
   return shownAs(who.shown.agent, there ?? who.shown.there);
 }
@@ -160,7 +161,7 @@ export const unreadableOf = (view: HostView): string | null =>
     : unreadableLine(view.unreadable);
 
 export const shownOf = (view: HostView, { name, machine }: Stuck): HostShown =>
-  whoOf(view, { shown: shownAs(name ?? "um agente", another), machine });
+  whoOf(view, { shown: shownAs(name ?? people.someAgent(), another()), machine });
 
 export function warningsOf(view: HostView): { crossing: string; line: string }[] {
   const seen = view.errands.filter((one) => saysTwoAwake(one.ended)).map((one) => one.crossing);
@@ -174,7 +175,7 @@ export function warningsOf(view: HostView): { crossing: string; line: string }[]
 }
 
 export const nameOf = (view: HostView, machine: string) =>
-  view.computers.find((one) => one.machine === machine)?.name ?? another;
+  view.computers.find((one) => one.machine === machine)?.name ?? another();
 
 const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 
@@ -477,7 +478,7 @@ export class HostStore {
     this.asksAgain = this.isAsking;
     if (this.isAsking) return;
     this.isAsking = true;
-    void this.ask({ kind: "crossings" }, shownAs("", another));
+    void this.ask({ kind: "crossings" }, shownAs("", another()));
   }
 
   private lookAnew(computer: HostComputer): void {
@@ -510,7 +511,7 @@ export class HostStore {
       if (read && "crossings" in read) {
         const names = read.crossings.map(({ id, machine, name }) => [
           id,
-          this.view.names[id] ?? { shown: shownAs(name ?? "um agente", another), machine },
+          this.view.names[id] ?? { shown: shownAs(name ?? people.someAgent(), another()), machine },
         ]);
         const { stuck, unreadable, kept } = read;
         this.put({

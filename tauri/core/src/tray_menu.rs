@@ -7,6 +7,7 @@ use crate::host_keeper::Told;
 
 use crate::WindowsMode;
 use crate::waiting_notice::Waits;
+use crate::words::notices::tray;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,9 +37,9 @@ pub const fn quit_text(answers_others: bool) -> &'static str {
     }
 }
 
-pub const fn open_text(someone_waits: bool) -> &'static str {
+pub fn open_text(someone_waits: bool) -> &'static str {
     if someone_waits {
-        "Abrir a Bridge (um computador espera a sua autorização)"
+        tray::open_waiting()
     } else {
         "Abrir a Bridge"
     }
@@ -167,7 +168,7 @@ impl Answering {
     pub fn line(&self) -> String {
         let seen = self.seen();
         if seen.waits.is_some() {
-            return "Bridge: um computador espera a sua autorização".to_owned();
+            return tray::waiting().to_owned();
         }
         if seen.joined.is_empty() {
             return "Bridge".to_owned();

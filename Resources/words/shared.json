@@ -1,0 +1,16 @@
+{
+  "people": {
+    "nameless": {
+      "pt": "sem nome",
+      "en": "unnamed"
+    },
+    "someAgent": {
+      "pt": "um agente",
+      "en": "an agent"
+    },
+    "another": {
+      "pt": "outro computador",
+      "en": "another computer"
+    }
+  }
+}

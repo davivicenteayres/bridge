@@ -23,8 +23,8 @@ import UserNotifications
         Task {
             guard await isAllowed(), told == waiting else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Um computador espera a sua autorização"
-            content.body = "Abra a Bridge para responder. O pedido acaba em poucos minutos."
+            content.title = Words.Waits.title
+            content.body = Words.Waits.body
             content.sound = .default
             do {
                 try await center.add(UNNotificationRequest(identifier: Self.id, content: content, trigger: nil))

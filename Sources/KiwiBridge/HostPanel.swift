@@ -784,7 +784,7 @@ extension HostAgentList.Shown {
 
 struct HostPanelDemo: View {
     @Environment(AppModel.self) private var model
-    @State private var host = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+    @State private var host = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder))
         .map { HostModel(desk: DemoHostDesk(), phrases: $0) }
 
     static var form: String? {

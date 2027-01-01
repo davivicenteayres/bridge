@@ -296,7 +296,7 @@ public enum ComputerHub {
         let told = just.flatMap { just in waiting.contains { $0.machine == just } ? nil : "\(called(just)) foi esquecido." }
         return [told].compactMap(\.self)
             + waiting.map { one in
-                let others = one.notTold.map { names[$0] ?? "outro computador" }
+                let others = one.notTold.map { names[$0] ?? Words.People.another }
                 let all = others.count == 1 ? others[0] : others.dropLast().joined(separator: ", ") + " e " + (others.last ?? "")
                 return "\(called(one.machine)) foi esquecido. \(others.count == 1 ? "Ainda não soube" : "Ainda não souberam"): \(all)."
             }

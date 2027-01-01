@@ -1,0 +1,43 @@
+export type Language = "pt" | "en";
+
+export const SYSTEM = "system";
+
+const isLanguage = (value: unknown): value is Language => value === "pt" || value === "en";
+
+export function speaks(
+  saved: string | null,
+  hadBridge: boolean,
+  preferred: readonly string[],
+): Language {
+  if (isLanguage(saved)) return saved;
+  if (hadBridge && saved !== SYSTEM) return "pt";
+  return preferred.map((tag) => tag.toLowerCase().split(/[-_]/)[0]).find(isLanguage) ?? "en";
+}
+
+let spoken: Language = "pt";
+
+export const now = (): Language => spoken;
+export const speak = (language: Language): void => {
+  spoken = language;
+};
+
+export const locale = (): string => (spoken === "pt" ? "pt-BR" : "en-US");
+
+export type Spoken<Words> = Words extends { pt: string; en: string }
+  ? string
+  : { readonly [Key in keyof Words]: Spoken<Words[Key]> };
+
+type Leaf = { pt: string; en: string };
+const isLeaf = (value: object): value is Leaf => "pt" in value && "en" in value;
+
+export function spokenOf<Words extends object>(words: Words): Spoken<Words> {
+  const said = {};
+  for (const [key, value] of Object.entries(words) as [string, object][]) {
+    const inner = isLeaf(value) ? null : spokenOf(value);
+    Object.defineProperty(said, key, {
+      enumerable: true,
+      get: () => (isLeaf(value) ? value[spoken] : inner),
+    });
+  }
+  return said as Spoken<Words>;
+}
