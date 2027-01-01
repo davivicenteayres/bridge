@@ -39,7 +39,6 @@ actor Ours {
     let file: URL
     private(set) var agents: [Agent]
     private(set) var sent: Set<String> = []
-    private(set) var seen: [String: String] = [:]
 
     init(mac: any Computer, windows: any Computer, file: URL) throws {
         computers = [.mac: mac, .windows: windows]
@@ -88,13 +87,24 @@ actor Ours {
 
     func look(_ sessionID: String, on side: Side) async throws -> BackgroundSession? {
         try mine(sessionID)
-        let now = try await list(side).first { $0.sessionID == sessionID }
-        seen[sessionID] =
-            now.map {
-                "\($0.name ?? "sem nome") no \(side.rawValue): status \($0.status.map { "\($0)" } ?? "nenhum"), state \($0.state), "
-                    + "waitingFor \($0.waitingFor ?? "nada"), pid \($0.pid.map(String.init) ?? "nenhum")"
-            } ?? "\(sessionID.prefix(8)) fora da lista do \(side.rawValue)"
-        return now
+        return try await list(side).first { $0.sessionID == sessionID }
+    }
+
+    func whereTheyAre() async -> [String] {
+        var said: [String] = []
+        for side in [Side.mac, .windows] {
+            guard let there = try? await list(side) else {
+                said.append("não li a lista do \(side.rawValue)")
+                continue
+            }
+            for agent in agents {
+                guard let now = there.first(where: { $0.sessionID == agent.sessionID }) else { continue }
+                let state = [("status", now.status.map { "\($0)" }), ("state", now.state.map { "\($0)" }), ("waitingFor", now.waitingFor)]
+                    .map { "\($0) \($1 ?? "nenhum")" }.joined(separator: ", ")
+                said.append("\(now.name ?? agent.shortID) no \(side.rawValue): \(state), pid \(now.pid.map(String.init) ?? "nenhum")")
+            }
+        }
+        return said
     }
 
     func say(_ text: String, to sessionID: String, on side: Side) async throws -> MessageOutcome {

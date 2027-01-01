@@ -186,8 +186,7 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     func step(_ what: String, when ready: Bool = true, _ work: () async throws -> Void) async -> Bool {
         let passed = await lines.step(what, when: ready, work)
         if !passed, ready {
-            let open = Set(await world.ours.agents.map(\.sessionID))
-            for (id, what) in await world.ours.seen.sorted(by: { $0.key < $1.key }) where open.contains(id) { lines.note("visto por último: \(what)") }
+            for what in await world.ours.whereTheyAre() { lines.note("ao falhar, \(what)") }
         }
         if !passed, ready { await lines.step("fechar o agente do passo que falhou") { try await world.ours.closeAll() } }
         return passed
