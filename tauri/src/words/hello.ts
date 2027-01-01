@@ -91,7 +91,7 @@ export const approvalCard = {
     now() === "pt" ? "Esperando o Windows Hello…" : "Waiting for Windows Hello…",
   approve: (): string =>
     now() === "pt" ? "Aprovar com o Windows Hello" : "Approve with Windows Hello",
-  refuse: (): string => (now() === "pt" ? "Recusar" : "Decline"),
+  refuse: (): string => (now() === "pt" ? "Recusar" : "Don't approve"),
   expires: ({ left }: { left: string }): string =>
     now() === "pt" ? `Vence em ${left}` : `Expires in ${left}`,
   message: ({ count }: { count: number }): string =>
@@ -119,7 +119,7 @@ export const linkFooter = {
   looking: (): string =>
     now() === "pt" ? "Procurando o outro computador…" : "Looking for the other computer…",
   linked: ({ there }: { there: string }): string =>
-    now() === "pt" ? `${there} · conectado` : `${there} · connected`,
+    now() === "pt" ? `${there} · conectado` : `${there} · linked`,
   seenNow: ({ there }: { there: string }): string =>
-    now() === "pt" ? `${there} · conectado · visto agora` : `${there} · connected · seen now`,
+    now() === "pt" ? `${there} · conectado · visto agora` : `${there} · linked · seen now`,
 };

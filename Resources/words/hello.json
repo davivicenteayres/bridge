@@ -132,7 +132,7 @@
     },
     "refuse": {
       "pt": "Recusar",
-      "en": "Decline"
+      "en": "Don't approve"
     },
     "expires": {
       "pt": "Vence em {left}",
@@ -174,11 +174,11 @@
     },
     "linked": {
       "pt": "{there} · conectado",
-      "en": "{there} · connected"
+      "en": "{there} · linked"
     },
     "seenNow": {
       "pt": "{there} · conectado · visto agora",
-      "en": "{there} · connected · seen now"
+      "en": "{there} · linked · seen now"
     }
   }
 }
