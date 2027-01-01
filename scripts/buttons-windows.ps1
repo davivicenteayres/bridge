@@ -59,25 +59,30 @@ function Test-Says([string]$text) { return @(Get-Words | Where-Object { $_ -and 
 function Wait-Says([string]$text) { Wait-Until "a janela dizer '$text'" { Test-Says $text } }
 function Wait-Gone([string]$text) { Wait-Until "'$text' sair da janela" { (Test-Says "Agentes") -and -not (Test-Says $text) } }
 
-function Find-Button([string]$name, [switch]$Starts) {
+function Find-Button([string]$name, [switch]$Starts, [switch]$Last) {
+  $found = $null
   foreach ($element in @(Get-Elements)) {
     try {
-      $said = $element.Current.Name
+      $said = $element.Current.Name.Trim()
       $same = if ($Starts) { $said.StartsWith($name, [StringComparison]::Ordinal) } else { $said -ceq $name }
       if (-not $same -or -not $element.Current.IsEnabled) { continue }
       foreach ($kind in @([System.Windows.Automation.InvokePattern], [System.Windows.Automation.TogglePattern], [System.Windows.Automation.SelectionItemPattern])) {
         $press = $null
-        if ($element.TryGetCurrentPattern($kind::Pattern, [ref]$press)) { return $press }
+        if ($element.TryGetCurrentPattern($kind::Pattern, [ref]$press)) {
+          if (-not $Last) { return $press }
+          $found = $press
+          break
+        }
       }
     }
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
-  return $null
+  return $found
 }
 
-function Push-Button([string]$name, [switch]$Starts) {
+function Push-Button([string]$name, [switch]$Starts, [switch]$Last) {
   $script:press = $null
-  Wait-Until "haver o botão '$name' aceso" { $script:press = Find-Button $name -Starts:$Starts; $null -ne $script:press }
+  Wait-Until "haver o botão '$name' aceso" { $script:press = Find-Button $name -Starts:$Starts -Last:$Last; $null -ne $script:press }
   if ($script:press -is [System.Windows.Automation.InvokePattern]) { $script:press.Invoke() }
   elseif ($script:press -is [System.Windows.Automation.TogglePattern]) { $script:press.Toggle() }
   else { $script:press.Select() }
@@ -109,7 +114,7 @@ function Test-Chosen([string]$name) {
   foreach ($element in @(Get-Elements)) {
     try {
       $toggle = $null
-      if ($element.Current.Name -ceq $name -and $element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return $true }
+      if ($element.Current.Name.Trim() -ceq $name -and $element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$toggle) -and $toggle.Current.ToggleState -eq [System.Windows.Automation.ToggleState]::On) { return $true }
     }
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
@@ -245,7 +250,7 @@ try {
 
   Start-Step "mudar sem salvar, e descartar"
   Set-Field "Nome" "Outro nome"
-  Push-Button "Claude" -Starts
+  Push-Button "Builder" -Starts
   Wait-Says "Descartar o que você mudou?"
   Push-Button "Descartar"
   Wait-Gone "Descartar o que você mudou?"
@@ -261,8 +266,7 @@ try {
   if (-not (Test-Saved "Ensaio")) { throw "cancelar apagou o preset." }
   Push-Button "Apagar"
   Wait-Says "Apagar o preset Ensaio?"
-  $script:press = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Apagar" })
-  $script:press[-1].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Push-Button "Apagar" -Last
   Wait-Until "apagar o preset" { -not (Test-Saved "Ensaio") }
 
   Start-Step "modo e movimento, e abrir de novo"
