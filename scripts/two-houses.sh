@@ -15,7 +15,7 @@ cp "$place/linux/"* "$work/bin/"
 chmod 755 "$work" "$work/bin" "$work/bin/"*
 useradd --create-home kb
 chown kb:kb "$work/computers"
-apt-get update -qq && apt-get install -y -qq iptables >/dev/null 2>&1 || fail "o iptables não se instalou"
+apt-get update -qq && apt-get install -y -qq conntrack iptables >/dev/null 2>&1 || fail "o iptables não se instalou"
 
 step "a casa do Linux fica atrás de um roteador, e o Windows só chega à internet de mentira"
 windows=$(ip route | awk '/^default/ {print $3}')
@@ -39,7 +39,12 @@ iptables -P FORWARD ACCEPT
 in_router() { ip netns exec router "$@"; }
 in_casa() { ip netns exec casa "$@"; }
 in_router sysctl -qw net.ipv4.ip_forward=1
-in_router iptables -t nat -A POSTROUTING -o wan -j MASQUERADE
+router_gives() {
+  in_router iptables -t nat -F POSTROUTING
+  in_router iptables -t nat -A POSTROUTING -o wan -j MASQUERADE "$@"
+  in_router conntrack -F >/dev/null 2>&1
+}
+router_gives
 in_router iptables -P FORWARD DROP
 in_router iptables -P INPUT DROP
 in_router iptables -A FORWARD -i lan -o wan -j ACCEPT
@@ -70,7 +75,7 @@ for _ in {1..50}; do [ -s "$work/computers/relayed" ] && break; sleep 0.2; done
 [ -s "$work/computers/relayed" ] || fail "o relé não abriu"
 
 step "os dois chegam à internet de mentira, com o mesmo ouvido que a seguir não ouve nada, e nenhum chega à casa do outro"
-code=$(in_casa curl -s --cacert "$work/root.crt" -o /dev/null -w '%{http_code}' "$origin/go/x" || true)
+code=$(in_casa curl -s --max-time 20 --cacert "$work/root.crt" -o /dev/null -w '%{http_code}' "$origin/go/x" || true)
 [ "$code" = 400 ] || fail "o Linux não chega ao servidor: $code"
 code=$("$system/curl.exe" -s --ssl-no-revoke -o NUL -w '%{http_code}' "$origin/go/x" || true)
 [ "$code" = 400 ] || fail "o Windows não chega ao servidor: $code"
@@ -134,6 +139,23 @@ if grep -q 'S-1-5-32-544' "$work/log/who.log"; then fail "é administrador"; fi
 "$place/bin/person.exe" 'C:\kb-two\home' 0 'C:\Windows\System32\whoami.exe'
 
 step "a prova"
+(
+  now=direct
+  while sleep 0.2; do
+    wanted=$(cat "$work/computers/road" 2>/dev/null || true)
+    [ -n "$wanted" ] && [ "$wanted" != "$now" ] || continue
+    case "$wanted" in
+      relay) router_gives --random-fully ;;
+      direct)
+        router_gives
+        iptables -F INPUT
+        ;;
+      alone) iptables -I INPUT -d 10.88.0.1 -j DROP ;;
+    esac
+    now=$wanted
+    echo "$now" >"$work/computers/road-now"
+  done
+) &
 env=(HOME=/home/kb KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$work/bin/fake-claude" KB_TWO_ROOT="$work/root.crt" KB_TWO_FOLDER="$work/computers" KB_TWO_WINDOWS="$place" KB_TWO_WINDOWS_SEEN='C:\kb-two' KB_TWO_RELAYED="$work/computers/relayed")
 in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" "$work/bin/host-tests" --ignored --nocapture --exact \
   keyring::tests::two_houses::a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets | tee "$work/log/said.log" \

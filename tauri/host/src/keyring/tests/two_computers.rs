@@ -485,16 +485,18 @@ impl Computer {
     pub(super) fn enters(&mut self) {
         let errand = self.wants(&json!({"login": {"with": "github"}}));
         let page = self.news(errand, "openPage");
-        let jar = self.place.root.join("cookies");
-        let mut browser = Command::new("curl");
-        browser
-            .args(["-sSfL", "--max-time", "30"])
-            .arg("--cacert")
-            .arg(given("KB_TWO_ROOT"))
-            .args(["-b", "", "-c"])
-            .arg(jar)
-            .arg(page["url"].as_str().unwrap());
-        let said = browser.output().unwrap();
+        let place = &self.place;
+        let jar = place.sees(&place.root.join("cookies"));
+        let root = given("KB_TWO_ROOT");
+        let (curl, trusts) = if place.programs.windows.is_some() {
+            ("C:\\Windows\\System32\\curl.exe", vec!["--ssl-no-revoke"])
+        } else {
+            ("curl", vec!["--cacert", root.to_str().unwrap()])
+        };
+        let url = page["url"].as_str().unwrap();
+        let words = ["-sSfL", "--max-time", "30", "-b", "", "-c", &jar, url];
+        let words = [words.as_slice(), trusts.as_slice()].concat();
+        let said = output(place.runs(Path::new(curl), &words, &[], &place.root));
         assert!(said.status.success(), "{said:?}");
         let ended = self.news(errand, "ended");
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
@@ -568,6 +570,14 @@ impl Computer {
         step(&format!("voltou a chegar em {took:.1?}"));
         assert!(took < AFTER_REOPENING, "too slow for a person: {took:?}");
         took
+    }
+
+    pub(super) fn still_has(&mut self, other: &str) {
+        self.until("the other in the list", |line| {
+            let all = line["computers"].as_array()?;
+            let has = all.iter().any(|it| it["machine"] == other);
+            has.then_some(Value::Null)
+        });
     }
 
     pub(super) fn reaches(&mut self, other: &str) -> Value {
