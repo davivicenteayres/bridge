@@ -80,7 +80,7 @@ changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml .github/workflows/server.yml scripts/pack-server.sh scripts/test-accounts-service.sh scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 docs/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
+  scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Tests/shared/first-open.tsv; do
   changed true "$file" "$file"$'\n'
 done
@@ -148,6 +148,7 @@ in_job() {
 }
 in_job tauri-build "run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json"
 in_job tauri-build "run: ../scripts/stage-host.sh"
+in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
 in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
@@ -390,6 +391,31 @@ waits() {
     failed=$((failed + 1))
   fi
 }
+app_commands() {
+  local want=$1 what=$2 folder text
+  shift 2
+  local got=passa
+  rm -rf "$box/build"
+  while [ $# -gt 0 ]; do
+    folder=$box/build/$1/0123456789abcdef/out text=$2
+    shift 2
+    mkdir -p "$folder"
+    if [ -n "$text" ]; then echo "$text" >"$folder/allowed-commands.json"; fi
+  done
+  scripts/check-app-commands.sh "$box/build" >/dev/null 2>&1 || got=falha
+  if [ "$got" != "$want" ]; then
+    echo "  - check-app-commands devia dar '$want' e deu '$got': $what"
+    failed=$((failed + 1))
+  fi
+}
+none='{"commands":[],"has_app_acl":false}'
+app_commands passa "o app não tem lista, e a janela não chama plugins" bridge-app "" tauri "$none" tauri-plugin-notification "$none"
+app_commands falha "o app ganhou uma lista de permissões" bridge-app '{"commands":[],"has_app_acl":true}' tauri "$none"
+app_commands falha "a janela ganhou um comando do Tauri" bridge-app "" tauri '{"commands":["plugin:event|listen"],"has_app_acl":false}'
+app_commands falha "a janela ganhou um comando de plugin" bridge-app "" tauri "$none" tauri-plugin-notification '{"commands":["plugin:notification|notify"],"has_app_acl":false}'
+app_commands falha "a opção não valeu" bridge-app "" tauri "" tauri-plugin-notification "$none"
+app_commands falha "as pastas do build têm outro nome" bridge-app-0123 "" tauri "$none"
+
 mkdir -p "$box/waits"
 printf '%s\n' '$page = Wait-Page $app { param($seen) $seen -contains "Agentes" } "na abertura"' \
   'for ($i = 0; $i -lt 20 -and -not $back; $i++) {' '  Start-Sleep -Milliseconds 250' '  $back = $button.Current.IsEnabled' '}' >"$box/waits/good.ps1"
