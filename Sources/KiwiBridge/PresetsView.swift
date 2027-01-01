@@ -226,7 +226,7 @@ struct PresetsView: View {
                         ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
                     .labelsHidden().fixedSize()
-                    Text(Words.PresetFields.characterHint).scaledFont(.callout).foregroundStyle(.secondary)
+                    Text(Words.PresetFields.characterHint).scaledFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -256,7 +256,7 @@ struct PresetsView: View {
                             .background(.decide.opacity(0.15), in: .capsule)
                     }
                 }
-                Text(editor.saved.summary).foregroundStyle(.secondary)
+                Text(editor.saved.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if editor.saved.builtIn {
