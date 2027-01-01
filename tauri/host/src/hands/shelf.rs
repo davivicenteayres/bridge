@@ -57,6 +57,13 @@ impl Shelf {
         all.find(|preset| preset.id == id).ok_or(Why::PresetClosed)
     }
 
+    pub fn instructions(&self) -> Vec<String> {
+        let all = self.presets.load().unwrap_or_default().into_iter();
+        all.map(|preset| preset.extra_instructions)
+            .filter(|text| !text.trim().is_empty())
+            .collect()
+    }
+
     pub fn projects(&self) -> BTreeMap<String, String> {
         std::fs::read(self.folder.join("project-folders.json"))
             .ok()

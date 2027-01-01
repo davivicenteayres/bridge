@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -22,18 +22,31 @@ pub(super) fn read(
     cwd: &str,
     instructions: &[String],
 ) -> Option<Vec<String>> {
-    let job = home.join(".claude").join("jobs").join(short_id);
-    let text = std::fs::read(job.join("state.json")).ok()?;
+    let text = std::fs::read(state_of(home, short_id)).ok()?;
     let job: Job = serde_json::from_slice(&text).ok()?;
-    let has_worktree = in_claude_worktree(cwd)
-        || job
-            .rest
-            .iter()
-            .any(|(key, value)| key.to_lowercase().contains("worktree") && !value.is_null());
-    if has_worktree {
+    if in_claude_worktree(cwd) || has_worktree(&job) {
         return None;
     }
     known(&job.flags?, instructions)
+}
+
+pub(super) fn works_in_a_worktree(home: Option<&Path>, short_id: &str, cwd: &str) -> bool {
+    in_claude_worktree(cwd)
+        || home
+            .and_then(|home| std::fs::read(state_of(home, short_id)).ok())
+            .is_some_and(|text| {
+                serde_json::from_slice::<Job>(&text).map_or(true, |job| has_worktree(&job))
+            })
+}
+
+fn state_of(home: &Path, short_id: &str) -> PathBuf {
+    let jobs = home.join(".claude").join("jobs");
+    jobs.join(short_id).join("state.json")
+}
+
+fn has_worktree(job: &Job) -> bool {
+    let mut rest = job.rest.iter();
+    rest.any(|(key, value)| key.to_lowercase().contains("worktree") && !value.is_null())
 }
 
 fn in_claude_worktree(cwd: &str) -> bool {

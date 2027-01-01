@@ -107,8 +107,7 @@ impl Desk {
         let host = ClaudeHost::new(Computer::current(), Some("/opt/claude".to_owned()));
         let sessions = Sessions::new(host, runner.clone());
         let place = Place::new();
-        let kiwi = Kiwi::new(None, runner.clone());
-        let hands = CoreHands::new(sessions, kiwi, parked, shelf(&place));
+        let hands = CoreHands::new(sessions, parked, shelf(&place));
         Self {
             runner,
             hands,
@@ -184,7 +183,6 @@ async fn a_computer_without_claude_says_so_to_whoever_asks() {
         place.with_choices();
         let hands = CoreHands::with(
             Sessions::new(host, runner.clone()),
-            Kiwi::new(None, runner),
             Box::new(|| Ok(None)),
             shelf(&place),
             restarts,
@@ -229,7 +227,6 @@ async fn only_an_agent_that_runs_without_a_terminal_is_stopped() {
     assert_eq!(desk.stopped(), 0);
     let done = Outcome::Stopped(Stopped {
         still_listed: false,
-        seat_stuck: false,
     });
     assert_eq!(desk.stop(WORKING).await, done);
     assert_eq!(desk.stopped(), 1);
@@ -481,7 +478,6 @@ impl Linux {
         let place = Place::new();
         let hands = CoreHands::with(
             Sessions::new(host, runner.clone()),
-            Kiwi::new(None, runner.clone()),
             Box::new(|| Ok(None)),
             shelf(&place),
             true,
@@ -734,7 +730,6 @@ async fn an_opening_that_ran_out_of_time_may_have_opened() {
     place.with_choices();
     let hands = CoreHands::new(
         Sessions::new(host, runner.clone()),
-        Kiwi::new(None, runner),
         Box::new(|| Ok(None)),
         shelf(&place),
     );

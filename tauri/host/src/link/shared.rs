@@ -1,6 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
-use crate::hands::{KeptHere, MuteHere, SeatLeft};
+use crate::hands::KeptHere;
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -153,7 +153,6 @@ fn both_sides_read_and_sign_the_same_words() {
             crossing: crossing.clone(),
             agent: agent.clone(),
             code,
-            seat_stays: false,
         })
     };
     let with_code = giving(Some(crate::hands::Wanted {
@@ -437,18 +436,12 @@ fn news() -> Vec<News> {
                     commit: tree(),
                 },
             }],
-            mute: vec![MuteHere {
-                agent: AGENT.to_owned(),
-                name: Some("docs-1".to_owned()),
-                channel: "docs".to_owned(),
-            }],
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
         Ended::Done(Outcome::Agents(agents)),
         Ended::Done(Outcome::Stopped(Stopped {
             still_listed: false,
-            seat_stuck: true,
         })),
         Ended::Done(Outcome::Opened(Opened {
             name: "b1".to_owned(),
@@ -494,11 +487,6 @@ fn news() -> Vec<News> {
         sign,
         text: text.to_owned(),
     };
-    news.push(News::LeavesSeat(SeatLeft {
-        channel: "docs".to_owned(),
-        handle: "b1".to_owned(),
-        release: "kiwi -c docs --as b1 seat release --stale --force".to_owned(),
-    }));
     news.push(News::OrdersClaude {
         changes: vec![
             Change {

@@ -2060,19 +2060,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stopping_in_the_demo_goes_through_the_seat_and_takes_the_line_off() {
-        let (sessions, kiwi) = demo(Computer::Mac);
+    async fn stopping_in_the_demo_takes_the_line_off() {
+        let (sessions, _) = demo(Computer::Mac);
         let listed = sessions.list().await;
         let b1 = session_end::find(&listed, "aa11bb22")
             .cloned()
             .expect("b1 is in the demo");
-        let seat = session_end::seat_of(&kiwi, &b1)
-            .await
-            .expect("the demo has seats");
-        assert_eq!(seat.map(|seat| seat.handle).as_deref(), Some("b1"));
-        let outcome = session_end::end(&sessions, &kiwi, &b1).await;
+        let outcome = session_end::end(&sessions, &b1).await;
         assert_eq!(outcome.state, EndState::Removed);
-        assert_eq!(outcome.freed_seat.as_deref(), Some("b1"));
         let after = view(&sessions.list().await);
         assert_eq!(after.background.len(), 2);
     }

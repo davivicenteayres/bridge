@@ -7,7 +7,7 @@ use std::sync::{Arc, MutexGuard, OnceLock, PoisonError};
 
 use bridge_core::agents::{self, AgentLine, ParkedRead, Shown};
 use bridge_core::elo::message_problem;
-use bridge_core::session_end::{self, EndState, Kiwi};
+use bridge_core::session_end::{self, EndState};
 use bridge_core::sessions::{
     self, Kind, MessageOutcome, OpenAsk, OpenOutcome, PtyAccepter, Session, SessionError,
     SessionList, Sessions, Status,
@@ -25,7 +25,6 @@ mod carrying;
 mod conducting;
 mod moving;
 mod receiving;
-mod seats;
 mod shelf;
 mod stuck;
 mod waiting;
@@ -36,7 +35,6 @@ pub use conducting::{
 };
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
-pub use seats::{MuteHere, SeatLeft, SeatThere};
 pub use shelf::Shelf;
 pub use stuck::{May, Stuck};
 pub use waiting::{Ending, LastMessage};
@@ -197,7 +195,6 @@ pub struct Which {
 #[serde(rename_all = "camelCase")]
 pub struct Stopped {
     pub still_listed: bool,
-    pub seat_stuck: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,10 +226,7 @@ pub enum Why {
     Forgotten,
     WaitedTooLong,
     Busy,
-    HasSeat,
-    SeatNotHeld,
     OlderThere,
-    SeatsUnread,
     MessagesWaiting,
     CodeToSend,
     CodeNotThere,
@@ -290,7 +284,6 @@ pub enum Outcome {
     Leaving(Leaving),
     Code(Box<CodeThere>),
     Room(Room),
-    Seat(Option<SeatThere>),
     Followed(Followed),
     NotDone(Why),
 }
@@ -300,7 +293,6 @@ pub struct CoreHands(Arc<Core>);
 
 struct Core {
     sessions: Sessions,
-    kiwi: Kiwi,
     parked: Parked,
     shelf: Shelf,
     changing: Mutex<()>,
@@ -310,7 +302,6 @@ struct Core {
     watching: AtomicBool,
     moves: Moves,
     waits_for_the_rest: AtomicBool,
-    watches_seats: AtomicBool,
     conducting: Mutex<()>,
     advanced: std::sync::Mutex<BTreeMap<String, u64>>,
     controllers: std::sync::Mutex<BTreeSet<MachineId>>,
@@ -334,10 +325,9 @@ pub fn claude_here(data: &Path) -> ClaudeHost {
 }
 
 impl CoreHands {
-    pub fn new(sessions: Sessions, kiwi: Kiwi, parked: Parked, shelf: Shelf) -> Self {
+    pub fn new(sessions: Sessions, parked: Parked, shelf: Shelf) -> Self {
         Self::with(
             sessions,
-            kiwi,
             parked,
             shelf,
             cfg!(target_os = "linux"),
@@ -347,7 +337,6 @@ impl CoreHands {
 
     fn with(
         sessions: Sessions,
-        kiwi: Kiwi,
         parked: Parked,
         shelf: Shelf,
         restarts: bool,
@@ -355,7 +344,6 @@ impl CoreHands {
     ) -> Self {
         Self(Arc::new(Core {
             sessions,
-            kiwi,
             parked,
             shelf,
             changing: Mutex::default(),
@@ -365,7 +353,6 @@ impl CoreHands {
             watching: AtomicBool::new(false),
             moves,
             waits_for_the_rest: AtomicBool::new(false),
-            watches_seats: AtomicBool::new(false),
             conducting: Mutex::default(),
             advanced: std::sync::Mutex::default(),
             controllers: std::sync::Mutex::default(),
@@ -385,11 +372,6 @@ impl CoreHands {
         let host = claude_here(&data);
         let runner: Arc<dyn CommandRunner> = Arc::new(ProcessRunner);
         let computer = host.computer;
-        let kiwi = Kiwi::detect(
-            computer,
-            host.home.as_deref().map(Path::new),
-            runner.clone(),
-        );
         let shelf = Shelf::new(&data, computer, host.home.clone());
         let crossings = data.join("KiwiBridge").join("crossings");
         let parked: Parked =
@@ -402,7 +384,7 @@ impl CoreHands {
         };
         let sessions = Sessions::new(host, runner).with_accepter(accepter);
         let restarts = cfg!(target_os = "linux");
-        Self::with(sessions, kiwi, parked, shelf, restarts, moves)
+        Self::with(sessions, parked, shelf, restarts, moves)
     }
 
     pub async fn turn_on_what_never_left(&self) {
@@ -414,9 +396,16 @@ impl Core {
     async fn agents(&self, still: Still<'_>) -> Result<Outcome, Why> {
         let _turn = self.looking.lock().await;
         go(still)?;
+        let mut sessions = self.sessions().await?;
+        for gone in self.on_the_way() {
+            let is_listed = |one: &Session| one.session_id.as_deref() == Some(&*gone.agent);
+            if !sessions.iter().any(is_listed) {
+                sessions.extend(moving::off_the_list(gone));
+            }
+        }
         let list = SessionList {
             computer: self.sessions.computer(),
-            sessions: self.sessions().await?,
+            sessions,
             problem: None,
         };
         let mut view = agents::view(&list);
@@ -451,17 +440,14 @@ impl Core {
         go(still)?;
         let session = self.running(&which.agent).await?;
         go(still)?;
-        let ended = session_end::end(&self.sessions, &self.kiwi, &session).await;
+        let ended = session_end::end(&self.sessions, &session).await;
         let still_listed = match ended.state {
             EndState::Removed => false,
             EndState::StoppedButListed(_) => true,
             EndState::Failed(_) => return Err(Why::Failed),
         };
         held(&self.waiting).lose_all(&which.agent, Why::Stopped);
-        Ok(Outcome::Stopped(Stopped {
-            still_listed,
-            seat_stuck: ended.seat_problem.is_some(),
-        }))
+        Ok(Outcome::Stopped(Stopped { still_listed }))
     }
 
     async fn open(&self, data: &str, still: Still<'_>) -> Result<Outcome, Why> {
@@ -649,12 +635,21 @@ impl Core {
         })
     }
 
+    fn why_not_listed(&self, agent: &str) -> Why {
+        let on_the_way = self.on_the_way();
+        if on_the_way.iter().any(|one| one.agent == agent) {
+            Why::Moving
+        } else {
+            Why::NotFound
+        }
+    }
+
     async fn background(&self, agent: &str) -> Result<Session, Why> {
         let sessions = self.sessions().await?;
         let session = sessions
             .into_iter()
             .find(|session| session.session_id.as_deref() == Some(agent))
-            .ok_or(Why::NotFound)?;
+            .ok_or_else(|| self.why_not_listed(agent))?;
         if session.kind == Kind::Interactive {
             return Err(Why::InTerminal);
         }

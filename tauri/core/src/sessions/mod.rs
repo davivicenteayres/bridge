@@ -528,6 +528,14 @@ impl Sessions {
         kept::read(home, short_id, &session.cwd, instructions)
     }
 
+    pub fn works_in_a_worktree(&self, session: &Session) -> bool {
+        let home = self.host.home.as_deref().map(std::path::Path::new);
+        let short_id = session.short_id.as_deref();
+        short_id
+            .filter(|id| crate::agents::is_attach_id(id))
+            .is_none_or(|id| kept::works_in_a_worktree(home, id, &session.cwd))
+    }
+
     pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
             return Err(SessionError::Invalid(format!("Agente inválido: {id}")));

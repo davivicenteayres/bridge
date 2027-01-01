@@ -177,14 +177,9 @@ pub async fn end_confirmation(
     short_id: String,
 ) -> Result<Confirmation, String> {
     let session = agents.session(&game, &short_id).await?;
-    let seat = session_end::seat_of(&agents.kiwi, &session)
-        .await
-        .ok()
-        .flatten();
     Ok(session_end::confirmation(
         &session,
         agents.sessions.computer(),
-        seat.as_ref(),
     ))
 }
 
@@ -195,7 +190,7 @@ pub async fn end_agent(
     short_id: String,
 ) -> Result<EndNotice, String> {
     let session = agents.session(&game, &short_id).await?;
-    let outcome = session_end::end(&agents.sessions, &agents.kiwi, &session).await;
+    let outcome = session_end::end(&agents.sessions, &session).await;
     Ok(session_end::report(
         &outcome,
         &session,

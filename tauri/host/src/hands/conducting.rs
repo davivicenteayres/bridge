@@ -10,7 +10,6 @@ use super::moving::{
     Arrival, Followed, Following, Giving, Leaving, Moving, now, random_crossing, refused,
 };
 use super::receiving::{Comes, Taking};
-use super::seats::{MuteHere, SeatLeft, SeatThere};
 use super::stuck::May;
 use super::{Core, CoreHands, Outcome, Why};
 use crate::crossing::bundle::Total;
@@ -137,7 +136,6 @@ pub type Cancelled<'a> = &'a (dyn Fn() -> bool + Send + Sync + 'a);
 
 pub type OpensWithout<'a> = &'a (dyn Fn(LeftOut) + Send + Sync + 'a);
 pub type Said<'a> = Pin<Box<dyn Future<Output = Result<(), Because>> + Send + 'a>>;
-pub type LeavesSeat<'a> = &'a (dyn Fn(SeatLeft) -> Said<'a> + Send + Sync + 'a);
 pub type GoesBig<'a> = &'a (dyn Fn(u64) -> Said<'a> + Send + Sync + 'a);
 
 #[derive(Clone, Copy)]
@@ -147,22 +145,10 @@ pub struct Errand<'a> {
     pub opens_without: OpensWithout<'a>,
     pub big: u64,
     pub goes_big: GoesBig<'a>,
-    pub leaves_seat: LeavesSeat<'a>,
     pub code: Option<WithCode<'a>>,
 }
 
 impl Errand<'_> {
-    async fn may_leave_seat(&self, seat: Option<SeatThere>) -> Result<bool, Because> {
-        let Some(seat) = seat else {
-            return Ok(false);
-        };
-        if !seat.is_sound() {
-            return Err(Because::Refused(Why::NotUnderstood));
-        }
-        (self.leaves_seat)(seat.into()).await?;
-        self.goes_ahead().map(|()| true)
-    }
-
     fn goes_ahead(&self) -> Result<(), Because> {
         if (self.is_cancelled)() {
             return Err(Because::Cancelled);
@@ -274,15 +260,6 @@ impl CoreHands {
         if (errand.is_cancelled)() {
             return Moved::Stayed(Because::Cancelled);
         }
-        let seat = self.0.seat_there(agent).await.map_err(Because::Refused);
-        let seat_stays = match seat {
-            Ok(seat) => errand.may_leave_seat(seat).await,
-            Err(why) => Err(why),
-        };
-        let seat_stays = match seat_stays {
-            Ok(stays) => stays,
-            Err(why) => return Moved::Stayed(why),
-        };
         let code = match self.code_to_send(far, agent, &landing, errand).await {
             Ok(code) => code,
             Err(why) => return Moved::Stayed(why),
@@ -293,7 +270,6 @@ impl CoreHands {
             crossing: crossing.clone(),
             agent: agent.to_owned(),
             code,
-            seat_stays,
         });
         let total = match self.locally(far.machine(), Action::Move, &giving).await {
             Outcome::Leaving(Leaving { total, .. }) => total,
@@ -358,10 +334,9 @@ impl CoreHands {
         let Some(crossing) = random_crossing() else {
             return Moved::Stayed(Because::Refused(Why::Failed));
         };
-        let seat_stays = match self.seat_to_leave(far, agent, errand).await {
-            Ok(stays) => stays,
-            Err(why) => return Moved::Stayed(why),
-        };
+        if let Err(why) = errand.goes_ahead() {
+            return Moved::Stayed(why);
+        }
         let code = match self.code_to_bring(far, agent, &landing, errand).await {
             Ok(code) => code,
             Err(why) => return Moved::Stayed(why),
@@ -376,7 +351,6 @@ impl CoreHands {
             crossing: crossing.clone(),
             agent: agent.to_owned(),
             code,
-            seat_stays,
         };
         let asked = match self.carry_here(far, giving, errand).await {
             Ok(()) => match self.accepts_what_came(far, &crossing, errand).await {
@@ -462,25 +436,6 @@ impl CoreHands {
             branch: room.branch,
             accepted: Some(here.guards),
         }))
-    }
-
-    async fn seat_to_leave(
-        &self,
-        far: &impl Far,
-        agent: &str,
-        errand: Errand<'_>,
-    ) -> Result<bool, Because> {
-        let asked = Looking::Seat {
-            agent: agent.to_owned(),
-        };
-        let looked = insist(|| far.look(&asked, errand.is_cancelled)).await;
-        errand.goes_ahead()?;
-        match looked? {
-            Outcome::Seat(seat) => errand.may_leave_seat(seat).await,
-            Outcome::NotDone(Why::NotUnderstood) => Err(Because::Refused(Why::OlderThere)),
-            Outcome::NotDone(why) => Err(Because::Refused(why)),
-            _ => Err(Because::LineLost),
-        }
     }
 
     async fn code_to_bring(
@@ -899,10 +854,6 @@ impl CoreHands {
             })
         });
         Ok(kept.take(MOST_SHOWN).collect())
-    }
-
-    pub async fn mute_here(&self) -> Vec<MuteHere> {
-        self.0.mute_here().await
     }
 
     pub async fn saw_kept_aside(&self, id: &CrossingId) -> Result<(), Why> {

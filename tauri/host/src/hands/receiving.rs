@@ -271,9 +271,6 @@ impl Core {
             return Ok(Followed::Arrived(Arrival::Asleep));
         }
         let arrival = self.wake_here(known, landing, opens, folder).await;
-        if arrival == Arrival::Awake {
-            self.sit_again(&known.agent).await;
-        }
         let closed = mover
             .arrivals
             .landed(id, from, arrival != Arrival::Awake, now());

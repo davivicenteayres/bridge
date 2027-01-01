@@ -3,8 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use bridge_core::session_end;
-use bridge_core::sessions::{Session, SessionResume, Status, Woken};
+use bridge_core::sessions::{Kind, Session, SessionResume, Status, Woken};
 use bridge_core::{CommandRequest, CommandRunner};
 use serde::{Deserialize, Serialize};
 
@@ -52,8 +51,6 @@ pub struct Giving {
     pub agent: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<Wanted>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub seat_stays: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -195,8 +192,6 @@ impl Core {
     pub(super) async fn turn_on_what_never_left(self: &Arc<Self>) {
         self.stop_what_was_asked();
         self.finish_code().await;
-        self.seats_sit().await;
-        self.seats_sit_from_now_on();
         if self.is_still_leaving().await {
             self.wait_for_the_rest();
         }
@@ -281,6 +276,15 @@ impl Core {
         Ok(self.all_holds()?.of(agent).keeps(is_alive))
     }
 
+    pub(super) fn on_the_way(&self) -> Vec<Crossing> {
+        let Moves::On(mover) = &self.moves else {
+            return Vec::new();
+        };
+        let all = mover.arrivals.ledger().all_readable().unwrap_or_default();
+        let leaving = |one: &Crossing| matches!(one.phase, Phase::Paused | Phase::Sent);
+        all.into_iter().filter(leaving).collect()
+    }
+
     pub(super) fn all_holds(&self) -> Result<Holds, Why> {
         match &self.moves {
             Moves::Off => Ok(Holds::default()),
@@ -347,10 +351,6 @@ impl Core {
             Some(Status::Waiting) => return Err(Why::NeedsAnswer),
             _ => return Err(Why::Busy),
         }
-        let seat = session_end::seat_of(&self.kiwi, &session).await;
-        if seat.map_err(|_| Why::SeatsUnread)?.is_some() && !giving.seat_stays {
-            return Err(Why::HasSeat);
-        }
         if held(&self.waiting).count(&giving.agent) > 0 {
             return Err(Why::MessagesWaiting);
         }
@@ -369,19 +369,25 @@ impl Core {
             pid,
             started: (mover.look.started)(pid),
         });
+        let options = self
+            .sessions
+            .kept_options(&session, &self.shelf.instructions());
         let stopped = Stopped {
             process,
             code,
             stood: Some(Stood {
                 folder: session.cwd.clone(),
                 name: session.name.clone(),
+                options: options.clone(),
             }),
         };
         go(still)?;
         ledger
             .paused(id, from, &giving.agent, stopped, now())
             .map_err(refused)?;
-        let packed = self.stop_and_pack(mover, giving, &session, &talk).await;
+        let packed = self
+            .stop_and_pack(mover, giving, &session, &talk, options.is_some())
+            .await;
         let left = packed.and_then(|total| {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
@@ -409,13 +415,14 @@ impl Core {
         giving: &Giving,
         session: &Session,
         talk: &Talk,
+        comes_back_whole: bool,
     ) -> Result<Total, Why> {
         let short = session.short_id.as_deref().ok_or(Why::NotFound)?;
         let pid = session.pid.ok_or(Why::NotRunning)?;
-        if giving.seat_stays {
-            self.hold_seat(session).await?;
-        }
         self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+        if comes_back_whole {
+            self.take_off(short).await;
+        }
         let mut looks = 0;
         while !(mover.look.is_gone)(pid) {
             looks += 1;
@@ -424,6 +431,7 @@ impl Core {
             }
             tokio::time::sleep(LOOK_EVERY).await;
         }
+        self.stays_stopped(&giving.agent, comes_back_whole).await?;
         let id = &giving.crossing;
         if let Some(wanted) = &giving.code {
             self.pack_code(id, &giving.agent, &session.cwd, wanted)
@@ -432,6 +440,27 @@ impl Core {
         let code = mover.code_leaving(id);
         let (talk, out) = (talk.clone(), mover.arrivals.leaving_of(id));
         blocking(move || pack(&talk.file, &talk.beside, code.as_deref(), &out)).await
+    }
+
+    async fn take_off(&self, short: &str) {
+        // Whoever stays on the list is looked at again before each step there is no way back from.
+        drop(self.sessions.remove(short).await);
+    }
+
+    async fn stays_stopped(&self, agent: &str, comes_back_whole: bool) -> Result<(), Why> {
+        let Some(woken) = self.listed(agent).await?.filter(Session::is_alive) else {
+            return Ok(());
+        };
+        let short = woken.short_id.as_deref().ok_or(Why::NotFound)?;
+        self.sessions.stop(short).await.map_err(|_| Why::Failed)?;
+        if comes_back_whole {
+            self.take_off(short).await;
+        }
+        let again = self.listed(agent).await?;
+        if again.is_some_and(|one| one.is_alive()) {
+            return Err(Why::DidNotLeave);
+        }
+        Ok(())
     }
 
     async fn release(
@@ -455,8 +484,12 @@ impl Core {
         ledger.release(id, from, total, now()).map_err(refused)?;
         mover.arrivals.drop_leaving(id);
         let listed = self.listed(&known.agent).await.ok().flatten();
-        let still_listed = match listed.and_then(|session| session.short_id) {
-            Some(short) => self.sessions.remove(&short).await.is_err(),
+        let still_listed = match listed {
+            Some(session) if self.sessions.works_in_a_worktree(&session) => true,
+            Some(session) => match session.short_id {
+                Some(short) => self.sessions.remove(&short).await.is_err(),
+                None => true,
+            },
             None => false,
         };
         Ok(Followed::Released { still_listed })
@@ -517,7 +550,6 @@ impl Core {
         if listed.is_some_and(|one| one.is_alive()) {
             mover.arrivals.drop_leaving(&known.id);
             self.has_woken(known);
-            self.sit_again(&known.agent).await;
             let closed = ledger.back(&known.id, known.with, None, now());
             return closed.map_err(refused);
         }
@@ -544,7 +576,6 @@ impl Core {
         let turned = self.turned_on(known).await;
         if turned == Followed::Back {
             self.has_woken(known);
-            self.sit_again(&known.agent).await;
         }
         turned
     }
@@ -579,7 +610,10 @@ impl Core {
             session_id: known.agent.clone(),
             folder: stood.as_ref().map(|stood| stood.folder.clone()),
             message: None,
-            options: Vec::new(),
+            options: stood
+                .as_ref()
+                .and_then(|stood| stood.options.clone())
+                .unwrap_or_default(),
             name: stood.and_then(|stood| stood.name),
         };
         match self.sessions.wake(&request).await {
@@ -599,6 +633,22 @@ impl Core {
         let mut sessions = self.sessions().await?.into_iter();
         Ok(sessions.find(|session| session.session_id.as_deref() == Some(agent)))
     }
+}
+
+pub(super) fn off_the_list(gone: Crossing) -> Option<Session> {
+    let stood = gone.stood?;
+    Some(Session {
+        short_id: None,
+        session_id: Some(gone.agent),
+        name: stood.name,
+        cwd: stood.folder,
+        kind: Kind::Background,
+        state: None,
+        pid: None,
+        status: None,
+        waiting_for: None,
+        started_at_ms: 0.0,
+    })
 }
 
 impl Look {
