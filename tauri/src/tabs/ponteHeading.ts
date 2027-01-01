@@ -1,6 +1,7 @@
 import { homeTexts } from "../host/homeRoad.ts";
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
+import { whereAgentsAre, type OtherPlace } from "./whereAgentsAre.ts";
 
 export type PonteHeading = { title: string; line: string };
 
@@ -14,6 +15,7 @@ export type PonteState = {
   here: number;
   hereInTerminal?: number;
   there: number;
+  others?: readonly OtherPlace[];
 };
 
 export const timeLine = (agents: number): string =>
@@ -29,6 +31,7 @@ export function ponteHeading({
   here,
   hereInTerminal = 0,
   there,
+  others = [],
 }: PonteState): PonteHeading {
   if (bringing !== null) {
     return {
@@ -61,9 +64,15 @@ export function ponteHeading({
       line: "Os agentes de lá continuam de onde pararam quando o elo voltar.",
     };
   }
-  if (here + hereInTerminal > 0 && coming + there > 0) {
+  const hasHere = here + hereInTerminal > 0;
+  const title = whereAgentsAre(
+    { name: "Windows", has: hasHere },
+    { name: "Mac", has: coming + there > 0 },
+    others,
+  );
+  if (hasHere && coming + there > 0) {
     return {
-      title: "Seus agentes estão nos dois computadores",
+      title,
       line:
         coming > 0
           ? "Traga pra cá os do Mac, ou deixe cada um onde está."
@@ -72,19 +81,19 @@ export function ponteHeading({
   }
   if (coming > 0) {
     return {
-      title: "Seus agentes estão no Mac",
+      title,
       line: "Voltou pro Windows? Traga o trabalho pra cá.",
     };
   }
   if (here > 0) {
     return {
-      title: "Seus agentes estão aqui, no Windows",
+      title,
       line: "Precisa do computador livre? Libere o Windows: quem está aqui fica estacionado.",
     };
   }
   if (there > 0) {
     return {
-      title: "Seus agentes estão no Mac",
+      title,
       line: "Nenhum deles pode vir agora: estão num terminal ou parados.",
     };
   }

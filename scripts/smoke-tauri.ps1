@@ -1085,8 +1085,8 @@ if ($Demo) {
       @{ Word = "hub"; Says = "Juntar computador" },
       @{ Word = "hubOther"; Says = "docs-b2" },
       @{ Word = "hubFull"; Says = "Loja" },
-      @{ Word = "hubThree"; Says = "Torre" },
-      @{ Word = "hubFive"; Says = "Ligado a Torre" },
+      @{ Word = "hubThree"; Says = "em 3 computadores" },
+      @{ Word = "hubFive"; Says = "em 4 computadores" },
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
       @{ Word = "hubOne"; Says = "na sua conta" },
       @{ Word = "hubAway"; Says = "docs-b2" },
@@ -1117,6 +1117,7 @@ if ($Demo) {
       @{ Word = "profileSwitch"; Says = "Apagar a conta antiga" },
       @{ Word = "profilePhoto"; Says = "Tirar a foto" },
       @{ Word = "enter"; Says = "Entrar com GitHub" },
+      @{ Word = "enterGithub"; Says = "Entrar com GitHub"; Never = "Google" },
       @{ Word = "enterOther"; Says = "outra conta" },
       @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
     )) {
@@ -1128,6 +1129,7 @@ if ($Demo) {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
       Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$still-$sha.png")
+      if ($shot.Never -and @($page.Texts | Where-Object { $_.Contains($shot.Never) }).Count -gt 0) { Fail-Page $page "com --demo-computer $($shot.Word), a tela n$([char]0xE3)o devia dizer '$($shot.Never)'. O que ela diz: $($page.Texts -join ' | ')" }
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }
     finally {
