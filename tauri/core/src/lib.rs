@@ -9,6 +9,9 @@ pub mod demo;
 pub mod elo;
 mod fake;
 pub mod frame;
+#[cfg(test)]
+#[path = "../../host/src/frozen.rs"]
+mod frozen;
 mod game_mode;
 pub mod glass;
 mod history;
@@ -26,7 +29,6 @@ mod preset_choices;
 mod presets;
 mod project_folders;
 mod roles;
-mod seats;
 pub mod session_end;
 pub mod sessions;
 mod settings;
@@ -40,6 +42,11 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod window;
 
+pub const VERSION: &str = match option_env!("KB_VERSION") {
+    Some(version) => version,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 pub use claude::{ClaudeHost, find_claude};
 pub use command::{
     CommandFuture, CommandRequest, CommandResult, CommandRunner, LineSink, ProcessRunner, Secret,
@@ -51,8 +58,9 @@ pub use default_folder::{
 };
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
-    DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,
-    NO_KIWI, RESUME_OPENING, SeatKeeper, StepState, WindowsMode, end_the_day, is_token,
+    Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, DayEndStep, GameMode, MacPart, MacSide,
+    ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, RESUME_OPENING, StepState, StillWorking,
+    TurnsRule, Why, WindowsMode, end_the_day, find_kiwi, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
@@ -74,9 +82,5 @@ pub use presets::{
 };
 pub use project_folders::{NAME_TAKEN, ProjectFolders, ProjectFoldersView, ProjectKept};
 pub use roles::AgentRole;
-pub use seats::{
-    ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
-    SeatState, SeatTask, find_kiwi, kiwi_candidates, read_seats,
-};
 pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};
 pub use stamp::Stamp;

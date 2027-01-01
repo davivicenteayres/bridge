@@ -38,11 +38,9 @@ test("every layer that makes the rest of the page inert gives the window buttons
   expect(inerting.length).toBeGreaterThanOrEqual(2);
   // Elements that make only themselves inert, covering nothing: they need no window buttons.
   const selfOnly: Record<string, string> = {
-    [join("shell", "Glass.tsx")]: "the request card that leaves goes inert while it fades (T11183)",
     [join("presets", "warmScreen.tsx")]: "the hidden warm-up box under the body, never on screen",
   };
   const proof: Record<string, string> = {
-    [join("shell", "Glass.tsx")]: "inert={gone || undefined}",
     [join("presets", "warmScreen.tsx")]: "box.inert = true;",
   };
   for (const file of Object.keys(selfOnly)) {

@@ -10,9 +10,8 @@ use super::approval::confirms;
 use super::approvals::EXPIRED_LINE;
 use super::approver::{ApprovalAnswer, ApprovalAsk, Approver};
 use super::client::{Challenge, EloClient, EloError, Progress, text_to_sign};
-use super::command::{Command, NoArgs, Park, Request, Said, Session, Sessions, Start};
+use super::command::{Command, NoArgs, Park, Said, Session, Sessions, Start};
 use super::message::Message;
-use crate::demo::DemoAnswered;
 use crate::log::Level;
 
 pub const NONCE_LIFE: Duration = Duration::from_secs(120);
@@ -29,8 +28,6 @@ pub enum MacMove {
     Park,
     ParkNow,
     Resume,
-    Approve { request: String },
-    Deny { request: String },
     Start(Start),
 }
 
@@ -47,12 +44,6 @@ impl MacMove {
             Self::Park => Command::MacPark(Park { now: None }),
             Self::ParkNow => Command::MacPark(Park { now: Some(true) }),
             Self::Resume => Command::MacResume(NoArgs {}),
-            Self::Approve { request } => Command::BuildApprove(Request {
-                request: request.clone(),
-            }),
-            Self::Deny { request } => Command::BuildDeny(Request {
-                request: request.clone(),
-            }),
             Self::Start(start) => Command::SessionStart(start.clone()),
         }
     }
@@ -72,15 +63,6 @@ pub enum MoveKind {
     Park,
     ParkNow,
     Resume,
-    ApproveBuild,
-    DenyBuild,
-}
-
-pub fn is_request_id(text: &str) -> bool {
-    (1..=64).contains(&text.len())
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 impl MacMove {
@@ -90,7 +72,6 @@ impl MacMove {
                 .filter(|id| crate::log::is_session_id(id))
                 .map(str::to_owned)
         };
-        let request = || session.filter(|id| is_request_id(id)).map(str::to_owned);
         let alone = session.is_none();
         match kind {
             MoveKind::ToWindows => id().map(|session| Self::ToWindows { session }),
@@ -99,8 +80,6 @@ impl MacMove {
             MoveKind::Park => alone.then_some(Self::Park),
             MoveKind::ParkNow => alone.then_some(Self::ParkNow),
             MoveKind::Resume => alone.then_some(Self::Resume),
-            MoveKind::ApproveBuild => request().map(|request| Self::Approve { request }),
-            MoveKind::DenyBuild => request().map(|request| Self::Deny { request }),
         }
     }
 
@@ -114,8 +93,6 @@ impl MacMove {
             Self::Park => "Desligar tudo no Mac".to_owned(),
             Self::ParkNow => "Desligar tudo no Mac agora, sem esperar".to_owned(),
             Self::Resume => "Religar o Mac".to_owned(),
-            Self::Approve { .. } => format!("Aprovar o build de {}", name.unwrap_or("um repo")),
-            Self::Deny { .. } => format!("Negar o build de {}", name.unwrap_or("um repo")),
             Self::Start(start) => match name {
                 Some(preset) => format!("Abrir um agente {preset} {}", place_of(start)),
                 None => format!("Abrir um agente {}", place_of(start)),
@@ -163,16 +140,13 @@ impl Drop for MoveTurn<'_> {
 pub const MOVING: &str = "Já tem uma ação no Mac em andamento. Espere ela terminar.";
 
 #[derive(Default)]
-pub struct DemoMover {
-    pub answered: DemoAnswered,
-}
+pub struct DemoMover;
 
 impl MacMover for DemoMover {
     fn announced(&self) -> Vec<String> {
         [
             "mac.status",
             "mac.sessions",
-            "mac.seats",
             "crossing.toWindows",
             "crossing.toMac",
             BATCH_ACTION,
@@ -180,9 +154,6 @@ impl MacMover for DemoMover {
             "session.message",
             "mac.park",
             "mac.resume",
-            "build.pending",
-            "build.approve",
-            "build.deny",
             "mac.presets",
             "session.start",
         ]
@@ -201,8 +172,6 @@ impl MacMover for DemoMover {
                 "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
             }
             Command::MacPark(_) => "Os agentes do Mac param e ficam guardados pra religar.",
-            Command::BuildApprove(_) => "O Mac roda o build, e o resultado sai no canal.",
-            Command::BuildDeny(_) => "O Mac não roda o build, e o canal fica sabendo.",
             Command::SessionStart(_) => "Um agente novo abre em segundo plano no Mac.",
             _ => "Os agentes guardados voltam a rodar no Mac.",
         };
@@ -225,9 +194,6 @@ impl MacMover for DemoMover {
         _signature: &'a [u8],
         on_event: &'a mut (dyn FnMut(Progress) + Send),
     ) -> MoverFuture<'a, Box<RawValue>> {
-        if matches!(command, Command::BuildApprove(_) | Command::BuildDeny(_)) {
-            self.answered.answer();
-        }
         let sessions = match command {
             Command::CrossingToWindowsBatch(batch) => batch.sessions.as_slice(),
             _ => &[],
@@ -383,20 +349,16 @@ pub fn agents_in(command: &Command) -> usize {
         | Command::CrossingToMac(_) => 1,
         Command::MacStatus(_)
         | Command::MacSessions(_)
-        | Command::MacSeats(_)
         | Command::MacPresets(_)
         | Command::MacHistory(_)
         | Command::MacSettings(_)
-        | Command::BuildPending(_)
         | Command::MacStuck(_)
         | Command::EloChallenge(_)
         | Command::EloPing(_)
         | Command::EloComputer(_)
         | Command::EloPair(_)
         | Command::MacPark(_)
-        | Command::MacResume(_)
-        | Command::BuildApprove(_)
-        | Command::BuildDeny(_) => 0,
+        | Command::MacResume(_) => 0,
     }
 }
 
@@ -705,6 +667,7 @@ impl MoveStep {
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum MoveResult {
     Done,
+    Asks { text: String },
     NotOffered,
     Refused,
     Expired,
@@ -716,7 +679,8 @@ pub enum MoveResult {
 impl From<MoveOutcome> for MoveResult {
     fn from(outcome: MoveOutcome) -> Self {
         match outcome {
-            MoveOutcome::Done(_) => Self::Done,
+            MoveOutcome::Done(answer) => crate::game_mode::still_working_in(&answer)
+                .map_or(Self::Done, |text| Self::Asks { text }),
             MoveOutcome::NotOffered => Self::NotOffered,
             MoveOutcome::Refused => Self::Refused,
             MoveOutcome::Expired => Self::Expired,

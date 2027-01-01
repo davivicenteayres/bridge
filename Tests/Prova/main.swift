@@ -37,9 +37,6 @@ func readyForReal(_ world: World, _ lines: Lines) async throws {
     try check(version.exitCode != WindowsBridge.sshConnectionFailed && !version.timedOut, "não alcancei o Windows: está ligado, e na mesma rede?")
     try check(version.succeeded, "o Claude Code do Windows não disse a versão")
     lines.note("Claude Code do Windows: \(version.stdout.trimmingCharacters(in: .whitespacesAndNewlines))")
-    let kiwi = try await world.ops.kiwiVersions()
-    lines.note("kiwi: \(kiwi.windows) no Windows, \(kiwi.mac) no Mac")
-    if let why = CrossingEngine.versionProblem(windows: kiwi.windows, mac: kiwi.mac) { throw ProofFailure(why) }
     let tool = await world.publicKey()
     try check(tool.succeeded, "não achei o kb-prova.exe em \(world.windowsFolder)")
 }

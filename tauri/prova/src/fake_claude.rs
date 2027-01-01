@@ -37,6 +37,8 @@ struct Agent {
     status: String,
     waiting_for: Option<String>,
     started_at: u64,
+    #[serde(default)]
+    flags: Vec<String>,
 }
 
 struct Refusal(String);
@@ -82,11 +84,13 @@ struct Fake {
 
 struct Asked {
     values: BTreeMap<String, String>,
+    flags: Vec<String>,
     text: Option<String>,
 }
 
 fn asked(arguments: &[String]) -> Asked {
     let mut values = BTreeMap::new();
+    let mut flags = Vec::new();
     let mut text = None;
     let mut left = arguments.iter();
     while let Some(word) = left.next() {
@@ -95,12 +99,20 @@ fn asked(arguments: &[String]) -> Asked {
             break;
         }
         if TAKES_A_VALUE.contains(&word.as_str()) {
-            values.insert(word.clone(), left.next().cloned().unwrap_or_default());
+            let value = left.next().cloned().unwrap_or_default();
+            flags.extend([word.clone(), value.clone()]);
+            values.insert(word.clone(), value);
         } else if !word.starts_with("--") {
             text = Some(word.clone());
+        } else if word != "--bg" {
+            flags.push(word.clone());
         }
     }
-    Asked { values, text }
+    Asked {
+        values,
+        flags,
+        text,
+    }
 }
 
 fn conversation_folder(cwd: &str) -> String {
@@ -172,6 +184,7 @@ impl Fake {
         std::fs::write(
             folder.join("state.json"),
             serde_json::to_vec(&json!({
+                "respawnFlags": agent.flags,
                 "needs": needs,
                 "tempo": if agent.status == "busy" { "active" } else { "idle" },
                 "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
@@ -220,9 +233,6 @@ impl Fake {
 
     fn remove(&self, id: &str) -> Answer {
         let agent = self.by_id(id)?;
-        if agent.pid.is_some() {
-            return refuse(format!("{id} is still running"));
-        }
         std::fs::remove_dir_all(self.jobs().join(&agent.id))?;
         Ok(format!("removed {id}\n"))
     }
@@ -272,6 +282,7 @@ impl Fake {
             status: "idle".to_owned(),
             waiting_for: None,
             started_at: started.as_millis() as u64,
+            flags: asked.flags,
             id,
         };
         self.first(agent, asked.text)
@@ -330,6 +341,7 @@ impl Fake {
                 status: "idle".to_owned(),
                 waiting_for: None,
                 started_at: SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64,
+                flags: asked.flags,
             },
         };
         if !self.conversation(&agent).is_file() {

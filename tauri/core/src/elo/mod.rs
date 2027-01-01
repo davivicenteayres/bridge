@@ -37,9 +37,7 @@ pub use client::{
     MacHello, PING_EVERY, Progress, QUIET, REPLACED, Replace, VERSION, connect, connect_within,
     text_to_sign,
 };
-pub use command::{
-    Command, NoArgs, OfComputer, Pair, Request, Said, Session, Sessions, Start, sha256_hex,
-};
+pub use command::{Command, NoArgs, OfComputer, Pair, Said, Session, Sessions, Start, sha256_hex};
 pub use lines::{LineError, MAX_LINE};
 pub use link::{EloLink, EloLinkState, Pipe};
 pub use message::{MAX_MESSAGE, Message, message_problem};

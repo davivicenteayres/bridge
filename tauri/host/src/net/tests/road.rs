@@ -5,7 +5,7 @@ use crate::crossing::bundle::Total;
 use crate::hands::tests::conducting::pair;
 use crate::hands::tests::moving::{AGENT, There, talk_of};
 use crate::hands::tests::receiving::landing;
-use crate::hands::{Arrival, Because, Errand, Far, Lost, Moved, Orders};
+use crate::hands::{Arrival, Because, Errand, Far, Lost, Moved, Orders, WithCode};
 use crate::members::{Leaving, Members, Transcript};
 use crate::net::Road;
 use crate::roads::{Bridged, Bridges};
@@ -76,7 +76,6 @@ pub(super) async fn crossed(
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let hands = &here.hands;
@@ -123,7 +122,6 @@ async fn a_computer_that_does_not_answer_never_stops_the_agent() {
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
@@ -155,7 +153,6 @@ async fn one_that_only_receives_asks_once_a_day_and_an_agent_still_goes_there() 
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
@@ -256,7 +253,6 @@ async fn cancelling_a_move_with_the_box_open_sends_nothing() {
             opens_without: &|_| {},
             big: u64::MAX,
             goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-            leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
             code: None,
         };
         let hands = &here.hands;
@@ -337,7 +333,6 @@ async fn forgetting_with_the_box_open_sends_no_true_order() {
             opens_without: &|_| {},
             big: u64::MAX,
             goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-            leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
             code: None,
         };
         let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
@@ -368,7 +363,6 @@ async fn forgetting_between_pieces_stops_them_and_the_agent_is_back() {
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let moved = here.hands.send_away(&road, AGENT, landing(), errand).await;
@@ -383,14 +377,17 @@ async fn an_older_bridge_there_is_told_as_older_and_not_as_a_lost_line() {
     let house = house_of(&there).await;
     let road = road(&house).await;
     house.host.knows_no_code.store(true, Ordering::Relaxed);
+    let seen = serde_json::from_value("ab".repeat(20).into()).unwrap();
     let errand = Errand {
         told: &|_, _| {},
         is_cancelled: &|| false,
         opens_without: &|_| {},
         big: u64::MAX,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
-        code: None,
+        code: Some(WithCode {
+            seen: &seen,
+            accepts: &|_| Box::pin(std::future::ready(true)),
+        }),
     };
     let moved = here.hands.bring_here(&road, AGENT, landing(), errand).await;
     let why = Because::Refused(crate::hands::Why::OlderThere);

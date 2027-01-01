@@ -1,0 +1,9 @@
+[
+  "cleanUp",
+  "commitWork",
+  "moveConversation",
+  "preflight",
+  "sendCode",
+  "startOnWindows",
+  "stopOnMac"
+]

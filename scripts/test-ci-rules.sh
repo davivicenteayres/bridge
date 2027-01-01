@@ -104,7 +104,7 @@ mac_reads true "só o Tests/shared" $'Tests/shared/log-scrub.tsv\n'
 mac_reads true "nenhum arquivo: na dúvida, roda" ""
 mac_reads true "última linha sem fim de linha" $'tauri/src/App.tsx\nPackage.swift'
 for file in Package.swift Package.resolved Resources/menubar.png Sources/KiwiBridge/a.rs Tests/BridgeCoreTests/notas.md .github/workflows/ci.yml .github/workflows/outro.md \
-  scripts/smoke-app.sh scripts/ci-ok.sh scripts/side-by-side.py scripts/window-fits.swift scripts/commands.kb-smoke.json \
+  scripts/smoke-app.sh scripts/ci-ok.sh scripts/side-by-side.py scripts/window-fits.swift \
   tauri/host/src/main.rs tauri/host/Cargo.toml tauri/core/src/lib.rs tauri/Cargo.toml tauri/Cargo.lock tauri/rust-toolchain.toml \
   tauri/package.json tauri/src-tauri/tauri.conf.json tauri/core/src/novo.tsv tauri/core/src/elo/novo.txt docs/prova.json LICENSE outra/pasta.rs; do
   mac_reads true "$file" "$file"$'\n'
@@ -146,7 +146,9 @@ grep -qE '^  tauri-macos|bundle: app' "$yml" && broken "não há job de Tauri no
 in_job() {
   grep -qF -- "$2" <<<"$(job "$1")" || broken "falta no $1: $2"
 }
-in_job tauri-build "run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json"
+in_job tauri-build 'run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"'
+in_job tauri-build 'run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"'
+in_job tauri-build "run: rm -rf target/release/bundle/nsis"
 in_job tauri-build "run: ../scripts/stage-host.sh"
 in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
@@ -154,7 +156,7 @@ in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
 [ "$(grep -A7 '^  workflow_dispatch:$' "$yml" | grep -c '^        default: true$')" = 1 ] || broken "sem dizer nada, o pedido à mão roda o Mac"
 mac_body=$(job mac)
-in_job mac "run: cargo build --release --locked -p bridge-host --bin bridge-host"
+in_job mac "run: KB_VERSION=\$(../scripts/version.sh) cargo build --release --locked -p bridge-host --bin bridge-host"
 grep -q '/bridge-host" "$APP/Contents/MacOS/bridge-host"$' scripts/build-app.sh || broken "o app do Mac leva o bridge-host (T13438)"
 grep -q '^    needs: changes$' <<<"$mac_body" && grep -q "^    if: needs.changes.outputs.mac == 'true'$" <<<"$mac_body" || broken "o mac / tests and app só é pulado quando o changes diz que não precisa (T13062)"
 grep -A1 'steps.tree.outputs.tree' <<<"$mac_body" | grep -q 'mac-tree.txt' || broken "o mac / tests and app deixa a prova mac-tree-<árvore> do que passou (T13062)"
@@ -164,7 +166,7 @@ in_job changes 'scripts/ci-mac-decide.sh "$EVENT" "$FROM" "$HEAD_SHA"'
 kept="\${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}"
 in_job changes "MAC_KEEPS: mac-host-macOS-ARM64-$kept"
 in_job mac "key: mac-host-\${{ runner.os }}-\${{ runner.arch }}-$kept"
-for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 \
+for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-ruler.ps1 ./scripts/test-glass-line.ps1 ./scripts/test-page-wait.ps1 ./scripts/test-windows-clear.ps1 ./scripts/test-windows-fetch.ps1 ./scripts/test-windows-kept.ps1 \
   "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
   in_job tauri-checks "run: $run"
 done
@@ -196,6 +198,7 @@ for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+in_job mac "run: scripts/pack-mac-app.sh build/handed"
 engine_on_mac=$(job host-mac)
 in_job host-mac "run: cargo test -p bridge-host -p bridge-core --locked"
 grep -q '^    runs-on: macos-26$' <<<"$engine_on_mac" && grep -q '^    timeout-minutes: 20$' <<<"$engine_on_mac" || broken "o motor que fala com os outros computadores também é testado num Mac, na macos-26 comum, que é grátis, e em 20 min no máximo (T17159)"
@@ -259,7 +262,6 @@ mac_step() {
 }
 mac_step toolchain "swift format lint --strict -r Sources Tests"
 mac_step toolchain scripts/test-format-rule.sh
-mac_step toolchain scripts/check-privileged-deps.sh
 mac_step toolchain "swift build"
 mac_step build "swift test"
 mac_step build scripts/prova-mac.sh

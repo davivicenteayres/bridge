@@ -30,9 +30,16 @@ impl OpenedPresets {
             .unwrap_or_default()
     }
 
+    pub fn presets(&self) -> impl Fn(&str) -> Option<String> + use<> {
+        let entries = self.entries();
+        move |session_id| {
+            let entry = entries.get(session_id.get(..8)?)?;
+            Some(entry.preset.clone())
+        }
+    }
+
     pub fn preset_of(&self, session_id: &str) -> Option<String> {
-        let short = session_id.get(..8)?;
-        self.entries().remove(short).map(|entry| entry.preset)
+        self.presets()(session_id)
     }
 
     pub fn remember(&self, short_id: &str, preset: &str, now_seconds: f64) -> bool {
@@ -99,5 +106,21 @@ mod tests {
         assert_eq!(store.preset_of(session), None);
         assert_eq!(store.entries().len(), KEPT);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_opened_with_what_kept_by_every_earlier_bridge_still_reads() {
+        let entry = Entry {
+            preset: "docs".to_owned(),
+            opened_at: 1_000_000.5,
+        };
+        let now = BTreeMap::from([("4c86d518".to_owned(), entry)]);
+        frozen::still_reads("opened-presets", &now);
     }
 }

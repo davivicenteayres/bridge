@@ -2,7 +2,6 @@ export const tabs = [
   { id: "agents", title: "Agentes" },
   { id: "bridge", title: "Ponte" },
   { id: "presets", title: "Presets" },
-  { id: "requests", title: "Pedidos" },
   { id: "history", title: "Histórico" },
   { id: "settings", title: "Ajustes" },
   { id: "profile", title: "Perfil" },

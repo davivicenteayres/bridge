@@ -22,7 +22,6 @@ extension EloConversation {
         switch command {
         case .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch: await movesCheck(command).map { Elo.Checked(summary: $0) }
         case .sessionStart, .sessionStop, .sessionMessage: await sessionsCheck(command)
-        case .buildApprove, .buildDeny: buildsCheck(command)
         default: .failure(.notServed)
         }
     }

@@ -3,35 +3,34 @@ import Foundation
 public enum ModeTarget: Sendable, Equatable {
     case code
     case game(now: Bool)
+    case stopAnyway(knowing: Set<String>)
+
+    public var isFreeingNow: Bool { self != .code && self != .game(now: false) }
 }
 
 public enum ModeStep: String, Sendable, Codable, CaseIterable {
     case reachWindows
     case listSessions
     case waitTurns
-    case holdSeats
     case stopSessions
     case stopSupervisor
     case resumeSessions
-    case releaseSeats
 
     public var title: String {
         switch self {
         case .reachWindows: "Alcançar o Windows"
         case .listSessions: "Ver os agentes abertos"
         case .waitTurns: "Esperar os turnos acabarem"
-        case .holdSeats: "Impedir que acordem sozinhos"
         case .stopSessions: "Parar os agentes"
         case .stopSupervisor: "Liberar a memória do Windows"
         case .resumeSessions: "Retomar os agentes"
-        case .releaseSeats: "Soltar os agentes segurados"
         }
     }
 
     public static func plan(for target: ModeTarget) -> [ModeStep] {
         switch target {
-        case .code: [.reachWindows, .resumeSessions, .releaseSeats]
-        case .game: [.reachWindows, .listSessions, .waitTurns, .holdSeats, .stopSessions, .stopSupervisor]
+        case .code: [.reachWindows, .resumeSessions]
+        case .game, .stopAnyway: [.reachWindows, .listSessions, .waitTurns, .stopSessions, .stopSupervisor]
         }
     }
 }
@@ -48,6 +47,7 @@ public enum ModeEvent: Sendable, Equatable {
     case plan([ModeStep])
     case step(ModeStep, StepState)
     case output(ModeStep, String)
+    case stillWorking(StillWorking)
     case finished(ok: Bool, message: String)
 }
 
@@ -60,7 +60,8 @@ extension WindowsBridge {
                 let (ok, message) =
                     switch target {
                     case .code: await run.toCode()
-                    case .game(let now): await run.toGame(now: now)
+                    case .game(let now): await run.toGame(now ? .now : .wait)
+                    case .stopAnyway(let known): await run.toGame(.stopAnyway(knowing: known))
                     }
                 continuation.yield(.finished(ok: ok, message: message))
                 continuation.finish()
@@ -76,8 +77,8 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
+    static let cancelled = "Cancelado: nenhum agente foi parado"
     static let resumeOpening = "O Windows voltou ao trabalho."
-    static let noKiwi = "Nada acorda os agentes parados."
 
     func toCode() async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
@@ -86,8 +87,7 @@ struct ModeRun: Sendable {
         do { loaded = try await store.load() } catch { return fail(.resumeSessions, error.description) }
         guard let parked = loaded, !parked.sessions.isEmpty else {
             emit(.step(.resumeSessions, .skipped("Nenhum agente estava estacionado")))
-            emit(.step(.releaseSeats, .skipped("Nenhum agente estava estacionado")))
-            do { try await store.clear() } catch { return fail(.releaseSeats, error.description) }
+            do { try await store.clear() } catch { return fail(.resumeSessions, error.description) }
             recordHistory { try $0.closeOpen(at: Date()) }
             return (true, "O Windows voltou ao trabalho")
         }
@@ -96,14 +96,14 @@ struct ModeRun: Sendable {
         var back: [ParkedSession] = []
         var left: [ParkedSession] = []
         var problems: [String] = []
+        let listed = await sessions.list().sessions
         for session in parked.sessions {
             if Task.isCancelled {
                 left.append(session)
                 continue
             }
             let label = Self.label(session)
-            let message = session.resumeMessage(after: Self.resumeOpening)
-            switch await sessions.resume(SessionResume(sessionID: session.sessionID, folder: session.cwd, message: message, name: session.resumableName)) {
+            switch await sessions.resume(session.resume(after: Self.resumeOpening)) {
             case .success(let started) where started.isCopy:
                 if let error = await sessions.stop(started.shortID) {
                     problems.append("\(label): \(started.copyNotStopped(error))")
@@ -113,6 +113,7 @@ struct ModeRun: Sendable {
                     back.append(session)
                 }
             case .success:
+                if session.lostOptions(among: listed) { problems.append("\(label) \(ParkedSession.withoutOptions)") }
                 emit(.output(.resumeSessions, "retomado: \(label)"))
                 back.append(session)
             case .failure(.stillRunning):
@@ -126,16 +127,8 @@ struct ModeRun: Sendable {
         let resumedText = "\(back.count) de \(parked.sessions.count)"
         emit(.step(.resumeSessions, problems.isEmpty ? .done(resumedText) : .warning(problems.joined(separator: "; "))))
 
-        let seated = back.filter { $0.seat?.token != nil }
-        var stillHeld: [ParkedSession] = []
-        if seated.isEmpty {
-            emit(.step(.releaseSeats, .skipped("Nenhum agente segurado")))
-        } else {
-            emit(.step(.releaseSeats, .running))
-            let (failed, seatProblems) = await Task { await releaseSeats(of: seated) }.value
-            stillHeld = failed
-            emit(.step(.releaseSeats, seatProblems.isEmpty ? .done(nil) : .warning(seatProblems.joined(separator: "; "))))
-        }
+        let returned = back
+        let stillHeld = await Task { await sessions.giveOldSeatsBack(to: returned) }.value
 
         recordHistory { try $0.recordReturn(parkedAt: parked.parkedAt, back: Set(back.map(\.sessionID)), everyoneBack: left.isEmpty) }
         let remaining = left + stillHeld
@@ -149,44 +142,41 @@ struct ModeRun: Sendable {
         return (true, "O Windows voltou ao trabalho: \(back.count) agente(s) retomados")
     }
 
-    func toGame(now: Bool) async -> (Bool, String) {
+    func toGame(_ rule: TurnsRule) async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
         guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
 
         emit(.step(.listSessions, .running))
         let list = await sessions.list()
         if let problem = list.problem { return fail(.listSessions, problem) }
-        let open = list.sessions.filter { $0.kind == .background && $0.sessionID != nil && $0.state != .failed && $0.state != .stopped }
-        let alive = open.filter(\.isAlive)
-        emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
+        let found = list.sessions.filter(Self.isOpen)
+        let alive = found.count(where: \.isAlive)
+        emit(.step(.listSessions, .done("\(alive) rodando, \(found.count - alive) dormindo")))
 
         let earlier: ParkedSessions?
         do { earlier = try await store.load() } catch { return fail(.listSessions, error.description) }
+
+        let open: [BackgroundSession]
+        switch await waitTurns(of: found, rule: rule) {
+        case _ where Task.isCancelled: return (false, Self.cancelled)
+        case .over(let ready): open = ready
+        case .still(let who):
+            emit(.stillWorking(who))
+            return (false, who.words(on: .windows))
+        }
+
         var parked = earlier ?? ParkedSessions(sessions: [])
+        let options = await sessions.keptOptions(of: open)
+        if Task.isCancelled { return (false, Self.cancelled) }
         for session in open {
-            guard let sessionID = session.sessionID, !parked.sessions.contains(where: { $0.sessionID == sessionID }) else { continue }
-            parked.sessions.append(ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
+            guard let sessionID = session.sessionID else { continue }
+            parked.keep(
+                ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, options: options[sessionID]))
         }
         do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }
 
-        await waitTurns(of: alive, now: now)
-        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
-
-        let start = parked
-        parked = await Task { await holdSeats(of: open, in: start, store: store) }.value
-        if Task.isCancelled { return await Task { await undoPark(parked, earlier: earlier, store: store) }.value }
-
-        if alive.isEmpty {
-            emit(.step(.stopSessions, .skipped("Nenhum agente rodando")))
-        } else {
-            emit(.step(.stopSessions, .running))
-            var problems: [String] = []
-            for session in alive {
-                guard let shortID = session.shortID else { continue }
-                if let error = await sessions.stop(shortID) { problems.append("\(session.name ?? shortID): \(error)") }
-            }
-            emit(.step(.stopSessions, problems.isEmpty ? .done("\(alive.count) parados") : .warning(problems.joined(separator: "; "))))
-        }
+        let whole = Set(parked.sessions.filter { $0.options != nil }.map(\.sessionID))
+        let stopped = await Task { await stop(open, comesBackWhole: whole) }.value
 
         let done = parked
         recordHistory { try $0.recordPark(done) }
@@ -195,116 +185,58 @@ struct ModeRun: Sendable {
         if let error = await sessions.stopAll() { return fail(.stopSupervisor, error.description) }
         emit(.step(.stopSupervisor, .done(nil)))
 
+        if let why = stopped.unread { return (false, "Parei os agentes, mas não consegui conferir se ficaram parados: \(why)") }
+        if !stopped.awake.isEmpty {
+            return (false, "O Windows não ficou livre: outro programa voltou a ligar \(Self.names(stopped.awake))")
+        }
+
         var message = "O Windows está livre · \(parked.sessions.count) agente(s) guardados"
         if let m = await bridge.status().windowsMemory { message += " · \(Self.gb(m.freeBytes)) livres de \(Self.gb(m.totalBytes))" }
         return (true, message)
     }
 
-    func waitTurns(of alive: [BackgroundSession], now: Bool) async {
-        if now {
+    private func waitTurns(of open: [BackgroundSession], rule: TurnsRule) async -> Turns {
+        if rule != .wait {
             emit(.step(.waitTurns, .skipped("Desligando agora, sem esperar")))
-            return
-        }
-        let watched = Set(alive.compactMap(\.sessionID))
-        guard !watched.isEmpty else {
+        } else if !open.contains(where: \.isAlive) {
             emit(.step(.waitTurns, .skipped("Nenhum agente rodando")))
-            return
-        }
-        emit(.step(.waitTurns, .running))
-        let clock = config.waitClock
-        let deadline = clock.now() + config.turnWaitTimeout
-        var busy: [BackgroundSession] = []
-        repeat {
-            busy = await sessions.list().sessions.filter { $0.status == .busy && $0.sessionID.map(watched.contains) == true }
-            if busy.isEmpty || Task.isCancelled { break }
-            emit(.output(.waitTurns, "ainda trabalhando: " + busy.map { $0.name ?? $0.shortID ?? "?" }.joined(separator: ", ")))
-            await clock.sleep(config.turnPollInterval)
-        } while clock.now() < deadline
-        if busy.isEmpty {
-            emit(.step(.waitTurns, .done(nil)))
+            return .over(open)
         } else {
-            emit(.step(.waitTurns, .warning("\(busy.count) ainda trabalhando depois de \(config.turnWaitMinutes) min: parando assim mesmo")))
+            emit(.step(.waitTurns, .running))
         }
+        let watch = TurnsWatch(sessions: sessions, limit: config.turnWaitTimeout, pollEvery: config.turnPollInterval, clock: config.waitClock)
+        let turns = await watch.follow(open, rule: rule, among: Self.isOpen) { busy in
+            if !busy.isEmpty { emit(.output(.waitTurns, "ainda trabalhando: \(Self.names(busy))")) }
+        }
+        switch turns {
+        case .over where rule == .wait: emit(.step(.waitTurns, .done(nil)))
+        case .over: break
+        case .still: emit(.step(.waitTurns, .skipped("Ninguém foi parado")))
+        }
+        return turns
     }
 
-    func holdSeats(of open: [BackgroundSession], in start: ParkedSessions, store: any ParkedJournal) async -> ParkedSessions {
-        var parked = start
+    static func isOpen(_ session: BackgroundSession) -> Bool {
+        session.kind == .background && session.sessionID != nil && session.state != .failed && session.state != .stopped
+    }
+
+    func stop(_ open: [BackgroundSession], comesBackWhole: Set<String>) async -> Stopped {
         guard !open.isEmpty else {
-            emit(.step(.holdSeats, .skipped("Nenhum agente aberto")))
-            return parked
+            emit(.step(.stopSessions, .skipped("Nenhum agente aberto")))
+            return Stopped()
         }
-        emit(.step(.holdSeats, .running))
-        let seats: [ChannelSeat]
-        switch await sessions.seats() {
-        case .success(let found): seats = found
-        case .failure(.claudeMissing):
-            emit(.step(.holdSeats, .skipped(Self.noKiwi)))
-            return parked
-        case .failure(let error):
-            emit(.step(.holdSeats, .warning("Não li os assentos (\(error)): o canal pode acordar os agentes parados.")))
-            return parked
+        emit(.step(.stopSessions, .running))
+        let stopped = await sessions.stopAndTakeOff(open, comesBackWhole: comesBackWhole)
+        var problems = open.compactMap { session in
+            session.sessionID.flatMap { stopped.problems[$0] }.map { "\(Self.names([session])): \($0)" }
         }
-        var held = 0
-        var problems: [String] = []
-        for index in parked.sessions.indices where parked.sessions[index].seat?.token == nil {
-            let session = parked.sessions[index]
-            guard open.contains(where: { $0.sessionID == session.sessionID }),
-                let seat = seats.first(where: { $0.session == session.sessionID })
-            else { continue }
-            var parkedSeat = ParkedSeat(channel: seat.channel, handle: seat.handle)
-            switch await sessions.holdSeat(parkedSeat, in: session.cwd) {
-            case .success(let token):
-                parkedSeat.token = token
-                parked.sessions[index].seat = parkedSeat
-                do { try await store.save(parked) } catch { problems.append(error.description) }
-                held += 1
-            case .failure(let error):
-                problems.append("@\(seat.handle): \(error)")
-            }
-        }
-        if !problems.isEmpty {
-            emit(.step(.holdSeats, .warning(problems.joined(separator: "; ") + " (o canal pode acordar esses agentes)")))
-        } else {
-            emit(.step(.holdSeats, held == 0 ? .skipped(Self.noKiwi) : .done("\(held) segurados")))
-        }
-        return parked
+        if !stopped.mayWake.isEmpty { problems.append("\(Self.names(stopped.mayWake)) na lista do Claude: outro programa ainda pode acordar") }
+        emit(.step(.stopSessions, problems.isEmpty ? .done("\(open.count) parados") : .warning(problems.joined(separator: "; "))))
+        return stopped
     }
 
-    func releaseSeats(of seated: [ParkedSession]) async -> (failed: [ParkedSession], problems: [String]) {
-        var failed: [ParkedSession] = []
-        var problems: [String] = []
-        for session in seated {
-            guard let seat = session.seat else { continue }
-            if let error = await sessions.bindSeat(seat, sessionID: session.sessionID, in: session.cwd) {
-                problems.append("@\(seat.handle): \(error)")
-                failed.append(session)
-            }
-        }
-        return (failed, problems)
-    }
-
-    func undoPark(_ parked: ParkedSessions, earlier: ParkedSessions?, store: any ParkedJournal) async -> (Bool, String) {
-        let keep = Set((earlier?.sessions ?? []).map(\.sessionID))
-        let heldNow = parked.sessions.filter { !keep.contains($0.sessionID) && $0.seat?.token != nil }
-        let (failed, problems) = await releaseSeats(of: heldNow)
-        for session in heldNow where !failed.contains(where: { $0.sessionID == session.sessionID }) {
-            emit(.output(.holdSeats, "devolvido: @\(session.seat?.handle ?? Self.label(session))"))
-        }
-        let restored = (earlier?.sessions ?? []) + failed
-        do {
-            if restored.isEmpty && earlier == nil {
-                try await store.clear()
-            } else {
-                try await store.save(ParkedSessions(parkedAt: earlier?.parkedAt ?? parked.parkedAt, sessions: restored))
-            }
-        } catch {
-            return (false, "Cancelado, mas não regravei o diário de quem está estacionado: \(error)")
-        }
-        guard problems.isEmpty else {
-            emit(.step(.holdSeats, .warning(problems.joined(separator: "; "))))
-            return (false, "Cancelado, mas \(failed.count) assento(s) ficaram segurados: religar o Windows devolve")
-        }
-        return (false, "Cancelado: nenhum agente foi parado")
+    static func names(_ sessions: [BackgroundSession]) -> String {
+        sessions.map { $0.name ?? $0.shortID ?? "um agente" }.joined(separator: ", ")
     }
 
     func recordHistory(_ write: (GameHistoryStore) throws -> Void) {

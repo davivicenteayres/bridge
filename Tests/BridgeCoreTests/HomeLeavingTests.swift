@@ -119,8 +119,8 @@ struct HomeLeavingTests {
         typealias Facts = HomeFarewell.Facts
         let plain = HomeFarewell.home(Facts(answers: true))
         #expect(plain.first != nil && plain.lines.isEmpty && plain.details.count == 2 && plain.waits == nil && !plain.offersWake)
-        let freed = HomeFarewell.home(Facts(isFreed: true, answers: true, hasBuilds: true))
-        #expect(freed.lines.count == 2 && freed.waits == nil && freed.offersWake)
+        let freed = HomeFarewell.home(Facts(isFreed: true, answers: true))
+        #expect(freed.lines.count == 1 && freed.waits == nil && freed.offersWake)
         #expect(HomeFarewell.home(Facts(isBusy: true)).waits != nil)
         #expect(HomeFarewell.home(Facts(answers: true, stuck: ["docs-1"])).waits?.contains("“docs-1”") == true)
         let lost = HomeFarewell.home(Facts(answers: false, stuck: ["docs-1", "web"]))

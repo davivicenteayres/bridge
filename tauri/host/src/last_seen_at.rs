@@ -209,3 +209,27 @@ fn with_ports(mut builder: Builder, on: On, ports: Ports) -> Option<Builder> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_addresses_kept_by_every_earlier_bridge_still_read() {
+        let machine = |byte: u8| MachineId::new([byte; 32]);
+        let known = Known {
+            address: vec!["192.0.2.7:4242".to_owned()],
+            worked: 1_000_000,
+        };
+        let now = Kept {
+            owner: machine(1),
+            ports: Ports {
+                v4: Some(4242),
+                v6: Some(4243),
+            },
+            addresses: BTreeMap::from([(machine(2), known)]),
+        };
+        frozen::still_reads("addresses", &now);
+    }
+}

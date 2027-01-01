@@ -63,17 +63,16 @@ function line(over: Partial<AgentLine>): AgentLine {
     parked: null,
     role: null,
     runningSinceMs: null,
-    seat: null,
     ...over,
   };
 }
 
 function agent(name: string, session: string | null): MacAgent {
-  return { session, name, role: "builder", project: "side-project", task: null, mood: "working" };
+  return { session, name, role: "builder", project: "side-project", mood: "working" };
 }
 
 function onCard(shown: MacAgent): MacCardAgent {
-  return { ...shown, under: shown.task ?? "sem tarefa", inTerminal: false, comes: true };
+  return { ...shown, inTerminal: false, comes: true };
 }
 
 function view(over: Partial<MacView> = {}): MacView {
@@ -84,7 +83,6 @@ function view(over: Partial<MacView> = {}): MacView {
     noAnswer: false,
     status: null,
     settings: null,
-    builds: null,
     starts: [],
     stuck: [],
     background: [line({})],
@@ -240,6 +238,7 @@ function modeControl(mode: ModeView): WindowsModeControl {
     onCancelAsk: ignore,
     onWake: ignore,
     onCancelRun: ignore,
+    onAnswer: ignore,
     refresh: () => {},
   };
 }

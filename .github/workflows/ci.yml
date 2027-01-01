@@ -84,6 +84,8 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: version
+        run: scripts/test-version.sh
       - name: page waits
         run: scripts/check-page-waits.sh
       - name: agent trailer
@@ -117,9 +119,6 @@ jobs:
       - name: the format step refuses a crooked file
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: scripts/test-format-rule.sh
-      - name: privileged deps
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: scripts/check-privileged-deps.sh
       - name: test / build
         id: build
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
@@ -145,7 +144,7 @@ jobs:
       - name: app / the program that talks to the other computers
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         working-directory: tauri
-        run: cargo build --release --locked -p bridge-host --bin bridge-host
+        run: KB_VERSION=$(../scripts/version.sh) cargo build --release --locked -p bridge-host --bin bridge-host
       - name: test / the real program, opened and closed by the keeper of the Bridge
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.toolchain.outcome == 'success' }}
         run: scripts/real-host.sh
@@ -163,12 +162,27 @@ jobs:
         id: prints_mac
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: scripts/prints-app.sh
+      - name: app / the buttons of the app that ships, pressed with a fake claude
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: scripts/buttons-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
         with:
           name: prints-mac-${{ env.SMOKE_SHA }}
           path: build/prints
           if-no-files-found: ignore
+          retention-days: 7
+      - name: app / the one to hand over, with its sum, when asked for by hand
+        id: handed
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && github.event_name == 'workflow_dispatch' }}
+        run: scripts/pack-mac-app.sh build/handed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.handed.outcome == 'success' }}
+        with:
+          name: mac-app-${{ env.SMOKE_SHA }}
+          path: build/handed
+          if-no-files-found: error
           retention-days: 7
       - name: the tree that passed, for main to know it needs no Mac
         id: tree
@@ -224,10 +238,14 @@ jobs:
         env:
           ACCOUNTS: ${{ inputs.accounts }}
         run: ../scripts/ci-accounts.sh "$ACCOUNTS" >>"$GITHUB_ENV"
+      - name: the version of this commit
+        run: echo "KB_VERSION=$(../scripts/version.sh)" >>"$GITHUB_ENV"
       - name: the tunnel program, beside the app in the installer
         run: ../scripts/stage-host.sh
+      - name: no installer of another version stays from the cache
+        run: rm -rf target/release/bundle/nsis
       - name: build the app
-        run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json
+        run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json --config "{\"version\":\"$KB_VERSION\"}"
       - name: no command of ours was dropped
         run: ../scripts/check-app-commands.sh target/release/build
       - name: the tunnel never opens as administrator, and the runner is one
@@ -254,7 +272,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -308,6 +326,15 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-side.ps1
+      - name: the kept options and the git of the other computer read right on Windows
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-kept.ps1
+      - name: the code that arrives is checked before it enters
+        timeout-minutes: 5
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-fetch.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
@@ -364,6 +391,8 @@ jobs:
         run: cargo clippy -p bridge-host -p bridge-accounts -p bridge-relay --all-targets --locked -- -D warnings
       - name: test
         run: cargo test -p bridge-host -p bridge-accounts -p bridge-relay --locked
+      - name: the code that arrives, checked with the git of Ubuntu 24.04
+        run: ../scripts/test-old-git.sh
       - name: fifty connections, weighed
         run: cargo test -p bridge-relay --lib --locked fifty -- --ignored --nocapture
       - name: the accounts server and its front door keep nobody in the log

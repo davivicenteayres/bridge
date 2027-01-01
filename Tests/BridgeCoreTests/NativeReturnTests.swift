@@ -25,14 +25,13 @@ import Testing
 
         let log = Array(world.windows.log.dropFirst(before))
         let order = indexes(
-            log, ["fetch", "upload \(nativeConversation)", "upload \(nativeKey)", "kiwi seat bind +token", "resume windows com opções sem jobs mac=1"])
+            log, ["fetch", "upload \(nativeConversation)", "resume windows com opções sem jobs mac=1"])
         #expect(!order.contains(-1) && order == order.sorted(), "\(log)")
-        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)", "mac seat hold", "mac stop"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)", "mac stop", "mac rm"])
 
         #expect(FileManager.default.contents(atPath: world.windows.path(nativeConversation)) == NativeWorld.conversationBytes)
-        #expect(world.onWindows(nativeKey) && world.onWindows(nativeCursor) && world.onWindows(".claude/jobs/7f3c2a10"))
+        #expect(world.onWindows(".claude/jobs/7f3c2a10"))
         #expect(!FileManager.default.fileExists(atPath: world.macConversation))
-        #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
         #expect(!FileManager.default.fileExists(atPath: "\(world.mac.home)/.claude/jobs/7f3c2a10"))
         #expect(!world.onWindows(".kiwibridge/\(world.agent.sessionID)-volta.bundle"))
 
@@ -66,12 +65,11 @@ import Testing
             return
         }
         let log = Array(world.windows.log.dropFirst(before))
-        let undo = indexes(log, ["resume windows", "kiwi seat hold", "download \(nativeKey)", "remove \(nativeConversation)"])
+        let undo = indexes(log, ["resume windows", "remove \(nativeConversation)"])
         #expect(!undo.contains(-1) && undo == undo.sorted(), "\(log)")
 
-        #expect(!world.onWindows(nativeConversation) && !world.onWindows(nativeKey) && !world.onWindows(".claude/jobs/7f3c2a10"))
+        #expect(!world.onWindows(nativeConversation) && !world.onWindows(".claude/jobs/7f3c2a10"))
         #expect(FileManager.default.contents(atPath: world.macConversation) == NativeWorld.conversationBytes)
-        #expect(FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
         #expect(try await world.windowsGit("git rev-parse HEAD") == windowsHead)
         #expect(try await world.windowsGit("git status --porcelain").isEmpty)
         #expect(try await world.windowsGit("git for-each-ref refs/kiwibridge/chegada").isEmpty)
@@ -79,11 +77,11 @@ import Testing
 
         let mac = world.mac.state.withLock { $0 }
         #expect(mac.resumes == 2 && mac.alive)
-        #expect(Array(mac.log.suffix(4)) == ["mac seat hold", "mac stop", "mac resume \(world.agent.macFolder)", "mac seat bind +token"])
-        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", world.agent.stayedPrompt])
+        #expect(Array(mac.log.suffix(3)) == ["mac stop", "mac rm", "mac resume \(world.agent.macFolder)"])
+        #expect(mac.resumedWith == ["--resume", world.agent.sessionID, "--bg", "--name", world.agent.tab, "--model", "opus", world.agent.stayedPrompt])
     }
 
-    @Test func aDirtyWindowsRepoOrAKeyAlreadyThereStopsNothingOnTheMac() async throws {
+    @Test func aDirtyWindowsRepoOrAConversationAlreadyThereStopsNothingOnTheMac() async throws {
         let (world, engine, dir, _) = try await arrived()
         defer {
             try? FileManager.default.removeItem(atPath: world.root)
@@ -98,16 +96,16 @@ import Testing
         #expect(why.contains("mudanças sem commit"))
         _ = try await world.windowsGit("rm solto.txt")
 
-        #expect(FileManager.default.createFile(atPath: world.windows.path(nativeKey), contents: Data("outra".utf8)))
+        #expect(FileManager.default.createFile(atPath: world.windows.path(nativeConversation), contents: Data("outra".utf8)))
         let twice = await engine.sendBack(world.agent.sessionID)
-        #expect(twice.failureValue == .refused("O Windows já tem a chave do b1: nunca duas cópias.", twin: false))
+        #expect(twice.failureValue == .refused("O Windows já tem a conversa do b1: nunca duas cópias.", twin: false))
 
-        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
         #expect(world.mac.state.withLock { $0.alive })
         #expect(FileManager.default.fileExists(atPath: world.macConversation))
     }
 
-    @Test func aMacSessionThatDoesNotStopGetsItsSeatBackAndNothingMoves() async throws {
+    @Test func aMacSessionThatDoesNotStopStaysAndNothingMoves() async throws {
         let (world, engine, dir, before) = try await arrived()
         defer {
             try? FileManager.default.removeItem(atPath: world.root)
@@ -120,10 +118,9 @@ import Testing
             Issue.record("devia falhar no stopOnMac: \(String(describing: back.failureValue))")
             return
         }
-        #expect(Array(world.mac.log.dropFirst(2)) == ["mac seat hold", "mac stop", "mac seat bind +token"])
-        #expect(Array(world.windows.log.dropFirst(before)) == ["kiwi --version"])
+        #expect(Array(world.mac.log.dropFirst()) == ["mac stop"])
+        #expect(world.windows.log.count == before)
         #expect(FileManager.default.fileExists(atPath: world.macConversation))
-        #expect(FileManager.default.fileExists(atPath: "\(world.mac.home)/\(nativeKey)"))
     }
 
     @Test func aCleanMacSendsJustTheBranchWithoutAWipCommit() async throws {
@@ -160,7 +157,7 @@ import Testing
             return
         }
         #expect(why.hasPrefix("A pasta do Windows é de outro repo"))
-        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
     }
 
     @Test func aWindowsBranchAheadOfTheMacIsRefused() async throws {
@@ -172,6 +169,6 @@ import Testing
         _ = try await world.windowsGit("echo w > w.txt && git add w.txt && git commit -qm 'só no windows'")
         let back = await engine.sendBack(world.agent.sessionID)
         #expect(back.failureValue == .refused(MacCrossingSide.windowsAhead("t12-fix"), twin: false))
-        #expect(world.mac.log == ["mac seat release", "mac resume \(world.agent.macFolder)"])
+        #expect(world.mac.log == ["mac resume \(world.agent.macFolder)"])
     }
 }

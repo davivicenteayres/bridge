@@ -32,7 +32,7 @@ import Testing
         let head = try await world.windowsGit("git rev-parse HEAD")
         _ = try await world.ops.commitWork(world.agent)
         var record = CrossingRecord(agent: world.agent, startedAt: Date(timeIntervalSince1970: 1_797_000_000))
-        record.done = [.preflight, .holdSeat, .stopAgent]
+        record.done = [.preflight, .stopAgent]
         try store.save(record)
 
         let engine = CrossingEngine(ops: world.ops, store: store, clock: .stepped, stayHere: { StayHereList() })

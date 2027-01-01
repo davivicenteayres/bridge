@@ -821,13 +821,6 @@
          "folder": "/work/docs",
          "commit": "abababababababababababababababababababab"
         }
-       ],
-       "mute": [
-        {
-         "agent": "4c86d518-b982-4015-a022-6f47f914e501",
-         "name": "docs-1",
-         "channel": "docs"
-        }
        ]
       }
      }
@@ -909,8 +902,7 @@
      "ended": {
       "done": {
        "stopped": {
-        "stillListed": false,
-        "seatStuck": true
+        "stillListed": true
        }
       }
      }
@@ -1540,10 +1532,10 @@
    "news": {
     "errand": 7,
     "what": {
-     "leavesSeat": {
-      "channel": "docs",
-      "handle": "b1",
-      "release": "kiwi -c docs --as b1 seat release --stale --force"
+     "ended": {
+      "moved": {
+       "arrivedStillListed": "awake"
+      }
      }
     }
    }

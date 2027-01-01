@@ -40,19 +40,15 @@ pub struct ParkedSession {
     pub cwd: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seat: Option<ParkedSeat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
 }
 
 impl ParkedSession {
-    pub fn resume_message(&self, opening: &str) -> String {
-        if self.seat.is_none() {
-            format!(
-                "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
-            )
-        } else {
-            format!(
-                "{opening} O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
-            )
-        }
+    pub fn resume_message(opening: &str) -> String {
+        format!(
+            "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
+        )
     }
 
     pub fn label(&self) -> &str {
@@ -97,6 +93,23 @@ impl ParkedSessions {
         self.sessions
             .iter()
             .any(|session| session.session_id == session_id)
+    }
+
+    pub fn keep(&mut self, now: ParkedSession) {
+        let earlier = self
+            .sessions
+            .iter_mut()
+            .find(|session| session.session_id == now.session_id);
+        match earlier {
+            Some(earlier) => {
+                let seat = earlier.seat.take();
+                *earlier = ParkedSession {
+                    seat: now.seat.clone().or(seat),
+                    ..now
+                };
+            }
+            None => self.sessions.push(now),
+        }
     }
 }
 
@@ -395,6 +408,7 @@ mod tests {
                     name: Some("b1-side-project".to_owned()),
                     cwd: r"C:\Users\dev\code\side-project".to_owned(),
                     seat: Some(seat),
+                    options: None,
                 },
                 ParkedSession {
                     session_id: "7d1e2f30-1111-4222-8333-944455556666".to_owned(),
@@ -402,6 +416,7 @@ mod tests {
                     name: None,
                     cwd: r"C:\Users\dev\code\web-server".to_owned(),
                     seat: None,
+                    options: None,
                 },
             ],
         )
@@ -490,18 +505,10 @@ mod tests {
     }
 
     #[test]
-    fn the_message_back_depends_on_the_seat() {
+    fn the_message_back_says_to_check_and_the_label_is_the_name_or_the_id() {
         let parked = sample();
-        assert!(
-            parked.sessions[0]
-                .resume_message("O Windows voltou ao trabalho.")
-                .contains("assento no canal volta")
-        );
-        assert!(
-            parked.sessions[1]
-                .resume_message("O Windows voltou ao trabalho.")
-                .ends_with("confira se ficou algo pela metade.")
-        );
+        let said = ParkedSession::resume_message("O Windows voltou ao trabalho.");
+        assert!(said.ends_with("confira se ficou algo pela metade."));
         assert_eq!(parked.sessions[0].label(), "b1-side-project");
         assert_eq!(
             parked.sessions[1].label(),
@@ -665,5 +672,32 @@ mod tests {
         assert_eq!(store.load()?, None);
         assert_eq!(fs::read_dir(&dir)?.count(), 0);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_was_parked_by_every_earlier_bridge_still_reads() {
+        let now = ParkedSessions {
+            parked_at: Stamp::from_unix(1_000_000),
+            sessions: vec![ParkedSession {
+                session_id: "4c86d518-b982-4015-a022-6f47f914e501".to_owned(),
+                short_id: Some("4c86d518".to_owned()),
+                name: Some("docs-1".to_owned()),
+                cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
+                seat: Some(ParkedSeat {
+                    channel: "docs".to_owned(),
+                    handle: "b1".to_owned(),
+                    token: Some("token-inventado".to_owned()),
+                }),
+                options: Some(vec!["--model".to_owned(), "haiku".to_owned()]),
+            }],
+            version: PARKED_VERSION,
+        };
+        frozen::still_reads("parked", &now);
     }
 }

@@ -3,7 +3,7 @@ import type { Choices, Preset } from "./presets.ts";
 export function preset(over: Partial<Preset> = {}): Preset {
   return {
     builtIn: true,
-    channelsRole: "builder",
+    role: "builder",
     contextWindow: 200_000,
     effort: "medium",
     extraInstructions: "",

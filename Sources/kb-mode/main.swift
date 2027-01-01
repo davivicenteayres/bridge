@@ -22,6 +22,7 @@ for await event in WindowsBridge(config: .live()).switchMode(to: target) {
     case .step(let step, .warning(let why)): print("! \(step.title): \(why)")
     case .step(let step, .failed(let why)): print("✗ \(step.title): \(why)")
     case .output(_, let line): print("    \(line)")
+    case .stillWorking: break
     case .finished(let success, let message):
         ok = success
         print(message)

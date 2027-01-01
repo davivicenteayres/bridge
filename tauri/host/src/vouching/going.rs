@@ -64,3 +64,16 @@ impl GoesWith {
         self.changed.send_replace(());
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_goes_with_whom_kept_by_every_earlier_bridge_still_reads() {
+        let machine = |byte: u8| MachineId::new([byte; 32]);
+        let now = Going::from([(machine(1), BTreeSet::from([machine(2), machine(3)]))]);
+        frozen::still_reads("vouched", &now);
+    }
+}

@@ -321,7 +321,7 @@ public struct DemoHub: Sendable {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck", "hubStuckAll", "hubBig", "hubOrders",
-                "hubSeat", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll",
+                "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain", "startAgainAll",
             ]
             .contains(word)
         else { return nil }
@@ -335,13 +335,12 @@ public struct DemoHub: Sendable {
             case "hubStuck", "hubStuckAll": .stuck
             case "hubBig": .big
             case "hubOrders": .orders
-            case "hubSeat": .seat
             case "hubNoClaude": .noClaude
             case "hubNobody": .nobody
             default: nil
             }
         showsAllStuck = word == "hubStuckAll"
-        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubOrders", "hubSeat", "hubCut", "hubNoClaude", "hubNobody"].contains(word)
+        choosesAnother = ["hubOther", "hubForget", "hubBig", "hubOrders", "hubCut", "hubNoClaude", "hubNobody"].contains(word)
         standing = word == "hubCut" ? .cut : .fine
         asksToForget = word == "hubForget" || word == "hubHomeForget"
         isHomeOff = word == "hubHomeOff"

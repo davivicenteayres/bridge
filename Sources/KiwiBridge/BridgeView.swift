@@ -4,7 +4,6 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
-    @Environment(GateModel.self) private var gate: GateModel?
     var hub: HubAround?
     @State private var isHeld = false
     @State private var isAsking = false
@@ -119,8 +118,7 @@ struct BridgeView: View {
     private func farewell(_ one: HostComputer) -> HomeFarewell {
         guard !model.isHomeClosed else { return .nothing }
         guard hub?.twin == one.machine else { return .maybe(ComputerHub.mayBeHome(one, hasHome: model.hasHomeAccess)) }
-        let hasBuilds = if case .listening = gate?.state { true } else { false }
-        return .home(model.farewellFacts(hasBuilds: hasBuilds))
+        return .home(model.farewellFacts())
     }
 
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
@@ -239,7 +237,7 @@ struct PonteScene {
     var macTokens: [Token] {
         let here = MacCard.agents(background: model.macAgents?.agents ?? [], inTerminal: model.macTerminalAgents)
         var tokens: [Token] = here.compactMap { agent in
-            var t = token(agent, seat: model.seat(of: agent, on: .mac), preset: model.preset(of: agent, on: .mac, among: Preset.builtIns)?.channelsRole)
+            var t = token(agent, preset: model.preset(of: agent, on: .mac, among: Preset.builtIns)?.character)
             if agent.isInTerminal {
                 t.inTerminal = true
                 return t
@@ -255,8 +253,8 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toMac else { return tokens }
-        for agent in run?.arrived ?? [] where !tokens.contains(where: { !$0.inTerminal && $0.name == agent.name && $0.caption == caption(agent.seat) }) {
-            var t = token(agent.agent, seat: agent.seat, preset: nil)
+        for agent in run?.arrived ?? [] where !tokens.contains(where: { !$0.inTerminal && $0.name == agent.name && $0.caption == agent.agent.project }) {
+            var t = token(agent.agent)
             t.id = "arrived:\(agent.id)"
             tokens.append(t)
         }
@@ -266,7 +264,7 @@ struct PonteScene {
 
     private var arriving: Token? {
         guard let traveller = run?.traveller, run?.states[traveller.id] != .returning else { return nil }
-        var t = token(traveller.agent, seat: traveller.seat, preset: nil)
+        var t = token(traveller.agent)
         t.id = "arriving:\(traveller.id)"
         t.style = .arriving
         t.caption = "chegando"
@@ -297,7 +295,7 @@ struct PonteScene {
 
     var windowsTokens: [Token] {
         var tokens: [Token] = model.windowsPonteAgents.compactMap { agent in
-            var t = token(agent.agent, seat: agent.seat, preset: nil)
+            var t = token(agent.agent)
             guard run?.direction == .toMac else { return t }
             switch run?.states[agent.id] {
             case .arrived: return nil
@@ -309,8 +307,8 @@ struct PonteScene {
             return t
         }
         guard run?.direction == .toWindows else { return tokens }
-        for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == caption(agent.seat) }) {
-            var t = token(agent.agent, seat: agent.seat, preset: nil)
+        for agent in run?.arrived ?? [] where !tokens.contains(where: { $0.name == agent.name && $0.caption == agent.agent.project }) {
+            var t = token(agent.agent)
             t.id = "arrived:\(agent.id)"
             tokens.append(t)
         }
@@ -318,17 +316,10 @@ struct PonteScene {
         return tokens
     }
 
-    private func token(_ agent: Agent, seat: ChannelSeat?, preset: String?) -> Token {
-        let role = preset.flatMap { AgentRole(rawValue: $0) } ?? agent.role ?? seat?.agentRole
-        return Token(
-            id: agent.id, name: agent.name, role: role, caption: caption(seat) ?? agent.project,
-            asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
-    }
-
-    private func caption(_ seat: ChannelSeat?) -> String? {
-        guard let seat, let state = seat.state else { return nil }
-        if let task = seat.task { return task.title }
-        return state == .idle ? "descansando" : "sem tarefa"
+    private func token(_ agent: Agent, preset: AgentRole? = nil) -> Token {
+        Token(
+            id: agent.id, name: agent.name, role: preset ?? agent.role, caption: agent.project, asleep: agent.isResting,
+            alert: agent.needsPerson)
     }
 }
 
@@ -554,7 +545,7 @@ struct BridgeColumn: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(ask.agents) { agent in
                     HStack(spacing: 8) {
-                        AgentAvatar(role: agent.role, asleep: agent.isIdle, alert: agent.seat?.needsPerson == true, size: 26)
+                        AgentAvatar(role: agent.role, asleep: agent.agent.isResting, alert: agent.agent.needsPerson, size: 26)
                         Text(agent.name).scaledFont(.callout) { $0.bold() }
                         Spacer(minLength: 0)
                     }
@@ -571,7 +562,7 @@ struct BridgeColumn: View {
     @ViewBuilder private func crossing(_ run: CrossingRun) -> some View {
         if let traveller = run.traveller {
             let returning = run.states[traveller.id] == .returning
-            AgentAvatar(role: traveller.role, asleep: traveller.isIdle, alert: traveller.seat?.needsPerson == true, size: 58)
+            AgentAvatar(role: traveller.role, asleep: traveller.agent.isResting, alert: traveller.agent.needsPerson, size: 58)
             Text(traveller.name).scaledFont(.callout) { $0.bold() }
             if case .crossing(let step)? = run.states[traveller.id] {
                 Text(step + "…").scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -738,7 +729,7 @@ struct BridgeColumn: View {
         let agents = Format.plural(n, "agente fica estacionado", "agentes ficam estacionados")
         return target == .game(now: true)
             ? "\(agents) agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já."
-            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho."
+            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar."
     }
 
     private func note(_ text: String) -> some View {

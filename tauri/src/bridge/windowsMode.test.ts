@@ -33,9 +33,9 @@ test("the state of the Windows is checked before it becomes a type", () => {
 });
 
 test("each event from the core is read as the Rust sends it, and anything else is dropped", () => {
-  expect(parseEvent({ kind: "plan", steps: ["resumeSessions", "releaseSeats"] })).toEqual({
+  expect(parseEvent({ kind: "plan", steps: ["resumeSessions", "waitTurns"] })).toEqual({
     kind: "plan",
-    steps: ["resumeSessions", "releaseSeats"],
+    steps: ["resumeSessions", "waitTurns"],
   });
   expect(
     parseEvent({ kind: "step", step: "waitTurns", state: { is: "done", text: null } }),
@@ -44,9 +44,9 @@ test("each event from the core is read as the Rust sends it, and anything else i
     step: "waitTurns",
     state: { is: "done", text: null },
   });
-  expect(parseEvent({ kind: "step", step: "holdSeats", state: { is: "running" } })).toEqual({
+  expect(parseEvent({ kind: "step", step: "stopSessions", state: { is: "running" } })).toEqual({
     kind: "step",
-    step: "holdSeats",
+    step: "stopSessions",
     state: { is: "running", text: null },
   });
   expect(
@@ -99,7 +99,7 @@ test("the confirmation says the same as the Mac Bridge", () => {
     "Nenhum agente está rodando lá. A memória do Windows fica livre.",
   );
   expect(freeMessage("free", 1, 3)).toBe(
-    "1 agente fica estacionado: eles esperam terminar o que estão fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho.",
+    "1 agente fica estacionado: eles esperam terminar o que estão fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.",
   );
   expect(freeMessage("freeNow", 3, 3)).toBe(
     "3 agentes ficam estacionados agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.",

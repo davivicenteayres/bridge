@@ -95,6 +95,7 @@ impl Core {
             self.shelf.folder_of(landing.project.as_deref())?
         };
         self.nobody_awake(agent).await?;
+        self.leaves_no_worktree(agent).await?;
         self.name_is_free(&landing.name).await?;
         if self.holds(agent, true)? {
             return Err(Why::Moving);
@@ -104,6 +105,14 @@ impl Core {
             .await?
             .map_err(|why| not_placed(&why))?;
         Ok(left_out)
+    }
+
+    async fn leaves_no_worktree(&self, agent: &str) -> Result<(), Why> {
+        let listed = self.listed(agent).await?;
+        if listed.is_some_and(|one| self.sessions.works_in_a_worktree(&one)) {
+            return Err(Why::WorktreeThere);
+        }
+        Ok(())
     }
 
     pub(super) fn preset_for(&self, landing: &Landing, comes: Comes) -> Result<Opens, Why> {
@@ -258,6 +267,7 @@ impl Core {
     ) -> Result<Followed, Why> {
         let mover = self.mover()?;
         let (id, from) = (&known.id, known.with);
+        self.leaves_no_worktree(&known.agent).await?;
         if let Some(listed) = self.listed(&known.agent).await? {
             let short = listed.short_id.ok_or(Why::Failed)?;
             self.sessions
@@ -271,9 +281,6 @@ impl Core {
             return Ok(Followed::Arrived(Arrival::Asleep));
         }
         let arrival = self.wake_here(known, landing, opens, folder).await;
-        if arrival == Arrival::Awake {
-            self.sit_again(&known.agent).await;
-        }
         let closed = mover
             .arrivals
             .landed(id, from, arrival != Arrival::Awake, now());

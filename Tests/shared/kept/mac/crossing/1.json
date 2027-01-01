@@ -1,0 +1,106 @@
+{
+  "agent" : {
+    "channelCode" : "abc",
+    "filesStay" : true,
+    "handle" : "b1",
+    "macAlias" : "docs",
+    "macFolder" : "\/Users\/dev\/code\/side-project",
+    "neverLeaves" : true,
+    "pid" : 4242,
+    "preset" : {
+      "builtIn" : false,
+      "channelsRole" : "builder",
+      "contextWindow" : 500000,
+      "effort" : "xhigh",
+      "extraInstructions" : "Seja breve.",
+      "id" : "docs",
+      "model" : "opus",
+      "name" : "Docs",
+      "openFromOthers" : true,
+      "openFromOutside" : true,
+      "program" : "claude",
+      "readOutside" : true,
+      "shortcut" : "d",
+      "skipPermissions" : true,
+      "tools" : "lean"
+    },
+    "project" : "side-project",
+    "roomId" : "sala-1",
+    "sessionID" : "4c86d518-b982-4015-a022-6f47f914e501",
+    "tab" : "docs-1",
+    "windowsAlias" : "docs",
+    "windowsFolder" : "C:\\Users\\dev\\code\\side-project"
+  },
+  "arrivedAt" : "1970-01-12T13:46:40Z",
+  "back" : {
+    "code" : {
+      "base" : "abababababababababababababababababababab",
+      "branch" : "main",
+      "wip" : "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+    },
+    "done" : [
+      "preflight"
+    ],
+    "joined" : {
+      "files" : [
+        {
+          "kind" : "conversation",
+          "macPath" : "\/Users\/dev\/.claude\/a.jsonl",
+          "optional" : true,
+          "windowsPath" : ".claude\/a.jsonl"
+        }
+      ],
+      "handle" : "b1",
+      "seat" : {
+        "channelCode" : "abc",
+        "macAlias" : "docs",
+        "roomId" : "sala-1",
+        "windowsAlias" : "docs"
+      }
+    },
+    "macSeatToken" : "token-inventado",
+    "moved" : [
+      "conversation"
+    ],
+    "pauseAsked" : true,
+    "startedAt" : "1970-01-12T13:46:40Z",
+    "windowsCheckout" : {
+      "branchWas" : "abababababababababababababababababababab",
+      "head" : "main"
+    }
+  },
+  "code" : {
+    "base" : "abababababababababababababababababababab",
+    "branch" : "main",
+    "wip" : "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+  },
+  "done" : [
+    "preflight",
+    "stopAgent"
+  ],
+  "files" : [
+    {
+      "kind" : "conversation",
+      "macPath" : "\/Users\/dev\/.claude\/a.jsonl",
+      "optional" : true,
+      "windowsPath" : ".claude\/a.jsonl"
+    }
+  ],
+  "macCheckout" : {
+    "branchWas" : "abababababababababababababababababababab",
+    "head" : "main"
+  },
+  "macHandle" : "4c86d518",
+  "moved" : [
+    "conversation"
+  ],
+  "phase" : "returning",
+  "seatToken" : "token-inventado",
+  "startedAt" : "1970-01-12T13:46:40Z",
+  "undone" : [
+    "stopAgent"
+  ],
+  "warnings" : [
+    "aviso"
+  ]
+}

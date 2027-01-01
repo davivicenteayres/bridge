@@ -8,7 +8,6 @@ struct CommandsJob: Decodable, Equatable {
     var exe: String?
     var argline: String?
     var dir: String?
-    var token: String?
     var branch: String?
     var haves: [String]?
     var out: String?
@@ -29,16 +28,6 @@ struct CommandsJob: Decodable, Equatable {
         let line = try #require(call.stdin.flatMap { String(data: $0, encoding: .utf8) })
         let json = try #require(Data(base64Encoded: line.trimmingCharacters(in: .whitespacesAndNewlines)))
         return try JSONDecoder().decode(CommandsJob.self, from: json)
-    }
-
-    @Test func theTokenGoesInTheJobNeverOnTheCommandLine() async throws {
-        let runner = ScriptedCommands([("windows", CommandResult(exitCode: 0))])
-        _ = await commands(runner).run(.kiwi, ["seat", "bind", "--as", "b1"], in: "C:\\Users\\dev\\code\\side-project", token: "tok_secret")
-        let call = try #require(runner.calls.first)
-        #expect(!call.arguments.joined(separator: " ").contains("tok_secret"))
-        #expect(call.arguments.last == WindowsCommands.command)
-        let sent = try job(call)
-        #expect(sent == CommandsJob(op: "run", exe: "kiwi", argline: "seat bind --as b1", dir: "C:\\Users\\dev\\code\\side-project", token: "tok_secret"))
     }
 
     @Test func badFoldersAndArgumentsNeverReachTheWindows() async throws {
@@ -110,6 +99,7 @@ struct CommandsJob: Decodable, Equatable {
             try job(#require(runner.calls.first))
                 == CommandsJob(op: "fetch", dir: "C:\\x", branch: "t12-fix", bundle: ".kiwibridge/v.bundle", ref: ref))
         #expect(WindowsCommands.script.contains("transfer.fsckObjects=true fetch"))
+        #expect(WindowsCommands.command.utf8.count < 30_000)
     }
 
     @Test func aliveReadsYesNoAndUnknown() async throws {
@@ -120,11 +110,10 @@ struct CommandsJob: Decodable, Equatable {
         }
     }
 
-    @Test func theScriptClosesStdinAndFindsTheKiwiOfTheUser() {
+    @Test func theScriptClosesStdinAndKnowsNoKiwi() {
         let script = WindowsCommands.script
-        #expect(script.contains("$p.StandardInput.Close()"))
-        #expect(script.contains("'.kiwi\\bin\\kiwi.exe'"))
-        #expect(script.contains("KIWI_SEAT_TOKEN"))
+        #expect(script.contains("$p.StandardInput.BaseStream.Close()"))
+        #expect(!script.contains(".kiwi\\") && !script.contains("KIWI_SEAT_TOKEN"))
         #expect(script.contains("GIT_TERMINAL_PROMPT"))
         for word in ["Invoke-Expression", "iex ", "cmd.exe", "cmd /c", "Start-Process", "Get-Content", "Set-Content", "Out-File"] {
             #expect(!script.contains(word), "\(word)")

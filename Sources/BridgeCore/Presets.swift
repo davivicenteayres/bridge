@@ -79,7 +79,7 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public var tools: PresetTools
     public var extraInstructions: String
     public var skipPermissions: Bool
-    public var channelsRole: String?
+    public var role: String?
     public var builtIn: Bool
     public var openFromOutside: Bool
     public var openFromOthers: Bool
@@ -88,7 +88,7 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public init(
         id: String, name: String, shortcut: String, program: String = "claude", model: PresetModel, effort: PresetEffort,
         contextWindow: Int, tools: PresetTools = .lean, extraInstructions: String = "", skipPermissions: Bool,
-        channelsRole: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false, openFromOthers: Bool = false,
+        role: String? = nil, builtIn: Bool = false, openFromOutside: Bool = false, openFromOthers: Bool = false,
         readOutside: Bool = false
     ) {
         self.id = id
@@ -101,7 +101,7 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         self.tools = tools
         self.extraInstructions = extraInstructions
         self.skipPermissions = skipPermissions
-        self.channelsRole = channelsRole
+        self.role = role
         self.builtIn = builtIn
         self.openFromOutside = openFromOutside
         self.openFromOthers = openFromOthers
@@ -109,9 +109,11 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, shortcut, program, model, effort, contextWindow, tools, extraInstructions, skipPermissions, channelsRole, builtIn
+        case id, name, shortcut, program, model, effort, contextWindow, tools, extraInstructions, skipPermissions, role, builtIn
         case openFromOutside, openFromOthers, readOutside
     }
+
+    private enum OldKeys: String, CodingKey { case channelsRole }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -125,7 +127,8 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
         tools = try c.decode(PresetTools.self, forKey: .tools)
         extraInstructions = try c.decode(String.self, forKey: .extraInstructions)
         skipPermissions = try c.decode(Bool.self, forKey: .skipPermissions)
-        channelsRole = try c.decodeIfPresent(String.self, forKey: .channelsRole)
+        let old = try decoder.container(keyedBy: OldKeys.self)
+        role = try old.decodeIfPresent(String.self, forKey: .channelsRole) ?? c.decodeIfPresent(String.self, forKey: .role)
         builtIn = try c.decode(Bool.self, forKey: .builtIn)
         openFromOutside = try c.decodeIfPresent(Bool.self, forKey: .openFromOutside) ?? false
         openFromOthers = try c.decodeIfPresent(Bool.self, forKey: .openFromOthers) ?? false
@@ -144,22 +147,22 @@ public struct Preset: Sendable, Codable, Equatable, Identifiable {
     public static let builtIns: [Preset] = [
         Preset(
             id: "lead", name: "Lead", shortcut: "lead", model: .opus, effort: .high, contextWindow: 600_000,
-            skipPermissions: true, channelsRole: "lead", builtIn: true),
+            skipPermissions: true, role: "lead", builtIn: true),
         Preset(
             id: "builder", name: "Builder", shortcut: "b", model: .opus, effort: .high, contextWindow: 400_000,
-            skipPermissions: true, channelsRole: "builder", builtIn: true),
+            skipPermissions: true, role: "builder", builtIn: true),
         Preset(
             id: "reviewer", name: "Reviewer", shortcut: "rev", model: .opus, effort: .high, contextWindow: 600_000,
-            skipPermissions: true, channelsRole: "reviewer", builtIn: true),
+            skipPermissions: true, role: "reviewer", builtIn: true),
         Preset(
             id: "bug", name: "Bug hunter", shortcut: "h", model: .opus, effort: .high, contextWindow: 600_000,
-            skipPermissions: true, channelsRole: "bug-hunter", builtIn: true),
+            skipPermissions: true, role: "bug-hunter", builtIn: true),
         Preset(
             id: "explorer", name: "Explorer", shortcut: "exp", model: .fable, effort: .high, contextWindow: 600_000,
-            skipPermissions: true, channelsRole: "explorer", builtIn: true),
+            skipPermissions: true, role: "explorer", builtIn: true),
         Preset(
             id: "releaser", name: "Releaser", shortcut: "rel", model: .opus, effort: .medium, contextWindow: 300_000,
-            skipPermissions: true, channelsRole: "releaser", builtIn: true),
+            skipPermissions: true, role: "releaser", builtIn: true),
     ]
 
     public static func blank(id: String = UUID().uuidString, name: String = "Novo preset") -> Preset {

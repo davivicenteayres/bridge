@@ -63,6 +63,7 @@ function controls(
       onCancelAsk={nothing}
       onWake={nothing}
       onCancelRun={nothing}
+      onAnswer={nothing}
     />,
   );
 }
@@ -135,7 +136,7 @@ test("the confirmation explains what happens, and Cancelar is the one that takes
 
 test("while it runs, each step shows its state, and only Cancelar is offered", () => {
   const events: ModeEvent[] = [
-    { kind: "plan", steps: ["resumeSessions", "releaseSeats"] },
+    { kind: "plan", steps: ["resumeSessions", "waitTurns"] },
     { kind: "step", step: "resumeSessions", state: { is: "running", text: null } },
     { kind: "output", step: "resumeSessions", text: "retomado: side-project-b1" },
   ];
@@ -195,7 +196,6 @@ function running(name: string): AgentLine {
     parked: null,
     role: null,
     runningSinceMs: null,
-    seat: null,
   };
 }
 

@@ -27,8 +27,8 @@ import Testing
     @Test func everyEndSaysSomethingWhole() {
         var ends: [HostEnded] = [
             .noRoad, .notSent, .notConfirmed, .boxFailed, .cancelled, .unsure, .forgotten, .joinAgain,
-            .done(.stopped(.init(stillListed: false, seatStuck: false))), .done(.stopped(.init(stillListed: true, seatStuck: false))),
-            .done(.stopped(.init(stillListed: true, seatStuck: true))), .done(.opened(.init(name: "b1", withoutReading: false))),
+            .done(.stopped(.init(stillListed: false))), .done(.stopped(.init(stillListed: true))),
+            .done(.opened(.init(name: "b1", withoutReading: false))),
             .done(.opened(.init(name: "b1", withoutReading: true))), .done(.said(.delivered)), .done(.said(.queued)),
             .done(.said(.queuedBehindPermission)),
         ]
@@ -118,20 +118,6 @@ import Testing
         #expect(phrases.noPresets(on: .linux, "Servidor") == "Nenhum preset pode abrir em Servidor. No terminal dele, rode: bridge-host allow")
         for system in [HostAccount.System.mac, .windows, nil] {
             #expect(phrases.noPresets(on: system, "Sala").hasSuffix("Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”."))
-        }
-    }
-
-    @Test func aSeatThatWasNotHeldSaysHowToFreeItWithItsNames() throws {
-        let release = "kiwi -c docs --as b1 seat release --stale --force"
-        for (hasSeat, why) in [(true, HostWhy.seatNotHeld), (false, .seatNotHeld), (true, .busy)] {
-            var errands = HostErrands()
-            errands.add(1, bring, shown)
-            if hasSeat { errands.hear(.news(errand: 1, .leavesSeat(HostSeat(channel: "docs", handle: "b1", release: release)))) }
-            errands.hear(.news(errand: 1, .ended(.moved(.stayed(.refused(why))))))
-            let line = try #require(phrases.end(errands.inSight[0]))
-            #expect(line.contains("rode “\(release)” no computador dele") == (hasSeat && why == .seatNotHeld))
-            #expect(HostCommand.within(line, also: errands.inSight[0].seat?.release) == (hasSeat && why == .seatNotHeld ? release : nil))
-            #expect(line.hasSuffix(".") && !line.contains("{"))
         }
     }
 

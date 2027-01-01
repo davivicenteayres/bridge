@@ -1,0 +1,33 @@
+{
+  "code": [
+    "allSent",
+    "goes",
+    "notChecked"
+  ],
+  "kind": [
+    "claude",
+    "unknown"
+  ],
+  "phase": [
+    "arrived",
+    "asked",
+    "back",
+    "dead",
+    "gaveWay",
+    "paused",
+    "receiving",
+    "released",
+    "sent",
+    "waking"
+  ],
+  "proof": [
+    "neverArrives",
+    "neverSent",
+    "thePerson"
+  ],
+  "whyLeftOut": [
+    "claudeCodeWontRead",
+    "notOpenFromOutside",
+    "through"
+  ]
+}

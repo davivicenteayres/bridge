@@ -1,0 +1,15 @@
+{
+  "confirm": [
+    "enclave",
+    "hello"
+  ],
+  "role": [
+    "controls",
+    "receives"
+  ],
+  "system": [
+    "linux",
+    "mac",
+    "windows"
+  ]
+}

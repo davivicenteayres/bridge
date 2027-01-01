@@ -10,8 +10,8 @@ import Testing
         let engine: CrossingEngine
         let dir: URL
 
-        init(trusted: Bool = true, hasKiwi: Bool = false) async throws {
-            world = try await NativeWorld(hasKiwi: hasKiwi)
+        init(trusted: Bool = true) async throws {
+            world = try await NativeWorld()
             let store = DefaultFolderStore(url: URL(fileURLWithPath: "\(world.root)/default-folder.json"), home: URL(fileURLWithPath: world.root))
             var agent = world.agent
             agent.macFolder = store.factory
@@ -26,7 +26,7 @@ import Testing
             let (crossings, dir) = try tempCrossingStore()
             self.dir = dir
             engine = CrossingEngine(
-                ops: ops, store: crossings, seatTimeout: .seconds(2), seatPoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() })
+                ops: ops, store: crossings, awakeTimeout: .seconds(2), awakePoll: .milliseconds(1), clock: .stepped, stayHere: { StayHereList() })
         }
 
         var macConversation: String { "\(world.mac.home)/.claude/projects/\(MacCrossingSide.claudeProjectFolder(agent.macFolder))/\(agent.sessionID).jsonl" }
@@ -39,8 +39,8 @@ import Testing
 
     static let gitWork = ["git commit", "git reset", "git update-ref", "bundle", "fetch"]
 
-    @Test(arguments: [false, true]) func theConversationGoesAndComesBackWithNoGitAndTheFilesStayPut(hasKiwi: Bool) async throws {
-        let loose = try await Loose(hasKiwi: hasKiwi)
+    @Test func theConversationGoesAndComesBackWithNoGitAndTheFilesStayPut() async throws {
+        let loose = try await Loose()
         defer { loose.clean() }
         let there = try await loose.world.windowsGit("git status --porcelain")
 
@@ -107,7 +107,6 @@ import Testing
         for text in [agent.arrivalPrompt, agent.returnPrompt] {
             #expect(text.contains("Só a conversa") && !text.contains("O código chegou"))
         }
-        #expect(agent.arrivalPrompt.contains("kiwi join"))
         #expect(!crossingAgent.arrivalPrompt.contains("Só a conversa") && !crossingAgent.returnPrompt.contains("Só a conversa"))
 
         func ponte(_ name: String, _ filesStay: Bool) -> PonteAgent {

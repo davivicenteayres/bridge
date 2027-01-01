@@ -46,7 +46,7 @@ const fromCore = {
 };
 
 test("a preset from the core parses, and a missing role or Windows flag takes the default", () => {
-  expect(parsePreset(fromCore)).toEqual({ ...fromCore, channelsRole: null, tools: "full" });
+  expect(parsePreset(fromCore)).toEqual({ ...fromCore, role: null, tools: "full" });
   const { openFromOutside: _, openFromOthers: _others, readOutside: _reads, ...old } = fromCore;
   expect(parsePreset(old)?.readOutside).toBe(false);
   expect(parsePreset({ ...fromCore, readOutside: null })?.readOutside).toBe(false);
@@ -55,7 +55,7 @@ test("a preset from the core parses, and a missing role or Windows flag takes th
   expect(parsePreset({ ...old, openFromOutside: true })?.openFromOthers).toBe(false);
   expect(parsePreset({ ...fromCore, openFromOthers: "sim" })).toBeNull();
   expect(parsePreset({ ...fromCore, openFromOutside: null })?.openFromOutside).toBe(false);
-  expect(parsePreset({ ...fromCore, channelsRole: "lead" })?.channelsRole).toBe("lead");
+  expect(parsePreset({ ...fromCore, role: "lead" })?.role).toBe("lead");
 });
 
 test("anything off in a preset refuses it, and one bad preset refuses the list", () => {
@@ -63,7 +63,7 @@ test("anything off in a preset refuses it, and one bad preset refuses the list",
   expect(parsePreset({ ...fromCore, contextWindow: 1.5 })).toBeNull();
   expect(parsePreset({ ...fromCore, name: 3 })).toBeNull();
   expect(parsePreset({ ...fromCore, skipPermissions: "yes" })).toBeNull();
-  expect(parsePreset({ ...fromCore, channelsRole: 7 })).toBeNull();
+  expect(parsePreset({ ...fromCore, role: 7 })).toBeNull();
   expect(parsePreset([])).toBeNull();
   expect(parsePresets([fromCore, fromCore])).toHaveLength(2);
   expect(parsePresets([fromCore, { ...fromCore, id: 1 }])).toBeNull();
@@ -82,7 +82,7 @@ test("a change is any field, and saving needs a change and a name", () => {
   const saved = preset();
   expect(hasChanges(saved, saved)).toBe(false);
   expect(hasChanges(preset({ openFromOutside: true }), saved)).toBe(true);
-  expect(hasChanges(preset({ channelsRole: null }), saved)).toBe(true);
+  expect(hasChanges(preset({ role: null }), saved)).toBe(true);
   expect(canSave(preset({ name: "Outro" }), saved)).toBe(true);
   expect(canSave(preset({ name: "  " }), saved)).toBe(false);
   expect(canSave(saved, saved)).toBe(false);
@@ -112,7 +112,7 @@ test("the words match the Swift editor", () => {
   expect(summaryOf(preset({ builtIn: false }), choices)).toBe("Criado por você");
   expect(lineOf(preset({ effort: "xhigh" }), choices)).toBe("Opus 5.6 · extra · 200 mil");
   expect(roleOf(preset())).toBe("builder");
-  expect(roleOf(preset({ channelsRole: "nobody" }))).toBeNull();
+  expect(roleOf(preset({ role: "nobody" }))).toBeNull();
 });
 
 test("the window slider snaps to 50 mil inside 200 mil and 1 milhão", () => {
