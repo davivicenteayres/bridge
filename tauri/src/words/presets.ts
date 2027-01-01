@@ -153,7 +153,9 @@ export const presetElsewhere = {
       : "Your other computers can start an agent with this preset here, in the default folder or one of the Project folders, after you confirm there.",
   off: (): string => (now() === "pt" ? "Só abre por aqui." : "Starts only from here."),
   onlyHome: (): string =>
-    now() === "pt" ? "Hoje, só o Windows de casa." : "Today, only the Windows computer at home.",
+    now() === "pt"
+      ? "Hoje, só o Windows de casa."
+      : "Today, only the Windows computer linked over SSH.",
   alsoOthers: (): string =>
     now() === "pt" ? "Permitir também os outros computadores" : "Allow the other computers too",
 };

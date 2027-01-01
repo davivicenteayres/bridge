@@ -816,7 +816,7 @@ pub mod settings_folders {
                 "Nenhuma pasta ainda. Os projetos do Windows de casa aparecem aqui sozinhos, quando há agentes rodando lá."
             }
             Language::En => {
-                "No folders yet. Projects from your Windows computer at home show up here by themselves when agents are running there."
+                "No folders yet. Projects from the Windows computer linked over SSH show up here by themselves when agents are running there."
             }
         }
     }

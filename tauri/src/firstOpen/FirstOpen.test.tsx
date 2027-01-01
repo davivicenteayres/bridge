@@ -31,7 +31,7 @@ test("the login reads on its own: a named region that takes the focus, then the 
 });
 
 test("the welcome only says the computers are linked when one is", () => {
-  expect(welcomePage(true)).toContain("Suas máquinas estão ligadas.");
+  expect(welcomePage(true)).toContain("Seus computadores estão ligados.");
   expect(welcomePage(false)).not.toContain("ligadas");
   expect(welcomePage(false)).toContain(firstPage.notLinked());
 });
