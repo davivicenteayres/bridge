@@ -120,7 +120,8 @@ fn sum_if_there(path: &Path) -> Result<Option<String>, Refused> {
 }
 
 fn sync_folder_of(path: &Path) -> io::Result<()> {
-    path.parent().map_or(Ok(()), |it| File::open(it)?.sync_all())
+    path.parent()
+        .map_or(Ok(()), |it| File::open(it)?.sync_all())
 }
 
 fn write(place: &Path, content: &[u8], mode: u32) -> io::Result<()> {
@@ -247,7 +248,8 @@ fn adopt(world: &impl World, places: &Places, unit: &str, sum: &str) -> Result<D
 }
 
 fn is_ours(places: &Places, here: &str) -> bool {
-    fs::read_to_string(places.ours.join(INSTALLED)).is_ok_and(|it| it.trim() == here)
+    fs::read_to_string(places.ours.join(INSTALLED))
+        .is_ok_and(|it| it.lines().any(|one| one == here))
 }
 
 fn replace(
@@ -308,6 +310,8 @@ fn swap(
     let old = fs::read(places.program()).map_err(failed)?;
     write(&places.before(), &old, 0o755).map_err(failed)?;
     after(world, Step::KeptBefore)?;
+    let both = format!("{before}\n{new}\n");
+    write(&places.ours.join(INSTALLED), both.as_bytes(), 0o600).map_err(failed)?;
     let note = Note {
         before,
         new: new.to_owned(),

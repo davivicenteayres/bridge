@@ -161,7 +161,11 @@ fn whatever_the_step_a_power_cut_leaves_a_whole_program_open() {
         assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Cut));
         machine.loses_power();
         let is_in = matches!(step, Step::Swapped | Step::Started | Step::NoteGone);
-        assert_eq!(machine.here(), if is_in { "new" } else { "old" }, "{step:?}");
+        assert_eq!(
+            machine.here(),
+            if is_in { "new" } else { "old" },
+            "{step:?}"
+        );
         assert!(machine.runs.borrow().is_some(), "{step:?}");
         if is_in {
             let unit = fs::read_to_string(&machine.places.unit).unwrap();
@@ -170,6 +174,20 @@ fn whatever_the_step_a_power_cut_leaves_a_whole_program_open() {
         fs::write(machine.list(), "changed by who opened").unwrap();
         assert!(machine.installs("new", NEW_UNIT).is_ok(), "{step:?}");
         assert_eq!(machine.here(), "new", "{step:?}");
+        machine.is_clean();
+    }
+}
+
+#[test]
+fn whatever_the_step_another_version_still_gets_in_afterwards() {
+    for step in STEPS {
+        let machine = Machine::with_the_old();
+        machine.cut.set(Some(step));
+        assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Cut));
+        machine.loses_power();
+        let told = machine.installs("newer", NEW_UNIT);
+        assert_eq!(told, Ok(Done::Installed), "{step:?}");
+        assert_eq!(machine.here(), "newer", "{step:?}");
         machine.is_clean();
     }
 }
@@ -235,10 +253,7 @@ fn a_kept_program_that_is_not_whole_is_never_put_back() {
 #[test]
 fn what_it_refuses_leaves_the_old_open_and_untouched() {
     let machine = Machine::with_the_old();
-    for (content, why) in [
-        ("blind", Refused::DoesNotRead),
-        ("older", Refused::Older),
-    ] {
+    for (content, why) in [("blind", Refused::DoesNotRead), ("older", Refused::Older)] {
         assert_eq!(machine.installs(content, NEW_UNIT), Err(why));
     }
     machine.crossing.set(true);
@@ -283,7 +298,8 @@ fn removing_takes_everything_of_ours_whatever_was_left_midway() {
         machine.cut.set(Some(step));
         assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Cut));
         assert_eq!(remove(&machine.places), Ok(true), "{step:?}");
-        assert_eq!(fs::read_dir(&machine.places.programs).unwrap().count(), 0);
+        let left = fs::read_dir(&machine.places.programs).unwrap().count();
+        assert_eq!(left, 0, "{step:?}");
         assert!(machine.list().exists(), "the bridges stay");
         assert_eq!(remove(&machine.places), Ok(false));
     }
