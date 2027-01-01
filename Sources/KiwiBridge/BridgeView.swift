@@ -729,7 +729,7 @@ struct BridgeColumn: View {
         let agents = Format.plural(n, "agente fica estacionado", "agentes ficam estacionados")
         return target == .game(now: true)
             ? "\(agents) agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já."
-            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho."
+            : "\(agents): eles esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar."
     }
 
     private func note(_ text: String) -> some View {

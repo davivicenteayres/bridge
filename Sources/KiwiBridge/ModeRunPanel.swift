@@ -36,7 +36,18 @@ struct ModeRunPanel: View {
                     .toneGlass(.decide, 0.15, in: .rect(cornerRadius: 10))
             }
 
-            if let result = run.result {
+            if let question = run.question, !run.isRunning {
+                Text(question.words(on: .windows)).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(.decideText)
+                    .fixedSize(horizontal: false, vertical: true)
+                StillWorkingButtons {
+                    model.switchMode(to: .game(now: false))
+                } stop: {
+                    model.switchMode(to: .stopAnyway(knowing: question.sessionIDs))
+                } keep: {
+                    model.modeRun = nil
+                }
+                .disabled(!model.busy.canSwitchMode)
+            } else if let result = run.result {
                 let total = (run.finishedAt ?? Date()).timeIntervalSince(run.began)
                 Label("\(result.message) · \(Self.seconds(total))", systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                     .scaledFont(.callout) { $0.weight(.semibold) }

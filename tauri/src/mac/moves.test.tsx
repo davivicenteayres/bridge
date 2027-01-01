@@ -238,6 +238,7 @@ function modeControl(mode: ModeView): WindowsModeControl {
     onCancelAsk: ignore,
     onWake: ignore,
     onCancelRun: ignore,
+    onAnswer: ignore,
     refresh: () => {},
   };
 }

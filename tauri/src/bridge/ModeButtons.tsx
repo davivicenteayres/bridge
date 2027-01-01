@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "../shell/Modal.tsx";
 import { Glass } from "../shell/Glass.tsx";
 import { MenuArrow, PauseCircle } from "../shell/Icons.tsx";
+import { StillWorkingButtons, type StillWorkingAnswer } from "./StillWorking.tsx";
 import { closeWhenOutside } from "../shell/outside.ts";
 import { noTrayAsks, type TrayAsk, type TrayAsks } from "../shell/trayAsk.ts";
 import {
@@ -24,7 +25,7 @@ export type ModeView =
   | { state: "known"; mode: WindowsMode }
   | { state: "unreadable"; problem: string };
 
-export type FreeTarget = Exclude<Target, "code">;
+export type FreeTarget = "free" | "freeNow";
 
 export type Ui = { menuOpen: boolean; asking: FreeTarget | null };
 
@@ -132,7 +133,7 @@ export function ConfirmFree({
   onConfirm,
   onCancel,
 }: {
-  target: Exclude<Target, "code">;
+  target: "free" | "freeNow";
   agents: number | "unseen";
   minutes: number;
   onConfirm: () => void;
@@ -242,21 +243,23 @@ export function ModeControls({
   onCancelAsk,
   onWake,
   onCancelRun,
+  onAnswer,
 }: {
   view: ModeView;
   agents: AgentCount;
   prominent: boolean;
   progress: Progress | null;
   running: boolean;
-  asking: Exclude<Target, "code"> | null;
+  asking: "free" | "freeNow" | null;
   menuOpen: boolean;
   onMenu: () => void;
   onCloseMenu: () => void;
-  onAsk: (target: Exclude<Target, "code">) => void;
+  onAsk: (target: "free" | "freeNow") => void;
   onConfirm: () => void;
   onCancelAsk: () => void;
   onWake: () => void;
   onCancelRun: () => void;
+  onAnswer: (answer: StillWorkingAnswer) => void;
 }) {
   if (view.state === "reading") {
     return <p className="secondary small">Vendo se o Windows está livre…</p>;
@@ -268,6 +271,7 @@ export function ModeControls({
   return (
     <div className="mode-buttons">
       {progress ? <ProgressList progress={progress} /> : null}
+      {progress?.knowing && !running ? <StillWorkingButtons onAnswer={onAnswer} /> : null}
       {running ? (
         <button type="button" className="capsule" onClick={onCancelRun}>
           Cancelar
@@ -316,6 +320,7 @@ export type WindowsModeControl = {
   onCancelAsk: () => void;
   onWake: () => void;
   onCancelRun: () => void;
+  onAnswer: (answer: StillWorkingAnswer) => void;
   refresh: () => void;
 };
 
@@ -346,12 +351,16 @@ export function useWindowsMode(
   );
 
   const run = useCallback(
-    (target: Target) => {
+    (target: Target, knowing?: string[]) => {
       busy.current = true;
       setRunning(true);
       setProgress(startProgress);
       source
-        .run(target, (event) => setProgress((before) => advance(before ?? startProgress, event)))
+        .run(
+          target,
+          (event) => setProgress((before) => advance(before ?? startProgress, event)),
+          knowing,
+        )
         .catch((error: unknown) =>
           setProgress((before) => ({
             ...(before ?? startProgress),
@@ -425,6 +434,11 @@ export function useWindowsMode(
     onWake: () => dispatch({ kind: "wake" }),
     onCancelRun: () => {
       source.cancel().catch(() => false);
+    },
+    onAnswer: (answer) => {
+      if (answer === "keep") setProgress(null);
+      else if (answer === "wait") run("free");
+      else run("stopAnyway", progress?.knowing ?? []);
     },
     refresh: () => read({ alive: true }),
   };

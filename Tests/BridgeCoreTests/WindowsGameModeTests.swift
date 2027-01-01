@@ -64,6 +64,9 @@ final class WindowsSim: CommandRunner {
         var wakes = Waker.nobody
         var claudeCalls = 0
         var listFailsAfterStop = false
+        var lists = 0
+        var failedLists = 0..<0
+        var onList: [Int: SimSession] = [:]
     }
 
     enum Waker: Sendable, Equatable {
@@ -145,7 +148,9 @@ final class WindowsSim: CommandRunner {
     private func claude(_ argv: [String], _ s: inout State) -> CommandResult {
         switch argv.first {
         case "agents":
-            if s.listFails || (s.listFailsAfterStop && !s.sessions.contains(where: \.alive)) {
+            s.lists += 1
+            if let late = s.onList[s.lists] { s.sessions.removeAll { $0.shortID == late.shortID }; s.sessions.append(late) }
+            if s.listFails || s.failedLists.contains(s.lists) || (s.listFailsAfterStop && !s.sessions.contains(where: \.alive)) {
                 return CommandResult(exitCode: 1, stderr: "supervisor did not respond")
             }
             let out = "[" + s.sessions.map(\.json).joined(separator: ",") + "]"
@@ -344,7 +349,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         try store.save(ParkedSessions(sessions: [old]))
         let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)])
         let run = ModeRun(bridge: sim.bridge(store: store) { $0.waitClock = .stopped }, emit: { _ in })
-        let task = Task { await run.toGame(now: false) }
+        let task = Task { await run.toGame(.wait) }
         while !sim.log.contains("claude agents --json --all") { await Task.yield() }
         task.cancel()
         #expect(await task.value == (false, "Cancelado: nenhum agente foi parado"))
@@ -378,15 +383,6 @@ func position(_ log: [String], _ prefix: String) -> Int {
         #expect(sim.log.prefix(2) == ["claude agents --json --all", "claude stop aa11bb22"])
     }
 
-    @Test func busyForeverStopsAnyway() async throws {
-        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)])
-        let b = sim.bridge(store: try tempParkedStore()) { $0.turnWaitTimeout = .milliseconds(60) }
-        let events = await collect(b.switchMode(to: .game(now: false)))
-        #expect(finalStates(events)[.waitTurns] == .warning("1 ainda trabalhando depois de 0 min: parando assim mesmo"))
-        #expect(sim.log.contains("claude stop aa11bb22"))
-        guard case .finished(true, _)? = events.last else { Issue.record("should finish ok"); return }
-    }
-
     @Test func theTurnWaitCountsTheClockNotTheRunnerSpeed() async throws {
         let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)])
         let time = SteppedClock()
@@ -396,7 +392,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
             $0.waitClock = time.clock
         }
         let events = await collect(b.switchMode(to: .game(now: false)))
-        #expect(finalStates(events)[.waitTurns] == .warning("1 ainda trabalhando depois de 3 min: parando assim mesmo"))
+        #expect(finalStates(events)[.waitTurns] == .skipped("Ninguém foi parado"))
         #expect(time.passed == .seconds(180))
         #expect(time.slept == 36)
         #expect(events.filter { $0 == .output(.waitTurns, "ainda trabalhando: side-project-b1") }.count == 36)

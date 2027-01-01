@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ParkRunState: Equatable {
     enum Kind: Equatable {
-        case park(now: Bool)
+        case park
         case resume
     }
 
@@ -27,6 +27,7 @@ struct ParkRunState: Equatable {
     var leftOpen = 0
     var rows: [Row] = []
     var finished = false
+    var question: StillWorking?
 
     var isRunning: Bool { !finished }
 
@@ -36,6 +37,7 @@ struct ParkRunState: Equatable {
             rows = agents.map { Row(id: $0.block, tab: $0.sessionName ?? "agente", project: $0.project, state: .working) }
         case .waiting(let a): set(a.block, .waiting)
         case .turnEnded(let a), .stopping(let a): set(a.block, .working)
+        case .stillWorking(let who): question = who
         case .done(let a, .parked): set(a.block, .parked)
         case .done(let a, .parkedButMayWake): set(a.block, .parkedButMayWake)
         case .done(let a, .leftRunning(let why)): set(a.block, .problem(why))
@@ -63,6 +65,7 @@ struct ParkRunState: Equatable {
         switch kind {
         case .park:
             if !finished { return "Estacionando os agentes do Mac…" }
+            if let question { return question.words(on: .mac) }
             if rows.isEmpty { return "Nenhum agente rodando no Mac." }
             return left == 0
                 ? "\(Format.plural(done, "agente estacionado", "agentes estacionados")) no Mac."
@@ -123,8 +126,8 @@ struct ShutdownCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardGlass(in: .rect(cornerRadius: 20))
         .confirmationDialog(asksOnlyMac ? "Desligar só os agentes deste Mac?" : "Desligar todos os agentes?", isPresented: $confirming) {
-            Button(asksOnlyMac ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(now: false, onlyMac: asksOnlyMac) }
-            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(now: true, onlyMac: asksOnlyMac) }
+            Button(asksOnlyMac ? "Desligar só o Mac" : "Desligar tudo", role: .destructive) { model.shutdownAll(.wait, onlyMac: asksOnlyMac) }
+            Button("Desligar agora, sem esperar", role: .destructive) { model.shutdownAll(.now, onlyMac: asksOnlyMac) }
             Button("Cancelar", role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
@@ -183,6 +186,29 @@ struct ShutdownCard: View {
     }
 }
 
+struct StillWorkingButtons: View {
+    let wait: () -> Void
+    let stop: () -> Void
+    let keep: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(StillWorking.cost).scaledFont(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buttons }
+                VStack(alignment: .leading, spacing: 8) { buttons }
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(StillWorking.wait, action: wait).buttonStyle(.glassProminent)
+        Button(StillWorking.stop, role: .destructive, action: stop).buttonStyle(.glass)
+        Button(StillWorking.keep, action: keep).buttonStyle(.glass)
+    }
+}
+
 struct ParkRunPanel: View {
     @Environment(AppModel.self) private var model
     let run: ParkRunState
@@ -194,9 +220,19 @@ struct ParkRunPanel: View {
                 Text(run.summary).bold()
                 if let note = run.note { Text(note).foregroundStyle(.secondary) }
                 Spacer()
-                if !run.isRunning {
+                if !run.isRunning, run.question == nil {
                     Button("Fechar") { model.parkRun = nil }.buttonStyle(.borderless)
                 }
+            }
+            if let question = run.question, !run.isRunning {
+                StillWorkingButtons {
+                    model.shutdownAll(.wait, onlyMac: true)
+                } stop: {
+                    model.shutdownAll(.stopAnyway(knowing: question.sessionIDs), onlyMac: true)
+                } keep: {
+                    model.parkRun = nil
+                }
+                .disabled(!model.busy.canPark)
             }
             ForEach(run.rows) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {

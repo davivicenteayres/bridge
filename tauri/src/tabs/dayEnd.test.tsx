@@ -27,7 +27,15 @@ const both: DayEndFacts = {
 
 const macDown: DayEndFacts = { ...both, mac: [], macTerminal: [], withMac: false };
 
-const idle: DayEnd = { running: null, progress: null, message: null, ok: false, run: () => {} };
+const idle: DayEnd = {
+  running: null,
+  progress: null,
+  message: null,
+  ok: false,
+  asks: null,
+  run: () => {},
+  forget: () => {},
+};
 
 function plain(html: string): string {
   return html
@@ -90,10 +98,14 @@ test("the answer from the core is read and anything else is refused", () => {
   expect(parseDayEnd({ mac: { is: "refused" }, windows: null, message: "Nada mudou." })).toEqual({
     windows: null,
     message: "Nada mudou.",
+    asks: null,
+    done: false,
   });
   expect(parseDayEnd({ windows: true, message: "O Mac desligou." })).toEqual({
     windows: true,
     message: "O Mac desligou.",
+    asks: null,
+    done: true,
   });
   expect(parseDayEnd({ windows: "sim", message: "x" })).toBeNull();
   expect(parseDayEnd({ windows: true })).toBeNull();
@@ -187,4 +199,18 @@ test("what was asked is what is done, even when the Mac comes back or leaves mea
   expect(all && confirmTitle(all.facts)).toBe("Desligar todos os agentes?");
   expect(all?.request("park")).toEqual(["park", true]);
   expect(questionOf(null, both)).toBeNull();
+});
+
+const done = (is: string, windows: boolean | null, asks?: object) =>
+  parseDayEnd({ mac: { is }, windows, message: "m", asks })?.done;
+
+test("only what was really done reads as done", () => {
+  expect(done("refused", null)).toBe(false);
+  expect(done("expired", null)).toBe(false);
+  expect(done("failed", null)).toBe(false);
+  expect(done("done", null)).toBe(true);
+  expect(done("done", false)).toBe(false);
+  expect(done("left", true)).toBe(true);
+  expect(done("settled", true)).toBe(true);
+  expect(done("asks", true, { mac: true, windows: null })).toBe(false);
 });

@@ -297,7 +297,7 @@ Com duas sessões de teste no Windows, `kb-w8a` (com um turno em andamento) e `k
 
 1. 🔑 **Estacionar e liberar:** na Ponte do Windows, "Liberar o Windows", "Estacionar quem está lá e
    liberar". A confirmação diz "2 agentes ficam estacionados: eles esperam terminar o que estão
-   fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho." Os passos aparecem em ordem
+   fazendo (até 3 min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar." Os passos aparecem em ordem
    ("Esperar os turnos acabarem", "Parar as sessões", "Liberar a
    memória do Windows"), e o `kb-w8a` termina o turno antes de parar. No fim: "O Windows está livre ·
    2 sessões guardadas.", e o `claude agents --all` do Windows não tem as duas.
