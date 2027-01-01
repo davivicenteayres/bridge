@@ -1,0 +1,73 @@
+{
+  "wait": "Esperar mais",
+  "stop": "Parar mesmo assim",
+  "keep": "Deixar ligado",
+  "cost": "\"Parar mesmo assim\" para todos já, e o que estiver a meio se perde.",
+  "cases": [
+    {
+      "on": "windows",
+      "why": "slow",
+      "names": [
+        "b1"
+      ],
+      "waited": "3 min",
+      "text": "O Windows ainda não está livre: b1 continua trabalhando depois de 3 min. Nenhum agente do Windows foi parado."
+    },
+    {
+      "on": "windows",
+      "why": "slow",
+      "names": [
+        "b1",
+        "rev"
+      ],
+      "waited": "3 min",
+      "text": "O Windows ainda não está livre: b1 e rev continuam trabalhando depois de 3 min. Nenhum agente do Windows foi parado."
+    },
+    {
+      "on": "mac",
+      "why": "slow",
+      "names": [
+        "b1",
+        "b2",
+        "rev"
+      ],
+      "waited": "1 min",
+      "text": "O Mac ainda não desligou: b1, b2 e rev continuam trabalhando depois de 1 min. Nenhum agente do Mac foi parado."
+    },
+    {
+      "on": "windows",
+      "why": "unread",
+      "names": [
+        "b1"
+      ],
+      "waited": "3 min",
+      "text": "O Windows ainda não está livre: passaram 3 min e não consegui ver se os agentes terminaram. Nenhum agente do Windows foi parado."
+    },
+    {
+      "on": "mac",
+      "why": "unread",
+      "names": [],
+      "waited": "3 min",
+      "text": "O Mac ainda não desligou: passaram 3 min e não consegui ver se os agentes terminaram. Nenhum agente do Mac foi parado."
+    },
+    {
+      "on": "windows",
+      "why": "changed",
+      "names": [
+        "b2"
+      ],
+      "waited": "3 min",
+      "text": "O Windows ainda não está livre: b2 começou a trabalhar depois da pergunta. Nenhum agente do Windows foi parado."
+    },
+    {
+      "on": "mac",
+      "why": "changed",
+      "names": [
+        "b2",
+        "rev"
+      ],
+      "waited": "3 min",
+      "text": "O Mac ainda não desligou: b2 e rev começaram a trabalhar depois da pergunta. Nenhum agente do Mac foi parado."
+    }
+  ]
+}

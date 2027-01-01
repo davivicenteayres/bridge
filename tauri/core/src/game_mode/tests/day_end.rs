@@ -4,12 +4,15 @@ use std::sync::{Mutex, PoisonError};
 
 use serde_json::value::RawValue;
 
-use super::{CLAUDE, Setup, build, two_sessions_one_seated, words};
+use super::{CLAUDE, Setup, build, two_sessions, words};
 use crate::elo::{
     ApprovalAnswer, ApprovalAsk, Approver, ApproverFuture, Challenge, Command, EloError, Failure,
     MacMover, MoverFuture, Progress,
 };
-use crate::game_mode::{DayEnd, DayEndAsk, MacSide, ModeEvent, end_the_day};
+use crate::game_mode::{
+    Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, GameMode, MacPart, MacSide, ModeEvent,
+    end_the_day,
+};
 use crate::log::Level;
 
 struct FakeMac {
@@ -85,10 +88,15 @@ fn yes() -> Hello {
 }
 
 async fn day_end(setup: &Setup, mac: Option<(&FakeMac, &Hello)>, ask: DayEndAsk) -> DayEnd {
+    let mac = mac.map_or(MacPart::Away, |(mover, hello)| MacPart::Asked(mover, hello));
+    on_both(mac, Some(&setup.mode), ask).await
+}
+
+async fn on_both(mac: MacPart<'_>, game: Option<&GameMode>, ask: DayEndAsk) -> DayEnd {
     let events = Mutex::new(Vec::new());
     end_the_day(
-        mac.map(|(mover, hello)| (mover as &dyn MacMover, hello as &dyn Approver)),
-        &setup.mode,
+        mac,
+        game,
         ask,
         &AtomicBool::new(false),
         |_| {},
@@ -115,7 +123,7 @@ fn stopped_on_windows(setup: &Setup) -> Vec<String> {
 
 #[tokio::test]
 async fn a_refused_hello_changes_nothing_on_either_side() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok("{}"));
     let end = day_end(
         &setup,
@@ -135,7 +143,7 @@ async fn a_refused_hello_changes_nothing_on_either_side() {
 
 #[tokio::test]
 async fn the_mac_refusing_after_the_hello_changes_nothing_on_either_side() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Err(EloError::Refused(Failure {
         code: "not_allowed".to_owned(),
         message: "Falta a aprovação.".to_owned(),
@@ -158,7 +166,7 @@ async fn the_mac_refusing_after_the_hello_changes_nothing_on_either_side() {
 
 #[tokio::test]
 async fn the_mac_accepts_then_the_windows_parks_too() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok(r#"{"done":["side-project-b1"],"problems":[]}"#));
     let end = day_end(&setup, Some((&mac, &yes())), DayEndAsk::ParkNow).await;
     assert_eq!(mac.sent(), ["mac.park"]);
@@ -179,7 +187,7 @@ async fn the_mac_accepts_then_the_windows_parks_too() {
 #[tokio::test]
 async fn the_mac_accepts_and_the_windows_fails_and_the_mac_is_not_undone()
 -> Result<(), Box<dyn std::error::Error>> {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let parent = setup.store.path().parent().ok_or("sem pasta")?;
     fs::create_dir_all(parent)?;
     fs::write(setup.store.path(), "{")?;
@@ -200,7 +208,7 @@ async fn the_mac_accepts_and_the_windows_fails_and_the_mac_is_not_undone()
 
 #[tokio::test]
 async fn the_windows_parks_and_the_mac_has_a_problem_and_the_windows_is_not_undone() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok(
         r#"{"done":[],"problems":["notas: o turno não acabou a tempo"]}"#,
     ));
@@ -226,7 +234,7 @@ async fn the_windows_parks_and_the_mac_has_a_problem_and_the_windows_is_not_undo
 
 #[tokio::test]
 async fn with_the_mac_down_only_the_windows_parks_and_it_says_so() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let end = day_end(&setup, None, DayEndAsk::Park).await;
     assert_eq!(end.mac, MacSide::Left);
     assert_eq!(end.windows, Some(true));
@@ -239,7 +247,7 @@ async fn with_the_mac_down_only_the_windows_parks_and_it_says_so() {
 
 #[tokio::test]
 async fn resuming_asks_the_mac_first_and_then_brings_the_windows_back() {
-    let setup = build(two_sessions_one_seated(), true);
+    let setup = build(two_sessions(), true);
     let mac = FakeMac::answering(Ok("{}"));
     let end = day_end(
         &setup,
@@ -264,6 +272,7 @@ fn the_screen_gets_the_answer_as_plain_json() -> Result<(), serde_json::Error> {
         },
         windows: None,
         message: "O Mac não desligou.".to_owned(),
+        asks: None,
     };
     assert_eq!(
         serde_json::to_string(&end)?,
@@ -271,5 +280,102 @@ fn the_screen_gets_the_answer_as_plain_json() -> Result<(), serde_json::Error> {
     );
     let ask: DayEndAsk = serde_json::from_str(r#""parkNow""#)?;
     assert_eq!(ask, DayEndAsk::ParkNow);
+    Ok(())
+}
+
+const MAC_ASKS: &str = "O Mac ainda não desligou: b1 continua trabalhando depois de 3 min. Nenhum agente do Mac foi parado.";
+
+fn mac_that_asks() -> FakeMac {
+    let answer =
+        serde_json::json!({ "done": [], "problems": [MAC_ASKS], "stillWorking": MAC_ASKS });
+    FakeMac::answering(Ok(&answer.to_string()))
+}
+
+#[tokio::test]
+async fn the_mac_still_working_asks_and_the_windows_goes_free() {
+    let setup = build(two_sessions(), true);
+    let mac = mac_that_asks();
+    let end = day_end(&setup, Some((&mac, &yes())), DayEndAsk::Park).await;
+    assert_eq!(end.windows, Some(true));
+    assert!(
+        end.message
+            .starts_with(&format!("{MAC_ASKS} O Windows está livre")),
+        "{}",
+        end.message
+    );
+    let asks = Asks {
+        mac: true,
+        windows: None,
+    };
+    assert_eq!(end.asks, Some(asks));
+
+    let calls = setup.runner.calls().len();
+    let mac = FakeMac::answering(Ok(r#"{"done":["b1"],"problems":[]}"#));
+    let hello = yes();
+    let again = DayEndAsk::StopAnyway {
+        knowing: Vec::new(),
+    };
+    let end = on_both(MacPart::Asked(&mac, &hello), None, again).await;
+    assert_eq!(mac.sent(), ["mac.park"]);
+    assert_eq!(
+        (end.message.as_str(), end.asks),
+        ("O Mac desligou.", None),
+        "the answer is only about the Mac"
+    );
+    assert_eq!(setup.runner.calls().len(), calls);
+}
+
+#[tokio::test]
+async fn the_windows_still_working_asks_and_answering_leaves_the_mac_alone() {
+    let mut world = two_sessions();
+    world.sessions[0].busy_lists = 1000;
+    let setup = build(world, true);
+    let mac = FakeMac::answering(Ok(r#"{"done":["b1"],"problems":[]}"#));
+    let end = day_end(&setup, Some((&mac, &yes())), DayEndAsk::Park).await;
+    assert!(
+        end.message
+            .starts_with("O Mac desligou. O Windows ainda não está livre: side-project-b1"),
+        "{}",
+        end.message
+    );
+    assert!(stopped_on_windows(&setup).is_empty());
+    assert!(!setup.store.exists());
+    let Some(Asks {
+        mac: false,
+        windows: Some(knowing),
+    }) = end.asks
+    else {
+        panic!("only the Windows asks: {:?}", end.asks);
+    };
+    assert_eq!(knowing.len(), 1);
+
+    let again = DayEndAsk::StopAnyway { knowing };
+    let end = on_both(MacPart::Settled, Some(&setup.mode), again).await;
+    assert_eq!(end.asks, None);
+    assert!(
+        end.message.starts_with("O Windows está livre"),
+        "{}",
+        end.message
+    );
+    assert!(!end.message.contains("Mac"), "{}", end.message);
+    assert_eq!(stopped_on_windows(&setup).len(), 1);
+}
+
+#[test]
+fn the_answer_to_the_question_reads_as_plain_json() -> Result<(), serde_json::Error> {
+    let ask: DayEndAsk = serde_json::from_str(r#"{"stopAnyway":{"knowing":["a"]}}"#)?;
+    let knowing = vec!["a".to_owned()];
+    assert_eq!(ask, DayEndAsk::StopAnyway { knowing });
+    Ok(())
+}
+
+#[test]
+fn the_sides_asked_read_as_plain_json() -> Result<(), serde_json::Error> {
+    let first: DayEndReach = serde_json::from_str(r#"{"withMac":true,"again":null}"#)?;
+    assert!(first.with_mac && first.again.is_none());
+    let again: DayEndReach =
+        serde_json::from_str(r#"{"withMac":false,"again":{"withWindows":true}}"#)?;
+    assert!(!again.with_mac);
+    assert_eq!(again.again, Some(DayEndAgain { with_windows: true }));
     Ok(())
 }

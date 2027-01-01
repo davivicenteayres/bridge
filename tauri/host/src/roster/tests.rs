@@ -3,10 +3,12 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::EcdsaKeyPair;
 use serde_json::{Value, json};
 
 use super::*;
 use crate::client::System;
+use crate::frozen;
 use crate::join::tests::{Computer, NOW, joined, point, with_another};
 use crate::order::is_order_text;
 
@@ -1049,4 +1051,137 @@ fn the_first_name_a_computer_gives_stays_also_on_the_disk() {
     list.add("another", &again, None, NOW).unwrap();
     let listed = list.listed(NOW).next().unwrap();
     assert_eq!(listed.name.as_deref(), Some("Torre"));
+}
+
+fn a_body_with_everything() -> Body {
+    let key = |byte: u8| Key(vec![byte; 32]);
+    let machine = |byte: u8| MachineId::new([byte; 32]);
+    let card = |byte: u8, confirms: Option<KeptConfirm>| KeptCard {
+        identity: machine(byte),
+        orders: confirms.is_some().then(|| key(byte + 1)),
+        confirms,
+        role: KeptRole::Controls,
+        salt: key(byte + 2),
+    };
+    let signed = crate::order::Base64Bytes([9; 64]);
+    Body {
+        role: KeptRole::Receives,
+        bridges: vec![Bridge {
+            name: "a1".repeat(16),
+            session: key(7),
+            is_side_a: true,
+            ours: card(10, Some(KeptConfirm::Enclave(key(11)))),
+            theirs: card(20, Some(KeptConfirm::Hello(key(21)))),
+            signed_here: key(30),
+            signed_there: key(31),
+            vouched: Some(KeptVouch {
+                by: machine(40),
+                signature: key(41),
+            }),
+            waiting_since: Some(NOW),
+            called: Some(Called {
+                name: Some("Servidor".to_owned()),
+                system: System::Unknown,
+            }),
+        }],
+        forgotten: BTreeMap::from([(
+            machine(50),
+            Gone {
+                signed,
+                told: BTreeMap::from([(machine(51), signed)]),
+                card: Some(card(52, None)),
+                taken_by: BTreeSet::from([machine(53)]),
+                by_a_person: true,
+            },
+        )]),
+        forgotten_by: BTreeMap::from([(machine(60), card(61, None))]),
+    }
+}
+
+#[test]
+fn the_list_of_every_earlier_bridge_still_reads_and_a_change_raises_the_number() {
+    let number = frozen::still_reads("computers", &a_body_with_everything());
+    assert_eq!(number, FORMAT, "an older Bridge would call it tampered");
+    let words = [
+        ("role", frozen::words::<KeptRole>()),
+        ("confirm", frozen::words::<KeptConfirm>()),
+        ("system", frozen::words::<System>()),
+    ];
+    assert_eq!(frozen::still_says("computers-words", &words), FORMAT);
+}
+
+#[derive(Serialize, Deserialize)]
+struct OnDisk {
+    role: KeptRole,
+    identity: MachineId,
+    orders: Option<Key>,
+    confirms: Option<Key>,
+    sealed: Sealed,
+}
+
+struct OnlyPublic(OnDisk);
+
+impl Keys for OnlyPublic {
+    fn asks(&self) -> Asks {
+        Asks::TheTerminal
+    }
+
+    fn identity(&self) -> MachineId {
+        self.0.identity
+    }
+
+    fn orders(&self) -> Result<Option<OrderKey>, CouldNotAsk> {
+        Ok(self.0.orders.as_ref().and_then(read_point))
+    }
+
+    fn confirms(&self, _bridge: &str) -> Result<Option<ConfirmKey>, CouldNotAsk> {
+        let key = self.0.confirms.as_ref().and_then(read_point);
+        Ok(key.map(ConfirmKey::Enclave))
+    }
+
+    fn sign_list(&self, _text: &str) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+fn read_point(key: &Key) -> Option<OrderKey> {
+    OrderKey::new(key.0.as_slice().try_into().ok()?)
+}
+
+fn sealed_today(role: Role) -> Value {
+    let (here, there) = (computer(role), Computer::new(Role::Controls));
+    let (folder, _, _) = with_a_bridge(&here, &there);
+    let (card, controls) = (here.card(), role == Role::Controls);
+    let public = |key: &EcdsaKeyPair| controls.then(|| Key(point(key).bytes().to_vec()));
+    let on_disk = OnDisk {
+        role: role.into(),
+        identity: card.identity,
+        orders: public(&here.orders),
+        confirms: public(&here.confirms),
+        sealed: serde_json::from_slice(&fs::read(folder.0.join(LIST)).unwrap()).unwrap(),
+    };
+    serde_json::to_value(on_disk).unwrap()
+}
+
+#[test]
+fn a_bridge_sealed_by_every_earlier_version_opens_and_keeps_its_computer() {
+    for role in [Role::Controls, Role::Receives] {
+        let name = match role {
+            Role::Controls => "sealed-controls",
+            Role::Receives => "sealed-receives",
+        };
+        if !frozen::kept(name).contains_key(&FORMAT) {
+            frozen::freeze(name, FORMAT, &sealed_today(role));
+        }
+        for (number, old) in frozen::kept(name) {
+            let old: OnDisk = serde_json::from_value(old).unwrap();
+            let folder = Folder::new();
+            fs::create_dir(&folder.0).unwrap();
+            let bytes = serde_json::to_vec(&old.sealed).unwrap();
+            fs::write(folder.0.join(LIST), bytes).unwrap();
+            let roster = Roster::open(&folder.0, role, OnlyPublic(old));
+            let roster = roster.unwrap_or_else(|why| panic!("{name} {number}: {why:?}"));
+            assert_eq!(roster.peers().machines().count(), 1, "{name} {number}");
+        }
+    }
 }

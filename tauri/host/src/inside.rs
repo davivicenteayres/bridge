@@ -314,3 +314,25 @@ fn enter(state: &mut State, account: Option<String>, has_computers: bool) {
         (kept.entered, kept.closed) = (account, Some(Closed::OtherAccount));
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_account_kept_by_every_earlier_bridge_still_reads() {
+        let now = Kept {
+            owner: MachineId::new([1; 32]),
+            account: Some("a1".repeat(16)),
+            entered: Some("b2".repeat(16)),
+            closed: Some(Closed::NotKnown),
+            not_known: Some(NotKnown {
+                seconds: 60,
+                last: 1_000_000,
+            }),
+        };
+        frozen::still_reads("account", &now);
+        frozen::still_says("account-words", &[("closed", frozen::words::<Closed>())]);
+    }
+}

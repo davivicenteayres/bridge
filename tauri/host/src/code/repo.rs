@@ -172,13 +172,7 @@ impl Repo {
         index: Option<&Path>,
         stdin: Option<Vec<u8>>,
     ) -> CommandResult {
-        let words = CALM.iter().chain(words).copied();
-        let mut request = CommandRequest::new("git", words, PATIENCE)
-            .in_folder(self.folder.to_string_lossy())
-            .with_env("GIT_TERMINAL_PROMPT", Secret::new("0"))
-            .with_env("LC_ALL", Secret::new("C"))
-            .expecting([1, 128])
-            .hiding_its_output();
+        let mut request = self.request(words);
         if let Some(index) = index {
             let index = Secret::new(index.to_string_lossy());
             request = request.with_env("GIT_INDEX_FILE", index);
@@ -187,6 +181,21 @@ impl Repo {
             request = request.with_stdin(stdin);
         }
         self.runner.run(request).await
+    }
+
+    pub async fn reading(&self, words: &[&str], file: &Path, skipping: u64) -> CommandResult {
+        let request = self.request(words).with_stdin_from(file, skipping);
+        self.runner.run(request).await
+    }
+
+    fn request(&self, words: &[&str]) -> CommandRequest {
+        let words = CALM.iter().chain(words).copied();
+        CommandRequest::new("git", words, PATIENCE)
+            .in_folder(self.folder.to_string_lossy())
+            .with_env("GIT_TERMINAL_PROMPT", Secret::new("0"))
+            .with_env("LC_ALL", Secret::new("C"))
+            .expecting([1, 128])
+            .hiding_its_output()
     }
 
     pub async fn says(&self, words: &[&str]) -> Result<String, CodeWhy> {

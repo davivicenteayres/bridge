@@ -4,16 +4,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
   copyChoices,
-  lineMood,
+  moodOf,
   runningFor,
   runningHint,
-  seatTitle,
   agentsLine,
   sessionCount,
   shownHint,
   shownTint,
   shownWords,
-  taskWords,
   useAgents,
   type AgentActions,
   type AgentLine,
@@ -27,7 +25,7 @@ import { Character } from "../characters/Character.tsx";
 import { roleTitle } from "../characters/characters.ts";
 import { computerName, type Computer } from "../computer.ts";
 import { hereComputer, hereLine, type Here } from "../here.ts";
-import { NeedsYouIcon, ShownIcon, TerminalIcon } from "../shell/StateIcon.tsx";
+import { ShownIcon, TerminalIcon } from "../shell/StateIcon.tsx";
 import { seenLine, type MacView } from "../mac/macView.ts";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import {
@@ -185,24 +183,14 @@ function Row({
     <li className="session-row">
       <div className="session-line">
         <div className="session-info">
-          <Character role={line.role} mood={lineMood(line)} />
-          <b className="session-name" title={nameTitle(line)}>
+          <Character role={line.role} mood={moodOf(line.shown)} />
+          <b className="session-name" title={line.label}>
             {line.label}
           </b>
           <span className="secondary session-role">{line.role ? roleTitle(line.role) : "–"}</span>
           <span className="mono secondary session-folder" title={line.folder}>
             {line.folderName}
           </span>
-          {line.seat ? (
-            <span
-              className={line.seat.task ? "session-task" : "session-task secondary"}
-              title={line.seat.task ? `${line.seat.task.id} · ${line.seat.task.title}` : undefined}
-            >
-              {taskWords(line.seat)}
-            </span>
-          ) : (
-            <span className="session-task" />
-          )}
           <span className="session-pills">
             {line.inTerminal ? (
               <span className="pill gray">
@@ -212,11 +200,6 @@ function Row({
             ) : null}
             {line.parked ? (
               <span className="pill gray">estacionado</span>
-            ) : line.seat?.needsPerson ? (
-              <span className="pill orange" title={line.seat.waiting ?? undefined}>
-                <NeedsYouIcon />
-                precisa de você
-              </span>
             ) : (
               <span className={`pill ${shownTint(line.shown)}`} title={shownHint(line.shown)}>
                 <ShownIcon shown={line.shown} />
@@ -224,7 +207,7 @@ function Row({
               </span>
             )}
           </span>
-          {now === null || line.seat ? <span /> : <Running line={line} now={now} />}
+          {now === null ? <span /> : <Running line={line} now={now} />}
         </div>
         <div className="session-buttons">
           {extra ? (
@@ -311,11 +294,6 @@ function Row({
       ) : null}
     </li>
   );
-}
-
-function nameTitle(line: AgentLine): string {
-  const seat = seatTitle(line);
-  return seat ? `${line.label} · ${seat}` : line.label;
 }
 
 function Running({ line, now }: { line: AgentLine; now: number }) {

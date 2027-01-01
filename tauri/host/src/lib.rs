@@ -18,6 +18,8 @@ pub mod disk;
 pub mod door;
 pub mod errands;
 pub mod forgetting;
+#[cfg(test)]
+mod frozen;
 pub mod hands;
 pub mod inside;
 pub mod join;

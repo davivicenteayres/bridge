@@ -4,8 +4,6 @@ import Synchronization
 
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
-    func macSeats() async -> ChannelSeats?
-    func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
@@ -20,13 +18,13 @@ protocol BridgeService: Sendable {
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent>
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
     func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError>
     func resumeMac() async -> [String: String]
 
     func macPlace() async -> MacPlace
-    func resolveCrossing(_ agent: Agent, seat: ChannelSeat?) async -> Result<CrossingAgent, CrossingRefusal>
+    func resolveCrossing(_ agent: Agent) async -> Result<CrossingAgent, CrossingRefusal>
     var crossingRefusal: String? { get }
     func cross(_ agent: CrossingAgent) -> CrossingHandle
     func sendBack(_ sessionID: String) -> ReturnHandle
@@ -51,19 +49,13 @@ extension BridgeService {
 extension WindowsBridge: BridgeService {
     func history() async -> GameHistory { await gameHistory() }
 
-    func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        .from(await BackgroundSessions(device: .windows, bridge: config).seats())
-    }
-
     var presetStore: PresetStore { PresetStore() }
 
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent> {
         let parker = MacParker()
         return AsyncStream { continuation in
             let task = Task {
-                _ = await parker.park(agents, now: now) { continuation.yield($0) }
+                _ = await parker.park(agents, rule) { continuation.yield($0) }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -156,9 +148,17 @@ final class DemoService: BridgeService {
                 continuation.yield(.plan(steps))
                 for step in steps {
                     continuation.yield(.step(step, .running))
-                    if step == .waitTurns, case .game(let now) = target, !now {
+                    if step == .waitTurns, target == .game(now: false) {
                         continuation.yield(.output(step, "ainda trabalhando: side-project-b1"))
                         try? await Task.sleep(for: .seconds(2))
+                        if Self.stillWorks {
+                            let who = StillWorking(why: .slow, names: ["side-project-b1"], sessionIDs: ["demo"], waited: "3 min")
+                            continuation.yield(.step(step, .skipped("Ninguém foi parado")))
+                            continuation.yield(.stillWorking(who))
+                            continuation.yield(.finished(ok: false, message: who.words(on: .windows)))
+                            continuation.finish()
+                            return
+                        }
                     }
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
@@ -171,7 +171,6 @@ final class DemoService: BridgeService {
                     let state: StepState =
                         switch step {
                         case .listSessions: .done("4 rodando, 1 dormindo")
-                        case .holdSeats: .done("5 segurados")
                         case .stopSessions: .done("4 parados")
                         case .resumeSessions: .done("5 de 5")
                         default: .done(nil)
@@ -190,8 +189,11 @@ final class DemoService: BridgeService {
         }
     }
 
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
-        AsyncStream { continuation in
+    private static let stillWorks = CommandLine.arguments.contains("--demo-still-working")
+
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent> {
+        let now = rule != .wait
+        return AsyncStream { continuation in
             let task = Task {
                 continuation.yield(.found(agents))
                 if !now { for a in agents.dropFirst() { continuation.yield(.waiting(a)) } }
@@ -217,20 +219,6 @@ final class DemoService: BridgeService {
         try? await Task.sleep(for: .milliseconds(1200))
         await state.unparkAll()
         return [:]
-    }
-
-    static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
-
-    func macSeats() async -> ChannelSeats? {
-        guard Self.hasChannels else { return nil }
-        let gone = await state.crossedPIDs
-        return ChannelSeats(seats: Self.sampleMacSeats + Self.sampleSeats.filter { gone.contains($0.pid ?? 0) })
-    }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        guard Self.hasChannels, await state.working else { return .off }
-        let gone = await state.crossedPIDs
-        return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
     }
 
     var presetStore: PresetStore { Self.demoPresets }
@@ -302,8 +290,6 @@ final class DemoService: BridgeService {
 }
 
 extension DemoService {
-    static let sampleSeats: [ChannelSeat] = story.seats(on: .windows)
-
     static let sampleMacSessions: [BackgroundSession] = story.sessions(on: .mac, now: Date())
 
     static func macSession(_ agent: Agent) -> BackgroundSession {
@@ -313,8 +299,6 @@ extension DemoService {
     }
 
     static let sampleWindowsSessions: [BackgroundSession] = story.sessions(on: .windows, now: Date())
-
-    static let sampleMacSeats: [ChannelSeat] = story.seats(on: .mac)
 }
 
 actor DemoState {

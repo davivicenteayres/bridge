@@ -10,21 +10,18 @@ export const demo: Demo = {
           name: "b1",
           role: "builder",
           project: "side-project",
-          task: "Busca nas notas",
           mood: "working",
         },
         {
           name: "b2",
           role: "builder",
           project: "side-project",
-          task: "Exportar em PDF",
           mood: "needsYou",
         },
         {
           name: "rev",
           role: "reviewer",
           project: "side-project",
-          task: "Revisão do PR #88",
           mood: "working",
           stays: "nunca sai daqui",
         },
@@ -33,9 +30,7 @@ export const demo: Demo = {
     {
       computer: "mac",
       kind: "notebook",
-      agents: [
-        { name: "exp", role: "explorer", project: "web-server", task: null, mood: "resting" },
-      ],
+      agents: [{ name: "exp", role: "explorer", project: "web-server", mood: "resting" }],
     },
   ],
   presets: [

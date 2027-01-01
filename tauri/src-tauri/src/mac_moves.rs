@@ -67,9 +67,6 @@ pub async fn mac_move(
             MacMove::ToWindows { session } | MacMove::Stop { session } => view.name_of(session),
             MacMove::Message(said) => view.name_of(&said.session),
             MacMove::Park | MacMove::ParkNow | MacMove::Resume | MacMove::Start(_) => None,
-            MacMove::Approve { request } | MacMove::Deny { request } => {
-                Some(view.build_title(request).map_err(str::to_owned)?)
-            }
         };
         asked.push(Asked { kind: one, name });
     }

@@ -7,12 +7,10 @@ import { nextTab, tabsShown, type TabId } from "./tabs.ts";
 export function Tabs({
   selected,
   onSelect,
-  badges,
   profile = null,
 }: {
   selected: TabId;
   onSelect: (tab: TabId) => void;
-  badges: Partial<Record<TabId, number>>;
   profile?: Pick<You, "name" | "photo"> | null;
 }) {
   const shown = tabsShown(profile !== null);
@@ -30,7 +28,6 @@ export function Tabs({
   return (
     <div className="tabs" role="tablist" aria-label="Abas" ref={strip} onKeyDown={move}>
       {shown.map((tab) => {
-        const count = badges[tab.id] ?? 0;
         const on = tab.id === selected;
         return (
           <button
@@ -40,7 +37,6 @@ export function Tabs({
             data-tab={tab.id}
             aria-selected={on}
             tabIndex={on ? 0 : -1}
-            aria-label={count > 0 ? `${tab.title}, ${count}` : undefined}
             className={on ? "tab on" : "tab"}
             onClick={() => onSelect(tab.id)}
           >
@@ -48,7 +44,6 @@ export function Tabs({
               <Face name={profile?.name ?? ""} photo={profile?.photo ?? null} />
             ) : null}
             {tab.title}
-            {count > 0 ? <span className="count">{count}</span> : null}
           </button>
         );
       })}

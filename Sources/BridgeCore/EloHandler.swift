@@ -5,7 +5,6 @@ public protocol EloMac: Sendable {
     var parkWait: Duration { get }
     func host() async -> MacHostState
     func sessions() async -> BackgroundSessionList
-    func seats() async -> ChannelSeats?
     func history() async -> GameHistory
     func settings() async -> MacSettings
     func stuck() async -> [CrossingRecord]
@@ -72,38 +71,6 @@ public enum EloOut {
     public struct Sessions: Sendable, Equatable, Encodable {
         public var sessions: [Session]
         public var problem: String?
-    }
-
-    public struct Seat: Sendable, Equatable, Encodable {
-        public struct Task: Sendable, Equatable, Encodable {
-            public var id: String
-            public var title: String
-        }
-
-        public var channel: String
-        public var handle: String
-        public var role: String?
-        public var state: String?
-        public var task: Task?
-        public var needsPerson: Bool
-        public var session: String?
-        public var running: Bool
-
-        public init(_ seat: ChannelSeat) {
-            channel = seat.channel
-            handle = seat.handle
-            role = seat.role
-            state = seat.state?.rawValue
-            task = seat.task.map { Task(id: $0.id, title: $0.title) }
-            needsPerson = seat.needsPerson
-            session = seat.session
-            running = seat.running
-        }
-    }
-
-    public struct Seats: Sendable, Equatable, Encodable {
-        public var channels: Bool
-        public var seats: [Seat]
     }
 
     public struct GameAgent: Sendable, Equatable, Encodable {
@@ -212,14 +179,13 @@ public actor EloConversation {
         }
     }
 
-    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macSeats, .macHistory, .macStuck, .macSettings, .eloPing]
+    public static let served: [Elo.Action] = [.macStatus, .macSessions, .macHistory, .macStuck, .macSettings, .eloPing]
 
     let mac: any EloMac
     let moves: EloMoves?
     let sessions: (any EloSessions)?
     let keys: EloKeyStore
     let pairings: EloPairings?
-    let builds: BuildApprovals?
     let computer: HomeComputer?
     private var saidWho = false
     let now: @Sendable () -> Date
@@ -230,7 +196,7 @@ public actor EloConversation {
 
     public init(
         mac: any EloMac, moves: EloMoves? = nil, sessions: (any EloSessions)? = nil, keys: EloKeyStore = EloKeyStore(),
-        pairings: EloPairings? = nil, builds: BuildApprovals? = nil, computer: HomeComputer? = nil,
+        pairings: EloPairings? = nil, computer: HomeComputer? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.mac = mac
@@ -238,7 +204,6 @@ public actor EloConversation {
         self.sessions = sessions
         self.keys = keys
         self.pairings = pairings
-        self.builds = builds
         self.computer = computer
         self.now = now
     }
@@ -248,7 +213,7 @@ public actor EloConversation {
             EloOut.Hello(
                 bridge: mac.bridgeVersion,
                 actions: Self.served + (moves == nil ? [] : Self.movesServed) + (sessions == nil ? [] : Self.sessionsServed)
-                    + (builds?.serving == true ? Self.buildsServed : []) + (pairings == nil ? [] : [.eloPair]) + (computer == nil ? [] : [.eloComputer])))
+                    + (pairings == nil ? [] : [.eloPair]) + (computer == nil ? [] : [.eloComputer])))
     }
 
     public func receive(_ line: String, emit: (@Sendable (String) -> Void)? = nil) async -> Reply {
@@ -293,9 +258,6 @@ public actor EloConversation {
         case .macSessions:
             let list = await mac.sessions()
             return EloOut.ok(id, EloOut.Sessions(sessions: list.sessions.map(EloOut.Session.init), problem: list.problem.map { _ in Elo.sessionsUnread }))
-        case .macSeats:
-            let seats = await mac.seats()
-            return EloOut.ok(id, EloOut.Seats(channels: seats != nil, seats: (seats?.seats ?? []).map(EloOut.Seat.init)))
         case .eloPing:
             return EloOut.ok(id, EloOut.Nothing())
         case .macHistory:
@@ -319,8 +281,6 @@ public actor EloConversation {
             guard let computer else { return EloOut.failure(id, .notServed) }
             saidWho = true
             return EloOut.ok(id, computer.hear(said))
-        case .buildPending, .buildApprove, .buildDeny:
-            return buildsAnswer(id, request.command)
         }
     }
 }

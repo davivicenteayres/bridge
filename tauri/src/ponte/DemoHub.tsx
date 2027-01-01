@@ -31,7 +31,6 @@ const hubWords = [
   "hubStuck",
   "hubStuckAll",
   "hubBig",
-  "hubSeat",
   "hubNoClaude",
   "hubNobody",
   "hubHomeForget",
@@ -94,13 +93,11 @@ const shows = (word: DemoComputer) =>
     ? "stuck"
     : word === "hubBig"
       ? "big"
-      : word === "hubSeat"
-        ? "seat"
-        : word === "hubNoClaude"
-          ? "noClaude"
-          : word === "hubNobody"
-            ? "nobody"
-            : null;
+      : word === "hubNoClaude"
+        ? "noClaude"
+        : word === "hubNobody"
+          ? "nobody"
+          : null;
 
 const homeOff = {
   isClosed: true,
@@ -134,9 +131,7 @@ export function DemoHub({
   const [joins, setJoins] = useState(isJoinWord(word) ? word : null);
   const [store] = useState(() => new HostStore(demoDesk(undefined, shows(word))));
   const [chosen, setChosen] = useState(
-    ["hubOther", "hubForget", "hubBig", "hubSeat", "hubCut", "hubNoClaude", "hubNobody"].includes(
-      word,
-    )
+    ["hubOther", "hubForget", "hubBig", "hubCut", "hubNoClaude", "hubNobody"].includes(word)
       ? server.machine
       : HOME,
   );
@@ -145,7 +140,7 @@ export function DemoHub({
     store.follow();
     store.hear({ kind: "computers", all: [server] });
     store.hear({ kind: "ready" });
-    if (word === "hubBig" || word === "hubSeat") {
+    if (word === "hubBig") {
       const landing = {
         kind: "claude" as const,
         name: "side-project-b1",
@@ -271,7 +266,7 @@ export function DemoHub({
           name={computerName(theirs)}
           home={
             word === "hubHomeForget"
-              ? farewell({ link: "live", stuck: [], builds: [] })
+              ? farewell({ link: "live", stuck: [] })
               : maybeHome(same, mine, true)
           }
           asksToForget={word === "hubHomeForget"}

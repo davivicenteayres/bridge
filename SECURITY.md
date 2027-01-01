@@ -8,7 +8,7 @@ What Bridge protects, how, and what it does **not** protect. Each part states it
 
 - **You** decide. Whatever changes one of your computers needs your approval.
 - **Agents** ask. They never give orders.
-- **The other computers, the accounts server, the relay and Kiwi Channels** are treated as outside text: everything is checked.
+- **The other computers, the accounts server, and the relay** are treated as outside text: everything is checked.
 - **A program already running as you** is beyond what Bridge can stop. Where that matters, this page says so.
 
 ## Your computers, connected to each other
@@ -70,7 +70,7 @@ The accounts server only exists so your computers can find each other. The relay
 
 - **All or nothing:** if something fails, the agent goes back to running where it was. When that would lose part of the conversation, nothing is replaced, and the screen shows the move as stuck.
 - **Files** are checked by SHA-256 on arrival, and the origin only loses them afterwards. Links are never followed.
-- **The agent's identity in Channels is moved, never copied,** between the Mac and the home Windows. It doesn't travel over the internet: the seat waits where it was.
+- **Awake on one computer only,** between the Mac and the home Windows: before moving, Bridge stops the agent and takes it off Claude's list, so nothing else wakes it halfway. One that can't leave the list is checked before each step, and if it wakes, the move stops and is undone.
 - **The code** goes without what git ignores (`.env` and the like). Anything that changes Claude's orders (`.claude/`, `.mcp.json`) only applies after you see it and accept it. Once accepted, the same set of files in the same project isn't asked about again; a changed one is. What comes from a computer that only receives opens in a separate folder.
 - **To show what would go,** the other computer names the new files, the branch and the commits. That needs the day's confirmation.
 - **When code comes from a computer that only receives,** the repository address it gives isn't saved: whoever chose it would receive your next `git push`.
@@ -84,11 +84,9 @@ The accounts server only exists so your computers can find each other. The relay
 - A program already running as you can write to the list of accepted files, just as it can change `.claude/` directly.
 - The conversation and its saved results may contain what the agent read, secrets included.
 - **The same agent can end up running on both computers, if you tell it to.** "Start here anyway" is for when the other one doesn't answer, and the screen says beforehand what may happen.
-- If the agent never comes back, its seat in the channel stays held until someone frees it with `kiwi seat release --stale --force`.
+- An agent that couldn't leave Claude's list may still wake between the last check and its start on the other computer. Bridge checks again at the end and names it.
 - When undoing a return to the home Windows, Bridge restores the repository there with `git reset --hard` and `git clean -fd`. A file created there during the move is lost.
-- Revoking the Windows computer in Channels may cut off an agent that went to the Mac, because its key was born there.
-- The channel's join code shows on Claude's command line during arrival. On its own it opens nothing.
-- After the return, `kiwi` on the Mac keeps an old record of the agent's seat. Without the key it is useless.
+- The record of a move made by an old version may hold a token from that version. Bridge gives it back once, never on the command line, when the agent returns or the move is undone. New versions write no token.
 
 ## The Mac and the home Windows
 
@@ -112,19 +110,28 @@ The accounts server only exists so your computers can find each other. The relay
 - **Accepting ⚡ mode** covers every ⚡ session on that computer, for good.
 - **"Read files outside the folder",** off by default, lets the agent read any file in your user folder, keys included. Off, it forbids nothing: your `deny` rules do that. A hook alone doesn't notice links. It applies to agents started from then on, and turning it off doesn't change those already started. It is not proven on Windows yet.
 - **Your hooks apply to every agent.** Bridge only turns them off in a `claude` with no agent, which opens to answer a prompt and closes right after.
-- **An agent's first message** stays in the conversation, in Claude Code's history and, for a moment, on the command line. An invite pasted there works until it expires.
+- **An agent's first message** stays in the conversation, in Claude Code's history and, for a moment, on the command line. An invite or a password pasted there works until it expires or is used.
 
 ## Builds agents ask for
 
-Off until you install it with `scripts/install-build-gate.sh`, which asks for the admin password. `--uninstall` undoes it.
+Bridge doesn't run them. An old version let an agent ask the Mac for a build; that left the app, which now reads no requests and, on opening, deletes the list of agents that were allowed.
 
-A request only runs if it is signed, by an agent you authorized, less than 30 minutes old, with a command from a closed list only the admin can change. Each build asks for Touch ID, with no fallback to the password, or for Windows Hello over the link. It runs in a fresh clone of the exact commit, as a separate user that can't read your folder.
+**What it can't delete:** if you installed the old build gate with the admin password, its user, its `sudo` rule and its program are still there. Nothing in Bridge uses them, but the rule still lets your account run that program without a password. To remove it all, in the Terminal, with the admin password, the rule first:
+
+```sh
+sudo rm -f /etc/sudoers.d/kiwibridge
+sudo rm -rf /usr/local/libexec/kiwibridge /usr/local/etc/kiwibridge /Users/Shared/kiwibridge
+sudo sysadminctl -deleteUser kiwibuild
+sudo dseditgroup -o delete kiwibuild
+```
+
+Your list of commands was in `/usr/local/etc/kiwibridge/commands.json`: copy it first if you want to keep it. At the end, `ls -d /Users/kiwibuild /etc/sudoers.d/kiwibridge` should say that neither exists.
 
 ## On this computer
 
 - **Bridge neither keeps nor asks for** passwords, `ssh` keys or API tokens.
 - **What comes from outside** is checked before it goes into a command or a path.
-- **Its files** stay in your user folder, closed to other users. On Windows, the system and administrators can read them too. The token that holds an agent's seat stays in one of them until the agent comes back.
+- **Its files** stay in your user folder, closed to other users. On Windows, the system and administrators can read them too. None holds a password or a key. Only the record of a move made by an old version may hold a token, until it is given back.
 - **The log** keeps the shape of commands, not their content. Messages, invites and tokens don't go in, and the name of your folder is removed.
 - **The Windows app's window** only loads what came inside the app and has no plugin permissions. It opens no debugging port.
 - **On Windows,** Bridge writes a single registry value, to start with the system, and only if you turn that on.

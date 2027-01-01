@@ -207,7 +207,7 @@ let parkedRev = ParkedSession(
     @Test func gameModeWritesTheHistoryAndCodeModeClosesIt() async throws {
         let b1 = SimSession.alive("aa11bb22", "side-project-b1")
         let sleepy = SimSession.asleep("ee55ff66", "web-server-b2")
-        let sim = WindowsSim(sessions: [b1, sleepy], seats: ["aa11bb22": "b1"])
+        let sim = WindowsSim(sessions: [b1, sleepy])
         let parked = try tempParkedStore()
         let history = tempStore()
         defer { try? FileManager.default.removeItem(at: history.url.deletingLastPathComponent()) }

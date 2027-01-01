@@ -14,28 +14,6 @@ const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
 const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
 const PROJECT: &str = "side-project";
-const FAKE_KIWI: &str = r#"#!/bin/sh
-cd "$HOME/.kiwi" || exit 1
-echo "$*" >>said
-case "$*" in
-  "seat list "*)
-    seat=$(cat seat)
-    [ -z "$seat" ] || seat="{\"channel\":\"docs\",\"handle\":\"b1\",\"session\":\"$seat\",\"running\":true}"
-    echo "{\"version\":1,\"seats\":[$seat]}" ;;
-  "-c docs --as b1 seat hold")
-    [ ! -e held ] || { echo "kiwi: b1 in docs is held with another KIWI_SEAT_TOKEN" >&2; exit 1; }
-    od -An -N24 -tx1 /dev/urandom | tr -d ' \n' >held
-    : >seat
-    cat held; echo ;;
-  "-c docs --as b1 seat bind --harness claude --session "*)
-    [ -e held ] || { echo "kiwi: b1 in docs isn't held: kiwi seat hold first" >&2; exit 1; }
-    [ "$(cat held)" = "$KIWI_SEAT_TOKEN" ] || { echo "kiwi: b1 in docs is held with another KIWI_SEAT_TOKEN" >&2; exit 1; }
-    rm held
-    for word; do session=$word; done
-    printf %s "$session" >seat ;;
-  *) exit 1 ;;
-esac
-"#;
 
 struct Place {
     root: PathBuf,
@@ -73,12 +51,6 @@ impl Place {
         let bin = root.join(".local/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::copy(given("KB_FAKE_CLAUDE"), bin.join("claude")).unwrap();
-        let kiwi = root.join(".kiwi/bin");
-        std::fs::create_dir_all(&kiwi).unwrap();
-        std::fs::write(root.join(".kiwi/seat"), "").unwrap();
-        std::fs::write(kiwi.join("kiwi"), FAKE_KIWI).unwrap();
-        let runs = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(kiwi.join("kiwi"), runs).unwrap();
         let place = Self {
             root,
             name,
@@ -142,10 +114,6 @@ impl Place {
         let path = self.root.join(PROJECT).join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
-    }
-
-    fn seat(&self) -> String {
-        std::fs::read_to_string(self.root.join(".kiwi/seat")).unwrap()
     }
 
     fn opens(self) -> Computer {
@@ -606,25 +574,6 @@ fn git(folder: &Path, words: &[&str]) -> String {
     String::from_utf8(said.stdout).unwrap().trim().to_owned()
 }
 
-fn files_with(folder: &Path, what: &str) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    for file in std::fs::read_dir(folder).unwrap() {
-        let path = file.unwrap().path();
-        if path.is_symlink() {
-            continue;
-        }
-        if path.is_dir() {
-            found.extend(files_with(&path, what));
-        } else if path.is_file() {
-            let bytes = std::fs::read(&path).unwrap();
-            if bytes.windows(what.len()).any(|it| it == what.as_bytes()) {
-                found.push(path);
-            }
-        }
-    }
-    found
-}
-
 fn seen(home: &mut Computer, on: &Value, agent: &str) -> Value {
     let looked = home.does(&json!({"code": {"on": on, "agent": agent}}));
     assert!(looked["code"]["seen"].is_string(), "{looked}");
@@ -634,7 +583,7 @@ fn seen(home: &mut Computer, on: &Value, agent: &str) -> Value {
 fn asks_first(home: &mut Computer, errand: u64) -> (String, Value) {
     home.until("a question or the end", |line| {
         let news = &line["news"];
-        let which = ["leavesSeat", "ordersClaude", "ended"];
+        let which = ["ordersClaude", "ended"];
         let which = which.iter().find(|it| !news["what"][**it].is_null())?;
         let is_it = news["errand"] == json!(errand);
         is_it.then(|| json!([which, news["what"][*which]]))
@@ -682,60 +631,38 @@ fn moves_with_its_code(
     there.write("new.txt", "new\n");
     there.write(".env", "only-there\n");
     there.write(".claude/settings.json", "{}\n");
-    std::fs::write(there.root.join(".kiwi/seat"), agent).unwrap();
     let landing = json!({"kind": "claude", "name": "docs-1", "preset": home.place.preset, "project": PROJECT});
     let bring = |seen: Value| json!({"bringHere": {"from": on, "agent": agent, "landing": landing, "code": seen}});
 
-    step("trazer com o código: dizer não ao lugar no canal não para nada");
+    step("trazer com o código: dizer não às ordens do Claude deixa tudo como estava");
     let sha = seen(&mut home, &json!(on), agent);
     let errand = home.wants(&bring(sha.clone()));
-    let (which, seat) = asks_first(&mut home, errand);
-    assert_eq!(which, "leavesSeat", "{seat}");
-    assert_eq!(
-        seat["release"],
-        "kiwi -c docs --as b1 seat release --stale --force"
-    );
-    home.tells(&json!({"givesUp": {"errand": errand}}));
-    let ended = home.news(errand, "ended");
-    assert!(!ended["moved"]["stayed"].is_null(), "{ended}");
-    assert_eq!(server.place.seat(), agent);
-
-    step("trazer com o código: dizer não às ordens do Claude deixa tudo como estava");
-    let errand = home.wants(&bring(sha.clone()));
-    assert_eq!(asks_first(&mut home, errand).0, "leavesSeat");
-    home.tells(&json!({"goesOn": {"errand": errand}}));
     let (which, asked) = asks_first(&mut home, errand);
     assert_eq!(which, "ordersClaude", "{asked}");
     assert_eq!(asked["changes"][0]["path"], ".claude/settings.json");
-    assert_eq!(server.place.seat(), "");
     home.tells(&json!({"givesUp": {"errand": errand}}));
     let ended = home.news(errand, "ended");
     assert!(!ended["moved"]["stayed"].is_null(), "{ended}");
     is_untouched(&home);
     let is_back = |server: &Computer| {
-        let runs = server
+        server
             .agent("docs-1")
-            .is_some_and(|it| !it["pid"].is_null());
-        runs && server.place.seat() == agent
+            .is_some_and(|it| !it["pid"].is_null())
     };
-    until_true("the agent and its seat are back", || is_back(server));
+    until_true("the agent is back", || is_back(server));
 
-    step("trazer com o código: a Bridge morre a meio da pergunta, e o agente volta ao lugar dele");
+    step("trazer com o código: a Bridge morre a meio da pergunta, e o agente volta a ligar-se");
     let errand = home.wants(&bring(sha.clone()));
-    assert_eq!(asks_first(&mut home, errand).0, "leavesSeat");
-    home.tells(&json!({"goesOn": {"errand": errand}}));
     assert_eq!(asks_first(&mut home, errand).0, "ordersClaude");
     home = home.dies_and_reopens();
-    until_true("the agent and its seat are back", || is_back(server));
+    until_true("the agent is back", || is_back(server));
     is_untouched(&home);
     assert_eq!(home.agent("docs-1"), None);
 
-    step("trazer com o código: com os dois sins, abre numa pasta à parte");
+    step("trazer com o código: com o sim, abre numa pasta à parte");
     home.reaches(on);
     let sha = seen(&mut home, &json!(on), agent);
     let errand = home.wants(&bring(sha));
-    assert_eq!(asks_first(&mut home, errand).0, "leavesSeat");
-    home.tells(&json!({"goesOn": {"errand": errand}}));
     assert_eq!(asks_first(&mut home, errand).0, "ordersClaude");
     home.tells(&json!({"goesOn": {"errand": errand}}));
     let ended = home.news(errand, "ended");
@@ -752,22 +679,7 @@ fn moves_with_its_code(
     assert_eq!(read("new.txt").as_deref(), Some("new\n"));
     assert_eq!(read(".env"), None);
 
-    step("o token do lugar não sai de onde o agente estava, nem aparece num comando");
-    let kiwi = server.place.root.join(".kiwi");
-    let token = std::fs::read_to_string(kiwi.join("held")).unwrap();
-    assert_eq!(token.len(), 48);
-    assert_eq!(server.place.seat(), "");
-    assert_eq!(files_with(&home.place.root, &token), Vec::<PathBuf>::new());
-    let kept = files_with(&server.place.root, &token);
-    let is_the_file = |it: &&PathBuf| {
-        let name = it.file_name().unwrap().to_string_lossy();
-        name.starts_with("seat-") && name.ends_with(".json")
-    };
-    let file = kept.iter().find(is_the_file).unwrap();
-    let mode = std::fs::metadata(file).unwrap().permissions().mode();
-    assert_eq!((kept.len(), mode & 0o777), (2, 0o600), "{kept:?}");
-
-    step("levar de volta com o código: o que mudou aqui chega lá, e o lugar volta");
+    step("levar de volta com o código: o que mudou aqui chega lá");
     std::fs::write(apart.join("a.txt"), "changed here\n").unwrap();
     let sha = seen(&mut home, &Value::Null, agent);
     let landing = json!({"kind": "claude", "name": "docs-1", "preset": preset, "project": PROJECT});
@@ -783,11 +695,6 @@ fn moves_with_its_code(
     assert_eq!(
         std::fs::read_to_string(there.join(".env")).unwrap(),
         "only-there\n"
-    );
-    until_true("the seat is back", || server.place.seat() == agent);
-    assert_eq!(
-        files_with(&server.place.root, &token),
-        Vec::<PathBuf>::new()
     );
     home
 }

@@ -7,6 +7,8 @@ case $CONFIG in
   debug) PROFILE=dev ;;
   *) echo "build-app: não conheço a configuração $CONFIG." >&2; exit 1 ;;
 esac
+KB_VERSION=$(scripts/version.sh)
+export KB_VERSION
 (cd tauri && PATH="$PATH:$HOME/.cargo/bin" cargo build --profile "$PROFILE" --locked -p bridge-host --bin bridge-host)
 swift build -c "$CONFIG" --product KiwiBridge
 BIN=$(swift build -c "$CONFIG" --show-bin-path)/KiwiBridge
@@ -38,8 +40,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleDisplayName</key><string>Bridge</string>
   <key>CFBundleExecutable</key><string>KiwiBridge</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>$(git rev-list --count HEAD 2>/dev/null || echo 1)</string>
+  <key>CFBundleShortVersionString</key><string>$KB_VERSION</string>
+  <key>CFBundleVersion</key><string>${KB_VERSION#0.}</string>
   <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>

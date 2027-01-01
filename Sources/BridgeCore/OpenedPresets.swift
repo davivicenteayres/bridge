@@ -49,7 +49,7 @@ public struct OpenedPresets: Sendable {
             try encoder.encode(map).write(to: url, options: .atomic)
             return true
         } catch {
-            // The agent is already open: without the record, its preset comes from the name or the seat, as before.
+            // The agent is already open: without the record, its preset comes from the name, as before.
             return false
         }
     }

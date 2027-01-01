@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -10,23 +9,22 @@ use serde::{Deserialize, Serialize};
 use crate::claude::ClaudeHost;
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner};
 use crate::computer::Computer;
-use crate::game_mode::{GameMode, ModeTiming, SeatKeeper};
+use crate::game_mode::{GameMode, ModeTiming, OldSeats};
 use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
+    MacFuture, MacPreset, MacReading, MacSession, MacSessions, MacSettings, MacSource, MacStatus,
+    MacStuckCrossing, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
+use crate::presets::PresetStore;
 use crate::sessions::{SaysSent, Sessions};
 use crate::stamp::Stamp;
 use crate::terminal_window::{Desktop, Process, TopWindow};
 
 pub const DEMO_FLAG: &str = "--demo";
 pub const DEMO_CLAUDE: &str = "claude";
-pub const DEMO_KIWI: &str = "kiwi";
-const DEMO_TOKEN: &str = "demo-seat-token-0123456789";
 
 pub const DEMO_ASK_FLAG: &str = "--demo-ask";
 pub const DEMO_START_FLAG: &str = "--demo-start";
@@ -84,15 +82,6 @@ pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>
 }
 
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
-pub const DEMO_BUILD_ALERT_FLAG: &str = "--demo-build-alert";
-
-pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
-    let words: Vec<S> = arguments.into_iter().collect();
-    wants_demo(words.iter().map(AsRef::as_ref))
-        && words
-            .iter()
-            .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
-}
 
 pub const DEMO_TUNNEL_FLAG: &str = "--demo-tunnel";
 
@@ -322,9 +311,7 @@ pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool
 
 pub const SECTION_FLAG: &str = "--section";
 
-pub const SECTIONS: [&str; 6] = [
-    "agents", "bridge", "presets", "requests", "history", "settings",
-];
+pub const SECTIONS: [&str; 5] = ["agents", "bridge", "presets", "history", "settings"];
 
 pub fn section_of<S: AsRef<str>>(
     arguments: impl IntoIterator<Item = S>,
@@ -474,22 +461,10 @@ pub const DEMO_TIMING: ModeTiming = ModeTiming {
     poll_every: Duration::from_secs(1),
 };
 
-pub const DEMO_NO_CHANNELS_FLAG: &str = "--demo-no-channels";
-
-pub fn demo_kiwi<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> Option<String> {
-    (!wants_no_channels(arguments)).then(|| DEMO_KIWI.to_owned())
-}
-
-pub fn wants_no_channels<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
-    arguments
-        .into_iter()
-        .any(|argument| argument.as_ref() == DEMO_NO_CHANNELS_FLAG)
-}
-
 pub const DEMO_FREE_FLAG: &str = "--demo-free";
 
 pub const DEMO_FREE_TIMING: ModeTiming = ModeTiming {
-    turn_wait: Duration::from_secs(60),
+    turn_wait: Duration::from_secs(45),
     poll_every: Duration::from_secs(1),
 };
 
@@ -540,9 +515,8 @@ pub fn demo_tale<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> DemoT
 pub fn demo_runner(computer: Computer, count: usize, tale: DemoTale) -> Arc<dyn CommandRunner> {
     let runner = DemoRunner::with_sessions(computer, count);
     Arc::new(match tale {
-        DemoTale::Usual => runner,
+        DemoTale::Usual | DemoTale::Ready => runner,
         DemoTale::Failed => runner.with_failed(),
-        DemoTale::Ready => runner.with_ready(),
         DemoTale::Names => runner.with_alike_names(),
     })
 }
@@ -607,7 +581,8 @@ pub fn demo_game_mode(
 ) -> GameMode {
     GameMode::new(
         demo_sessions(computer, runner.clone()),
-        SeatKeeper::new(runner, Some(DEMO_KIWI.to_owned())),
+        OldSeats::new(runner, None),
+        PresetStore::new(data_dir.join("KiwiBridge").join("presets.json")),
         ParkedStore::windows_in(data_dir),
         Some(HistoryStore::in_data_dir(data_dir)),
     )
@@ -623,8 +598,6 @@ pub struct DemoStory {
     pub windows: Vec<StorySession>,
     #[serde(default)]
     pub history: Vec<StoryFreeing>,
-    #[serde(default)]
-    pub requests: Option<StoryRequests>,
     #[serde(default, rename = "macSettings")]
     pub mac_settings: Option<StoryMacSettings>,
 }
@@ -660,45 +633,6 @@ pub struct StoryReturn {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StoryRequests {
-    pub serving: Vec<String>,
-    pub pending: StoryBuild,
-    pub done: Vec<StoryBuild>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct StoryBuild {
-    #[serde(default)]
-    pub request: Option<String>,
-    pub seq: u64,
-    pub from: String,
-    pub repo: String,
-    pub command: String,
-    pub task: String,
-    pub commit: String,
-    #[serde(default)]
-    pub branch: Option<String>,
-    #[serde(default)]
-    pub subject: Option<String>,
-    #[serde(default)]
-    pub argv: Vec<String>,
-    #[serde(default)]
-    pub wait_seconds: Option<i64>,
-    #[serde(default)]
-    pub minutes_ago: Option<i64>,
-    #[serde(default)]
-    pub exit_code: Option<i32>,
-    #[serde(default)]
-    pub seconds: Option<u64>,
-    #[serde(default)]
-    pub log: Vec<String>,
-    #[serde(default)]
-    pub refused: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct StorySession {
     #[serde(default)]
     pub short: Option<String>,
@@ -711,8 +645,6 @@ pub struct StorySession {
     pub pid: Option<i64>,
     pub minutes: u64,
     #[serde(default)]
-    pub seat: Option<StorySeat>,
-    #[serde(default)]
     pub more: bool,
 }
 
@@ -721,35 +653,6 @@ pub struct StorySession {
 pub enum StoryKind {
     Background,
     Interactive,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StorySeat {
-    pub handle: String,
-    #[serde(default)]
-    pub role: Option<String>,
-    #[serde(default)]
-    pub state: Option<String>,
-    #[serde(default)]
-    pub task: Option<StoryTask>,
-    #[serde(default)]
-    pub gate: Option<StoryGate>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StoryTask {
-    pub id: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StoryGate {
-    pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ask: Option<u64>,
 }
 
 pub fn demo_story() -> DemoStory {
@@ -768,24 +671,6 @@ fn shown_on_mac(session: &StorySession) -> &str {
     }
 }
 
-#[derive(Serialize)]
-struct SeatLine<'a> {
-    channel: &'a str,
-    handle: &'a str,
-    folder: String,
-    pid: i64,
-    session: &'a str,
-    running: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    role: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    state: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    task: Option<&'a StoryTask>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    gate: Option<&'a StoryGate>,
-}
-
 struct DemoSession {
     short_id: String,
     session_id: String,
@@ -796,7 +681,6 @@ struct DemoSession {
     pid: Option<i64>,
     state: String,
     started_ago_ms: u64,
-    seat: Option<StorySeat>,
     listed: bool,
 }
 
@@ -812,7 +696,6 @@ impl DemoSession {
             pid: session.pid,
             state: session.state,
             started_ago_ms: session.minutes.saturating_mul(60_000),
-            seat: session.seat,
             listed: true,
         }
     }
@@ -860,44 +743,11 @@ impl DemoSession {
             self.state
         )
     }
-
-    fn seat(&self, home: &str, separator: char) -> Option<String> {
-        let seat = self.seat.as_ref()?;
-        let pid = self.pid?;
-        serde_json::to_string(&SeatLine {
-            channel: &self.project,
-            handle: &seat.handle,
-            folder: format!("{home}{separator}code{separator}{}", self.project),
-            pid,
-            session: &self.session_id,
-            running: true,
-            role: seat.role.as_deref(),
-            state: seat.state.as_deref(),
-            task: seat.task.as_ref(),
-            gate: seat.gate.as_ref(),
-        })
-        .ok()
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct DemoAnswered(Arc<AtomicBool>);
-
-impl DemoAnswered {
-    pub fn answer(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-
-    pub fn answered(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
 }
 
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
-    pub no_channels: bool,
-    pub answered: DemoAnswered,
 }
 
 impl DemoMac {
@@ -933,31 +783,6 @@ impl DemoMac {
                 )),
             })
             .collect();
-        let seats = story
-            .mac
-            .iter()
-            .filter(|_| !self.no_channels)
-            .filter_map(|session| {
-                let seat = session.seat.as_ref()?;
-                Some(MacSeat {
-                    channel: session.project.clone(),
-                    handle: seat.handle.clone(),
-                    role: seat.role.clone(),
-                    state: seat.state.clone(),
-                    task: seat.task.as_ref().map(|task| MacTask {
-                        id: task.id.clone(),
-                        title: task.title.clone(),
-                    }),
-                    needs_person: seat.state.as_deref() == Some("waiting")
-                        && seat
-                            .gate
-                            .as_ref()
-                            .is_some_and(|gate| gate.kind == "decision"),
-                    session: Some(session.session.clone()),
-                    running: session.pid.is_some(),
-                })
-            })
-            .collect();
         MacReading {
             status: MacStatus {
                 bridge: "0.1.0".to_owned(),
@@ -973,10 +798,6 @@ impl DemoMac {
                 sessions,
                 problem: None,
             },
-            seats: MacSeats {
-                channels: !self.no_channels,
-                seats,
-            },
             settings: story.mac_settings.map(|told| MacSettings {
                 live_crossing: told.live_crossing,
                 stay_here: Some(told.stay_here),
@@ -991,29 +812,6 @@ impl DemoMac {
                     sha256: None,
                 }),
             }),
-            builds: story
-                .requests
-                .filter(|_| !self.no_channels)
-                .map(|requests| {
-                    let pending = requests.pending;
-                    if self.answered.answered() {
-                        return Vec::new();
-                    }
-                    vec![MacBuild {
-                        request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
-                        channel: pending.repo.clone(),
-                        repo: pending.repo,
-                        commit: pending.commit,
-                        command: pending.command,
-                        from: pending.from,
-                        task: Some(pending.task),
-                        until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
-                        run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
-                        branch: pending.branch,
-                        subject: pending.subject,
-                        asked: Some(Stamp::from_unix(now - 60)),
-                    }]
-                }),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),
@@ -1021,7 +819,7 @@ impl DemoMac {
                     shortcut: "b".to_owned(),
                     model: "claude-opus-5-6".to_owned(),
                     effort: "high".to_owned(),
-                    channels_role: Some("builder".to_owned()),
+                    role: Some("builder".to_owned()),
                     open_from_outside: true,
                 },
                 MacPreset {
@@ -1030,7 +828,7 @@ impl DemoMac {
                     shortcut: "p".to_owned(),
                     model: "claude-opus-5-6".to_owned(),
                     effort: "high".to_owned(),
-                    channels_role: None,
+                    role: None,
                     open_from_outside: false,
                 },
             ]),
@@ -1043,8 +841,6 @@ impl DemoMac {
         }
     }
 }
-
-pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
@@ -1079,24 +875,6 @@ impl DemoRunner {
             .unwrap_or_else(PoisonError::into_inner);
         for session in sessions.iter_mut().filter(|session| session.pid.is_none()) {
             "failed".clone_into(&mut session.state);
-        }
-        Self {
-            computer: self.computer,
-            sessions: Mutex::new(sessions),
-        }
-    }
-
-    #[must_use]
-    pub fn with_ready(self) -> Self {
-        let mut sessions = self
-            .sessions
-            .into_inner()
-            .unwrap_or_else(PoisonError::into_inner);
-        for session in sessions
-            .iter_mut()
-            .filter(|session| session.state == "blocked")
-        {
-            session.seat = None;
         }
         Self {
             computer: self.computer,
@@ -1146,15 +924,10 @@ impl DemoRunner {
         } else {
             request.arguments.iter().map(String::as_str).collect()
         };
-        let program = if request.executable == DEMO_KIWI {
-            DEMO_KIWI
-        } else {
-            DEMO_CLAUDE
-        };
         let (home, separator) = self.home();
         let mut sessions = self.sessions.lock().unwrap_or_else(PoisonError::into_inner);
-        match (program, words.as_slice()) {
-            (DEMO_CLAUDE, ["agents", ..]) => {
+        match words.as_slice() {
+            ["agents", ..] => {
                 let now_ms = demo_now_ms();
                 let listed: Vec<String> = sessions
                     .iter()
@@ -1163,27 +936,27 @@ impl DemoRunner {
                     .collect();
                 CommandResult::success(format!("[{}]", listed.join(",")))
             }
-            (DEMO_CLAUDE, ["stop", id]) => {
+            ["stop", id] => {
                 if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
                     session.pid = None;
                     "stopped".clone_into(&mut session.state);
                 }
                 CommandResult::success("")
             }
-            (DEMO_CLAUDE, ["daemon", "stop", "--any"]) => {
+            ["daemon", "stop", "--any"] => {
                 for session in sessions.iter_mut().filter(|session| session.background) {
                     session.pid = None;
                     "stopped".clone_into(&mut session.state);
                 }
                 CommandResult::success("")
             }
-            (DEMO_CLAUDE, ["rm", id]) => {
+            ["rm", id] => {
                 if let Some(session) = sessions.iter_mut().find(|session| session.short_id == *id) {
                     session.listed = false;
                 }
                 CommandResult::success("")
             }
-            (DEMO_CLAUDE, ["--bg", "--name", name, ..]) => {
+            ["--bg", "--name", name, ..] => {
                 let number = sessions.len() + 1;
                 let short_id = format!("dd{number:06}");
                 let pid = 4200 + i64::try_from(number).unwrap_or_default();
@@ -1197,12 +970,11 @@ impl DemoRunner {
                     pid: Some(pid),
                     state: "working".to_owned(),
                     started_ago_ms: 15 * 60_000,
-                    seat: None,
                     listed: true,
                 });
                 CommandResult::success(format!("backgrounded · {short_id} · {name}\n"))
             }
-            (DEMO_CLAUDE, ["--resume", session_id, ..]) => {
+            ["--resume", session_id, ..] => {
                 match sessions
                     .iter_mut()
                     .find(|session| session.session_id == *session_id)
@@ -1217,19 +989,6 @@ impl DemoRunner {
                     }
                     None => CommandResult::failure(1, "No session matching"),
                 }
-            }
-            (DEMO_KIWI, ["seat", "list", ..]) => {
-                let seats: Vec<String> = sessions
-                    .iter()
-                    .filter_map(|session| session.seat(home, separator))
-                    .collect();
-                CommandResult::success(format!(r#"{{"version":1,"seats":[{}]}}"#, seats.join(",")))
-            }
-            (DEMO_KIWI, ["-c", _, "--as", _, "seat", "hold"]) => {
-                CommandResult::success(format!("{DEMO_TOKEN}\n"))
-            }
-            (DEMO_KIWI, ["-c", _, "--as", _, "seat", "release" | "bind", ..]) => {
-                CommandResult::success("")
             }
             _ => CommandResult::failure(1, "a demonstração não conhece esse comando"),
         }
@@ -1350,15 +1109,15 @@ mod tests {
 
     use super::*;
     use crate::agents::{Shown, listed, view};
-    use crate::game_mode::ModeTarget;
-    use crate::session_end::{self, EndState, Kiwi};
+    use crate::game_mode::{ModeTarget, TurnsRule};
+    use crate::roles::AgentRole;
+    use crate::session_end::{self, EndState};
     use crate::sessions::{SessionResume, SessionStart, Sessions};
 
-    fn demo(computer: Computer) -> (Sessions, Kiwi) {
-        let runner = demo_runner(computer, DEMO_SESSIONS_DEFAULT, DemoTale::Usual);
-        (
-            demo_sessions(computer, runner.clone()),
-            Kiwi::new(Some(DEMO_KIWI.to_owned()), runner),
+    fn demo(computer: Computer) -> Sessions {
+        demo_sessions(
+            computer,
+            demo_runner(computer, DEMO_SESSIONS_DEFAULT, DemoTale::Usual),
         )
     }
 
@@ -1610,13 +1369,6 @@ mod tests {
             None
         );
         assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
-        assert!(wants_demo_build_alert([
-            "bridge",
-            "--demo",
-            "--demo-build-alert"
-        ]));
-        assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
-        assert!(!wants_demo_build_alert(["bridge", "--demo"]));
         assert!(wants_demo_tunnel(["bridge", "--demo", "--demo-tunnel"]));
         for word in DEMO_COMPUTER_WORDS {
             assert_eq!(
@@ -1653,7 +1405,7 @@ mod tests {
         assert_eq!(
             section_of(["bridge", "--section", "ponte"]),
             Err(
-                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, requests, history, settings."
+                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, history, settings."
                     .to_owned()
             )
         );
@@ -1710,7 +1462,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_demo_sessions_started_a_while_ago_counted_from_now() {
-        let (sessions, _) = demo(Computer::Windows);
+        let sessions = demo(Computer::Windows);
         let before = demo_now_ms();
         let shown = view(&sessions.list().await);
         let after = demo_now_ms();
@@ -1751,12 +1503,6 @@ mod tests {
             );
         }
         assert!(sessions.len() >= 3);
-    }
-
-    #[test]
-    fn the_demo_has_the_channels_unless_the_flag_takes_it_away() {
-        assert_eq!(demo_kiwi(["bridge", "--demo"]).as_deref(), Some(DEMO_KIWI));
-        assert_eq!(demo_kiwi(["bridge", "--demo", "--demo-no-channels"]), None);
     }
 
     #[tokio::test]
@@ -1931,51 +1677,28 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_demo_sessions_show_their_channels_seat() {
+    async fn the_demo_sessions_show_the_character_their_name_says() {
         for computer in [Computer::Mac, Computer::Windows] {
-            let (sessions, kiwi) = demo(computer);
-            let shown = listed(&sessions, &kiwi).await;
-            let seats: Vec<(&str, Option<&str>, Option<&str>, bool)> = shown
+            let shown = listed(&demo(computer)).await;
+            let roles: Vec<(&str, Option<AgentRole>)> = shown
                 .background
                 .iter()
-                .map(|line| {
-                    let seat = line.seat.as_ref();
-                    (
-                        line.label.as_str(),
-                        seat.map(|seat| seat.handle.as_str()),
-                        seat.and_then(|seat| seat.task.as_ref())
-                            .map(|task| task.title.as_str()),
-                        seat.is_some_and(|seat| seat.needs_person),
-                    )
-                })
+                .map(|line| (line.label.as_str(), line.role))
                 .collect();
             assert_eq!(
-                seats,
+                roles,
                 [
-                    (
-                        "side-project-b1",
-                        Some("b1"),
-                        Some("Lista de agentes"),
-                        false
-                    ),
-                    ("side-project-b2", Some("b2"), Some("Escolher o nome"), true),
-                    ("web-server-rev", None, None, false),
-                ],
-                "{computer:?}"
-            );
-            assert_eq!(
-                shown.background[1]
-                    .seat
-                    .as_ref()
-                    .and_then(|seat| seat.waiting.as_deref()),
-                Some("Espera uma resposta sua no canal side-project (pergunta #31).")
+                    ("side-project-b1", Some(AgentRole::Builder)),
+                    ("side-project-b2", Some(AgentRole::Builder)),
+                    ("web-server-rev", Some(AgentRole::Reviewer)),
+                ]
             );
         }
     }
 
     #[tokio::test]
     async fn a_session_opened_in_the_demo_shows_up_in_the_list_in_its_folder() {
-        let (sessions, _) = demo(Computer::Windows);
+        let sessions = demo(Computer::Windows);
         let folder = "C:\\Users\\dev\\code\\work\\web-server";
         let started = sessions
             .start(&SessionStart {
@@ -2011,7 +1734,7 @@ mod tests {
     #[tokio::test]
     async fn the_demo_fills_both_blocks_on_both_computers() {
         for computer in [Computer::Mac, Computer::Windows] {
-            let (sessions, _) = demo(computer);
+            let sessions = demo(computer);
             let shown = view(&sessions.list().await);
             assert_eq!(shown.problem, None, "{computer:?}");
             let names: Vec<&str> = shown
@@ -2028,7 +1751,7 @@ mod tests {
             assert_eq!(shown.in_terminal.len(), 1);
             assert!(shown.background[2].can_resume);
         }
-        let (sessions, _) = demo(Computer::Windows);
+        let sessions = demo(Computer::Windows);
         let shown = view(&sessions.list().await);
         assert_eq!(
             shown.background[0].folder,
@@ -2059,26 +1782,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn stopping_in_the_demo_goes_through_the_seat_and_takes_the_line_off() {
-        let (sessions, kiwi) = demo(Computer::Mac);
+    async fn stopping_in_the_demo_takes_the_line_off() {
+        let sessions = demo(Computer::Mac);
         let listed = sessions.list().await;
         let b1 = session_end::find(&listed, "aa11bb22")
             .cloned()
             .expect("b1 is in the demo");
-        let seat = session_end::seat_of(&kiwi, &b1)
-            .await
-            .expect("the demo has seats");
-        assert_eq!(seat.map(|seat| seat.handle).as_deref(), Some("b1"));
-        let outcome = session_end::end(&sessions, &kiwi, &b1).await;
+        let outcome = session_end::end(&sessions, &b1).await;
         assert_eq!(outcome.state, EndState::Removed);
-        assert_eq!(outcome.freed_seat.as_deref(), Some("b1"));
         let after = view(&sessions.list().await);
         assert_eq!(after.background.len(), 2);
     }
 
     #[tokio::test]
     async fn resuming_in_the_demo_wakes_the_sleeping_one() {
-        let (sessions, _) = demo(Computer::Windows);
+        let sessions = demo(Computer::Windows);
         let request = SessionResume {
             session_id: "ee55ff66-0000-4000-8000-00000000b003".to_owned(),
             folder: None,
@@ -2145,7 +1863,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
 
         assert!(
-            game.switch(ModeTarget::Game { now: true }, &cancel, &|_| {})
+            game.switch(ModeTarget::Game(TurnsRule::Now), &cancel, &|_| {})
                 .await
         );
         assert!(game.store().path().starts_with(&folder));
@@ -2236,12 +1954,6 @@ mod tests {
                 ("parked-demo-4", false)
             ]
         );
-        let requests = story.requests.ok_or_else(|| {
-            <serde_json::Error as serde::de::Error>::custom("a história não tem pedidos")
-        })?;
-        assert_eq!(requests.pending.repo, "web-server");
-        assert_eq!(requests.serving, ["side-project", "web-server"]);
-        assert_eq!(requests.done.len(), 3);
         Ok(())
     }
 
@@ -2259,7 +1971,7 @@ mod tests {
             .iter()
             .map(|agent| agent.name.as_str())
             .collect();
-        assert_eq!(names, ["@exp"]);
+        assert_eq!(names, ["web-server-exp"]);
         assert_eq!(view.agents[0].role, Some(crate::roles::AgentRole::Explorer));
         assert_eq!(view.agents[0].mood, crate::mac_view::Mood::Resting);
     }

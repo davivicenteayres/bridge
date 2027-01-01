@@ -15,7 +15,7 @@ import {
   type StartSource,
 } from "./start.ts";
 
-const builder = { id: "builder", name: "Builder", shortcut: "b", channelsRole: "builder" };
+const builder = { id: "builder", name: "Builder", shortcut: "b", role: "builder" };
 
 const live: MacView = {
   ...unlinked,

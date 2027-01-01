@@ -277,9 +277,6 @@ struct HostNotices: View {
         ForEach(model.keptAside, id: \.crossing) { kept in
             HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
         }
-        ForEach(model.mute, id: \.agent) { mute in
-            HostStuckRow(text: model.phrases.mute(mute), button: "Ver de novo") { model.askCrossings() }
-        }
         if model.unreadable > 0 {
             HostStuckRow(text: model.phrases.unreadable(model.unreadable), button: "Deixar de lado") { model.setUnreadableAside() }
         }
@@ -335,7 +332,7 @@ struct HostErrandRow: View {
                 ProgressView().controlSize(.small)
             }
             VStack(alignment: .leading, spacing: 4) {
-                WithCommand(model.line(errand), also: errand.seat?.release).fixedSize(horizontal: false, vertical: true)
+                WithCommand(model.line(errand)).fixedSize(horizontal: false, vertical: true)
                 if case .going(let at, let total) = errand.step, !errand.isOver, total > 0 {
                     ProgressView(value: Double(min(at, total)), total: Double(total))
                 }
@@ -345,7 +342,7 @@ struct HostErrandRow: View {
                 }
             }
             Spacer(minLength: 0)
-            CopyCommand(model.line(errand), also: errand.seat?.release).controlSize(.small)
+            CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
                 if errand.mayTryAgain {
                     GrowingButton("Tentar de novo") { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
@@ -697,7 +694,7 @@ extension HostErrand {
         switch ended {
         case .moved(.arrived(.awake)), .here(.back), .here(.arrived(.awake)), .here(.thePersonTurnedItOn), .here(.neverArrives), .setAside: true
         case .done(.said(let said)): said != .queuedBehindPermission
-        case .done(.stopped(let stopped)): !stopped.stillListed && !stopped.seatStuck
+        case .done(.stopped(let stopped)): !stopped.stillListed
         case .done(.opened(let opened)): !opened.withoutReading
         default: false
         }

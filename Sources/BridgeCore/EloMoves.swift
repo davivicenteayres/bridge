@@ -54,10 +54,12 @@ public enum EloBatchResult: Sendable, Equatable {
 public struct EloMoved: Sendable, Equatable, Encodable {
     public var done: [String]
     public var problems: [String]
+    public var stillWorking: String?
 
-    public init(done: [String] = [], problems: [String] = []) {
+    public init(done: [String] = [], problems: [String] = [], stillWorking: String? = nil) {
         self.done = done
         self.problems = problems
+        self.stillWorking = stillWorking
     }
 }
 
@@ -341,12 +343,17 @@ public struct EloParkProgress: Sendable {
         case .turnEnded(let agent):
             waiting.removeAll { $0.id == agent.id }
             return progress(Self.waitingStep(waiting) ?? Self.stopping)
+        case .stillWorking(let who):
+            let words = who.words(on: .mac)
+            (moved.stillWorking, moved.problems) = (words, [words])
+            return nil
         case .done(let agent, let outcome):
+            guard moved.stillWorking == nil else { return nil }
             waiting.removeAll { $0.id == agent.id }
             done += 1
             let name = Self.name(agent)
             switch outcome {
-            case .parked: moved.done.append(name)
+            case .parked, .parkedButMayWake: moved.done.append(name)
             case .leftRunning: moved.problems.append("\(name) continua rodando no Mac.")
             }
             return progress("\(name) parou")

@@ -43,7 +43,6 @@ struct HostSharedPhrasesTests {
                 case .goes(let at, let total): [phrases.step(.going(at: at, of: total), of: request, shown)]
                 case .opensWithout(let left): phrases.left(left, shown) { _ in "outro computador" }
                 case .isBig(let big): [phrases.step(.big(big), of: request, shown)]
-                case .leavesSeat(let seat): [phrases.step(.seat(seat), of: request, shown)]
                 case .ordersClaude(let asked): [phrases.step(.claude(asked, since: .now), of: request, shown)]
                 case .openPage, .waitsForOther, .waitsForTheirYes, .met, .waitsForAVouch: []
                 case .ended(let ended): phrases.end(ended, of: request, shown).map { [$0] } ?? []

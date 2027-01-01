@@ -10,11 +10,9 @@ export type WindowsMode = {
 export const stepValues = [
   "listSessions",
   "waitTurns",
-  "holdSeats",
   "stopSessions",
   "stopSupervisor",
   "resumeSessions",
-  "releaseSeats",
 ] as const;
 
 export type Step = (typeof stepValues)[number];
@@ -22,11 +20,9 @@ export type Step = (typeof stepValues)[number];
 export const stepTitles: Record<Step, string> = {
   listSessions: "Ver os agentes abertos",
   waitTurns: "Esperar os turnos acabarem",
-  holdSeats: "Impedir que acordem sozinhos",
   stopSessions: "Parar os agentes",
   stopSupervisor: "Liberar a memória do Windows",
   resumeSessions: "Retomar os agentes",
-  releaseSeats: "Soltar os agentes segurados",
 };
 
 export const stateValues = ["running", "done", "skipped", "warning", "failed"] as const;
@@ -40,9 +36,10 @@ export type ModeEvent =
   | { kind: "step"; step: Step; state: StepState }
   | { kind: "output"; step: Step; text: string }
   | { kind: "waiting"; step: Step; text: string }
+  | { kind: "stillWorking"; text: string; sessionIds: string[] }
   | { kind: "finished"; ok: boolean; message: string };
 
-export type Target = "free" | "freeNow" | "code";
+export type Target = "free" | "freeNow" | "stopAnyway" | "code";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -90,6 +87,12 @@ export function parseEvent(value: unknown): ModeEvent | null {
       const { step, text } = value;
       return isStep(step) && typeof text === "string" ? { kind: "waiting", step, text } : null;
     }
+    case "stillWorking": {
+      const { text, sessionIds } = value;
+      if (typeof text !== "string" || !Array.isArray(sessionIds)) return null;
+      if (!sessionIds.every((id) => typeof id === "string")) return null;
+      return { kind: "stillWorking", text, sessionIds };
+    }
     case "finished": {
       const { ok, message } = value;
       return typeof ok === "boolean" && typeof message === "string"
@@ -109,9 +112,13 @@ export type Line = {
   waiting: string | null;
 };
 
-export type Progress = { lines: Line[]; finished: { ok: boolean; message: string } | null };
+export type Progress = {
+  lines: Line[];
+  finished: { ok: boolean; message: string } | null;
+  knowing: string[] | null;
+};
 
-export const startProgress: Progress = { lines: [], finished: null };
+export const startProgress: Progress = { lines: [], finished: null, knowing: null };
 
 export function advance(progress: Progress, event: ModeEvent): Progress {
   switch (event.kind) {
@@ -125,6 +132,7 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
           waiting: null,
         })),
         finished: null,
+        knowing: null,
       };
     case "step":
       return {
@@ -153,6 +161,8 @@ export function advance(progress: Progress, event: ModeEvent): Progress {
           line.step === event.step ? { ...line, waiting: event.text } : line,
         ),
       };
+    case "stillWorking":
+      return { ...progress, knowing: event.sessionIds };
     case "finished":
       return { ...progress, finished: { ok: event.ok, message: event.message } };
   }
@@ -167,7 +177,7 @@ export type AgentCount = number | "counting" | "unseen";
 export const unseenAgents = "Não consegui ver os agentes deste Windows. Liberar mesmo assim?";
 
 export function freeMessage(
-  target: Exclude<Target, "code">,
+  target: "free" | "freeNow",
   agents: number | "unseen",
   minutes: number,
 ): string {
@@ -176,7 +186,7 @@ export function freeMessage(
   const parked = plural(agents, "agente fica estacionado", "agentes ficam estacionados");
   return target === "freeNow"
     ? `${parked} agora: eles param no meio do que estiverem fazendo, e a memória do Windows fica livre já.`
-    : `${parked}: eles esperam terminar o que estão fazendo (até ${minutes} min) e retomam quando o Windows voltar ao trabalho.`;
+    : `${parked}: eles esperam terminar o que estão fazendo (até ${minutes} min) e retomam quando o Windows voltar ao trabalho. Se alguém não terminar, a Bridge pergunta antes de parar.`;
 }
 
 export function parkedLine(mode: WindowsMode): string {
@@ -187,7 +197,11 @@ export function parkedLine(mode: WindowsMode): string {
 
 export type ModeSource = {
   read: () => Promise<WindowsMode>;
-  run: (target: Target, onEvent: (event: ModeEvent) => void) => Promise<boolean>;
+  run: (
+    target: Target,
+    onEvent: (event: ModeEvent) => void,
+    knowing?: string[],
+  ) => Promise<boolean>;
   cancel: () => Promise<boolean>;
   startsFreeing?: () => Promise<boolean>;
 };
@@ -211,12 +225,16 @@ export const coreMode: ModeSource = {
       throw new Error("O núcleo mandou o estado do Windows numa forma que a tela não conhece.");
     return mode;
   },
-  run: async (target, onEvent) => {
+  run: async (target, onEvent, knowing) => {
     const channel = new Channel<unknown>((message) => {
       const event = parseEvent(message);
       if (event) onEvent(event);
     });
-    const ok: unknown = await invoke("switch_windows_mode", { target, onEvent: channel });
+    const ok: unknown = await invoke("switch_windows_mode", {
+      target,
+      onEvent: channel,
+      knowing: knowing ?? null,
+    });
     return ok === true;
   },
   cancel: async () => (await invoke("cancel_windows_mode")) === true,

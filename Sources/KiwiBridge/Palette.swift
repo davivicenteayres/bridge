@@ -66,12 +66,6 @@ struct Tone: ShapeStyle {
     }
 }
 
-struct ChannelsTint: ShapeStyle {
-    func resolve(in environment: EnvironmentValues) -> Color {
-        Color(hex: environment.colorScheme == .dark ? 0xC4B5FD : 0x43298F)
-    }
-}
-
 struct QuietText: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> Color {
         environment.palette.tones.map { Color($0.ink2) } ?? Color.primary.opacity(0.78)
@@ -80,10 +74,6 @@ struct QuietText: ShapeStyle {
 
 extension ShapeStyle where Self == QuietText {
     static var quietText: QuietText { QuietText() }
-}
-
-extension ShapeStyle where Self == ChannelsTint {
-    static var channels: ChannelsTint { ChannelsTint() }
 }
 
 extension ShapeStyle where Self == Tone {

@@ -88,7 +88,7 @@ shoot() {
 }
 
 for theme in light dark; do
-  for section in agents bridge presets requests history settings; do
+  for section in agents bridge presets history settings; do
     shoot "$section" "$theme" "bridge-mac-$section-$theme-$sha.png"
   done
 done
@@ -100,9 +100,6 @@ shoot agents dark "bridge-mac-agents-dark-cathode-amber-$sha.png" --demo-color-t
 shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-theme ember-hollow --demo-failed
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
-for section in agents bridge presets requests history settings; do
-  shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
-done
 for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
 done
@@ -110,7 +107,7 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubSeat hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll; do
+for word in hub hubOther hubFull hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow
@@ -135,11 +132,10 @@ for word in profile profileMarked; do
   shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
-shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
+shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
-shoot agents light "bridge-mac-agents-narrow-sem-channels-$sha.png" --demo-narrow --demo-no-channels
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
 list="Pasta padrão"
 for computer in mac windows; do

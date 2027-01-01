@@ -18,25 +18,33 @@ public struct ParkedSession: Sendable, Codable, Equatable, Identifiable {
     public var name: String?
     public var cwd: String
     public var seat: ParkedSeat?
+    public var options: [String]?
 
     public var id: String { sessionID }
 
-    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, seat: ParkedSeat? = nil) {
+    public init(sessionID: String, shortID: String? = nil, name: String? = nil, cwd: String, seat: ParkedSeat? = nil, options: [String]? = nil) {
         self.sessionID = sessionID
         self.shortID = shortID
         self.name = name
         self.cwd = cwd
         self.seat = seat
+        self.options = options
     }
 
     public func resumeMessage(after opening: String) -> String {
-        seat == nil
-            ? "\(opening) Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
-            : "\(opening) O seu assento no canal volta em instantes: espere um pouco antes de usar o kiwi e depois confira o canal e a sua tarefa."
+        "\(opening) Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
     }
 }
 
 extension ParkedSession {
+    static let withoutOptions = "voltou sem as opções dele: confira o modelo e as permissões"
+
+    func lostOptions(among listed: [BackgroundSession]) -> Bool { options == nil && !listed.contains { $0.sessionID == sessionID } }
+
+    func resume(after opening: String) -> SessionResume {
+        SessionResume(sessionID: sessionID, folder: cwd, message: resumeMessage(after: opening), options: options ?? [], name: resumableName)
+    }
+
     var resumableName: String? { name.flatMap { BackgroundSessions.keptNameProblem($0) == nil ? $0 : nil } }
 }
 
@@ -51,6 +59,13 @@ public struct ParkedSessions: Sendable, Codable, Equatable {
         self.version = Self.currentVersion
         self.parkedAt = parkedAt
         self.sessions = sessions
+    }
+
+    mutating func keep(_ now: ParkedSession) {
+        guard let place = sessions.firstIndex(where: { $0.sessionID == now.sessionID }) else { return sessions.append(now) }
+        let seat = sessions[place].seat
+        sessions[place] = now
+        if now.seat == nil { sessions[place].seat = seat }
     }
 }
 
@@ -127,22 +142,14 @@ public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvert
 }
 
 extension BackgroundSessions {
-    public func seats() async -> Result<[ChannelSeat], SessionError> {
-        let result = await run(.kiwi, ChannelSeats.arguments, in: nil, timeout: config.listTimeout)
-        if let error = Self.error(result, doing: "A lista de assentos") { return .failure(error) }
-        guard let seats = ChannelSeats.parse(result) else {
-            return .failure(.failed("O kiwi do \(device.label) respondeu num formato que não conheço."))
+    func giveOldSeatsBack(to back: [ParkedSession]) async -> [ParkedSession] {
+        var left: [ParkedSession] = []
+        for session in back {
+            guard let seat = session.seat, seat.token != nil else { continue }
+            let error = await bindSeat(seat, sessionID: session.sessionID, in: session.cwd)
+            if let error, error != .claudeMissing { left.append(session) }
         }
-        return .success(seats.seats)
-    }
-
-    public func holdSeat(_ seat: ParkedSeat, in folder: String) async -> Result<String, SessionError> {
-        if let problem = Self.seatProblem(seat) ?? folderProblem(folder) { return .failure(.invalid(problem)) }
-        let result = await run(.kiwi, ["-c", seat.channel, "--as", seat.handle, "seat", "hold"], in: folder, timeout: config.stopTimeout)
-        if let error = Self.error(result, doing: "Segurar o assento de @\(seat.handle)", folder: folder) { return .failure(error) }
-        let token = result.stdout.split(whereSeparator: \.isNewline).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        guard CrossingAgent.isToken(token), token.count >= 20 else { return .failure(.failed("O kiwi não devolveu o token do assento de @\(seat.handle).")) }
-        return .success(token)
+        return left
     }
 
     public func bindSeat(_ seat: ParkedSeat, sessionID: String, in folder: String) async -> SessionError? {

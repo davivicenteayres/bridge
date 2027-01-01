@@ -58,6 +58,6 @@ public struct StuckCrossing: Sendable, Equatable, Identifiable {
     }
 
     public static func leaveNote(leftovers: String) -> String {
-        "\"Devolver ao Windows\" desfaz a travessia: para o que sobrou dele no Mac, leva de volta a conversa (a mais nova das duas), a identidade e o que ele já leu, põe o código como estava, devolve o assento e religa ele no Windows. Se ele já roda lá, continua rodando. Se a conversa mudou nos dois lados, fica a do Windows e a do Mac é guardada em \(leftovers); se o código do Windows andou depois da travessia, o trabalho novo fica e o commit da travessia fica no histórico."
+        "\"Devolver ao Windows\" desfaz a travessia: para o que sobrou dele no Mac, leva de volta a conversa (a mais nova das duas), põe o código como estava e religa ele no Windows. Se ele já roda lá, continua rodando. Se a conversa mudou nos dois lados, fica a do Windows e a do Mac é guardada em \(leftovers); se o código do Windows andou depois da travessia, o trabalho novo fica e o commit da travessia fica no histórico."
     }
 }

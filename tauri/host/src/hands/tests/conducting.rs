@@ -33,8 +33,6 @@ pub(super) struct Wire<'a> {
     is_direct: Result<bool, Lost>,
     says: Result<(), Because>,
     asked_big: StdMutex<Vec<u64>>,
-    pub(super) leaves: Result<(), Because>,
-    pub(super) asked_seat: StdMutex<Vec<SeatLeft>>,
     presses_on: Option<&'a There>,
     pressed: StdMutex<Vec<Result<Followed, Why>>>,
     left_out: StdMutex<Vec<LeftOut>>,
@@ -54,8 +52,6 @@ impl<'a> Wire<'a> {
             is_direct: Ok(true),
             says: Ok(()),
             asked_big: StdMutex::default(),
-            leaves: Ok(()),
-            asked_seat: StdMutex::default(),
             presses_on: None,
             pressed: StdMutex::default(),
             left_out: StdMutex::default(),
@@ -177,10 +173,6 @@ pub(super) async fn lands_with(
             wire.asked_big.lock().unwrap().push(bytes);
             Box::pin(std::future::ready(wire.says))
         },
-        leaves_seat: &|seat| {
-            wire.asked_seat.lock().unwrap().push(seat);
-            Box::pin(std::future::ready(wire.leaves))
-        },
         code: code.map(|(seen, _)| WithCode {
             seen,
             accepts: &accepts,
@@ -214,11 +206,24 @@ pub(super) fn check(here: &There, there: &There, moved: Moved, brings: bool, cas
         Moved::Arrived(Arrival::Awake) => assert_eq!(awake, (false, true), "{case}"),
         Moved::Stayed(_) => assert_eq!(awake, (true, false), "{case}"),
         Moved::Unsettled(_) => assert_ne!(awake, (true, true), "{case}"),
-        Moved::Arrived(_) => panic!("{case}: {moved:?}"),
+        Moved::Arrived(_) | Moved::ArrivedStillListed(_) => panic!("{case}: {moved:?}"),
     }
     let holder = if awake.1 { to } else { from };
     let talk = fs::read_to_string(talk_of(&holder.place));
     assert_eq!(talk.unwrap(), "a\n", "{case}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_stays_on_the_list_where_it_left_is_told_on_arrival() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let from = if brings { &there } else { &here };
+        from.saves(Some(&["--model", "haiku"]), Some("/work/docs-b1"));
+        let moved = go(&here, &Wire::new(&there, None), brings).await;
+        assert_eq!(moved, Moved::ArrivedStillListed(Arrival::Awake));
+        assert_eq!((from.did("stop"), from.did("rm")), (1, 0));
+        assert!(from.agent().is_listed && from.agent().status.is_none());
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -538,7 +543,7 @@ async fn one_that_came_back_without_waking_has_a_button_until_it_wakes() {
         ledger.back(&id, MAC, proof, now()).unwrap();
         assert_eq!(may(&here, now()).await, [May::TurnOn]);
         if by_the_terminal {
-            here.agent().status = Some("idle");
+            here.agent().wakes();
         } else {
             here.agent().comes_back = true;
             let on = here.hands.turn_on_here_anyway(AGENT).await;
@@ -608,7 +613,7 @@ pub(crate) async fn two_awake(brings: bool) -> (There, There) {
     let (here, there) = pair(brings);
     here.place.with_choices();
     there.place.with_choices();
-    let last = 3;
+    let last = if brings { 2 } else { 3 };
     let fault = if brings {
         Fault::AllFrom
     } else {
@@ -913,7 +918,7 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
             let moved = go(&here, &wire, brings).await;
             assert_eq!(moved, Moved::Stayed(Because::Cancelled));
             assert_eq!((here.did("stop"), there.did("stop")), (0, 0));
-            assert_eq!(wire.steps(), 1);
+            assert_eq!(wire.steps(), usize::from(!brings));
             check(&here, &there, moved, brings, "before");
         }
     }
@@ -926,7 +931,6 @@ async fn cancelling_before_the_box_never_opens_it_and_says_cancelled() {
         opens_without: &|_| {},
         big: BIG,
         goes_big: &|_| Box::pin(std::future::ready(Ok(()))),
-        leaves_seat: &|_| Box::pin(std::future::ready(Ok(()))),
         code: None,
     };
     let moved = here.hands.send_away(&wire, AGENT, landing(), errand).await;
@@ -986,7 +990,7 @@ async fn one_cut_at_any_step_but_the_order_still_arrives() {
                 let (here, there) = pair(brings);
                 let wire = Wire::new(&there, Some((step, fault)));
                 let moved = go(&here, &wire, brings).await;
-                let is_the_order = step == 1;
+                let is_the_order = step == usize::from(!brings);
                 let end = if is_the_order {
                     Moved::Stayed(Because::LineLost)
                 } else {
@@ -1027,36 +1031,6 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
                 let on = here.hands.turn_on_here_anyway(AGENT).await;
                 assert!(on.is_ok() && awake(&here), "{on:?}");
             }
-        }
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn one_in_a_channel_only_goes_when_the_person_agrees_and_its_seat_waits() {
-    let seat = format!(
-        r#"{{"version":1,"seats":[{{"channel":"docs","handle":"b1","session":"{AGENT}","running":true}}]}}"#
-    );
-    for brings in [false, true] {
-        for leaves in [Ok(()), Err(Because::Cancelled)] {
-            let (here, there) = pair(brings);
-            let from = if brings { &there } else { &here };
-            from.agent().seats.clone_from(&seat);
-            let mut wire = Wire::new(&there, None);
-            wire.leaves = leaves;
-            let moved = go(&here, &wire, brings).await;
-            let asked = wire.asked_seat.lock().unwrap().clone();
-            assert_eq!(asked.len(), 1, "{brings}");
-            assert_eq!((&*asked[0].channel, &*asked[0].handle), ("docs", "b1"));
-            let goes = leaves.is_ok();
-            assert_eq!(from.did("hold"), usize::from(goes), "{brings}");
-            assert_eq!(from.did("bind"), 0, "{brings}");
-            let end = if goes {
-                Moved::Arrived(Arrival::Awake)
-            } else {
-                Moved::Stayed(Because::Cancelled)
-            };
-            assert_eq!(moved, end, "{brings}");
-            check(&here, &there, moved, brings, "seat");
         }
     }
 }

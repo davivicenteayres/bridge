@@ -1,6 +1,6 @@
 use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
-use crate::hands::{KeptHere, MuteHere, SeatLeft};
+use crate::hands::KeptHere;
 use crate::photo::{Kind, Photo, Unopened};
 use std::collections::BTreeSet;
 
@@ -16,6 +16,7 @@ use crate::computers::{Forgotten, Gone, Listed};
 use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, WhyLeftOut};
+use crate::frozen::Names;
 use crate::hands::{
     Agent, AgentKind, AgentList, Arrival, Because, CodeThere, Ending, Followed, Giving,
     LastMessage, Looking, May, Moving, Offer, OpenPreset, Opened, Opening, Outcome, Said, Saying,
@@ -97,31 +98,6 @@ fn a_new_project_is_written_as_the_guard_writes_it() {
     assert_eq!(serde_json::to_string(&made).unwrap(), written);
 }
 
-struct Names<'a>(&'a mut BTreeSet<&'static str>);
-
-impl<'de> serde::Deserializer<'de> for Names<'_> {
-    type Error = serde::de::value::Error;
-
-    fn deserialize_any<V: serde::de::Visitor<'de>>(self, _: V) -> Result<V::Value, Self::Error> {
-        Err(serde::de::Error::custom("only an enum has names"))
-    }
-
-    fn deserialize_enum<V: serde::de::Visitor<'de>>(
-        self,
-        _: &'static str,
-        names: &'static [&'static str],
-        visitor: V,
-    ) -> Result<V::Value, Self::Error> {
-        self.0.extend(names);
-        self.deserialize_any(visitor)
-    }
-
-    serde::forward_to_deserialize_any! {
-        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
-        unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier ignored_any
-    }
-}
-
 #[test]
 fn every_refusal_has_a_phrase_and_every_phrase_a_refusal() {
     let phrases = include_str!("../../../../Resources/host-phrases.json");
@@ -153,7 +129,6 @@ fn both_sides_read_and_sign_the_same_words() {
             crossing: crossing.clone(),
             agent: agent.clone(),
             code,
-            seat_stays: false,
         })
     };
     let with_code = giving(Some(crate::hands::Wanted {
@@ -437,19 +412,11 @@ fn news() -> Vec<News> {
                     commit: tree(),
                 },
             }],
-            mute: vec![MuteHere {
-                agent: AGENT.to_owned(),
-                name: Some("docs-1".to_owned()),
-                channel: "docs".to_owned(),
-            }],
         },
         Ended::SetAside(2),
         Ended::Refused(Why::CrossingClosed),
         Ended::Done(Outcome::Agents(agents)),
-        Ended::Done(Outcome::Stopped(Stopped {
-            still_listed: false,
-            seat_stuck: true,
-        })),
+        Ended::Done(Outcome::Stopped(Stopped { still_listed: true })),
         Ended::Done(Outcome::Opened(Opened {
             name: "b1".to_owned(),
             without_reading: true,
@@ -494,11 +461,8 @@ fn news() -> Vec<News> {
         sign,
         text: text.to_owned(),
     };
-    news.push(News::LeavesSeat(SeatLeft {
-        channel: "docs".to_owned(),
-        handle: "b1".to_owned(),
-        release: "kiwi -c docs --as b1 seat release --stale --force".to_owned(),
-    }));
+    let still_listed = Moved::ArrivedStillListed(Arrival::Awake);
+    news.push(News::Ended(Ended::Moved(still_listed)));
     news.push(News::OrdersClaude {
         changes: vec![
             Change {

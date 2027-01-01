@@ -83,7 +83,7 @@
     },
     {
       "id": "channels-dark",
-      "name": "Channels Dark",
+      "name": "Iris Dark",
       "appearance": "dark",
       "colors": {
         "bg": "#111113",
@@ -129,7 +129,7 @@
     },
     {
       "id": "channels-light",
-      "name": "Channels Light",
+      "name": "Iris Light",
       "appearance": "light",
       "colors": {
         "bg": "#ffffff",

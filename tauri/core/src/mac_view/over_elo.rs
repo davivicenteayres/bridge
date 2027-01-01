@@ -130,7 +130,6 @@ mod tests {
             let line = match command.action() {
                 "mac.status" => Some(lines[0]),
                 "mac.sessions" => Some(lines[1]),
-                "mac.seats" => Some(lines[2]),
                 _ => None,
             };
             let answer = line
@@ -176,9 +175,7 @@ mod tests {
                 .expect("the switch is kept")
                 .then(|| FixtureMac {
                     fails: self.fails.lock().expect("the failure is kept").clone(),
-                    announced: ["mac.status", "mac.sessions", "mac.seats"]
-                        .map(str::to_owned)
-                        .to_vec(),
+                    announced: ["mac.status", "mac.sessions"].map(str::to_owned).to_vec(),
                 })
         }
     }
@@ -223,29 +220,10 @@ mod tests {
         assert_eq!(link.asked.load(Ordering::SeqCst), 0);
     }
 
-    #[test]
-    fn the_demo_without_channels_has_no_seat_and_no_build() {
-        let alone = DemoMac {
-            no_channels: true,
-            ..DemoMac::default()
-        }
-        .reading();
-        assert!(!alone.seats.channels);
-        assert!(alone.seats.seats.is_empty());
-        assert_eq!(alone.builds, None);
-        assert_eq!(alone.sessions, DemoMac::default().reading().sessions);
-    }
-
     #[tokio::test]
     async fn the_demo_stuck_crossing_reaches_the_reading_through_the_source() {
         let link = Arc::new(Link::default());
-        let stuck = mac_source(
-            Some(DemoMac {
-                stuck: true,
-                ..DemoMac::default()
-            }),
-            Arc::clone(&link),
-        );
+        let stuck = mac_source(Some(DemoMac { stuck: true }), Arc::clone(&link));
         let read = stuck.read().await.map(|reading| reading.stuck);
         assert_eq!(read, Ok(Some(vec![DemoMac::stuck_crossing()])));
         let calm = mac_source(Some(DemoMac::default()), Arc::clone(&link));
@@ -327,7 +305,7 @@ mod tests {
         let (source, notes) = noted(&link);
 
         link.fails(
-            "mac.seats",
+            "mac.sessions",
             EloError::Refused(Failure {
                 code: "unknown_action".to_owned(),
                 message: "nada em /Users/dev/side-project".to_owned(),
@@ -335,7 +313,7 @@ mod tests {
         );
         assert!(source.read().await.is_err());
         link.fails(
-            "mac.seats",
+            "mac.sessions",
             EloError::Refused(Failure {
                 code: "/Users/dev/work/web-server".to_owned(),
                 message: "b1".to_owned(),
@@ -349,8 +327,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "a leitura do Mac falhou: mac.seats: o Mac recusou, código unknown_action (Refused)",
-                "a leitura do Mac falhou: mac.seats: o Mac recusou (Refused)",
+                "a leitura do Mac falhou: mac.sessions: o Mac recusou, código unknown_action (Refused)",
+                "a leitura do Mac falhou: mac.sessions: o Mac recusou (Refused)",
                 "a leitura do Mac falhou: mac.status: o Mac encerrou o elo (Bye)",
             ]
         );

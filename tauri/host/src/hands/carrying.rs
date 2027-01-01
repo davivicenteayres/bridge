@@ -73,9 +73,6 @@ pub enum Looking {
     There {
         agent: String,
     },
-    Seat {
-        agent: String,
-    },
     Room {
         agent: String,
         landing: Landing,
@@ -180,7 +177,6 @@ impl Core {
                 let there = self.code_there(&agent).await?;
                 Ok(Outcome::Code(Box::new(there)))
             }
-            Looking::Seat { agent } => self.seat_there(&agent).await.map(Outcome::Seat),
             Looking::Room {
                 agent,
                 landing,

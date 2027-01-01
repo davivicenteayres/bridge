@@ -191,7 +191,7 @@ func tempPresetStore() -> PresetStore {
         let store = tempPresetStore()
         let copy = try store.duplicate(id: "lead")
         #expect(copy.name == "Lead (cópia)" && copy.shortcut == "" && !copy.skipPermissions && !copy.builtIn)
-        #expect(copy.model == .opus && copy.contextWindow == 600_000 && copy.channelsRole == "lead")
+        #expect(copy.model == .opus && copy.contextWindow == 600_000 && copy.role == "lead")
         #expect(try store.duplicate(id: "lead").name == "Lead (cópia) 2")
     }
 
@@ -260,6 +260,25 @@ func tempPresetStore() -> PresetStore {
         #expect(ModelList.inCode.models.map(\.label) == ["Opus 5.6", "Sonnet 5.6", "Haiku 5.5", "Fable 5.2"])
     }
 
+    @Test(arguments: [
+        (#""channelsRole":"reviewer","#, "reviewer"), (#""role":"explorer","#, "explorer"),
+        (#""channelsRole":"builder","role":"lead","#, "builder"), ("", nil),
+    ])
+    func theRoleOfAnOlderBridgeIsReadAndOnlyTheNewNameIsWritten(saved: String, role: String?) throws {
+        let store = tempPresetStore()
+        let file = """
+            {"presets":[{"builtIn":false,\(saved)"contextWindow":200000,"effort":"medium","extraInstructions":"","id":"mine",
+            "model":"opus","name":"Meu","program":"claude","shortcut":"","skipPermissions":false,"tools":"lean"}],"version":1}
+            """
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(file.utf8).write(to: store.url)
+        let mine = try #require(try store.load().first { $0.id == "mine" })
+        #expect(mine.role == role)
+        try store.save(mine)
+        #expect(try !String(contentsOf: store.url, encoding: .utf8).contains("channelsRole"))
+        #expect(try store.load().first { $0.id == "mine" }?.role == role)
+    }
+
     @Test(arguments: [("claude-opus-5-5", PresetModel.opus), ("claude-sonnet-5-5", .sonnet)])
     func aFileSavedWith55OpensIn56WithTheRestUntouched(old: String, model: PresetModel) throws {
         let store = try Self.store(savedWith: old)
@@ -268,7 +287,7 @@ func tempPresetStore() -> PresetStore {
             lead
                 == Preset(
                     id: "lead", name: "Chefe", shortcut: "chefe", model: model, effort: .xhigh, contextWindow: 500_000, tools: .full,
-                    extraInstructions: "Seja breve.", skipPermissions: false, channelsRole: "lead", builtIn: true, openFromOutside: true))
+                    extraInstructions: "Seja breve.", skipPermissions: false, role: "lead", builtIn: true, openFromOutside: true))
         try store.save(lead)
         let text = try String(contentsOf: store.url, encoding: .utf8)
         #expect(text.contains("\"model\" : \"\(model.family)\"") && !text.contains(old))

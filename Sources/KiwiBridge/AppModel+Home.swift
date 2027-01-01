@@ -63,9 +63,9 @@ extension AppModel {
         readRoad()
     }
 
-    func farewellFacts(hasBuilds: Bool) -> HomeFarewell.Facts {
+    func farewellFacts() -> HomeFarewell.Facts {
         HomeFarewell.Facts(
-            isBusy: !busy.canStartElo, isFreed: mode == .game, answers: status?.windows == .reachable, hasBuilds: hasBuilds,
+            isBusy: !busy.canStartElo, isFreed: mode == .game, answers: status?.windows == .reachable,
             stuck: stuckCrossings.map(\.record.agent.tab))
     }
 }

@@ -68,22 +68,19 @@ const fromCore = {
   agents: [
     {
       session: "ee55ff66-0000-4000-8000-00000000b003",
-      name: "@exp",
+      name: "web-server-exp",
       role: "explorer",
       project: "web-server",
-      task: null,
       mood: "resting",
     },
   ],
   card: [
     {
       session: "ee55ff66-0000-4000-8000-00000000b003",
-      name: "@exp",
+      name: "web-server-exp",
       role: "explorer",
       project: "web-server",
-      task: null,
       mood: "resting",
-      under: "sem tarefa",
       inTerminal: false,
       comes: true,
     },
@@ -92,9 +89,7 @@ const fromCore = {
       name: "notas",
       role: null,
       project: "side-project",
-      task: null,
       mood: "working",
-      under: "side-project",
       inTerminal: true,
       comes: false,
     },
@@ -121,11 +116,11 @@ const mac: Here = { state: "known", computer: "mac" };
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 test("the presets the Mac opens from outside are read, and a wrong one is refused", () => {
-  const builder = { id: "builder", name: "Builder", shortcut: "b", channelsRole: "builder" };
+  const builder = { id: "builder", name: "Builder", shortcut: "b", role: "builder" };
   expect(parseMacView({ ...fromCore, starts: [builder] })?.starts).toEqual([builder]);
-  expect(
-    parseMacView({ ...fromCore, starts: [{ ...builder, channelsRole: null }] })?.starts,
-  ).toEqual([{ ...builder, channelsRole: null }]);
+  expect(parseMacView({ ...fromCore, starts: [{ ...builder, role: null }] })?.starts).toEqual([
+    { ...builder, role: null },
+  ]);
   expect(parseMacView({ ...fromCore, starts: [{ ...builder, id: 7 }] })).toBeNull();
   expect(parseMacView({ ...fromCore, starts: null })).toBeNull();
 });
@@ -141,10 +136,9 @@ test("the Mac view from the core is read, and anything else is refused", () => {
   expect(view.agents).toEqual([
     {
       session: "ee55ff66-0000-4000-8000-00000000b003",
-      name: "@exp",
+      name: "web-server-exp",
       role: "explorer",
       project: "web-server",
-      task: null,
       mood: "resting",
     },
   ]);
@@ -228,23 +222,23 @@ test("with no link, Agentes says so and shows no session", () => {
 
 test("on the Windows, the Ponte's Mac card comes from the link", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />));
-  expect(text).toContain("@exp");
+  expect(text).toContain("web-server-exp");
   expect(text).toContain("na tomada");
   expect(text).toContain("visto agora");
-  expect(text).toContain("Trazer o @exp pra cá");
+  expect(text).toContain("Trazer o web-server-exp pra cá");
 });
 
 test("with no link, the Ponte's Mac card is empty and says why", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={unlinked} />));
   expect(text).toContain(notLinked);
-  expect(text).not.toContain("@exp");
+  expect(text).not.toContain("web-server-exp");
   expect(text).toContain("O Mac não responde");
   expect(text).not.toContain("Trazer");
 });
 
 test("on the Mac, the Ponte never uses the Mac view for the other card", () => {
   const text = plain(renderToStaticMarkup(<BridgeTab here={mac} demo={demo} mac={live()} />));
-  expect(text).not.toContain("@exp");
+  expect(text).not.toContain("web-server-exp");
   expect(text).toContain("b1");
 });
 
@@ -314,14 +308,14 @@ test("the stuck crossings the core read come as cards, and a broken one drops th
 test("the Mac's sessions on the card are read whole, and a wrong one is refused", () => {
   const view = live();
   expect(
-    view.card.map((agent) => [agent.name, agent.under, agent.inTerminal, agent.comes]),
+    view.card.map((agent) => [agent.name, agent.project, agent.inTerminal, agent.comes]),
   ).toEqual([
-    ["@exp", "sem tarefa", false, true],
+    ["web-server-exp", "web-server", false, true],
     ["notas", "side-project", true, false],
   ]);
   const [first] = fromCore.card;
   expect(parseMacView({ ...fromCore, card: [{ ...first, comes: "yes" }] })).toBeNull();
-  expect(parseMacView({ ...fromCore, card: [{ ...first, under: null }] })).toBeNull();
+  expect(parseMacView({ ...fromCore, card: [{ ...first, comes: null }] })).toBeNull();
   expect(parseMacView({ ...fromCore, card: [{ ...first, inTerminal: undefined }] })).toBeNull();
   expect(parseMacView({ ...fromCore, card: undefined })).toBeNull();
 });
@@ -339,7 +333,7 @@ test("the Mac's free memory reads like the Mac's own card, and only when it came
 });
 
 test("the count says the terminal ones apart, like the Mac's header", () => {
-  const away = { name: "b1", role: null, project: "p", task: null, mood: "working" } as const;
+  const away = { name: "b1", role: null, project: "p", mood: "working" } as const;
   expect(placeCount([])).toBe("nenhum agente");
   expect(placeCount([away])).toBe("1 agente");
   expect(placeCount([{ ...away, inTerminal: true }])).toBe("1 no terminal");
@@ -350,10 +344,10 @@ test("the Ponte's Mac card shows every session by name, and only the ones that c
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} mac={live()} />);
   const card = html.slice(html.indexOf('aria-label="Mac"'));
   const text = plain(card);
-  expect(text).toContain("@exp sem tarefa");
+  expect(text).toContain("web-server-exp web-server");
   expect(text).toContain("notas side-project no terminal");
   expect(card.split('<span class="pill gray">no terminal</span>').length).toBe(2);
-  expect(plain(html)).toContain("Trazer o @exp pra cá");
+  expect(plain(html)).toContain("Trazer o web-server-exp pra cá");
 });
 
 test("with sessions on the Mac and none that can come, the title does not say there is nobody", () => {

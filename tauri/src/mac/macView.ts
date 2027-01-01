@@ -24,12 +24,10 @@ export type MacAgent = {
   name: string;
   role: Role | null;
   project: string;
-  task: string | null;
   mood: Mood;
 };
 
 export type MacCardAgent = MacAgent & {
-  under: string;
   inTerminal: boolean;
   comes: boolean;
 };
@@ -46,21 +44,7 @@ export type MacSettings = {
   windowsHello: WindowsHello | null;
 };
 
-export type BuildLine = {
-  request: string;
-  repo: string;
-  commit: string;
-  command: string;
-  from: string;
-  channel: string;
-  task: string | null;
-  waits: string;
-  run: string | null;
-  branch: string | null;
-  subject: string | null;
-  asked: string | null;
-};
-export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
+export type MacStart = { id: string; name: string; shortcut: string; role: string | null };
 
 export type StuckCard = {
   session: string;
@@ -81,7 +65,6 @@ export type MacView = {
   agents: MacAgent[];
   card: MacCardAgent[];
   settings: MacSettings | null;
-  builds: BuildLine[] | null;
   starts: MacStart[];
   stuck: StuckCard[];
   computer?: string | null;
@@ -98,7 +81,6 @@ export const unlinked: MacView = {
   agents: [],
   card: [],
   settings: null,
-  builds: null,
   starts: [],
   stuck: [],
 };
@@ -158,21 +140,18 @@ function parseAgent(value: unknown): MacAgent | null {
   const { name, project } = value;
   const session = optionalText(value["session"]);
   const role = parseRole(value["role"]);
-  const task = optionalText(value["task"]);
   const mood = parseMood(value["mood"]);
   if (typeof name !== "string" || typeof project !== "string") return null;
-  if (session === undefined || role === undefined || task === undefined || mood === null)
-    return null;
-  return { session, name, role, project, task, mood };
+  if (session === undefined || role === undefined || mood === null) return null;
+  return { session, name, role, project, mood };
 }
 
 function parseCardAgent(value: unknown): MacCardAgent | null {
   const agent = parseAgent(value);
   if (agent === null || !isRecord(value)) return null;
-  const { under, inTerminal, comes } = value;
-  if (typeof under !== "string" || typeof inTerminal !== "boolean" || typeof comes !== "boolean")
-    return null;
-  return { ...agent, under, inTerminal, comes };
+  const { inTerminal, comes } = value;
+  if (typeof inTerminal !== "boolean" || typeof comes !== "boolean") return null;
+  return { ...agent, inTerminal, comes };
 }
 
 function texts(value: unknown): string[] | null {
@@ -220,46 +199,14 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   return { liveCrossing, stayHere, projectFolders, defaultFolder, windowsHello };
 }
 
-function parseBuild(value: unknown): BuildLine | null {
-  if (!isRecord(value)) return null;
-  const { request, repo, commit, command, from, channel, waits } = value;
-  const task = optionalText(value["task"]);
-  const run = optionalText(value["run"]);
-  const branch = optionalText(value["branch"]);
-  const subject = optionalText(value["subject"]);
-  const asked = optionalText(value["asked"]);
-  const words = [request, repo, commit, command, from, channel, waits];
-  const maybe = [task, run, branch, subject, asked];
-  if (maybe.includes(undefined) || !words.every((word) => typeof word === "string")) return null;
-  return {
-    request: String(request),
-    repo: String(repo),
-    commit: String(commit),
-    command: String(command),
-    from: String(from),
-    channel: String(channel),
-    task: task ?? null,
-    waits: String(waits),
-    run: run ?? null,
-    branch: branch ?? null,
-    subject: subject ?? null,
-    asked: asked ?? null,
-  };
-}
-
-function parseBuilds(value: unknown): BuildLine[] | null | undefined {
-  if (value === null || value === undefined) return null;
-  return all(value, parseBuild) ?? undefined;
-}
-
 function parseStart(value: unknown): MacStart | null {
   if (!isRecord(value)) return null;
   const { id, name, shortcut } = value;
-  const channelsRole = optionalText(value["channelsRole"]);
+  const role = optionalText(value["role"]);
   if (typeof id !== "string" || typeof name !== "string" || typeof shortcut !== "string")
     return null;
-  if (channelsRole === undefined) return null;
-  return { id, name, shortcut, channelsRole };
+  if (role === undefined) return null;
+  return { id, name, shortcut, role };
 }
 
 function parseStuck(value: unknown): StuckCard | null {
@@ -289,14 +236,13 @@ export function parseMacView(value: unknown): MacView | null {
   const agents = all(value["agents"], parseAgent);
   const card = all(value["card"], parseCardAgent);
   const settings = parseSettings(value["settings"]);
-  const builds = parseBuilds(value["builds"]);
   const starts = all(value["starts"], parseStart);
   const stuck = all(value["stuck"], parseStuck);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (builds === undefined || starts === null || stuck === null || card === null) return null;
+  if (starts === null || stuck === null || card === null) return null;
   if (typeof noAnswer !== "boolean") return null;
   return {
     link,
@@ -309,7 +255,6 @@ export function parseMacView(value: unknown): MacView | null {
     agents,
     card,
     settings,
-    builds,
     starts,
     stuck,
     ...("computer" in value
@@ -333,17 +278,8 @@ export function seenLine(view: MacView): string | null {
   return [seen, view.problem].filter((part) => part !== null).join(" · ");
 }
 
-function cardAgent({
-  session,
-  name,
-  role,
-  project,
-  task,
-  mood,
-  under,
-  inTerminal,
-}: MacCardAgent): Agent {
-  return { session, name, role, project, task, under, mood, inTerminal };
+function cardAgent({ session, name, role, project, mood, inTerminal }: MacCardAgent): Agent {
+  return { session, name, role, project, mood, inTerminal };
 }
 
 export function placeAgents(view: MacView): Agent[] {

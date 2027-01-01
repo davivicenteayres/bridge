@@ -35,7 +35,6 @@ function line(over: Partial<AgentLine>): AgentLine {
     parked: null,
     role: null,
     runningSinceMs: null,
-    seat: null,
     ...over,
   };
 }
@@ -181,15 +180,14 @@ const asking: Asking = {
   confirmation: {
     title: "Parar o agente side-project-b1?",
     action: "Parar",
-    message:
-      "O agente para no Windows e sai da lista. O assento de @b1 no canal side-project fica livre.",
+    message: "O agente para no Windows e sai da lista. A conversa fica guardada.",
   },
 };
 
-test("the confirmation says what happens to the seat and offers Cancelar first", () => {
+test("the confirmation says what happens and offers Cancelar first", () => {
   const card = renderToStaticMarkup(<EndCard asking={asking} actions={nothing} />);
   expect(plain(card)).toContain("Parar o agente side-project-b1?");
-  expect(plain(card)).toContain("O assento de @b1 no canal side-project fica livre.");
+  expect(plain(card)).toContain("A conversa fica guardada.");
   expect(card.indexOf(">Cancelar<")).toBeLessThan(card.indexOf(">Parar<"));
   expect(card).toContain('<button type="button" class="capsule danger">Parar</button>');
 });
@@ -212,75 +210,47 @@ test("how a stop went stays on the card after the line leaves the list", () => {
       actions={nothing}
       agents={seen([])}
       notice={{
-        text: "O agente side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.",
+        text: "O agente side-project-b1 saiu da lista do Windows.",
         problem: false,
       }}
     />,
   );
   expect(page).toContain(
-    '<p class="session-notice" role="status">O agente side-project-b1 saiu da lista do Windows. O assento de @b1 ficou livre.</p>',
+    '<p class="session-notice" role="status">O agente side-project-b1 saiu da lista do Windows.</p>',
   );
   const stuck = renderToStaticMarkup(
     <AgentsTab
       here={windows}
       actions={nothing}
       agents={seen([])}
-      notice={{ text: "O assento de @b1 ficou segurado, sem agente.", problem: true }}
+      notice={{ text: "O agente side-project-b1 parou, mas continua na lista.", problem: true }}
     />,
   );
   expect(stuck).toContain('class="session-notice problem"');
 });
 
-test("a session with a channels seat shows its character, @name, task and when it needs you", () => {
-  const seat = {
-    handle: "wren",
-    channel: "side-project",
-    task: { id: "T7", title: "Lista de agentes" },
-    needsPerson: false,
-    waiting: null,
-  };
+test("a session shows its character, its role and when it needs you, and nothing of a channel", () => {
   const page = renderToStaticMarkup(
     <AgentsTab
       here={windows}
       actions={nothing}
       agents={seen([
-        line({ role: "builder", seat }),
-        line({
-          id: "a-2",
-          label: "side-project-rev",
-          role: "reviewer",
-          shown: "waiting",
-          seat: {
-            ...seat,
-            handle: "owl",
-            task: null,
-            needsPerson: true,
-            waiting: "Espera uma resposta sua no canal side-project (pergunta #31).",
-          },
-        }),
-        line({ id: "a-3", label: "web-server-exp" }),
+        line({ role: "builder" }),
+        line({ id: "a-2", label: "side-project-rev", role: "reviewer", shown: "needsYou" }),
+        line({ id: "a-3", label: "web-server" }),
       ])}
     />,
   );
   expect(page).toContain('class="character role-builder working"');
   expect(page).toContain('class="character role-reviewer needsYou"');
   expect(page).toContain('class="character role-none working"');
-  expect(page).toContain(
-    'title="side-project-b1 · @wren no canal side-project">side-project-b1</b>',
-  );
+  expect(page).toContain('title="side-project-b1">side-project-b1</b>');
   expect(page).toContain('<span class="secondary session-role">Builder</span>');
   expect(page).toContain('<span class="secondary session-role">Reviewer</span>');
   expect(page).toContain('<span class="secondary session-role">–</span>');
-  expect(page).toContain(
-    '<span class="session-task" title="T7 · Lista de agentes">Lista de agentes</span>',
-  );
-  expect(page).toContain('<span class="session-task secondary">sem tarefa</span>');
-  expect(page).toMatch(
-    /<span class="pill orange" title="Espera uma resposta sua no canal side-project \(pergunta #31\)."><svg class="state-icon exclamation"[^]*?<\/svg>precisa de você<\/span>/,
-  );
-  expect(page).not.toContain("</svg>esperando<");
-  expect(plain(page)).not.toContain("@web-server");
+  expect(page).toContain("precisa de você</span>");
   expect(page.match(/session-role/g)?.length).toBe(3);
+  expect(plain(page)).not.toMatch(/tarefa|canal|channels|@/iu);
 });
 
 test("+ Agente opens the sheet when the tab has somewhere to open it", () => {
@@ -373,7 +343,7 @@ test("a row is one line like the Mac's: aligned columns, then the buttons with j
   expect(row.slice(buttons).match(/<button/g)?.length).toBe(4);
   expect(row.slice(buttons).match(/class="capsule icon-only"/g)?.length).toBe(3);
   expect(row.slice(buttons).match(/<svg class="action-icon/g)?.length).toBe(3);
-  const cells = ["session-name", "session-role", "session-folder", "session-task", "session-pills"];
+  const cells = ["session-name", "session-role", "session-folder", "session-pills"];
   const at = cells.map((cell) => row.indexOf(cell));
   expect(at.every((place) => place > info && place < buttons)).toBe(true);
   expect(at.toSorted((a, b) => a - b)).toEqual(at);

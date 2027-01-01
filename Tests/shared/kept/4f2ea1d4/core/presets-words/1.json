@@ -1,0 +1,13 @@
+{
+  "effort": [
+    "high",
+    "low",
+    "max",
+    "medium",
+    "xhigh"
+  ],
+  "tools": [
+    "full",
+    "lean"
+  ]
+}

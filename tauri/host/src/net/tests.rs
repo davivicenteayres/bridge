@@ -95,7 +95,6 @@ async fn at_home(builder: Builder) -> Endpoint {
 const NOT_YET: Answer = Answer::Outcome(Outcome::NotDone(Why::NotYet));
 const STOPPED: Outcome = Outcome::Stopped(Stopped {
     still_listed: false,
-    seat_stuck: false,
 });
 
 #[derive(Default)]
