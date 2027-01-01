@@ -686,3 +686,46 @@ async fn one_that_starts_again_has_no_bridge_left_open() {
     assert!(b.sees(&a).await.is_err());
     assert!(!a.host.leave(there, Leaving::Forgotten).await);
 }
+
+struct StartsOver;
+
+impl Members for StartsOver {
+    fn waiting(&self, _now: u64) -> Vec<MachineId> {
+        Vec::new()
+    }
+
+    fn transcript_of(&self, _machine: MachineId) -> Option<Transcript> {
+        None
+    }
+
+    fn met(&self, _: MachineId, _: &Transcript, _: u64) -> Result<Peer, RosterError> {
+        Err(RosterError::NotThere)
+    }
+
+    fn leave(&self, _: MachineId, _: Leaving) -> Result<Vec<MachineId>, RosterError> {
+        Err(RosterError::NotThere)
+    }
+
+    fn start_again(&self, _: Again, may_go: MayGo<'_>) -> Result<BTreeSet<MachineId>, RosterError> {
+        may_go().map(|_| BTreeSet::new()).ok_or(RosterError::Moving)
+    }
+}
+
+#[tokio::test]
+async fn an_order_under_way_holds_the_start_over_even_with_a_yes() {
+    let house = House::new().await;
+    house.host.keep_members(Box::new(StartsOver));
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    let says_yes = || Box::new(|| Some(Vec::new()));
+    let starts = || house.host.start_again(Again::SwitchesAccount, says_yes());
+    let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        assert_eq!(starts().await, Err(RosterError::Moving));
+        house.work.go.notify_one();
+    });
+    assert!(told.is_ok());
+    assert_eq!(starts().await, Ok(()));
+}

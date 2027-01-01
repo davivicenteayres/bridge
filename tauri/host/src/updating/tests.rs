@@ -305,6 +305,26 @@ fn a_disk_that_refuses_after_the_note_still_reopens_the_old() {
 }
 
 #[test]
+fn the_same_program_with_a_disk_that_refuses_its_service_reopens_too() {
+    let machine = Machine::with_the_old();
+    let units = machine.places.unit.parent().unwrap();
+    let may = |mode| fs::set_permissions(units, fs::Permissions::from_mode(mode)).unwrap();
+    may(0o500);
+    let told = machine.installs("old", NEW_UNIT);
+    may(0o700);
+    assert_eq!(told, Err(Refused::NotWritten));
+    assert!(machine.runs.borrow().is_some());
+}
+
+#[test]
+fn with_no_service_yet_what_is_kept_is_still_looked_at() {
+    let machine = Machine::empty();
+    machine.began_since.set(true);
+    assert_eq!(machine.installs("new", NEW_UNIT), Err(Refused::Crossing));
+    assert!(!machine.places.unit.exists());
+}
+
+#[test]
 fn a_program_that_is_not_ours_is_left_alone() {
     let machine = Machine::empty();
     fs::create_dir_all(&machine.places.programs).unwrap();

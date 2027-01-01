@@ -190,7 +190,7 @@ fn checked_after_an_update(
             stays(&format!("{why}. Rode bridge-host install outra vez"), code)
         }
         NotYet::JournalTorn => stays(
-            "o registo de uma mudança está estragado",
+            "o registro de uma mudança está estragado",
             Verdict::DoesNotRead.exit_code().into(),
         ),
         NotYet::NotNow(why) => stays(why, ExitCode::FAILURE),
@@ -987,7 +987,7 @@ mod terminal {
     fn install(screen: &impl Screen, sets_aside: bool) -> ExitCode {
         let mut installed = installs(false);
         if matches!(installed, Err(Ok(Refused::JournalTorn))) {
-            if !asks(|it| async move { may_set_aside(sets_aside, &it).await }) {
+            if !asks(may_set_aside(sets_aside, &Terminal::open())) {
                 return ExitCode::FAILURE;
             }
             installed = installs(true);
@@ -1028,7 +1028,7 @@ mod terminal {
                 "Esta versão não lê o que está guardado neste computador. Nada mudou, e a anterior continua aberta."
             }
             Refused::JournalTorn => {
-                "O registo de uma mudança de agente está estragado, e sem o ler não atualizo. Nada mudou."
+                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Nada mudou."
             }
             Refused::Older => "Já está instalada uma versão mais nova. Nada mudou.",
             Refused::Crossing => {
@@ -1050,11 +1050,11 @@ mod terminal {
         }
     }
 
-    fn asks<F: Future<Output = bool>>(what: impl FnOnce(Terminal) -> F) -> bool {
+    fn asks(what: impl Future<Output = bool>) -> bool {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build();
-        runtime.is_ok_and(|it| it.block_on(what(Terminal::open())))
+        runtime.is_ok_and(|it| it.block_on(what))
     }
 
     fn uninstall(anyway: bool) -> ExitCode {
@@ -1062,9 +1062,17 @@ mod terminal {
             let has_folder = installer.places.ours.exists();
             let alone = has_folder.then(|| updating::alone(installer.places));
             let _alone = alone.transpose().map_err(refused)?;
-            let moves = installer.what_moves();
-            if !asks(|it| async move { may_leave(moves, anyway, &it).await }) {
-                return Ok(None);
+            let screen = Terminal::open();
+            let mut moves = installer.what_moves();
+            loop {
+                if !asks(may_leave(&moves, anyway, &screen)) {
+                    return Ok(None);
+                }
+                let since = installer.what_moves();
+                if since.were_all_in(&moves) {
+                    break;
+                }
+                moves = since;
             }
             let folder = service::folder().ok_or(not_installed(Failed::NoFolder))?;
             let had_service = service::uninstall(&service::Here, &folder).map_err(not_installed)?;
