@@ -19,21 +19,6 @@ public enum HomeWindows {
         guard let name = lines.first(where: { $0.count == 2 && $0[0].lowercased() == "hostname" })?[1] else { return false }
         return name.lowercased() != host.lowercased()
     }
-
-    public static func whatSshWouldUse(_ host: String) -> String? {
-        let (process, out) = (Process(), Pipe())
-        process.executableURL = URL(filePath: HomeRoad.ssh)
-        process.arguments = ["-G", host]
-        (process.standardInput, process.standardOutput, process.standardError) = (FileHandle.nullDevice, out, FileHandle.nullDevice)
-        guard (try? process.run()) != nil else { return nil }
-        let pid = process.processIdentifier
-        let late = DispatchWorkItem { kill(pid, SIGTERM) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: late)
-        let told = try? out.fileHandleForReading.readToEnd()
-        late.cancel()
-        process.waitUntilExit()
-        return process.terminationStatus == 0 ? told.flatMap { String(data: $0, encoding: .utf8) } : nil
-    }
 }
 
 public final class HomeLookup: Sendable {
@@ -45,7 +30,7 @@ public final class HomeLookup: Sendable {
 
     public init(
         host: String, lasts: Duration = .seconds(60), wasThere: @escaping @Sendable () -> Bool,
-        ask: @escaping @Sendable (String) -> String? = HomeWindows.whatSshWouldUse
+        ask: @escaping @Sendable (String) -> String? = HomeRoad.whatSshWouldUse
     ) {
         (self.host, self.lasts, self.wasThere, self.ask) = (host, lasts, wasThere, ask)
     }
