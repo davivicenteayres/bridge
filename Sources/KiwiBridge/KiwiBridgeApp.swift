@@ -19,6 +19,8 @@ struct KiwiBridgeApp: App {
     static let leastWidth = 900.0
     static let leastHeight = 480.0
 
+    @Environment(\.openWindow) private var openWindow
+
     static let wantsLeast = isDemo && CommandLine.arguments.contains("--demo-narrow")
 
     static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
@@ -42,6 +44,7 @@ struct KiwiBridgeApp: App {
     }
 
     var body: some Scene {
+        let _ = (AppLifecycle.opensTheWindow = { openWindow(id: "main") })
         Window("Bridge", id: "main") {
             RootView()
                 .frame(minWidth: Self.leastWidth, minHeight: Self.leastHeight)

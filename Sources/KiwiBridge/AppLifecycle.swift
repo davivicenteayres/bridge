@@ -6,6 +6,7 @@ import Darwin
 final class AppLifecycle: NSObject, NSApplicationDelegate {
     private(set) static var openedBy: OpenedBy?
     static var begins: (() -> Void)?
+    static var opensTheWindow: (() -> Void)?
     static var goesOn: (() -> (isMoving: Bool, answersOthers: Bool))?
     private static let toldTheOthers = "toldLeavingStopsAnswering"
     private static let waitsForTheWindow: Duration = .seconds(3)
@@ -36,9 +37,18 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     private static func opensEvenWithoutTheIcon() async {
         try? await Task.sleep(for: waitsForTheWindow)
-        guard !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) else { return }
-        BridgeLog.write(.info, .app, "o ícone da barra não abriu a janela: a Bridge pede-a ao macOS")
-        _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: .init())
+        guard !hasAWindow else { return }
+        BridgeLog.write(.info, .app, "o ícone da barra não abriu a janela: a Bridge abre-a")
+        opensTheWindow?()
+    }
+
+    private static var hasAWindow: Bool { NSApp.windows.contains { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) } }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard !Self.hasAWindow, let opens = Self.opensTheWindow else { return true }
+        opens()
+        sender.activate()
+        return false
     }
 
     func applicationDidBecomeActive(_ notification: Notification) { leaving.goesOn() }
