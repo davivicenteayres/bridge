@@ -5,25 +5,23 @@ export const pastPauses = {
   about: (): string =>
     now() === "pt"
       ? "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou"
-      : "Each time Windows was freed up, which agents were running and which came back",
+      : "Each time everything on Windows was paused, which agents were running and which came back",
   reading: (): string => (now() === "pt" ? "Lendo o histórico…" : "Reading the history…"),
   none: (): string =>
     now() === "pt"
       ? "O Windows ainda não foi liberado nenhuma vez"
-      : "Windows hasn't been freed up yet",
+      : "Windows hasn't been paused yet",
   showsHere: (): string =>
-    now() === "pt"
-      ? "Aparece aqui cada vez que ele for liberado."
-      : "Each time it is freed up shows here.",
+    now() === "pt" ? "Aparece aqui cada vez que ele for liberado." : "Each pause shows here.",
   showsHereByBridge: (): string =>
     now() === "pt"
       ? "Aparece aqui cada vez que ele for liberado pela Bridge."
-      : "Each time Bridge frees it up shows here.",
+      : "Each pause made from Bridge shows here.",
   noneRan: (): string => (now() === "pt" ? "Nenhum agente rodava" : "No agents were running"),
   stillOpen: ({ since }: { since: string }): string =>
     now() === "pt"
       ? `Desde ${since} · o Windows ainda está livre`
-      : `Since ${since} · Windows is still freed up`,
+      : `Since ${since} · Windows is still paused`,
   neverResumed: ({ since }: { since: string }): string =>
     now() === "pt" ? `${since} · terminou sem retomar` : `${since} · ended without resuming`,
   waiting: ({ count }: { count: number }): string =>

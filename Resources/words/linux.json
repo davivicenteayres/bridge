@@ -60,7 +60,7 @@
     },
     "onTheOther": {
       "pt": "Nele, abra a Bridge, na aba Ponte, e escolha \"Juntar computador\".",
-      "en": "On it, open Bridge, go to the Computers tab and choose \"Link a computer\"."
+      "en": "On it, open Bridge, go to the Computers tab and choose \"Add computer\"."
     },
     "aMac": {
       "pt": "um Mac",
@@ -374,15 +374,15 @@
     },
     "mayTheyAll": {
       "pt": "Os seus outros computadores podem abrir agentes aqui? Eles agem sem pedir confirmação: {presets}.",
-      "en": "Can your other computers start agents here? They act without asking for confirmation: {presets}."
+      "en": "Can your other computers start agents here? They work without asking for confirmation: {presets}."
     },
     "theseToo": {
       "pt": "Estes também? Eles agem sem pedir confirmação.",
-      "en": "These too? They act without asking for confirmation."
+      "en": "These too? They work without asking for confirmation."
     },
     "actAlone": {
       "pt": "Agem sem pedir confirmação: {presets}.",
-      "en": "They act without asking for confirmation: {presets}."
+      "en": "They work without asking for confirmation: {presets}."
     },
     "nothingChanged": {
       "pt": "Nada mudou. Para decidir depois: bridge-host allow",
@@ -414,7 +414,7 @@
     },
     "bypass": {
       "pt": "Preset que age sem pedir confirmação: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale para todos os agentes que agem sem pedir confirmação neste computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
-      "en": "Preset that acts without asking for confirmation: the first time on each computer, it shows the warning for the mode without confirmation. Accepting covers every agent that acts without asking on this computer: they run commands and change files without asking. The warning itself says this mode is for an isolated environment."
+      "en": "Preset that works without asking for confirmation: the first time on each computer, it shows the warning for the mode without confirmation. Accepting covers every agent that works without asking on this computer: they run commands and change files without asking. The warning itself says this mode is for an isolated environment."
     },
     "choice": {
       "pt": "Com o sim, a Bridge aceita os dois sozinha, e só na pasta padrão e nas Pastas dos projetos.",

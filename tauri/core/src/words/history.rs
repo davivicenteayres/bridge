@@ -15,7 +15,7 @@ pub mod past_pauses {
                 "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou"
             }
             Language::En => {
-                "Each time Windows was freed up, which agents were running and which came back"
+                "Each time everything on Windows was paused, which agents were running and which came back"
             }
         }
     }
@@ -30,21 +30,21 @@ pub mod past_pauses {
     pub fn none() -> &'static str {
         match language::now() {
             Language::Pt => "O Windows ainda não foi liberado nenhuma vez",
-            Language::En => "Windows hasn't been freed up yet",
+            Language::En => "Windows hasn't been paused yet",
         }
     }
     #[must_use]
     pub fn shows_here() -> &'static str {
         match language::now() {
             Language::Pt => "Aparece aqui cada vez que ele for liberado.",
-            Language::En => "Each time it is freed up shows here.",
+            Language::En => "Each pause shows here.",
         }
     }
     #[must_use]
     pub fn shows_here_by_bridge() -> &'static str {
         match language::now() {
             Language::Pt => "Aparece aqui cada vez que ele for liberado pela Bridge.",
-            Language::En => "Each time Bridge frees it up shows here.",
+            Language::En => "Each pause made from Bridge shows here.",
         }
     }
     #[must_use]
@@ -58,7 +58,7 @@ pub mod past_pauses {
     pub fn still_open(since: &str) -> String {
         match language::now() {
             Language::Pt => format!("Desde {since} · o Windows ainda está livre"),
-            Language::En => format!("Since {since} · Windows is still freed up"),
+            Language::En => format!("Since {since} · Windows is still paused"),
         }
     }
     #[must_use]

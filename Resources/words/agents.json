@@ -182,7 +182,7 @@
     },
     "windowsFree": {
       "pt": "livre pra você",
-      "en": "free for you"
+      "en": "all paused"
     },
     "windowsSilent": {
       "pt": "sem resposta",
@@ -190,7 +190,7 @@
     },
     "windowsIsFree": {
       "pt": "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
-      "en": "Windows is freed up. Its agents are paused and pick up where they left off when it goes back to work."
+      "en": "Everything on Windows is paused. Its agents pick up where they left off when you resume it."
     },
     "windowsIsSilent": {
       "pt": "O Windows não responde. Ele pode estar desligado, dormindo ou fora da rede.",

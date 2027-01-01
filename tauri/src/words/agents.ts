@@ -116,12 +116,12 @@ export const macAgentList = {
     now() === "pt"
       ? "Nenhum agente em segundo plano no Windows."
       : "No agents in the background on Windows.",
-  windowsFree: (): string => (now() === "pt" ? "livre pra você" : "free for you"),
+  windowsFree: (): string => (now() === "pt" ? "livre pra você" : "all paused"),
   windowsSilent: (): string => (now() === "pt" ? "sem resposta" : "not responding"),
   windowsIsFree: (): string =>
     now() === "pt"
       ? "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
-      : "Windows is freed up. Its agents are paused and pick up where they left off when it goes back to work.",
+      : "Everything on Windows is paused. Its agents pick up where they left off when you resume it.",
   windowsIsSilent: (): string =>
     now() === "pt"
       ? "O Windows não responde. Ele pode estar desligado, dormindo ou fora da rede."

@@ -44,7 +44,7 @@ pub mod new_agent {
     pub fn no_confirmation() -> &'static str {
         match language::now() {
             Language::Pt => "Age sem pedir confirmação",
-            Language::En => "Acts without asking for confirmation",
+            Language::En => "Works without asking for confirmation",
         }
     }
     #[must_use]
@@ -343,7 +343,7 @@ pub mod claude_asks {
                 "Esse preset age sem pedir confirmação (⚡), e o Claude Code do {there} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
             ),
             Language::En => format!(
-                "This preset acts without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on {there} yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
+                "This preset works without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on {there} yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
             ),
         }
     }
@@ -401,7 +401,7 @@ pub mod claude_asks {
                 "Esse preset age sem pedir confirmação (⚡), e o Claude Code do {there} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
             ),
             Language::En => format!(
-                "This preset acts without asking for confirmation (⚡), and Claude Code on {there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
+                "This preset works without asking for confirmation (⚡), and Claude Code on {there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡."
             ),
         }
     }
@@ -911,7 +911,7 @@ pub mod paused_agents {
                 "Estacionado enquanto o Windows está livre. Volta de onde parou quando você tocar em \"Religar o Windows\", na Ponte."
             }
             Language::En => {
-                "Paused while Windows is freed up. It picks up where it left off when you press \"Resume all on Windows\", in Computers."
+                "Paused with everything on Windows. It picks up where it left off when you press “Resume all on Windows”, in Computers."
             }
         }
     }

@@ -4,17 +4,17 @@ extension Words {
         public static var about: String {
             Language.now == .pt
                 ? "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou"
-                : "Each time Windows was freed up, which agents were running and which came back"
+                : "Each time everything on Windows was paused, which agents were running and which came back"
         }
         public static var reading: String { Language.now == .pt ? "Lendo o histórico…" : "Reading the history…" }
-        public static var none: String { Language.now == .pt ? "O Windows ainda não foi liberado nenhuma vez" : "Windows hasn't been freed up yet" }
-        public static var showsHere: String { Language.now == .pt ? "Aparece aqui cada vez que ele for liberado." : "Each time it is freed up shows here." }
+        public static var none: String { Language.now == .pt ? "O Windows ainda não foi liberado nenhuma vez" : "Windows hasn't been paused yet" }
+        public static var showsHere: String { Language.now == .pt ? "Aparece aqui cada vez que ele for liberado." : "Each pause shows here." }
         public static var showsHereByBridge: String {
-            Language.now == .pt ? "Aparece aqui cada vez que ele for liberado pela Bridge." : "Each time Bridge frees it up shows here."
+            Language.now == .pt ? "Aparece aqui cada vez que ele for liberado pela Bridge." : "Each pause made from Bridge shows here."
         }
         public static var noneRan: String { Language.now == .pt ? "Nenhum agente rodava" : "No agents were running" }
         public static func stillOpen(since: String) -> String {
-            Language.now == .pt ? "Desde \(since) · o Windows ainda está livre" : "Since \(since) · Windows is still freed up"
+            Language.now == .pt ? "Desde \(since) · o Windows ainda está livre" : "Since \(since) · Windows is still paused"
         }
         public static func neverResumed(since: String) -> String {
             Language.now == .pt ? "\(since) · terminou sem retomar" : "\(since) · ended without resuming"

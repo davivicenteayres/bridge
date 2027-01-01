@@ -122,7 +122,7 @@ pub mod linux_account {
         match language::now() {
             Language::Pt => "Nele, abra a Bridge, na aba Ponte, e escolha \"Juntar computador\".",
             Language::En => {
-                "On it, open Bridge, go to the Computers tab and choose \"Link a computer\"."
+                "On it, open Bridge, go to the Computers tab and choose \"Add computer\"."
             }
         }
     }
@@ -782,7 +782,7 @@ pub mod linux_allow {
                 "Os seus outros computadores podem abrir agentes aqui? Eles agem sem pedir confirmação: {presets}."
             ),
             Language::En => format!(
-                "Can your other computers start agents here? They act without asking for confirmation: {presets}."
+                "Can your other computers start agents here? They work without asking for confirmation: {presets}."
             ),
         }
     }
@@ -790,14 +790,14 @@ pub mod linux_allow {
     pub fn these_too() -> &'static str {
         match language::now() {
             Language::Pt => "Estes também? Eles agem sem pedir confirmação.",
-            Language::En => "These too? They act without asking for confirmation.",
+            Language::En => "These too? They work without asking for confirmation.",
         }
     }
     #[must_use]
     pub fn act_alone(presets: &str) -> String {
         match language::now() {
             Language::Pt => format!("Agem sem pedir confirmação: {presets}."),
-            Language::En => format!("They act without asking for confirmation: {presets}."),
+            Language::En => format!("They work without asking for confirmation: {presets}."),
         }
     }
     #[must_use]
@@ -870,7 +870,7 @@ pub mod linux_allow {
                 "Preset que age sem pedir confirmação: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale para todos os agentes que agem sem pedir confirmação neste computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado."
             }
             Language::En => {
-                "Preset that acts without asking for confirmation: the first time on each computer, it shows the warning for the mode without confirmation. Accepting covers every agent that acts without asking on this computer: they run commands and change files without asking. The warning itself says this mode is for an isolated environment."
+                "Preset that works without asking for confirmation: the first time on each computer, it shows the warning for the mode without confirmation. Accepting covers every agent that works without asking on this computer: they run commands and change files without asking. The warning itself says this mode is for an isolated environment."
             }
         }
     }

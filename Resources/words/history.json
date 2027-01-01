@@ -1,50 +1,89 @@
 {
   "pastPauses": {
-    "title": { "pt": "Histórico", "en": "History" },
+    "title": {
+      "pt": "Histórico",
+      "en": "History"
+    },
     "about": {
       "pt": "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou",
-      "en": "Each time Windows was freed up, which agents were running and which came back"
+      "en": "Each time everything on Windows was paused, which agents were running and which came back"
     },
-    "reading": { "pt": "Lendo o histórico…", "en": "Reading the history…" },
+    "reading": {
+      "pt": "Lendo o histórico…",
+      "en": "Reading the history…"
+    },
     "none": {
       "pt": "O Windows ainda não foi liberado nenhuma vez",
-      "en": "Windows hasn't been freed up yet"
+      "en": "Windows hasn't been paused yet"
     },
     "showsHere": {
       "pt": "Aparece aqui cada vez que ele for liberado.",
-      "en": "Each time it is freed up shows here."
+      "en": "Each pause shows here."
     },
     "showsHereByBridge": {
       "pt": "Aparece aqui cada vez que ele for liberado pela Bridge.",
-      "en": "Each time Bridge frees it up shows here."
+      "en": "Each pause made from Bridge shows here."
     },
-    "noneRan": { "pt": "Nenhum agente rodava", "en": "No agents were running" },
+    "noneRan": {
+      "pt": "Nenhum agente rodava",
+      "en": "No agents were running"
+    },
     "stillOpen": {
       "pt": "Desde {since} · o Windows ainda está livre",
-      "en": "Since {since} · Windows is still freed up"
+      "en": "Since {since} · Windows is still paused"
     },
     "neverResumed": {
       "pt": "{since} · terminou sem retomar",
       "en": "{since} · ended without resuming"
     },
     "waiting": {
-      "one": { "pt": "{count} agente esperando", "en": "{count} agent waiting" },
-      "other": { "pt": "{count} agentes esperando", "en": "{count} agents waiting" }
+      "one": {
+        "pt": "{count} agente esperando",
+        "en": "{count} agent waiting"
+      },
+      "other": {
+        "pt": "{count} agentes esperando",
+        "en": "{count} agents waiting"
+      }
     },
-    "cameBack": { "pt": "{back} de {all} voltaram", "en": "{back} of {all} came back" },
-    "returned": { "pt": "voltou", "en": "came back" },
-    "notSeen": { "pt": "sem sinal", "en": "not seen" },
-    "pending": { "pt": "esperando", "en": "waiting" },
+    "cameBack": {
+      "pt": "{back} de {all} voltaram",
+      "en": "{back} of {all} came back"
+    },
+    "returned": {
+      "pt": "voltou",
+      "en": "came back"
+    },
+    "notSeen": {
+      "pt": "sem sinal",
+      "en": "not seen"
+    },
+    "pending": {
+      "pt": "esperando",
+      "en": "waiting"
+    },
     "notClosed": {
       "pt": "Não consegui fechar as entradas abertas do histórico: {why}",
       "en": "Bridge couldn't close the open entries in the history: {why}"
     }
   },
   "times": {
-    "justNow": { "pt": "agora", "en": "now" },
-    "today": { "pt": "hoje {time}", "en": "today {time}" },
-    "ago": { "pt": "há {time}", "en": "{time} ago" },
-    "yesterday": { "pt": "ontem {time}", "en": "yesterday {time}" }
+    "justNow": {
+      "pt": "agora",
+      "en": "now"
+    },
+    "today": {
+      "pt": "hoje {time}",
+      "en": "today {time}"
+    },
+    "ago": {
+      "pt": "há {time}",
+      "en": "{time} ago"
+    },
+    "yesterday": {
+      "pt": "ontem {time}",
+      "en": "yesterday {time}"
+    }
   },
   "pastPausesFile": {
     "notWritten": {

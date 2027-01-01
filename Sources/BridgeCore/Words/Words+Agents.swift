@@ -88,12 +88,12 @@ extension Words {
         public static var noneOnWindows: String {
             Language.now == .pt ? "Nenhum agente em segundo plano no Windows." : "No agents in the background on Windows."
         }
-        public static var windowsFree: String { Language.now == .pt ? "livre pra você" : "free for you" }
+        public static var windowsFree: String { Language.now == .pt ? "livre pra você" : "all paused" }
         public static var windowsSilent: String { Language.now == .pt ? "sem resposta" : "not responding" }
         public static var windowsIsFree: String {
             Language.now == .pt
                 ? "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
-                : "Windows is freed up. Its agents are paused and pick up where they left off when it goes back to work."
+                : "Everything on Windows is paused. Its agents pick up where they left off when you resume it."
         }
         public static var windowsIsSilent: String {
             Language.now == .pt

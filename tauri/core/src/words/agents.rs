@@ -322,7 +322,7 @@ pub mod mac_agent_list {
     pub fn windows_free() -> &'static str {
         match language::now() {
             Language::Pt => "livre pra você",
-            Language::En => "free for you",
+            Language::En => "all paused",
         }
     }
     #[must_use]
@@ -339,7 +339,7 @@ pub mod mac_agent_list {
                 "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
             }
             Language::En => {
-                "Windows is freed up. Its agents are paused and pick up where they left off when it goes back to work."
+                "Everything on Windows is paused. Its agents pick up where they left off when you resume it."
             }
         }
     }

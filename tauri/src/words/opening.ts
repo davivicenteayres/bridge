@@ -22,7 +22,7 @@ export const newAgent = {
       ? `${model} · esforço ${effort} · janela ${window}`
       : `${model} · effort ${effort} · window ${window}`,
   noConfirmation: (): string =>
-    now() === "pt" ? "Age sem pedir confirmação" : "Acts without asking for confirmation",
+    now() === "pt" ? "Age sem pedir confirmação" : "Works without asking for confirmation",
   folder: (): string => (now() === "pt" ? "Pasta" : "Folder"),
   standard: (): string => (now() === "pt" ? "Pasta padrão" : "Default folder"),
   standardAt: ({ path }: { path: string }): string =>
@@ -111,7 +111,7 @@ export const claudeAsks = {
   bypassWhy: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${there} ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`
-      : `This preset acts without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on ${there} yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
+      : `This preset works without asking for confirmation (⚡), and the warning for that mode hasn't been accepted in Claude Code on ${there} yet. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
   trustButton: (): string =>
     now() === "pt" ? "Confiar na pasta e abrir" : "Trust the folder and start",
   bypassButton: (): string =>
@@ -133,7 +133,7 @@ export const claudeAsks = {
   bypassByHand: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `Esse preset age sem pedir confirmação (⚡), e o Claude Code do ${there} só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡.`
-      : `This preset acts without asking for confirmation (⚡), and Claude Code on ${there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
+      : `This preset works without asking for confirmation (⚡), and Claude Code on ${there} only starts agents that way in the background after you accept its warning once, in the terminal. Accepting covers every agent without confirmation on that computer: they run commands and change files without asking. If you don't want that, choose a preset without the ⚡.`,
   homeFolder: ({ there }: { there: string }): string =>
     now() === "pt"
       ? `O Claude Code não guarda confiança pra pasta pessoal do ${there}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto.`
@@ -334,7 +334,7 @@ export const pausedAgents = {
   note: (): string =>
     now() === "pt"
       ? 'Estacionado enquanto o Windows está livre. Volta de onde parou quando você tocar em "Religar o Windows", na Ponte.'
-      : 'Paused while Windows is freed up. It picks up where it left off when you press "Resume all on Windows", in Computers.',
+      : "Paused with everything on Windows. It picks up where it left off when you press “Resume all on Windows”, in Computers.",
   unknown: (): string =>
     now() === "pt"
       ? 'Não consegui ver quem está estacionado no Windows, então o "Retomar" e o "Parar" ficam desligados até eu conseguir.'
