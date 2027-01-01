@@ -273,7 +273,7 @@ extension Words {
         }
         public static func switchedOff(why: String) -> String {
             Language.now == .pt
-                ? "Desligado: \(why). Liga em Ajustes → Ponte ao vivo (em teste)." : "Off: \(why). Turn it on in Settings → Live link (in testing)."
+                ? "Desligado: \(why). Liga em Ajustes → Ponte ao vivo (em teste)." : "Off: \(why). Turn it on in Settings → Live moves (in testing)."
         }
         public static var backToWindows: String { Language.now == .pt ? "Devolver ao Windows" : "Move back to Windows" }
         public static func askBack(agent: String) -> String { Language.now == .pt ? "Devolver o \(agent) ao Windows?" : "Move \(agent) back to Windows?" }

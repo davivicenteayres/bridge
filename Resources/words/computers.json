@@ -464,7 +464,7 @@
     },
     "switchedOff": {
       "pt": "Desligado: {why}. Liga em Ajustes → Ponte ao vivo (em teste).",
-      "en": "Off: {why}. Turn it on in Settings → Live link (in testing)."
+      "en": "Off: {why}. Turn it on in Settings → Live moves (in testing)."
     },
     "backToWindows": {
       "pt": "Devolver ao Windows",

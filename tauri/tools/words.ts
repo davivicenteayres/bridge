@@ -17,6 +17,7 @@ export const targets: Record<string, Target[]> = {
   computers: ["swift", "typed"],
   crossing: ["swift"],
   firstOpen: ["swift", "typed"],
+  hello: ["typed"],
   history: ["swift", "rust", "typed"],
   joining: ["swift", "typed"],
   link: ["swift"],

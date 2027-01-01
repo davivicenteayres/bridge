@@ -186,8 +186,8 @@ struct ComputerSection: View {
                 if let onSession {
                     Button(Words.AgentList.newAgent, systemImage: "plus", action: onSession)
                         .buttonStyle(.glass)
-                        .accessibilityLabel(Words.MacAgentList.newOn(there: computer.name))
-                        .help(Words.MacAgentList.newOnHelp(there: computer.name))
+                        .accessibilityLabel(Words.MacAgentList.newOn(there: Words.place(computer.name)))
+                        .help(Words.MacAgentList.newOnHelp(there: Words.place(computer.name)))
                 }
             }
             .padding(.horizontal, 16)

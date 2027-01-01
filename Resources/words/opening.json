@@ -352,13 +352,13 @@
     },
     "inWorktree": {
       "pt": "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá",
-      "en": "it works in a Claude worktree, and removing it from the list could delete what is there"
+      "en": "it works in a Claude Code worktree, and removing it from the list could delete what is there"
     }
   },
   "sessionErrorsOnMac": {
     "unreachable": {
       "pt": "Não alcancei o Windows. Ele está ligado e na mesma rede de casa?",
-      "en": "Bridge couldn't reach Windows. Is it on and on the same home network?"
+      "en": "Bridge couldn't reach Windows. Is it on and on the same network?"
     },
     "copyNotStopped": {
       "pt": "o Claude abriu uma cópia ({id}) em vez de retomar o agente, e a cópia não parou: {why}",
