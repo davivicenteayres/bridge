@@ -133,12 +133,12 @@ export const macAgentList = {
     now() === "pt" ? `Novo agente no ${there}` : `New agent on ${there}`,
   newOnHelp: ({ there }: { there: string }): string =>
     now() === "pt"
-      ? `Abre um agente em segundo plano neste ${there}, a partir de um preset, sem janela`
-      : `Starts an agent in the background on this ${there}, from a preset, with no window`,
+      ? `Abre um agente em segundo plano no ${there}, a partir de um preset, sem janela`
+      : `Starts an agent in the background on ${there}, from a preset, with no window`,
   inTerminalHelp: (): string =>
     now() === "pt"
       ? 'Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O "Desligar tudo" não mexe neles.'
-      : 'Agents open in a terminal window. The terminal button takes you to their tab. "Turn everything off" leaves them alone.',
+      : "Agents open in a terminal window. The terminal button takes you to their tab. “Pause all” leaves them alone.",
   others: (): string => (now() === "pt" ? "Outros agentes" : "Other agents"),
   copyCommand: (): string => (now() === "pt" ? "Copiar comando" : "Copy command"),
   copyOpenCommand: (): string =>
@@ -205,7 +205,7 @@ export const windowsAgentList = {
       ? `Ir pro terminal do agente ${name} no ${there}`
       : `Go to the terminal of agent ${name} on ${there}`,
   sendToMac: ({ name }: { name: string }): string =>
-    now() === "pt" ? `Mandar o agente ${name} pro Mac` : `Move agent ${name} to Mac`,
+    now() === "pt" ? `Mandar o agente ${name} pro Mac` : `Move agent ${name} to your Mac`,
   stopOn: ({ name, there }: { name: string; there: string }): string =>
     now() === "pt" ? `Parar o agente ${name} no ${there}` : `Stop agent ${name} on ${there}`,
   copyOpen: (): string => (now() === "pt" ? "Copiar comando de abrir" : "Copy the open command"),
@@ -252,7 +252,7 @@ export const endAgent = {
   worktreeStays: (): string =>
     now() === "pt"
       ? "Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá."
-      : "If it works in a Claude worktree, it stays in the list, stopped, so nothing there is lost.",
+      : "If it works in a Claude Code worktree, it stays in the list, stopped, so nothing there is lost.",
   left: ({ name, there }: { name: string; there: string }): string =>
     now() === "pt"
       ? `O agente ${name} saiu da lista do ${there}.`
