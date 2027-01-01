@@ -403,6 +403,12 @@ extension Words {
                 ? "Eles voltam a vê-lo quando a Bridge abrir. Para continuar à vista, feche só a janela: a Bridge fica na barra de menus."
                 : "They see it again when you open Bridge. To stay visible, just close the window: Bridge stays in the menu bar."
         }
+        public static var toApplications: String { Language.now == .pt ? "Arraste a Bridge para Aplicativos" : "Drag Bridge to Applications" }
+        public static var toApplicationsWhy: String {
+            Language.now == .pt
+                ? "Aberta daqui, ela não consegue se atualizar nem abrir com o Mac. Arraste o ícone para a pasta Aplicativos e abra a Bridge de lá."
+                : "From here, Bridge can't update itself or open with your Mac. Drag its icon to the Applications folder and open it from there."
+        }
     }
 }
 

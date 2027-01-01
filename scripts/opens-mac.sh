@@ -23,6 +23,7 @@ data="$HOME/Library/Application Support/KiwiBridge"
 work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
+  defaults delete "$bundle" >/dev/null 2>&1 || true
   rm -rf "${work:?}" "$claude"
 }
 trap finish EXIT
@@ -61,7 +62,6 @@ defaults write "$bundle" aceitaAvisos -bool true
 opened
 speaks pt || fail "com dados de antes, a Bridge não ficou em português"
 quit
-defaults delete "$bundle"
 echo "  ok  a língua: nova segue o Mac, com dados de antes fica em português"
 
 pid=$("$work/open" login "$app") || fail "o app não abriu como no arranque do Mac"

@@ -52,6 +52,16 @@ test("everything that lights also yields to the press, and comes back on the pre
   expect(rule(pressed)).toContain("transition: transform var(--smooth-press) var(--smooth);");
 });
 
+test("the switch slides on a spring both ways, and nothing else on it moves", () => {
+  expect(rule(".switch::after")).toContain(
+    "transition: transform var(--spring-press-time) var(--spring-press);",
+  );
+  expect(rule('.switch[aria-checked="true"]::after')).toContain("transform: translateX(18px);");
+  for (const each of [".switch", '.switch[aria-checked="true"]', ".switch:disabled"]) {
+    expect(rule(each)).not.toMatch(/transition|animation/);
+  }
+});
+
 test("the light stays inside the button, behind its text, and never takes a click", () => {
   const layer = rule(".light");
   expect(layer).toContain("overflow: clip;");
