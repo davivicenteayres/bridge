@@ -2,7 +2,8 @@ import { now } from "./language.ts";
 
 export const firstPage = {
   lineOne: (): string => (now() === "pt" ? "Todos os seus agentes," : "All your agents,"),
-  lineTwo: (): string => (now() === "pt" ? "de onde você estiver." : "wherever you are."),
+  lineTwo: (): string =>
+    now() === "pt" ? "em todos os seus computadores." : "on all your computers.",
   noLogin: (): string =>
     now() === "pt"
       ? "Entrar ainda não funciona nesta versão."

@@ -124,7 +124,7 @@
     },
     "noKeys": {
       "pt": "Nenhuma chave do Windows Hello registrada: a Bridge do Windows só lê. Ela pede o registro, e você aceita aqui.",
-      "en": "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you accept here."
+      "en": "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you approve here."
     },
     "keyAdded": {
       "pt": "chave do Windows Hello, registrada {ago}",
@@ -160,7 +160,7 @@
     },
     "pairClash": {
       "pt": "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows.",
-      "en": "Two requests to register came at the same time. Neither was accepted: ask again from Bridge on Windows."
+      "en": "Two requests to register came at the same time. Neither was approved: ask again from Bridge on Windows."
     }
   },
   "settingsWindows": {

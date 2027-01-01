@@ -85,7 +85,7 @@ export const settingsMac = {
   noKeys: (): string =>
     now() === "pt"
       ? "Nenhuma chave do Windows Hello registrada: a Bridge do Windows só lê. Ela pede o registro, e você aceita aqui."
-      : "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you accept here.",
+      : "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you approve here.",
   keyAdded: ({ ago }: { ago: string }): string =>
     now() === "pt"
       ? `chave do Windows Hello, registrada ${ago}`
@@ -114,7 +114,7 @@ export const settingsMac = {
   pairClash: (): string =>
     now() === "pt"
       ? "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
-      : "Two requests to register came at the same time. Neither was accepted: ask again from Bridge on Windows.",
+      : "Two requests to register came at the same time. Neither was approved: ask again from Bridge on Windows.",
 };
 
 export const settingsWindows = {

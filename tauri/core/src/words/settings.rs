@@ -255,7 +255,7 @@ pub mod settings_mac {
                 "Nenhuma chave do Windows Hello registrada: a Bridge do Windows só lê. Ela pede o registro, e você aceita aqui."
             }
             Language::En => {
-                "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you accept here."
+                "No Windows Hello key registered: Bridge on Windows can only read. It asks to register, and you approve here."
             }
         }
     }
@@ -332,7 +332,7 @@ pub mod settings_mac {
                 "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows."
             }
             Language::En => {
-                "Two requests to register came at the same time. Neither was accepted: ask again from Bridge on Windows."
+                "Two requests to register came at the same time. Neither was approved: ask again from Bridge on Windows."
             }
         }
     }

@@ -19,7 +19,9 @@ extension Words {
         }
         public static var goesOpens: String { Language.now == .pt ? "Abrir a Bridge com o computador." : "Opening Bridge when the computer starts." }
         public static var staysTitle: String { Language.now == .pt ? "O que fica" : "What stays" }
-        public static var staysAgents: String { Language.now == .pt ? "Os agentes abertos, as conversas e o código." : "Open agents, conversations and code." }
+        public static var staysAgents: String {
+            Language.now == .pt ? "Os agentes abertos, as conversas e o código." : "Running agents, conversations and code."
+        }
         public static var staysProgram: String { Language.now == .pt ? "O programa. Ele fecha no fim." : "The app. It closes at the end." }
         public static var warning: String { Language.now == .pt ? "Não dá para desfazer." : "This can't be undone." }
         public static var confirm: String { Language.now == .pt ? "Apagar" : "Erase" }

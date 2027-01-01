@@ -151,7 +151,7 @@ export const profileAsks = {
   leaveSays: (): string =>
     now() === "pt"
       ? "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam."
-      : "Your other computers can't find this one until you sign in again. The links are kept, and open agents keep running.",
+      : "Your other computers can't find this one until you sign in again. The links are kept, and running agents keep going.",
   leaveYes: (): string => (now() === "pt" ? "Sair" : "Sign out"),
   change: (): string => (now() === "pt" ? "Trocar de conta?" : "Switch account?"),
   changeSays: (): string =>

@@ -492,7 +492,7 @@ pub mod linux_start_over {
                 "As pontes deste computador caem, e ele sai da conta. Os agentes abertos continuam."
             }
             Language::En => {
-                "This computer's links are removed, and it signs out. Open agents keep running."
+                "This computer's links are removed, and it signs out. Running agents keep going."
             }
         }
     }
@@ -1567,7 +1567,7 @@ pub mod linux_uninstall {
                 "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
             }
             Language::En => {
-                "Bridge was removed, and this computer no longer answers. The links are kept, and open agents keep running."
+                "Bridge was removed, and this computer no longer answers. The links are kept, and running agents keep going."
             }
         }
     }

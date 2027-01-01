@@ -74,7 +74,7 @@ pub mod erase_ask {
     pub fn stays_agents() -> &'static str {
         match language::now() {
             Language::Pt => "Os agentes abertos, as conversas e o código.",
-            Language::En => "Open agents, conversations and code.",
+            Language::En => "Running agents, conversations and code.",
         }
     }
     #[must_use]

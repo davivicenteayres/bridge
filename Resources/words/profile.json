@@ -262,7 +262,7 @@
     },
     "leaveSays": {
       "pt": "Os seus outros computadores deixam de encontrar este até você entrar de novo. As pontes ficam guardadas, e os agentes abertos continuam.",
-      "en": "Your other computers can't find this one until you sign in again. The links are kept, and open agents keep running."
+      "en": "Your other computers can't find this one until you sign in again. The links are kept, and running agents keep going."
     },
     "leaveYes": {
       "pt": "Sair",

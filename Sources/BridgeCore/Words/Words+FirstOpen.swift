@@ -1,7 +1,7 @@
 extension Words {
     public enum FirstPage {
         public static var lineOne: String { Language.now == .pt ? "Todos os seus agentes," : "All your agents," }
-        public static var lineTwo: String { Language.now == .pt ? "de onde você estiver." : "wherever you are." }
+        public static var lineTwo: String { Language.now == .pt ? "em todos os seus computadores." : "on all your computers." }
         public static var noLogin: String { Language.now == .pt ? "Entrar ainda não funciona nesta versão." : "Signing in doesn't work in this version yet." }
         public static var failed: String { Language.now == .pt ? "Não deu pra entrar. Tente de novo." : "Bridge couldn't sign you in. Try again." }
         public static var sealed: String { Language.now == .pt ? "Cifrado de ponta a ponta." : "End-to-end encrypted." }

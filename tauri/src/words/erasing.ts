@@ -31,7 +31,7 @@ export const eraseAsk = {
   staysAgents: (): string =>
     now() === "pt"
       ? "Os agentes abertos, as conversas e o código."
-      : "Open agents, conversations and code.",
+      : "Running agents, conversations and code.",
   staysProgram: (): string =>
     now() === "pt" ? "O programa. Ele fecha no fim." : "The app. It closes at the end.",
   warning: (): string => (now() === "pt" ? "Não dá para desfazer." : "This can't be undone."),
