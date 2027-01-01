@@ -824,14 +824,14 @@ pub mod preset_bits {
     pub fn from_outside() -> &'static str {
         match language::now() {
             Language::Pt => "De fora",
-            Language::En => "From outside",
+            Language::En => "Remote start",
         }
     }
     #[must_use]
     pub fn from_outside_tag() -> &'static str {
         match language::now() {
             Language::Pt => "de fora",
-            Language::En => "outside",
+            Language::En => "remote",
         }
     }
     #[must_use]

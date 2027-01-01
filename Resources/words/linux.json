@@ -268,7 +268,7 @@
     },
     "forgetIt": {
       "pt": "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
-      "en": "It still shows on your other computers, disconnected. Choose Forget on it, on each one, before linking again."
+      "en": "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
     },
     "joinAgain": {
       "pt": "Para juntar este de novo: bridge-host join",

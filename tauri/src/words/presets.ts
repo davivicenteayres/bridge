@@ -239,8 +239,8 @@ export const presetBits = {
   shortcutHint: (): string => (now() === "pt" ? "atalho" : "shortcut"),
   noShortcut: (): string => (now() === "pt" ? "sem atalho" : "no shortcut"),
   others: (): string => (now() === "pt" ? "os seus outros computadores" : "your other computers"),
-  fromOutside: (): string => (now() === "pt" ? "De fora" : "From outside"),
-  fromOutsideTag: (): string => (now() === "pt" ? "de fora" : "outside"),
+  fromOutside: (): string => (now() === "pt" ? "De fora" : "Remote start"),
+  fromOutsideTag: (): string => (now() === "pt" ? "de fora" : "remote"),
   million: (): string => (now() === "pt" ? "1 milhão" : "1 million"),
   thousands: ({ tokens }: { tokens: string }): string =>
     now() === "pt" ? `${tokens} mil` : `${tokens}k`,

@@ -37,7 +37,7 @@ extension Words {
         public static var forgetFirst: String {
             Language.now == .pt
                 ? "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
-                : "It still shows on your other computers, disconnected. Choose Forget on it, on each one, before linking again."
+                : "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
         }
         public static var sameAccount: String {
             Language.now == .pt
@@ -58,7 +58,7 @@ extension Words {
         public static var noServer: String {
             Language.now == .pt
                 ? "Sem contato com o servidor. O que é deste computador continua funcionando."
-                : "No contact with the server. Everything on this computer keeps working."
+                : "No connection to the server. Everything on this computer keeps working."
         }
         public static var notOpened: String {
             Language.now == .pt
@@ -159,7 +159,7 @@ extension Words {
         public static var deleteSays: String {
             Language.now == .pt
                 ? "O servidor apaga o que guarda dela. Sem a conta, os seus computadores deixam de se encontrar, mesmo em casa. As pontes ficam guardadas e voltam quando eles entrarem de novo nela."
-                : "The server deletes what it keeps about it. Without the account, your computers stop finding each other, even at home. The links are kept and come back when they sign in to it again."
+                : "The server deletes what it keeps about it. Without the account, your computers stop finding each other, even on the same network. The links are kept and come back when they sign in to it again."
         }
         public static func notToldOne(who: String) -> String {
             Language.now == .pt

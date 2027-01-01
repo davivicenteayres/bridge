@@ -571,7 +571,7 @@ pub mod linux_start_over {
                 "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo."
             }
             Language::En => {
-                "It still shows on your other computers, disconnected. Choose Forget on it, on each one, before linking again."
+                "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
             }
         }
     }

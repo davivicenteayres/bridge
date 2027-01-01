@@ -432,11 +432,11 @@
     },
     "fromOutside": {
       "pt": "De fora",
-      "en": "From outside"
+      "en": "Remote start"
     },
     "fromOutsideTag": {
       "pt": "de fora",
-      "en": "outside"
+      "en": "remote"
     },
     "million": {
       "pt": "1 milhão",
