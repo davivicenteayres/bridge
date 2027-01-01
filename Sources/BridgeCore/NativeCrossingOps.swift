@@ -310,7 +310,7 @@ public struct NativeCrossingOps: CrossingOps {
             a, ["-c", "transfer.fsckObjects=true", "fetch", "--quiet", "--no-tags", local, "+refs/heads/\(code.branch):\(incoming)"])
     }
 
-    public func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {
+    public func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String? {
         try await macSide.undoBringCode(a, code, was)
     }
 
@@ -482,9 +482,12 @@ public struct NativeCrossingOps: CrossingOps {
         if let wip = code.wip {
             let now = try? await sha(["rev-parse", "HEAD"], in: folder, .releaseWindows)
             let parked = now == wip ? await windows.git(["update-ref", macSide.parkedRef(a), wip], in: folder) : CommandResult(exitCode: 1)
-            let reset = parked.succeeded ? await windows.git(["reset", "-q", "--hard", code.base], in: folder) : parked
-            if !reset.succeeded {
-                warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))).")
+            let project = ProjectFolder(place: "Windows") { await windows.git($0, in: folder) }
+            switch parked.succeeded ? await project.leave(code.base) : .notDone {
+            case .asBefore: break
+            case .kept: warnings.append(project.stayed(a.handle))
+            case .notDone where now != nil && now != wip: warnings.append(project.committed(over: wip))
+            case .notDone: warnings.append("O código do Windows ficou com o commit WIP da travessia (\(wip.prefix(10))).")
             }
         }
         return warnings

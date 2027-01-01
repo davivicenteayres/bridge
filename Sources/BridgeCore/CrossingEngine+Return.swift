@@ -169,7 +169,7 @@ extension CrossingEngine {
                         warnings.append(warning)
                     }
                 case .sendCode:
-                    if let code = back.code, let was = back.windowsCheckout { try await ops.undoSendCode(a, code, was) }
+                    if let code = back.code, let was = back.windowsCheckout, let kept = try await ops.undoSendCode(a, code, was) { warnings.append(kept) }
                 case .moveConversation:
                     for file in r.files where file.kind == .conversation && back.moved.contains(file.kind) {
                         _ = try await ops.moveToMac(file)

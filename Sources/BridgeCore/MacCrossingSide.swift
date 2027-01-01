@@ -133,15 +133,19 @@ public struct MacCrossingSide: Sendable {
         for args in steps {
             let r = await git(a, args)
             if !r.succeeded {
-                try? await undoBringCode(a, code, checkout)
+                _ = try? await undoBringCode(a, code, checkout)
                 throw .failed(.bringCode, "git \(args[0]) falhou no Mac: \(Self.why(r))")
             }
         }
         return checkout
     }
 
-    func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) {
-        var steps: [[String]] = [["reset", "-q", "--hard"], ["clean", "-fdq"]]
+    func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String? {
+        let kept: String?
+        do { kept = try await ProjectFolder(place: "Mac") { await git(a, $0) }.keepBeforeUndoing(a, code, was) } catch {
+            throw .failed(.bringCode, "não desfiz o código no Mac, pra não apagar nada: \(error.why)")
+        }
+        var steps: [[String]] = [["reset", "-q", "--hard"]]
         let branchRef = "refs/heads/\(code.branch)"
         if was.head == branchRef {
             if let before = was.branchWas { steps += [["reset", "-q", "--hard", before]] }
@@ -159,6 +163,7 @@ public struct MacCrossingSide: Sendable {
             if !r.succeeded, args.first != "update-ref" || args.last != incomingRef(a) { problems.append("git \(args[0]): \(Self.why(r))") }
         }
         if !problems.isEmpty { throw .failed(.bringCode, "não consegui pôr o repo do Mac como estava: \(problems.joined(separator: "; "))") }
+        return kept
     }
 
     static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }

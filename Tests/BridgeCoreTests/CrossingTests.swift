@@ -83,7 +83,10 @@ final class FakeCrossingOps: CrossingOps {
         try call("bring", .bringCode)
         return MacCheckout(head: "refs/heads/main")
     }
-    func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) { try call("undoBring", .bringCode) }
+    func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String? {
+        try call("undoBring", .bringCode)
+        return nil
+    }
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool {
         try call("toMac:\(file.kind.rawValue)", .moveConversation)
         return file.kind != .seen
@@ -125,7 +128,10 @@ final class FakeCrossingOps: CrossingOps {
         try call("send")
         return MacCheckout(head: "refs/heads/t1-x", branchWas: String(repeating: "a", count: 40))
     }
-    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) { try call("undoSend") }
+    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String? {
+        try call("undoSend")
+        return nil
+    }
     func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError) { try call("startWin") }
     func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError) { try call("stopWin") }
     func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String] {

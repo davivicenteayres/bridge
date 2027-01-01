@@ -13,7 +13,7 @@ public protocol CrossingOps: Sendable {
     func undoUnnotedCommit(_ agent: CrossingAgent) async throws(CrossingError) -> String?
 
     func bringCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
-    func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
+    func undoBringCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String?
 
     func moveToMac(_ file: CrossingFile) async throws(CrossingError) -> Bool
     func moveToWindows(_ file: CrossingFile) async throws(CrossingError) -> Bool
@@ -34,7 +34,7 @@ public protocol CrossingOps: Sendable {
     func undoCommitOnMac(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError)
     func undoUnnotedCommitOnMac(_ agent: CrossingAgent) async throws(CrossingError) -> String?
     func sendCode(_ agent: CrossingAgent, _ code: CodeSnapshot) async throws(CrossingError) -> MacCheckout
-    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError)
+    func undoSendCode(_ agent: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String?
     func startOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
     func stopOnWindows(_ agent: CrossingAgent) async throws(CrossingError)
     func finishReturn(_ agent: CrossingAgent, _ code: CodeSnapshot) async -> [String]
@@ -252,7 +252,7 @@ public actor CrossingEngine {
                     let warning = if let code = r.code { try await ops.undoCommit(a, code) } else { try await ops.undoUnnotedCommit(a) }
                     if let warning { warnings.append(warning) }
                 case .bringCode:
-                    if let code = r.code, let was = r.macCheckout { try await ops.undoBringCode(a, code, was) }
+                    if let code = r.code, let was = r.macCheckout, let kept = try await ops.undoBringCode(a, code, was) { warnings.append(kept) }
                 case .moveConversation:
                     for file in r.files where file.kind == .conversation && r.moved.contains(file.kind) {
                         if keepDiverged, try await ops.conversationRelation(file) == .diverged {
