@@ -452,7 +452,7 @@
     },
     "stillTrying": {
       "pt": "Sem resposta da internet. Ainda tentando…",
-      "en": "No response from the internet. Still trying…"
+      "en": "No connection to the server. Still trying…"
     }
   }
 }

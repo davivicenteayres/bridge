@@ -349,7 +349,7 @@ extension Words {
     public enum FirstAccount {
         public static var later: String { Language.now == .pt ? "Entrar depois" : "Sign in later" }
         public static var stillTrying: String {
-            Language.now == .pt ? "Sem resposta da internet. Ainda tentando…" : "No response from the internet. Still trying…"
+            Language.now == .pt ? "Sem resposta da internet. Ainda tentando…" : "No connection to the server. Still trying…"
         }
     }
 }
