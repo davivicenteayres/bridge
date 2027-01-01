@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { moodOf, useAgents, type AgentLine, type AgentsState } from "../agents.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import {
@@ -16,6 +16,7 @@ import { StatusPills } from "../mac/StatusPills.tsx";
 import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
+import { sameFolderLines, sameFolderTexts, type InFolder } from "../mac/sameFolder.ts";
 import {
   comingAgents,
   freeMemory,
@@ -29,6 +30,7 @@ import { ComputerIcon } from "../shell/ComputerIcon.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
 import { HereBadge } from "../shell/HereBadge.tsx";
 import { MiddleName } from "../shell/MiddleName.tsx";
+import { Modal } from "../shell/Modal.tsx";
 import { noTrayAsks, type TrayAsks } from "../shell/trayAsk.ts";
 import { macState, type Home } from "../ponte/hub.ts";
 import { ponteHeading, timeLine } from "./ponteHeading.ts";
@@ -108,6 +110,43 @@ export function macPlace(mac: MacView): MacPlace {
     },
     coming: linked ? comingAgents(mac) : [],
   };
+}
+
+const inFolder = ({ name, project }: Agent): InFolder => ({ name, folder: project });
+
+export function sharingWith(coming: readonly Agent[], all: readonly Agent[], from: Computer) {
+  const sessions = new Set(coming.map((agent) => agent.session));
+  const others = all.filter((agent) => !agent.session || !sessions.has(agent.session));
+  return sameFolderLines(coming.map(inFolder), others.map(inFolder), computerName(from), true);
+}
+
+export function SameFolderCard({
+  lines,
+  onBring,
+  onCancel,
+}: {
+  lines: readonly string[];
+  onBring: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Glass className="ask" label={sameFolderTexts.title}>
+      <h2 className="ask-title">{sameFolderTexts.title}</h2>
+      {lines.map((line) => (
+        <p key={line} className="secondary">
+          {line}
+        </p>
+      ))}
+      <div className="ask-buttons">
+        <button type="button" className="capsule" onClick={onCancel}>
+          {sameFolderTexts.cancel}
+        </button>
+        <button type="button" className="capsule primary" onClick={onBring}>
+          {sameFolderTexts.bringAnyway}
+        </button>
+      </div>
+    </Glass>
+  );
 }
 
 export const looking = "Olhando os agentes…";
@@ -232,7 +271,17 @@ export function BridgeTab({
   const coming = fromMac?.coming ?? therePlace?.agents.filter((agent) => !agent.stays) ?? [];
   const staying = therePlace?.agents.filter((agent) => agent.stays) ?? [];
   const button = bringButton(coming);
+  const sharing = fromMac === null ? [] : sharingWith(coming, fromMac.place.agents, there);
+  const [asksFolder, setAsksFolder] = useState(false);
   const comingIds = coming.flatMap((agent) => (agent.session ? [agent.session] : []));
+  const bring = () => {
+    setAsksFolder(false);
+    void moves.run(
+      "toWindows",
+      comingIds,
+      coming.map((agent) => agent.name),
+    );
+  };
   const canBring =
     fromMac !== null &&
     comingIds.length === coming.length &&
@@ -281,7 +330,7 @@ export function BridgeTab({
                 type="button"
                 className="capsule primary big"
                 disabled={!canBring}
-                onClick={() => moves.run("toWindows", comingIds)}
+                onClick={() => (sharing.length === 0 ? bring() : setAsksFolder(true))}
               >
                 {button}
               </button>
@@ -289,6 +338,22 @@ export function BridgeTab({
             <MoveNoteLine moves={moves} />
             {button && !moves.running ? (
               <p className="secondary small">{timeLine(coming.length)}</p>
+            ) : null}
+            {moves.running
+              ? null
+              : sharing.map((line) => (
+                  <p key={line} className="secondary small">
+                    {line}
+                  </p>
+                ))}
+            {asksFolder && canBring ? (
+              <Modal onCancel={() => setAsksFolder(false)}>
+                <SameFolderCard
+                  lines={sharing}
+                  onBring={bring}
+                  onCancel={() => setAsksFolder(false)}
+                />
+              </Modal>
             ) : null}
             {staying.map((agent) => (
               <p key={agent.name} className="secondary small">

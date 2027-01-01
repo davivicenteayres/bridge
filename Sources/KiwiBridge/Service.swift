@@ -124,7 +124,22 @@ extension WindowsBridge: BridgeService {
 final class DemoService: BridgeService {
     private let onMac: [BackgroundSession]
 
-    init(onMac: [BackgroundSession] = DemoService.sampleMacSessions) { self.onMac = onMac }
+    private let onWindows: [BackgroundSession]
+    let stops: [Int: CrossingError]
+    let pace: Double
+
+    init(
+        onMac: [BackgroundSession] = DemoService.sampleMacSessions, onWindows: [BackgroundSession] = DemoService.sampleWindowsSessions,
+        stops: [Int: CrossingError]? = nil, pace: Double = 1
+    ) {
+        self.onMac = onMac
+        self.onWindows = onWindows
+        self.stops = stops ?? (CommandLine.arguments.contains("--demo-fail") ? [2: Self.demoFailure] : [:])
+        self.pace = pace
+    }
+
+    private static let demoFailure = CrossingError.failed(
+        .bringCode, "o repo no Mac tem mudanças sem commit em ~/code/side-project; o código que vem do Windows precisa de um checkout limpo")
 
     let state = DemoState()
 
@@ -240,7 +255,7 @@ final class DemoService: BridgeService {
             let gone = await state.crossedPIDs
             let ended = await state.ended
             return BackgroundSessionList(
-                device: .windows, sessions: Self.sampleWindowsSessions.filter { !gone.contains($0.pid ?? 0) && !ended.contains($0.rowID) })
+                device: .windows, sessions: onWindows.filter { !gone.contains($0.pid ?? 0) && !ended.contains($0.rowID) })
         }
     }
 

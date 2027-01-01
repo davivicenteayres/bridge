@@ -6,6 +6,7 @@
     "bringHere": "trazer o agente “{agent}” do computador “{there}” para cá",
     "join": "juntar este computador ao que mostra o número {number}",
     "vouch": "autorizar em “{there}” o computador que mostra o número {number}",
+    "forget": "tirar “{agent}” do computador “{there}”, e com ele os que ele deixou entrar lá. Este continua",
     "lookAndStop": "deixar este computador ver e parar os agentes do computador “{there}” durante 24 horas",
     "everything": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas"
   },

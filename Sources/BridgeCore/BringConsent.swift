@@ -14,9 +14,11 @@ public protocol OwnerCheck: Sendable {
 public struct BringConsent: Sendable, Equatable {
     public let agents: [PonteAgent]
     public let trustsFolder: Bool
+    public let sharing: [String]
 
-    public init(agents: [PonteAgent], trustsFolder: Bool = false) {
+    public init(agents: [PonteAgent], trustsFolder: Bool = false, sharing: [String] = []) {
         self.agents = agents
+        self.sharing = sharing
         self.trustsFolder = trustsFolder
     }
 
@@ -36,8 +38,8 @@ public struct BringConsent: Sendable, Equatable {
     public static let notTrusted = "O Claude não aceitou confiar na pasta padrão do Mac, pra onde ele iria."
     public static let folderChanged = "A pasta dele no Mac mudou depois que você aprovou. Tente de novo."
 
-    public static func asking(_ agents: [PonteAgent], trustable: () -> Bool) -> BringConsent {
-        BringConsent(agents: agents, trustsFolder: agents.contains(where: \.filesStay) && trustable())
+    public static func asking(_ agents: [PonteAgent], sharing: [String] = [], trustable: () -> Bool) -> BringConsent {
+        BringConsent(agents: agents, trustsFolder: agents.contains(where: \.filesStay) && trustable(), sharing: sharing)
     }
 
     public func refusal(of agent: PonteAgent, trusted: Bool) -> String? {
@@ -50,7 +52,9 @@ public struct BringConsent: Sendable, Equatable {
     }
 
     public var warnings: [String] {
-        [CrossingPlan.filesLine(agents.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem"), trustsFolder ? Self.trustLine : nil].compactMap { $0 }
+        sharing
+            + [CrossingPlan.filesLine(agents.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem"), trustsFolder ? Self.trustLine : nil]
+            .compactMap { $0 }
     }
 
     public static func notice(_ answer: OwnerAnswer) -> String? {

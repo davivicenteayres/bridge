@@ -156,6 +156,8 @@ struct Body {
     forgotten_by: BTreeMap<MachineId, KeptCard>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     to_deliver: Vec<ToDeliver>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    ordered_out_by: BTreeMap<MachineId, MachineId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,7 +295,9 @@ impl Body {
             let system = it.called.as_ref().map(|called| called.system);
             it.stands.is_some() || system == Some(System::Unknown)
         };
-        let has_new = self.bridges.iter().any(is_new) || !self.to_deliver.is_empty();
+        let has_new = self.bridges.iter().any(is_new)
+            || !self.to_deliver.is_empty()
+            || !self.ordered_out_by.is_empty();
         has_new.then_some(FORMAT)
     }
 }
@@ -385,6 +389,7 @@ impl<K: Keys> Roster<K> {
             forgotten: BTreeMap::new(),
             forgotten_by: BTreeMap::new(),
             to_deliver: Vec::new(),
+            ordered_out_by: BTreeMap::new(),
         };
         let mut roster = Self {
             folder: folder.to_owned(),
@@ -750,6 +755,27 @@ impl<K: Keys> Roster<K> {
         standing.is_by(&proof.theirs.card, signature)
     }
 
+    pub fn to_sign(&self, gone: MachineId) -> Vec<(String, Standing)> {
+        let about = self.kept_card(gone);
+        if about.is_some_and(|it| it.role == KeptRole::Receives) {
+            return Vec::new();
+        }
+        let by = self.keys.identity();
+        let bridges = self.body.bridges.iter();
+        let all = bridges.filter_map(|bridge| {
+            let at = bridge.machine();
+            let bridge = self.receiver(at)?;
+            let standing = Standing {
+                at,
+                by,
+                gone,
+                bridge: bridge.proof()?.transcript().ok()?,
+            };
+            Some((bridge.name.clone(), standing))
+        });
+        all.collect()
+    }
+
     fn is_our_order(&self, gone: MachineId, order: &ToDeliver) -> bool {
         let Stand { by, signature, .. } = &order.stand;
         let bridge = self.receiver(order.at).and_then(Bridge::proof);
@@ -843,6 +869,7 @@ impl<K: Keys> Roster<K> {
         &mut self,
         by: MachineId,
         signature: OrderSignature,
+        ordered_by: Option<MachineId>,
     ) -> Result<Vec<String>, RosterError> {
         if self.body.forgotten_by.contains_key(&by) || self.has_forgotten(by) {
             return Ok(Vec::new());
@@ -859,7 +886,11 @@ impl<K: Keys> Roster<K> {
         let (left, kept) = self.split(|bridge| leaving.contains(&bridge.machine()));
         let mut next = self.body.clone();
         next.bridges = kept;
+        let is_told = card.role == KeptRole::Receives;
         next.forgotten_by.insert(by, card);
+        if let Some(who) = ordered_by.filter(|who| is_told && *who != by && *who != gone) {
+            next.ordered_out_by.insert(by, who);
+        }
         self.write(next)?;
         Ok(names(left))
     }
@@ -873,6 +904,7 @@ impl<K: Keys> Roster<K> {
         by.map(|(&machine, card)| ForgotYou {
             machine,
             controls: card.role == KeptRole::Controls,
+            by: self.body.ordered_out_by.get(&machine).copied(),
         })
     }
 
@@ -890,6 +922,13 @@ impl<K: Keys> Roster<K> {
         let known = self.body.forgotten.iter();
         let known = known.filter(|(_, gone)| gone.card.is_some());
         known.map(|(&machine, _)| machine)
+    }
+
+    pub fn who_ordered(&self, gone: MachineId) -> Option<MachineId> {
+        let out = self.body.forgotten.get(&gone)?;
+        let mut by = out.taken_by.iter().copied();
+        let first = by.next().filter(|_| out.by_a_person)?;
+        by.next().is_none().then_some(first)
     }
 
     pub fn notice_of(&self, gone: MachineId) -> Option<Notice> {
@@ -1032,6 +1071,7 @@ impl<K: Keys> Roster<K> {
         next.bridges = kept;
         next.forgotten.insert(machine, gone);
         next.forgotten_by.remove(&machine);
+        next.ordered_out_by.remove(&machine);
         Ok((next, left))
     }
 
@@ -1225,6 +1265,10 @@ impl<K: Keys> Roster<K> {
         if !is_single
             || body.format != body.needs_format()
             || (body.role == KeptRole::Receives && !body.to_deliver.is_empty())
+            || body
+                .ordered_out_by
+                .keys()
+                .any(|it| !body.forgotten_by.contains_key(it))
             || machines
                 .iter()
                 .any(|it| body.forgotten.contains_key(it) || body.forgotten_by.contains_key(it))

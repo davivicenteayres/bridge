@@ -1,8 +1,10 @@
 use super::*;
+use crate::computers::ForgotYou;
 use crate::confirm::Confirmation;
 use crate::forgetting::{Stand, Standing, ToDeliver};
 use crate::roster::Vouch;
 use crate::roster::tests::vouch;
+use crate::signing::{Confirmer, NoYes, ToConfirm};
 
 struct Home {
     server: Side,
@@ -268,5 +270,141 @@ async fn a_signature_longer_than_any_key_makes_is_not_kept_for_another() {
         order.stand.signature = Confirmation(vec![0; bytes]);
         let said = tower.list.lock().unwrap().keep_to_deliver(from, &order);
         assert_eq!(said, kept, "{bytes}");
+    }
+}
+
+#[derive(Clone)]
+struct Person {
+    keys: Arc<Computer>,
+    says: Result<(), NoYes>,
+    boxes: Arc<Mutex<Vec<(String, ToConfirm)>>>,
+}
+
+impl Person {
+    fn of(side: &Side, says: Result<(), NoYes>) -> Self {
+        Self {
+            keys: Arc::clone(&side.keys.0),
+            says,
+            boxes: Arc::default(),
+        }
+    }
+
+    async fn forgets(&self, side: &Side, gone: MachineId, is_over: bool) -> Result<bool, NoYes> {
+        let asks = |bridge: &str| Hand(self.clone(), bridge.to_owned());
+        side.host.forget_confirmed(gone, asks, || is_over).await
+    }
+
+    fn boxes(&self) -> usize {
+        self.boxes.lock().unwrap().len()
+    }
+}
+
+struct Hand(Person, String);
+
+impl Confirmer for Hand {
+    async fn confirm(&self, what: &ToConfirm) -> Result<Vec<u8>, NoYes> {
+        let Self(person, bridge) = self;
+        let asked = (bridge.clone(), what.clone());
+        person.boxes.lock().unwrap().push(asked);
+        person.says.map(|()| person.keys.sign(&what.text()))
+    }
+}
+
+#[tokio::test]
+async fn forgetting_asks_the_person_once_for_each_server_and_keeps_its_place_there() {
+    let home = home().await;
+    let Home {
+        server, windows, ..
+    } = &home;
+    let person = Person::of(windows, Ok(()));
+    assert_eq!(person.forgets(windows, home.gone(), false).await, Ok(true));
+    let boxes = person.boxes.lock().unwrap().clone();
+    assert!(matches!(&boxes[..], [(bridge, ToConfirm::Forget(it))]
+        if bridge == "one" && it.at == server.keys.identity() && it.gone == home.gone()));
+    assert_eq!(tells(windows, server).await, Ok(()));
+    assert!(home.has_forgotten(server) && server.has(windows));
+    let (at, by) = (server.keys.identity(), windows.keys.identity());
+    let list = server.list.lock().unwrap();
+    assert_eq!(
+        (list.who_ordered(home.gone()), list.who_ordered(at)),
+        (Some(by), None)
+    );
+}
+
+#[tokio::test]
+async fn a_box_that_is_refused_fails_or_comes_too_late_forgets_nobody() {
+    let home = home().await;
+    let Home {
+        server, windows, ..
+    } = &home;
+    for (says, is_over) in [
+        (Err(NoYes::SaidNo), false),
+        (Err(NoYes::Failed), false),
+        (Ok(()), true),
+    ] {
+        let person = Person::of(windows, says);
+        let told = person.forgets(windows, home.gone(), is_over).await;
+        assert_eq!(told, Err(says.err().unwrap_or(NoYes::SaidNo)));
+        assert_eq!(person.boxes(), 1);
+        assert!(!home.has_forgotten(windows) && waits(windows, server) == 0);
+    }
+}
+
+#[tokio::test]
+async fn forgetting_the_server_itself_or_from_it_asks_for_no_box() {
+    let home = home().await;
+    let Home {
+        server, windows, ..
+    } = &home;
+    for (side, gone) in [(windows, server.keys.identity()), (server, home.gone())] {
+        let person = Person::of(side, Err(NoYes::SaidNo));
+        assert_eq!(person.forgets(side, gone, false).await, Ok(true));
+        assert_eq!(person.boxes(), 0);
+    }
+}
+
+#[tokio::test]
+async fn one_taken_out_of_a_server_hears_from_it_who_asked_for_that() {
+    let home = home().await;
+    let Home {
+        server,
+        windows,
+        tower,
+        ..
+    } = &home;
+    let person = Person::of(tower, Ok(()));
+    let (gone, by) = (windows.keys.identity(), tower.keys.identity());
+    assert_eq!(person.forgets(tower, gone, false).await, Ok(true));
+    assert_eq!(tells(tower, server).await, Ok(()));
+    assert!(server.has(tower) && !server.has(windows));
+    assert_eq!(tells(windows, server).await, Ok(()));
+    let told = ForgotYou {
+        machine: server.keys.identity(),
+        controls: false,
+        by: Some(by),
+    };
+    let list = windows.list.lock().unwrap();
+    assert_eq!(list.who_forgot_us().collect::<Vec<_>>(), [told]);
+}
+
+#[tokio::test]
+async fn one_that_forgot_us_asks_for_a_box_only_if_it_could_let_others_in() {
+    for (role, boxes) in [(Role::Receives, 0), (Role::Controls, 1)] {
+        let home = home().await;
+        let Home {
+            server, windows, ..
+        } = &home;
+        let other = computer_that(role).0;
+        let (of_other, of_windows) = joined(&windows.keys.0, &other);
+        keeps(windows, "other", &of_other, None);
+        let gone = of_other.machine();
+        let word = word(&other, of_windows.machine()).signature;
+        let list = Arc::clone(&windows.list);
+        let told = list.lock().unwrap().was_forgotten_by(gone, word, None);
+        told.unwrap();
+        let person = Person::of(windows, Ok(()));
+        assert_eq!(person.forgets(windows, gone, false).await, Ok(true));
+        assert_eq!(person.boxes(), boxes);
+        assert!(windows.has(server));
     }
 }

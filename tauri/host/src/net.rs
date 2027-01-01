@@ -4,7 +4,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, Side, presets};
-use iroh::tls::CaTlsConfig;
 use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use noq::crypto::rustls::HandshakeData;
 use rustls::NamedGroup;
@@ -21,6 +20,7 @@ use crate::hands::Outcome;
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
 use crate::told_names::ToldName;
+use crate::trust::authorities;
 use crate::vouching::{Landed, Of, Petitions, Verdict};
 
 mod caller;
@@ -32,7 +32,7 @@ mod tally;
 #[cfg(test)]
 mod tests;
 
-pub use caller::{CallError, Caller, NoPiece};
+pub use caller::{CallError, Caller, NoPiece, ShownOut};
 pub use host::{Host, Journal};
 pub use road::Road;
 pub use tally::{Refused, TELL_EVERY, Tally};
@@ -67,7 +67,10 @@ pub enum Answer {
     SameBridge(Base64Bytes<32>),
     Forgot(Vec<Notice>),
     Stood,
-    ShownOut(OrderSignature),
+    ShownOut {
+        signature: OrderSignature,
+        by: Option<MachineId>,
+    },
     IAm(Called),
     AboutYou(Told),
     YourNames(Vec<ToldName>),
@@ -245,13 +248,6 @@ fn provider() -> Arc<CryptoProvider> {
     })
 }
 
-fn relay_authorities() -> CaTlsConfig {
-    #[cfg(feature = "relay-trusts-the-system")]
-    return CaTlsConfig::system();
-    #[cfg(not(feature = "relay-trusts-the-system"))]
-    CaTlsConfig::embedded()
-}
-
 pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Builder {
     let relay_mode = if relays.is_empty() {
         RelayMode::Disabled
@@ -263,7 +259,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
-        .ca_tls_config(relay_authorities())
+        .ca_tls_config(authorities())
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

@@ -1,0 +1,58 @@
+{
+  "cases": [
+    {
+      "to": "Mac",
+      "from": "Windows",
+      "agents": [
+        { "name": "b1", "outcome": "done" },
+        { "name": "b2", "outcome": "failed", "why": "Trazer o código: a ligação caiu" },
+        { "name": "rev", "outcome": "notTried" }
+      ],
+      "title": "Chegou 1 de 3 no Mac.",
+      "lines": ["Já no Mac: b1.", "O b2 não chegou: Trazer o código: a ligação caiu.", "O rev não saiu do Windows."]
+    },
+    {
+      "to": "Windows",
+      "from": "Mac",
+      "agents": [
+        { "name": "b1", "outcome": "done" },
+        { "name": "b2", "outcome": "done" },
+        { "name": "rev", "outcome": "failed", "why": "O Mac não deixou essa travessia." },
+        { "name": "exp", "outcome": "notTried" },
+        { "name": "h1", "outcome": "notTried" }
+      ],
+      "title": "Chegaram 2 de 5 no Windows.",
+      "lines": ["Já no Windows: b1 e b2.", "O rev não chegou: O Mac não deixou essa travessia.", "O exp e o h1 não saíram do Mac."]
+    },
+    {
+      "to": "Mac",
+      "from": "Windows",
+      "agents": [
+        { "name": "b1", "outcome": "failed", "why": "a pasta mudou" },
+        { "name": "b2", "outcome": "notTried" },
+        { "name": "rev", "outcome": "notTried" },
+        { "name": "exp", "outcome": "notTried" }
+      ],
+      "title": "Ninguém chegou no Mac.",
+      "lines": ["O b1 não chegou: a pasta mudou.", "O b2, o rev e o exp não saíram do Windows."]
+    },
+    {
+      "to": "Mac",
+      "from": "Windows",
+      "agents": [
+        { "name": "b1", "outcome": "failed", "why": "a pasta mudou" },
+        { "name": "b2", "outcome": "done" },
+        { "name": "rev", "outcome": "failed", "why": "ele ainda não recebeu nenhuma mensagem" }
+      ],
+      "title": "Chegou 1 de 3 no Mac.",
+      "lines": ["Já no Mac: b2.", "O b1 não chegou: a pasta mudou.", "O rev não chegou: ele ainda não recebeu nenhuma mensagem."]
+    },
+    {
+      "to": "Windows",
+      "from": "Mac",
+      "agents": [{ "name": "b1", "outcome": "failed", "why": "a ligação caiu" }],
+      "title": "O b1 não chegou no Windows.",
+      "lines": ["A ligação caiu."]
+    }
+  ]
+}

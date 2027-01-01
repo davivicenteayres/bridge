@@ -11,7 +11,7 @@ const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
 const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
 const FIRST_NEED: &str = "send a prompt to start";
-const TAKES_A_VALUE: [&str; 10] = [
+const TAKES_A_VALUE: [&str; 11] = [
     "--name",
     "--settings",
     "--model",
@@ -22,6 +22,7 @@ const TAKES_A_VALUE: [&str; 10] = [
     "--allowedTools",
     "--setting-sources",
     "--permission-mode",
+    "--worktree",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +40,8 @@ struct Agent {
     started_at: u64,
     #[serde(default)]
     flags: Vec<String>,
+    #[serde(default)]
+    worktree: Option<String>,
 }
 
 struct Refusal(String);
@@ -181,15 +184,16 @@ impl Fake {
         std::fs::write(&half, serde_json::to_vec(agent)?)?;
         std::fs::rename(half, folder.join("fake.json"))?;
         let needs = (agent.state == "blocked" && agent.waiting_for.is_none()).then_some(FIRST_NEED);
-        std::fs::write(
-            folder.join("state.json"),
-            serde_json::to_vec(&json!({
-                "respawnFlags": agent.flags,
-                "needs": needs,
-                "tempo": if agent.status == "busy" { "active" } else { "idle" },
-                "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
-            }))?,
-        )?;
+        let mut state = json!({
+            "respawnFlags": agent.flags,
+            "needs": needs,
+            "tempo": if agent.status == "busy" { "active" } else { "idle" },
+            "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
+        });
+        if let Some(path) = &agent.worktree {
+            state["worktreePath"] = json!(path);
+        }
+        std::fs::write(folder.join("state.json"), serde_json::to_vec(&state)?)?;
         Ok(())
     }
 
@@ -233,6 +237,9 @@ impl Fake {
 
     fn remove(&self, id: &str) -> Answer {
         let agent = self.by_id(id)?;
+        if let Some(path) = &agent.worktree {
+            git(path, &["worktree", "remove", "--force", path])?;
+        }
         std::fs::remove_dir_all(self.jobs().join(&agent.id))?;
         Ok(format!("removed {id}\n"))
     }
@@ -271,10 +278,15 @@ impl Fake {
             "{:08x}",
             (started.as_nanos() as u64 ^ u64::from(std::process::id()) << 7) & 0xffff_ffff
         );
+        let worktree = match asked.values.get("--worktree") {
+            Some(name) => Some(add_worktree(&here()?, name)?),
+            None => None,
+        };
         let agent = Agent {
             session: format!("{id}-0000-4000-8000-{:012x}", started.as_millis()),
             name: asked.values.get("--name").cloned().unwrap_or_default(),
-            cwd: here()?,
+            cwd: worktree.clone().map_or_else(here, Ok)?,
+            worktree,
             settings: asked.values.get("--settings").cloned(),
             mode: self.mode(&asked),
             pid: Some(std::process::id()),
@@ -330,6 +342,7 @@ impl Fake {
             }
             Some(agent) => agent,
             None => Agent {
+                worktree: None,
                 id: session.chars().take(8).collect(),
                 session: session.to_owned(),
                 name: asked.values.get("--name").cloned().unwrap_or_default(),
@@ -522,6 +535,24 @@ impl Fake {
             .and_then(|ran| serde_json::from_slice::<Value>(&ran.stdout).ok())
             .is_some_and(|said| said["hookSpecificOutput"]["permissionDecision"] == "allow")
     }
+}
+
+fn git(folder: &str, arguments: &[&str]) -> Result<(), Refusal> {
+    let ran = Command::new("git")
+        .args(["-C", folder])
+        .args(arguments)
+        .output()?;
+    if ran.status.success() {
+        return Ok(());
+    }
+    refuse(String::from_utf8_lossy(&ran.stderr))
+}
+
+fn add_worktree(folder: &str, name: &str) -> Result<String, Refusal> {
+    let path = format!("{folder}/.claude/worktrees/{name}");
+    let branch = format!("worktree-{name}");
+    git(folder, &["worktree", "add", "-q", "-b", &branch, &path])?;
+    Ok(path)
 }
 
 fn here() -> Result<String, Refusal> {

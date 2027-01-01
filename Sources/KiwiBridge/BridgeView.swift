@@ -103,12 +103,6 @@ struct BridgeView: View {
             if let problems = model.status?.problems, !problems.isEmpty, model.mode != .offline {
                 ProblemsBox(problems: problems)
             }
-
-            if hub == nil {
-                Text("Automático: desligado. Fica pra uma fase seguinte.")
-                    .scaledFont(.caption)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
         .preference(key: QuietFooter.self, value: isAway)
@@ -436,6 +430,7 @@ struct BridgeColumn: View {
     var isAway = false
     @State private var confirmFree: ModeTarget?
     @State private var details = false
+    @State private var sharesFolder = false
 
     static func shown(_ kind: PonteScene.Kind, isAway: Bool) -> PonteScene.Kind { isAway && kind != .looking ? .offline : kind }
 
@@ -532,6 +527,7 @@ struct BridgeColumn: View {
             note(line)
         }
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
+        if model.bringAsk == nil { shares(model.sharingOnWindows) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
             note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
         }
@@ -602,21 +598,17 @@ struct BridgeColumn: View {
     @ViewBuilder private func outcome(_ run: CrossingRun) -> some View {
         let arrived = run.arrived.count
         VStack(spacing: 8) {
-            if let failure = run.failure {
+            if let together = run.together {
                 Label(
-                    run.cancelling ? "Cancelado. O \(failure.agent.name) voltou pro \(run.origin)." : "O \(failure.agent.name) voltou pro \(run.origin).",
+                    run.cancelling ? "Cancelado. \(together.title)" : together.title,
                     systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
                 .scaledFont(.callout) { $0.bold() }
-                if !run.cancelling {
-                    Text(failure.why).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                ForEach(together.lines, id: \.self) { line in
+                    Text(line).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                let freed = run.direction == .toMac ? " O Windows não foi liberado." : ""
-                note(
-                    arrived == 0
-                        ? "Ninguém mudou de lugar.\(freed)"
-                        : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no \(run.destination).\(freed)")
+                if run.direction == .toMac { note("O Windows não foi liberado.") }
             } else {
                 Label(
                     "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill"
@@ -631,7 +623,7 @@ struct BridgeColumn: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity)
-        .toneGlass(run.failure == nil ? .live : .decide, 0.12, in: .rect(cornerRadius: 14))
+        .toneGlass(run.together == nil ? .live : .decide, 0.12, in: .rect(cornerRadius: 14))
     }
 
     static func words(_ state: AgentCrossing?, origin: String) -> String {
@@ -640,15 +632,16 @@ struct BridgeColumn: View {
         case .crossing(let step): step.lowercased() + "…"
         case .returning: "voltando pro \(origin)…"
         case .arrived: "chegou"
-        case .returned: "voltou pro \(origin)"
+        case .returned: "não chegou"
         case .stayed: "não saiu do \(origin)"
         }
     }
 
     @ViewBuilder private var onMac: some View {
         let came = model.migrated
+        let sharing = model.sharingOnMac
         Button {
-            model.sendToWindows()
+            if sharing.isEmpty { model.sendToWindows() } else { sharesFolder = true }
         } label: {
             Label(came.count == 1 ? "Mandar o \(came[0].agent.name) pro Windows" : "Mandar \(came.count) pro Windows", systemImage: "arrow.right")
                 .labelStyle(.titleAndIcon)
@@ -659,6 +652,13 @@ struct BridgeColumn: View {
         .controlSize(.extraLarge)
         .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
         .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
+        .confirmationDialog(SameFolder.title, isPresented: $sharesFolder) {
+            Button(SameFolder.goAnyway) { model.sendToWindows() }
+            Button("Cancelar", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(sharing.joined(separator: "\n\n"))
+        }
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
         } else if let line = model.busy.eloLine {
@@ -672,6 +672,7 @@ struct BridgeColumn: View {
         if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
             note(line)
         }
+        shares(sharing)
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .scaledFont(.caption)
@@ -680,6 +681,16 @@ struct BridgeColumn: View {
                 .warningPlate()
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
+    }
+
+    private func shares(_ lines: [String]) -> some View {
+        ForEach(lines, id: \.self) { line in
+            Label(line, systemImage: "person.2")
+                .scaledFont(.caption)
+                .foregroundStyle(.decideText)
+                .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
+        }
     }
 
     private func switchedOff(_ refusal: String) -> some View {

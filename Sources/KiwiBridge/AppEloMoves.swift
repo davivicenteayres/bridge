@@ -95,10 +95,9 @@ final class AppEloMoves: EloMoveTarget {
     ) async -> Result<EloMoved, Elo.Failure> {
         let agents = model.macAgents?.agents ?? []
         var park = EloParkProgress(of: agents.count)
-        let rule: TurnsRule = now ? model.askedOverElo.map { .stopAnyway(knowing: $0) } ?? .now : .wait
-        model.askedOverElo = nil
+        let rule = model.askedNames.rule(now: now)
         for await event in model.service.parkMac(agents, rule) {
-            if case .stillWorking(let who) = event { model.askedOverElo = who.sessionIDs }
+            if case .stillWorking(let who) = event { model.askedNames.remember(who.sessionIDs) }
             if let step = park.apply(event) { progress(step) }
         }
         return .success(park.moved)

@@ -1095,6 +1095,7 @@ if ($Demo) {
       @{ Word = "hubStuck"; Says = "5 agentes precisam de você" },
       @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
       @{ Word = "hubBig"; Says = "Continuar" },
+      @{ Word = "hubBox"; Says = "Tentar de novo" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
       @{ Word = "hubNobody"; Says = "Ligada. Nenhum agente aberto." },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },

@@ -28,6 +28,7 @@ struct ParkRunState: Equatable {
     var rows: [Row] = []
     var finished = false
     var question: StillWorking?
+    var opened: [String] = []
 
     var isRunning: Bool { !finished }
 
@@ -38,6 +39,7 @@ struct ParkRunState: Equatable {
         case .waiting(let a): set(a.block, .waiting)
         case .turnEnded(let a), .stopping(let a): set(a.block, .working)
         case .stillWorking(let who): question = who
+        case .openedMeanwhile(let names): opened = names
         case .done(let a, .parked): set(a.block, .parked)
         case .done(let a, .parkedButMayWake): set(a.block, .parkedButMayWake)
         case .done(let a, .leftRunning(let why)): set(a.block, .problem(why))
@@ -233,6 +235,10 @@ struct ParkRunPanel: View {
                     model.parkRun = nil
                 }
                 .disabled(!model.busy.canPark)
+            }
+            if let opened = MacParker.openedNote(run.opened) {
+                Label(opened, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.decideText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(run.rows) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {

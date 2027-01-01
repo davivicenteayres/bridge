@@ -41,7 +41,7 @@ impl Forgotten {
         list.hear(by, &says_forgot(&safe, STRANGER)).unwrap();
         let old = list.keys().identity();
         let word = says_forgot(&safe, old).signature;
-        list.was_forgotten_by(by, word).unwrap();
+        list.was_forgotten_by(by, word, None).unwrap();
         Self {
             folder,
             bridge,
