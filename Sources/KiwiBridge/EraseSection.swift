@@ -62,8 +62,8 @@ struct EraseSheet: View {
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                GrowingButton(EraseTexts.cancel, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                GrowingButton(isBusy ? EraseTexts.busy : EraseTexts.confirm, role: .destructive) {
+                GrowingButton(refused.isEmpty ? EraseTexts.cancel : EraseTexts.close, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                GrowingButton(isBusy ? EraseTexts.busy : refused.isEmpty ? EraseTexts.confirm : EraseTexts.again, role: .destructive) {
                     isBusy = true
                     Task {
                         refused = await erase()

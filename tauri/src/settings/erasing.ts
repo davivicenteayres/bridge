@@ -18,6 +18,8 @@ export const eraseTexts = {
   cancel: "Cancelar",
   confirm: "Apagar",
   busy: "Apagando…",
+  close: "Fechar",
+  again: "Tentar de novo",
   failed: "Não consegui abrir o programa que apaga os dados. Nada foi apagado.",
   closes: "A Bridge fecha agora.",
 } as const;

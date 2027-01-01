@@ -6,7 +6,7 @@ import Testing
 @Suite("Apagar os dados da Bridge")
 struct ErasingTests {
     private struct Shared: Decodable {
-        let title, about, button, question, goesTitle, staysTitle, warning, cancel, confirm, busy, failed, closes: String
+        let title, about, button, question, goesTitle, staysTitle, warning, cancel, confirm, busy, close, again, failed, closes: String
         let goes, stays: [String]
     }
 
@@ -27,6 +27,7 @@ struct ErasingTests {
         #expect(shared.question == EraseTexts.question && shared.goesTitle == EraseTexts.goesTitle && shared.goes == EraseTexts.goes)
         #expect(shared.staysTitle == EraseTexts.staysTitle && shared.stays == EraseTexts.stays && shared.warning == EraseTexts.warning)
         #expect(shared.cancel == EraseTexts.cancel && shared.confirm == EraseTexts.confirm && shared.busy == EraseTexts.busy)
+        #expect(shared.close == EraseTexts.close && shared.again == EraseTexts.again)
         #expect(shared.failed == EraseTexts.failed && shared.closes == EraseTexts.closes)
     }
 

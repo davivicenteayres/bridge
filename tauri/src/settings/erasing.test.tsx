@@ -27,6 +27,9 @@ test("a refusal takes the place of the list, with every line of it", () => {
   );
   for (const line of refused) expect(page).toContain(line);
   expect(page).not.toContain(eraseTexts.warning);
+  expect(page).toContain(eraseTexts.again);
+  expect(page).toContain(eraseTexts.close);
+  expect(page).not.toContain(eraseTexts.cancel);
 });
 
 test("while it erases nobody presses anything again", () => {
