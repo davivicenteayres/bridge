@@ -6,6 +6,9 @@ use serde::de::{DeserializeOwned, Error, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+const NEWER_THAN_IT: [&str; 3] = ["home-road", "home-road-words", "project-folders"];
+const RENAMED: [(&str, &str); 0] = [];
+
 pub(crate) struct Names<'a>(pub(crate) &'a mut BTreeSet<&'static str>);
 
 impl<'de> serde::Deserializer<'de> for Names<'_> {
@@ -50,7 +53,47 @@ pub(crate) fn kept(name: &str) -> BTreeMap<u32, Value> {
 fn by_the_one_people_use(name: &str) -> BTreeMap<u32, Value> {
     let of = place(name);
     let root = of.ancestors().nth(2).unwrap();
-    kept_in(&root.join("4f2ea1d4").join(of.strip_prefix(root).unwrap()))
+    let all = kept_in(&root.join("4f2ea1d4").join(of.strip_prefix(root).unwrap()));
+    let is_newer = env!("CARGO_PKG_NAME") == "bridge-host" || NEWER_THAN_IT.contains(&name);
+    assert_eq!(all.len(), usize::from(!is_newer), "{name}: from 4f2ea1d4");
+    all
+}
+
+fn lost(old: &Value, read: &Value, at: &str) -> Vec<String> {
+    match (old, read) {
+        (Value::Object(old), Value::Object(read)) => old
+            .iter()
+            .flat_map(|(key, value)| {
+                let renamed = RENAMED.iter().find(|(from, _)| from == key);
+                let key = renamed.map_or(key.as_str(), |(_, to)| *to);
+                let at = format!("{at}.{key}");
+                read.get(key)
+                    .map_or_else(|| vec![at.clone()], |read| lost(value, read, &at))
+            })
+            .collect(),
+        (Value::Array(old), Value::Array(read)) if old.len() == read.len() => {
+            let each = old.iter().zip(read);
+            each.flat_map(|(old, read)| lost(old, read, at)).collect()
+        }
+        _ if old == read => Vec::new(),
+        _ => vec![at.to_owned()],
+    }
+}
+
+fn fields(of: &Value, at: &str) -> BTreeSet<String> {
+    match of {
+        Value::Object(all) => all
+            .iter()
+            .flat_map(|(key, value)| {
+                let at = format!("{at}.{key}");
+                let mut inside = fields(value, &at);
+                inside.insert(at);
+                inside
+            })
+            .collect(),
+        Value::Array(all) => all.iter().flat_map(|one| fields(one, at)).collect(),
+        _ => BTreeSet::new(),
+    }
 }
 
 fn kept_in(folder: &Path) -> BTreeMap<u32, Value> {
@@ -90,12 +133,17 @@ fn is_last(name: &str, now: &Value) -> u32 {
 pub(crate) fn still_reads<T: Serialize + DeserializeOwned>(name: &str, now: &T) -> u32 {
     let number = is_last(name, &serde_json::to_value(now).unwrap());
     for (number, old) in kept(name).into_iter().chain(by_the_one_people_use(name)) {
-        let read = serde_json::from_value::<T>(old);
+        let read = serde_json::from_value::<T>(old.clone());
         assert!(
             read.is_ok(),
             "{name} {number} no longer reads: {:?}",
             read.err()
         );
+        let read = serde_json::to_value(read.unwrap()).unwrap();
+        assert_eq!(lost(&old, &read, name), [""; 0], "{number}: lost");
+        let known = fields(&serde_json::to_value(now).unwrap(), name);
+        let unknown: Vec<_> = fields(&read, name).difference(&known).cloned().collect();
+        assert_eq!(unknown, [""; 0], "{number}: kept, and nobody reads it");
     }
     number
 }

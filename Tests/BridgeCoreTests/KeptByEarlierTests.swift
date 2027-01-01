@@ -3,12 +3,48 @@ import Testing
 
 @testable import BridgeCore
 
+private enum Kept: Decodable, Equatable {
+    case fields([String: Kept]), list([Kept]), text(String), number(Double), flag(Bool), nothing
+
+    static let renamed: [String: String] = [:]
+
+    init(from decoder: any Decoder) throws {
+        let one = try decoder.singleValueContainer()
+        if one.decodeNil() {
+            self = .nothing
+        } else if let flag = try? one.decode(Bool.self) {
+            self = .flag(flag)
+        } else if let number = try? one.decode(Double.self) {
+            self = .number(number)
+        } else if let text = try? one.decode(String.self) {
+            self = .text(text)
+        } else if let list = try? one.decode([Kept].self) {
+            self = .list(list)
+        } else {
+            self = .fields(try one.decode([String: Kept].self))
+        }
+    }
+
+    func lost(in read: Kept, at: String) -> [String] {
+        switch (self, read) {
+        case (.fields(let old), .fields(let new)):
+            old.flatMap { key, value in
+                let key = Self.renamed[key] ?? key
+                return new[key].map { value.lost(in: $0, at: "\(at).\(key)") } ?? ["\(at).\(key)"]
+            }
+        case (.list(let old), .list(let new)) where old.count == new.count: zip(old, new).flatMap { $0.lost(in: $1, at: at) }
+        default: self == read ? [] : [at]
+        }
+    }
+}
+
 @Suite("O que as versões anteriores guardaram")
 struct KeptByEarlierTests {
     private static let place = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "shared/kept/mac")
-    private static func byTheOnePeopleUse(_ name: String) -> URL {
-        place.deletingLastPathComponent().appending(path: "4f2ea1d4/mac/\(name)/1.json")
+    private static func fromTheOnePeopleUse(_ name: String) -> [URL] {
+        ["home-road", "home-road-by"].contains(name)
+            ? [] : [place.deletingLastPathComponent().appending(path: "4f2ea1d4/mac/\(name)/1.json")]
     }
     private let when = Date(timeIntervalSince1970: 1_000_000)
     private let session = "4c86d518-b982-4015-a022-6f47f914e501"
@@ -40,23 +76,22 @@ struct KeptByEarlierTests {
             last += 1
             try text.write(to: file(last))
         }
-        for number in 1...last {
-            let old = try Data(contentsOf: file(number))
-            #expect(throws: Never.self, "\(name) \(number)") { try decoder.decode(T.self, from: old) }
-        }
-        if let old = try? Data(contentsOf: Self.byTheOnePeopleUse(name)) {
-            #expect(throws: Never.self, "\(name), da 4f2ea1d4") { try decoder.decode(T.self, from: old) }
+        for old in try (1...last).map(file) + Self.fromTheOnePeopleUse(name) {
+            let old = try Data(contentsOf: old)
+            let read = try encoder.encode(try decoder.decode(T.self, from: old))
+            let (was, now) = (try JSONDecoder().decode(Kept.self, from: old), try JSONDecoder().decode(Kept.self, from: read))
+            #expect(was.lost(in: now, at: name) == [], "perdeu-se")
         }
     }
 
     private func stillSays<E: CaseIterable & RawRepresentable<String>>(_ name: String, _: E.Type) throws {
         let now = Set(E.allCases.map(\.rawValue))
         try stillReads(name, now.sorted())
-        var number = 1
-        while let old = try? Data(contentsOf: Self.place.appending(path: "\(name)/\(number).json")) {
-            let words = try JSONDecoder().decode(Set<String>.self, from: old)
-            #expect(words.isSubset(of: now), "\(name) \(number)")
-            number += 1
+        let ours = (1...).lazy.map { Self.place.appending(path: "\(name)/\($0).json") }
+        let all = ours.prefix { FileManager.default.fileExists(atPath: $0.path) } + Self.fromTheOnePeopleUse(name)
+        for old in all {
+            let words = try JSONDecoder().decode(Set<String>.self, from: Data(contentsOf: old))
+            #expect(words.isSubset(of: now), "\(old.path)")
         }
     }
 
