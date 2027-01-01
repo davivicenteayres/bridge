@@ -32,6 +32,26 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: .
         run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/release/fake-host.exe -Shots shots
+      - shell: pwsh
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          . ./scripts/windows-clear.ps1
+          foreach ($language in @("pt", "en")) {
+            foreach ($size in @("padrao", "maximo")) {
+              $one = Start-Process -FilePath tauri/target/release/bridge.exe -ArgumentList @("--demo", "--demo-language", $language, "--demo-light", "--section", "bridge", "--demo-computer", "hubAwake", "--demo-text-size", $size) -PassThru
+              $null = $one.Handle
+              Start-Sleep -Seconds 12
+              Clear-OtherWindows $one.Id
+              $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+              $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+              $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+              $bitmap.Save("$PWD/shots/line-$language-$size.png")
+              & taskkill /PID $one.Id /T /F | Out-Null
+            }
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
