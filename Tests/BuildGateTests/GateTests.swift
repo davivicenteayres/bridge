@@ -66,7 +66,7 @@ final class ScriptedAuthenticator: Authenticator {
 let channel = GateChannel(alias: "kiwinotes", handle: "gate", folder: "/tmp")
 let agentKey = "vs3M3hLCmUGtxGx5Uzi2YjTuAg_49raqBS3EZ8Gs2Qw"
 let now = Date(timeIntervalSince1970: 1_797_000_000)
-let info = SourceMirror.CommitInfo(sha: sha, subject: "Fix sync\u{202E}evil", author: "Davi", date: "2026-12-11T19:00:00-03:00")
+let info = SourceMirror.CommitInfo(sha: sha, subject: "Fix sync\u{202E}evil", author: "Outra Pessoa", date: "2026-12-11T19:00:00-03:00")
 let requestBody = "kiwibuild v1\nrepo: kiwinotes\ncommit: \(sha)\ncomando: test\ntask: T12"
 
 func message(

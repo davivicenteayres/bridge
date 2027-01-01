@@ -86,7 +86,7 @@ finally {
 }
 
 if ($failed -gt 0) {
-  Write-Output "test-weigh: $failed caso(s) da pesagem não se comportam como o docs/codigo.md diz."
+  Write-Output "test-weigh: $failed caso(s) da pesagem não se comportam como deviam: a pesagem mede a Bridge e compara com scripts/regua-windows.json."
   exit 1
 }
 Write-Output "test-weigh: a CPU vale pela mediana de 3 medidas (uma alta solta não derruba, duas derrubam), a memória pelo pico, e na bandeja vale o teto dela, depois de uma medida de aquecimento que não conta."

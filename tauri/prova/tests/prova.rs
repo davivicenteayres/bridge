@@ -73,7 +73,7 @@ mod tests {
 
     fn open_someone_elses(world: &World, message: &str) -> Value {
         world.trust_in(&world.0.join("alheio"));
-        let opened = world.claude(&["--bg", "--name", "do-harry", message]);
+        let opened = world.claude(&["--bg", "--name", "da-pessoa", message]);
         assert!(
             opened.status.success(),
             "{}",
@@ -105,7 +105,7 @@ mod tests {
         world.trust_in(&inside);
         assert!(
             world
-                .claude_in(&inside, &["--bg", "--name", "do-harry", "oi"])
+                .claude_in(&inside, &["--bg", "--name", "da-pessoa", "oi"])
                 .status
                 .success()
         );

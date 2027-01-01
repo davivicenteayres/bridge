@@ -115,7 +115,7 @@ finally {
 }
 
 if ($failed -gt 0) {
-  Write-Output "test-ruler: $failed caso(s) da régua não se comportam como o docs/codigo.md diz."
+  Write-Output "test-ruler: $failed caso(s) da régua não se comportam como deviam: a memória e o tamanho ficam dentro de scripts/regua-windows.json."
   exit 1
 }
 Write-Output "test-ruler: a memória e o tamanho vão até a base ×1,25 da régua (ou o teto atual, se for menor), na bandeja também, quem passa diz qual e por quanto, sem base não passa, e a CPU fica fora da régua."

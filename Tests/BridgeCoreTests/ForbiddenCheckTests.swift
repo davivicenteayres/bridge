@@ -27,6 +27,27 @@ struct ForbiddenCheckTests {
         #expect(result.status == 0)
     }
 
+    @Test func theNotesOfThisComputerNeverGoIn() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("private-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for folder in ["scripts", "Sources/X", "Tests/Y"] {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let script = root.appendingPathComponent("scripts/check-forbidden.sh").path
+        try FileManager.default.copyItem(atPath: Self.script.path, toPath: script)
+        for path in ["AGENTS.local.md", "Sources/X/agents.LOCAL.md"] {
+            try "notas\n".write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        }
+        _ = try await TestProcess.run("/usr/bin/git", ["init", "-q"], in: root.path)
+        let onDisk = try await TestProcess.run("/bin/bash", [script], errorsIntoOut: true)
+        #expect(onDisk.status == 0, "\(onDisk.out)")
+        _ = try await TestProcess.run("/usr/bin/git", ["add", "-f", "-A"], in: root.path)
+        let added = try await TestProcess.run("/bin/bash", [script], errorsIntoOut: true)
+        #expect(added.status == 1)
+        #expect(added.out.contains("- AGENTS.local.md: "))
+        #expect(added.out.contains("- Sources/X/agents.LOCAL.md: "))
+    }
+
     @Test func aBangAfterANameIsntForbidden() async throws {
         let bang = "!"
         let code = "let a = entry\(bang)\nretry\(bang)()\nlet s = canvas\(bang).size\n"

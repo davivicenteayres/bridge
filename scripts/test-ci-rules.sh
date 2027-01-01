@@ -70,7 +70,7 @@ changed() {
     failed=$((failed + 1))
   fi
 }
-changed false "só Swift" $'Sources/BridgeCore/Presets.swift\nTests/BridgeCoreTests/PresetsTests.swift\nDESIGN.md\n'
+changed false "só Swift" $'Sources/BridgeCore/Presets.swift\nTests/BridgeCoreTests/PresetsTests.swift\nREADME.md\n'
 changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
@@ -94,7 +94,7 @@ mac_reads() {
   fi
 }
 mac_reads false "só a tela e a janela do Windows" $'tauri/src/App.tsx\ntauri/src/style.css\ntauri/src-tauri/src/main.rs\ntauri/win-sys/src/lib.rs\n'
-mac_reads false "o smoke do Windows e a documentação" $'scripts/smoke-tauri.ps1\ndocs/codigo.md\nDESIGN.md\n'
+mac_reads false "o smoke do Windows e a documentação" $'scripts/smoke-tauri.ps1\ndocs/notas.md\nSECURITY.md\n'
 mac_reads true "a prova final corre no Mac com o código do Windows" $'tauri/prova/src/link.rs\n'
 mac_reads true "o elo do Windows, que a prova final liga ao Mac" $'tauri/core/src/elo/client.rs\n'
 mac_reads true "um PR misto" $'tauri/src/App.tsx\nSources/BridgeCore/Presets.swift\n'
