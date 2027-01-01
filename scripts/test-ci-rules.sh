@@ -77,7 +77,7 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Tests/shared/first-open.tsv; do
@@ -169,7 +169,7 @@ for run in scripts/ci-cargo-deny.sh ./scripts/test-weigh.ps1 ./scripts/test-rule
   "bun run check" "cargo fmt --all --check" "cargo clippy --workspace --all-targets --locked -- -D warnings" "cargo test --workspace --locked"; do
   in_job tauri-checks "run: $run"
 done
-for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh tauri/target/release/bundle/nsis tauri/target/installer" ./scripts/size-tauri.ps1; do
+for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh tauri/target/release/bundle/nsis tauri/target/installer" ./scripts/size-tauri.ps1 ./scripts/erase-windows.ps1; do
   in_job tauri-smoke "run: $run"
 done
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'

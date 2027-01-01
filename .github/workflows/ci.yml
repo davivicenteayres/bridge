@@ -526,7 +526,7 @@ jobs:
     needs: [changes, tauri-build]
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     defaults:
@@ -587,6 +587,19 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/size-tauri.ps1
+      - name: a person who is not an administrator uninstalls, with and without the box that deletes the data
+        if: steps.installer.outcome == 'success'
+        shell: pwsh
+        working-directory: .
+        timeout-minutes: 6
+        run: ./scripts/erase-windows.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.installer.outcome == 'success'
+        with:
+          name: tauri-windows-uninstall-${{ env.SMOKE_SHA }}
+          path: tauri/target/erase
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.smoke_windows.outcome == 'success' || steps.smoke_windows.outcome == 'failure')
         with:
