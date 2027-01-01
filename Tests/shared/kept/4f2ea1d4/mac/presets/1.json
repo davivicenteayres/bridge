@@ -1,0 +1,21 @@
+{
+  "presets" : [
+    {
+      "builtIn" : false,
+      "channelsRole" : "builder",
+      "contextWindow" : 500000,
+      "effort" : "xhigh",
+      "extraInstructions" : "Seja breve.",
+      "id" : "docs",
+      "model" : "opus",
+      "name" : "Docs",
+      "openFromOutside" : true,
+      "program" : "claude",
+      "readOutside" : true,
+      "shortcut" : "d",
+      "skipPermissions" : true,
+      "tools" : "lean"
+    }
+  ],
+  "version" : 1
+}

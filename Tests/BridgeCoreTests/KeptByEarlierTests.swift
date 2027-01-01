@@ -7,6 +7,9 @@ import Testing
 struct KeptByEarlierTests {
     private static let place = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "shared/kept/mac")
+    private static func byTheOnePeopleUse(_ name: String) -> URL {
+        place.deletingLastPathComponent().appending(path: "4f2ea1d4/mac/\(name)/1.json")
+    }
     private let when = Date(timeIntervalSince1970: 1_000_000)
     private let session = "4c86d518-b982-4015-a022-6f47f914e501"
     private let folder = "/Users/dev/code/side-project"
@@ -40,6 +43,9 @@ struct KeptByEarlierTests {
         for number in 1...last {
             let old = try Data(contentsOf: file(number))
             #expect(throws: Never.self, "\(name) \(number)") { try decoder.decode(T.self, from: old) }
+        }
+        if let old = try? Data(contentsOf: Self.byTheOnePeopleUse(name)) {
+            #expect(throws: Never.self, "\(name), da 4f2ea1d4") { try decoder.decode(T.self, from: old) }
         }
     }
 

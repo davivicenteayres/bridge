@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::de::{DeserializeOwned, Error, Visitor};
 use serde::{Deserialize, Serialize};
@@ -44,7 +44,17 @@ pub(crate) fn place(name: &str) -> PathBuf {
 }
 
 pub(crate) fn kept(name: &str) -> BTreeMap<u32, Value> {
-    let Ok(files) = fs::read_dir(place(name)) else {
+    kept_in(&place(name))
+}
+
+fn by_the_one_people_use(name: &str) -> BTreeMap<u32, Value> {
+    let of = place(name);
+    let root = of.ancestors().nth(2).unwrap();
+    kept_in(&root.join("4f2ea1d4").join(of.strip_prefix(root).unwrap()))
+}
+
+fn kept_in(folder: &Path) -> BTreeMap<u32, Value> {
+    let Ok(files) = fs::read_dir(folder) else {
         return BTreeMap::new();
     };
     let one = |file: fs::DirEntry| {
@@ -79,7 +89,7 @@ fn is_last(name: &str, now: &Value) -> u32 {
 
 pub(crate) fn still_reads<T: Serialize + DeserializeOwned>(name: &str, now: &T) -> u32 {
     let number = is_last(name, &serde_json::to_value(now).unwrap());
-    for (number, old) in kept(name) {
+    for (number, old) in kept(name).into_iter().chain(by_the_one_people_use(name)) {
         let read = serde_json::from_value::<T>(old);
         assert!(
             read.is_ok(),
@@ -96,7 +106,7 @@ pub(crate) fn still_says(name: &str, now: &[(&str, Vec<&'static str>)]) -> u32 {
         .map(|(of, words)| (*of, words.iter().copied().collect()))
         .collect();
     let number = is_last(name, &serde_json::to_value(&now).unwrap());
-    for (number, old) in kept(name) {
+    for (number, old) in kept(name).into_iter().chain(by_the_one_people_use(name)) {
         for (of, words) in old.as_object().unwrap() {
             for word in words.as_array().unwrap() {
                 let known = now.get(of.as_str());
