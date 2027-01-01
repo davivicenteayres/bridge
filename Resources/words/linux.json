@@ -232,7 +232,7 @@
   "linuxStartOver": {
     "warns": {
       "pt": "As pontes deste computador caem, e ele sai da conta. Os agentes abertos continuam.",
-      "en": "This computer's links are removed, and it signs out. Open agents keep running."
+      "en": "This computer's links are removed, and it signs out. Running agents keep going."
     },
     "typeYes": {
       "pt": "Para recomeçar, escreva sim:",
@@ -268,7 +268,7 @@
     },
     "forgetIt": {
       "pt": "Nos seus outros computadores ele ainda aparece, sem ligação. Escolha Esquecer nele, em cada um, antes de juntar de novo.",
-      "en": "It still shows on your other computers, disconnected. Choose Forget on it, on each one, before linking again."
+      "en": "It still shows on your other computers, not linked. Choose Forget on it, on each one, before linking again."
     },
     "joinAgain": {
       "pt": "Para juntar este de novo: bridge-host join",
@@ -730,7 +730,7 @@
     },
     "done": {
       "pt": "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam.",
-      "en": "Bridge was removed, and this computer no longer answers. The links are kept, and open agents keep running."
+      "en": "Bridge was removed, and this computer no longer answers. The links are kept, and running agents keep going."
     },
     "nothing": {
       "pt": "Não havia nada para tirar.",
