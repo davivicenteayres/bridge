@@ -626,7 +626,7 @@ mod terminal {
     use crate::allowing::{allow, allow_none, folders};
     use crate::claude_path::{Search, find_and_keep};
     use crate::door::{Door, NoAnswer, NoPlace, place};
-    use crate::installing::{Installer, forgets_the_copy};
+    use crate::installing::{Installer, forgets_the_copy, may_leave};
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
@@ -684,8 +684,8 @@ mod terminal {
             println!("{}", bridge_core::VERSION);
             return ExitCode::SUCCESS;
         }
-        if command == Command::Uninstall {
-            return uninstall();
+        if let Command::Uninstall { anyway } = command {
+            return uninstall(anyway);
         }
         if command == Command::FindClaude {
             return find_claude(false);
@@ -1015,25 +1015,35 @@ mod terminal {
         }
     }
 
-    fn uninstall() -> ExitCode {
+    fn is_let_go(is_free: bool, anyway: bool) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build();
+        runtime.is_ok_and(|it| it.block_on(may_leave(is_free, anyway, &Terminal::open())))
+    }
+
+    fn uninstall(anyway: bool) -> ExitCode {
         let removed = with_installer(|installer| {
-            installer.closes_the_door().map_err(refused)?;
+            if !is_let_go(installer.closes_the_door().is_ok(), anyway) {
+                return Ok(None);
+            }
             let folder = service::folder().ok_or(not_installed(Failed::NoFolder))?;
             let had_service = service::uninstall(&service::Here, &folder).map_err(not_installed)?;
             let had_program = updating::remove(installer.places).map_err(refused)?;
             if !forgets_the_copy(installer.places) {
                 return Err(refused(Refused::NotWritten));
             }
-            Ok(had_service || had_program)
+            Ok(Some(had_service || had_program))
         });
         match removed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
-            Ok(true) => {
+            Ok(None) => ExitCode::FAILURE,
+            Ok(Some(true)) => {
                 println!(
                     "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
                 );
                 ExitCode::SUCCESS
             }
-            Ok(false) => {
+            Ok(Some(false)) => {
                 println!("Não havia nada para tirar.");
                 ExitCode::SUCCESS
             }

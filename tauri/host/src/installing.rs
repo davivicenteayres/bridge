@@ -6,12 +6,18 @@ use crate::crossing::ledger::Ledger;
 use crate::door::{Knock, NoAnswer, Says, Tells};
 use crate::hands::moving::now;
 use crate::service::{NAME, System};
+use crate::terminal::{Screen, decides};
 use crate::updating::{Places, Refused, World, is_noted, sum_of};
 
 #[cfg(test)]
 mod tests;
 
 const LOOKS_EVERY: Duration = Duration::from_millis(250);
+const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
+                        ficar parado até a Bridge ser instalada outra vez.";
+const LEAVES: &str = "Tirar a Bridge mesmo assim?";
+const NOBODY_TO_ASK: &str =
+    "Nada mudou. Para a tirar sem esta pergunta: bridge-host uninstall --anyway";
 const COPY: &str = ".checking";
 
 pub struct Installer<'a, S> {
@@ -124,6 +130,23 @@ impl<S: System> World for Installer<'_, S> {
 
     fn runs(&self, sum: &str) -> bool {
         !is_noted(self.places) && self.is_the_one_open(sum)
+    }
+}
+
+pub async fn may_leave(is_free: bool, anyway: bool, screen: &impl Screen) -> bool {
+    if is_free {
+        return true;
+    }
+    screen.say(NOT_SURE);
+    if anyway {
+        return true;
+    }
+    match decides(LEAVES, screen).await {
+        Some(is_yes) => is_yes,
+        None => {
+            screen.say(NOBODY_TO_ASK);
+            false
+        }
     }
 }
 

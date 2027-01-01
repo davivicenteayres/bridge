@@ -191,7 +191,14 @@ cmp -s "$work/second" "$there" || fail "não voltou ao programa anterior"
 soon is_open || fail "a versão anterior não reabriu"
 rm -r "${HOME:?}/.config/systemd/user/$unit.d"
 systemctl --user daemon-reload
+broken="$ours/crossings/$(printf 'a%.0s' {1..32})"
+mkdir -p "$broken"
+printf '{' >"$broken/state.json"
 asks "$there" uninstall
+[ "$code" = 1 ] || fail "tirar sem saber se há um agente a mudar deu $code"
+[ -e "$there" ] || fail "tirou sem ninguém dizer que sim"
+grep -q -- "--anyway" "$work/said" || fail "não diz como tirar sem perguntar"
+asks "$there" uninstall --anyway
 [ "$code" = 0 ] || fail "tirar o instalado deu $code"
 [ ! -e "$there" ] || fail "tirar deixou o programa"
 [ -f "$ours/computers/computers.json" ] || fail "tirar levou a lista"

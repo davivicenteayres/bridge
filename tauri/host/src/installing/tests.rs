@@ -3,6 +3,7 @@ use std::fs;
 
 use super::*;
 use crate::roster::tests::Folder;
+use crate::terminal::tests::Paper;
 
 #[derive(Default)]
 struct Fake {
@@ -94,4 +95,22 @@ fn it_starts_clean_of_earlier_failures_and_gives_up_on_one_that_failed() {
     let began = Instant::now();
     assert!(!installer.answers("sum"));
     assert!(began.elapsed() < Duration::from_secs(10));
+}
+
+#[tokio::test]
+async fn nobody_is_kept_from_leaving_but_they_are_asked_when_it_is_not_sure() {
+    for (is_free, anyway, types, leaves, says) in [
+        (true, false, None, true, 0),
+        (false, false, Some("s"), true, 2),
+        (false, false, Some("n"), false, 2),
+        (false, false, None, false, 3),
+        (false, true, None, true, 1),
+    ] {
+        let paper = Paper::that_types(types.as_slice());
+        assert_eq!(may_leave(is_free, anyway, &paper).await, leaves);
+        let said = paper.said.borrow();
+        assert_eq!(said.len(), says, "{said:?}");
+        let tells_how = said.last().is_some_and(|it| it.contains("--anyway"));
+        assert_eq!(tells_how, says == 3);
+    }
 }
