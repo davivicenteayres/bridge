@@ -133,6 +133,16 @@ function Push-InApp([string]$name) {
   return $false
 }
 
+function Test-Language([string]$what, [string]$code, [string[]]$words) {
+  $null = Start-AsPerson @("set BRIDGE_LANGUAGE=", "`"$place\bridge.exe`"")
+  Wait-Until "$what, a Bridge fala $code" { @(Get-InApp | Where-Object { $words -ccontains $_.Said }).Count -gt 0 }
+  $said = Get-Content -LiteralPath "$place\Logs\bridge.log" | Where-Object { $_ -match "BRIDGE_LANGUAGE=(\w+)" } | Select-Object -Last 1
+  Assert-Same "$what, o log diz a língua" "True" "$("$said".EndsWith("BRIDGE_LANGUAGE=$code"))"
+  Save-Screen "language-$code"
+  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Until "a Bridge da prova da língua fechar" { @(Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue).Count -eq 0 }
+}
+
 function Test-OpensWithWindows {
   $asked = Start-AsPerson @("reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge > nul 2>&1", "exit /b %errorlevel%")
   if (-not $asked.WaitForExit(20000)) { throw "erase-windows: o reg não respondeu em 20 s." }
@@ -197,6 +207,14 @@ try {
   Push-Button "Fechar"
   Assert-Same "não ficou pasta nenhuma de dados" "" ((Get-Left) -join " ")
   Assert-Same "os registos saíram" "False" "$(Test-Path -LiteralPath "$place\Logs")"
+
+  Write-Output "a língua, sem ninguém a forçar, num Windows em inglês"
+  Install-Bridge
+  Assert-Same "começa sem dados nenhuns" "" (Get-Data)
+  foreach ($time in @("primeira", "segunda")) { Test-Language "nova, na $time vez" "en" @("Skip", "Start", "Agents") }
+  Invoke-AsPerson @("(echo {`"aceitaAvisos`":true})> `"$data\settings.json`"", "exit /b %errorlevel%") "deixar os ajustes de uma Bridge de antes"
+  Test-Language "com dados de antes" "pt" @("Pular", "Começar", "Agentes")
+  Invoke-AsPerson @("rmdir /s /q `"$data`"", "exit /b 0") "tirar os dados da prova da língua"
 
   Write-Output "apagar nos Ajustes, com a Bridge aberta"
   Install-Bridge
