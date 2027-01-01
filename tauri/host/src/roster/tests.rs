@@ -1013,10 +1013,23 @@ fn a_computer_of_a_kind_we_did_not_know_gets_its_kind_later_and_keeps_its_name()
     };
     let mut list = open(&folder, &chip).unwrap();
     let unknown = called(Some("Torre"), System::Unknown);
+    let format = || {
+        let sealed = fs::read(folder.0.join(LIST)).unwrap();
+        let sealed: Sealed = serde_json::from_slice(&sealed).unwrap();
+        let body: Value = serde_json::from_str(&sealed.body).unwrap();
+        let asks_for_an_update = is_newer_than(FIRST_FORMAT, &sealed.body);
+        assert_eq!(asks_for_an_update, body.get("format").is_some());
+        body.get("format").cloned()
+    };
+    assert_eq!(format(), None);
     assert_eq!(list.is_called(machine, unknown.clone()), Ok(true));
+    assert_eq!(format(), Some(json!(FORMAT)));
+    drop(list);
+    let mut list = open(&folder, &chip).unwrap();
     assert_eq!(list.is_called(machine, unknown), Ok(false));
     let known = called(Some("Mac"), System::Linux);
     assert_eq!(list.is_called(machine, known), Ok(true));
+    assert_eq!(format(), None);
     let other = called(Some("Mac"), System::Windows);
     assert_eq!(list.is_called(machine, other), Ok(false));
     drop(list);
@@ -1100,6 +1113,14 @@ fn a_body_with_everything() -> Body {
             },
         )]),
         forgotten_by: BTreeMap::from([(machine(60), card(61, None))]),
+        to_deliver: vec![ToDeliver {
+            at: machine(70),
+            stand: Stand {
+                by: machine(71),
+                gone: machine(50),
+                signature: Confirmation(vec![43; 70]),
+            },
+        }],
     }
 }
 

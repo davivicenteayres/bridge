@@ -72,6 +72,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **All or nothing:** if something fails, the agent goes back to running where it was. When that would lose part of the conversation, nothing is replaced, and the screen shows the move as stuck.
 - **Files** are checked by SHA-256 on arrival, and the origin only loses them afterwards. Links are never followed.
 - **Awake on one computer only,** between the Mac and the home Windows: before moving, Bridge stops the agent and takes it off Claude's list, so nothing else wakes it halfway. One that can't leave the list is checked before each step, and if it wakes, the move stops and is undone.
+- **Code that arrives is checked by git before it enters the repository.** An object git would never make, such as a file named ".git" or "..", is refused.
 - **The code** goes without what git ignores (`.env` and the like). Anything that changes Claude's orders (`.claude/`, `.mcp.json`) only applies after you see it and accept it. Once accepted, the same set of files in the same project isn't asked about again; a changed one is. What comes from a computer that only receives opens in a separate folder.
 - **To show what would go,** the other computer names the new files, the branch and the commits. That needs the day's confirmation.
 - **When code comes from a computer that only receives,** the repository address it gives isn't saved: whoever chose it would receive your next `git push`.
@@ -111,6 +112,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **Accepting ⚡ mode** covers every ⚡ session on that computer, for good.
 - **"Read files outside the folder",** off by default, lets the agent read any file in your user folder, keys included. Off, it forbids nothing: your `deny` rules do that. A hook alone doesn't notice links. It applies to agents started from then on, and turning it off doesn't change those already started. It is not proven on Windows yet.
 - **Your hooks apply to every agent.** Bridge only turns them off in a `claude` with no agent, which opens to answer a prompt and closes right after.
+- **Stopping an agent takes it off Claude's list,** so nothing else wakes it. It stays on the list, stopped, when it works in a Claude worktree (removing it could delete the worktree, with what git ignores there), when Claude refuses, or when it has options Bridge doesn't know.
 - **An agent's first message** stays in the conversation, in Claude Code's history and, for a moment, on the command line. An invite or a password pasted there works until it expires or is used.
 
 ## Builds agents ask for

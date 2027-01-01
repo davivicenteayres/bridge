@@ -182,6 +182,10 @@ struct Written {
     format: u32,
 }
 
+fn is_newer_than(reads: u32, body: &str) -> bool {
+    serde_json::from_str::<Written>(body).is_ok_and(|it| it.format > reads)
+}
+
 const fn first_format() -> u32 {
     FIRST_FORMAT
 }
@@ -285,8 +289,12 @@ impl Body {
     }
 
     fn needs_format(&self) -> Option<u32> {
-        let stands = self.bridges.iter().any(|it| it.stands.is_some());
-        (stands || !self.to_deliver.is_empty()).then_some(FORMAT)
+        let is_new = |it: &Bridge| {
+            let system = it.called.as_ref().map(|called| called.system);
+            it.stands.is_some() || system == Some(System::Unknown)
+        };
+        let has_new = self.bridges.iter().any(is_new) || !self.to_deliver.is_empty();
+        has_new.then_some(FORMAT)
     }
 }
 
@@ -419,8 +427,7 @@ impl<K: Keys> Roster<K> {
         };
         let sealed: Sealed = serde_json::from_slice(&bytes).map_err(|_| RosterError::Tampered)?;
         self.check_seal(&sealed)?;
-        let written = serde_json::from_str::<Written>(&sealed.body);
-        if written.is_ok_and(|it| it.format > FORMAT) {
+        if is_newer_than(FORMAT, &sealed.body) {
             return Err(RosterError::Newer);
         }
         let body = serde_json::from_str(&sealed.body).map_err(|_| RosterError::Tampered)?;

@@ -52,7 +52,7 @@ With `--demo`, Bridge opens with made-up data and touches no computer:
 open "build/app.noindex/Bridge.app" --args --demo
 ```
 
-`--section agents|bridge|presets|requests|history|settings` opens a given tab.
+`--section agents|bridge|presets|history|settings|profile` opens a given tab.
 
 ## More
 
