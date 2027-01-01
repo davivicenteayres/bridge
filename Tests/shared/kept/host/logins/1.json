@@ -1,0 +1,7 @@
+{
+  "logins": [
+    "github",
+    "google"
+  ],
+  "server": "https://contas.example"
+}

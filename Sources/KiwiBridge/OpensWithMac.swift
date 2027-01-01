@@ -68,6 +68,13 @@ final class OpensWithMac {
         read()
         hasFailed = isOn != on
     }
+
+    func turnOff() -> [String] {
+        read()
+        guard mayAsk, isOn else { return [] }
+        set(false)
+        return hasFailed ? [EraseTexts.stillOpens] : []
+    }
 }
 
 enum OpenedBy {

@@ -286,6 +286,23 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     let (mut home, server) = (home.reopens(), server.reopens());
     assert!(is_listed(&home.reaches(&on), &first));
 
+    step("o programa do Windows fechado à força a meio de trazer: o agente fica só no Linux");
+    server.place.write(".claude/settings.json", "{}\n");
+    let code = seen(&mut home, &json!(on), &first);
+    let bring = json!({"bringHere": {"from": on, "agent": first, "landing": here, "code": code}});
+    let errand = home.wants(&bring);
+    let (word, said) = asks_first(&mut home, errand);
+    assert_eq!(word, "ordersClaude", "{said}");
+    let is_awake = |it: Option<Value>| it.is_some_and(|it| !it["pid"].is_null());
+    assert!(!is_awake(server.agent("docs-1")), "it was not halfway");
+    let mut home = home.dies_and_reopens();
+    until_true("the agent is back", || is_awake(server.agent("docs-1")));
+    assert_eq!(server.id_of("docs-1"), first);
+    assert_eq!(home.agent("docs-1"), None);
+    is_untouched(&home);
+    assert!(is_listed(&home.reaches(&on), &first));
+    std::fs::remove_file(there_now.join(".claude/settings.json")).unwrap();
+
     step(
         "sem servidor nem relé: os dois abrem, com os agentes deles, e nenhum tira o outro da lista",
     );

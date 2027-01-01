@@ -71,3 +71,12 @@ async fn it_says_what_it_knew_and_then_only_what_changed() {
     assert!(hears(&place, OURS, None).await.is_empty());
     assert_eq!(line(&BOTH), r#"{"logins":["github","google"]}"#);
 }
+
+#[test]
+fn the_logins_kept_by_every_earlier_bridge_still_read() {
+    let now = Kept {
+        server: "https://contas.example".to_owned(),
+        logins: vec![Provider::GitHub, Provider::Google],
+    };
+    crate::frozen::still_reads("logins", &now);
+}

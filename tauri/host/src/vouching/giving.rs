@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -9,29 +9,25 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until};
 
 use super::going::GoesWith;
+use super::tries::Tries;
 use super::{Landed, NotVouched, Of, Petitions, Signature, Verdict, VouchAsked};
 use crate::account::{Done, Why};
 use crate::confirm::Role;
 use crate::join::{Failure, LASTS_SECONDS, Proof};
 use crate::joining::JoinKeys;
-use crate::kept;
 use crate::link::ToBridge;
 use crate::net::{CallError, Caller};
 use crate::peers::MachineId;
 use crate::roads::{Addresses, Bridges};
-use crate::roster::{Roster, TRIES_A_DAY};
+use crate::roster::Roster;
 use crate::signing::NoYes;
 
 const IN_FRONT: Duration = Duration::from_secs(3);
 const IN_SIGHT: Duration = Duration::from_secs(10);
 const LONGEST_REST: Duration = Duration::from_secs(30);
-const TRIES: &str = "vouch-tries.json";
-const DAY_SECONDS: u64 = 24 * 60 * 60;
 const SAYS_AGAIN: usize = 3;
 
 type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
-type Tries = BTreeMap<MachineId, Vec<u64>>;
-
 pub struct ToVouch<'a> {
     pub by: MachineId,
     pub proof: &'a Proof,
@@ -64,7 +60,6 @@ pub struct Vouches<K> {
     pub ways: Ways,
     pub list: Arc<Mutex<Roster<K>>>,
     pub goes_with: Arc<GoesWith>,
-    folder: PathBuf,
     now: Clock,
     tries: Mutex<Tries>,
     state: Mutex<State>,
@@ -139,9 +134,8 @@ impl<K: JoinKeys + Send + 'static> Vouches<K> {
             ways,
             list,
             goes_with,
-            folder: folder.to_owned(),
+            tries: Mutex::new(Tries::at(folder, now())),
             now,
-            tries: Mutex::new(kept::read(folder, TRIES).unwrap_or_default()),
             state: Mutex::default(),
             changed: watch::Sender::default(),
         })
@@ -410,29 +404,10 @@ impl<K: JoinKeys + Send + 'static> Vouches<K> {
     }
 
     fn has_tries(&self, on: MachineId, now: u64) -> bool {
-        let tries = held(&self.tries);
-        let tries = tries.get(&on).into_iter().flatten();
-        tries.filter(|at| is_of_the_day(**at, now)).count() < TRIES_A_DAY
+        held(&self.tries).are_left(on, now)
     }
 
     fn count_a_try(&self, on: MachineId) -> bool {
-        let now = (self.now)();
-        if !self.has_tries(on, now) {
-            return false;
-        }
-        let mut tries = held(&self.tries);
-        for all in tries.values_mut() {
-            all.retain(|at| is_of_the_day(*at, now));
-        }
-        tries.retain(|machine, all| *machine == on || !all.is_empty());
-        tries.entry(on).or_default().push(now);
-        if let Ok(bytes) = serde_json::to_vec(&*tries) {
-            let _ = kept::write(&self.folder, TRIES, &bytes);
-        }
-        true
+        held(&self.tries).count_one(on, (self.now)())
     }
-}
-
-const fn is_of_the_day(at: u64, now: u64) -> bool {
-    now.saturating_sub(at) < DAY_SECONDS
 }

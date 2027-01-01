@@ -1,4 +1,5 @@
 import AppKit
+import BridgeCore
 import Testing
 
 @testable import KiwiBridge
@@ -52,6 +53,20 @@ struct OpensWithMacTests {
         item.refuses = false
         opens.set(true)
         #expect(!opens.hasFailed)
+    }
+
+    @Test("ao apagar os dados, deixa de abrir com o Mac; recusado, diz onde se tira")
+    func erasingTurnsItOff() {
+        let item = Item()
+        let opens = OpensWithMac(item)
+        #expect(opens.turnOff().isEmpty && item.calls.isEmpty)
+        item.state = .waitsForThePerson
+        #expect(opens.turnOff().isEmpty && item.state == .off)
+        item.state = .on
+        item.refuses = true
+        #expect(opens.turnOff() == [EraseTexts.stillOpens])
+        #expect(item.calls == ["unregister", "unregister"])
+        #expect(OpensWithMac(nil).turnOff().isEmpty)
     }
 
     @Test("na demonstração, o interruptor mexe-se e o sistema fica como está")

@@ -88,6 +88,7 @@ struct SettingsView: View {
                         .buttonStyle(.glass)
                 }
             }
+            EraseSection().id("erase")
             Text(BridgeVersion.line(BridgeVersion.ours)).scaledFont(.callout).foregroundStyle(.tertiary).textSelection(.enabled)
         }
         .sheet(isPresented: $showsAutoAccept) {

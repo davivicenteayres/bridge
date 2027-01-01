@@ -10,9 +10,9 @@ use crate::link::Link;
 use crate::peers::MachineId;
 use crate::roster::{Keys, LIST, Roster, RosterError, lock_of, replace};
 
-const NEXT: &str = "again.next";
-const READY: &str = "again";
-const OLD: &str = "old-identity";
+pub(crate) const NEXT: &str = "again.next";
+pub(crate) const READY: &str = "again";
+pub(crate) const OLD: &str = "old-identity";
 const LET_GO: &str = "let-go";
 
 pub type MayGo<'a> = &'a dyn Fn(&BTreeSet<MachineId>) -> Option<Vec<CrossingId>>;

@@ -105,6 +105,26 @@ pub fn uninstall(system: &impl System, folder: &Path) -> Result<bool, Failed> {
     Ok(true)
 }
 
+pub fn stopped_while<T, E>(
+    system: &impl System,
+    folder: Option<&Path>,
+    acts: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    let Some(folder) = folder.filter(|it| is_installed(it)) else {
+        return acts();
+    };
+    let user = |words: &[&str]| system.run("systemctl", &[&["--user"], words].concat());
+    let was_on = user(&["is-active", NAME]).is_some();
+    let _ = user(&["stop", NAME]);
+    let done = acts();
+    if done.is_ok() {
+        let _ = uninstall(system, folder);
+    } else if was_on {
+        let _ = user(&["start", NAME]);
+    }
+    done
+}
+
 pub fn is_on(system: &impl System, folder: &Path) -> Known {
     if !is_installed(folder) {
         return Known::No;
@@ -215,6 +235,33 @@ mod tests {
         system.refuses = "disable";
         assert_eq!(uninstall(&system, &folder.0), Err(Failed::System));
         assert!(folder.0.join(NAME).exists());
+    }
+
+    #[test]
+    fn what_needs_it_stopped_leaves_it_out_only_when_it_was_done() {
+        let (folder, system) = (Folder::new(), Fake::default());
+        let units = Some(folder.0.as_path());
+        let none = stopped_while(&system, units, || Ok::<_, ()>(1));
+        assert!(none == Ok(1) && system.ran.borrow().is_empty());
+        install(&system, &folder.0, Path::new(PROGRAM)).unwrap();
+        let last = || system.ran.borrow().last().cloned().unwrap();
+        let refused = stopped_while(&system, units, || {
+            assert!(last().contains(" stop "));
+            Err::<(), _>(1)
+        });
+        assert!(refused == Err(1) && is_installed(&folder.0));
+        assert!(last().contains(" start "));
+        assert_eq!(stopped_while(&system, units, || Ok::<_, ()>(1)), Ok(1));
+        assert!(!is_installed(&folder.0));
+    }
+
+    #[test]
+    fn a_service_that_was_off_is_not_turned_on() {
+        let (folder, mut system) = (Folder::new(), Fake::default());
+        install(&system, &folder.0, Path::new(PROGRAM)).unwrap();
+        system.refuses = "is-active";
+        let _ = stopped_while(&system, Some(&folder.0), || Err::<(), _>(1));
+        assert!(!system.ran.borrow().iter().any(|it| it.contains(" start ")));
     }
 
     #[test]

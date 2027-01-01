@@ -7,6 +7,7 @@ mod computer;
 mod default_folder;
 pub mod demo;
 pub mod elo;
+pub mod erasing;
 mod fake;
 pub mod frame;
 #[cfg(test)]
