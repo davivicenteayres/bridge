@@ -19,8 +19,8 @@ function Test-Case([string]$What, [bool]$Ok, $Said) {
   $script:failed++
 }
 
-function Git([string]$In) {
-  $said = & git -C $In -c user.name=dev -c user.email=dev@example.invalid -c core.autocrlf=false @args
+function Invoke-Repo([string]$In) {
+  $said = & git.exe -C $In -c user.name=dev -c user.email=dev@example.invalid -c core.autocrlf=false @args
   if ($LASTEXITCODE -ne 0) { throw "git $args saiu com $LASTEXITCODE" }
   return $said
 }
@@ -36,36 +36,36 @@ function Invoke-Fetch {
 
 function Test-Refused([string]$What, [string]$Why) {
   $said = Invoke-Fetch
-  $kept = @(Git $there for-each-ref refs/kiwibridge)
+  $kept = @(Invoke-Repo $there for-each-ref refs/kiwibridge)
   Test-Case $What ($said.Code -eq 5 -and ($said.Lines -join " ") -like "*$Why*" -and $kept.Count -eq 0 -and -not (Test-Path "$bundle.checked")) $said
 }
 
 try {
-  Write-Output "test-windows-fetch: $(git --version)"
+  Write-Output "test-windows-fetch: $(git.exe --version)"
   New-Item -ItemType Directory -Force -Path $here, (Split-Path $bundle) | Out-Null
-  Git $here init -q -b main
+  Invoke-Repo $here init -q -b main
   [System.IO.File]::WriteAllText((Join-Path $here "a.txt"), ((1..4000 | ForEach-Object { "line $_" }) -join "`n"))
-  Git $here add -A
-  Git $here commit -q -m one
-  Git $home1 clone -q $here $there
-  $base = Git $here rev-parse HEAD
-  $blob = Git $here rev-parse HEAD:a.txt
+  Invoke-Repo $here add -A
+  Invoke-Repo $here commit -q -m one
+  Invoke-Repo $home1 clone -q $here $there
+  $base = Invoke-Repo $here rev-parse HEAD
+  $blob = Invoke-Repo $here rev-parse HEAD:a.txt
   $sha = [byte[]](0..19 | ForEach-Object { [Convert]::ToByte($blob.Substring($_ * 2, 2), 16) })
   foreach ($name in ".", "..", ".git", ".GIT", "git~1", "a/b", ".claude/settings.json") {
     $raw = Join-Path $home1 "raw"
     [System.IO.File]::WriteAllBytes($raw, [byte[]]([System.Text.Encoding]::ASCII.GetBytes("100644 $name`0") + $sha))
-    $tree = Git $here hash-object -t tree -w --literally $raw
-    $tip = Git $here commit-tree $tree -p $base -m bad
-    Git $here update-ref refs/heads/x $tip
-    Git $here bundle create -q $bundle refs/heads/x "^$base"
+    $tree = Invoke-Repo $here hash-object -t tree -w --literally $raw
+    $tip = Invoke-Repo $here commit-tree $tree -p $base -m bad
+    Invoke-Repo $here update-ref refs/heads/x $tip
+    Invoke-Repo $here bundle create -q $bundle refs/heads/x "^$base"
     Test-Refused "o nome '$name' é recusado" "o git recusou"
   }
   [System.IO.File]::AppendAllText((Join-Path $here "a.txt"), "`none more")
-  Git $here add -A
-  Git $here commit -q -m two
-  $tip = Git $here rev-parse HEAD
-  Git $here update-ref refs/heads/x $tip
-  Git $here bundle create -q $bundle refs/heads/x "^$base"
+  Invoke-Repo $here add -A
+  Invoke-Repo $here commit -q -m two
+  $tip = Invoke-Repo $here rev-parse HEAD
+  Invoke-Repo $here update-ref refs/heads/x $tip
+  Invoke-Repo $here bundle create -q $bundle refs/heads/x "^$base"
   $whole = [System.IO.File]::ReadAllBytes($bundle)
   $blank = [System.Text.Encoding]::GetEncoding(28591).GetString($whole).IndexOf("`n`n", [StringComparison]::Ordinal)
   [System.IO.File]::WriteAllBytes($bundle, [byte[]]$whole[0..$blank])
@@ -76,7 +76,7 @@ try {
   Test-Refused "um pacote cortado é recusado" "o git recusou"
   [System.IO.File]::WriteAllBytes($bundle, $whole)
   $said = Invoke-Fetch
-  Test-Case "um bom, apoiado no que já lá está, entra" ($said.Code -eq 0 -and (Git $there rev-parse $ref) -eq $tip -and -not (Test-Path "$bundle.checked")) $said
+  Test-Case "um bom, apoiado no que já lá está, entra" ($said.Code -eq 0 -and (Invoke-Repo $there rev-parse $ref) -eq $tip -and -not (Test-Path "$bundle.checked")) $said
 }
 finally {
   if (Test-Path -LiteralPath $home1) { Remove-Item -LiteralPath $home1 -Recurse -Force }

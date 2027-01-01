@@ -309,6 +309,7 @@ jobs:
         working-directory: .
         run: ./scripts/test-windows-side.ps1
       - name: the code that arrives is checked before it enters
+        timeout-minutes: 5
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-fetch.ps1
