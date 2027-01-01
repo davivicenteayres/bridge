@@ -283,7 +283,7 @@ try {
   Start-Step "fechar a janela deixa a Bridge na bandeja, e abri-la outra vez traz a mesma"
   $same = $bridge.Id
   if (-not $bridge.CloseMainWindow()) { throw "a Bridge não recebeu o pedido de fechar a janela." }
-  Wait-Until "a janela esconder-se" { $bridge.Refresh(); -not $bridge.HasExited -and $bridge.MainWindowHandle -eq [IntPtr]::Zero }
+  Wait-Until "a janela esconder-se" { -not (Test-Says "Agentes") }
   Start-Sleep -Seconds 3
   if ($bridge.HasExited) { throw "fechada a janela, a Bridge saiu." }
   $again = Start-Process -FilePath $App -PassThru
