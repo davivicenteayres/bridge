@@ -151,8 +151,11 @@ took
 step="tentar entrar na conta, e seguir sem ela"
 SECONDS=0
 press click "Entrar com GitHub"
+press says "Ainda tentando"
+screencapture -x "$shots/bridge-mac-first-waiting-$(git rev-parse --short=7 HEAD).png"
 press click "Entrar depois"
 echo "offline-mac: $step: $SECONDS s"
+[ "$SECONDS" -lt 10 ] || fail "a pessoa ficou $SECONDS s sem poder seguir, e o máximo é 10"
 [ "$(knocks accounts)" != 0 ] || fail "a entrada falhou sem chamar o servidor mudo: não prova nada"
 
 step="a primeira pergunta"
@@ -160,6 +163,10 @@ began
 press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 took
+
+step="o Windows de casa não responde"
+press says "O Windows não responde."
+[ "$(knocks ssh)" != 0 ] || fail "a Bridge não procurou o Windows: não prova nada"
 
 step="abrir um agente"
 began

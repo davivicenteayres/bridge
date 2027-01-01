@@ -56,6 +56,10 @@
       "pt": "Entrar depois",
       "en": "Sign in later"
     },
+    "stillTrying": {
+      "pt": "Sem resposta até agora. Ainda tentando…",
+      "en": "No response yet. Still trying…"
+    },
     "filmTold": {
       "pt": "No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com {locks}. Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste.",
       "en": "On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with {locks}. Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here."

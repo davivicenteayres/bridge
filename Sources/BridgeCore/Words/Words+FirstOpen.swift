@@ -22,6 +22,7 @@ extension Words {
         public static var notLinked: String { Language.now == .pt ? "Pode começar." : "You're ready to start." }
         public static var start: String { Language.now == .pt ? "Começar" : "Start" }
         public static var later: String { Language.now == .pt ? "Entrar depois" : "Sign in later" }
+        public static var stillTrying: String { Language.now == .pt ? "Sem resposta até agora. Ainda tentando…" : "No response yet. Still trying…" }
         public static func filmTold(locks: String) -> String {
             Language.now == .pt
                 ? "No outro computador, abra a Bridge e entre com a mesma conta. Digite em cada um o número que aparece no outro e confirme com \(locks). Depois, o outro computador aparece na aba Ponte, e abrir um agente nele é igual a abrir neste."

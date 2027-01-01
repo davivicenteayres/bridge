@@ -28,6 +28,7 @@ const ana: You = {
   hasAccountPhoto: true,
   usesAccountPhoto: false,
 };
+const late = () => new Promise<void>((done) => void setTimeout(done, 60));
 const settle = () => new Promise<void>((done) => void setTimeout(done, 0));
 
 function fake(unasked: (request: AccountRequest) => Unasked | null = () => null, types = true) {
@@ -69,6 +70,7 @@ function fake(unasked: (request: AccountRequest) => Unasked | null = () => null,
       return Promise.resolve(kind === "jpeg" ? "dots" : null);
     },
     () => fronts.push(asked.length),
+    20,
   );
   store.hear({ kind: "you", you: ana });
   const end = async (ended: AccountEnded) => {
@@ -125,6 +127,31 @@ test("a login that fails says why, counts, and asks the account before anything 
     expect(asked.at(-1)?.kind).toBe("account");
     store.hear({ kind: "closed", left: [asked.length] });
   }
+});
+
+test("a login with no answer says so, goes on trying, and stops for good when given up", async () => {
+  const { store, asked, cancelled, fronts, end } = fake();
+  store.login("github");
+  expect(store.read()).toMatchObject({ isSilent: false, hasGivenUp: false });
+  await late();
+  expect(store.read()).toMatchObject({ isSilent: true, login: { at: "asking" } });
+  expect(cancelled).toEqual([]);
+  store.giveUp("login");
+  expect(store.read()).toMatchObject({ login: null, hasGivenUp: true });
+  expect(cancelled).toEqual([1]);
+  store.hear({ kind: "opens", errand: 1 });
+  expect(store.read().login).toBeNull();
+  expect(fronts).toEqual([]);
+  await settle();
+  store.login("github");
+  expect(store.read()).toMatchObject({ isSilent: false, hasGivenUp: false });
+  await settle();
+  const errand = asked.length;
+  store.hear({ kind: "opens", errand });
+  await late();
+  expect(store.read()).toMatchObject({ isSilent: false, login: { at: "browser" } });
+  await end({ entered: { name: "Ana" } });
+  expect(store.read()).toMatchObject({ isIn: true, login: null });
 });
 
 test("giving up right after asking asks nothing", async () => {

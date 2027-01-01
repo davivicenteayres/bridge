@@ -1289,10 +1289,10 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 6, "light"), @("waiting", "waiting", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
-    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $want = @{ login = "Entrar com GitHub"; waiting = "Ainda tentando"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
     $large = "$($sample[4])"
     $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
     if ($large) { $options += @("--demo-text-size", "maximo") }
