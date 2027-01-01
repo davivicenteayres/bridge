@@ -198,6 +198,14 @@ jobs:
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         timeout-minutes: 3
         run: scripts/opens-mac.sh
+      - name: app / with no internet and a server that never answers, the Bridge does all it does at home
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 6
+        run: scripts/offline-mac.sh buttons
+      - name: test / with no internet, the whole home road
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 5
+        run: scripts/offline-mac.sh home
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
         with:
