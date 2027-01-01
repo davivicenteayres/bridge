@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use crate::readiness::Known;
 
-const NAME: &str = "bridge-host.service";
+pub const NAME: &str = "bridge-host.service";
 const MARK: &str = "# Escrito pelo bridge-host. Para o tirar: bridge-host uninstall\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +50,7 @@ fn text(program: &Path) -> Option<String> {
         format!(
             "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nExecStart=\"{path}\"\n\
              KillMode=process\nRestart=on-failure\nRestartSec=5\n\
-             RestartPreventExitStatus=2 3\n\n[Install]\nWantedBy=default.target\n"
+             RestartPreventExitStatus=2 3 5\n\n[Install]\nWantedBy=default.target\n"
         )
     })
 }

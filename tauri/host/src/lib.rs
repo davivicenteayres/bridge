@@ -6,6 +6,8 @@ pub mod account;
 #[cfg(unix)]
 pub mod allowing;
 pub mod called;
+#[cfg(unix)]
+pub mod checking;
 #[cfg(all(windows, not(feature = "keys-from-the-bridge")))]
 pub mod chip;
 #[cfg(unix)]

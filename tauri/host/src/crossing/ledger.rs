@@ -349,6 +349,23 @@ impl Ledger {
         Ok(ledger)
     }
 
+    pub fn is_all_read_at(folder: &Path) -> Result<bool, LedgerError> {
+        let lock = match File::open(folder.join("lock")) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => return Ok(!folder.exists()),
+            lock => lock?,
+        };
+        match lock_soon(&lock) {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(LedgerError::AlreadyOpen),
+            Err(TryLockError::Error(why)) => return Err(why.into()),
+        }
+        let ledger = Self {
+            folder: folder.to_owned(),
+            turn: Mutex::new(lock),
+        };
+        ledger.read_all().map(|_| true).or(Ok(false))
+    }
+
     pub fn folder(&self) -> &Path {
         &self.folder
     }

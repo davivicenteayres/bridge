@@ -115,7 +115,7 @@ impl World for Machine {
             return true;
         }
         let mine = sum_of(&self.places.program()).unwrap();
-        if is_halfway(&self.places, &mine) {
+        if is_halfway(&self.places, &self.places.program()) {
             it_opened(&self.places).unwrap();
         }
         self.runs.replace(Some(mine));

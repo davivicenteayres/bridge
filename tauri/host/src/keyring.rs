@@ -70,9 +70,23 @@ pub fn list_or_new(
     now: u64,
 ) -> Result<Roster<Keyring>, ListError> {
     finish(folder, link.as_ref()).map_err(ListError::List)?;
+    tidied(opened(folder, link)?, now)
+}
+
+fn opened(folder: &Path, link: Option<Arc<Link>>) -> Result<Roster<Keyring>, ListError> {
     let mut keys = Keyring::at(folder).map_err(|why| ListError::Identity(why.kind()))?;
     keys.link = link;
-    let mut list = Roster::open(folder, role_here(), keys).map_err(ListError::List)?;
+    Roster::open(folder, role_here(), keys).map_err(ListError::List)
+}
+
+pub fn list_as_it_is(folder: &Path) -> Result<Roster<Keyring>, ListError> {
+    if !folder.join(IDENTITY).is_file() {
+        return Err(ListError::Identity(io::ErrorKind::NotFound));
+    }
+    opened(folder, None)
+}
+
+pub fn tidied(mut list: Roster<Keyring>, now: u64) -> Result<Roster<Keyring>, ListError> {
     list.drop_the_late(now).map_err(ListError::List)?;
     let _ = delete_left_keys(&mut list);
     Ok(list)

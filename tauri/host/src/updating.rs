@@ -8,6 +8,7 @@ use aws_lc_rs::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 
 use crate::disk::lock_soon;
+use crate::service::NAME as UNIT;
 
 const PROGRAM: &str = "bridge-host";
 const NEW: &str = ".bridge-host.novo";
@@ -79,6 +80,14 @@ struct Note {
 }
 
 impl Places {
+    pub fn of(home: &Path, units: &Path, ours: &Path) -> Self {
+        Self {
+            programs: home.join(".local").join("bin"),
+            unit: units.join(UNIT),
+            ours: ours.to_owned(),
+        }
+    }
+
     pub fn program(&self) -> PathBuf {
         self.programs.join(PROGRAM)
     }
@@ -351,9 +360,10 @@ fn go_back(world: &impl World, places: &Places, note: &Note) -> Result<(), Refus
     delete(&places.before()).map_err(failed)
 }
 
-pub fn is_halfway(places: &Places, mine: &str) -> bool {
+pub fn is_halfway(places: &Places, mine: &Path) -> bool {
     match places.read_note() {
-        Ok(note) => note.is_some_and(|it| it.new == mine),
+        Ok(Some(note)) => sum_of(mine).map_or(true, |mine| note.new == mine),
+        Ok(None) => false,
         Err(_) => true,
     }
 }

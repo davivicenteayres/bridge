@@ -53,6 +53,7 @@ pub enum Verdict {
     Open,
     NoBridge,
     Privileged,
+    DoesNotRead,
 }
 
 impl Verdict {
@@ -60,6 +61,7 @@ impl Verdict {
         match self {
             Self::Open | Self::NoBridge => 0,
             Self::Privileged => 3,
+            Self::DoesNotRead => 5,
         }
     }
 }
