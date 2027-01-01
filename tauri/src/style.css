@@ -2000,7 +2000,7 @@ dialog > .window-buttons {
 }
 
 .host-rows.is-old {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 .host-rows {
@@ -2891,6 +2891,16 @@ body:has(.join-card) .footer > .secondary {
 
 .ask-steps {
   padding-left: 1.4em;
+}
+
+.ask-head {
+  margin-bottom: 4px;
+}
+
+.glass .capsule.erase-open {
+  justify-self: start;
+  align-self: flex-start;
+  color: var(--red-text);
 }
 
 .ask-details > summary {

@@ -13,6 +13,7 @@ pub mod giving;
 pub mod going;
 #[cfg(test)]
 mod tests;
+mod tries;
 
 const MOST_ANSWERED: usize = 8;
 

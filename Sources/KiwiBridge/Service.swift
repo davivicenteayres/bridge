@@ -144,11 +144,11 @@ final class DemoService: BridgeService {
     let state = DemoState()
 
     func status() async -> BridgeStatus {
-        try? await Task.sleep(for: .milliseconds(300))
+        let on = await state.working
+        try? await Task.sleep(for: await state.readingTakes)
         if CommandLine.arguments.contains("--demo-offline") {
             return BridgeStatus(windows: .unreachable, elapsedSeconds: 4.5)
         }
-        let on = await state.working
         return BridgeStatus(
             windows: .reachable,
             windowsMemory: Memory(usedBytes: on ? 9_200_000_000 : 6_100_000_000, totalBytes: 34_115_350_528),
@@ -332,6 +332,8 @@ actor DemoState {
         return crossed.remove(at: i).record
     }
     func setWorking(_ on: Bool) { working = on }
+    var readingTakes: Duration = .milliseconds(300)
+    func read(in time: Duration) { readingTakes = time }
     var parked: [ParkedSession] { demoParked.withLock { $0 } }
     func park(_ session: ParkedSession) { demoParked.withLock { $0.append(session) } }
     func unparkAll() { demoParked.withLock { $0 = [] } }

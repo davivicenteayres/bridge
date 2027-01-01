@@ -10,6 +10,8 @@ private actor PatientDesk: HostDesk {
     private var last: UInt64 = 0
     init() { (events, _) = AsyncStream.makeStream() }
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last

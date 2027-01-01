@@ -9,6 +9,8 @@ private final class QuietDesk: HostDesk {
     let events: AsyncStream<HostEvent>
     init() { (events, _) = AsyncStream.makeStream() }
     func start() async {}
+    func stop() async {}
+    func resume() async {}
     func number() async -> UInt64 { 1 }
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked) { throw .notOpen }
     func cancel(_ errand: UInt64) async {}
@@ -23,6 +25,8 @@ private actor CountingDesk: HostDesk {
     private var last: UInt64 = 0
     init() { (events, _) = AsyncStream.makeStream() }
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last

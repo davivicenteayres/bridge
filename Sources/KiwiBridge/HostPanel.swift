@@ -496,7 +496,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
-        .opacity(isOld ? 0.7 : 1)
+        .opacity(isOld ? 0.85 : 1)
         .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 

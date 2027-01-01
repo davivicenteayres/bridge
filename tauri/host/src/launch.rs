@@ -30,11 +30,19 @@ pub enum Command<'a> {
     StartOver { anyway: bool },
     FindClaude,
     Uninstall { anyway: bool },
+    Erase(Erase),
     Install { sets_aside: bool },
     Status,
     Version,
     Allow { off: bool },
     Folder(Folders<'a>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Erase {
+    Asks,
+    Now { in_a_box: bool },
+    OnlyTheRest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,6 +135,10 @@ pub fn command_of<'a>(words: &[&'a str]) -> Option<Command<'a>> {
         ["find-claude"] => Some(Command::FindClaude),
         ["uninstall"] => Some(Command::Uninstall { anyway: false }),
         ["uninstall", "--anyway"] => Some(Command::Uninstall { anyway: true }),
+        ["erase"] => Some(Command::Erase(Erase::Asks)),
+        ["erase", "--yes"] => Some(Command::Erase(Erase::Now { in_a_box: false })),
+        ["erase", "--yes", "--box"] => Some(Command::Erase(Erase::Now { in_a_box: true })),
+        ["erase", "--rest"] => Some(Command::Erase(Erase::OnlyTheRest)),
         ["install"] => Some(Command::Install { sets_aside: false }),
         ["install", "--set-aside"] => Some(Command::Install { sets_aside: true }),
         ["status"] => Some(Command::Status),
@@ -302,6 +314,21 @@ mod tests {
                 Some(Command::Uninstall { anyway: true }),
             ),
             (&["uninstall", "--all"], None),
+            (&["erase"], Some(Command::Erase(Erase::Asks))),
+            (
+                &["erase", "--yes"],
+                Some(Command::Erase(Erase::Now { in_a_box: false })),
+            ),
+            (
+                &["erase", "--yes", "--box"],
+                Some(Command::Erase(Erase::Now { in_a_box: true })),
+            ),
+            (
+                &["erase", "--rest"],
+                Some(Command::Erase(Erase::OnlyTheRest)),
+            ),
+            (&["erase", "--box"], None),
+            (&["erase", "KiwiBridge"], None),
             (&["install"], Some(Command::Install { sets_aside: false })),
             (
                 &["install", "--set-aside"],

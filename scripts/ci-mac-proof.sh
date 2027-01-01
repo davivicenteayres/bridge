@@ -6,12 +6,12 @@ usage() {
 usage: ci-mac-proof.sh COMMIT [LIMIT]
 
 Walks back from COMMIT by first parent, up to LIMIT commits (20), and prints
-the first one whose exact tree passed mac / tests and app:
+the first one whose exact tree passed mac / tests and app and mac / prints:
 
   <commit> <run id> <sha the prints of that run carry>
 
-The proof is the artifact mac-tree-<tree>, that the Mac job leaves only when
-every step passed. One from a fork does not count. Needs GH_TOKEN and
+The proof is the artifact mac-tree-<tree>, that mac / prints leaves only when
+every step passed, of it and of mac / tests and app. One from a fork does not count. Needs GH_TOKEN and
 GITHUB_REPOSITORY.
 
 Exit: 0 found; 1 none, or GitHub did not answer; 2 bad usage.

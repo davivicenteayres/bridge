@@ -3,6 +3,8 @@ import Foundation
 public protocol HostDesk: Sendable {
     var events: AsyncStream<HostEvent> { get }
     func start() async
+    func stop() async
+    func resume() async
     func number() async -> UInt64
     func ask(_ request: HostRequest, as errand: UInt64) async throws(HostUnasked)
     func cancel(_ errand: UInt64) async
@@ -65,6 +67,8 @@ public actor DemoHostDesk: HostDesk {
     }
 
     public func start() {}
+    public func stop() {}
+    public func resume() {}
 
     public func number() -> UInt64 {
         last += 1

@@ -61,10 +61,14 @@ pub(super) fn given(name: &str) -> PathBuf {
 
 impl Place {
     fn new(name: &'static str, controls: bool) -> Self {
+        Self::of(given("KB_REAL_HOST"), name, controls)
+    }
+
+    fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
         let root = given("KB_TWO_FOLDER").join(name);
         std::fs::create_dir_all(root.join(PROJECT)).unwrap();
         let programs = Programs {
-            host: given("KB_REAL_HOST"),
+            host,
             claude: given("KB_FAKE_CLAUDE"),
             windows: None,
         };
@@ -225,6 +229,11 @@ impl Place {
         drop(keyboard);
         let said = program.wait_with_output().unwrap();
         String::from_utf8(said.stdout).unwrap()
+    }
+
+    fn now_runs(mut self, host: &Path) -> Self {
+        host.clone_into(&mut self.programs.host);
+        self
     }
 
     fn claude(&self, words: &[&str]) -> String {
@@ -537,6 +546,10 @@ impl Computer {
 
     pub(super) fn reopens(self) -> Self {
         self.closes().opens()
+    }
+
+    fn changes_to(self, host: &Path) -> Self {
+        self.closes().now_runs(host).opens()
     }
 
     pub(super) fn dies(&mut self) {
@@ -1201,4 +1214,144 @@ fn a_copied_computer_is_caught_with_the_server_silent_and_the_good_one_comes_bac
     let caught = is_copied_and_caught(home, server, &on);
     the_server_answers(true);
     caught.the_good_one_comes_back();
+}
+
+struct Pair {
+    home: Computer,
+    server: Computer,
+    on: String,
+    agent: String,
+}
+
+impl Pair {
+    fn awake_on(one: &Computer) -> Value {
+        let agent = one.agent("docs-1").unwrap();
+        assert!(!agent["pid"].is_null(), "{agent}");
+        agent["pid"].clone()
+    }
+
+    fn still_works(&mut self, how: &str) {
+        step(&format!(
+            "{how}: veem-se sem juntar de novo, e a mensagem chega"
+        ));
+        let list = self.home.reaches(&self.on);
+        assert!(is_listed(&list, &self.agent), "{list}");
+        let presets = list["presets"].as_array().unwrap();
+        let preset = self.server.place.preset.as_str();
+        assert!(presets.iter().any(|it| it["id"] == preset), "{list}");
+        assert_eq!(list["projects"], json!([PROJECT]));
+        let saying = json!({"agent": self.agent, "text": how});
+        let said = self
+            .home
+            .does(&json!({"say": {"on": self.on, "saying": saying}}));
+        assert_eq!(said["done"]["said"], "delivered", "{how}: {said}");
+        assert!(self.server.place.talk(&self.agent).contains(how));
+    }
+
+    fn goes_and_comes_back(&mut self, how: &str) {
+        step(&format!("{how}: trazer e levar de volta"));
+        let (on, agent) = (&self.on, &self.agent);
+        let landing = |place: &Place| json!({"kind": "claude", "name": "docs-1", "preset": place.preset, "project": PROJECT});
+        let landing_here = landing(&self.home.place);
+        let bring = json!({"bringHere": {"from": on, "agent": agent, "landing": landing_here}});
+        let moved = self.home.does(&bring);
+        assert_eq!(moved["moved"]["arrived"], "awake", "{how}: {moved}");
+        assert_eq!(self.server.agent("docs-1"), None);
+        assert_eq!(&self.home.id_of("docs-1"), agent);
+        assert!(self.home.place.talk(agent).contains(how));
+        let landing_there = landing(&self.server.place);
+        let send = json!({"sendAway": {"to": on, "agent": agent, "landing": landing_there}});
+        let moved = self.home.does(&send);
+        assert_eq!(moved["moved"]["arrived"], "awake", "{how}: {moved}");
+        assert_eq!(self.home.agent("docs-1"), None);
+        assert_eq!(&self.server.id_of("docs-1"), agent);
+    }
+
+    fn changes(mut self, home: &Path, server: &Path, how: &str) -> Self {
+        let pid = Self::awake_on(&self.server);
+        if self.home.place.programs.host != home {
+            self.home = self.home.changes_to(home);
+        }
+        if self.server.place.programs.host != server {
+            self.server = self.server.changes_to(server);
+        }
+        assert_eq!(Self::awake_on(&self.server), pid, "{how}: the agent stays");
+        self.still_works(how);
+        self.goes_and_comes_back(how);
+        self
+    }
+
+    fn changes_halfway(mut self, home: &Path, how: &str) -> Self {
+        step(&format!(
+            "{how}: a mudança a meio desfaz-se, e o agente volta"
+        ));
+        let on = json!(self.on);
+        let sha = seen(&mut self.home, &on, &self.agent);
+        let landing = json!({"kind": "claude", "name": "docs-1", "preset": self.home.place.preset, "project": PROJECT});
+        let bring = json!({"bringHere": {"from": on, "agent": self.agent, "landing": landing, "code": sha}});
+        let errand = self.home.wants(&bring);
+        let (which, asked) = asks_first(&mut self.home, errand);
+        assert_eq!(which, "ordersClaude", "{asked}");
+        self.home.dies();
+        self.home = self.home.place.now_runs(home).opens();
+        let server = &self.server;
+        let is_back = || {
+            let agent = server.agent("docs-1");
+            agent.is_some_and(|it| !it["pid"].is_null())
+        };
+        until_true("the agent is back", is_back);
+        is_untouched(&self.home);
+        assert_eq!(self.home.agent("docs-1"), None);
+        self.still_works(how);
+        self
+    }
+
+    fn has_code(&self) {
+        let there = &self.server.place;
+        there.git(&["init", "-q", "-b", "main"]);
+        there.write("a.txt", "a\n");
+        there.git(&["add", "-A"]);
+        there.git(&["commit", "-qm", "first"]);
+        let source = there.root.join(PROJECT);
+        let source = source.to_str().unwrap();
+        self.home.place.git(&["clone", "-q", source, "."]);
+        there.write(".claude/settings.json", "{}\n");
+    }
+}
+
+#[test]
+#[ignore = "opens two real programs on the network and a server: only the CI runs it"]
+fn an_update_on_one_side_at_a_time_and_the_way_back_lose_nothing() {
+    let (before, now) = (given("KB_BEFORE_HOST"), given("KB_REAL_HOST"));
+    let opens = |name, controls| Place::of(before.clone(), name, controls).opens();
+    let (mut home, mut server) = (opens("home-before", true), opens("server-before", false));
+    step("com a versão de antes nos dois: entrar, juntar e abrir um agente");
+    home.enters();
+    server.enters();
+    let here = home.wants(&json!("join"));
+    let [here, _] = join(&mut home, here, &mut server, true);
+    let on = text(&here["joined"]["machine"]);
+    server.place.types(&["allow"], "s\ns\n");
+    home.reaches(&on);
+    let preset = &server.place.preset;
+    let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": "docs-1", "message": "olá"});
+    let opened = home.does(&json!({"open": {"on": on, "opening": opening}}));
+    assert_eq!(opened["done"]["opened"]["name"], "docs-1", "{opened}");
+    let agent = server.id_of("docs-1");
+    let mut pair = Pair {
+        home,
+        server,
+        on,
+        agent,
+    };
+    pair.still_works("antes de atualizar");
+    pair = pair
+        .changes(&before, &now, "novo só em quem recebe")
+        .changes(&now, &before, "novo só em quem manda")
+        .changes(&now, &now, "novo nos dois")
+        .changes(&before, &before, "de volta à versão de antes")
+        .changes(&now, &now, "novo nos dois outra vez");
+    pair.has_code();
+    pair.changes_halfway(&before, "voltar atrás a meio de uma mudança")
+        .changes_halfway(&now, "atualizar a meio de uma mudança");
 }

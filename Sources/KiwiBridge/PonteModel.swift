@@ -141,7 +141,7 @@ extension AppModel {
             crossing?.finished = true
             if everyone, mode == .code {
                 crossing?.freedWindows = true
-                switchMode(to: .game(now: false))
+                await runSwitch(to: .game(now: false))
             }
         }
     }
@@ -205,12 +205,6 @@ extension AppModel {
             }
             crossing?.finished = true
         }
-    }
-
-    private func refreshAfterMove() async {
-        for _ in 0..<100 where isRefreshing { try? await Task.sleep(for: .milliseconds(50)) }
-        forgetWindowsSessions()
-        await refresh()
     }
 
     func cancelCrossing() {

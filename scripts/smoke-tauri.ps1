@@ -840,7 +840,11 @@ function Test-WaitForTheOld {
     Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
   }
   finally {
-    foreach ($one in @($late, $new)) { if ($null -ne $one -and -not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null } }
+    foreach ($one in @($late, $new)) {
+      if ($null -eq $one) { continue }
+      if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
+      if (-not $one.WaitForExit(10000)) { throw "a Bridge (pid $($one.Id)) não fechou em 10 s depois do taskkill /F." }
+    }
     if ($held) { $place.ReleaseMutex() }
     $place.Dispose()
     $notice.Dispose()
@@ -1256,6 +1260,27 @@ if ($Demo) {
     }
     finally {
       if (-not $plain.HasExited) { & taskkill /PID $plain.Id /T /F | Out-Null }
+    }
+  }
+  foreach ($side in @("dark", "light")) {
+    $card = "Apagar os dados da Bridge neste computador"
+    $stays = "Nada foi apagado."
+    $erase = Open-Bridge @("--demo", "--section", "settings", "--demo-$side", "--demo-scroll-to", "erase")
+    try {
+      $page = Wait-Page $erase { param($seen) $seen -contains $card } "na Ajustes ($side), com --demo-scroll-to erase" -Visible
+      if (-not $page.Ready) { Fail-Page $page "o fim da Ajustes devia ter o cartão '$card'. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-$side-$sha.png") (Set-ShotFrame $erase "no cartão '$card'")
+      Invoke-Named $page "Apagar…"
+      $page = Wait-Page $erase { param($seen) ($seen -contains "O que sai") -and ($seen -contains "O que fica") } "na pergunta antes de apagar ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "a pergunta devia dizer o que sai e o que fica. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-ask-$side-$sha.png") (Set-ShotFrame $erase "na pergunta antes de apagar")
+      Invoke-Named $page "Apagar"
+      $page = Wait-Page $erase { param($seen) ("$seen").Contains($stays) } "na recusa ($side)" -Visible
+      if (-not $page.Ready) { Fail-Page $page "na demonstração, apagar devia ser recusado. O que se vê: $($page.Texts -join ' | ')" }
+      Save-Screen (Join-Path $shots "bridge-windows-erase-refused-$side-$sha.png") (Set-ShotFrame $erase "na recusa")
+    }
+    finally {
+      if (-not $erase.HasExited) { & taskkill /PID $erase.Id /T /F | Out-Null }
     }
   }
   Test-MinimizeAndBack
