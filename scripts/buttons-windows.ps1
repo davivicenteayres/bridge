@@ -139,9 +139,9 @@ function Open-Bridge {
   Clear-OtherWindows $script:bridge.Id
 }
 
-function Close-Bridge {
-  if (-not $bridge.CloseMainWindow()) { throw "a Bridge não recebeu o pedido de fechar." }
-  if (-not $bridge.WaitForExit(20000)) { throw "a Bridge não fechou em 20 s." }
+function Stop-Bridge {
+  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Until "a Bridge sair" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
 }
 
 try {
@@ -151,6 +151,7 @@ try {
   New-Item -ItemType Directory -Force -Path (Split-Path $claude), $fakeHome | Out-Null
   Copy-Item -LiteralPath $Fake -Destination $claude
   $env:KB_FAKE_CLAUDE_HOME = $fakeHome
+  $env:BRIDGE_LANGUAGE = "pt"
   Assert-Count 0 "Antes de abrir a Bridge."
 
   Start-Step "a primeira abertura, sem Mac e sem conta"
@@ -270,7 +271,7 @@ try {
   Wait-Until "'Escuro' ficar escolhido" { Test-Chosen "Escuro" }
   Push-Button "Reduzido"
   Wait-Until "'Reduzido' ficar escolhido" { Test-Chosen "Reduzido" }
-  Close-Bridge
+  Stop-Bridge
   Open-Bridge
   Push-Button "Ajustes"
   Wait-Until "'Escuro' continuar escolhido" { Test-Chosen "Escuro" }
@@ -278,7 +279,20 @@ try {
   Save-Window "buttons-4-kept"
   Push-Button "Agentes"
   Wait-Says $noMac
-  Close-Bridge
+
+  Start-Step "fechar a janela deixa a Bridge na bandeja, e abri-la outra vez traz a mesma"
+  $same = $bridge.Id
+  if (-not $bridge.CloseMainWindow()) { throw "a Bridge não recebeu o pedido de fechar a janela." }
+  Wait-Until "a janela esconder-se" { $bridge.Refresh(); -not $bridge.HasExited -and $bridge.MainWindowHandle -eq [IntPtr]::Zero }
+  Start-Sleep -Seconds 3
+  if ($bridge.HasExited) { throw "fechada a janela, a Bridge saiu." }
+  $again = Start-Process -FilePath $App -PassThru
+  $null = $again.Handle
+  Wait-Says $noMac
+  if (-not $again.WaitForExit(20000)) { throw "ficaram duas Bridges abertas." }
+  $open = @(Get-Process -Name bridge).Id
+  if ("$open" -ne "$same") { throw "devia continuar a mesma Bridge ($same), e há: $open." }
+  Stop-Bridge
   Write-Host "buttons-windows: sem Mac nenhum, a Bridge que vai para as pessoas abre, lista, abre, escreve e para agentes do Windows; presets e Ajustes guardam, e cancelar não muda nada."
 }
 catch {
