@@ -13,6 +13,7 @@ use super::{AgentKind, Core, Outcome, Still, Why, go, held};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::bundle::{BundleError, Total, pack, weigh};
 use crate::crossing::home::{Home, Talk, TalkId};
+use crate::crossing::ledger::Stands;
 use crate::crossing::ledger::{
     Code, Crossing, CrossingId, Holds, Landing, LedgerError, LeftOut, Phase, Process, Proof, Stood,
     Stopped,
@@ -82,6 +83,14 @@ pub enum Following {
     GiveWay {
         crossing: CrossingId,
     },
+    Two {
+        crossing: CrossingId,
+        here: Stands,
+    },
+    Choose {
+        crossing: CrossingId,
+        stays_there: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +123,8 @@ pub enum Followed {
     NeverArrives,
     ThePersonTurnedItOn,
     GaveWay,
+    Agreed,
+    Stands(Stands),
 }
 
 pub struct Mover {
@@ -169,6 +180,11 @@ impl Core {
             Following::Release { crossing, total } => self.release(from, &crossing, total).await,
             Following::Back { crossing } => self.back(from, &crossing).await,
             Following::GiveWay { crossing } => self.give_way(from, &crossing).await,
+            Following::Two { crossing, here } => self.hears_of_two(from, &crossing, here).await,
+            Following::Choose {
+                crossing,
+                stays_there,
+            } => self.hears_a_choice(from, &crossing, stays_there).await,
             Following::Fits { agent, landing } => {
                 let mut landing = landing;
                 landing.through = self.through(from, &agent, landing.through)?;
@@ -391,6 +407,9 @@ impl Core {
         let left = packed.and_then(|total| {
             go(still)?;
             ledger.weighed(id, from, total).map_err(refused)?;
+            if let Ok(parted) = std::fs::metadata(&talk.file) {
+                ledger.parted_at(id, parted.len()).map_err(refused)?;
+            }
             ledger.sent(id, from, now()).map_err(refused)?;
             Ok(Leaving {
                 total,
@@ -508,7 +527,7 @@ impl Core {
         let released = ledger.stopped_after_coming_back(&known.id, known.with, total, now());
         released.map_err(refused)?;
         Ok(Followed::Released {
-            still_listed: listed.is_some(),
+            still_listed: !self.leaves_the_list(known).await,
         })
     }
 

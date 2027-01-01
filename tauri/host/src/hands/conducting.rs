@@ -652,7 +652,12 @@ impl CoreHands {
             agent: known.agent.clone(),
         };
         let arrival = match insist(|| far.follow(&fate)).await {
-            Ok(Outcome::Followed(Followed::NeverArrives | Followed::GaveWay)) => {
+            Ok(Outcome::Followed(Followed::NeverArrives)) => {
+                self.0.is_told(id);
+                return Moved::Stayed(why);
+            }
+            Ok(Outcome::Followed(Followed::GaveWay)) => {
+                let _is_known_there = self.0.tells_of_two(far, id).await;
                 self.0.is_told(id);
                 return Moved::Stayed(why);
             }
@@ -660,6 +665,9 @@ impl CoreHands {
             Ok(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
             _ => return Moved::Unsettled(why),
         };
+        if self.0.tells_of_two(far, id).await == Err(Because::LineLost) {
+            return Moved::Unsettled(Because::LineLost);
+        }
         let Some(total) = known.total else {
             return Moved::Unsettled(Because::Refused(Why::CrossingsUnread));
         };
@@ -771,6 +779,9 @@ impl CoreHands {
                 arrived(arrival, still_listed)
             }
             Ok(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
+                if self.0.tells_of_two(far, &known.id).await == Err(Because::LineLost) {
+                    return Moved::Unsettled(Because::LineLost);
+                }
                 let way = Following::GiveWay {
                     crossing: known.id.clone(),
                 };
@@ -830,6 +841,10 @@ impl CoreHands {
         let holding = core.mover()?.arrivals.ledger().holding(&known.agent);
         let is_the_one = holding.map_err(refused)?.is_some_and(|it| it.id == *id);
         match (known.phase, may) {
+            (_, May::TurnOn) if known.two.is_some() => Err(Why::CrossingClosed),
+            (_, May::TurnOnAnyway) if core.waits_for_the_other(&known) => {
+                core.the_person_turns_on(&known).await
+            }
             (Phase::Paused, May::TurnOn) if is_the_one => core.back_from_pause(&known).await,
             (Phase::Arrived | Phase::Back, May::TurnOn) | (Phase::Sent, May::TurnOnAnyway)
                 if is_the_one =>
@@ -893,7 +908,7 @@ impl CoreHands {
 }
 
 impl Core {
-    async fn the_person_turns_on(&self, known: &Crossing) -> Result<Followed, Why> {
+    pub(super) async fn the_person_turns_on(&self, known: &Crossing) -> Result<Followed, Why> {
         let mover = self.mover()?;
         self.nobody_awake(&known.agent).await?;
         if let Some(landing) = &known.landing {
@@ -1026,7 +1041,7 @@ fn stayed(back: Result<Followed, Why>, why: Because) -> Moved {
     }
 }
 
-async fn insist<F: Future<Output = Result<Outcome, Lost>>>(
+pub(super) async fn insist<F: Future<Output = Result<Outcome, Lost>>>(
     ask: impl Fn() -> F,
 ) -> Result<Outcome, Lost> {
     let mut tries = 0;

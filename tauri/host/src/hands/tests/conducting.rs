@@ -1034,3 +1034,259 @@ async fn forgetting_the_other_brings_the_agent_back_unless_it_may_be_awake_there
         }
     }
 }
+
+async fn both_told(brings: bool) -> (There, There, CrossingId) {
+    let (here, there) = two_awake(brings).await;
+    here.hands.is_here(MAC);
+    there.hands.is_here(THERE);
+    let ends = here.hands.settle(&Wire::new(&there, None)).await;
+    assert_eq!(ends[0].1, Moved::Unsettled(Because::TwoAwake));
+    let id = ends[0].0.clone();
+    for side in [&here, &there] {
+        assert_eq!(one_card(side).await, Some(May::Choose), "{brings}");
+    }
+    (here, there, id)
+}
+
+async fn one_card(side: &There) -> Option<May> {
+    let stuck = side.hands.stuck().await.unwrap();
+    assert!(stuck.len() < 2, "{stuck:?}");
+    stuck.first().map(|one| one.may)
+}
+
+fn back<'a>(here: &'a There, fault: Option<(usize, Fault)>) -> Wire<'a> {
+    let mut wire = Wire::new(here, fault);
+    wire.ids = [THERE, MAC];
+    wire
+}
+
+fn sleeps(side: &There) {
+    side.agent().status = None;
+}
+
+async fn lost(loser: &There, far: &Wire<'_>, id: &CrossingId) {
+    let claim = loser.hands.claims(far, id, true).await.ok().unwrap();
+    loser.hands.stops_here(&claim).await.unwrap();
+    let patience = std::time::Duration::from_secs(15);
+    let ended = loser.hands.settle_after_choosing(far, &claim, patience);
+    assert!(!matches!(ended.await.unwrap(), Moved::Unsettled(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_person_chooses_who_stays_and_the_other_stops_and_is_locked() {
+    for brings in [false, true] {
+        for stays_there in [false, true] {
+            let case = format!("{brings} {stays_there}");
+            let (here, there, id) = both_told(brings).await;
+            let (loser, winner) = if stays_there {
+                (&here, &there)
+            } else {
+                (&there, &here)
+            };
+            let far = if stays_there {
+                Wire::new(&there, None)
+            } else {
+                back(&here, None)
+            };
+            let talk = fs::read(talk_of(&loser.place)).unwrap();
+            lost(loser, &far, &id).await;
+            assert!(!awake(loser) && awake(winner), "{case}");
+            assert!(!loser.agent().is_listed, "{case}");
+            assert_eq!(loser.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            assert_ne!(winner.say().await, Outcome::NotDone(Why::Moving), "{case}");
+            assert_eq!(fs::read(talk_of(&loser.place)).unwrap(), talk, "{case}");
+            for side in [loser, winner] {
+                assert_eq!(one_card(side).await, None, "{case}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_both_stopped_either_side_turns_it_on_and_locks_the_other() {
+    for brings in [false, true] {
+        for loser_wants in [false, true] {
+            for fault in [None, Some((0, Fault::Answer)), Some((1, Fault::Answer))] {
+                let case = format!("{brings} {loser_wants} {fault:?}");
+                let (here, there, id) = both_told(brings).await;
+                lost(&here, &Wire::new(&there, None), &id).await;
+                sleeps(&there);
+                here.hands
+                    .asks_how_it_stands(&Wire::new(&there, None))
+                    .await;
+                for side in [&here, &there] {
+                    assert_eq!(one_card(side).await, Some(May::TakeBack), "{case}");
+                }
+                let (wants, other) = if loser_wants {
+                    (&here, &there)
+                } else {
+                    (&there, &here)
+                };
+                let far = if loser_wants {
+                    Wire::new(&there, fault)
+                } else {
+                    back(&here, fault)
+                };
+                let on = wants.hands.takes_back(&far, &id).await;
+                assert_eq!(on, Ok(Followed::Back), "{case}");
+                assert!(awake(wants) && !awake(other), "{case}");
+                let to_wants = if loser_wants {
+                    back(&here, None)
+                } else {
+                    Wire::new(&there, None)
+                };
+                let again = other.hands.takes_back(&to_wants, &id).await;
+                let refused = Err(Because::Refused(Why::StillRunning));
+                assert_eq!(again, refused, "{case}");
+                assert!(!awake(other), "{case}");
+            }
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn both_pressing_at_once_never_leaves_two_and_never_stops_both() {
+    for brings in [false, true] {
+        let (here, there, id) = both_told(brings).await;
+        lost(&here, &Wire::new(&there, None), &id).await;
+        sleeps(&there);
+        let (forth, back) = (Wire::new(&there, None), back(&here, None));
+        let (one, other) = tokio::join!(
+            here.hands.takes_back(&forth, &id),
+            there.hands.takes_back(&back, &id)
+        );
+        assert!(one.is_ok() != other.is_ok(), "{brings}: {one:?} {other:?}");
+        assert!(awake(&here) != awake(&there), "{brings}");
+    }
+    for brings in [false, true] {
+        for stays_there in [[true, true], [false, false], [true, false]] {
+            let (here, there, id) = both_told(brings).await;
+            let (forth, back) = (Wire::new(&there, None), back(&here, None));
+            let (one, other) = tokio::join!(
+                here.hands.claims(&forth, &id, stays_there[0]),
+                there.hands.claims(&back, &id, stays_there[1])
+            );
+            let case = format!("{brings} {stays_there:?}");
+            assert!(one.is_ok() != other.is_ok(), "{case}");
+            drop((one, other));
+            let again = here.hands.claims(&forth, &id, true).await;
+            assert!(again.is_ok(), "{case}: a wish that ended still stands");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wish_that_was_given_up_stops_nobody() {
+    let (here, there, id) = both_told(false).await;
+    let forth = Wire::new(&there, None);
+    let claim = here.hands.claims(&forth, &id, true).await.ok().unwrap();
+    let asked = Following::Choose {
+        crossing: id.clone(),
+        stays_there: false,
+    };
+    let refused = Outcome::NotDone(Why::OneAtATime);
+    assert_eq!(here.follow(THERE, &asked).await, refused);
+    held(&here.hands.0.wanting).clear();
+    assert_eq!(here.hands.stops_here(&claim).await, Err(Why::OneAtATime));
+    assert!(awake(&here) && awake(&there));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_ordinary_move_never_gives_way_and_has_no_card() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let wire = Wire::new(&there, None);
+        go(&here, &wire, brings).await;
+        let (from, to, asks) = if brings {
+            (&there, &here, THERE)
+        } else {
+            (&here, &there, MAC)
+        };
+        let id = from.arrivals.ledger().all().unwrap().remove(0).id;
+        sleeps(to);
+        let asked = Following::Choose {
+            crossing: id.clone(),
+            stays_there: false,
+        };
+        let closed = Outcome::NotDone(Why::CrossingClosed);
+        assert_eq!(to.follow(asks, &asked).await, closed);
+        let on = here.hands.takes_back(&wire, &id).await;
+        assert_eq!(on, Err(Because::Refused(Why::CrossingClosed)));
+        for side in [&here, &there] {
+            assert_eq!(one_card(side).await, None);
+        }
+        let state = from.place.0.join("KiwiBridge");
+        let written = std::process::Command::new("grep")
+            .args(["-rl", "\"two\""])
+            .arg(state)
+            .output();
+        assert!(written.unwrap().stdout.is_empty(), "{brings}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_went_on_to_a_third_computer_is_never_turned_on_here() {
+    let (here, there, id) = both_told(false).await;
+    lost(&here, &Wire::new(&there, None), &id).await;
+    let later = CrossingId::new(&"c".repeat(32)).unwrap();
+    let ledger = there.arrivals.ledger();
+    let third = MachineId::new([3; 32]);
+    let gone = crate::crossing::ledger::Stopped {
+        process: None,
+        code: crate::crossing::ledger::Code::AllSent,
+        stood: None,
+    };
+    ledger
+        .paused(&later, third, AGENT, gone, now() + 1)
+        .unwrap();
+    ledger.back(&later, third, None, now() + 1).unwrap();
+    sleeps(&there);
+    let on = here.hands.takes_back(&Wire::new(&there, None), &id).await;
+    assert_eq!(on, Err(Because::Refused(Why::WentElsewhere)));
+    assert!(!awake(&here));
+    assert_eq!(one_card(&here).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_one_knowing_there_were_two_is_enough_once_the_line_is_back() {
+    for brings in [false, true] {
+        let (here, there) = two_awake(brings).await;
+        here.hands.is_here(MAC);
+        there.hands.is_here(THERE);
+        for side in [&here, &there] {
+            sleeps(side);
+        }
+        let cut = Wire::new(&there, Some((1, Fault::AllFrom)));
+        here.hands.settle(&cut).await;
+        here.hands.settle(&Wire::new(&there, None)).await;
+        there.hands.settle(&back(&here, None)).await;
+        here.hands
+            .asks_how_it_stands(&Wire::new(&there, None))
+            .await;
+        there.hands.asks_how_it_stands(&back(&here, None)).await;
+        for side in [&here, &there] {
+            assert_eq!(one_card(side).await, Some(May::TakeBack), "{brings}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_an_answer_the_person_is_warned_and_still_decides() {
+    let (here, there, id) = both_told(false).await;
+    lost(&here, &Wire::new(&there, None), &id).await;
+    sleeps(&there);
+    here.hands
+        .asks_how_it_stands(&Wire::new(&there, None))
+        .await;
+    let off = Wire::new(&there, Some((0, Fault::AllFrom)));
+    assert_eq!(
+        here.hands.takes_back(&off, &id).await,
+        Err(Because::LineLost)
+    );
+    assert!(!awake(&here));
+    here.hands.has_no_answer(&id);
+    assert_eq!(one_card(&here).await, Some(May::TurnOnAnyway));
+    let on = here.hands.turn_on_here(&id, May::TurnOnAnyway).await;
+    assert_eq!(on, Ok(Followed::Back));
+    assert!(awake(&here));
+}
