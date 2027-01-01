@@ -172,7 +172,8 @@ import Testing
     }
 
     @Test func overTheLinkTheAnswerCarriesTheQuestion() throws {
-        let agent = try #require(Agent(session: BackgroundSession(shortID: "aa11bb22", sessionID: busy.sessionID, name: "b1", cwd: "/x", kind: .background, startedAt: Date()), on: .mac))
+        let session = BackgroundSession(shortID: "aa11bb22", sessionID: busy.sessionID, name: "b1", cwd: "/x", kind: .background, startedAt: Date())
+        let agent = try #require(Agent(session: session, on: .mac))
         let who = StillWorking(why: .slow, names: ["b1"], sessionIDs: [busy.sessionID], waited: "3 min")
         var park = EloParkProgress(of: 1)
         #expect(park.apply(.stillWorking(who)) == nil)

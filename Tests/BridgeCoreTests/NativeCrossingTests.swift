@@ -258,6 +258,7 @@ let copyShortID = "c0c0c0c0"
 
 final class FakeMac: CommandRunner {
     struct State {
+        var gits: [String] = []
         var log: [String] = []
         var alive = false
         var listed = false
@@ -280,8 +281,9 @@ final class FakeMac: CommandRunner {
     func run(_ executable: String, _ arguments: [String], stdin: Data?, timeout: Duration, onLine: (@Sendable (String) -> Void)?) async -> CommandResult {
         guard !state.withLock({ $0.isDead }) else { return CommandResult(exitCode: 255, stderr: "a Bridge fechou") }
         if executable == "/usr/bin/git" {
+            if arguments.count > 4 { state.withLock { $0.gits.append(arguments[4]) } }
             return await state.withLock { $0.cut }.through(arguments, { cut in state.withLock { $0.cut = cut } }) {
-                await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), timeout: timeout)
+                await LimitedRunner().run("/usr/bin/env", gitEnv(arguments), stdin: stdin, timeout: timeout, onLine: nil)
             }
         }
         if ["/usr/bin/pkill", "/usr/bin/pgrep"].contains(executable) { return CommandResult(exitCode: 1) }
@@ -472,6 +474,32 @@ func indexes(_ log: [String], _ wanted: [String]) -> [Int] {
         #expect(try await world.git("git for-each-ref refs/kiwibridge").isEmpty)
         #expect(!FileManager.default.fileExists(atPath: "\(world.root)/kb-\(world.agent.sessionID).bundle"))
         #expect(try await world.ops.undoCommit(world.agent, code) == nil)
+    }
+
+    @Test(arguments: [".", "..", ".git", ".GIT", "git~1", "a/b", ".claude/settings.json"])
+    func codeWithANameGitWouldNotMakeNeverEntersTheMac(_ name: String) async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let blob = try await world.windowsGit("git rev-parse HEAD:a.txt")
+        let bytes = stride(from: 0, to: 40, by: 2).compactMap { UInt8(blob.dropFirst($0).prefix(2), radix: 16) }
+        try (Data("100644 \(name)\0".utf8) + Data(bytes)).write(to: URL(filePath: "\(world.root)/raw"))
+        let tip = try await world.windowsGit(
+            "c=$(git commit-tree $(git hash-object -t tree -w --literally ../raw) -p main -m bad) && git update-ref refs/heads/t12-fix $c && echo $c")
+        let code = CodeSnapshot(branch: "t12-fix", base: tip)
+
+        #expect(try await !world.ops.fetchBundle(world.agent, code, folder: nativeFolder).succeeded)
+        #expect(world.mac.state.withLock { $0.gits }.suffix(1) == ["index-pack"])
+        #expect(try await world.git("git cat-file -e \(tip) 2>/dev/null || echo fora") == "fora")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: world.root).allSatisfy { !$0.contains(".bundle") })
+    }
+
+    @Test func onlyABundleTheBridgeMakesIsRead() {
+        let head = "# v2 git bundle\n-\(String(repeating: "a", count: 40)) antes\n\(String(repeating: "b", count: 40)) refs/heads/x\n"
+        #expect(CodeBundle.pack(in: Data("\(head)\nPACK…".utf8)) == Data("PACK…".utf8))
+        let v3 = head.replacing("v2", with: "v3")
+        for torn in ["", head, "\(head)PACK", "\(head)\n", "\(head)\nPAC", "\(v3)\nPACK", "\nPACK", "PACK"] {
+            #expect(CodeBundle.pack(in: Data(torn.utf8)) == nil, "\(torn)")
+        }
     }
 
     @Test func whenTheMacCannotResumeTheWindowsGetsItAllBack() async throws {
