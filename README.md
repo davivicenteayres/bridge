@@ -11,8 +11,6 @@ Bridge shows the coding agents (Claude Code background sessions) running on each
 - **Presets:** the roles you use, with their model, effort, tools and permissions.
 - **Requests:** a build an agent asks for only runs after you confirm it.
 
-[Kiwi Channels](https://channels.kiwiinit.com) is optional. Without it, Bridge works and just doesn't show each agent's channel.
-
 ## What is here
 
 | Folder | What it is |
