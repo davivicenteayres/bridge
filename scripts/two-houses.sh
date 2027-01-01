@@ -7,7 +7,7 @@ work=/opt/kb-two
 step() { echo "== duas casas: $1"; }
 fail() {
   echo "two-houses: $1" >&2
-  tail -n 40 "$work"/log/*.log >&2 || true
+  tail -n 60 "$work"/log/*.log >&2 || true
   exit 1
 }
 mkdir -p "$work/bin" "$work/log" "$work/caddy" "$work/computers"
