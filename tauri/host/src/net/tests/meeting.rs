@@ -714,7 +714,6 @@ impl Members for StartsOver {
 #[tokio::test]
 async fn an_order_under_way_holds_the_start_over_even_with_a_yes() {
     let house = House::new().await;
-    house.host.keep_members(Box::new(StartsOver));
     let endpoint = house.door(house.mac.clone()).await;
     let caller = house.call(&endpoint).await.unwrap();
     let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
@@ -723,6 +722,7 @@ async fn an_order_under_way_holds_the_start_over_even_with_a_yes() {
     let starts = || house.host.start_again(Again::SwitchesAccount, says_yes());
     let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
         house.work.began.notified().await;
+        house.host.keep_members(Box::new(StartsOver));
         assert_eq!(starts().await, Err(RosterError::Moving));
         house.work.go.notify_one();
     });
