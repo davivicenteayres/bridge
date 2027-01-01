@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -62,6 +63,7 @@ impl Home {
 
 fn copy(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
+    #[cfg(unix)]
     std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o700)).unwrap();
     for file in std::fs::read_dir(from).unwrap().flatten() {
         if file.file_name() != "lock" {
@@ -302,6 +304,7 @@ async fn a_copy_that_only_calls_is_asked_and_caught() {
     assert!(!home.host.has_to_tell(it.there()));
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn without_disk_there_nothing_goes_until_there_is_some() {
     let it = Home::new().await;
