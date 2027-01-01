@@ -39,7 +39,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private static func asksToBeMoved() {
         let alert = NSAlert()
         alert.messageText = "Arraste a Bridge para Aplicativos"
-        alert.informativeText = "Ela foi aberta de dentro do disco que você baixou, e ele some. Arraste o ícone para a pasta Aplicativos e abra a Bridge de lá."
+        alert.informativeText =
+            "Aberta daqui, ela não consegue se atualizar nem abrir com o Mac. Arraste o ícone para a pasta Aplicativos e abra a Bridge de lá."
         alert.addButton(withTitle: "Fechar")
         NSApp.activate()
         alert.runModal()

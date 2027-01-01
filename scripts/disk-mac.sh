@@ -9,12 +9,15 @@ unpacked=build/app.noindex/Bridge.app
 disk=/Volumes/Bridge
 installed=/Applications/Bridge.app
 log="$HOME/Library/Logs/Bridge/bridge.log"
+claude="$HOME/.local/bin/claude"
 pid=
+placed=
 copied=
 work=$(mktemp -d)
 finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$copied" ] || rm -rf "${installed:?}"
+  [ -z "$placed" ] || rm -f "$claude"
   hdiutil detach -quiet -force "$disk" 2>/dev/null || true
   rm -rf "${work:?}"
 }
@@ -27,7 +30,8 @@ fail() {
   exit 1
 }
 until_true() { for _ in {1..60}; do "$@" && return 0; sleep 0.25; done; return 1; }
-has_window() { [ "$("$work/open" windows "$pid")" != 0 ]; }
+press() { "$work/press" "$pid" "$@" || fail "não foi possível: $*"; }
+agents() { "$claude" agents --json --all | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 is_gone() { ! kill -0 "$pid" 2>/dev/null; }
 signed_as() { codesign -dvvv "$1" 2>&1 | grep -E '^(CDHash|Identifier|Signature|TeamIdentifier)='; }
 picture() { screencapture -x "build/prints/bridge-mac-$1-$sha.png" || fail "o screencapture não gravou $1"; }
@@ -36,8 +40,18 @@ picture() { screencapture -x "build/prints/bridge-mac-$1-$sha.png" || fail "o sc
 images=("$from"/Bridge_*.dmg)
 [ "${#images[@]}" = 1 ] && [ -s "${images[0]}" ] || fail "devia haver um .dmg em $from"
 [ -s "$from/open-on-mac.md" ] || fail "falta o texto de como abrir, ao lado do .dmg"
-mkdir -p build/prints
+[ -s "$from/fake-claude" ] || fail "falta o claude imitado em $from"
+for used in "$claude" "$HOME/.claude" "$HOME/Library/Application Support/KiwiBridge" "$log"; do
+  [ ! -e "$used" ] || fail "esta máquina não está limpa: já há $used"
+done
+mkdir -p build/prints "$(dirname "$claude")"
+cp "$from/fake-claude" "$work/fake-claude"
+chmod +x "$work/fake-claude"
+placed=1
+printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$work/fake-claude" >"$claude"
+chmod +x "$claude"
 swiftc -O scripts/open-at-login.swift -o "$work/open"
+swiftc -O scripts/press.swift -o "$work/press"
 hdiutil attach -quiet "${images[0]}" || fail "o .dmg não monta"
 [ "$(ls "$disk")" = $'Applications\nBridge.app' ] || fail "dentro do .dmg só devia haver a Bridge e Aplicativos: $(ls "$disk")"
 [ "$(readlink "$disk/Applications")" = /Applications ] || fail "o atalho não leva a Aplicativos"
@@ -50,10 +64,13 @@ sleep 4
 picture disk
 
 pid=$("$work/open" person "$disk/Bridge.app") || fail "a Bridge não abriu de dentro do .dmg"
-until_true "$work/open" says "$pid" "Arraste a Bridge para Aplicativos" || fail "aberta de dentro do .dmg, a Bridge não pediu para ir para Aplicativos"
+press says "Arraste a Bridge para Aplicativos"
 picture disk-asks
-! grep -q "a Bridge abriu (pid $pid" "$log" 2>/dev/null || fail "aberta de dentro do .dmg, a Bridge começou a trabalhar"
-"$work/open" press "$pid" Fechar || fail "não deu para fechar o aviso"
+sleep 5
+! pgrep -P "$pid" >/dev/null || fail "aberta de dentro do .dmg, a Bridge abriu outro programa: $(pgrep -lP "$pid")"
+press gone "pode aceitar sozinha"
+[ ! -e "$HOME/Library/Application Support/KiwiBridge" ] || fail "aberta de dentro do .dmg, a Bridge guardou coisas no Mac"
+press click Fechar
 until_true is_gone || fail "fechado o aviso, a Bridge continuou aberta"
 
 copied=1
@@ -61,10 +78,18 @@ ditto "$disk/Bridge.app" "$installed"
 hdiutil detach -quiet "$disk" || fail "o disco não saiu"
 codesign --verify --deep --strict "$installed" || fail "a cópia perdeu a assinatura"
 pid=$("$work/open" person "$installed") || fail "a cópia em Aplicativos não abriu"
-until_true has_window || fail "a cópia em Aplicativos não mostrou a janela"
+press click "Sim, pode aceitar sozinha"
+press gone "pode aceitar sozinha"
 until_true grep -q "a Bridge abriu (pid $pid" "$log" || fail "a cópia em Aplicativos não começou a trabalhar"
-picture disk-installed
+[ "$(agents)" = 0 ] || fail "numa máquina limpa não devia haver agentes"
+press click "Novo agente no Mac"
+press type "Mensagem inicial, opcional" "o primeiro"
+press click "Abrir"
+press gone "Abre em segundo plano, sem janela."
+[ "$(agents)" = 1 ] || fail "devia haver um agente, e há $(agents)"
+press says "$("$claude" agents --json --all | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["name"])')"
+picture disk-first-agent
 kill "$pid"
 until_true is_gone || fail "a cópia não fechou"
 pid=
-echo "disk-mac: o .dmg abre, traz o mesmo app do .zip, e de dentro dele a Bridge pede para ir para Aplicativos. Copiada para lá, abre e trabalha com o disco já fora."
+echo "disk-mac: o .dmg abre, traz o mesmo app do .zip, e de dentro dele a Bridge pede para ir para Aplicativos. Copiada para lá, com o disco já fora, abre o primeiro agente numa máquina limpa, só com cliques."
