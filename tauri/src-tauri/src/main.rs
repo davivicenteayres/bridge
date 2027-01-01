@@ -167,6 +167,10 @@ fn close_on_signals(app: tauri::AppHandle, closing: Arc<Closing>) {
 fn close_on_signals(_app: tauri::AppHandle, _closing: Arc<Closing>) {}
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(process_id) = bridge_core::terminal_window::asked_console(std::env::args()) {
+        bridge_core::terminal_window::tell_console(process_id);
+    }
     if let Err(why) = bridge_core::demo::section_of(std::env::args()) {
         eprintln!("{why}");
         return ExitCode::FAILURE;

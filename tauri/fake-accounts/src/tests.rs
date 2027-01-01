@@ -295,32 +295,41 @@ fn the_links_of_all_are_seen_by_their_group_and_by_nobody_else() {
 
 #[test]
 fn nobody_sees_the_links_of_others_through_a_linux_that_only_receives() {
+    for (order, [mac, tower, linux, thief]) in
+        [([0, 1, 2, 3], [1, 2, 3, 4]), ([2, 0, 1, 3], [2, 3, 1, 4])]
+    {
+        let links = links_with_a_taken_linux(order);
+        let link = |one: u64, other: u64| json!([one.min(other), one.max(other)]);
+        assert_eq!(links[3], json!([link(linux, thief)]));
+        let mut of_linux = [[linux.min(mac), linux.max(mac)], [linux, thief]];
+        of_linux.sort_unstable();
+        assert_eq!(links[2], json!(of_linux));
+        let mut ours = [[mac, tower], [linux.min(mac), linux.max(mac)]];
+        ours.sort_unstable();
+        assert_eq!([&links[0], &links[1]], [&json!(ours), &json!(ours)]);
+    }
+}
+
+fn links_with_a_taken_linux(order: [usize; 4]) -> [Value; 4] {
     let fake = Fake::new(NAME).unwrap();
-    let [mac, tower, linux, thief] = [1, 2, 3, 4].map(Computer::new);
-    for one in [&mac, &tower, &linux, &thief] {
-        fake.enter(1, one.id());
+    let all = [1, 2, 3, 4].map(Computer::new);
+    for at in order {
+        fake.enter(1, all[at].id());
     }
-    let say = |one: &Computer, other: &Computer, other_controls: bool| {
-        let body =
-            json!({"machine": HEXLOWER.encode(&other.id()), "otherControls": other_controls});
-        one.ask(&fake, "say-bridge", &body).unwrap();
-    };
+    let [mac, tower, linux, thief] = &all;
     for (one, other, controls) in [
-        (&mac, &tower, true),
-        (&tower, &mac, true),
-        (&mac, &linux, false),
-        (&linux, &mac, true),
-        (&thief, &linux, true),
-        (&linux, &thief, true),
+        (mac, tower, true),
+        (tower, mac, true),
+        (mac, linux, false),
+        (linux, mac, true),
+        (thief, linux, true),
+        (linux, thief, true),
     ] {
-        say(one, other, controls);
+        let body = json!({"machine": HEXLOWER.encode(&other.id()), "otherControls": controls});
+        one.ask(&fake, "say-bridge", &body).unwrap();
     }
-    let links = |it: &Computer| it.ask(&fake, "account", &json!({})).unwrap()["links"].clone();
-    assert_eq!(links(&thief), json!([[3, 4]]));
-    assert_eq!(links(&linux), json!([[1, 3], [3, 4]]));
-    for ours in [&mac, &tower] {
-        assert_eq!(links(ours), json!([[1, 2], [1, 3]]));
-    }
+    all.each_ref()
+        .map(|it| it.ask(&fake, "account", &json!({})).unwrap()["links"].clone())
 }
 
 #[test]

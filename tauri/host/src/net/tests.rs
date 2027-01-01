@@ -835,5 +835,6 @@ mod far;
 mod meeting;
 mod relay;
 mod road;
+mod trust;
 #[cfg(unix)]
 mod ways;

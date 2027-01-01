@@ -42,7 +42,8 @@ pub use children::wait_for_children;
 pub use chip::{ChipError, ChipKey, ORDER_KEYS};
 #[cfg(windows)]
 pub use desktop::{
-    DesktopProcess, DesktopWindow, bring_to_front, process_started, processes, top_windows,
+    DesktopProcess, DesktopWindow, bring_to_front, console_window_of, process_started, processes,
+    top_windows,
 };
 #[cfg(windows)]
 pub use elevated::is_elevated;

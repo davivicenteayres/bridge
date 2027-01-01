@@ -5,6 +5,7 @@ use std::ptr;
 use windows_sys::Win32::Foundation::{
     CloseHandle, FILETIME, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM,
 };
+use windows_sys::Win32::System::Console::{AttachConsole, FreeConsole, GetConsoleWindow};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -136,6 +137,20 @@ pub fn top_windows() -> io::Result<Vec<DesktopWindow>> {
         return Err(io::Error::last_os_error());
     }
     Ok(handles.into_iter().map(describe).collect())
+}
+
+pub fn console_window_of(process_id: u32) -> Option<isize> {
+    // SAFETY: FreeConsole takes nothing and only lets go of this process's own console, if it has one.
+    unsafe { FreeConsole() };
+    // SAFETY: AttachConsole takes a plain value and fails when the process is gone or has no console.
+    if unsafe { AttachConsole(process_id) } == 0 {
+        return None;
+    }
+    // SAFETY: GetConsoleWindow takes nothing and returns the window of the console this process is attached to, or null.
+    let window = unsafe { GetConsoleWindow() };
+    // SAFETY: as above, it only lets go of the console attached here.
+    unsafe { FreeConsole() };
+    (!window.is_null()).then_some(window as isize)
 }
 
 pub fn bring_to_front(window: isize) -> io::Result<bool> {

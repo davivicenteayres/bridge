@@ -22,6 +22,7 @@ pub(super) struct Chip {
     pub(super) kept: BTreeSet<String>,
     pub(super) keeps_orders: bool,
     pub(super) declines: bool,
+    pub(super) asked: BTreeMap<String, usize>,
 }
 
 #[derive(Clone, Default)]
@@ -133,6 +134,7 @@ impl Bridge {
     fn answer(&self, what: &Value) -> Value {
         let mut chip = self.chip.lock().unwrap();
         let (asked, parts) = what.as_object().unwrap().iter().next().unwrap();
+        *chip.asked.entry(asked.clone()).or_default() += 1;
         let name = parts["bridge"].as_str().unwrap_or_default().to_owned();
         let of = parts["of"].as_str().unwrap_or_default().to_owned();
         match asked.as_str() {
@@ -177,6 +179,7 @@ impl Bridge {
             "confirm" if chip.declines => json!("nothing"),
             "confirm" => signed(&chip.made[&name], &to_confirm(&parts["what"])),
             "vouch" => signed(&chip.made[&name], &text_to_vouch(parts)),
+            "acceptJoin" if chip.declines => json!("nothing"),
             "acceptJoin" => signed(&chip.made[&name], &text_of(&parts["joining"])),
             other => panic!("nobody asks {other}"),
         }
