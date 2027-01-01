@@ -18,6 +18,7 @@ import type {
   Standing,
   You,
 } from "./people.ts";
+import { vouch as words } from "../words/joining.ts";
 
 export type LoginFailure = { why: AccountWhy | "noPage" | "lost"; times: number };
 
@@ -319,7 +320,7 @@ export class AccountStore {
     if (vouching?.at !== "confirming" || vouching.asked.request !== request) return;
     const { asked } = vouching;
     const name = this.view.names[asked.on];
-    const on = name === undefined ? "um computador seu" : `“${name}”`;
+    const on = name === undefined ? words.aComputer() : `“${name}”`;
     const next = afterAnswer(asked, ended, this.asked, this.here, on);
     if (next?.at === "over" && next.mayRetry) this.replied.delete(request);
     this.put({ vouching: next });

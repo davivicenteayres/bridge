@@ -198,6 +198,19 @@ export const card = {
       : now() === "pt"
         ? `${count} agentes ficam no Mac: estão abertos num terminal.`
         : `${count} agents stay on your Mac: they are open in a terminal.`,
+  youAreHere: (): string => (now() === "pt" ? "você está aqui" : "you are here"),
+  staysHere: (): string =>
+    now() === "pt"
+      ? "Aberto numa janela de terminal deste Mac: fica aqui e não atravessa a Ponte"
+      : "Open in a terminal window on this Mac: it stays here and can't be moved",
+  turnOnWindows: (): string =>
+    now() === "pt" ? "Ligue o Windows na rede de casa" : "Turn on Windows on your network",
+  waitingWindows: (): string =>
+    now() === "pt" ? "Esperando o Windows responder" : "Waiting for Windows to answer",
+  yours: (): string => (now() === "pt" ? "Seus computadores" : "Your computers"),
+  addOne: (): string => (now() === "pt" ? "+ Juntar computador" : "+ Add computer"),
+  add: (): string => (now() === "pt" ? "Juntar" : "Add"),
+  looksAgents: (): string => (now() === "pt" ? "Olhando os agentes…" : "Looking at the agents…"),
 };
 
 export const moving = {
@@ -294,6 +307,13 @@ export const moving = {
     now() === "pt"
       ? `Desligado: ${why}. Liga em Ajustes → Ponte ao vivo (em teste).`
       : `Off: ${why}. Turn it on in Settings → Live link (in testing).`,
+  backToWindows: (): string => (now() === "pt" ? "Devolver ao Windows" : "Move back to Windows"),
+  askBack: ({ agent }: { agent: string }): string =>
+    now() === "pt" ? `Devolver o ${agent} ao Windows?` : `Move ${agent} back to Windows?`,
+  eitherWay: ({ computer }: { computer: string }): string =>
+    now() === "pt"
+      ? `Traga os agentes do ${computer} pra cá, ou mande os daqui pra lá.`
+      : `Move the agents on ${computer} here, or move the ones here there.`,
 };
 
 export const pausing = {
@@ -411,4 +431,122 @@ export const movedTogether = {
     now() === "pt" ? `${who} não saiu do ${computer}.` : `${who} didn't leave ${computer}.`,
   stayedMany: ({ who, computer }: { who: string; computer: string }): string =>
     now() === "pt" ? `${who} não saíram do ${computer}.` : `${who} didn't leave ${computer}.`,
+};
+
+export const onMac = {
+  send: (): string => (now() === "pt" ? "Mandar pro Mac" : "Move to your Mac"),
+  stop: (): string => (now() === "pt" ? "Parar" : "Stop"),
+  pause: (): string => (now() === "pt" ? "Desligar tudo" : "Pause all"),
+  pauseNow: (): string =>
+    now() === "pt" ? "Desligar agora, sem esperar" : "Pause now, without waiting",
+  pauseAsk: (): string =>
+    now() === "pt" ? "Desligar todos os agentes do Mac?" : "Pause all the agents on your Mac?",
+  resume: (): string => (now() === "pt" ? "Religar o Mac" : "Resume all on your Mac"),
+  failed: (): string =>
+    now() === "pt" ? "A ação no Mac não andou." : "The action on your Mac didn't go through.",
+  unknown: (): string =>
+    now() === "pt"
+      ? "O núcleo respondeu num formato que a tela não conhece."
+      : "Bridge got an answer this screen can't read.",
+  refused: (): string =>
+    now() === "pt"
+      ? "Você recusou o pedido: nada mudou no Mac."
+      : "You declined the request. Nothing changed on your Mac.",
+  expired: (): string =>
+    now() === "pt"
+      ? "O pedido venceu antes da aprovação: nada mudou no Mac."
+      : "The request expired before it was approved. Nothing changed on your Mac.",
+  notOffered: (): string =>
+    now() === "pt" ? "O Mac não oferece essa ação." : "Your Mac doesn't offer that action.",
+  unread: (): string =>
+    now() === "pt"
+      ? "O Mac respondeu num formato que esta Bridge não conhece, então não deu pra saber quem veio pra cá. Confira na aba Agentes."
+      : "Your Mac answered in a format this Bridge can't read, so it's not clear which agents came here. Check the Agents tab.",
+  came: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Veio pra cá.`
+        : `It moved here.`
+      : now() === "pt"
+        ? `Os ${count} vieram pra cá.`
+        : `All ${count} moved here.`,
+  went: (): string => (now() === "pt" ? "Foi pro Mac." : "It moved to your Mac."),
+  stopped: (): string => (now() === "pt" ? "Parou no Mac." : "Stopped on your Mac."),
+  sent: (): string => (now() === "pt" ? "Mensagem enviada." : "Message sent."),
+  paused: (): string =>
+    now() === "pt" ? "O Mac desligou tudo." : "Everything on your Mac is paused.",
+  pausedNow: (): string =>
+    now() === "pt"
+      ? "O Mac desligou tudo, sem esperar."
+      : "Everything on your Mac was paused without waiting.",
+  resumed: (): string => (now() === "pt" ? "O Mac religou." : "Your Mac's agents resumed."),
+  andSeconds: ({ minutes, seconds }: { minutes: string; seconds: string }): string =>
+    now() === "pt" ? `${minutes} min e ${seconds} s` : `${minutes} min ${seconds} s`,
+  background: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `O agente em segundo plano do Mac para, e volta de onde parou quando você religar.`
+        : `The background agent on your Mac pauses, and picks up where it left off when you resume.`
+      : now() === "pt"
+        ? `Os ${count} agentes em segundo plano do Mac param, e cada um volta de onde parou quando você religar.`
+        : `The ${count} background agents on your Mac pause, and each one picks up where it left off when you resume.`,
+  inTerminal: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `O aberto num terminal fica ligado.`
+        : `The one open in a terminal keeps running.`
+      : now() === "pt"
+        ? `Os ${count} abertos num terminal ficam ligados.`
+        : `The ${count} open in a terminal keep running.`,
+  someTime: (): string => (now() === "pt" ? "um tempo" : "some time"),
+  upTo: ({ time }: { time: string }): string => (now() === "pt" ? `até ${time}` : `up to ${time}`),
+  midTask: ({ time }: { time: string }): string =>
+    now() === "pt"
+      ? `Quem está no meio de um turno tem ${time} pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com "agora", todos param na hora.`
+      : `An agent in the middle of a task gets ${time} to finish. If one doesn't finish, none of them pauses, and Bridge asks what to do. With “now”, they all pause right away.`,
+  notTried: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `${count} não foi tentado e continua no Mac.`
+        : `${count} wasn't tried and is still on your Mac.`
+      : now() === "pt"
+        ? `${count} não foram tentados e continuam no Mac.`
+        : `${count} weren't tried and are still on your Mac.`,
+  someCame: ({ done, asked }: { done: string; asked: string }): string =>
+    now() === "pt" ? `${done} de ${asked} vieram pra cá.` : `${done} of ${asked} moved here.`,
+  place: ({ at, total }: { at: string; total: string }): string =>
+    now() === "pt" ? `${at} de ${total}` : `${at} of ${total}`,
+  notLinked: (): string =>
+    now() === "pt"
+      ? "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas."
+      : "Your Mac's agents show up here once the two computers are linked.",
+};
+
+export const starting = {
+  button: (): string => (now() === "pt" ? "Agente" : "Agent"),
+  title: (): string => (now() === "pt" ? "Novo agente no Mac" : "New agent on your Mac"),
+  lead: (): string =>
+    now() === "pt"
+      ? "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora."
+      : "Starts in the background on your Mac, with a preset your Mac allows from another computer.",
+  preset: (): string => (now() === "pt" ? "Preset" : "Preset"),
+  folder: (): string => (now() === "pt" ? "Pasta" : "Folder"),
+  standard: ({ folder }: { folder: string }): string =>
+    now() === "pt" ? `Pasta padrão (${folder})` : `Default folder (${folder})`,
+  name: (): string => (now() === "pt" ? "Nome" : "Name"),
+  nameHint: (): string => (now() === "pt" ? "automático" : "automatic"),
+  message: (): string => (now() === "pt" ? "Mensagem inicial" : "First message"),
+  messageNote: (): string =>
+    now() === "pt"
+      ? "Opcional. Vazia, o agente abre e espera."
+      : "Optional. If empty, the agent starts and waits.",
+  open: (): string => (now() === "pt" ? "Abrir" : "Start"),
+  badName: (): string =>
+    now() === "pt"
+      ? "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto."
+      : "Use only letters, numbers, dots, hyphens and underscores, up to 64, and don't start with - or a dot.",
+  failed: (): string =>
+    now() === "pt"
+      ? "A Bridge não conseguiu pedir o agente ao Mac."
+      : "Bridge couldn't ask your Mac for the agent.",
 };

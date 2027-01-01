@@ -295,6 +295,38 @@
         "pt": "{count} agentes ficam no Mac: estão abertos num terminal.",
         "en": "{count} agents stay on your Mac: they are open in a terminal."
       }
+    },
+    "youAreHere": {
+      "pt": "você está aqui",
+      "en": "you are here"
+    },
+    "staysHere": {
+      "pt": "Aberto numa janela de terminal deste Mac: fica aqui e não atravessa a Ponte",
+      "en": "Open in a terminal window on this Mac: it stays here and can't be moved"
+    },
+    "turnOnWindows": {
+      "pt": "Ligue o Windows na rede de casa",
+      "en": "Turn on Windows on your network"
+    },
+    "waitingWindows": {
+      "pt": "Esperando o Windows responder",
+      "en": "Waiting for Windows to answer"
+    },
+    "yours": {
+      "pt": "Seus computadores",
+      "en": "Your computers"
+    },
+    "addOne": {
+      "pt": "+ Juntar computador",
+      "en": "+ Add computer"
+    },
+    "add": {
+      "pt": "Juntar",
+      "en": "Add"
+    },
+    "looksAgents": {
+      "pt": "Olhando os agentes…",
+      "en": "Looking at the agents…"
     }
   },
   "moving": {
@@ -433,6 +465,18 @@
     "switchedOff": {
       "pt": "Desligado: {why}. Liga em Ajustes → Ponte ao vivo (em teste).",
       "en": "Off: {why}. Turn it on in Settings → Live link (in testing)."
+    },
+    "backToWindows": {
+      "pt": "Devolver ao Windows",
+      "en": "Move back to Windows"
+    },
+    "askBack": {
+      "pt": "Devolver o {agent} ao Windows?",
+      "en": "Move {agent} back to Windows?"
+    },
+    "eitherWay": {
+      "pt": "Traga os agentes do {computer} pra cá, ou mande os daqui pra lá.",
+      "en": "Move the agents on {computer} here, or move the ones here there."
     }
   },
   "pausing": {
@@ -577,6 +621,202 @@
     "stayedMany": {
       "pt": "{who} não saíram do {computer}.",
       "en": "{who} didn't leave {computer}."
+    }
+  },
+  "onMac": {
+    "send": {
+      "pt": "Mandar pro Mac",
+      "en": "Move to your Mac"
+    },
+    "stop": {
+      "pt": "Parar",
+      "en": "Stop"
+    },
+    "pause": {
+      "pt": "Desligar tudo",
+      "en": "Pause all"
+    },
+    "pauseNow": {
+      "pt": "Desligar agora, sem esperar",
+      "en": "Pause now, without waiting"
+    },
+    "pauseAsk": {
+      "pt": "Desligar todos os agentes do Mac?",
+      "en": "Pause all the agents on your Mac?"
+    },
+    "resume": {
+      "pt": "Religar o Mac",
+      "en": "Resume all on your Mac"
+    },
+    "failed": {
+      "pt": "A ação no Mac não andou.",
+      "en": "The action on your Mac didn't go through."
+    },
+    "unknown": {
+      "pt": "O núcleo respondeu num formato que a tela não conhece.",
+      "en": "Bridge got an answer this screen can't read."
+    },
+    "refused": {
+      "pt": "Você recusou o pedido: nada mudou no Mac.",
+      "en": "You declined the request. Nothing changed on your Mac."
+    },
+    "expired": {
+      "pt": "O pedido venceu antes da aprovação: nada mudou no Mac.",
+      "en": "The request expired before it was approved. Nothing changed on your Mac."
+    },
+    "notOffered": {
+      "pt": "O Mac não oferece essa ação.",
+      "en": "Your Mac doesn't offer that action."
+    },
+    "unread": {
+      "pt": "O Mac respondeu num formato que esta Bridge não conhece, então não deu pra saber quem veio pra cá. Confira na aba Agentes.",
+      "en": "Your Mac answered in a format this Bridge can't read, so it's not clear which agents came here. Check the Agents tab."
+    },
+    "came": {
+      "one": {
+        "pt": "Veio pra cá.",
+        "en": "It moved here."
+      },
+      "other": {
+        "pt": "Os {count} vieram pra cá.",
+        "en": "All {count} moved here."
+      }
+    },
+    "went": {
+      "pt": "Foi pro Mac.",
+      "en": "It moved to your Mac."
+    },
+    "stopped": {
+      "pt": "Parou no Mac.",
+      "en": "Stopped on your Mac."
+    },
+    "sent": {
+      "pt": "Mensagem enviada.",
+      "en": "Message sent."
+    },
+    "paused": {
+      "pt": "O Mac desligou tudo.",
+      "en": "Everything on your Mac is paused."
+    },
+    "pausedNow": {
+      "pt": "O Mac desligou tudo, sem esperar.",
+      "en": "Everything on your Mac was paused without waiting."
+    },
+    "resumed": {
+      "pt": "O Mac religou.",
+      "en": "Your Mac's agents resumed."
+    },
+    "andSeconds": {
+      "pt": "{minutes} min e {seconds} s",
+      "en": "{minutes} min {seconds} s"
+    },
+    "background": {
+      "one": {
+        "pt": "O agente em segundo plano do Mac para, e volta de onde parou quando você religar.",
+        "en": "The background agent on your Mac pauses, and picks up where it left off when you resume."
+      },
+      "other": {
+        "pt": "Os {count} agentes em segundo plano do Mac param, e cada um volta de onde parou quando você religar.",
+        "en": "The {count} background agents on your Mac pause, and each one picks up where it left off when you resume."
+      }
+    },
+    "inTerminal": {
+      "one": {
+        "pt": "O aberto num terminal fica ligado.",
+        "en": "The one open in a terminal keeps running."
+      },
+      "other": {
+        "pt": "Os {count} abertos num terminal ficam ligados.",
+        "en": "The {count} open in a terminal keep running."
+      }
+    },
+    "someTime": {
+      "pt": "um tempo",
+      "en": "some time"
+    },
+    "upTo": {
+      "pt": "até {time}",
+      "en": "up to {time}"
+    },
+    "midTask": {
+      "pt": "Quem está no meio de um turno tem {time} pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com \"agora\", todos param na hora.",
+      "en": "An agent in the middle of a task gets {time} to finish. If one doesn't finish, none of them pauses, and Bridge asks what to do. With “now”, they all pause right away."
+    },
+    "notTried": {
+      "one": {
+        "pt": "{count} não foi tentado e continua no Mac.",
+        "en": "{count} wasn't tried and is still on your Mac."
+      },
+      "other": {
+        "pt": "{count} não foram tentados e continuam no Mac.",
+        "en": "{count} weren't tried and are still on your Mac."
+      }
+    },
+    "someCame": {
+      "pt": "{done} de {asked} vieram pra cá.",
+      "en": "{done} of {asked} moved here."
+    },
+    "place": {
+      "pt": "{at} de {total}",
+      "en": "{at} of {total}"
+    },
+    "notLinked": {
+      "pt": "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.",
+      "en": "Your Mac's agents show up here once the two computers are linked."
+    }
+  },
+  "starting": {
+    "button": {
+      "pt": "Agente",
+      "en": "Agent"
+    },
+    "title": {
+      "pt": "Novo agente no Mac",
+      "en": "New agent on your Mac"
+    },
+    "lead": {
+      "pt": "Abre em segundo plano no Mac, com um preset que o Mac deixa abrir de fora.",
+      "en": "Starts in the background on your Mac, with a preset your Mac allows from another computer."
+    },
+    "preset": {
+      "pt": "Preset",
+      "en": "Preset"
+    },
+    "folder": {
+      "pt": "Pasta",
+      "en": "Folder"
+    },
+    "standard": {
+      "pt": "Pasta padrão ({folder})",
+      "en": "Default folder ({folder})"
+    },
+    "name": {
+      "pt": "Nome",
+      "en": "Name"
+    },
+    "nameHint": {
+      "pt": "automático",
+      "en": "automatic"
+    },
+    "message": {
+      "pt": "Mensagem inicial",
+      "en": "First message"
+    },
+    "messageNote": {
+      "pt": "Opcional. Vazia, o agente abre e espera.",
+      "en": "Optional. If empty, the agent starts and waits."
+    },
+    "open": {
+      "pt": "Abrir",
+      "en": "Start"
+    },
+    "badName": {
+      "pt": "O nome usa só letras, números, ponto, hífen e sublinhado, até 64, e não começa com - nem com ponto.",
+      "en": "Use only letters, numbers, dots, hyphens and underscores, up to 64, and don't start with - or a dot."
+    },
+    "failed": {
+      "pt": "A Bridge não conseguiu pedir o agente ao Mac.",
+      "en": "Bridge couldn't ask your Mac for the agent."
     }
   }
 }

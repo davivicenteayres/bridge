@@ -371,7 +371,7 @@ struct PlaceCard: View {
     @ViewBuilder private var named: some View {
         Text(computer.name).scaledFont(.title2) { $0.bold() }.fixedSize()
         if isHere {
-            Label("você está aqui", systemImage: "mappin")
+            Label(Words.Card.youAreHere, systemImage: "mappin")
                 .scaledFont(.caption) { $0.bold() }
                 .fixedSize()
                 .padding(.horizontal, 8)
@@ -422,7 +422,7 @@ struct InTerminalBadge: View {
             .padding(.vertical, 2)
             .background(.secondary.opacity(0.14), in: .capsule)
             .fixedSize()
-            .help("Aberto numa janela de terminal deste Mac: fica aqui e não atravessa a Ponte")
+            .help(Words.Card.staysHere)
     }
 }
 
@@ -797,7 +797,7 @@ struct ModeButtons: View {
                 .buttonStyle(.glassProminent)
                 .tint(Tone.live)
             case .offline, .unknown, nil:
-                Text(model.mode == .offline ? "Ligue o Windows na rede de casa" : "Esperando o Windows responder")
+                Text(model.mode == .offline ? Words.Card.turnOnWindows : Words.Card.waitingWindows)
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -833,7 +833,7 @@ struct StuckCrossingCard: View {
                 Button {
                     confirm = true
                 } label: {
-                    Label("Devolver ao Windows", systemImage: "arrow.uturn.backward")
+                    Label(Words.Moving.backToWindows, systemImage: "arrow.uturn.backward")
                 }
                 .buttonStyle(.glass)
                 .disabled(model.leavingStuck != nil)
@@ -842,8 +842,8 @@ struct StuckCrossingCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 14))
-        .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
-            Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
+        .confirmationDialog(Words.Moving.askBack(agent: stuck.record.agent.handle), isPresented: $confirm) {
+            Button(Words.Moving.backToWindows) { model.leaveOnWindows(stuck) }
             Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {

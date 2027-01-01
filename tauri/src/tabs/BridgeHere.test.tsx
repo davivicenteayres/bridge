@@ -144,7 +144,7 @@ test("while the core is looking the card says so, and a failure is said as a pro
   const first = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={{ state: "looking" }} />,
   );
-  expect(card(first, "Windows")).toContain(`<p class="secondary empty">${looking}</p>`);
+  expect(card(first, "Windows")).toContain(`<p class="secondary empty">${looking()}</p>`);
   expect(card(first, "Windows")).not.toContain('class="token"');
   const failed = renderToStaticMarkup(
     <BridgeTab
@@ -192,7 +192,7 @@ test("on the Mac, the Mac card is the one that shows this computer's sessions", 
 test("before the Mac answers, the Mac card invents nobody either", () => {
   const html = renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={seen([])} />);
   const there = html.slice(html.indexOf('aria-label="Mac"'));
-  expect(there).toContain(`<p class="secondary empty">${looking}</p>`);
+  expect(there).toContain(`<p class="secondary empty">${looking()}</p>`);
   expect(there).not.toContain('class="token"');
   expect(plain(html)).toContain("Procurando o Mac…");
   expect(html).not.toContain("exp");

@@ -228,7 +228,7 @@ public enum ComputerHub {
 
     public static func enterWord(_ standing: HostStanding, among computers: [HostComputer]) -> String? {
         guard !computers.isEmpty, standing != .fine else { return nil }
-        return standing == .anotherAccount ? Words.Hub.openProfile : "Entrar"
+        return standing == .anotherAccount ? Words.Hub.openProfile : Words.Hub.enter
     }
 
     public static func pontesLines(

@@ -3,6 +3,7 @@ import type { Machine } from "../firstOpen/shapes.ts";
 import { MiddleName } from "../shell/MiddleName.tsx";
 import { hubLayers, PLACES, VIEW } from "./drawing.ts";
 import { around, type Spoke } from "./hub.ts";
+import { card } from "../words/computers.ts";
 
 const sides = [
   "at-top at-left",
@@ -63,11 +64,11 @@ export function Hub({
       onClick={() => press(spoke)}
     >
       <Words spoke={spoke} isInRow={className.includes("in-row")} />
-      {spoke.opens === "join" ? <span className="spoke-join">Juntar</span> : null}
+      {spoke.opens === "join" ? <span className="spoke-join">{card.add()}</span> : null}
     </button>
   );
   return (
-    <section className={hasNotices ? "hub has-notices" : "hub"} aria-label="Seus computadores">
+    <section className={hasNotices ? "hub has-notices" : "hub"} aria-label={card.yours()}>
       <div className="hub-scene">
         <Drawing
           className="hub-canvas"
@@ -87,7 +88,7 @@ export function Hub({
           if (spoke) return button(spoke, `spoke ${side}`);
           return (
             <button key="empty" type="button" className={`spoke ${side}`} onClick={onJoin}>
-              <span className="secondary">+ Juntar computador</span>
+              <span className="secondary">{card.addOne()}</span>
             </button>
           );
         })}
@@ -97,7 +98,7 @@ export function Hub({
           {hasNotices ? seen.map((spoke) => button(spoke, "spoke in-row only-low")) : null}
           {rest.map((spoke) => button(spoke, "spoke in-row"))}
           <button type="button" className="spoke in-row" onClick={onJoin}>
-            <span className="secondary">+ Juntar computador</span>
+            <span className="secondary">{card.addOne()}</span>
           </button>
         </div>
       ) : null}

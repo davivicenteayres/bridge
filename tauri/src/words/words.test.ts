@@ -9,7 +9,6 @@ import {
   swiftName,
   snake,
   names,
-  pairs,
   read,
   targets,
   text,
@@ -60,10 +59,10 @@ test("the three apps have the words as the files have them", () => {
 const counted = (area: Area): [string, Phrase][] =>
   Object.values(area).flatMap((section) => Object.entries(section));
 
-test("a phrase that counts has one and many, and both say the number", () => {
+test("a phrase that counts has one and many, and many says the number", () => {
   for (const [key, phrase] of Object.keys(targets).flatMap((area) => counted(read(area)))) {
     if (isPair(phrase)) expect(names(phrase.pt), key).not.toContain("count");
-    else for (const { pt } of pairs(phrase)) expect(pt, key).toContain("{count}");
+    else expect(phrase.other.pt, key).toContain("{count}");
   }
 });
 

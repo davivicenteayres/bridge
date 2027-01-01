@@ -17,7 +17,7 @@ import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { sameFolderLines, type InFolder } from "../mac/sameFolder.ts";
-import { card, sameFolder } from "../words/computers.ts";
+import { card, moving, sameFolder } from "../words/computers.ts";
 import {
   comingAgents,
   freeMemory,
@@ -47,6 +47,7 @@ import {
   type Demo,
   type Place,
 } from "../shell/places.ts";
+import { placeName } from "../words/lists.ts";
 import { buttons, tabs } from "../words/shared.ts";
 
 export type PlaceNote = {
@@ -108,7 +109,7 @@ export function macPlace(mac: MacView): MacPlace {
       words: linked ? statusWords(mac.status) : [],
       line: linked ? seenLine(mac) : null,
       stale: mac.link === "stale",
-      empty: linked ? null : (mac.problem ?? notLinked),
+      empty: linked ? null : (mac.problem ?? notLinked()),
       memory: linked ? freeMemory(mac.status) : null,
     },
     coming: linked ? comingAgents(mac) : [],
@@ -152,13 +153,13 @@ export function SameFolderCard({
   );
 }
 
-export const looking = "Olhando os agentes…";
+export const looking = card.looksAgents;
 
 const notSeen: AgentsState = { state: "looking" };
 
 const macNotSeen: MacPlace = {
   place: { computer: "mac", kind: "notebook", agents: [] },
-  note: { words: [], line: null, stale: false, empty: looking, memory: null },
+  note: { words: [], line: null, stale: false, empty: looking(), memory: null },
   coming: [],
 };
 
@@ -192,7 +193,7 @@ export function herePlace(
   const kind = computer === "mac" ? "notebook" : "torre";
   const quiet = { words: [], line: null, stale: false, empty: null, memory: null };
   if (sessions.state === "looking") {
-    return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking } };
+    return { place: { computer, kind, agents: [] }, note: { ...quiet, empty: looking() } };
   }
   if (sessions.state === "failed") {
     return {
@@ -314,7 +315,7 @@ export function BridgeTab({
         })
       : {
           title: tabs.ponte(),
-          line: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.`,
+          line: moving.eitherWay({ computer: placeName(there) }),
         };
   return (
     <Page title={heading.title} lines={[{ text: heading.line }]}>

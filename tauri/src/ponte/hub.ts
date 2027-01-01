@@ -136,7 +136,7 @@ export function enterWord(
   computers: readonly Pick<HostListed, "machine">[],
 ): string | null {
   if (standing === "fine" || computers.length === 0) return null;
-  return standing === "anotherAccount" ? hub.openProfile() : "Entrar";
+  return standing === "anotherAccount" ? hub.openProfile() : hub.enter();
 }
 
 export const pontesLines = (

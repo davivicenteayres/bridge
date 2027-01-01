@@ -43,6 +43,7 @@ import { Join } from "./Join.tsx";
 import { wasForgotten } from "./join.ts";
 import { StartAgain } from "./StartAgain.tsx";
 import { confirms, leavesToo, whereToVouch } from "./vouch.ts";
+import { card } from "../words/computers.ts";
 
 function useMine(): HostHere {
   const { agents } = useAgents();
@@ -232,7 +233,7 @@ export function LivePonte({
             <Hub
               here={{
                 name: computerName(mine),
-                line: "você está aqui",
+                line: card.youAreHere(),
                 drawn: drawnAs(mine),
               }}
               spokes={withTies(
