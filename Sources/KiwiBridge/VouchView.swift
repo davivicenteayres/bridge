@@ -134,7 +134,7 @@ struct VouchDemo: View {
     var body: some View {
         if let vouching {
             VouchView(
-                vouching: vouching, names: DemoVouch.server.map { [$0: "Servidor"] } ?? [:],
+                vouching: vouching, names: DemoVouch.server.map { [$0: Words.DemoNames.server] } ?? [:],
                 answer: { typed in self.vouching = typed.map { Vouching(vouching.asked, .confirming(typed: $0)) } }, close: { self.vouching = nil })
         }
     }
