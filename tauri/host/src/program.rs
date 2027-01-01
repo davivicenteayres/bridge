@@ -368,6 +368,8 @@ async fn serve(
     });
     let mut settles = None;
     let entered = Arc::new(Notify::new());
+    let stirred = watch::Sender::new(0);
+    tokio::spawn(crate::stirs::keep(endpoint.clone(), stirred.clone()));
     let (mut watched, mut reaches) = (watch::Sender::default().subscribe(), None);
     let (expecting, moving) = (Arc::clone(&host), hands.clone());
     #[cfg(unix)]
@@ -445,6 +447,7 @@ async fn serve(
             bridges: bridges.clone(),
             watched: link.watched(),
             person_asks: link.far_errands(),
+            stirred: stirred.subscribe(),
         };
         let tells = Arc::clone(&link);
         tokio::spawn(visits.keep(move |what| tells.unasked(&what)));
@@ -484,6 +487,7 @@ async fn serve(
             settles,
             entered,
             watched,
+            stirs: stirred,
             is_relayed: false,
             about: about.clone(),
             inside: inside.clone(),

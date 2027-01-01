@@ -13,8 +13,8 @@ const ENDS_NEW: &str = "one\r\ntwo\nthree\r\n";
 const BIG: usize = 3 * 1024 * 1024;
 const LITTLE: u64 = 512 * 1024;
 const UNTIL_DIRECT: Duration = Duration::from_secs(60);
-const UNTIL_NOTICED: Duration = Duration::from_mins(3);
-const UNTIL_BACK: Duration = Duration::from_mins(12);
+pub(super) const UNTIL_NOTICED: Duration = Duration::from_secs(90);
+pub(super) const UNTIL_BACK: Duration = Duration::from_mins(1);
 const STAYS_RELAYED: Duration = Duration::from_secs(20);
 
 fn relayed() -> u64 {
@@ -101,7 +101,7 @@ fn becomes_direct(home: &mut Computer, on: &str) {
     }
 }
 
-fn router(wanted: &str) {
+pub(super) fn router(wanted: &str) {
     let folder = given("KB_TWO_FOLDER");
     std::fs::write(folder.join("road"), wanted).unwrap();
     until_true("the router changed", || {

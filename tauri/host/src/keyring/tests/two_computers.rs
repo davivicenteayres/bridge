@@ -60,11 +60,11 @@ pub(super) fn given(name: &str) -> PathBuf {
 }
 
 impl Place {
-    fn new(name: &'static str, controls: bool) -> Self {
+    pub(super) fn new(name: &'static str, controls: bool) -> Self {
         Self::of(given("KB_REAL_HOST"), name, controls)
     }
 
-    fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
+    pub(super) fn of(host: PathBuf, name: &'static str, controls: bool) -> Self {
         let root = given("KB_TWO_FOLDER").join(name);
         std::fs::create_dir_all(root.join(PROJECT)).unwrap();
         let programs = Programs {

@@ -62,6 +62,7 @@ pub mod roster;
 pub mod service;
 pub mod signing;
 pub mod starting_again;
+pub mod stirs;
 #[cfg(unix)]
 pub mod terminal;
 pub mod told_names;
