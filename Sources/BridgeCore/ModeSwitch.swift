@@ -3,6 +3,9 @@ import Foundation
 public enum ModeTarget: Sendable, Equatable {
     case code
     case game(now: Bool)
+    case stopAnyway(knowing: Set<String>)
+
+    public var isFreeingNow: Bool { self != .code && self != .game(now: false) }
 }
 
 public enum ModeStep: String, Sendable, Codable, CaseIterable {
@@ -27,7 +30,7 @@ public enum ModeStep: String, Sendable, Codable, CaseIterable {
     public static func plan(for target: ModeTarget) -> [ModeStep] {
         switch target {
         case .code: [.reachWindows, .resumeSessions]
-        case .game: [.reachWindows, .listSessions, .waitTurns, .stopSessions, .stopSupervisor]
+        case .game, .stopAnyway: [.reachWindows, .listSessions, .waitTurns, .stopSessions, .stopSupervisor]
         }
     }
 }
@@ -44,6 +47,7 @@ public enum ModeEvent: Sendable, Equatable {
     case plan([ModeStep])
     case step(ModeStep, StepState)
     case output(ModeStep, String)
+    case stillWorking(StillWorking)
     case finished(ok: Bool, message: String)
 }
 
@@ -56,7 +60,8 @@ extension WindowsBridge {
                 let (ok, message) =
                     switch target {
                     case .code: await run.toCode()
-                    case .game(let now): await run.toGame(now: now)
+                    case .game(let now): await run.toGame(now ? .now : .wait)
+                    case .stopAnyway(let known): await run.toGame(.stopAnyway(knowing: known))
                     }
                 continuation.yield(.finished(ok: ok, message: message))
                 continuation.finish()
@@ -72,6 +77,7 @@ struct ModeRun: Sendable {
     var config: BridgeConfig { bridge.config }
     var sessions: BackgroundSessions { BackgroundSessions(device: .windows, bridge: config, runner: bridge.runner) }
 
+    static let cancelled = "Cancelado: nenhum agente foi parado"
     static let resumeOpening = "O Windows voltou ao trabalho."
 
     func toCode() async -> (Bool, String) {
@@ -136,30 +142,38 @@ struct ModeRun: Sendable {
         return (true, "O Windows voltou ao trabalho: \(back.count) agente(s) retomados")
     }
 
-    func toGame(now: Bool) async -> (Bool, String) {
+    func toGame(_ rule: TurnsRule) async -> (Bool, String) {
         guard await reachWindows() else { return (false, "Não alcancei o Windows") }
         guard let store = config.parkedStore else { return fail(.listSessions, "Esta Bridge não tem onde guardar os agentes estacionados") }
 
         emit(.step(.listSessions, .running))
         let list = await sessions.list()
         if let problem = list.problem { return fail(.listSessions, problem) }
-        let open = list.sessions.filter { $0.kind == .background && $0.sessionID != nil && $0.state != .failed && $0.state != .stopped }
-        let alive = open.filter(\.isAlive)
-        emit(.step(.listSessions, .done("\(alive.count) rodando, \(open.count - alive.count) dormindo")))
+        let found = list.sessions.filter(Self.isOpen)
+        let alive = found.count(where: \.isAlive)
+        emit(.step(.listSessions, .done("\(alive) rodando, \(found.count - alive) dormindo")))
 
         let earlier: ParkedSessions?
         do { earlier = try await store.load() } catch { return fail(.listSessions, error.description) }
+
+        let open: [BackgroundSession]
+        switch await waitTurns(of: found, rule: rule) {
+        case _ where Task.isCancelled: return (false, Self.cancelled)
+        case .over(let ready): open = ready
+        case .still(let who):
+            emit(.stillWorking(who))
+            return (false, who.words(on: .windows))
+        }
+
         var parked = earlier ?? ParkedSessions(sessions: [])
         let options = await sessions.keptOptions(of: open)
+        if Task.isCancelled { return (false, Self.cancelled) }
         for session in open {
             guard let sessionID = session.sessionID else { continue }
             parked.keep(
                 ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd, options: options[sessionID]))
         }
         do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }
-
-        await waitTurns(of: alive, now: now)
-        if Task.isCancelled { return await Task { await undoPark(earlier: earlier, store: store) }.value }
 
         let whole = Set(parked.sessions.filter { $0.options != nil }.map(\.sessionID))
         let stopped = await Task { await stop(open, comesBackWhole: whole) }.value
@@ -181,31 +195,29 @@ struct ModeRun: Sendable {
         return (true, message)
     }
 
-    func waitTurns(of alive: [BackgroundSession], now: Bool) async {
-        if now {
+    private func waitTurns(of open: [BackgroundSession], rule: TurnsRule) async -> Turns {
+        if rule != .wait {
             emit(.step(.waitTurns, .skipped("Desligando agora, sem esperar")))
-            return
-        }
-        let watched = Set(alive.compactMap(\.sessionID))
-        guard !watched.isEmpty else {
+        } else if !open.contains(where: \.isAlive) {
             emit(.step(.waitTurns, .skipped("Nenhum agente rodando")))
-            return
-        }
-        emit(.step(.waitTurns, .running))
-        let clock = config.waitClock
-        let deadline = clock.now() + config.turnWaitTimeout
-        var busy: [BackgroundSession] = []
-        repeat {
-            busy = await sessions.list().sessions.filter { $0.status == .busy && $0.sessionID.map(watched.contains) == true }
-            if busy.isEmpty || Task.isCancelled { break }
-            emit(.output(.waitTurns, "ainda trabalhando: " + busy.map { $0.name ?? $0.shortID ?? "?" }.joined(separator: ", ")))
-            await clock.sleep(config.turnPollInterval)
-        } while clock.now() < deadline
-        if busy.isEmpty {
-            emit(.step(.waitTurns, .done(nil)))
+            return .over(open)
         } else {
-            emit(.step(.waitTurns, .warning("\(busy.count) ainda trabalhando depois de \(config.turnWaitMinutes) min: parando assim mesmo")))
+            emit(.step(.waitTurns, .running))
         }
+        let watch = TurnsWatch(sessions: sessions, limit: config.turnWaitTimeout, pollEvery: config.turnPollInterval, clock: config.waitClock)
+        let turns = await watch.follow(open, rule: rule, among: Self.isOpen) { busy in
+            if !busy.isEmpty { emit(.output(.waitTurns, "ainda trabalhando: \(Self.names(busy))")) }
+        }
+        switch turns {
+        case .over where rule == .wait: emit(.step(.waitTurns, .done(nil)))
+        case .over: break
+        case .still: emit(.step(.waitTurns, .skipped("Ninguém foi parado")))
+        }
+        return turns
+    }
+
+    static func isOpen(_ session: BackgroundSession) -> Bool {
+        session.kind == .background && session.sessionID != nil && session.state != .failed && session.state != .stopped
     }
 
     func stop(_ open: [BackgroundSession], comesBackWhole: Set<String>) async -> Stopped {
@@ -225,15 +237,6 @@ struct ModeRun: Sendable {
 
     static func names(_ sessions: [BackgroundSession]) -> String {
         sessions.map { $0.name ?? $0.shortID ?? "um agente" }.joined(separator: ", ")
-    }
-
-    func undoPark(earlier: ParkedSessions?, store: any ParkedJournal) async -> (Bool, String) {
-        do {
-            if let earlier { try await store.save(earlier) } else { try await store.clear() }
-        } catch {
-            return (false, "Cancelado, mas não regravei o diário de quem está estacionado: \(error)")
-        }
-        return (false, "Cancelado: nenhum agente foi parado")
     }
 
     func recordHistory(_ write: (GameHistoryStore) throws -> Void) {

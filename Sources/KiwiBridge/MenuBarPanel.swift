@@ -66,7 +66,7 @@ struct MenuBarPanel: View {
     private func confirmText(_ target: ModeTarget) -> String {
         target == .game(now: true)
             ? "Liberar o Windows agora? Os agentes param no meio do que estiverem fazendo."
-            : "Liberar o Windows? Os agentes esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min)."
+            : "Liberar o Windows? Os agentes esperam terminar o que estão fazendo (até \(BridgeConfig().turnWaitMinutes) min). Se alguém não terminar, a Bridge pergunta antes de parar."
     }
 
     private var modeTitle: String {

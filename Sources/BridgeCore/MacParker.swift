@@ -10,6 +10,7 @@ public enum ParkEvent: Sendable, Equatable {
     case found([Agent])
     case waiting(Agent)
     case turnEnded(Agent)
+    case stillWorking(StillWorking)
     case stopping(Agent)
     case done(Agent, ParkOutcome)
 }
@@ -46,11 +47,13 @@ public struct MacParker: Sendable {
     }
 
     public static func turnNote(waitSeconds: Int) -> String {
-        "Quem está no meio de um turno tem até \(waitWords(seconds: waitSeconds)) pra terminar; quem não terminar fica ligado. Com \"agora\", todos param na hora."
+        "Quem está no meio de um turno tem até \(waitWords(seconds: waitSeconds)) pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com \"agora\", todos param na hora."
     }
 
     static let resumeOpening = "O Mac voltou do \"Desligar tudo\"."
-    static let stillWorking = "Não terminou o turno a tempo. Ficou ligado: use \"Desligar agora\" pra parar mesmo assim."
+    static let stillWorking = "Ainda está trabalhando. Ficou ligado."
+    static let waitedForOthers = "Ficou ligado."
+    static let goneMeanwhile = "Já não estava aberto quando a espera acabou."
     static let cancelled = "Cancelado. Ficou ligado."
 
     public static func leftOpenNote(_ inTerminal: Int) -> String? {
@@ -67,7 +70,7 @@ public struct MacParker: Sendable {
         var parked: ParkedSession
     }
 
-    public func park(_ agents: [Agent], now: Bool, onEvent: @escaping @Sendable (ParkEvent) -> Void = { _ in }) async -> [String: ParkOutcome] {
+    public func park(_ agents: [Agent], _ rule: TurnsRule, onEvent: @escaping @Sendable (ParkEvent) -> Void = { _ in }) async -> [String: ParkOutcome] {
         onEvent(.found(agents))
         var outcomes: [String: ParkOutcome] = [:]
         func finish(_ agent: Agent, _ outcome: ParkOutcome) {
@@ -80,31 +83,60 @@ public struct MacParker: Sendable {
             for agent in agents { finish(agent, .leftRunning(problem)) }
             return outcomes
         }
-        var open: [Open] = []
+        var found: [(agent: Agent, session: BackgroundSession)] = []
         for agent in agents {
             guard
                 let session = list.sessions.first(where: {
                     $0.kind == .background && $0.sessionID == agent.claudeSessionID && $0.state != .failed && $0.state != .stopped
-                }),
-                let sessionID = session.sessionID
+                })
             else {
                 finish(agent, .leftRunning("Não achei o agente em segundo plano dele. Ficou como estava."))
                 continue
             }
-            open.append(
-                Open(
-                    agent: agent, session: session, parked: ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd))
-            )
+            found.append((agent, session))
         }
-        guard !open.isEmpty else { return outcomes }
+        guard !found.isEmpty else { return outcomes }
 
         let earlier: ParkedSessions?
         do { earlier = try store.load() } catch {
-            for item in open { finish(item.agent, .leftRunning(error.description)) }
+            for item in found { finish(item.agent, .leftRunning(error.description)) }
             return outcomes
         }
+
+        let known = found
+        let turns = await waitTurns(of: known.map(\.session), rule) { busy, event in
+            for item in known where busy.contains(where: { $0.sessionID == item.session.sessionID }) { onEvent(event(item.agent)) }
+        }
+        if Task.isCancelled {
+            for item in found { finish(item.agent, .leftRunning(Self.cancelled)) }
+            return outcomes
+        }
+        var open: [Open] = []
+        switch turns {
+        case .still(let who):
+            onEvent(.stillWorking(who))
+            for item in found {
+                let isWorking = item.session.sessionID.map(who.sessionIDs.contains) == true
+                finish(item.agent, .leftRunning(isWorking ? Self.stillWorking : Self.waitedForOthers))
+            }
+            return outcomes
+        case .over(let ready):
+            for (agent, before) in found {
+                guard let session = ready.first(where: { $0.sessionID == before.sessionID }), let sessionID = session.sessionID else {
+                    finish(agent, .leftRunning(Self.goneMeanwhile))
+                    continue
+                }
+                let parked = ParkedSession(sessionID: sessionID, shortID: session.shortID, name: session.name, cwd: session.cwd)
+                open.append(Open(agent: agent, session: session, parked: parked))
+            }
+        }
+
         var journal = earlier ?? ParkedSessions(sessions: [])
         let options = await sessions.keptOptions(of: open.map(\.session))
+        if Task.isCancelled {
+            for item in open { finish(item.agent, .leftRunning(Self.cancelled)) }
+            return outcomes
+        }
         for index in open.indices { open[index].parked.options = options[open[index].parked.sessionID] }
         for item in open { journal.keep(item.parked) }
         do { try store.save(journal) } catch {
@@ -112,27 +144,7 @@ public struct MacParker: Sendable {
             return outcomes
         }
 
-        var ready = open
-        if !now {
-            let busy = await waitTurns(of: open, onEvent: onEvent)
-            if Task.isCancelled {
-                restore(earlier)
-                for item in open { finish(item.agent, .leftRunning(Self.cancelled)) }
-                return outcomes
-            }
-            for item in busy { finish(item.agent, .leftRunning(Self.stillWorking)) }
-            ready = open.filter { item in !busy.contains { $0.parked.sessionID == item.parked.sessionID } }
-            journal.sessions.removeAll { parked in busy.contains { $0.parked.sessionID == parked.sessionID } }
-            try? store.save(journal)
-        }
-
-        if Task.isCancelled {
-            restore(earlier)
-            for item in ready { finish(item.agent, .leftRunning(Self.cancelled)) }
-            return outcomes
-        }
-
-        let toStop = ready
+        let toStop = open
         let stopJournal = journal
         for item in toStop { onEvent(.stopping(item.agent)) }
         let stopped = await Task { await stop(toStop, journal: stopJournal) }.value
@@ -140,19 +152,17 @@ public struct MacParker: Sendable {
         return outcomes
     }
 
-    func waitTurns(of open: [Open], onEvent: @Sendable (ParkEvent) -> Void) async -> [Open] {
-        var busy = open.filter { $0.session.status == .busy }
-        for item in busy { onEvent(.waiting(item.agent)) }
-        let deadline = clock.now() + waitLimit
-        while !busy.isEmpty, !Task.isCancelled, clock.now() < deadline {
-            await clock.sleep(pollEvery)
-            let fresh = await sessions.list()
-            guard fresh.problem == nil else { continue }
-            let still = busy.filter { item in fresh.sessions.first { $0.sessionID == item.parked.sessionID }?.status == .busy }
-            for item in busy where !still.contains(where: { $0.agent.id == item.agent.id }) { onEvent(.turnEnded(item.agent)) }
-            busy = still
+    private func waitTurns(
+        of found: [BackgroundSession], _ rule: TurnsRule, tell: @Sendable ([BackgroundSession], (Agent) -> ParkEvent) -> Void
+    ) async -> Turns {
+        let watched = Set(found.compactMap(\.sessionID))
+        let watch = TurnsWatch(sessions: sessions, limit: waitLimit, pollEvery: pollEvery, clock: clock)
+        var waiting: [BackgroundSession] = []
+        return await watch.follow(found, rule: rule, among: { ModeRun.isOpen($0) && $0.sessionID.map(watched.contains) == true }) { busy in
+            tell(busy.filter { now in !waiting.contains { $0.sessionID == now.sessionID } }, ParkEvent.waiting)
+            tell(waiting.filter { was in !busy.contains { $0.sessionID == was.sessionID } }, ParkEvent.turnEnded)
+            waiting = busy
         }
-        return busy
     }
 
     func stop(_ ready: [Open], journal start: ParkedSessions) async -> [(Open, ParkOutcome)] {
@@ -176,14 +186,6 @@ public struct MacParker: Sendable {
         if let why = stopped.unread { return .leftRunning("Parei, mas não consegui conferir se ficou parado: \(why)") }
         if stopped.awake.contains(where: { $0.sessionID == sessionID }) { return .leftRunning("Outro programa voltou a ligar. Ficou ligado.") }
         return stopped.mayWake.contains { $0.sessionID == sessionID } ? .parkedButMayWake : .parked
-    }
-
-    func restore(_ earlier: ParkedSessions?) {
-        do {
-            if let earlier { try store.save(earlier) } else { try store.clear() }
-        } catch {
-            // Ninguém foi parado nem teve o assento segurado: um diário que sobrou só lista agentes vivos, e o Retomar pula as que estão rodando.
-        }
     }
 
     public func parked() throws(ParkedSessionsError) -> [ParkedSession] { try store.load()?.sessions ?? [] }

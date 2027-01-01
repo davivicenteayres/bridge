@@ -18,7 +18,7 @@ protocol BridgeService: Sendable {
     func stepFile(_ step: SessionLaunch.PersonStep, folder: String) -> Result<URL, SessionAttach.Failure>
     func leanToolsFile() -> String?
     var presetStore: PresetStore { get }
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent>
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent>
     func parkedMac() -> Result<[ParkedSession], ParkedSessionsError>
     func parkedWindows() async -> Result<[ParkedSession], ParkedSessionsError>
     func resumeMac() async -> [String: String]
@@ -51,11 +51,11 @@ extension WindowsBridge: BridgeService {
 
     var presetStore: PresetStore { PresetStore() }
 
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent> {
         let parker = MacParker()
         return AsyncStream { continuation in
             let task = Task {
-                _ = await parker.park(agents, now: now) { continuation.yield($0) }
+                _ = await parker.park(agents, rule) { continuation.yield($0) }
                 continuation.finish()
             }
             continuation.onTermination = { _ in task.cancel() }
@@ -148,9 +148,17 @@ final class DemoService: BridgeService {
                 continuation.yield(.plan(steps))
                 for step in steps {
                     continuation.yield(.step(step, .running))
-                    if step == .waitTurns, case .game(let now) = target, !now {
+                    if step == .waitTurns, target == .game(now: false) {
                         continuation.yield(.output(step, "ainda trabalhando: side-project-b1"))
                         try? await Task.sleep(for: .seconds(2))
+                        if Self.stillWorks {
+                            let who = StillWorking(why: .slow, names: ["side-project-b1"], sessionIDs: ["demo"], waited: "3 min")
+                            continuation.yield(.step(step, .skipped("Ninguém foi parado")))
+                            continuation.yield(.stillWorking(who))
+                            continuation.yield(.finished(ok: false, message: who.words(on: .windows)))
+                            continuation.finish()
+                            return
+                        }
                     }
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
@@ -181,8 +189,11 @@ final class DemoService: BridgeService {
         }
     }
 
-    func parkMac(_ agents: [Agent], now: Bool) -> AsyncStream<ParkEvent> {
-        AsyncStream { continuation in
+    private static let stillWorks = CommandLine.arguments.contains("--demo-still-working")
+
+    func parkMac(_ agents: [Agent], _ rule: TurnsRule) -> AsyncStream<ParkEvent> {
+        let now = rule != .wait
+        return AsyncStream { continuation in
             let task = Task {
                 continuation.yield(.found(agents))
                 if !now { for a in agents.dropFirst() { continuation.yield(.waiting(a)) } }

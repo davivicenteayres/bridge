@@ -211,6 +211,7 @@ final class AppModel {
     var isParking: Bool { parkRun?.isRunning == true }
 
     private(set) var eloMove: EloMove?
+    var askedOverElo: Set<String>?
 
     var busy: MacBusy {
         MacBusy(switching: isSwitching, parking: isParking, crossing: crossing?.isRunning == true || bringAsk != nil, elo: eloMove)
@@ -224,12 +225,12 @@ final class AppModel {
 
     func endEloMove() { eloMove = nil }
 
-    func shutdownAll(now: Bool, onlyMac: Bool) {
+    func shutdownAll(_ rule: TurnsRule, onlyMac: Bool) {
         guard busy.canPark else { return }
-        if mode == .code, !onlyMac { switchMode(to: .game(now: now)) }
+        if mode == .code, !onlyMac { switchMode(to: .game(now: rule == .now)) }
         let mac = macAgents?.agents ?? []
-        parkRun = ParkRunState(kind: .park(now: now), leftOpen: macTerminalAgents.count)
-        let stream = service.parkMac(mac, now: now)
+        parkRun = ParkRunState(kind: .park, leftOpen: macTerminalAgents.count)
+        let stream = service.parkMac(mac, rule)
         Task {
             for await event in stream { parkRun?.apply(event) }
             parkRun?.finish()
@@ -451,6 +452,7 @@ struct ModeRunState: Equatable {
     var steps: [ModeStep] = []
     var states: [ModeStep: StepState] = [:]
     var output: [ModeStep: [String]] = [:]
+    var question: StillWorking?
     var result: (ok: Bool, message: String)?
     var startedAt: [ModeStep: Date] = [:]
     var durations: [ModeStep: TimeInterval] = [:]
@@ -479,6 +481,7 @@ struct ModeRunState: Equatable {
                 durations[step] = Date().timeIntervalSince(start)
             }
         case .output(let step, let line): output[step, default: []].append(line)
+        case .stillWorking(let who): question = who
         case .finished(let ok, let message):
             result = (ok, message)
             finishedAt = Date()
