@@ -629,5 +629,42 @@
       ],
       "body": "{\"state\":\"met\",\"session\":\"0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b\",\"side\":\"a\",\"with\":{\"number\":2,\"since\":1002,\"saysItIs\":\"somethingNew\",\"enteredByCode\":true},\"message\":\"YSBtZXNzYWdl\"}"
     }
+  ],
+  "logins": [
+    {
+      "body": "{\"logins\":[\"github\",\"google\"]}",
+      "means": [
+        "github",
+        "google"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"github\"]}",
+      "means": [
+        "github"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"github\",\"somethingNew\"]}",
+      "means": [
+        "github"
+      ]
+    },
+    {
+      "body": "{\"logins\":[\"somethingNew\"]}",
+      "means": null
+    },
+    {
+      "body": "{\"logins\":[]}",
+      "means": null
+    },
+    {
+      "body": "{}",
+      "means": null
+    },
+    {
+      "body": "{\"logins\":\"google\"}",
+      "means": null
+    }
   ]
 }

@@ -30,6 +30,7 @@ pub mod launch;
 pub mod letter;
 pub mod link;
 pub mod login;
+pub mod logins;
 pub mod members;
 pub mod names;
 pub mod net;

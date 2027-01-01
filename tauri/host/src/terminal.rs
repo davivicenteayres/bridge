@@ -60,10 +60,15 @@ pub enum Ended {
     Not,
 }
 
-pub async fn login(place: &Path, with: Option<Provider>, screen: &impl Screen) -> Ended {
+pub async fn login(
+    place: &Path,
+    with: Option<Provider>,
+    known: impl AsyncFn() -> Vec<Provider>,
+    screen: &impl Screen,
+) -> Ended {
     let with = match with {
         Some(with) => with,
-        None => match provider(screen).await {
+        None => match provider(&known().await, screen).await {
             Some(with) => with,
             None => return Ended::Not,
         },
@@ -80,7 +85,11 @@ pub async fn login(place: &Path, with: Option<Provider>, screen: &impl Screen) -
     }
 }
 
-pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
+pub async fn join(
+    place: &Path,
+    known: impl AsyncFn() -> Vec<Provider>,
+    screen: &impl Screen,
+) -> Ended {
     let mut has_entered = false;
     loop {
         match one(place, Says::Join, screen).await {
@@ -91,7 +100,7 @@ pub async fn join(place: &Path, screen: &impl Screen) -> Ended {
             Some(Done::NotDone(Why::NotInAnAccount)) if !has_entered => {
                 has_entered = true;
                 screen.say("Primeiro, este computador entra na sua conta.");
-                if login(place, None, screen).await != Ended::Entered {
+                if login(place, None, &known, screen).await != Ended::Entered {
                     return Ended::Not;
                 }
             }
@@ -160,7 +169,10 @@ pub fn say_search(search: &Search, joins: bool, screen: &impl Screen) {
     }
 }
 
-async fn provider(screen: &impl Screen) -> Option<Provider> {
+async fn provider(known: &[Provider], screen: &impl Screen) -> Option<Provider> {
+    if !known.contains(&Provider::Google) {
+        return Some(Provider::GitHub);
+    }
     loop {
         let typed = screen.ask("Entrar com: 1 GitHub, 2 Google.").await?;
         match typed.trim().to_lowercase().as_str() {
