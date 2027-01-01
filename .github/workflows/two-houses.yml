@@ -66,7 +66,10 @@ jobs:
         working-directory: tauri
         run: |
           rustup toolchain install
-          cargo build --locked -p bridge-host -p bridge-prova --bins
+          cargo clippy --locked -p bridge-host --features keys-from-the-bridge -- -D warnings
+          cargo build --locked -p bridge-prova --bins
+          cargo build --locked -p bridge-host --bins --features keys-from-the-bridge
+          ../scripts/check-test-role.sh proof
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: houses-linux

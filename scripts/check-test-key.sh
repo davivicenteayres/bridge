@@ -14,4 +14,13 @@ if ! grep -q "the test order key never ships" <<<"$out"; then
   echo "check-test-key: o exemplo falhou, mas não pela trava da chave de teste." >&2
   exit 1
 fi
-echo "check-test-key: a chave de teste não compila em lançamento, como devia."
+if out=$(cargo check -p bridge-host --release --features keys-from-the-bridge --locked 2>&1); then
+  echo "check-test-key: as chaves de fora do chip compilaram em lançamento, e não deviam." >&2
+  exit 1
+fi
+if ! grep -q "keys from the bridge are only for the proof and never ship" <<<"$out"; then
+  echo "$out"
+  echo "check-test-key: o programa da prova falhou, mas não pela trava das chaves." >&2
+  exit 1
+fi
+echo "check-test-key: a chave de teste e as chaves de fora do chip não compilam em lançamento, como deviam."

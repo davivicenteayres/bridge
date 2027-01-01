@@ -131,14 +131,30 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     let [wrong, _] = join(&mut home, here, &mut server, false);
     assert_eq!(wrong["notDone"], "wrongNumber");
 
+    assert_eq!(home.was_asked("acceptJoin"), 0);
+
+    step("os números certos, mas a pessoa diz que não: não junta");
+    home.declines(true);
+    let here = home.wants(&json!("join"));
+    let [no, there] = join(&mut home, here, &mut server, true);
+    assert_eq!(no["notDone"], "notAccepted", "{no}");
+    assert!(there["joined"].is_null(), "{there}");
+    assert_eq!(home.was_asked("acceptJoin"), 1);
+    home.declines(false);
+
     step("os dois números juntam-nos");
     let here = home.wants(&json!("join"));
     let [here, there] = join(&mut home, here, &mut server, true);
+    assert_eq!(home.was_asked("acceptJoin"), 2);
     let on = text(&here["joined"]["machine"]);
     let ours = text(&there["joined"]["machine"]);
     home.is_held_until_the_person_says_yes(&on);
     home.declines(false);
+    let asked = home.was_asked("confirm");
+    assert!(asked > 0);
     assert_eq!(home.reaches(&on)["presets"], json!([]));
+    let once_a_day = asked + 1;
+    assert_eq!(home.was_asked("confirm"), once_a_day);
     becomes_direct(&mut home, &on);
 
     step("marcar os presets no Linux, e abrir do Windows");
@@ -236,6 +252,8 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     assert_eq!(std::fs::read(there_now.join("big.bin")).unwrap(), heavy(8));
     let changed = server.place.git(&["status", "--porcelain"]);
     assert_eq!(changed, "M a.txt\n?? big.bin\n?? new.txt");
+
+    assert_eq!(home.was_asked("confirm"), once_a_day);
 
     step("o roteador volta ao que era: a ligação volta a ser direta");
     router("direct");

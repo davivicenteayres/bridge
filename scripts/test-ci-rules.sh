@@ -215,6 +215,7 @@ for crate in tauri/*/Cargo.toml; do
   [ "$crate" = tauri/fake-accounts/Cargo.toml ] && continue
   awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /fake-accounts/ { found = 1 } END { exit !found }' "$crate" && broken "só os testes usam o servidor imitado: $crate (T16592)"
 done
+grep -lE 'keys-from-the-bridge|all-features' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/Cargo.toml tauri/prova/Cargo.toml && broken "só a prova das duas casas monta o programa com chaves de fora do chip (T17135)"
 grep -lE 'open_relay|two-houses' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/*.json && broken "o relé aberto só existe na prova das duas casas (T17135)"
 grep -q '^compile_error!' tauri/host/examples/open_relay.rs && grep -B1 '^compile_error!' tauri/host/examples/open_relay.rs | grep -qxF '#[cfg(not(debug_assertions))]' || broken "o relé aberto não compila numa versão que se entrega (T17135)"
 awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /^iroh-relay/ { found = 1 } END { exit !found }' tauri/host/Cargo.toml && broken "o servidor do relé só entra nos testes do bridge-host (T17135)"
