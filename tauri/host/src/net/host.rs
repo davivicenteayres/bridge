@@ -696,9 +696,9 @@ impl Host {
         let done = tokio::task::spawn_blocking(move || {
             let _one_at_a_time = held(&host.door);
             let members = host.members.get().ok_or(RosterError::NotThere)?;
-            let is_free = || {
+            let is_free = |listed: &BTreeSet<MachineId>| {
                 let is_idle = held(&host.doing).is_empty();
-                is_idle.then(&is_free).flatten()
+                is_idle.then(|| is_free(listed)).flatten()
             };
             let left = members.start_again(again, &is_free)?;
             host.guests.only_these_are_out([]);

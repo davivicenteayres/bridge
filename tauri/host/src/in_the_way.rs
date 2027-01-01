@@ -17,6 +17,12 @@ const LONGEST_FOLDER: usize = 300;
 const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
                         ficar parado neste computador.";
 
+const NOT_LEFT: &str = "Ele ainda não saiu: se recomeçar agora, volta a abrir aqui.";
+const IN_BOTH: &str =
+    "Se recomeçar agora, o outro computador fica sem saber, e ele pode acabar aberto nos dois.";
+const STOPPED_THERE: &str = "Se recomeçar agora, ele pode ficar parado no outro computador.";
+const TELLS_IT: &str = "Para avisar, ligue o outro e espere um pouco antes de recomeçar.";
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Asks {
@@ -47,8 +53,11 @@ pub fn asks(way: &InTheWay, names: &BTreeMap<MachineId, String>) -> Option<Asks>
 }
 
 fn what_happens(one: &Crossing) -> String {
-    if one.phase == Phase::Paused {
-        return "Ele ainda não saiu: se recomeçar agora, volta a abrir aqui.".to_owned();
+    match one.phase {
+        Phase::Paused => return NOT_LEFT.to_owned(),
+        Phase::Sent => {}
+        Phase::Arrived | Phase::Back => return format!("{IN_BOTH} {TELLS_IT}"),
+        _ => return format!("{STOPPED_THERE} {TELLS_IT}"),
     }
     let stays = "Se recomeçar agora, ele fica parado neste computador.";
     if TalkId::new(&one.agent).is_none() {

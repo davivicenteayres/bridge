@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use super::bridge::Bridge;
@@ -10,7 +11,7 @@ use crate::joining::tests::{Safe, joins, list_of};
 use crate::order::Base64Bytes;
 use crate::starting_again::{Again, drop_let_go, let_go, prepare, start_again};
 
-fn free() -> Option<Vec<CrossingId>> {
+fn free(_: &BTreeSet<MachineId>) -> Option<Vec<CrossingId>> {
     Some(Vec::new())
 }
 
@@ -204,7 +205,7 @@ async fn it_does_not_start_again_unasked_or_with_a_move_unfinished() {
     let mut list = it.opens();
     for free_until in [0, 1] {
         let asked = std::cell::Cell::new(0);
-        let is_free = || (asked.replace(asked.get() + 1) < free_until).then(Vec::new);
+        let is_free = |_: &_| (asked.replace(asked.get() + 1) < free_until).then(Vec::new);
         let refused = start_again(&mut list, Again::WasForgotten, &is_free);
         assert_eq!(refused, Err(RosterError::Moving));
         assert!(!it.has(NEXT) && !it.has(READY));
@@ -212,7 +213,7 @@ async fn it_does_not_start_again_unasked_or_with_a_move_unfinished() {
     list.forget(it.by).unwrap();
     let refused = start_again(&mut list, Again::WasForgotten, &free);
     assert_eq!(refused, Err(RosterError::NotThere), "nobody forgot it");
-    let refused = start_again(&mut list, Again::SwitchesAccount, &|| None);
+    let refused = start_again(&mut list, Again::SwitchesAccount, &|_: &_| None);
     assert_eq!(refused, Err(RosterError::Moving));
     drop(list);
     assert_eq!(it.opens().keys().identity(), it.old);
@@ -228,14 +229,14 @@ async fn who_is_to_be_let_go_is_kept_with_the_new_one_and_read_however_often_it_
         let it = Forgotten::new().await;
         let mut list = it.opens();
         let another = std::cell::Cell::new(0);
-        let changes = || {
+        let changes = |_: &_| {
             let some = ids[..=another.replace(another.get() + 1)].to_vec();
             Some(some)
         };
         let refused = start_again(&mut list, Again::WasForgotten, &changes);
         assert_eq!(refused, Err(RosterError::Moving), "another one came");
         assert!(!it.has(NEXT) && !it.has(READY) && let_go(&it.folder.0).is_none());
-        start_again(&mut list, Again::WasForgotten, &|| Some(ids.clone())).unwrap();
+        start_again(&mut list, Again::WasForgotten, &|_: &_| Some(ids.clone())).unwrap();
         drop(list);
         assert!(let_go(&it.folder.0).is_none(), "not before it ends");
         if cuts > 0 {

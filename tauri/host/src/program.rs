@@ -384,17 +384,18 @@ async fn serve(
                 let list = named
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                let listed = list.listed(now()).collect::<Vec<_>>();
+                let (listed, all) = (list.listed(now()).collect::<Vec<_>>(), list.machines());
                 drop(list);
                 let names = listed
                     .into_iter()
                     .filter_map(|it| Some((it.machine, it.name?)));
-                crate::in_the_way::asks(&in_the_way.in_the_way(), &names.collect())
+                crate::in_the_way::asks(&in_the_way.in_the_way(&all), &names.collect())
             }),
             starts_over: Box::new(move |seen| {
                 let (host, hands) = (Arc::clone(&starting), crossing.clone());
                 Box::pin(async move {
-                    let is_free = Box::new(move || hands.may_start_over(seen.as_deref()));
+                    let is_free =
+                        Box::new(move |listed: &_| hands.may_start_over(seen.as_deref(), listed));
                     host.start_again(Again::SwitchesAccount, is_free).await
                 })
             }),

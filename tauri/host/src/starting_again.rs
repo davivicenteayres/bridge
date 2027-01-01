@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 use std::{fs, io};
@@ -14,7 +15,7 @@ const READY: &str = "again";
 const OLD: &str = "old-identity";
 const LET_GO: &str = "let-go";
 
-pub type MayGo<'a> = &'a dyn Fn() -> Option<Vec<CrossingId>>;
+pub type MayGo<'a> = &'a dyn Fn(&BTreeSet<MachineId>) -> Option<Vec<CrossingId>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Again {
@@ -32,7 +33,7 @@ pub fn start_again(
     if again == Again::WasForgotten && !list.was_shown_out() {
         return Err(RosterError::NotThere);
     }
-    let lets_go = may_go().ok_or(RosterError::Moving)?;
+    let lets_go = may_go(&list.machines()).ok_or(RosterError::Moving)?;
     let folder = list.folder().to_owned();
     end_what_was_begun(&folder, list.keys().link())?;
     let (next, ready) = (folder.join(NEXT), folder.join(READY));
@@ -49,7 +50,7 @@ pub fn start_again(
         let _ = drop_what_was_not_ready(&folder, list.keys().link());
         return Err(why);
     }
-    if may_go().as_ref() != Some(&lets_go) {
+    if may_go(&list.machines()).as_ref() != Some(&lets_go) {
         let _ = drop_what_was_not_ready(&folder, list.keys().link());
         return Err(RosterError::Moving);
     }

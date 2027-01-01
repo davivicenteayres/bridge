@@ -419,9 +419,11 @@ fn linux_at(place: &str, folder: &Folder) -> (Here, Kept, MachineId) {
         starts_over: Box::new(move |_| {
             let list = Arc::clone(&starting);
             Box::pin(async move {
-                start_again(&mut list.lock().unwrap(), Again::SwitchesAccount, &|| {
-                    Some(Vec::new())
-                })
+                start_again(
+                    &mut list.lock().unwrap(),
+                    Again::SwitchesAccount,
+                    &|_: &_| Some(Vec::new()),
+                )
             })
         }),
     };

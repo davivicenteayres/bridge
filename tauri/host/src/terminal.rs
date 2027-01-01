@@ -23,7 +23,7 @@ const ANYWAY: &str = "Recomeçar mesmo assim?";
 const NOBODY_TO_ASK: &str =
     "Nada mudou. Para recomeçar sem perguntas: bridge-host start-over --anyway";
 const KEEPS_CHANGING: &str =
-    "Nada mudou: os agentes continuam a mudar de computador. Tente daqui a pouco.";
+    "Nada mudou: os agentes continuam mudando de computador. Tente daqui a pouco.";
 
 pub trait Screen {
     fn say(&self, line: &str);

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use aws_lc_rs::digest::{SHA256, digest};
@@ -8,6 +9,7 @@ use super::{CoreHands, Why};
 use crate::crossing::arrival::Arrivals;
 use crate::crossing::ledger::{Crossing, CrossingId, LedgerError, Phase};
 use crate::order::encoded;
+use crate::peers::MachineId;
 use crate::starting_again::{drop_let_go, let_go};
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -35,18 +37,18 @@ impl InTheWay {
 }
 
 impl CoreHands {
-    pub fn in_the_way(&self) -> InTheWay {
-        self.in_the_way_at(now())
+    pub fn in_the_way(&self, listed: &BTreeSet<MachineId>) -> InTheWay {
+        self.in_the_way_at(listed, now())
     }
 
-    pub(crate) fn in_the_way_at(&self, now: u64) -> InTheWay {
-        self.all_in_the_way(now).unwrap_or(InTheWay {
+    pub(crate) fn in_the_way_at(&self, listed: &BTreeSet<MachineId>, now: u64) -> InTheWay {
+        self.all_in_the_way(listed, now).unwrap_or(InTheWay {
             is_one_unread: true,
             ..InTheWay::default()
         })
     }
 
-    fn all_in_the_way(&self, now: u64) -> Result<InTheWay, Why> {
+    fn all_in_the_way(&self, listed: &BTreeSet<MachineId>, now: u64) -> Result<InTheWay, Why> {
         let ledger = self.0.mover()?.arrivals.ledger();
         let unread = |_: LedgerError| Why::CrossingsUnread;
         let mut way = InTheWay {
@@ -56,26 +58,35 @@ impl CoreHands {
         for known in ledger.all_readable().map_err(unread)? {
             let last = self.0.last_advance(&known).max(ledger.last_written(&known));
             let is_recent = now.saturating_sub(last) < MAY_STILL_GO;
+            let may_be_told = listed.contains(&known.with);
             match known.phase {
                 Phase::Paused => way.left.push(known),
-                _ if is_recent && known.is_unfinished() => way.is_one_going = true,
-                Phase::Sent => way.left.push(known),
+                Phase::Sent if !is_recent => way.left.push(known),
+                _ if !known.is_unfinished() => {}
+                Phase::Dead | Phase::Arrived | Phase::Back if !may_be_told => {}
+                _ if is_recent => way.is_one_going = true,
+                _ if may_be_told && known.is_open() => way.left.push(known),
                 _ => {}
             }
         }
         Ok(way)
     }
 
-    pub fn may_start_over(&self, seen: Option<&str>) -> Option<Vec<CrossingId>> {
-        self.may_start_over_at(seen, now())
+    pub fn may_start_over(
+        &self,
+        seen: Option<&str>,
+        listed: &BTreeSet<MachineId>,
+    ) -> Option<Vec<CrossingId>> {
+        self.may_start_over_at(seen, listed, now())
     }
 
     pub(crate) fn may_start_over_at(
         &self,
         seen: Option<&str>,
+        listed: &BTreeSet<MachineId>,
         now: u64,
     ) -> Option<Vec<CrossingId>> {
-        let way = self.in_the_way_at(now);
+        let way = self.in_the_way_at(listed, now);
         let has_said_yes = !way.is_one_going && seen == Some(way.seen().as_str());
         (way.is_nothing() || has_said_yes).then(|| way.ids())
     }

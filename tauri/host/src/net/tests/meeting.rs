@@ -87,7 +87,7 @@ impl JoinKeys for Locker {
         _: Again,
         is_free: MayGo<'_>,
     ) -> Result<(), RosterError> {
-        is_free().ok_or(RosterError::Moving)?;
+        is_free(&BTreeSet::new()).ok_or(RosterError::Moving)?;
         list.was_replaced();
         Ok(())
     }
@@ -672,13 +672,13 @@ async fn one_that_starts_again_has_no_bridge_left_open() {
     let there = b.keys.identity();
     let refused = a
         .host
-        .start_again(Again::WasForgotten, Box::new(|| None))
+        .start_again(Again::WasForgotten, Box::new(|_: &_| None))
         .await;
     assert_eq!(refused, Err(RosterError::Moving));
     assert!(a.bridges.of(there).is_some() && a.has(&b));
     assert_eq!(
         a.host
-            .start_again(Again::WasForgotten, Box::new(|| Some(Vec::new())))
+            .start_again(Again::WasForgotten, Box::new(|_: &_| Some(Vec::new())))
             .await,
         Ok(())
     );
@@ -707,7 +707,9 @@ impl Members for StartsOver {
     }
 
     fn start_again(&self, _: Again, may_go: MayGo<'_>) -> Result<BTreeSet<MachineId>, RosterError> {
-        may_go().map(|_| BTreeSet::new()).ok_or(RosterError::Moving)
+        may_go(&BTreeSet::new())
+            .map(|_| BTreeSet::new())
+            .ok_or(RosterError::Moving)
     }
 }
 
@@ -718,7 +720,7 @@ async fn an_order_under_way_holds_the_start_over_even_with_a_yes() {
     let caller = house.call(&endpoint).await.unwrap();
     let passed = caller.day_pass(&house.finger, Allows::LookAndStop).await;
     assert_eq!(passed, Ok(Answer::PassTaken));
-    let says_yes = || Box::new(|| Some(Vec::new()));
+    let says_yes = || Box::new(|_: &_| Some(Vec::new()));
     let starts = || house.host.start_again(Again::SwitchesAccount, says_yes());
     let (told, ()) = tokio::join!(caller.act(&house.key, Action::Stop, "{}"), async {
         house.work.began.notified().await;

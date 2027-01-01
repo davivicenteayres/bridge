@@ -296,6 +296,10 @@ impl There {
     }
 
     pub(crate) fn started(&self, digit: char, since: u64) {
+        self.says(digit, "since", since.into());
+    }
+
+    pub(crate) fn says(&self, digit: char, word: &str, value: serde_json::Value) {
         let state = self
             .arrivals
             .ledger()
@@ -303,7 +307,7 @@ impl There {
             .join("state.json");
         let mut known: serde_json::Value =
             serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
-        known["since"] = since.into();
+        known[word] = value;
         fs::write(state, known.to_string()).unwrap();
     }
 
@@ -499,14 +503,16 @@ async fn a_folder_busy_at_first_opens_later_and_finishes_what_was_left() {
         late.turn_on_what_never_left().await;
         for _ in 0..2 {
             assert_eq!(say().await, not(Why::CrossingsUnread));
-            assert!(!late.sweep() && late.in_the_way().is_one_unread && resumed() == 0);
+            assert!(
+                !late.sweep() && late.in_the_way(&BTreeSet::new()).is_one_unread && resumed() == 0
+            );
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
         drop((hands, arrivals));
         tokio::time::sleep(Duration::from_secs(3)).await;
         assert_ne!(say().await, not(Why::CrossingsUnread));
         assert!(late.sweep());
-        let is_held = late.may_start_over(None).is_none();
+        let is_held = late.may_start_over(None, &BTreeSet::new()).is_none();
         assert_eq!((resumed(), is_held), (resumes, was_sent));
     }
 }
