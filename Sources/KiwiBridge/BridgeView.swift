@@ -101,12 +101,6 @@ struct BridgeView: View {
             if let problems = model.status?.problems, !problems.isEmpty, model.mode != .offline {
                 ProblemsBox(problems: problems)
             }
-
-            if hub == nil {
-                Text("Automático: desligado. Fica pra uma fase seguinte.")
-                    .scaledFont(.caption)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .moving(.smooth(duration: 0.3), value: scene.kind)
         .preference(key: QuietFooter.self, value: isAway)

@@ -347,6 +347,9 @@ public struct EloParkProgress: Sendable {
             let words = who.words(on: .mac)
             (moved.stillWorking, moved.problems) = (words, [words])
             return nil
+        case .openedMeanwhile(let names):
+            moved.problems += names.map { "\($0) continua rodando no Mac." }
+            return nil
         case .done(let agent, let outcome):
             guard moved.stillWorking == nil else { return nil }
             waiting.removeAll { $0.id == agent.id }
