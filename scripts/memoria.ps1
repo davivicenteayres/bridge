@@ -10,19 +10,20 @@ foreach ($round in 1..3) {
     foreach ($cache in @("fria", "quente")) {
       if ($cache -eq "fria") { & certutil -urlcache * delete | Out-Null }
       $env:KB_TRY = $way
-      $log = Join-Path $env:RUNNER_TEMP "one.log"
-      $it = Start-Process -FilePath $exe -ArgumentList "--weigh" -PassThru -NoNewWindow -RedirectStandardError $log -RedirectStandardOutput "$log.out"
+      $start = [System.Diagnostics.ProcessStartInfo]::new($exe, "--weigh")
+      $start.UseShellExecute = $false
+      $start.RedirectStandardInput = $true
+      $it = [System.Diagnostics.Process]::Start($start)
       $seen = @()
       foreach ($n in 1..20) {
         Start-Sleep -Seconds 2
-        if ($it.HasExited) { throw "fechou: $(Get-Content $log -Raw)" }
+        if ($it.HasExited) { throw "fechou com $($it.ExitCode)" }
         $seen += Get-Private $it.Id
       }
-      $start = ($seen[0..4] | Measure-Object -Maximum).Maximum
+      $first = ($seen[0..4] | Measure-Object -Maximum).Maximum
       $later = ($seen[10..19] | Measure-Object -Maximum).Maximum
       $mods = (Get-Process -Id $it.Id).Modules.ModuleName | Where-Object { $_ -match "crypt32|cryptnet|winhttp|webio|wininet" }
-      $web = @(Select-String -LiteralPath $log -Pattern "web: Ok" -ErrorAction SilentlyContinue).Count
-      Write-Output ("volta {0} | {1,-17} | {2,-6} | pico 0-10 s {3:0.0} | pico 20-40 s {4:0.0} | fim {5:0.0} MB | web {6} | {7}" -f $round, $way, $cache, $start, $later, $seen[-1], $web, ($mods -join " "))
+      Write-Output ("volta {0} | {1,-17} | {2,-6} | pico 0-10 s {3:0.0} | pico 20-40 s {4:0.0} | fim {5:0.0} MB | {6}" -f $round, $way, $cache, $first, $later, $seen[-1], ($mods -join " "))
       if ($round -eq 1 -and $cache -eq "fria") { & certutil -urlcache | Select-String -Pattern "^\s*https?://" | ForEach-Object { "  foi buscar: " + $_.Line.Trim() } }
       Stop-Process -Id $it.Id -Force
       $it.WaitForExit(5000) | Out-Null
