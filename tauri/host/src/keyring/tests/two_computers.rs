@@ -153,6 +153,7 @@ impl Place {
                 ("APPDATA", self.sees(&self.root.join("AppData/Roaming"))),
                 ("LOCALAPPDATA", self.sees(&self.root.join("AppData/Local"))),
                 ("KB_FAKE_CLAUDE_HOME", root),
+                ("BRIDGE_LANGUAGE", "pt".to_owned()),
             ];
         }
         vec![
@@ -160,6 +161,7 @@ impl Place {
             ("XDG_DATA_HOME", self.sees(&self.root.join("data"))),
             ("XDG_RUNTIME_DIR", self.sees(&session_folder(&self.root))),
             ("KB_FAKE_CLAUDE_HOME", root),
+            ("BRIDGE_LANGUAGE", "pt".to_owned()),
         ]
     }
 
