@@ -77,6 +77,7 @@ func isNamed(_ element: AXUIElement, _ name: String) -> Bool {
 
 func inFront() -> [AXUIElement] {
     let tree = shown()
+    if let box = tree.last(where: { role($0) == kAXWindowRole && read($0, kAXSubroleAttribute) as? String == kAXDialogSubrole }) { return all(box) }
     return tree.last { role($0) == kAXSheetRole }.map { all($0) } ?? tree
 }
 

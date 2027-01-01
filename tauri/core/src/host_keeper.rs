@@ -425,6 +425,12 @@ impl HostKeeper {
             drop(shared.until_it_leaves(state));
         }
     }
+
+    pub fn resume(&self) {
+        let mut state = self.0.held();
+        state.is_stopped = false;
+        self.0.wake(&mut state);
+    }
 }
 
 impl Talk {

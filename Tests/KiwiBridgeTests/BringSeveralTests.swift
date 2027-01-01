@@ -13,7 +13,11 @@ import Testing
     }
 
     private func model(_ count: Int, _ stops: [Int: CrossingError]) async throws -> AppModel {
-        let model = AppModel(demo: true, demoService: DemoService(onMac: [], onWindows: try Self.onWindows(count), stops: stops, pace: 0.02))
+        try await model(count, on: DemoService(onMac: [], onWindows: try Self.onWindows(count), stops: stops, pace: 0.02))
+    }
+
+    private func model(_ count: Int, on service: DemoService) async throws -> AppModel {
+        let model = AppModel(demo: true, demoService: service)
         for _ in 0..<2000 where model.plan.coming.count != count || model.mode != .code {
             await model.refresh()
             try await Task.sleep(for: .milliseconds(10))
@@ -101,6 +105,32 @@ import Testing
         #expect(run.together?.title == "Chegou 1 de \(count) no Windows.")
         #expect(model.windowsAgents.count == 1, "whoever went back is already there")
         #expect(model.migrated.count == count - 1)
+    }
+
+    @Test func nobodyCrossesUntilTheBridgeSeesWindowsFreed() async throws {
+        let model = try await model(3, [:])
+        model.bringHere()
+        _ = try await ended(model)
+        for _ in 0..<4000 where !model.busy.canCross {
+            Task { await model.refresh() }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.busy.canCross && model.mode == .game)
+    }
+
+    @Test func aSlowReadFromBeforeDoesNotHideThatWindowsWasFreed() async throws {
+        let service = DemoService(onMac: [], onWindows: try Self.onWindows(3), stops: [:], pace: 0.02)
+        let model = try await model(3, on: service)
+        model.bringHere()
+        _ = try await ended(model)
+        await service.state.read(in: .seconds(16))
+        let old = Task { await model.refresh() }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.isRefreshing)
+        await service.state.read(in: .milliseconds(300))
+        for _ in 0..<6000 where !model.busy.canCross { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.busy.canCross && model.mode == .game)
+        await old.value
     }
 
     @Test func cancelingLeavesTheOthersWhereTheyWere() async throws {

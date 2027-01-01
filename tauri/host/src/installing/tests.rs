@@ -1,8 +1,10 @@
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 
 use super::*;
 use crate::crossing::ledger::{Code, CrossingId, Stood, Stopped};
+use crate::peers::MachineId;
 use crate::roster::tests::Folder;
 use crate::terminal::tests::Paper;
 

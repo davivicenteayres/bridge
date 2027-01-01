@@ -8,7 +8,7 @@ use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
 use bridge_core::tray_menu::{Answering, Leaving, Others};
 use bridge_core::waiting_notice::Waits;
-use bridge_core::{ProcessRunner, host_logins};
+use bridge_core::{ProcessRunner, erasing, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -66,6 +66,19 @@ impl Screen {
     }
 }
 
+fn wakes(keeper: &Arc<HostKeeper>, bridge_folder: &Path, beside_us: &Path) {
+    let data = bridge_folder.parent();
+    if !data.is_some_and(erasing::has_a_rest) {
+        keeper.wake();
+        return;
+    }
+    let (keeper, folder) = (Arc::clone(keeper), beside_us.to_owned());
+    tauri::async_runtime::spawn(async move {
+        erasing::end_the_rest(&ProcessRunner, &folder).await;
+        keeper.wake();
+    });
+}
+
 fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
     screen.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -116,8 +129,9 @@ impl Host {
                 let told = opened(told);
                 held(&hears).hear(told);
             });
-            keeper.wake();
-            Arc::new(keeper)
+            let keeper = Arc::new(keeper);
+            wakes(&keeper, bridge_folder, beside_us);
+            keeper
         });
         Self {
             keeper,
@@ -125,6 +139,10 @@ impl Host {
             has_accounts,
             answering,
         }
+    }
+
+    pub fn keeper(&self) -> Option<Arc<HostKeeper>> {
+        self.keeper.clone()
     }
 
     pub fn leaving(&self, was_told: bool) -> Leaving {

@@ -1,19 +1,17 @@
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use tokio::time::timeout;
 
-use crate::called::clean;
 use crate::checking::{NotYet, drop_the_copy, has_someone_at, names_in, reads_a_copy};
-use crate::crossing::ledger::{Crossing, Ledger, Phase};
+use crate::crossing::ledger::Ledger;
+use crate::crossing::told::told;
 use crate::door::{Knock, NoAnswer, Says, Tells};
 use crate::hands::moving::now;
-use crate::peers::MachineId;
 use crate::service::{NAME, System};
 use crate::terminal::{Screen, decides};
 use crate::updating::{Places, Refused, World, is_noted, sum_of};
-use bridge_core::words::linux::{linux_install, linux_moves, linux_uninstall};
+use bridge_core::words::linux::{linux_install, linux_uninstall};
 
 #[cfg(test)]
 mod tests;
@@ -201,23 +199,6 @@ pub enum Moves {
     None,
     These(Vec<String>),
     NotSure,
-}
-
-pub fn told(one: &Crossing, names: &BTreeMap<MachineId, String>) -> String {
-    let agent = one.name().and_then(clean);
-    let agent = agent.map_or(linux_moves::some_agent().to_owned(), |it| {
-        linux_moves::agent(&it)
-    });
-    let there = names
-        .get(&one.with)
-        .map_or(linux_moves::another(), String::as_str);
-    match one.phase {
-        Phase::Dead => linux_moves::never_arrived(&agent, there),
-        Phase::Arrived => linux_moves::arrived(&agent, there),
-        Phase::Back => linux_moves::came_back(&agent, there),
-        _ if one.is_leaving() => linux_moves::leaving(&agent, there),
-        _ => linux_moves::arriving(&agent, there),
-    }
 }
 
 pub async fn may_set_aside(anyway: bool, screen: &impl Screen) -> bool {
