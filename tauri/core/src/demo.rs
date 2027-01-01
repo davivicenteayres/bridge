@@ -195,7 +195,7 @@ pub fn demo_scroll_to<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> 
 }
 
 pub const DEMO_COMPUTER_FLAG: &str = "--demo-computer";
-pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
+pub const DEMO_COMPUTER_WORDS: [&str; 50] = [
     "list",
     "moving",
     "orders",
@@ -220,6 +220,7 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "hubNobody",
     "hubHomeForget",
     "hubHomeOff",
+    "hubStopped",
     "startAgain",
     "startAgainAll",
     "startAgainServer",
@@ -241,6 +242,7 @@ pub const DEMO_COMPUTER_WORDS: [&str; 48] = [
     "profileRemoved",
     "profileSwitch",
     "profilePhoto",
+    "profileAway",
     "enter",
     "enterOther",
     "enterSwitched",
@@ -1249,6 +1251,20 @@ mod tests {
             r#"{"part":"film","at":2.5,"framesPerSecond":60,"measured":false}"#
         );
         Ok(())
+    }
+
+    #[test]
+    fn every_word_the_smoke_asks_for_opens_something() {
+        let smoke = include_str!("../../../scripts/smoke-tauri.ps1");
+        let asked: Vec<&str> = smoke
+            .split("@{ Word = \"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert!(asked.len() > 30, "{asked:?}");
+        for word in asked {
+            assert!(DEMO_COMPUTER_WORDS.contains(&word), "{word}");
+        }
     }
 
     #[test]
