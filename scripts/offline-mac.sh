@@ -25,6 +25,7 @@ fail() {
 [ -x "$fake" ] && [ -x "$windows" ] || fail "faltam os programas da prova: cargo build -p bridge-prova"
 [ ! -e "$claude" ] || fail "já há um claude em $claude"
 [ "$half" = home ] || [ ! -e "$ours/presets.json" ] || fail "a Bridge já foi usada aqui"
+[ "$half" = home ] || [ ! -e "$HOME/Bridge" ] || fail "já há uma pasta ~/Bridge"
 [ ! -e "$HOME/.ssh/config" ] || fail "já há um ~/.ssh/config"
 work=$(mktemp -d)
 mkdir -p "$shots" "$(dirname "$claude")"
@@ -111,6 +112,8 @@ esac
 KB_FAKE_CLAUDE_HOME="\$HOME" exec "$fake" "\$@"
 P
 chmod +x "$claude"
+mkdir "$HOME/Bridge"
+(cd "$HOME/Bridge" && echo | "$claude" --settings "{}" >/dev/null)
 swiftc -O scripts/press.swift -o "$work/press"
 press() {
   "$work/press" "$pid" "$@" && return 0
@@ -208,4 +211,5 @@ echo "offline-mac: $(wc -l <"$work/inside" | tr -d ' ') aberturas de agente expe
 echo "offline-mac: o ssh que não responde recebeu $(knocks ssh) ligações."
 echo "offline-mac: sem internet, a Bridge abre, abre agentes, manda mensagens, desliga e retoma."
 echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações: a entrada desiste dele, e sem conta tudo o que é de casa funciona."
+echo "offline-mac: NÃO PROVADO aqui: aceitar uma pasta nova. A Bridge usa o screen, que não trabalha dentro do sandbox-exec, e a pasta foi aceite antes."
 echo "offline-mac: NÃO PROVADO aqui: quem já entrou na conta, que no Mac pede o chip. Para esse caso, two-houses, no Windows e no Linux."
