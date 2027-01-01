@@ -23,7 +23,7 @@ jobs:
           Select-String -Path C:\ProgramData\ssh\sshd_config -Pattern 'MaxStartups|MaxSessions' | ForEach-Object { $_.Line }
           $me = "$env:USERNAME@127.0.0.1"
           $opt = "-i $k -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5"
-          $cmd = 'powershell -NoProfile -NonInteractive -Command "Get-Date | Out-Null; Write-Output certo"'
+          $cmd = 'powershell -NoProfile -NonInteractive -Command "Write-Output certo"'
           function Once($n) {
             $t = [Diagnostics.Stopwatch]::StartNew()
             $all = 1..$n | ForEach-Object {
