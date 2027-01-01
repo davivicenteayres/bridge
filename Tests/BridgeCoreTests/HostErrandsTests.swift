@@ -223,4 +223,15 @@ import Testing
         errands.hear(.settled(crossing: "y", .arrived(.awake)))
         #expect(errands.inSight[1].ended == .moved(.arrived(.awake)))
     }
+
+    @Test func eachTalkSaysWhenItChangedAndHowMuchMoreItHas() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1, hour: 15)))
+        let at = { (year: Int, month: Int, day: Int, hour: Int, minute: Int) in
+            let date = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute)
+            return HostPhrases.when(Calendar.current.date(from: date) ?? now, now: now)
+        }
+        #expect(at(2026, 3, 1, 10, 12) == "hoje às 10:12")
+        #expect(at(2026, 2, 28, 23, 59) == "ontem às 23:59")
+        #expect(at(2025, 12, 30, 8, 5) == "em 30 de dezembro às 08:05")
+    }
 }

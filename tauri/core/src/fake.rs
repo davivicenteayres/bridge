@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use crate::command::{CommandFuture, CommandRequest, CommandResult, CommandRunner, Secret};
 
@@ -18,6 +19,7 @@ type Answer = Box<dyn Fn(&Call) -> CommandResult + Send + Sync>;
 pub struct FakeRunner {
     answer: Answer,
     calls: Mutex<Vec<Call>>,
+    slow: Mutex<Option<(&'static str, Duration)>>,
 }
 
 impl FakeRunner {
@@ -25,7 +27,18 @@ impl FakeRunner {
         Self {
             answer: Box::new(answer),
             calls: Mutex::new(Vec::new()),
+            slow: Mutex::new(None),
         }
+    }
+
+    pub fn is_slow_to(&self, word: &'static str, takes: Duration) {
+        *self.slow.lock().unwrap_or_else(PoisonError::into_inner) = Some((word, takes));
+    }
+
+    fn takes(&self, call: &Call) -> Option<Duration> {
+        let slow = *self.slow.lock().unwrap_or_else(PoisonError::into_inner);
+        let (word, takes) = slow?;
+        call.arguments.iter().any(|it| it == word).then_some(takes)
     }
 
     pub fn in_order(results: impl IntoIterator<Item = CommandResult>) -> Self {
@@ -71,11 +84,16 @@ impl CommandRunner for FakeRunner {
             folder: request.folder,
             dies_with_bridge: request.dies_with_bridge,
         };
+        let calls = || self.calls.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(takes) = self.takes(&call) {
+            calls().push(call.clone());
+            return Box::pin(async move {
+                tokio::time::sleep(takes).await;
+                (self.answer)(&call)
+            });
+        }
         let result = (self.answer)(&call);
-        self.calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(call);
+        calls().push(call);
         if let Some(sink) = request.on_line {
             for line in result.stdout.lines().chain(result.stderr.lines()) {
                 sink(line);

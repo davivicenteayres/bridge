@@ -13,6 +13,7 @@ const LEAVING: &str = "leaving";
 const CODE: &str = "code";
 const UNPACKED: &str = "unpacked";
 const UNPACKING: &str = "unpacking";
+const TALKS_KEPT: &str = "conversas-guardadas";
 
 #[derive(Debug)]
 pub enum ArrivalError {
@@ -43,7 +44,7 @@ impl From<io::Error> for ArrivalError {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Landed {
-    Wake(Talk),
+    Wake(Talk, Option<PathBuf>),
     StaysAsleep,
 }
 
@@ -143,7 +144,9 @@ impl Arrivals {
         let known = self.receiving(id, with)?;
         let talk = TalkId::new(&known.agent).ok_or(ArrivalError::NotReady)?;
         let unpacked = self.ledger.folder_of(id).join(UNPACKED);
-        self.home.fits(&talk, project, &unpacked)?;
+        let aside = self.aside_of(&known)?;
+        self.home
+            .fits(&talk, project, &unpacked, aside.as_deref())?;
         Ok(())
     }
 
@@ -162,11 +165,24 @@ impl Arrivals {
         if !unpacked.is_dir() {
             return Err(ArrivalError::NotReady);
         }
-        let placed = self.home.place(&talk, project, &unpacked, &folder)?;
+        let aside = self.aside_of(&known)?;
+        let placed = self
+            .home
+            .place(&talk, project, &unpacked, &folder, aside.as_deref())?;
         match self.ledger.waking(id, with, now) {
-            Ok(()) => Ok(Landed::Wake(placed)),
+            Ok(()) => Ok(Landed::Wake(placed.new, placed.aside)),
             Err(why) => self.not_woken(id, with, why, now),
         }
+    }
+
+    fn aside_of(&self, coming: &Crossing) -> Result<Option<PathBuf>, ArrivalError> {
+        let (Some(data), true) = (
+            self.ledger.folder().parent(),
+            self.ledger.lost_one_of_two(&coming.agent)?,
+        ) else {
+            return Ok(None);
+        };
+        Ok(Some(data.join(TALKS_KEPT).join(coming.id.as_str())))
     }
 
     pub fn landed(

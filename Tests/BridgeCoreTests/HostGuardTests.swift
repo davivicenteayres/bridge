@@ -32,6 +32,7 @@ import Testing
         case text(String)
         case number(UInt64)
         case object([String: JSON])
+        case flag(Bool)
         case nothing
 
         init(from decoder: any Decoder) throws {
@@ -40,6 +41,8 @@ import Testing
                 self = .nothing
             } else if let text = try? container.decode(String.self) {
                 self = .text(text)
+            } else if let flag = try? container.decode(Bool.self) {
+                self = .flag(flag)
             } else if let number = try? container.decode(UInt64.self) {
                 self = .number(number)
             } else {
@@ -111,19 +114,42 @@ import Testing
         let photo = try #require(HostPhoto(pixels: pixels))
         let shared = Data(text.replacing("PHOTO", with: pixels.base64EncodedString()).utf8)
         let wants = try JSONDecoder().decode(Wants.self, from: shared).wants
-        let all =
-            requests.dropLast() + [
-                .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
-                .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
-                .turnOnHere(crossing: String(repeating: "a", count: 32), may: .turnOnAnyway), .cancelComing(crossing: String(repeating: "a", count: 32)),
-                .crossings, .sawKeptAside(crossing: String(repeating: "b", count: 32)), .setUnreadableAside,
-                .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
-                .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
-                .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
-            ]
+        let (a, b) = (String(repeating: "a", count: 32), String(repeating: "b", count: 32))
+        let first: [HostRequest] = [
+            .sendAway(to: there, agent: Self.agent, Self.landing, code: tree), .bringHere(from: there, agent: Self.agent, Self.landing, code: tree),
+            .code(on: nil, agent: Self.agent), .code(on: there, agent: Self.agent),
+        ]
+        let stuck: [HostRequest] = [
+            .turnOnHere(crossing: a, may: .turnOnAnyway),
+            .turnOnHere(crossing: a, may: .takeBack),
+            .stays(.here, crossing: a, on: there, agent: Self.agent),
+            .stays(.there, crossing: a, on: there, agent: Self.agent),
+            .cancelComing(crossing: a), .crossings,
+            .sawKeptAside(crossing: b, isTalk: false),
+            .sawKeptAside(crossing: b, isTalk: true), .setUnreadableAside,
+        ]
+        let last: [HostRequest] = [
+            .login(with: .github), .login(with: .google), .logout, .account, .wasNotMe(number: 3), .deleteAccount(with: .google),
+            .cancelDeletion, .join, .forget(there), .startAgain, .switchAccount, .renameMe("Meu"), .choosePhoto(photo), .useAccountPhoto,
+            .removePhoto, .nameComputer(there, name: "Sala"), .vouch(request: 4, typed: "042917"), .vouch(request: 4, typed: nil),
+        ]
+        let all = Array(requests.dropLast()) + first + stuck + last
         #expect(wants.count == all.count)
         for (shared, request) in zip(wants, all) {
             #expect(try JSONDecoder().decode(JSON.self, from: JSONEncoder().encode(request)) == shared.wants.what)
+        }
+    }
+
+    @Test func choosingWhoStaysOnlySignsTheStopOfTheOneThere() {
+        for (side, agent, signs) in [(HostStays.here, Self.agent, true), (.there, Self.agent, false), (.here, "other", false)] {
+            let request = HostRequest.stays(side, crossing: String(repeating: "a", count: 32), on: there, agent: agent)
+            for (asked, order) in zip(requests, orders) {
+                var kept = keeping(request)
+                guard order.action != .agents else { continue }
+                let isTheStop = if case .stop = asked { true } else { false }
+                #expect((kept.judge(signing: order, for: 7) != .refuse) == (signs && isTheStop))
+                #expect(kept.judge(signing: order, for: 7) == .refuse)
+            }
         }
     }
 

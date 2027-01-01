@@ -1092,7 +1092,7 @@ if ($Demo) {
       @{ Word = "hubAway"; Says = "docs-b2" },
       @{ Word = "hubCut"; Says = "sem conta" },
       @{ Word = "hubForgot"; Says = "foi esquecido" },
-      @{ Word = "hubStuck"; Says = "3 agentes pararam" },
+      @{ Word = "hubStuck"; Says = "5 agentes precisam de você" },
       @{ Word = "hubStuckAll"; Says = "Ligar aqui mesmo assim" },
       @{ Word = "hubBig"; Says = "Continuar" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },

@@ -68,6 +68,10 @@ public struct HostPhrases: Sendable, Decodable {
     private static let unreadable = "unreadable"
     private static let many = "many"
     private static let keptAside = "keptAside"
+    private static let keptTalk = "keptTalk"
+    private static let talkHere = "talkHere"
+    private static let talkThere = "talkThere"
+    private static let otherStuck = [unreadable, many, keptAside, keptTalk, talkHere, talkThere]
     private static let linux = "linux"
     private static let other = "other"
 
@@ -84,7 +88,7 @@ public struct HostPhrases: Sendable, Decodable {
 
     var isWhole: Bool {
         box.keys.elementsEqual(Box.allCases)
-            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + [Self.unreadable, Self.many, Self.keptAside])
+            && Set(stuck.keys) == Set(HostStuck.May.allCases.map(\.rawValue) + Self.otherStuck)
             && Set(noPresets.keys) == [Self.linux, Self.other]
             && update.keys.elementsEqual(Update.allCases)
             && steps.keys.elementsEqual(Step.allCases) && ends.keys.elementsEqual(End.allCases) && code.keys.elementsEqual(Code.allCases)
@@ -111,7 +115,7 @@ public struct HostPhrases: Sendable, Decodable {
                 case .bringHere: .bringHere
                 case .join: .join
                 case .vouch: .vouch
-                case .agents, .stop, .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
+                case .agents, .stop, .stays, .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe,
                     .deleteAccount, .cancelDeletion, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto,
                     .removePhoto, .nameComputer, .code:
                     nil
@@ -125,7 +129,11 @@ public struct HostPhrases: Sendable, Decodable {
     public func step(_ at: HostErrand.Step, of request: HostRequest, _ shown: HostShown) -> String {
         switch at {
         case .asking:
-            let which: Step = if case .turnOnHere(_, .turnOnAnyway) = request { .askingFirst } else { .asking }
+            let which: Step =
+                switch request {
+                case .stays, .turnOnHere(_, .turnOnAnyway), .turnOnHere(_, .takeBack): .askingFirst
+                default: .asking
+                }
             return fill(steps[which.rawValue], shown)
         case .confirming: return fill(steps[Step.confirming.rawValue], shown)
         case .big(let big):
@@ -238,9 +246,44 @@ public struct HostPhrases: Sendable, Decodable {
 
     public func stuck(_ may: HostStuck.May, _ shown: HostShown) -> String { fill(stuck[may.rawValue], shown) }
 
+    public func stuck(_ one: HostStuck, _ shown: HostShown, now: Date = .now) -> String {
+        let talks = [(Self.talkHere, one.two?.here), (Self.talkThere, one.two?.there)].compactMap { which, stands -> String? in
+            guard let stands, let changed = stands.changed else { return nil }
+            let at = Date(timeIntervalSince1970: Double(changed))
+            return fill(stuck[which], shown, ["when": Self.when(at, now: now), "more": Self.more(stands.messages)])
+        }
+        return ([stuck(one.may, shown)] + talks).joined(separator: " ")
+    }
+
+    static func when(_ at: Date, now: Date) -> String {
+        let (calendar, locale) = (Calendar.current, Locale(identifier: "pt_BR"))
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: now)
+        let day =
+            if calendar.isDate(at, inSameDayAs: now) { "hoje" } else if let yesterday, calendar.isDate(at, inSameDayAs: yesterday) { "ontem" } else {
+                "em "
+                    + at.formatted(
+                        .verbatim("\(day: .defaultDigits) de \(month: .wide)", locale: locale, timeZone: calendar.timeZone, calendar: calendar))
+            }
+        let clock = at.formatted(
+            .verbatim(
+                "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", locale: locale,
+                timeZone: calendar.timeZone, calendar: calendar))
+        return "\(day) às \(clock)"
+    }
+
+    private static func more(_ messages: UInt64?) -> String {
+        switch messages {
+        case nil: ""
+        case 0: ", sem mensagens novas desde que se separaram"
+        case 1: ", com 1 mensagem nova desde que se separaram"
+        case .some(let many): ", com \(many) mensagens novas desde que se separaram"
+        }
+    }
+
     public func keptAside(_ kept: HostKeptAside) -> String {
         let shown = HostShown(agent: kept.name ?? "um agente", there: "")
-        return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": kept.commit.text])
+        guard let commit = kept.commit else { return fill(stuck[Self.keptTalk], shown, ["folder": kept.folder]) }
+        return fill(stuck[Self.keptAside], shown, ["folder": kept.folder, "commit": commit.text])
     }
 
     public func end(_ errand: HostErrand) -> String? {

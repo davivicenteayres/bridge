@@ -52,7 +52,7 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
-    case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+    case moving, oneAtATime, crossingClosed, wentElsewhere, crossingsUnread, failed, notYet
     case noClaude, noClaudeOnServer, noClaudeHere
 
     public var isNoClaude: Bool { self == .noClaude || self == .noClaudeOnServer || self == .noClaudeHere }
@@ -248,23 +248,43 @@ public enum HostOutcome: Sendable, Equatable, Decodable {
 }
 
 public struct HostStuck: Sendable, Equatable, Decodable {
-    public enum May: String, Sendable, Decodable, CaseIterable { case turnOn, turnOnAnyway, cancel }
+    public enum May: String, Sendable, Decodable, CaseIterable { case turnOn, turnOnAnyway, cancel, takeBack, choose }
 
     public let crossing: String
     public let with: HostMachine
     public let agent: String
     public let name: String?
     public let may: May
+    public let two: BothStand?
 
-    public init(crossing: String, with: HostMachine, agent: String, name: String?, may: May) {
+    public struct Stands: Sendable, Equatable, Decodable {
+        public let changed: UInt64?
+        public let messages: UInt64?
+    }
+
+    public struct BothStand: Sendable, Equatable, Decodable {
+        public let here: Stands
+        public let there: Stands
+    }
+
+    public init(crossing: String, with: HostMachine, agent: String, name: String?, may: May, two: BothStand? = nil) {
         self.crossing = crossing
         self.with = with
         self.agent = agent
         self.name = name
         self.may = may
+        self.two = two
     }
 
-    public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(crossing: crossing, may: may) }
+    public var request: HostRequest {
+        switch may {
+        case .cancel: .cancelComing(crossing: crossing)
+        case .choose: .stays(.here, crossing: crossing, on: with, agent: agent)
+        case .turnOn, .turnOnAnyway, .takeBack: .turnOnHere(crossing: crossing, may: may)
+        }
+    }
+
+    public var staysThere: HostRequest? { may == .choose ? .stays(.there, crossing: crossing, on: with, agent: agent) : nil }
 }
 
 public struct HostCrossing: Sendable, Equatable, Decodable {

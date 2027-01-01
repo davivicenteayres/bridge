@@ -325,8 +325,12 @@ async fn what_the_person_changed_meanwhile_is_told_until_it_is_seen() {
     let there = there.reopen();
     let told = there.hands.kept_aside().unwrap();
     assert_eq!(told.len(), 1);
-    assert_eq!((&told[0].crossing, &told[0].kept), (&known.id, &kept));
-    there.hands.saw_kept_aside(&known.id).await.unwrap();
+    let (folder, commit) = (&told[0].folder, told[0].commit.as_ref());
+    assert_eq!(&told[0].crossing, &known.id);
+    assert_eq!((folder, commit), (&kept.folder, Some(&kept.commit)));
+    there.hands.saw_kept_aside(&known.id, true).await.unwrap();
+    assert_eq!(there.hands.kept_aside().unwrap().len(), 1);
+    there.hands.saw_kept_aside(&known.id, false).await.unwrap();
     assert!(there.hands.kept_aside().unwrap().is_empty());
 }
 

@@ -277,15 +277,23 @@ const demoOrders: OrdersAsked = {
   ],
 };
 const demoBig = 180 * 1024 * 1024;
-const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
-  (may, at) => ({
-    crossing: `${at + 1}`.repeat(32),
-    machine: "02".repeat(32),
-    agent: `${at + 1}`,
-    name: ["docs-1", "web-server-b1", "side-project-b1"][at] ?? null,
-    may,
-  }),
-);
+const ago = (minutes: number) => Math.floor(Date.now() / 1000) - minutes * 60;
+
+const demoTwo = (here: number, there: number) => ({
+  here: { changed: ago(here), messages: 3 },
+  there: { changed: ago(there), messages: 1 },
+});
+
+const demoStuck: readonly Stuck[] = (
+  ["turnOn", "turnOnAnyway", "cancel", "choose", "takeBack"] as const
+).map((may, at) => ({
+  crossing: `${at + 1}`.repeat(32),
+  machine: "02".repeat(32),
+  agent: `${at + 1}`,
+  name: ["docs-1", "web-server-b1", "side-project-b1", "docs-b2", "docs-3"][at] ?? null,
+  may,
+  two: may === "choose" ? demoTwo(12, 95) : may === "takeBack" ? demoTwo(200, 130) : null,
+}));
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
@@ -330,6 +338,7 @@ export function demoDesk(
           unreadable,
           kept: [],
         };
+      case "choose":
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };

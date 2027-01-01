@@ -64,6 +64,10 @@ public enum HostProvider: String, Sendable, Codable {
     case github, google
 }
 
+public enum HostStays: String, Sendable, Codable {
+    case here, there
+}
+
 public enum HostRequest: Sendable, Equatable {
     case agents(on: HostMachine)
     case stop(on: HostMachine, agent: String)
@@ -73,9 +77,10 @@ public enum HostRequest: Sendable, Equatable {
     case bringHere(from: HostMachine, agent: String, HostLanding, code: HostTree? = nil)
     case code(on: HostMachine?, agent: String)
     case turnOnHere(crossing: String, may: HostStuck.May)
+    case stays(HostStays, crossing: String, on: HostMachine, agent: String)
     case cancelComing(crossing: String)
     case crossings
-    case sawKeptAside(crossing: String)
+    case sawKeptAside(crossing: String, isTalk: Bool)
     case setUnreadableAside
     case login(with: HostProvider)
     case logout
@@ -110,7 +115,7 @@ public enum HostRequest: Sendable, Equatable {
             .sendAway(let machine, _, _, _), .bringHere(let machine, _, _, _):
             machine
         case .code(let machine, _): machine
-        case .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
+        case .stays, .turnOnHere, .cancelComing, .crossings, .sawKeptAside, .setUnreadableAside, .login, .logout, .account, .wasNotMe, .deleteAccount,
             .cancelDeletion, .join, .forget, .startAgain, .switchAccount, .renameMe, .choosePhoto, .useAccountPhoto, .removePhoto,
             .nameComputer, .vouch:
             nil
@@ -132,8 +137,12 @@ public enum HostRequest: Sendable, Equatable {
     static let restOfTheOrder = 2560
 
     func isAsked(by order: HostOrder) -> Bool {
-        guard order.to == machine, let words = words(for: order) else { return false }
+        guard order.to == ordered, let words = words(for: order) else { return false }
         return words.utf8.elementsEqual(order.data.utf8)
+    }
+
+    var ordered: HostMachine? {
+        if case .stays(.here, _, let there, _) = self { there } else { machine }
     }
 
     func looksAtCode(by order: HostOrder) -> Bool {
@@ -152,7 +161,7 @@ public enum HostRequest: Sendable, Equatable {
     private func words(for order: HostOrder) -> String? {
         switch (self, order.action) {
         case (.agents, .agents): ""
-        case (.stop(_, let agent), .stop): HostWords.which(agent)
+        case (.stop(_, let agent), .stop), (.stays(.here, _, _, let agent), .stop): HostWords.which(agent)
         case (.open(_, let opening), .open): HostWords.opening(opening)
         case (.say(_, let agent, let text), .message): HostWords.saying(agent, text)
         case (.sendAway(_, let agent, let landing, _), .move): invented(order).flatMap { HostWords.taking(agent, landing, $0) }
@@ -231,8 +240,16 @@ extension HostRequest: Encodable {
         case .cancelComing(let crossing):
             try inside("cancelComing") { try $0.encode(crossing, forKey: HostName("crossing")) }
         case .crossings: try alone("crossings")
-        case .sawKeptAside(let crossing):
-            try inside("sawKeptAside") { try $0.encode(crossing, forKey: HostName("crossing")) }
+        case .stays(let side, let crossing, _, _):
+            try inside("choose") {
+                try $0.encode(crossing, forKey: HostName("crossing"))
+                try $0.encode(side, forKey: HostName("stays"))
+            }
+        case .sawKeptAside(let crossing, let isTalk):
+            try inside("sawKeptAside") {
+                try $0.encode(crossing, forKey: HostName("crossing"))
+                if isTalk { try $0.encode(isTalk, forKey: HostName("isTalk")) }
+            }
         case .setUnreadableAside: try alone("setUnreadableAside")
         case .login(let provider):
             try inside("login") { try $0.encode(provider, forKey: HostName("with")) }

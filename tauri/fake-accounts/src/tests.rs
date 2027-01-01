@@ -261,7 +261,9 @@ fn the_links_of_all_are_seen_by_their_group_and_by_nobody_else() {
         .unwrap();
     let to = |it: &Computer| json!({"machine": HEXLOWER.encode(&it.id())});
     let say = |one: &Computer, other: &Computer| {
-        one.ask(&fake, "say-bridge", &to(other)).unwrap();
+        let id = HEXLOWER.encode(&other.id());
+        let body = json!({"machine": id, "otherControls": true});
+        one.ask(&fake, "say-bridge", &body).unwrap();
     };
     for (one, other) in [
         (&mac, &tower),
@@ -289,6 +291,36 @@ fn the_links_of_all_are_seen_by_their_group_and_by_nobody_else() {
     assert_eq!(links(&mac), json!([[1, 7]]));
     assert_eq!(links(&tower), json!([]));
     assert_eq!(links(&note), json!([]));
+}
+
+#[test]
+fn nobody_sees_the_links_of_others_through_a_linux_that_only_receives() {
+    let fake = Fake::new(NAME).unwrap();
+    let [mac, tower, linux, thief] = [1, 2, 3, 4].map(Computer::new);
+    for one in [&mac, &tower, &linux, &thief] {
+        fake.enter(1, one.id());
+    }
+    let say = |one: &Computer, other: &Computer, other_controls: bool| {
+        let body =
+            json!({"machine": HEXLOWER.encode(&other.id()), "otherControls": other_controls});
+        one.ask(&fake, "say-bridge", &body).unwrap();
+    };
+    for (one, other, controls) in [
+        (&mac, &tower, true),
+        (&tower, &mac, true),
+        (&mac, &linux, false),
+        (&linux, &mac, true),
+        (&thief, &linux, true),
+        (&linux, &thief, true),
+    ] {
+        say(one, other, controls);
+    }
+    let links = |it: &Computer| it.ask(&fake, "account", &json!({})).unwrap()["links"].clone();
+    assert_eq!(links(&thief), json!([[3, 4]]));
+    assert_eq!(links(&linux), json!([[1, 3], [3, 4]]));
+    for ours in [&mac, &tower] {
+        assert_eq!(links(ours), json!([[1, 2], [1, 3]]));
+    }
 }
 
 #[test]

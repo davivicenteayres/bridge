@@ -16,6 +16,7 @@ use crate::peers::MachineId;
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
 const MOST_UNKNOWN: usize = 200;
 const STUCK: &str = "stuck";
+const PARTED: &str = "parted";
 const STATE: &str = "state.json";
 const PARTS: &str = "parts";
 
@@ -113,6 +114,20 @@ pub struct Crossing {
     pub kept_aside: Option<KeptAside>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_code: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two: Option<Stands>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_talk: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stands {
+    pub is_awake: bool,
+    #[serde(default)]
+    pub changed: Option<u64>,
+    #[serde(default)]
+    pub messages: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -229,6 +244,24 @@ impl Crossing {
             _ => false,
         }
     }
+
+    pub fn were_two(&self) -> bool {
+        let is_sure = match self.phase {
+            Phase::GaveWay => true,
+            Phase::Released => self.back_by == Some(Proof::ThePerson),
+            _ => false,
+        };
+        is_sure || (self.two.is_some() && self.may_be_one_of_two())
+    }
+
+    fn may_be_one_of_two(&self) -> bool {
+        match self.phase {
+            Phase::Arrived | Phase::GaveWay => true,
+            Phase::Back | Phase::Released => self.back_by == Some(Proof::ThePerson),
+            _ => false,
+        }
+    }
+
     fn is_unknown(&self) -> bool {
         self.phase == Phase::Dead && self.total.is_none() && self.landing.is_none()
     }
@@ -456,6 +489,8 @@ impl Ledger {
                 left_out: LeftOut::default(),
                 kept_aside: None,
                 has_code: false,
+                two: None,
+                kept_talk: None,
             })?;
         }
         Incoming::at(&self.folder_of(id).join(PARTS), total).map_err(LedgerError::Piece)
@@ -495,6 +530,8 @@ impl Ledger {
             left_out: LeftOut::default(),
             kept_aside: None,
             has_code: false,
+            two: None,
+            kept_talk: None,
         })
     }
 
@@ -524,6 +561,13 @@ impl Ledger {
         let _turn = self.turn();
         let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
         known.left_out = left_out;
+        self.write(&known)
+    }
+
+    fn note(&self, id: &CrossingId, change: impl FnOnce(&mut Crossing)) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.read(id)?.ok_or(LedgerError::Unknown)?;
+        change(&mut known);
         self.write(&known)
     }
 
@@ -615,6 +659,8 @@ impl Ledger {
                 left_out: LeftOut::default(),
                 kept_aside: None,
                 has_code: false,
+                two: None,
+                kept_talk: None,
             })?;
             return Ok(Fate::NeverArrives);
         };
@@ -705,6 +751,8 @@ impl Ledger {
             left_out: LeftOut::default(),
             kept_aside: None,
             has_code: false,
+            two: None,
+            kept_talk: None,
         })
     }
 
@@ -758,6 +806,7 @@ impl Ledger {
         if known.phase == Phase::Released {
             return Ok(());
         }
+        let now = self.keeps_its_place(&known, now)?;
         self.step(id, with, &[Phase::Back], now, |known| {
             known.phase = Phase::Released;
         })
@@ -847,8 +896,89 @@ impl Ledger {
         if known.phase == Phase::GaveWay {
             return Ok(());
         }
+        let now = self.keeps_its_place(&known, now)?;
         self.step(id, with, &[Phase::Arrived], now, |known| {
             known.phase = Phase::GaveWay;
+        })
+    }
+
+    pub fn gave_up(&self, id: &CrossingId, with: MachineId, now: u64) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        match known.phase {
+            Phase::GaveWay | Phase::Released => Ok(()),
+            _ => self.step(id, with, &[Phase::Arrived, Phase::Back], now, |known| {
+                known.phase = if known.phase == Phase::Arrived {
+                    Phase::GaveWay
+                } else {
+                    Phase::Released
+                };
+            }),
+        }
+    }
+
+    fn keeps_its_place(&self, known: &Crossing, now: u64) -> Result<u64, LedgerError> {
+        let is_latest = is_latest(known, &self.read_all()?);
+        Ok(if is_latest { now } else { known.since })
+    }
+
+    pub fn is_the_latest(&self, known: &Crossing) -> Result<bool, LedgerError> {
+        Ok(is_latest(known, &self.all()?))
+    }
+
+    pub fn lost_one_of_two(&self, agent: &str) -> Result<bool, LedgerError> {
+        let all = self.all()?;
+        Ok(all.iter().any(|known| {
+            matches!(known.phase, Phase::GaveWay | Phase::Released)
+                && known.agent.eq_ignore_ascii_case(agent)
+                && known.were_two()
+                && is_latest(known, &all)
+        }))
+    }
+
+    pub fn kept_talk(&self, id: &CrossingId, folder: Option<String>) -> Result<(), LedgerError> {
+        self.note(id, |known| known.kept_talk = folder)
+    }
+
+    pub fn there_are_two(
+        &self,
+        id: &CrossingId,
+        with: MachineId,
+        other: Stands,
+    ) -> Result<(), LedgerError> {
+        let _turn = self.turn();
+        let mut known = self.known(id, with)?.ok_or(LedgerError::Unknown)?;
+        if !known.may_be_one_of_two() {
+            return Err(LedgerError::Finished);
+        }
+        if known.two == Some(other) {
+            return Ok(());
+        }
+        known.two = Some(other);
+        self.write(&known)
+    }
+
+    pub fn went_elsewhere(&self, id: &CrossingId) -> Result<(), LedgerError> {
+        self.note(id, |known| known.two = None)
+    }
+
+    pub fn parted_at(&self, id: &CrossingId, bytes: u64) -> Result<(), LedgerError> {
+        Ok(fs::write(
+            self.folder_of(id).join(PARTED),
+            bytes.to_string(),
+        )?)
+    }
+
+    pub fn parted(&self, id: &CrossingId) -> Option<u64> {
+        let text = fs::read_to_string(self.folder_of(id).join(PARTED)).ok()?;
+        text.trim().parse().ok()
+    }
+
+    pub fn comes_back_with(&self, id: &CrossingId, options: &[String]) -> Result<(), LedgerError> {
+        self.note(id, |known| {
+            if let Some(stood) = &mut known.stood {
+                stood.options = Some(options.to_vec());
+            }
         })
     }
 
@@ -997,6 +1127,16 @@ impl Ledger {
     }
 }
 
+fn is_latest(known: &Crossing, all: &[Crossing]) -> bool {
+    !all.iter().any(|other| {
+        let is_settled = !other.phase.is_coming() && other.phase != Phase::Dead;
+        other.id != known.id
+            && other.agent.eq_ignore_ascii_case(&known.agent)
+            && is_settled
+            && other.since >= known.since
+    })
+}
+
 #[cfg(unix)]
 pub fn sync_folder(folder: &Path) -> io::Result<()> {
     File::open(folder)?.sync_all()
@@ -1061,6 +1201,12 @@ mod kept_by_earlier {
                 commit: Sha::new(&"ab".repeat(20)).unwrap(),
             }),
             has_code: true,
+            two: Some(Stands {
+                is_awake: true,
+                changed: Some(1_000_000),
+                messages: Some(3),
+            }),
+            kept_talk: Some("/Users/dev/conversas-guardadas/docs-1".to_owned()),
         };
         frozen::still_reads("crossing", &now);
         let words = [

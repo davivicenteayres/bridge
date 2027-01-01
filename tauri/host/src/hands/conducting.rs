@@ -1,5 +1,5 @@
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -12,8 +12,8 @@ use super::moving::{
 use super::receiving::{Comes, Taking};
 use super::stuck::May;
 use super::{Core, CoreHands, Outcome, Why};
+use crate::code::repo::Sha;
 use crate::crossing::bundle::Total;
-use crate::crossing::ledger::KeptAside;
 use crate::crossing::ledger::{Crossing, CrossingId, Fate, Landing, LeftOut, Phase, Proof};
 use crate::crossing::parcel::PIECE;
 use crate::order::Action;
@@ -70,14 +70,24 @@ pub trait Far: Sync {
     fn is_direct(&self) -> impl Future<Output = Result<bool, Lost>> + Send;
 }
 
-struct Until<'a, F> {
+pub(super) struct Until<'a, F> {
     far: &'a F,
-    end: Instant,
+    patience: Duration,
+    end: OnceLock<Instant>,
 }
 
-impl<F: Far> Until<'_, F> {
+impl<'a, F: Far> Until<'a, F> {
+    pub(super) const fn since_the_first_question(far: &'a F, patience: Duration) -> Self {
+        Self {
+            far,
+            patience,
+            end: OnceLock::new(),
+        }
+    }
+
     async fn within<T>(&self, asked: impl Future<Output = Result<T, Lost>>) -> Result<T, Lost> {
-        let answer = tokio::time::timeout_at(self.end, asked).await;
+        let end = self.end.get_or_init(|| Instant::now() + self.patience);
+        let answer = tokio::time::timeout_at(*end, asked).await;
         answer.unwrap_or(Err(Lost::NeverSent))
     }
 }
@@ -196,8 +206,9 @@ const fn arrived(arrival: Arrival, still_listed: bool) -> Moved {
 pub struct KeptHere {
     pub crossing: CrossingId,
     pub name: Option<String>,
-    #[serde(flatten)]
-    pub kept: KeptAside,
+    pub folder: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub commit: Option<Sha>,
 }
 
 #[derive(Clone, Copy)]
@@ -396,7 +407,8 @@ impl CoreHands {
         let _alone = alone.map_err(|_| Why::OneAtATime)?;
         let far = Until {
             far,
-            end: Instant::now() + patience,
+            patience,
+            end: OnceLock::from(Instant::now() + patience),
         };
         Ok(self.end_of(&far, id, Asked::MayBeAwake).await)
     }
@@ -652,7 +664,12 @@ impl CoreHands {
             agent: known.agent.clone(),
         };
         let arrival = match insist(|| far.follow(&fate)).await {
-            Ok(Outcome::Followed(Followed::NeverArrives | Followed::GaveWay)) => {
+            Ok(Outcome::Followed(Followed::NeverArrives)) => {
+                self.0.is_told(id);
+                return Moved::Stayed(why);
+            }
+            Ok(Outcome::Followed(Followed::GaveWay)) => {
+                let _is_known_there = self.0.tells_of_two(far, id).await;
                 self.0.is_told(id);
                 return Moved::Stayed(why);
             }
@@ -660,6 +677,9 @@ impl CoreHands {
             Ok(Outcome::NotDone(why)) => return Moved::Unsettled(Because::Refused(why)),
             _ => return Moved::Unsettled(why),
         };
+        if self.0.tells_of_two(far, id).await == Err(Because::LineLost) {
+            return Moved::Unsettled(Because::LineLost);
+        }
         let Some(total) = known.total else {
             return Moved::Unsettled(Because::Refused(Why::CrossingsUnread));
         };
@@ -771,6 +791,9 @@ impl CoreHands {
                 arrived(arrival, still_listed)
             }
             Ok(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
+                if self.0.tells_of_two(far, &known.id).await == Err(Because::LineLost) {
+                    return Moved::Unsettled(Because::LineLost);
+                }
                 let way = Following::GiveWay {
                     crossing: known.id.clone(),
                 };
@@ -830,6 +853,10 @@ impl CoreHands {
         let holding = core.mover()?.arrivals.ledger().holding(&known.agent);
         let is_the_one = holding.map_err(refused)?.is_some_and(|it| it.id == *id);
         match (known.phase, may) {
+            (_, May::TurnOn) if known.two.is_some() => Err(Why::CrossingClosed),
+            (_, May::TurnOnAnyway) if core.waits_for_the_other(&known) => {
+                core.the_person_turns_on(&known).await
+            }
             (Phase::Paused, May::TurnOn) if is_the_one => core.back_from_pause(&known).await,
             (Phase::Arrived | Phase::Back, May::TurnOn) | (Phase::Sent, May::TurnOnAnyway)
                 if is_the_one =>
@@ -859,20 +886,31 @@ impl CoreHands {
 
     pub fn kept_aside(&self) -> Result<Vec<KeptHere>, Why> {
         let all = self.0.mover()?.arrivals.ledger().all_readable();
-        let kept = all.map_err(refused)?.into_iter().filter_map(|known| {
-            Some(KeptHere {
-                crossing: known.id,
-                name: known.landing.map(|landing| landing.name),
-                kept: known.kept_aside?,
+        let kept = all.map_err(refused)?.into_iter().flat_map(|known| {
+            let name = known.landing.map(|landing| landing.name);
+            let code = known.kept_aside.map(|it| (it.folder, Some(it.commit)));
+            let talk = known.kept_talk.map(|folder| (folder, None));
+            let here = [code, talk].into_iter().flatten();
+            here.map(move |(folder, commit)| KeptHere {
+                crossing: known.id.clone(),
+                name: name.clone(),
+                folder,
+                commit,
             })
+            .collect::<Vec<_>>()
         });
         Ok(kept.take(MOST_SHOWN).collect())
     }
 
-    pub async fn saw_kept_aside(&self, id: &CrossingId) -> Result<(), Why> {
+    pub async fn saw_kept_aside(&self, id: &CrossingId, is_talk: bool) -> Result<(), Why> {
         let _turn = self.0.changing.lock().await;
         let ledger = self.0.mover()?.arrivals.ledger();
-        ledger.kept_aside(id, None).map_err(refused)
+        let seen = if is_talk {
+            ledger.kept_talk(id, None)
+        } else {
+            ledger.kept_aside(id, None)
+        };
+        seen.map_err(refused)
     }
 
     pub async fn set_unreadable_aside(&self) -> Result<usize, Why> {
@@ -893,7 +931,7 @@ impl CoreHands {
 }
 
 impl Core {
-    async fn the_person_turns_on(&self, known: &Crossing) -> Result<Followed, Why> {
+    pub(super) async fn the_person_turns_on(&self, known: &Crossing) -> Result<Followed, Why> {
         let mover = self.mover()?;
         self.nobody_awake(&known.agent).await?;
         if let Some(landing) = &known.landing {
@@ -1016,7 +1054,7 @@ fn stayed(back: Result<Followed, Why>, why: Because) -> Moved {
     }
 }
 
-async fn insist<F: Future<Output = Result<Outcome, Lost>>>(
+pub(super) async fn insist<F: Future<Output = Result<Outcome, Lost>>>(
     ask: impl Fn() -> F,
 ) -> Result<Outcome, Lost> {
     let mut tries = 0;

@@ -83,6 +83,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **To show what would go,** the other computer names the new files, the branch and the commits. That needs the day's confirmation.
 - **When code comes from a computer that only receives,** the repository address it gives isn't saved: whoever chose it would receive your next `git push`.
 - **"Never leaves here":** folders you mark on the Mac send no agents. If the list can't be read, nobody leaves.
+- **The same agent awake on two computers:** you choose which one stays. The other stops, and its conversation is kept, never deleted.
 
 **Limits:**
 

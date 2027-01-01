@@ -136,7 +136,7 @@ extension HostRequest {
 
     public var changesCrossings: Bool {
         switch self {
-        case .turnOnHere, .cancelComing, .setUnreadableAside: true
+        case .stays, .turnOnHere, .cancelComing, .setUnreadableAside: true
         default: isMove
         }
     }

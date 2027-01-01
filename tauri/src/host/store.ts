@@ -151,7 +151,7 @@ const isGoing = (view: HostView, request: Request) =>
 
 export const stuckOf = (view: HostView): { stuck: Stuck; line: string }[] =>
   view.stuck
-    .filter((stuck) => !isGoing(view, unstick(stuck)))
+    .filter((one) => !isGoing(view, unstick(one)) && !isGoing(view, unstick(one, "there")))
     .map((stuck) => ({ stuck, line: stuckLine(stuck, shownOf(view, stuck)) }));
 
 export const unreadableOf = (view: HostView): string | null =>
@@ -164,8 +164,9 @@ export const shownOf = (view: HostView, { name, machine }: Stuck): HostShown =>
 
 export function warningsOf(view: HostView): { crossing: string; line: string }[] {
   const seen = view.errands.filter((one) => saysTwoAwake(one.ended)).map((one) => one.crossing);
+  const asked = view.stuck.filter(({ may }) => may === "choose").map(({ crossing }) => crossing);
   return view.twoAwake
-    .filter((crossing) => !seen.includes(crossing))
+    .filter((crossing) => !seen.includes(crossing) && !asked.includes(crossing))
     .map((crossing) => ({
       crossing,
       line: twoAwakeLine(whoOf(view, view.names[crossing])),

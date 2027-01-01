@@ -742,7 +742,9 @@ impl Account {
 
     fn links_seen_by(&self, from: Id) -> BTreeSet<[u64; 2]> {
         let number = |it: Id| self.machines.get(&it).map_or(0, |it| it.number);
-        let only_receives = self.machines.get(&from).is_none_or(|it| it.by_code);
+        let without = self.without_power();
+        let is_by_code = self.machines.get(&from).is_none_or(|it| it.by_code);
+        let shows_others = !is_by_code && !without.contains(&from);
         let (mut group, mut to_see) = (BTreeSet::from([from]), vec![from]);
         let mut links = BTreeSet::new();
         while let Some(one) = to_see.pop() {
@@ -750,7 +752,7 @@ impl Account {
             for other in others.filter(|it| self.is_linked(one, *it)) {
                 let (one, two) = (number(one), number(other));
                 links.insert([one.min(two), one.max(two)]);
-                if !only_receives && group.insert(other) {
+                if shows_others && !without.contains(&other) && group.insert(other) {
                     to_see.push(other);
                 }
             }

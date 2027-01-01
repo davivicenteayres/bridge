@@ -119,7 +119,7 @@ public struct HostGuard: Sendable {
             kept[errand]?.confirmed = order
             return .ask(HostBox(errand: errand, request: known.request, shows: .request, bridge: bridge, text: what.text))
         case .pass(let pass):
-            guard !known.hasAskedForPass, known.confirmed == nil, pass.to == known.request.machine else { return .refuse }
+            guard !known.hasAskedForPass, known.confirmed == nil, pass.to == known.request.ordered else { return .refuse }
             kept[errand]?.hasAskedForPass = true
             return .ask(HostBox(errand: errand, request: known.request, shows: .pass(pass.allows), bridge: bridge, text: what.text))
         }
