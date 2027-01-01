@@ -604,7 +604,7 @@
     },
     "alsoThere": {
       "pt": "O {name} também está na sua conta: a Bridge chega a ele fora de casa.",
-      "en": "{name} is also in your account: Bridge can reach it away from home."
+      "en": "{name} is also in your account: Bridge can reach it on any network."
     },
     "show": {
       "pt": "Ver",
@@ -622,7 +622,7 @@
     },
     "noClaude": {
       "pt": "Falta o Claude",
-      "en": "Claude is missing"
+      "en": "Claude Code is missing"
     },
     "joinedToday": {
       "pt": "entrou hoje, {clock}",
@@ -945,6 +945,236 @@
     "toUseAgain": {
       "pt": "Para voltar a usar: esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
       "en": "To use it again, forget this computer here. On it, run `bridge-host start-over` and then `bridge-host join`."
+    }
+  },
+  "panel": {
+    "looking": {
+      "pt": "Procurando os agentes…",
+      "en": "Looking for the agents…"
+    },
+    "onAndEmpty": {
+      "pt": "Ligada. Nenhum agente aberto.",
+      "en": "Linked. No agents running."
+    },
+    "empty": {
+      "pt": "Nenhum agente aberto.",
+      "en": "No agents running."
+    },
+    "send": {
+      "pt": "Levar daqui",
+      "en": "Move from here"
+    },
+    "noneToSend": {
+      "pt": "Nenhum agente daqui pode ir agora",
+      "en": "No agent here can move right now"
+    },
+    "sendHelp": {
+      "pt": "Leva um agente deste computador para {there}",
+      "en": "Move an agent from this computer to {there}"
+    },
+    "agent": {
+      "pt": "Agente",
+      "en": "Agent"
+    },
+    "openHelp": {
+      "pt": "Abre um agente em {there}",
+      "en": "Start an agent on {there}"
+    },
+    "resumeFirst": {
+      "pt": "Religar antes",
+      "en": "Resume first"
+    },
+    "keepTheirs": {
+      "pt": "Ficar com o de lá",
+      "en": "Keep the one there"
+    },
+    "saw": {
+      "pt": "Já vi",
+      "en": "Got it"
+    },
+    "setAside": {
+      "pt": "Deixar de lado",
+      "en": "Set aside"
+    },
+    "turnOn": {
+      "pt": "Ligar",
+      "en": "Resume"
+    },
+    "turnOnAnyway": {
+      "pt": "Ligar aqui mesmo assim",
+      "en": "Resume here anyway"
+    },
+    "cancelMove": {
+      "pt": "Cancelar a mudança",
+      "en": "Cancel the move"
+    },
+    "takeBack": {
+      "pt": "Ligar aqui",
+      "en": "Resume here"
+    },
+    "keepMine": {
+      "pt": "Ficar com o daqui",
+      "en": "Keep the one here"
+    },
+    "opensMac": {
+      "pt": "Abrir a Bridge quando este Mac ligar?",
+      "en": "Open Bridge when this Mac starts?"
+    },
+    "opensHere": {
+      "pt": "Abrir a Bridge quando este computador ligar?",
+      "en": "Open Bridge when this computer starts?"
+    },
+    "opensMacWhy": {
+      "pt": "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela.",
+      "en": "Your other computers only see this one while Bridge is open. It opens in the menu bar, without a window."
+    },
+    "opensHereWhy": {
+      "pt": "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na bandeja, sem janela.",
+      "en": "Your other computers only see this one while Bridge is open. It opens in the system tray, without a window."
+    },
+    "notNow": {
+      "pt": "Agora não",
+      "en": "Not now"
+    },
+    "openSettings": {
+      "pt": "Abrir os Ajustes do Sistema",
+      "en": "Open System Settings"
+    },
+    "openWithMac": {
+      "pt": "Abrir com o Mac",
+      "en": "Open at login"
+    },
+    "openWithWindows": {
+      "pt": "Abrir com o Windows",
+      "en": "Open at startup"
+    },
+    "openFailed": {
+      "pt": "O Windows não deixou mudar isto agora. Tente de novo.",
+      "en": "Windows didn't allow this change. Try again."
+    },
+    "moving": {
+      "pt": "mudando de computador",
+      "en": "moving"
+    },
+    "waiting": {
+      "pt": "Mensagens esperando ele terminar",
+      "en": "Messages waiting for it to finish"
+    },
+    "inTerminal": {
+      "pt": "num terminal",
+      "en": "in a terminal"
+    },
+    "onlyThere": {
+      "pt": "Só dá pra mexer nele no terminal onde está aberto",
+      "en": "You can only control it in the terminal where it is open"
+    },
+    "bring": {
+      "pt": "Trazer “{agent}” pra cá",
+      "en": "Move “{agent}” here"
+    },
+    "write": {
+      "pt": "Mandar mensagem a “{agent}”",
+      "en": "Send “{agent}” a message"
+    },
+    "stop": {
+      "pt": "Parar “{agent}”",
+      "en": "Stop “{agent}”"
+    },
+    "askStop": {
+      "pt": "Parar “{agent}” em {there}?",
+      "en": "Stop “{agent}” on {there}?"
+    },
+    "stopGo": {
+      "pt": "Parar",
+      "en": "Stop"
+    },
+    "stopNote": {
+      "pt": "Ele para agora. A conversa fica guardada.",
+      "en": "It stops now. The conversation is kept."
+    },
+    "messageTo": {
+      "pt": "Mensagem pra {agent}",
+      "en": "Message to {agent}"
+    },
+    "message": {
+      "pt": "Mensagem",
+      "en": "Message"
+    },
+    "sendMessage": {
+      "pt": "Enviar",
+      "en": "Send"
+    },
+    "sendKeys": {
+      "pt": "Envia a mensagem (⌘↩)",
+      "en": "Send the message (⌘↩)"
+    },
+    "openTitle": {
+      "pt": "Novo agente em {there}",
+      "en": "New agent on {there}"
+    },
+    "sendTitle": {
+      "pt": "Levar “{agent}” para {there}",
+      "en": "Move “{agent}” to {there}"
+    },
+    "openNote": {
+      "pt": "Abre em segundo plano em {there}, com um preset e uma pasta de lá.",
+      "en": "Starts in the background on {there}, with a preset and a folder from there."
+    },
+    "bringNote": {
+      "pt": "“{agent}” vai parar em {there} e continuar aqui, na mesma conversa.",
+      "en": "“{agent}” stops on {there} and goes on here, in the same conversation."
+    },
+    "sendNote": {
+      "pt": "“{agent}” vai parar aqui e continuar em {there}, na mesma conversa.",
+      "en": "“{agent}” stops here and goes on on {there}, in the same conversation."
+    },
+    "openGo": {
+      "pt": "Abrir",
+      "en": "Start"
+    },
+    "bringGo": {
+      "pt": "Trazer",
+      "en": "Move here"
+    },
+    "sendGo": {
+      "pt": "Levar",
+      "en": "Move"
+    },
+    "preset": {
+      "pt": "Preset",
+      "en": "Preset"
+    },
+    "chooseOne": {
+      "pt": "Escolha um",
+      "en": "Choose one"
+    },
+    "noConfirm": {
+      "pt": "Age sem pedir confirmação",
+      "en": "Works without asking for confirmation"
+    },
+    "folder": {
+      "pt": "Pasta",
+      "en": "Folder"
+    },
+    "standard": {
+      "pt": "Pasta padrão",
+      "en": "Default folder"
+    },
+    "name": {
+      "pt": "Nome",
+      "en": "Name"
+    },
+    "firstMessage": {
+      "pt": "Mensagem inicial",
+      "en": "First message"
+    },
+    "optional": {
+      "pt": "Opcional. Vazia, o agente abre e espera.",
+      "en": "Optional. If empty, the agent starts and waits."
+    },
+    "subtitle": {
+      "pt": "Os agentes de {name}, vistos daqui.",
+      "en": "The agents on {name}, seen from here."
     }
   }
 }

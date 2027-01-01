@@ -202,12 +202,12 @@ function running(name: string): AgentLine {
 test("while the agents here are being counted, freeing is off and religar is not", () => {
   const notCounted = controls(known(working), { agents: "counting" });
   expect(disabledButton(notCounted, "Liberar o Windows")).toBe(true);
-  expect(notCounted).toContain(`title="${countingAgents}"`);
+  expect(notCounted).toContain(`title="${countingAgents()}"`);
   const small = controls(known(working), { agents: "counting", prominent: false });
   expect(disabledButton(small, "Só liberar o Windows")).toBe(true);
   const counted = controls(known(working), { agents: 0 });
   expect(counted).not.toContain('disabled=""');
-  expect(counted).not.toContain(countingAgents);
+  expect(counted).not.toContain(countingAgents());
   const wake = controls(known(free), { agents: "counting" });
   expect(wake).toContain("Religar o Windows");
   expect(wake).not.toContain('disabled=""');
@@ -217,7 +217,7 @@ test("when the agents could not be seen, freeing stays on and the question says 
   const unseen = controls(known(working), { agents: "unseen" });
   expect(unseen).toContain("Liberar o Windows");
   expect(unseen).not.toContain('disabled=""');
-  expect(unseen).not.toContain(countingAgents);
+  expect(unseen).not.toContain(countingAgents());
   for (const target of ["free", "freeNow"] as const) {
     const asked = renderToStaticMarkup(
       <ConfirmFree

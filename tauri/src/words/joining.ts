@@ -405,14 +405,14 @@ export const forgetting = {
   alsoThere: ({ name }: { name: string }): string =>
     now() === "pt"
       ? `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`
-      : `${name} is also in your account: Bridge can reach it away from home.`,
+      : `${name} is also in your account: Bridge can reach it on any network.`,
   show: (): string => (now() === "pt" ? "Ver" : "Show"),
 };
 
 export const hub = {
   looking: (): string => (now() === "pt" ? "Procurando…" : "Searching…"),
   silent: (): string => (now() === "pt" ? "Não responde agora" : "Not responding now"),
-  noClaude: (): string => (now() === "pt" ? "Falta o Claude" : "Claude is missing"),
+  noClaude: (): string => (now() === "pt" ? "Falta o Claude" : "Claude Code is missing"),
   joinedToday: ({ clock }: { clock: string }): string =>
     now() === "pt" ? `entrou hoje, ${clock}` : `joined today, ${clock}`,
   joinedOn: ({ day }: { day: string }): string =>
@@ -653,4 +653,114 @@ export const stopped = {
     now() === "pt"
       ? "Para voltar a usar: esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`."
       : "To use it again, forget this computer here. On it, run `bridge-host start-over` and then `bridge-host join`.",
+};
+
+export const panel = {
+  looking: (): string => (now() === "pt" ? "Procurando os agentes…" : "Looking for the agents…"),
+  onAndEmpty: (): string =>
+    now() === "pt" ? "Ligada. Nenhum agente aberto." : "Linked. No agents running.",
+  empty: (): string => (now() === "pt" ? "Nenhum agente aberto." : "No agents running."),
+  send: (): string => (now() === "pt" ? "Levar daqui" : "Move from here"),
+  noneToSend: (): string =>
+    now() === "pt" ? "Nenhum agente daqui pode ir agora" : "No agent here can move right now",
+  sendHelp: ({ there }: { there: string }): string =>
+    now() === "pt"
+      ? `Leva um agente deste computador para ${there}`
+      : `Move an agent from this computer to ${there}`,
+  agent: (): string => (now() === "pt" ? "Agente" : "Agent"),
+  openHelp: ({ there }: { there: string }): string =>
+    now() === "pt" ? `Abre um agente em ${there}` : `Start an agent on ${there}`,
+  resumeFirst: (): string => (now() === "pt" ? "Religar antes" : "Resume first"),
+  keepTheirs: (): string => (now() === "pt" ? "Ficar com o de lá" : "Keep the one there"),
+  saw: (): string => (now() === "pt" ? "Já vi" : "Got it"),
+  setAside: (): string => (now() === "pt" ? "Deixar de lado" : "Set aside"),
+  turnOn: (): string => (now() === "pt" ? "Ligar" : "Resume"),
+  turnOnAnyway: (): string => (now() === "pt" ? "Ligar aqui mesmo assim" : "Resume here anyway"),
+  cancelMove: (): string => (now() === "pt" ? "Cancelar a mudança" : "Cancel the move"),
+  takeBack: (): string => (now() === "pt" ? "Ligar aqui" : "Resume here"),
+  keepMine: (): string => (now() === "pt" ? "Ficar com o daqui" : "Keep the one here"),
+  opensMac: (): string =>
+    now() === "pt" ? "Abrir a Bridge quando este Mac ligar?" : "Open Bridge when this Mac starts?",
+  opensHere: (): string =>
+    now() === "pt"
+      ? "Abrir a Bridge quando este computador ligar?"
+      : "Open Bridge when this computer starts?",
+  opensMacWhy: (): string =>
+    now() === "pt"
+      ? "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela."
+      : "Your other computers only see this one while Bridge is open. It opens in the menu bar, without a window.",
+  opensHereWhy: (): string =>
+    now() === "pt"
+      ? "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na bandeja, sem janela."
+      : "Your other computers only see this one while Bridge is open. It opens in the system tray, without a window.",
+  notNow: (): string => (now() === "pt" ? "Agora não" : "Not now"),
+  openSettings: (): string =>
+    now() === "pt" ? "Abrir os Ajustes do Sistema" : "Open System Settings",
+  openWithMac: (): string => (now() === "pt" ? "Abrir com o Mac" : "Open at login"),
+  openWithWindows: (): string => (now() === "pt" ? "Abrir com o Windows" : "Open at startup"),
+  openFailed: (): string =>
+    now() === "pt"
+      ? "O Windows não deixou mudar isto agora. Tente de novo."
+      : "Windows didn't allow this change. Try again.",
+  moving: (): string => (now() === "pt" ? "mudando de computador" : "moving"),
+  waiting: (): string =>
+    now() === "pt" ? "Mensagens esperando ele terminar" : "Messages waiting for it to finish",
+  inTerminal: (): string => (now() === "pt" ? "num terminal" : "in a terminal"),
+  onlyThere: (): string =>
+    now() === "pt"
+      ? "Só dá pra mexer nele no terminal onde está aberto"
+      : "You can only control it in the terminal where it is open",
+  bring: ({ agent }: { agent: string }): string =>
+    now() === "pt" ? `Trazer “${agent}” pra cá` : `Move “${agent}” here`,
+  write: ({ agent }: { agent: string }): string =>
+    now() === "pt" ? `Mandar mensagem a “${agent}”` : `Send “${agent}” a message`,
+  stop: ({ agent }: { agent: string }): string =>
+    now() === "pt" ? `Parar “${agent}”` : `Stop “${agent}”`,
+  askStop: ({ agent, there }: { agent: string; there: string }): string =>
+    now() === "pt" ? `Parar “${agent}” em ${there}?` : `Stop “${agent}” on ${there}?`,
+  stopGo: (): string => (now() === "pt" ? "Parar" : "Stop"),
+  stopNote: (): string =>
+    now() === "pt"
+      ? "Ele para agora. A conversa fica guardada."
+      : "It stops now. The conversation is kept.",
+  messageTo: ({ agent }: { agent: string }): string =>
+    now() === "pt" ? `Mensagem pra ${agent}` : `Message to ${agent}`,
+  message: (): string => (now() === "pt" ? "Mensagem" : "Message"),
+  sendMessage: (): string => (now() === "pt" ? "Enviar" : "Send"),
+  sendKeys: (): string => (now() === "pt" ? "Envia a mensagem (⌘↩)" : "Send the message (⌘↩)"),
+  openTitle: ({ there }: { there: string }): string =>
+    now() === "pt" ? `Novo agente em ${there}` : `New agent on ${there}`,
+  sendTitle: ({ agent, there }: { agent: string; there: string }): string =>
+    now() === "pt" ? `Levar “${agent}” para ${there}` : `Move “${agent}” to ${there}`,
+  openNote: ({ there }: { there: string }): string =>
+    now() === "pt"
+      ? `Abre em segundo plano em ${there}, com um preset e uma pasta de lá.`
+      : `Starts in the background on ${there}, with a preset and a folder from there.`,
+  bringNote: ({ agent, there }: { agent: string; there: string }): string =>
+    now() === "pt"
+      ? `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa.`
+      : `“${agent}” stops on ${there} and goes on here, in the same conversation.`,
+  sendNote: ({ agent, there }: { agent: string; there: string }): string =>
+    now() === "pt"
+      ? `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa.`
+      : `“${agent}” stops here and goes on on ${there}, in the same conversation.`,
+  openGo: (): string => (now() === "pt" ? "Abrir" : "Start"),
+  bringGo: (): string => (now() === "pt" ? "Trazer" : "Move here"),
+  sendGo: (): string => (now() === "pt" ? "Levar" : "Move"),
+  preset: (): string => (now() === "pt" ? "Preset" : "Preset"),
+  chooseOne: (): string => (now() === "pt" ? "Escolha um" : "Choose one"),
+  noConfirm: (): string =>
+    now() === "pt" ? "Age sem pedir confirmação" : "Works without asking for confirmation",
+  folder: (): string => (now() === "pt" ? "Pasta" : "Folder"),
+  standard: (): string => (now() === "pt" ? "Pasta padrão" : "Default folder"),
+  name: (): string => (now() === "pt" ? "Nome" : "Name"),
+  firstMessage: (): string => (now() === "pt" ? "Mensagem inicial" : "First message"),
+  optional: (): string =>
+    now() === "pt"
+      ? "Opcional. Vazia, o agente abre e espera."
+      : "Optional. If empty, the agent starts and waits.",
+  subtitle: ({ name }: { name: string }): string =>
+    now() === "pt"
+      ? `Os agentes de ${name}, vistos daqui.`
+      : `The agents on ${name}, seen from here.`,
 };

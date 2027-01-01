@@ -2,7 +2,7 @@
   "box": {
     "open": {
       "pt": "abrir o agente “{agent}” no computador “{there}”",
-      "en": "open the agent “{agent}” on the computer “{there}”"
+      "en": "start the agent “{agent}” on the computer “{there}”"
     },
     "message": {
       "pt": "mandar a sua mensagem ao agente “{agent}” no computador “{there}”",
@@ -34,7 +34,7 @@
     },
     "everything": {
       "pt": "deixar este computador ver, abrir, parar, mover e mandar mensagens aos agentes do computador “{there}” durante 24 horas",
-      "en": "let this computer see, open, stop, move and message the agents on the computer “{there}” for 24 hours"
+      "en": "let this computer see, start, stop, move and message the agents on the computer “{there}” for 24 hours"
     }
   },
   "stuck": {
@@ -44,7 +44,7 @@
     },
     "turnOnAnyway": {
       "pt": "Não sei se “{agent}” chegou em {there}. Aqui ele está parado. Se ele estiver ligado lá e você ligar aqui também, ficam dois.",
-      "en": "It's not clear if “{agent}” reached {there}. Here it is stopped. If it is running there and you start it here too, there will be two."
+      "en": "It's not clear if “{agent}” reached {there}. Here it is stopped. If it is running there and you resume it here too, there will be two."
     },
     "cancel": {
       "pt": "“{agent}” vinha de {there} e parou no caminho. Se você cancelar, ele volta a funcionar lá, assim que os dois computadores se falarem.",
@@ -52,7 +52,7 @@
     },
     "takeBack": {
       "pt": "“{agent}” está parado aqui e em {there}. Se você ligar aqui, ele continua com a conversa deste computador, e a outra não se apaga: fica guardada em {there}.",
-      "en": "“{agent}” is stopped here and on {there}. If you start it here, it goes on with this computer's conversation. The other one is not deleted: it is kept on {there}."
+      "en": "“{agent}” is stopped here and on {there}. If you resume it here, it goes on with this computer's conversation. The other one is not deleted: it is kept on {there}."
     },
     "choose": {
       "pt": "“{agent}” está ligado aqui e em {there}, e cada um seguiu a sua conversa. Escolha qual fica. O outro para, e a conversa dele não se apaga: fica guardada no computador dele.",
@@ -86,11 +86,11 @@
   "noPresets": {
     "linux": {
       "pt": "Nenhum preset pode abrir em {there}. No terminal dele, rode: bridge-host allow",
-      "en": "No preset can open on {there}. In its terminal, run: bridge-host allow"
+      "en": "No preset can be started on {there}. In its terminal, run: bridge-host allow"
     },
     "other": {
       "pt": "Nenhum preset pode abrir em {there}. Na Bridge dele, em Presets, ligue “Pode abrir de outro computador”.",
-      "en": "No preset can open on {there}. In its Bridge, under Presets, turn on “Can open from another computer”."
+      "en": "No preset can be started on {there}. In its Bridge, under Presets, turn on “Can be started from another computer”."
     }
   },
   "update": {
@@ -130,7 +130,7 @@
     },
     "big": {
       "pt": "A conversa de “{agent}” tem {size} MB e não há caminho direto até {there}. Deve levar cerca de {time}. O agente fica parado enquanto você decide.",
-      "en": "The conversation of “{agent}” is {size} MB and there is no direct path to {there}. It should take about {time}. The agent stays stopped while you decide."
+      "en": "The conversation of “{agent}” is {size} MB and there is no direct path to {there}. It should take about {time}. The agent stays paused while you decide."
     },
     "slow": {
       "pt": "Você usou a passagem pela internet mais do que o normal este mês. Até {day}, mudar um agente pode demorar mais. Na mesma rede, ou com ligação direta, continua igual.",
@@ -138,7 +138,7 @@
     },
     "claude": {
       "pt": "As mudanças que vêm com “{agent}” mexem nas ordens que o Claude segue neste projeto. O agente fica parado enquanto você decide.",
-      "en": "The changes coming with “{agent}” touch Claude Code's permissions and settings for this project. The agent stays stopped while you decide."
+      "en": "The changes coming with “{agent}” touch Claude Code's permissions and settings for this project. The agent stays paused while you decide."
     }
   },
   "code": {
@@ -200,7 +200,7 @@
     },
     "noAddress": {
       "pt": "O endereço do repositório não vem. Junte-o você, se quiser mandar o código para o GitHub.",
-      "en": "The repository address doesn't come along. Add it yourself if you want to push the code to GitHub."
+      "en": "The repo's address doesn't come along. Add it yourself if you want to push the code to GitHub."
     },
     "someoneElse": {
       "pt": "Outro agente trabalha nesta pasta. O trabalho dele também vai.",
@@ -390,11 +390,11 @@
     },
     "opened": {
       "pt": "“{agent}” abriu em {there}.",
-      "en": "“{agent}” opened on {there}."
+      "en": "“{agent}” started on {there}."
     },
     "openedNotRead": {
       "pt": "“{agent}” abriu em {there}. Não consegui ler o que apareceu ao abrir: veja se ele espera alguma resposta.",
-      "en": "“{agent}” opened on {there}. Bridge couldn't read what it showed when it opened: check if it is waiting for an answer."
+      "en": "“{agent}” started on {there}. Bridge couldn't read what it showed when it started: check if it is waiting for an answer."
     },
     "delivered": {
       "pt": "Mensagem entregue a “{agent}”.",
@@ -494,15 +494,15 @@
   "leftOut": {
     "skipsPermissions": {
       "pt": "Abriu sem o ⚡.",
-      "en": "Opened without ⚡."
+      "en": "Started without ⚡."
     },
     "readsOutside": {
       "pt": "Abriu sem ler fora da pasta do projeto.",
-      "en": "Opened without reading outside the project folder."
+      "en": "Started without reading outside the project folder."
     },
     "notOpenFromOutside": {
       "pt": "Este preset não está marcado para abrir de fora.",
-      "en": "This preset isn't set to open from another computer."
+      "en": "This preset isn't set to be started from another computer."
     },
     "claudeCodeWontRead": {
       "pt": "O Claude Code daquele computador não aceita essa opção.",
@@ -548,7 +548,7 @@
     },
     "presetClosed": {
       "pt": "esse preset não existe lá ou não está marcado para abrir de fora",
-      "en": "that preset doesn't exist there or isn't set to open from another computer"
+      "en": "that preset doesn't exist there or isn't set to be started from another computer"
     },
     "projectOutside": {
       "pt": "esse projeto não está nas Pastas dos projetos",
@@ -652,11 +652,11 @@
     },
     "codeInnerRepo": {
       "pt": "há outro repositório dentro da pasta do projeto",
-      "en": "there is another repository inside the project folder"
+      "en": "there is another repo inside the project folder"
     },
     "codeOtherRepo": {
       "pt": "a pasta desse projeto, no computador de destino, é de outro repositório",
-      "en": "that project's folder, on the destination computer, belongs to another repository"
+      "en": "that project's folder, on the destination computer, belongs to another repo"
     },
     "codeFolderChanged": {
       "pt": "há trabalho sem commit na pasta do projeto, no computador de destino",
@@ -800,7 +800,7 @@
     },
     "worktreeThere": {
       "pt": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele. Termine o trabalho onde ele está, ou guarde-o e abra lá um agente novo",
-      "en": "it still has a Claude Code worktree on the destination computer, and moving it there could delete what is in it. Finish the work where it is, or save it and open a new agent there"
+      "en": "it still has a Claude Code worktree on the destination computer, and moving it there could delete what is in it. Finish the work where it is, or save it and start a new agent there"
     }
   },
   "bits": {

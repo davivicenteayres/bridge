@@ -19,6 +19,9 @@ import {
   type Target,
   type WindowsMode,
 } from "./windowsMode.ts";
+import { dayEnd } from "../words/pausing.ts";
+import { buttons } from "../words/shared.ts";
+import { pausing } from "../words/computers.ts";
 
 export type ModeView =
   | { state: "reading" }
@@ -72,8 +75,8 @@ export function trayAction(mode: WindowsMode, running: boolean, ask: TrayAsk): A
 }
 
 export const freeChoices = [
-  { target: "free", label: "Estacionar quem está lá e liberar" },
-  { target: "freeNow", label: "Liberar agora, parando no meio" },
+  { target: "free", label: pausing.safely },
+  { target: "freeNow", label: pausing.midway },
 ] as const;
 
 function stateMark(state: StepState | null): string {
@@ -141,15 +144,15 @@ export function ConfirmFree({
 }) {
   return (
     <Modal onCancel={() => onCancel()}>
-      <Glass className="ask" tint="red" label="Liberar o Windows?">
-        <h2 className="ask-title">Liberar o Windows?</h2>
+      <Glass className="ask" tint="red" label={pausing.ask()}>
+        <h2 className="ask-title">{pausing.ask()}</h2>
         <p className="ask-message">{freeMessage(target, agents, minutes)}</p>
         <div className="ask-buttons">
           <button type="button" className="capsule" autoFocus onClick={onCancel}>
-            Cancelar
+            {buttons.cancel()}
           </button>
           <button type="button" className="capsule danger" onClick={onConfirm}>
-            {target === "freeNow" ? "Liberar agora" : "Liberar o Windows"}
+            {target === "freeNow" ? dayEnd.freeNow() : pausing.all()}
           </button>
         </div>
       </Glass>
@@ -157,7 +160,7 @@ export function ConfirmFree({
   );
 }
 
-export const countingAgents = "Contando os agentes daqui antes de liberar.";
+export const countingAgents = dayEnd.counting;
 
 export function closeFreeMenu(
   page: EventTarget,
@@ -206,11 +209,11 @@ function FreeMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={counting}
-        title={counting ? countingAgents : undefined}
+        title={counting ? countingAgents() : undefined}
         onClick={onMenu}
       >
         <PauseCircle className="button-icon" />
-        {prominent ? "Liberar o Windows" : "Só liberar o Windows"}
+        {prominent ? pausing.all() : pausing.only()}
         <MenuArrow />
       </button>
       {open ? (
@@ -218,7 +221,7 @@ function FreeMenu({
           {freeChoices.map((choice) => (
             <li key={choice.target} role="none">
               <button type="button" role="menuitem" onClick={() => onAsk(choice.target)}>
-                {choice.label}
+                {choice.label()}
               </button>
             </li>
           ))}
@@ -262,7 +265,7 @@ export function ModeControls({
   onAnswer: (answer: StillWorkingAnswer) => void;
 }) {
   if (view.state === "reading") {
-    return <p className="secondary small">Vendo se o Windows está livre…</p>;
+    return <p className="secondary small">{dayEnd.seeing()}</p>;
   }
   if (view.state === "unreadable") {
     return <p className="problem">{view.problem}</p>;
@@ -274,13 +277,13 @@ export function ModeControls({
       {progress?.knowing && !running ? <StillWorkingButtons onAnswer={onAnswer} /> : null}
       {running ? (
         <button type="button" className="capsule" onClick={onCancelRun}>
-          Cancelar
+          {buttons.cancel()}
         </button>
       ) : mode.free ? (
         <>
           <p className="secondary small">{parkedLine(mode)}</p>
           <button type="button" className="capsule primary big" onClick={onWake}>
-            Religar o Windows
+            {pausing.resume()}
           </button>
         </>
       ) : (

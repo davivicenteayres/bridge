@@ -343,7 +343,7 @@ extension Words {
         public static func alsoThere(name: String) -> String {
             Language.now == .pt
                 ? "O \(name) também está na sua conta: a Bridge chega a ele fora de casa."
-                : "\(name) is also in your account: Bridge can reach it away from home."
+                : "\(name) is also in your account: Bridge can reach it on any network."
         }
         public static var show: String { Language.now == .pt ? "Ver" : "Show" }
     }
@@ -353,7 +353,7 @@ extension Words {
     public enum Hub {
         public static var looking: String { Language.now == .pt ? "Procurando…" : "Searching…" }
         public static var silent: String { Language.now == .pt ? "Não responde agora" : "Not responding now" }
-        public static var noClaude: String { Language.now == .pt ? "Falta o Claude" : "Claude is missing" }
+        public static var noClaude: String { Language.now == .pt ? "Falta o Claude" : "Claude Code is missing" }
         public static func joinedToday(clock: String) -> String { Language.now == .pt ? "entrou hoje, \(clock)" : "joined today, \(clock)" }
         public static func joinedOn(day: String) -> String { Language.now == .pt ? "entrou em \(day)" : "joined on \(day)" }
         public static var aMac: String { Language.now == .pt ? "Um Mac" : "A Mac" }
@@ -599,6 +599,102 @@ extension Words {
             Language.now == .pt
                 ? "Para voltar a usar: esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`."
                 : "To use it again, forget this computer here. On it, run `bridge-host start-over` and then `bridge-host join`."
+        }
+    }
+}
+
+extension Words {
+    public enum Panel {
+        public static var looking: String { Language.now == .pt ? "Procurando os agentes…" : "Looking for the agents…" }
+        public static var onAndEmpty: String { Language.now == .pt ? "Ligada. Nenhum agente aberto." : "Linked. No agents running." }
+        public static var empty: String { Language.now == .pt ? "Nenhum agente aberto." : "No agents running." }
+        public static var send: String { Language.now == .pt ? "Levar daqui" : "Move from here" }
+        public static var noneToSend: String { Language.now == .pt ? "Nenhum agente daqui pode ir agora" : "No agent here can move right now" }
+        public static func sendHelp(there: String) -> String {
+            Language.now == .pt ? "Leva um agente deste computador para \(there)" : "Move an agent from this computer to \(there)"
+        }
+        public static var agent: String { Language.now == .pt ? "Agente" : "Agent" }
+        public static func openHelp(there: String) -> String { Language.now == .pt ? "Abre um agente em \(there)" : "Start an agent on \(there)" }
+        public static var resumeFirst: String { Language.now == .pt ? "Religar antes" : "Resume first" }
+        public static var keepTheirs: String { Language.now == .pt ? "Ficar com o de lá" : "Keep the one there" }
+        public static var saw: String { Language.now == .pt ? "Já vi" : "Got it" }
+        public static var setAside: String { Language.now == .pt ? "Deixar de lado" : "Set aside" }
+        public static var turnOn: String { Language.now == .pt ? "Ligar" : "Resume" }
+        public static var turnOnAnyway: String { Language.now == .pt ? "Ligar aqui mesmo assim" : "Resume here anyway" }
+        public static var cancelMove: String { Language.now == .pt ? "Cancelar a mudança" : "Cancel the move" }
+        public static var takeBack: String { Language.now == .pt ? "Ligar aqui" : "Resume here" }
+        public static var keepMine: String { Language.now == .pt ? "Ficar com o daqui" : "Keep the one here" }
+        public static var opensMac: String { Language.now == .pt ? "Abrir a Bridge quando este Mac ligar?" : "Open Bridge when this Mac starts?" }
+        public static var opensHere: String { Language.now == .pt ? "Abrir a Bridge quando este computador ligar?" : "Open Bridge when this computer starts?" }
+        public static var opensMacWhy: String {
+            Language.now == .pt
+                ? "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela."
+                : "Your other computers only see this one while Bridge is open. It opens in the menu bar, without a window."
+        }
+        public static var opensHereWhy: String {
+            Language.now == .pt
+                ? "Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na bandeja, sem janela."
+                : "Your other computers only see this one while Bridge is open. It opens in the system tray, without a window."
+        }
+        public static var notNow: String { Language.now == .pt ? "Agora não" : "Not now" }
+        public static var openSettings: String { Language.now == .pt ? "Abrir os Ajustes do Sistema" : "Open System Settings" }
+        public static var openWithMac: String { Language.now == .pt ? "Abrir com o Mac" : "Open at login" }
+        public static var openWithWindows: String { Language.now == .pt ? "Abrir com o Windows" : "Open at startup" }
+        public static var openFailed: String {
+            Language.now == .pt ? "O Windows não deixou mudar isto agora. Tente de novo." : "Windows didn't allow this change. Try again."
+        }
+        public static var moving: String { Language.now == .pt ? "mudando de computador" : "moving" }
+        public static var waiting: String { Language.now == .pt ? "Mensagens esperando ele terminar" : "Messages waiting for it to finish" }
+        public static var inTerminal: String { Language.now == .pt ? "num terminal" : "in a terminal" }
+        public static var onlyThere: String {
+            Language.now == .pt ? "Só dá pra mexer nele no terminal onde está aberto" : "You can only control it in the terminal where it is open"
+        }
+        public static func bring(agent: String) -> String { Language.now == .pt ? "Trazer “\(agent)” pra cá" : "Move “\(agent)” here" }
+        public static func write(agent: String) -> String { Language.now == .pt ? "Mandar mensagem a “\(agent)”" : "Send “\(agent)” a message" }
+        public static func stop(agent: String) -> String { Language.now == .pt ? "Parar “\(agent)”" : "Stop “\(agent)”" }
+        public static func askStop(agent: String, there: String) -> String {
+            Language.now == .pt ? "Parar “\(agent)” em \(there)?" : "Stop “\(agent)” on \(there)?"
+        }
+        public static var stopGo: String { Language.now == .pt ? "Parar" : "Stop" }
+        public static var stopNote: String { Language.now == .pt ? "Ele para agora. A conversa fica guardada." : "It stops now. The conversation is kept." }
+        public static func messageTo(agent: String) -> String { Language.now == .pt ? "Mensagem pra \(agent)" : "Message to \(agent)" }
+        public static var message: String { Language.now == .pt ? "Mensagem" : "Message" }
+        public static var sendMessage: String { Language.now == .pt ? "Enviar" : "Send" }
+        public static var sendKeys: String { Language.now == .pt ? "Envia a mensagem (⌘↩)" : "Send the message (⌘↩)" }
+        public static func openTitle(there: String) -> String { Language.now == .pt ? "Novo agente em \(there)" : "New agent on \(there)" }
+        public static func sendTitle(agent: String, there: String) -> String {
+            Language.now == .pt ? "Levar “\(agent)” para \(there)" : "Move “\(agent)” to \(there)"
+        }
+        public static func openNote(there: String) -> String {
+            Language.now == .pt
+                ? "Abre em segundo plano em \(there), com um preset e uma pasta de lá."
+                : "Starts in the background on \(there), with a preset and a folder from there."
+        }
+        public static func bringNote(agent: String, there: String) -> String {
+            Language.now == .pt
+                ? "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa."
+                : "“\(agent)” stops on \(there) and goes on here, in the same conversation."
+        }
+        public static func sendNote(agent: String, there: String) -> String {
+            Language.now == .pt
+                ? "“\(agent)” vai parar aqui e continuar em \(there), na mesma conversa."
+                : "“\(agent)” stops here and goes on on \(there), in the same conversation."
+        }
+        public static var openGo: String { Language.now == .pt ? "Abrir" : "Start" }
+        public static var bringGo: String { Language.now == .pt ? "Trazer" : "Move here" }
+        public static var sendGo: String { Language.now == .pt ? "Levar" : "Move" }
+        public static var preset: String { Language.now == .pt ? "Preset" : "Preset" }
+        public static var chooseOne: String { Language.now == .pt ? "Escolha um" : "Choose one" }
+        public static var noConfirm: String { Language.now == .pt ? "Age sem pedir confirmação" : "Works without asking for confirmation" }
+        public static var folder: String { Language.now == .pt ? "Pasta" : "Folder" }
+        public static var standard: String { Language.now == .pt ? "Pasta padrão" : "Default folder" }
+        public static var name: String { Language.now == .pt ? "Nome" : "Name" }
+        public static var firstMessage: String { Language.now == .pt ? "Mensagem inicial" : "First message" }
+        public static var optional: String {
+            Language.now == .pt ? "Opcional. Vazia, o agente abre e espera." : "Optional. If empty, the agent starts and waits."
+        }
+        public static func subtitle(name: String) -> String {
+            Language.now == .pt ? "Os agentes de \(name), vistos daqui." : "The agents on \(name), seen from here."
         }
     }
 }

@@ -8,6 +8,8 @@ import { shownAs } from "./words.ts";
 import { AccountStore } from "./accountStore.ts";
 import { openOfAccount } from "../profile/photo.ts";
 import { homeRoad } from "./homeRoad.ts";
+import { panel } from "../words/joining.ts";
+import { tabs } from "../words/shared.ts";
 
 export const hostStore = new HostStore(coreDesk);
 export const accountStore = new AccountStore(coreDesk, "windows", Date.now, openOfAccount, () => {
@@ -119,7 +121,7 @@ export function DemoPonte({ word }: { word: DemoComputer }) {
     return wait;
   }, [store, word]);
   return (
-    <Page title="Ponte" lines={[{ text: `Os agentes de ${computer.name}, vistos daqui.` }]}>
+    <Page title={tabs.ponte()} lines={[{ text: panel.subtitle({ name: computer.name }) }]}>
       <HostNotices store={store} className="host-panel" />
       {isReady ? (
         <HostPanel

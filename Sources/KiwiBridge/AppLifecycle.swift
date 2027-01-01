@@ -72,17 +72,17 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         switch leaving {
         case .atOnce: return true
         case .asksAboutTheMove:
-            alert.messageText = "Um agente está mudando de computador"
-            alert.informativeText = "Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo."
-            alert.addButton(withTitle: "Esperar")
-            alert.addButton(withTitle: "Sair mesmo assim")
+            alert.messageText = Words.Leaving.moving
+            alert.informativeText = Words.Leaving.movingWhy
+            alert.addButton(withTitle: Words.Leaving.wait)
+            alert.addButton(withTitle: Words.Leaving.anyway)
             NSApp.activate()
             return alert.runModal() == .alertSecondButtonReturn
         case .tellsTheOthers:
-            alert.messageText = "Os seus outros computadores deixam de ver este"
-            alert.informativeText = "Eles voltam a vê-lo quando a Bridge abrir. Para continuar à vista, feche só a janela: a Bridge fica na barra de menus."
-            alert.addButton(withTitle: "Sair")
-            alert.addButton(withTitle: "Cancelar")
+            alert.messageText = Words.Leaving.unseen
+            alert.informativeText = Words.Leaving.unseenWhy
+            alert.addButton(withTitle: Words.MenuBar.quit)
+            alert.addButton(withTitle: Words.Buttons.cancel)
             NSApp.activate()
             guard alert.runModal() == .alertFirstButtonReturn else { return false }
             UserDefaults.standard.set(true, forKey: toldTheOthers)

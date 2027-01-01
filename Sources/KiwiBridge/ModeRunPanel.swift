@@ -9,12 +9,12 @@ struct ModeRunPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(run.target == .code ? "Religando o Windows" : "Liberando o Windows").scaledFont(.headline)
+                Text(run.target == .code ? Words.MenuBar.resuming : Words.MenuBar.freeing).scaledFont(.headline)
                 Spacer()
                 if run.isRunning {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button("Fechar", systemImage: "xmark") { model.modeRun = nil }
+                    Button(Words.Buttons.close, systemImage: "xmark") { model.modeRun = nil }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.glass)
                         .controlSize(.small)
