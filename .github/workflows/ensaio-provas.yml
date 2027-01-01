@@ -20,7 +20,7 @@ jobs:
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 53206860643 -R "$GITHUB_REPOSITORY" -n tauri-windows-app-c7e76aaee3867ba16ad04796107bfbfcf97247a4 -D app
+        run: gh run download 53208329254 -R "$GITHUB_REPOSITORY" -n tauri-windows-app-d6295a24c04353ee2b277b5991a502935332ee15 -D app
       - shell: pwsh
         run: |
           $app = @(Get-ChildItem app -Recurse -Filter bridge.exe)[0].FullName

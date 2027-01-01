@@ -360,7 +360,7 @@
     },
     "homeClosed": {
       "pt": "A Bridge não usa o acesso de casa ao Mac.",
-      "en": "Bridge doesn't use the home access to your Mac."
+      "en": "Bridge isn't using the SSH link to your Mac."
     },
     "unknownAnswer": {
       "pt": "O Mac respondeu num formato que esta Bridge não conhece.",
@@ -464,7 +464,7 @@
   "pausedList": {
     "safePoint": {
       "pt": "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade.",
-      "en": "{opening} You were stopped at a safe point and resumed where you were: check whether anything was left half done."
+      "en": "{opening} You were paused at a safe point and resumed where you were: check whether anything was left half done."
     },
     "unread": {
       "pt": "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado.",
