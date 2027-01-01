@@ -201,7 +201,8 @@ press click "Desligar tudo"
 press click "Desligar agora, sem esperar"
 press says "1 agente estacionado no Mac"
 took
-[ "$(field pid)" = None ] || fail "o agente continua ligado"
+[ "$(count)" = 0 ] || fail "devia ter saído da lista, e há: $(agents)"
+[ -f "$talk" ] || fail "desligar apagou a conversa"
 
 step="fechar, abrir e retomar"
 quit
@@ -211,6 +212,9 @@ press click "Retomar"
 press gone "agente estacionado no Mac"
 took
 [ "$(count)" = 1 ] && [ "$(field sessionId)" = "$session" ] && [ "$(field pid)" != None ] || fail "devia ter voltado o mesmo agente, e há: $(agents)"
+for said in "primeira conversa" "segunda conversa"; do
+  [ "$(grep '"type":"user"' "$talk" | grep -c "$said")" = 1 ] || fail "depois de Retomar, '$said' devia estar uma vez na conversa"
+done
 quit
 
 step="o corte chegou a quem a Bridge abre"
