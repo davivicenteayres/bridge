@@ -74,6 +74,8 @@ struct KiwiBridgeApp: App {
         }
         .defaultSize(width: 1120, height: 720)
         .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra {
             MenuBarPanel()
@@ -90,6 +92,7 @@ struct KiwiBridgeApp: App {
                     Image(systemName: menuBarSymbol)
                 }
             }
+            .modifier(OpensTheWindow())
             .task {
                 model.startPolling()
                 host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }

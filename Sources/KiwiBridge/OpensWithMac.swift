@@ -1,5 +1,7 @@
+import AppKit
 import BridgeCore
 import ServiceManagement
+import SwiftUI
 
 enum LoginItemState: Equatable { case off, on, waitsForThePerson }
 
@@ -53,5 +55,28 @@ final class OpensWithMac {
         }
         read()
         hasFailed = isOn != on
+    }
+}
+
+enum OpenedBy {
+    case thePerson, theMac
+
+    static func reading(_ event: NSAppleEventDescriptor?) -> Self {
+        let why = event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))
+        return why?.enumCodeValue == OSType(keyAELaunchedAsLogInItem) ? .theMac : .thePerson
+    }
+}
+
+struct OpensTheWindow: ViewModifier {
+    @Environment(\.openWindow) private var openWindow
+    @State private var isDone = false
+
+    func body(content: Content) -> some View {
+        content.task {
+            guard !isDone else { return }
+            isDone = true
+            guard OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent) == .thePerson else { return }
+            openWindow(id: "main")
+        }
     }
 }

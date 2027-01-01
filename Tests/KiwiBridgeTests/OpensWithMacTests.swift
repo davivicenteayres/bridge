@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 
 @testable import KiwiBridge
@@ -60,5 +61,16 @@ struct OpensWithMacTests {
         #expect(opens.state == .on)
         opens.read()
         #expect(opens.state == .on)
+    }
+
+    @Test("só o arranque do Mac abre a Bridge sem janela")
+    func onlyTheLoginOpensWithoutAWindow() {
+        let event = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenApplication), targetDescriptor: nil,
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        #expect(OpenedBy.reading(nil) == .thePerson)
+        #expect(OpenedBy.reading(event) == .thePerson)
+        event.setParam(NSAppleEventDescriptor(enumCode: OSType(keyAELaunchedAsLogInItem)), forKeyword: AEKeyword(keyAEPropData))
+        #expect(OpenedBy.reading(event) == .theMac)
     }
 }
