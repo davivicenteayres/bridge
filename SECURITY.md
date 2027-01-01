@@ -44,7 +44,16 @@ O Mac sempre chama o Windows, nunca o contrário. Tudo vai pela conexão `ssh wi
 
 Uma versão antiga deixava um agente pedir um build ao Mac. Isso saiu do app (T17238): a Bridge não lê pedidos, não roda comandos deles e, ao abrir, apaga a lista dos agentes que estavam autorizados.
 
-**O que ela não consegue apagar:** quem instalou o porteiro antigo com a senha de admin ainda tem o usuário `kiwibuild`, a regra em `/etc/sudoers.d/kiwibridge` e o programa em `/usr/local/libexec/kiwibridge`. Sem o app ninguém os usa, mas a regra continua a deixar a conta da pessoa rodar esse programa sem senha. Saem com o `--uninstall` do script que os instalou, que pede a senha de admin.
+**O que ela não consegue apagar:** quem instalou o porteiro antigo com a senha de admin ainda tem o usuário `kiwibuild`, a regra em `/etc/sudoers.d/kiwibridge` e o programa em `/usr/local/libexec/kiwibridge`. Sem o app ninguém os usa, mas a regra continua a deixar a conta da pessoa rodar esse programa sem senha. Pra tirar tudo, depois de instalar a versão nova, com a senha de admin no Terminal. Primeiro a regra, que é o que importa:
+
+```sh
+sudo rm -f /etc/sudoers.d/kiwibridge
+sudo rm -rf /usr/local/libexec/kiwibridge /usr/local/etc/kiwibridge /Users/Shared/kiwibridge
+sudo sysadminctl -deleteUser kiwibuild
+sudo dseditgroup -o delete kiwibuild
+```
+
+A lista de comandos que a pessoa escreveu estava em `/usr/local/etc/kiwibridge/commands.json`: quem a quiser guardar copia-a antes. No fim, `ls -d /Users/kiwibuild /etc/sudoers.d/kiwibridge` deve dizer que nenhum dos dois existe.
 
 ## 4. Um agente que muda de computador
 
