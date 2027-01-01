@@ -69,6 +69,15 @@ export type KeptAside = {
   commit: string | null;
 };
 export type HostSystem = "mac" | "windows" | "linux" | "unknown";
+export const stops = [
+  "twoOfIt",
+  "oneWentBack",
+  "unreadable",
+  "olderThere",
+  "noDiskThere",
+  "noDiskHere",
+] as const;
+export type Stopped = (typeof stops)[number];
 export type HostListed = {
   machine: string;
   name: string | null;
@@ -76,6 +85,7 @@ export type HostListed = {
   controls: boolean;
   waiting: boolean;
   vouched?: string[];
+  stopped?: Stopped | null;
 };
 
 export type ClaudeLine = { sign: "comes" | "goes" | "stays" | "skips"; text: string };
@@ -516,6 +526,7 @@ export function readComputers(value: unknown): HostListed[] {
       controls: flag(read["controls"]),
       waiting: flag(read["waiting"]),
       vouched: list(read["vouched"]).map(text),
+      stopped: orNull((stopped) => among(stops, stopped), read["stopped"]),
     };
   });
 }

@@ -5,6 +5,7 @@ use crate::called::Called;
 use crate::computers::{ForgotYou, Listed};
 use crate::forgetting::{Mail, Notice, Stand, Standing, ToDeliver};
 use crate::joining::{JoinKeys, delete_left_keys};
+use crate::marks::Marks;
 use crate::order::OrderSignature;
 use crate::peers::{MachineId, Peer};
 use crate::roads::Bridges;
@@ -100,6 +101,9 @@ pub trait Members: Send + Sync {
     fn controls(&self, _machine: MachineId) -> bool {
         false
     }
+    fn marked_bridges(&self) -> Option<Bridges> {
+        None
+    }
     fn goes_with(&self, _machine: MachineId) -> BTreeSet<MachineId> {
         BTreeSet::new()
     }
@@ -124,10 +128,13 @@ pub struct Book<K> {
 
 impl<K: JoinKeys + Send> Book<K> {
     pub fn new(list: Arc<Mutex<Roster<K>>>, tell: TellControllers) -> Self {
+        let folder = list.lock().unwrap_or_else(PoisonError::into_inner);
+        let bridges = Bridges::with(Marks::at(folder.folder()));
+        drop(folder);
         let book = Self {
             list,
             tell,
-            bridges: Bridges::default(),
+            bridges,
             cut: Mutex::default(),
         };
         book.publish(&book.list());
@@ -175,6 +182,10 @@ impl<K: JoinKeys + Send> Book<K> {
 }
 
 impl<K: JoinKeys + Send> Members for Book<K> {
+    fn marked_bridges(&self) -> Option<Bridges> {
+        Some(self.bridges.clone())
+    }
+
     fn waiting(&self, now: u64) -> Vec<MachineId> {
         self.list().waiting(now).collect()
     }

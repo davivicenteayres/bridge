@@ -41,7 +41,10 @@ for _ in {1..100}; do
 done
 answers || fail "o servidor imitado não abriu"
 
-KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" KB_TWO_DOOR="$door" \
-  cargo test -p bridge-host --lib --locked -- --ignored --nocapture --exact keyring::tests::two_computers::two_real_computers_enter_join_and_use_each_other_until_one_forgets \
-  || fail "a prova dos dois computadores falhou"
+for proof in two_real_computers_enter_join_and_use_each_other_until_one_forgets a_copied_computer_is_caught_with_the_server_silent_and_the_good_one_comes_back; do
+  KB_REAL_HOST="$work/bin/bridge-host" KB_FAKE_CLAUDE="$PWD/target/debug/fake-claude" KB_TWO_ROOT="$root" KB_TWO_FOLDER="$work/computers" KB_TWO_DOOR="$door" \
+    cargo test -p bridge-host --lib --locked -- --ignored --nocapture --exact "keyring::tests::two_computers::$proof" 2>&1 | tee "$work/said" \
+    || fail "a prova dos dois computadores falhou: $proof"
+  grep -q "1 passed" "$work/said" || fail "a prova não correu: $proof"
+done
 echo "two-computers: dois programas verdadeiros entram, juntam-se, usam-se e esquecem-se."

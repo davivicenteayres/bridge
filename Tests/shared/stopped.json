@@ -1,0 +1,44 @@
+[
+  {
+    "stopped": "twoOfIt",
+    "word": "Ponte parada",
+    "line": "Há duas cópias deste computador, ou ele voltou a uma versão antiga. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+    "next": "Se você fez uma cópia, desligue a que não quer antes de juntar outra vez. Depois esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
+    "tries": false
+  },
+  {
+    "stopped": "oneWentBack",
+    "word": "Ponte parada",
+    "line": "Este computador ou “Servidor” voltou a uma versão antiga. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+    "next": "Se você fez uma cópia, desligue a que não quer antes de juntar outra vez. Depois esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
+    "tries": false
+  },
+  {
+    "stopped": "unreadable",
+    "word": "Ponte parada",
+    "line": "Não dá para ler o que os dois guardaram sobre esta ponte. A Bridge parou de falar com ele. Os agentes que estão lá continuam rodando.",
+    "next": "Para voltar a usar: esqueça este computador aqui. Nele, rode `bridge-host start-over` e, em seguida, `bridge-host join`.",
+    "tries": false
+  },
+  {
+    "stopped": "olderThere",
+    "word": "Precisa de atualização",
+    "line": "A Bridge de “Servidor” está em uma versão antiga. Atualize a Bridge dele para voltar a usar.",
+    "next": null,
+    "tries": true
+  },
+  {
+    "stopped": "noDiskThere",
+    "word": "Disco cheio",
+    "line": "O disco de “Servidor” não deixa gravar. Libere espaço nele.",
+    "next": null,
+    "tries": true
+  },
+  {
+    "stopped": "noDiskHere",
+    "word": "Disco cheio aqui",
+    "line": "O disco deste computador não deixa gravar. Libere espaço nele.",
+    "next": null,
+    "tries": true
+  }
+]

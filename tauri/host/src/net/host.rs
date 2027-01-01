@@ -11,8 +11,9 @@ use tokio::time::{MissedTickBehavior, interval, timeout};
 use super::frame::{Frame, LONGEST_FRAME, MARK};
 use super::origin::{Crowd, Origin};
 use super::{
-    Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT, NOT_AN_ORDER,
-    PATIENCE, PIECE_PATIENCE, Seen, ShownOut, TELL_EVERY, held, machine_of_address, peer_of,
+    ALPN, Answer, Asked, CallError, Caller, FORGOTTEN, Guests, NEWER_LINE, NO_ACCOUNT,
+    NOT_AN_ORDER, PATIENCE, PIECE_PATIENCE, Seen, ShownOut, TELL_EVERY, held, machine_of_address,
+    peer_of,
 };
 use crate::about_you::AboutYou;
 use crate::account;
@@ -24,10 +25,12 @@ use crate::desk::{Desk, Line, Moment, Refusal};
 use crate::errands::IsFree;
 use crate::forgetting::{MOST_AT_ONCE, Mail, Notice, ToDeliver, opened};
 use crate::hands::{Followed, Hands, Outcome, Why};
-use crate::members::{Leaving, Members};
+use crate::marks::{Holds, Mark};
+use crate::members::{Leaving, Members, Transcript};
 use crate::names::Names;
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
+use crate::roads::Bridges;
 use crate::roster::{RosterError, is_of_the_disk};
 use crate::signing::{Confirmer, NoYes, ToConfirm};
 use crate::starting_again::Again;
@@ -207,6 +210,10 @@ impl Host {
         }
     }
 
+    fn bridges(&self) -> Option<Bridges> {
+        self.members.get()?.marked_bridges()
+    }
+
     pub async fn waiting(self: &Arc<Self>) -> BTreeSet<MachineId> {
         let host = Arc::clone(self);
         let waiting = tokio::task::spawn_blocking(move || {
@@ -237,6 +244,9 @@ impl Host {
                 if let Some(goes_with) = host.goes_with.get() {
                     one.vouched = goes_with.of(one.machine);
                 }
+                one.stopped = host
+                    .bridges()
+                    .and_then(|it| it.marks().why_stopped(one.machine));
             }
             listed
         });
@@ -294,7 +304,8 @@ impl Host {
             members.transcript_of(machine)
         });
         let ours = ours.await.ok().flatten().ok_or(CallError::NotTheSame)?;
-        let _line = Caller::meet(endpoint, address, relays, ours).await?;
+        let line = Caller::dial(endpoint, address, relays).await?;
+        self.says_the_same(&line, ours).await?;
         match self.same_bridge(machine, ours).await {
             Answer::SameBridge(_) => Ok(()),
             _ => Err(CallError::NotTheSame),
@@ -305,7 +316,11 @@ impl Host {
         let members = self.members.get();
         members.is_some_and(|members| {
             let orders = members.to_deliver(machine);
-            !members.to_tell(machine).is_empty() || orders.iter().any(|it| it.at == machine)
+            !members.to_tell(machine).is_empty()
+                || orders.iter().any(|it| it.at == machine)
+                || members
+                    .marked_bridges()
+                    .is_some_and(|it| it.marks().has_to_ask(machine))
         })
     }
 
@@ -327,10 +342,10 @@ impl Host {
         let mut line = Caller::knock(endpoint, address.clone(), relays).await?;
         if line.shown_out().is_none() {
             let ours = ours.ok_or(CallError::NotTheSame)?;
-            line.is_the_same(ours).await?;
+            self.says_the_same(&line, ours).await?;
             if !self.deliver(&line, machine, orders).await? {
                 line = Caller::knock(endpoint, address, relays).await?;
-                line.is_the_same(ours).await?;
+                self.says_the_same(&line, ours).await?;
             }
         }
         for some in notices.chunks(MOST_AT_ONCE) {
@@ -352,6 +367,55 @@ impl Host {
             tokio::task::spawn_blocking(move || host.was_forgotten_by(machine, signature, by));
         let is_kept = matches!(kept.await, Ok(Ok(())));
         is_kept.then_some(()).ok_or(CallError::NotUnderstood)
+    }
+
+    async fn says_the_same(
+        self: &Arc<Self>,
+        line: &Caller,
+        ours: Transcript,
+    ) -> Result<(), CallError> {
+        let there = line.there();
+        let holds = self.holds(there).await;
+        let mark = match holds {
+            Some(Holds::Mark(mark)) => Some(mark),
+            _ => None,
+        };
+        line.is_the_same_marked(ours, mark).await?;
+        let known = self.bridges().and_then(|it| Some((it.of(there)?, it)));
+        match known {
+            Some((bridged, bridges)) => match bridges.check(line, &bridged).await {
+                Err(CallError::Closed(Some(NOT_AN_ORDER))) => Ok(()),
+                checked => checked,
+            },
+            None => Ok(()),
+        }
+    }
+
+    async fn holds(self: &Arc<Self>, from: MachineId) -> Option<Holds> {
+        let host = Arc::clone(self);
+        let holds = tokio::task::spawn_blocking(move || {
+            let members = host.members.get().filter(|it| it.controls(from))?;
+            let marks = members.marked_bridges()?.marks().clone();
+            Some(marks.holds(from, members.transcript_of(from)?))
+        });
+        holds.await.ok().flatten()
+    }
+
+    async fn about_marks(self: &Arc<Self>, asked: Asked, from: MachineId) -> Answer {
+        let Asked::TakeMark(next) = asked else {
+            return self
+                .holds(from)
+                .await
+                .map_or(Answer::Refused, Answer::Holds);
+        };
+        let host = Arc::clone(self);
+        let took = tokio::task::spawn_blocking(move || {
+            let members = host.members.get().filter(|it| it.controls(from))?;
+            let marks = members.marked_bridges()?.marks().clone();
+            Some(marks.takes(from, members.transcript_of(from)?, next))
+        });
+        let took = took.await.ok().flatten();
+        took.map_or(Answer::Refused, Answer::Took)
     }
 
     fn was_forgotten_by(
@@ -857,15 +921,40 @@ impl Host {
         let accepted = timeout(PATIENCE, connection.accept_bi()).await;
         let (mut send, mut recv) = accepted.ok()?.ok()?;
         let read = timeout(PATIENCE, recv.read_to_end(MAX_ORDER_BYTES)).await;
-        let Some(Asked::SameBridge(Base64Bytes(said))) = Asked::read(&read.ok()?.ok()?) else {
-            self.guests.miss(|tally| &mut tally.orders.garbled);
-            return None;
+        let (said, mark) = match Asked::read(&read.ok()?.ok()?) {
+            Some(Asked::SameBridge(said)) => (said.0, None),
+            Some(Asked::SameBridgeMarked { exchange, mark }) => (exchange.0, Some(mark)),
+            _ => {
+                self.guests.miss(|tally| &mut tally.orders.garbled);
+                return None;
+            }
         };
-        let answer = self.same_bridge(line.peer, said).await;
+        let knows_marks = connection.alpn() == ALPN;
+        let answer = if self.is_marked_right(line.peer, mark, knows_marks).await {
+            self.same_bridge(line.peer, said).await
+        } else {
+            Answer::Refused
+        };
         send.write_all(&words(&answer)?).await.ok()?;
         send.finish().ok()?;
         drop(timeout(PATIENCE, send.stopped()).await);
         matches!(answer, Answer::SameBridge(_)).then_some(())
+    }
+
+    async fn is_marked_right(
+        self: &Arc<Self>,
+        from: MachineId,
+        mark: Option<Mark>,
+        knows_marks: bool,
+    ) -> bool {
+        let host = Arc::clone(self);
+        let is_right = tokio::task::spawn_blocking(move || {
+            let Some(bridges) = host.bridges() else {
+                return true;
+            };
+            bridges.lets_in(from, mark, knows_marks)
+        });
+        is_right.await.unwrap_or(false)
     }
 
     async fn same_bridge(self: &Arc<Self>, from: MachineId, said: [u8; 32]) -> Answer {
@@ -879,7 +968,11 @@ impl Host {
 
     async fn talk(self: &Arc<Self>, connection: &Connection, line: Line) -> Option<()> {
         loop {
-            let (mut send, mut recv) = connection.accept_bi().await.ok()?;
+            let (mut send, mut recv) = tokio::select! {
+                biased;
+                () = self.is_stopped(line.peer) => return None,
+                asked = connection.accept_bi() => asked.ok()?,
+            };
             let mut mark = [0];
             timeout(PATIENCE, recv.read_exact(&mut mark))
                 .await
@@ -913,6 +1006,13 @@ impl Host {
                 }
             }
             send.finish().ok()?;
+        }
+    }
+
+    async fn is_stopped(&self, peer: MachineId) {
+        match self.bridges() {
+            Some(bridges) => bridges.is_stopped(peer).await,
+            None => std::future::pending().await,
         }
     }
 
@@ -965,6 +1065,9 @@ impl Host {
         }
         if let Asked::Piece { crossing, at } = &asked {
             return Some(self.piece(crossing, *at, line).await);
+        }
+        if matches!(asked, Asked::Mark | Asked::TakeMark(_)) {
+            return Some(Reply::Words(self.about_marks(asked, line.peer).await));
         }
         if asked == Asked::WhoAreYou {
             return Some(Reply::Words(Answer::IAm(Called::here())));
@@ -1054,6 +1157,9 @@ impl Host {
         match asked {
             Asked::Piece { .. }
             | Asked::SameBridge(_)
+            | Asked::SameBridgeMarked { .. }
+            | Asked::Mark
+            | Asked::TakeMark(_)
             | Asked::Forgot(_)
             | Asked::Stand(_)
             | Asked::WhoAreYou

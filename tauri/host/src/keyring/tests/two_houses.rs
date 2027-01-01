@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::two_computers::{
-    Computer, PROJECT, Place, Programs, Windows, asks_first, given, is_listed, is_untouched, join,
-    seen, step, text, until_true,
+    Computer, PROJECT, Place, Programs, Windows, asks_first, given, is_copied_and_caught,
+    is_listed, is_untouched, join, seen, step, text, until_true,
 };
 
 const ENDS_KEPT: &str = "one\r\ntwo\r\n";
@@ -309,11 +309,16 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         left.is_none_or(|it| it["pid"].is_null())
     });
 
+    let caught = is_copied_and_caught(home, server, &on);
+    let (mut home, mut server, on) = caught.the_good_one_comes_back();
+    let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": "depois", "message": "olá"});
+    let open = json!({"open": {"on": on, "opening": opening}});
+
     step("esquecer no Linux: o Windows deixa de lhe chegar");
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
-    assert_eq!(home.does(&open("depois")), "forgotten");
+    assert_eq!(home.does(&open), "forgotten");
     let (mut home, server) = (home.reopens(), server.reopens());
-    let refused = home.does(&open("depois"));
+    let refused = home.does(&open);
     assert!(refused == "noRoad" || refused == "forgotten", "{refused}");
     assert_eq!(server.agent("depois"), None);
 }

@@ -18,6 +18,7 @@ use crate::crossing::ledger::CrossingId;
 use crate::crossing::parcel::PIECE;
 use crate::forgetting::{Notice, ToDeliver};
 use crate::hands::Outcome;
+use crate::marks::{Holds, Mark, NextMark, Took};
 use crate::order::{Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, OrderSignature};
 use crate::peers::MachineId;
 use crate::told_names::ToldName;
@@ -37,7 +38,8 @@ pub use host::{Host, Journal};
 pub use road::Road;
 pub use tally::{Refused, TELL_EVERY, Tally};
 
-pub const ALPN: &[u8] = b"kiwibridge/host/1";
+pub const WITHOUT_MARKS: &[u8] = b"kiwibridge/host/1";
+pub const ALPN: &[u8] = b"kiwibridge/host/2";
 pub const UNKNOWN_MACHINE: u32 = 41;
 pub const WEAK_GROUP: u32 = 42;
 pub const NOT_AN_ORDER: u32 = 43;
@@ -65,6 +67,8 @@ pub enum Answer {
     Seen(Seen),
     PassTaken,
     SameBridge(Base64Bytes<32>),
+    Holds(Holds),
+    Took(Took),
     Forgot(Vec<Notice>),
     Stood,
     ShownOut {
@@ -89,8 +93,17 @@ pub enum Asked {
     Number,
     Order(Order),
     Pass(Pass),
-    Piece { crossing: CrossingId, at: u64 },
+    Piece {
+        crossing: CrossingId,
+        at: u64,
+    },
     SameBridge(Base64Bytes<32>),
+    SameBridgeMarked {
+        exchange: Base64Bytes<32>,
+        mark: Mark,
+    },
+    Mark,
+    TakeMark(NextMark),
     Forgot(Vec<Notice>),
     Stand(ToDeliver),
     WhoAreYou,
@@ -98,7 +111,10 @@ pub enum Asked {
     YourNames,
     PhotoOfYou(Stamp),
     Petitions,
-    Vouch { of: Of, says: Verdict },
+    Vouch {
+        of: Of,
+        says: Verdict,
+    },
 }
 
 impl Asked {
@@ -264,7 +280,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
     Endpoint::builder(presets::Empty)
         .crypto_provider(provider())
         .secret_key(identity)
-        .alpns(vec![ALPN.to_vec()])
+        .alpns(vec![ALPN.to_vec(), WITHOUT_MARKS.to_vec()])
         .relay_mode(relay_mode)
         .ca_tls_config(relay_authorities())
         .max_tls_tickets(0)

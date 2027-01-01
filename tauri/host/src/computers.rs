@@ -8,6 +8,7 @@ use tokio::time::sleep;
 
 use crate::client::System;
 use crate::link::ToBridge;
+use crate::marks::Stopped;
 use crate::net::Host;
 use crate::peers::MachineId;
 use crate::roads::Bridged;
@@ -23,6 +24,7 @@ pub struct Listed {
     pub controls: bool,
     pub waiting: bool,
     pub vouched: BTreeSet<MachineId>,
+    pub stopped: Option<Stopped>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
