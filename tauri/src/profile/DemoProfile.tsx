@@ -55,7 +55,7 @@ const listed = (at: number, name: string, system: HostListed["system"]): HostLis
   machine: id(at),
   name,
   system,
-  controls: false,
+  controls: system !== "linux",
   waiting: false,
 });
 
@@ -80,6 +80,7 @@ function opening(word: ProfileWord, isMac: boolean, now: number) {
     mayCancel: word === "profileMarked",
     deletion: isMarked ? { at: now + 7 * DAY, askedBy: 4 } : null,
     notDelivered: word === "profileDelete" ? [2] : [],
+    links: [],
     machines: [
       machine(1, { isYou: true, saysItIs: isMac ? "mac" : "windows", since: now - 17 * DAY }),
       machine(2, {

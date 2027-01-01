@@ -26,7 +26,7 @@ pub fn start_again(
 ) -> Result<(), RosterError> {
     list.settle()?;
     list.can_join()?;
-    if again == Again::WasForgotten && list.forgotten_by().next().is_none() {
+    if again == Again::WasForgotten && !list.was_shown_out() {
         return Err(RosterError::NotThere);
     }
     if !is_free() {

@@ -21,8 +21,10 @@ import {
 import {
   readAccountNews,
   readForgotten,
+  readToldNames,
   readGone,
-  readMachines,
+  readForgotYou,
+  type ForgotYou,
   readPath,
   readReach,
   readStanding,
@@ -35,6 +37,7 @@ import {
   type AccountNews,
   type AccountRequest,
   type Forgotten,
+  type ToldNames,
   type Gone,
   type Unopened,
   type Standing,
@@ -48,10 +51,11 @@ export type HostEvent =
   | { kind: "account"; errand: number; what: AccountNews }
   | { kind: "opens"; errand: number }
   | { kind: "pageRefused"; errand: number }
+  | { kind: "toldNames"; names: ToldNames }
   | { kind: "forgotten"; all: Forgotten[] }
   | { kind: "path"; path: Path }
   | { kind: "reach"; reach: Reach }
-  | { kind: "forgotYou"; by: string[] }
+  | { kind: "forgotYou"; by: ForgotYou[] }
   | { kind: "gone"; all: Gone[] }
   | { kind: "standing"; standing: Standing }
   | { kind: "vouchAsked"; all: VouchAsked[] }
@@ -100,6 +104,8 @@ export function readEvent(value: unknown): HostEvent | null {
         return isNumber(errand) ? { kind: "opens", errand } : null;
       case "pageRefused":
         return isNumber(errand) ? { kind: "pageRefused", errand } : null;
+      case "toldNames":
+        return { kind: "toldNames", names: readToldNames(inside) };
       case "forgotten":
         return { kind: "forgotten", all: readForgotten(inside) };
       case "vouchAsked":
@@ -109,7 +115,7 @@ export function readEvent(value: unknown): HostEvent | null {
       case "reach":
         return { kind: "reach", reach: readReach(inside) };
       case "forgotYou":
-        return { kind: "forgotYou", by: readMachines(inside) };
+        return { kind: "forgotYou", by: readForgotYou(inside) };
       case "gone":
         return { kind: "gone", all: readGone(inside) };
       case "you":
@@ -271,15 +277,23 @@ const demoOrders: OrdersAsked = {
   ],
 };
 const demoBig = 180 * 1024 * 1024;
-const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as const).map(
-  (may, at) => ({
-    crossing: `${at + 1}`.repeat(32),
-    machine: "02".repeat(32),
-    agent: `${at + 1}`,
-    name: ["docs-1", "web-server-b1", "side-project-b1"][at] ?? null,
-    may,
-  }),
-);
+const ago = (minutes: number) => Math.floor(Date.now() / 1000) - minutes * 60;
+
+const demoTwo = (here: number, there: number) => ({
+  here: { changed: ago(here), messages: 3 },
+  there: { changed: ago(there), messages: 1 },
+});
+
+const demoStuck: readonly Stuck[] = (
+  ["turnOn", "turnOnAnyway", "cancel", "choose", "takeBack"] as const
+).map((may, at) => ({
+  crossing: `${at + 1}`.repeat(32),
+  machine: "02".repeat(32),
+  agent: `${at + 1}`,
+  name: ["docs-1", "web-server-b1", "side-project-b1", "docs-b2", "docs-3"][at] ?? null,
+  may,
+  two: may === "choose" ? demoTwo(12, 95) : may === "takeBack" ? demoTwo(200, 130) : null,
+}));
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
@@ -324,6 +338,7 @@ export function demoDesk(
           unreadable,
           kept: [],
         };
+      case "choose":
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };

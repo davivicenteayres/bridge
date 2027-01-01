@@ -19,6 +19,10 @@
       "session": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=",
       "signedHere": "Hh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4=",
       "signedThere": "Hx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8=",
+      "stands": {
+        "gone": "3232323232323232323232323232323232323232323232323232323232323232",
+        "signature": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKg=="
+      },
       "theirs": {
         "confirms": {
           "hello": "FRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRUVFRU="
@@ -63,5 +67,16 @@
       "salt": "Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8/Pz8="
     }
   },
-  "role": "receives"
+  "format": 2,
+  "role": "receives",
+  "toDeliver": [
+    {
+      "at": "4646464646464646464646464646464646464646464646464646464646464646",
+      "stand": {
+        "by": "4747474747474747474747474747474747474747474747474747474747474747",
+        "gone": "3232323232323232323232323232323232323232323232323232323232323232",
+        "signature": "KysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKysrKw=="
+      }
+    }
+  ]
 }

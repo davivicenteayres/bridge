@@ -2083,6 +2083,11 @@ dialog > .window-buttons {
   white-space: nowrap;
 }
 
+.host-choices {
+  display: grid;
+  gap: 8px;
+}
+
 .host-notices {
   max-width: 1040px;
   margin: 0 auto;

@@ -277,8 +277,17 @@ impl Core {
         }
         let (arrivals, which, project) = (Arc::clone(&mover.arrivals), id.clone(), folder.clone());
         let landed = off_the_line(move || arrivals.land(&which, from, Path::new(&project), now()));
-        if landed.await?.map_err(|why| not_placed(&why))? == Landed::StaysAsleep {
+        let Landed::Wake(talk, aside) = landed.await?.map_err(|why| not_placed(&why))? else {
             return Ok(Followed::Arrived(Arrival::Asleep));
+        };
+        if let Some(aside) = aside {
+            let folder = aside.to_string_lossy().into_owned();
+            let noted = mover.arrivals.ledger().kept_talk(id, Some(folder));
+            noted.map_err(refused)?;
+        }
+        if let Ok(parted) = std::fs::metadata(&talk.file) {
+            let noted = mover.arrivals.ledger().parted_at(id, parted.len());
+            noted.map_err(refused)?;
         }
         let arrival = self.wake_here(known, landing, opens, folder).await;
         let closed = mover
@@ -391,6 +400,7 @@ impl Core {
         if known.phase != Phase::GaveWay {
             self.nobody_awake(&known.agent).await?;
             ledger.gave_way(id, from, now()).map_err(refused)?;
+            self.leaves_the_list(&known).await;
         }
         Ok(Followed::GaveWay)
     }

@@ -207,6 +207,11 @@ async fn visit(
     host.is_called(machine, called).await;
     let is_direct = line.is_direct().await;
     drop(timeout(SHARES_IN, share(host, &line, machine)).await);
+    if host.is_controlled_by(machine).await
+        && let Ok(Ok(names)) = timeout(SHARES_IN, line.your_names()).await
+    {
+        host.told_names().hears(machine, names);
+    }
     Ok(if is_direct {
         How::Direct
     } else {

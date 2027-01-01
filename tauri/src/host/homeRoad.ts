@@ -131,7 +131,7 @@ export class RoadStore {
           void this.ends(machine, isFromHere ? "us" : "elsewhere", names[machine] ?? null);
         return this.turn;
       case "forgotYou":
-        for (const machine of event.by) void this.ends(machine, "them", names[machine] ?? null);
+        for (const { machine } of event.by) void this.ends(machine, "them", names[machine] ?? null);
         return this.turn;
       default:
         return this.turn;

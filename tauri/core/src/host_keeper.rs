@@ -28,6 +28,7 @@ pub enum Told {
     Confirming { errand: u64, is_open: bool },
     Settled { crossing: String, how: Value },
     Computers(Vec<Value>),
+    ToldNames(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
     Gone(Vec<Value>),
@@ -94,6 +95,7 @@ enum Line {
         is_open: bool,
     },
     Computers(Vec<Value>),
+    ToldNames(Vec<Value>),
     Forgotten(Vec<Value>),
     ForgotYou(Vec<Value>),
     Gone(Vec<Value>),
@@ -690,6 +692,7 @@ impl Shared {
                 .contains(&errand)
                 .then_some(Told::Confirming { errand, is_open }),
             Line::Computers(all) => Some(Told::Computers(all)),
+            Line::ToldNames(all) => Some(Told::ToldNames(all)),
             Line::Forgotten(all) => Some(Told::Forgotten(all)),
             Line::ForgotYou(by) => Some(Told::ForgotYou(by)),
             Line::Gone(all) => Some(Told::Gone(all)),

@@ -20,6 +20,14 @@ export const providerName: Record<Provider, string> = { github: "GitHub", google
 export const providersOf = (known: Provider | null): readonly Provider[] =>
   known === null ? ["github", "google"] : [known];
 
+export const closedLine = (
+  entered: Provider | null,
+  logins: readonly Provider[] | null,
+): string | null =>
+  entered === null || logins === null || logins.includes(entered)
+    ? null
+    : `Da última vez você entrou com ${providerName[entered]}, e o servidor já não o aceita. Entrar de outra forma abre outra conta.`;
+
 export const sitesOf = (known: Provider | null, link: "do" | "no") =>
   providersOf(known)
     .map((one) => `${link} ${providerName[one]}`)
@@ -121,14 +129,17 @@ export function markedOf(
         : `Quem pediu foi outro computador.${notYou}`;
   const [oldest] = machines
     .filter((one) => !one.isYou && !one.isForgotten && !one.isLoose)
+    .filter((one) => !one.enteredByCode && known(one, computers)?.controls !== false)
     .toSorted((a, b) => a.since - b.since);
   return {
     title: `A conta será apagada em ${day.format(at)}, ${hour.format(at)}`,
     who: account.hasNoOwner ? who.replace(notYou, "") : who,
     cancel:
-      account.mayCancel || account.hasNoOwner || !oldest
+      account.mayCancel || account.hasNoOwner
         ? null
-        : `Para cancelar, abra a Bridge ${called(oldest, computers, here, now)}.`,
+        : !oldest
+          ? "Daqui não dá para cancelar."
+          : `Para cancelar, abra a Bridge ${called(oldest, computers, here, now)}.`,
   };
 }
 
@@ -163,7 +174,7 @@ export const deletingWords = (account: Account) =>
         first: "Daqui, leva 7 dias.",
         rest: account.hasNoOwner
           ? "Depois disso, ela recomeça limpa."
-          : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar. Só a partir de um deles se apaga na hora.",
+          : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar.",
         yes: "Entrar de novo e marcar",
       };
 
@@ -172,7 +183,7 @@ const refusals: Partial<Record<AccountWhy, string>> = {
   notNewer:
     "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo.",
   noPower:
-    "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta.",
+    "Este computador não pode tirar outros: entrou por código, ou ainda não está ligado a um dos seus. Tire-o a partir de outro.",
   notThere: "Ele não está mais na conta.",
   forgotten: "Ele já foi esquecido.",
   needsUpdate: "Atualize a Bridge e tente de novo.",

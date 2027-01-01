@@ -33,10 +33,14 @@ pub(super) fn touch(
     touch_by(side, line_to(place, lost))
 }
 
-fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
+fn server_of(side: &Side, line: Loses) -> Server<Loses, Signs> {
     let secret = side.endpoint.secret_key().clone();
     let sign: Signs = Box::new(move |text| secret.sign(text.as_bytes()).to_bytes().to_vec());
-    let server = Server::new(line, NAME.to_owned(), side.keys.identity(), sign);
+    Server::new(line, NAME.to_owned(), side.keys.identity(), sign)
+}
+
+fn touch_by<H>(side: &Side, line: Loses) -> Touch<Loses, Signs, H> {
+    let server = server_of(side, line);
     Touch {
         host: Arc::clone(&side.host),
         endpoint: side.endpoint.clone(),
@@ -80,6 +84,42 @@ async fn two_that_joined_find_each_other_with_no_address_given() {
         });
         assert!(met.await.is_ok(), "{lost:?}");
         assert!(matches!(a.sees(&b).await, Ok(Answer::Seen(_))));
+    }
+}
+
+async fn may_cancel(side: &Side, place: &str) -> bool {
+    let server = server_of(side, line_to(place, None));
+    let seen: serde_json::Value = server.ask("account", &serde_json::json!({})).await.unwrap();
+    seen["mayCancel"].as_bool().unwrap()
+}
+
+#[tokio::test]
+async fn a_bridge_still_waiting_is_said_with_its_true_role() {
+    for role in [Role::Controls, Role::Receives] {
+        let there = computer_that(role);
+        let opens: Opens = |builder| Box::pin(at_home(builder));
+        let Pair { sides: [a, b], .. } = pair_of([computer(), there], true, opens).await;
+        let (place, _fake) = accounts_with([a.keys.identity(), b.keys.identity()]).await;
+        let lines = [line_to(&place, None), line_to(&place, None)];
+        let heard = lines.each_ref().map(|it| Rc::clone(&it.heard));
+        let [to_a, to_b] = lines;
+        let of_a: Touch<_, _, Settler> = touch_by(&a, to_a);
+        let of_b: Touch<_, _, Settler> = touch_by(&b, to_b);
+        let have_said = || {
+            let mut heard = heard.iter().map(|it| it.borrow());
+            heard.all(|it| it.iter().any(|it| it == "/v1/say-bridge")) && a.has(&b)
+        };
+        let met = timeout(SOON, async {
+            tokio::select! {
+                () = of_a.keep(|_| ()) => {}
+                () = of_b.keep(|_| ()) => {}
+                () = until(have_said) => {}
+            }
+        });
+        assert!(met.await.is_ok(), "{role:?}");
+        assert!(may_cancel(&a, &place).await, "{role:?}");
+        let has_power = may_cancel(&b, &place).await;
+        assert_eq!(has_power, role == Role::Controls, "{role:?}");
     }
 }
 

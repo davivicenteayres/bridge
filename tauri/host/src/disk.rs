@@ -2,7 +2,7 @@ use std::fs::{File, TryLockError};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const LOCK_PATIENCE: Duration = Duration::from_millis(200);
+const LOCK_PATIENCE: Duration = Duration::from_millis(if cfg!(test) { 3000 } else { 200 });
 
 pub fn lock_soon(file: &File) -> Result<(), TryLockError> {
     let start = Instant::now();

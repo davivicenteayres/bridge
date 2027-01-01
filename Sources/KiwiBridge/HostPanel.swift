@@ -272,9 +272,12 @@ struct HostNotices: View {
             HostStuckRow(text: model.phrases.many(model.stuck.count), button: showsAll ? "Fechar" : "Ver") { showsAll.toggle() }
         }
         ForEach(showsAll || model.stuck.count == 1 ? model.stuck : [], id: \.crossing) { stuck in
-            HostStuckRow(text: model.phrases.stuck(stuck.may, model.shown(stuck)), button: stuck.may.button) { model.unstick(stuck) }
+            HostStuckRow(
+                text: model.phrases.stuck(stuck, model.shown(stuck)), button: stuck.may.button,
+                other: stuck.staysThere.map { _ in ("Ficar com o de lá", { model.staysThere(stuck) }) }
+            ) { model.unstick(stuck) }
         }
-        ForEach(model.keptAside, id: \.crossing) { kept in
+        ForEach(model.keptAside, id: \.folder) { kept in
             HostStuckRow(text: model.phrases.keptAside(kept), button: "Já vi") { model.saw(kept) }.textSelection(.enabled)
         }
         if model.unreadable > 0 {
@@ -287,6 +290,7 @@ struct HostNotices: View {
 struct HostStuckRow: View {
     let text: String
     let button: String
+    var other: (button: String, act: () -> Void)?
     let act: () -> Void
 
     var body: some View {
@@ -294,7 +298,11 @@ struct HostStuckRow: View {
             Label(text, systemImage: "pause.circle.fill")
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            GrowingButton(button, action: act).buttonStyle(.glass).controlSize(.small)
+            VStack(alignment: .trailing, spacing: 8) {
+                GrowingButton(button, action: act)
+                if let other { GrowingButton(other.button, action: other.act) }
+            }
+            .buttonStyle(.glass).controlSize(.small)
         }
         .padding(14)
         .cardGlass(in: .rect(cornerRadius: 14))
@@ -307,6 +315,8 @@ extension HostStuck.May {
         case .turnOn: "Ligar"
         case .turnOnAnyway: "Ligar aqui mesmo assim"
         case .cancel: "Cancelar a mudança"
+        case .takeBack: "Ligar aqui"
+        case .choose: "Ficar com o daqui"
         }
     }
 }

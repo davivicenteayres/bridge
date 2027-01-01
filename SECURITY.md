@@ -34,6 +34,7 @@ This is the job of `bridge-host`. It only starts when a computer has been joined
 - A controlling computer that was taken over can make the others forget good computers, and a stolen one already forgotten can still cut bridges between the good ones. A bridge is lost; nobody gains one.
 - A stolen computer that never talks to the server doesn't hear that it left the account. "Forget", on the others, cuts it off from them.
 - **Forgetting a computer also removes from the server machine the ones it let in.** Check which those are before you forget it.
+- **Whoever orders a forgetting, with their own confirmation, stays in the Linux machine that only receives,** even if the forgotten computer had let it in there. For that, the order has to arrive before another computer's notice. If a fourth computer hears of it from a third and reaches the Linux machine first, whoever gave the order loses that bridge too. It comes back from the Linux terminal, with `bridge-host join`; if another controlling computer is still there, with its approval. And a lost computer that convinces one that still controls can, through it, remove another.
 - Switching accounts gives this computer a new identity, and the others aren't told: forget the old one there.
 - A message to an agent sits for a moment on the `claude` command line, where other users of that computer may read it, and then in the conversation.
 
@@ -43,6 +44,7 @@ The accounts server only exists so your computers can find each other. The relay
 
 - **What the server keeps:** your GitHub or Google account number, scrambled with a key of its own; the computers' identities, each one's system, when it joined, whether it joined by code, and which have a bridge to each other; when computers joined in the last day; "forget" notices, with who told whom; a request to delete the account; and how many bytes the account sent through the relay that month.
 - **What it doesn't keep:** name, photo and e-mail. The name and the photo's address pass through once, at sign-in, on their way to your computer.
+- **Before you sign in,** the Bridge asks the server which sign-ins it has, and only when a screen or a terminal is about to offer them. The question says nothing about you or this computer, but the server sees the address it came from, as with any visit. Until there is an answer, only GitHub is offered. A Bridge you never sign in with, and whose sign-in screen you never open, doesn't call the server.
 - **After you delete the account,** each computer's identity and the date stay for 30 days, so it can be told.
 - **The photo** only comes from `avatars.githubusercontent.com` or `lh3.googleusercontent.com`, over `https`, up to 128 KB, and is checked again before it is shown. The nickname and photo go to your other controlling computers over the encrypted connection, and prove nothing. On the Mac the photo is opened inside the app itself; on Windows, in the window's isolated part.
 - **No account, no connections:** when you sign out, or the account ends, `bridge-host` closes everything and doesn't run an order that was on its way. Only a clear answer from the server does this; an error or silence changes nothing.
@@ -54,7 +56,12 @@ The accounts server only exists so your computers can find each other. The relay
 - **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
 - **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "Não fui eu" ("It wasn't me").
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
+- **Any computer in the account can ask to delete it.** It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
+- **A computer that only receives has no say in the account.** It can't cancel a deletion or take anyone out, and if it forgets another computer, only the bridge between them ends. To join again, it starts over as a new computer. This also holds for one that joined by code and later signed in with the browser.
+- If one that only receives joined the account before your Mac or Windows, a computer that came in between them is older than yours, and yours can't take it out. Check the list when you join.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.
+- **The links between your other computers are drawn from what the server says.** They are a picture: they give no access, and a false one opens nothing. A computer's own bridges always come from its own signed list. Only a computer that already has a bridge in the group is told them, by number and never by identity. One that entered by code is told only its own, and one that is in the account with no bridge is told none. **Limit:** whoever takes over one that entered by code and also gets into your account can see all the links, by signing in there through the browser or by saying it has a bridge to another computer of theirs. They see numbers and systems, not names or identities.
+- **Your computers tell each other what the ones they know are called,** through the tunnel and never through the server. Only one that controls is asked for names or believed, and two that disagree give no name. A told name is only a label on that screen: it never appears when you add a computer, or in Touch ID, Windows Hello or a refusal. It is kept in memory, and goes when the one that told it is forgotten. So whoever takes over a computer that controls learns which of your others are linked, and their names.
 - The relay sees which identity talks to which, when, and how much. It doesn't see the content, or whose they are.
 - A forgotten computer can keep passing through the relay for up to 5 minutes, or an hour while the accounts server is down. The others refuse it all the same.
 - Someone in your account can keep "Join" busy and delay a joining. They can't get into it without the numbers.
@@ -71,10 +78,12 @@ The accounts server only exists so your computers can find each other. The relay
 - **All or nothing:** if something fails, the agent goes back to running where it was. When that would lose part of the conversation, nothing is replaced, and the screen shows the move as stuck.
 - **Files** are checked by SHA-256 on arrival, and the origin only loses them afterwards. Links are never followed.
 - **Awake on one computer only,** between the Mac and the home Windows: before moving, Bridge stops the agent and takes it off Claude's list, so nothing else wakes it halfway. One that can't leave the list is checked before each step, and if it wakes, the move stops and is undone.
+- **Code that arrives is checked by git before it enters the repository.** An object git would never make, such as a file named ".git" or "..", is refused.
 - **The code** goes without what git ignores (`.env` and the like). Anything that changes Claude's orders (`.claude/`, `.mcp.json`) only applies after you see it and accept it. Once accepted, the same set of files in the same project isn't asked about again; a changed one is. What comes from a computer that only receives opens in a separate folder.
 - **To show what would go,** the other computer names the new files, the branch and the commits. That needs the day's confirmation.
 - **When code comes from a computer that only receives,** the repository address it gives isn't saved: whoever chose it would receive your next `git push`.
 - **"Never leaves here":** folders you mark on the Mac send no agents. If the list can't be read, nobody leaves.
+- **The same agent awake on two computers:** you choose which one stays. The other stops, and its conversation is kept, never deleted.
 
 **Limits:**
 
@@ -110,6 +119,7 @@ The accounts server only exists so your computers can find each other. The relay
 - **Accepting ⚡ mode** covers every ⚡ session on that computer, for good.
 - **"Read files outside the folder",** off by default, lets the agent read any file in your user folder, keys included. Off, it forbids nothing: your `deny` rules do that. A hook alone doesn't notice links. It applies to agents started from then on, and turning it off doesn't change those already started. It is not proven on Windows yet.
 - **Your hooks apply to every agent.** Bridge only turns them off in a `claude` with no agent, which opens to answer a prompt and closes right after.
+- **Stopping an agent takes it off Claude's list,** so nothing else wakes it. It stays on the list, stopped, when it works in a Claude worktree (removing it could delete the worktree, with what git ignores there), when Claude refuses, or when it has options Bridge doesn't know.
 - **An agent's first message** stays in the conversation, in Claude Code's history and, for a moment, on the command line. An invite or a password pasted there works until it expires or is used.
 
 ## Builds agents ask for

@@ -58,13 +58,15 @@ export type Stuck = {
   machine: string;
   agent: string;
   name: string | null;
-  may: "turnOn" | "turnOnAnyway" | "cancel";
+  may: "turnOn" | "turnOnAnyway" | "cancel" | "takeBack" | "choose";
+  two: { here: Stands; there: Stands } | null;
 };
+export type Stands = { changed: number | null; messages: number | null };
 export type KeptAside = {
   crossing: string;
   name: string | null;
   folder: string;
-  commit: string;
+  commit: string | null;
 };
 export type HostSystem = "mac" | "windows" | "linux" | "unknown";
 export type HostListed = {
@@ -144,10 +146,11 @@ export type Request =
   | { kind: "sendAway"; on: string; agent: string; landing: Landing; code?: string }
   | { kind: "bringHere"; on: string; agent: string; landing: Landing; code?: string }
   | { kind: "code"; on: string | null; agent: string }
-  | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" }
+  | { kind: "turnOnHere"; crossing: string; may: "turnOn" | "turnOnAnyway" | "takeBack" }
+  | { kind: "choose"; crossing: string; stays: "here" | "there" }
   | { kind: "cancelComing"; crossing: string }
   | { kind: "setUnreadableAside" }
-  | { kind: "sawKeptAside"; crossing: string }
+  | { kind: "sawKeptAside"; crossing: string; isTalk: boolean }
   | { kind: "crossings" };
 
 export type Unasked = "notOpen" | "tooLong" | "alreadyAsked";
@@ -168,7 +171,8 @@ export function machineOf(request: Request): string | null {
 export const isMove = (request: Request) =>
   request.kind === "sendAway" || request.kind === "bringHere";
 export const changesCrossings = (request: Request) =>
-  isMove(request) || ["turnOnHere", "cancelComing", "setUnreadableAside"].includes(request.kind);
+  isMove(request) ||
+  ["turnOnHere", "choose", "cancelComing", "setUnreadableAside"].includes(request.kind);
 export const isLook = (request: Request) =>
   ["agents", "crossings", "sawKeptAside", "code"].includes(request.kind);
 
@@ -186,7 +190,11 @@ export function wireOf(request: Request): unknown {
     case "turnOnHere":
       return { turnOnHere: { crossing: request.crossing, may: request.may } };
     case "sawKeptAside":
-      return { sawKeptAside: { crossing: request.crossing } };
+      return {
+        sawKeptAside: { crossing: request.crossing, ...(request.isTalk ? { isTalk: true } : {}) },
+      };
+    case "choose":
+      return { choose: { crossing: request.crossing, stays: request.stays } };
     case "cancelComing":
       return { cancelComing: { crossing: request.crossing } };
     case "agents":
@@ -373,14 +381,27 @@ function stuck(value: unknown): Stuck {
     machine: text(read["with"]),
     agent: text(read["agent"]),
     name: orNull(text, read["name"]),
-    may: among(["turnOn", "turnOnAnyway", "cancel"], read["may"]),
+    may: among(["turnOn", "turnOnAnyway", "cancel", "takeBack", "choose"], read["may"]),
+    two: orNull(bothStand, read["two"]),
   };
 }
 
-export const unstick = (it: Stuck): Request =>
-  it.may === "cancel"
-    ? { kind: "cancelComing", crossing: it.crossing }
+function bothStand(value: unknown): { here: Stands; there: Stands } {
+  const read = fields(value);
+  return { here: stands(read["here"]), there: stands(read["there"]) };
+}
+
+function stands(value: unknown): Stands {
+  const read = fields(value);
+  return { changed: orNull(count, read["changed"]), messages: orNull(count, read["messages"]) };
+}
+
+export function unstick(it: Stuck, stays: "here" | "there" = "here"): Request {
+  if (it.may === "cancel") return { kind: "cancelComing", crossing: it.crossing };
+  return it.may === "choose"
+    ? { kind: "choose", crossing: it.crossing, stays }
     : { kind: "turnOnHere", crossing: it.crossing, may: it.may };
+}
 
 function keptAside(value: unknown): KeptAside {
   const read = fields(value);
@@ -388,7 +409,7 @@ function keptAside(value: unknown): KeptAside {
     crossing: text(read["crossing"]),
     name: orNull(text, read["name"]),
     folder: text(read["folder"]),
-    commit: text(read["commit"]),
+    commit: orNull(text, read["commit"]),
   };
 }
 
@@ -561,7 +582,8 @@ const { steps, ends, leftOut: left, because: reasons } = bundled;
 const day = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
 
 export function stepLine(step: Step, request: Request, shown: HostShown): string {
-  const asksFirst = request.kind === "turnOnHere" && request.may === "turnOnAnyway";
+  const asksFirst =
+    request.kind === "choose" || (request.kind === "turnOnHere" && request.may !== "turnOn");
   if (step === "asking" && asksFirst) return fill(steps.askingFirst, shown);
   if (typeof step === "string") return fill(steps[step], shown);
   if ("claude" in step) return fill(steps.claude, shown);
@@ -753,7 +775,35 @@ export const updateForPresetsLine = (there: string) =>
 export const noPresetsLine = (system: HostSystem | null, there: string) =>
   fill(bundled.noPresets[system === "linux" ? "linux" : "other"], shownAs("", there));
 
-export const stuckLine = ({ may }: Stuck, shown: HostShown) => fill(bundled.stuck[may], shown);
+const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const date = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long" });
+
+export function whenLine(seconds: number, now = new Date()): string {
+  const at = new Date(seconds * 1000);
+  const before = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const isOn = (that: Date) => that.toDateString() === at.toDateString();
+  const when = isOn(now) ? "hoje" : isOn(before) ? "ontem" : `em ${date.format(at)}`;
+  return `${when} às ${clock.format(at)}`;
+}
+
+function moreLine(messages: number | null): string {
+  if (messages === null) return "";
+  if (messages === 0) return ", sem mensagens novas desde que se separaram";
+  const many = messages === 1 ? "1 mensagem nova" : `${messages} mensagens novas`;
+  return `, com ${many} desde que se separaram`;
+}
+
+function talkLines(two: Stuck["two"], shown: HostShown): string[] {
+  const line = (which: string, { changed, messages }: Stands) =>
+    changed === null
+      ? []
+      : [fill(which, shown, { when: whenLine(changed), more: moreLine(messages) })];
+  if (two === null) return [];
+  return [...line(bundled.stuck.talkHere, two.here), ...line(bundled.stuck.talkThere, two.there)];
+}
+
+export const stuckLine = ({ may, two }: Stuck, shown: HostShown) =>
+  [fill(bundled.stuck[may], shown), ...talkLines(two, shown)].join(" ");
 
 export const manyLine = (howMany: number) =>
   fill(bundled.stuck.many, shownAs("", ""), { count: String(howMany) });
@@ -762,7 +812,9 @@ export const unreadableLine = (howMany: number) =>
   fill(bundled.stuck.unreadable, shownAs("", ""), { count: String(howMany) });
 
 export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
-  fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
+  commit === null
+    ? fill(bundled.stuck.keptTalk, shownAs(name ?? "um agente", ""), { folder })
+    : fill(bundled.stuck.keptAside, shownAs(name ?? "um agente", ""), { folder, commit });
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 

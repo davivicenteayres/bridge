@@ -178,7 +178,7 @@ extension HostTalk {
         let shared = try JSONDecoder().decode(Shared.self, from: Self.shared())
         let lands = HostLanding(name: "docs-1", preset: "docs", project: "side-project")
         let news = shared.news.map(\.news.what)
-        #expect(news.count == 82 && shared.others.count == 27)
+        #expect(news.count == 82 && shared.others.count == 28)
         #expect(
             Array(news[34..<37]) == [
                 .openPage(url: "https://ours.example/go/ab"), .ended(.entered(name: "Some One")), .ended(.entered(name: nil)),
@@ -228,7 +228,7 @@ extension HostTalk {
         let shutOut = shared.others.compactMap { line in
             if case .forgotYou(let by) = line { by } else { nil }
         }
-        #expect(shutOut == [[there]])
+        #expect(shutOut == [[HostForgotYou(machine: there, controls: true), HostForgotYou(machine: here, controls: false)]])
         let allGone = shared.others.compactMap { if case .gone(let all) = $0 { all } else { nil } }
         #expect(allGone == [[HostGone(machine: here, isFromHere: true), HostGone(machine: there, isFromHere: false)]])
         guard case .met(let met) = news[47] else {
@@ -281,6 +281,7 @@ extension HostTalk {
         }
         #expect(account.deletesNow && !account.mayCancel && account.machines.map(\.isLinkedToYou) == [true, false])
         #expect(account.deletion?.askedBy == 2 && account.notDelivered == [2] && !account.hasNoOwner)
+        #expect(account.links == [.init(2, 3)])
         #expect(account.machines.map(\.saysItIs) == [.mac, .linux] && account.machines.map(\.isYou) == [true, false])
         #expect(account.machines[0].machine != nil && account.machines[1].machine == nil && account.machines[1].enteredByCode)
         #expect(

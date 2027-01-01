@@ -52,7 +52,7 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
-    case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+    case moving, oneAtATime, crossingClosed, wentElsewhere, crossingsUnread, failed, notYet
     case noClaude, noClaudeOnServer, noClaudeHere
 
     public var isNoClaude: Bool { self == .noClaude || self == .noClaudeOnServer || self == .noClaudeHere }
@@ -248,23 +248,43 @@ public enum HostOutcome: Sendable, Equatable, Decodable {
 }
 
 public struct HostStuck: Sendable, Equatable, Decodable {
-    public enum May: String, Sendable, Decodable, CaseIterable { case turnOn, turnOnAnyway, cancel }
+    public enum May: String, Sendable, Decodable, CaseIterable { case turnOn, turnOnAnyway, cancel, takeBack, choose }
 
     public let crossing: String
     public let with: HostMachine
     public let agent: String
     public let name: String?
     public let may: May
+    public let two: BothStand?
 
-    public init(crossing: String, with: HostMachine, agent: String, name: String?, may: May) {
+    public struct Stands: Sendable, Equatable, Decodable {
+        public let changed: UInt64?
+        public let messages: UInt64?
+    }
+
+    public struct BothStand: Sendable, Equatable, Decodable {
+        public let here: Stands
+        public let there: Stands
+    }
+
+    public init(crossing: String, with: HostMachine, agent: String, name: String?, may: May, two: BothStand? = nil) {
         self.crossing = crossing
         self.with = with
         self.agent = agent
         self.name = name
         self.may = may
+        self.two = two
     }
 
-    public var request: HostRequest { may == .cancel ? .cancelComing(crossing: crossing) : .turnOnHere(crossing: crossing, may: may) }
+    public var request: HostRequest {
+        switch may {
+        case .cancel: .cancelComing(crossing: crossing)
+        case .choose: .stays(.here, crossing: crossing, on: with, agent: agent)
+        case .turnOn, .turnOnAnyway, .takeBack: .turnOnHere(crossing: crossing, may: may)
+        }
+    }
+
+    public var staysThere: HostRequest? { may == .choose ? .stays(.there, crossing: crossing, on: with, agent: agent) : nil }
 }
 
 public struct HostCrossing: Sendable, Equatable, Decodable {
@@ -330,11 +350,27 @@ public struct HostAccount: Sendable, Equatable, Decodable {
         public let enteredByCode: Bool
     }
 
+    public struct Link: Sendable, Equatable, Decodable {
+        public let one: UInt64
+        public let other: UInt64
+
+        public init(_ one: UInt64, _ other: UInt64) { (self.one, self.other) = (one, other) }
+
+        public init(from decoder: any Decoder) throws {
+            var ends = try decoder.unkeyedContainer()
+            self.init(try ends.decode(UInt64.self), try ends.decode(UInt64.self))
+            guard ends.isAtEnd else {
+                throw DecodingError.dataCorruptedError(in: ends, debugDescription: "a link is between two")
+            }
+        }
+    }
+
     public let hasNoOwner: Bool
     public let deletesNow: Bool
     public let mayCancel: Bool
     public let deletion: Deletion?
     public let notDelivered: [UInt64]
+    public var links: [Link]?
     public let machines: [Computer]
 }
 
@@ -381,6 +417,16 @@ public struct HostVouchWait: Sendable, Equatable, Decodable {
     public let by: [HostMachine]
 }
 
+public struct HostForgotYou: Sendable, Equatable, Decodable {
+    public let machine: HostMachine
+    public let controls: Bool
+
+    public init(machine: HostMachine, controls: Bool) {
+        self.machine = machine
+        self.controls = controls
+    }
+}
+
 public struct HostGone: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let isFromHere: Bool
@@ -389,6 +435,11 @@ public struct HostGone: Sendable, Equatable, Decodable {
         self.machine = machine
         self.isFromHere = isFromHere
     }
+}
+
+public struct HostToldName: Sendable, Equatable, Decodable {
+    public let number: UInt64
+    public let name: String
 }
 
 public struct HostForgotten: Sendable, Equatable, Decodable {

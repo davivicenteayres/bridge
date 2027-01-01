@@ -32,6 +32,11 @@ public struct AccountOwner: Sendable, Equatable {
             usesAccountPhoto: you.usesAccountPhoto)
     }
 
+    public func closedLine(_ logins: [HostProvider]?) -> String? {
+        guard let provider, let logins, !logins.contains(provider) else { return nil }
+        return "Da última vez você entrou com \(provider.site), e o servidor já não o aceita. Entrar de outra forma abre outra conta."
+    }
+
     public var providers: [HostProvider] { provider.map { [$0] } ?? [.github, .google] }
 
     public func sites(_ link: String) -> String { providers.map { "\(link) \($0.site)" }.joined(separator: " ou ") }
@@ -77,6 +82,8 @@ public struct AccountProfile: Sendable {
     }
 
     private func known(_ one: HostAccount.Computer) -> HostComputer? { computers.first { $0.machine == one.machine } }
+
+    private func mayControl(_ one: HostAccount.Computer) -> Bool { !one.enteredByCode && known(one)?.controls != false }
 
     private func name(_ one: HostAccount.Computer) -> String? { one.isYou ? "Este Mac" : known(one).map(ComputerHub.name) }
 
@@ -130,13 +137,15 @@ public struct AccountProfile: Sendable {
             } else {
                 "Quem pediu foi outro computador.\(notYou)"
             }
-        let oldest = account.machines.filter { !$0.isYou && !$0.isForgotten && !$0.isLoose }.min { $0.since < $1.since }
-        let elsewhere = account.mayCancel || account.hasNoOwner ? nil : oldest
+        let oldest = account.machines.filter { !$0.isYou && !$0.isForgotten && !$0.isLoose && mayControl($0) }.min { $0.since < $1.since }
+        let isSilent = account.mayCancel || account.hasNoOwner
         return Marked(
             title: "A conta será apagada em \(day), \(hour)", who: who,
-            cancel: elsewhere.map { one in
-                "Para cancelar, abra a Bridge \(name(one).map { "em “\($0)”" } ?? "no computador que \(entered(one))")."
-            })
+            cancel: isSilent
+                ? nil
+                : oldest.map { one in
+                    "Para cancelar, abra a Bridge \(name(one).map { "em “\($0)”" } ?? "no computador que \(entered(one))")."
+                } ?? "Daqui não dá para cancelar.")
     }
 
     public var notTold: String? {
@@ -157,7 +166,7 @@ public struct AccountProfile: Sendable {
             first: "Daqui, leva 7 dias.",
             rest: account.hasNoOwner
                 ? "Depois disso, ela recomeça limpa."
-                : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar. Só a partir de um deles se apaga na hora.",
+                : "Todos os seus computadores são avisados, e os mais antigos da conta podem cancelar.",
             yes: "Entrar de novo e marcar")
     }
 
@@ -168,7 +177,7 @@ public struct AccountProfile: Sendable {
         switch why {
         case .sameGroup: "Ele tem ponte com um computador ligado a este. Para o tirar, esqueça-o na Ponte."
         case .notNewer: "Ele está na conta há mais tempo do que este. Tire-o a partir de um computador mais antigo."
-        case .noPower: "Este computador ainda não pode tirar outros. Junte-o primeiro a um que já esteja na conta."
+        case .noPower: "Este computador não pode tirar outros: entrou por código, ou ainda não está ligado a um dos seus. Tire-o a partir de outro."
         case .notThere: "Ele não está mais na conta."
         case .forgotten: "Ele já foi esquecido."
         case .needsUpdate: "Atualize a Bridge e tente de novo."
@@ -266,7 +275,7 @@ public enum DemoProfile: String, Sendable, CaseIterable {
                 deletion: isMarked ? .init(at: today + 7 * day, askedBy: 4) : nil, notDelivered: self == .profileDelete ? [2] : [],
                 machines: self == .profileSwitch ? Array(machines.prefix(1)) : self == .profileRemoved ? Array(machines.dropLast()) : machines),
             computers: [(2, "Torre", HostAccount.System.windows), (3, "Servidor", .linux)].compactMap { at, name, system in
-                id(at).map { HostComputer(machine: $0, name: name, system: system, controls: false, waiting: false) }
+                id(at).map { HostComputer(machine: $0, name: name, system: system, controls: system != .linux, waiting: false) }
             }, owner: owner ?? self.owner, now: now)
     }
 }

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
+use crate::account::Seen;
 use crate::client::ServerError;
 use crate::kept;
 use crate::link::ToBridge;
@@ -177,6 +178,14 @@ impl Inside {
 
     pub fn is_of_another_account(&self) -> bool {
         self.held().kept.closed == Some(Closed::OtherAccount)
+    }
+
+    pub fn names_go_by(&self, seen: Option<&Seen>) {
+        let names = self.host.told_names();
+        match seen {
+            Some(seen) if self.standing() != Standing::AnotherAccount => names.account_is(seen),
+            _ => names.account_is_gone(),
+        }
     }
 
     pub async fn heard(&self, login: u64, word: Word, account: Option<String>) {

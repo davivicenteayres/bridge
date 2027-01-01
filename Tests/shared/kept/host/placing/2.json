@@ -1,0 +1,12 @@
+{
+  "aside": "/Users/dev/conversas-guardadas/docs-1",
+  "before": {
+    "beside": "/Users/dev/.claude/projects/before",
+    "file": "/Users/dev/.claude/projects/before.jsonl"
+  },
+  "new": {
+    "beside": "/Users/dev/.claude/projects/new",
+    "file": "/Users/dev/.claude/projects/new.jsonl"
+  },
+  "stage": "puttingBack"
+}

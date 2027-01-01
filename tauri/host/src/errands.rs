@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -54,12 +55,18 @@ pub enum Wanted {
         crossing: CrossingId,
         may: May,
     },
+    Choose {
+        crossing: CrossingId,
+        stays: Stays,
+    },
     CancelComing {
         crossing: CrossingId,
     },
     Crossings,
     SawKeptAside {
         crossing: CrossingId,
+        #[serde(default)]
+        is_talk: bool,
     },
     SetUnreadableAside,
     Agents {
@@ -111,6 +118,13 @@ pub enum Wanted {
         request: u64,
         typed: Option<String>,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stays {
+    Here,
+    There,
 }
 
 impl Wanted {
@@ -223,10 +237,24 @@ pub async fn serve(
             let ended = done(&link, &hands, &*roads, people.as_deref(), &wish).await;
             let is_over = matches!(ended, Ended::StartAgain | Ended::SwitchedAccount { .. });
             link.ended(wish.errand, ended);
+            if matches!(wish.what, Wanted::Crossings) {
+                asks_the_others(&link, &hands, &*roads).await;
+            }
             if is_over {
                 link.closes();
             }
         });
+    }
+}
+
+async fn asks_the_others(link: &Link, hands: &CoreHands, roads: &impl Roads) {
+    for there in hands.waits_on() {
+        let road = roads.to(there, None).filter(|_| hands.may_ask(there));
+        let Some(road) = road else { continue };
+        let asked = tokio::time::timeout(ASKS_FOR, hands.asks_how_it_stands(&road));
+        for (crossing, how) in asked.await.unwrap_or_default() {
+            link.settled(crossing, how);
+        }
     }
 }
 
@@ -316,11 +344,14 @@ async fn done(
             turns_on(hands, roads, wish.errand, &crossing, may).await
         }
         Wanted::CancelComing { crossing } => here(hands.cancel_coming(&crossing).await),
+        Wanted::Choose { crossing, stays } => chooses(hands, roads, wish, &crossing, stays).await,
         Wanted::Crossings => crossings(hands).await,
-        Wanted::SawKeptAside { crossing } => match hands.saw_kept_aside(&crossing).await {
-            Ok(()) => crossings(hands).await,
-            Err(why) => Ended::Refused(why),
-        },
+        Wanted::SawKeptAside { crossing, is_talk } => {
+            match hands.saw_kept_aside(&crossing, is_talk).await {
+                Ok(()) => crossings(hands).await,
+                Err(why) => Ended::Refused(why),
+            }
+        }
         Wanted::Agents { on } => order(roads, wish, on, Action::Agents, "").await,
         Wanted::Stop { on, agent } => told(roads, wish, on, Action::Stop, &agent).await,
         Wanted::Open { on, opening } => told(roads, wish, on, Action::Open, &opening).await,
@@ -495,7 +526,12 @@ async fn order(
     if wish.is_given_up() {
         return Ended::Cancelled;
     }
-    match road.order(action, data, &|| wish.is_given_up()).await {
+    let answer = road.order(action, data, &|| wish.is_given_up()).await;
+    ordered(wish, answer)
+}
+
+fn ordered(wish: &Wish, answer: Result<Outcome, Lost>) -> Ended {
+    match answer {
         Ok(outcome) => Ended::Done(outcome),
         Err(Lost::Line) => Ended::Unsure,
         Err(Lost::Forgotten) => Ended::Forgotten,
@@ -507,6 +543,96 @@ async fn order(
     }
 }
 
+async fn chooses(
+    hands: &CoreHands,
+    roads: &impl Roads,
+    wish: &Wish,
+    crossing: &CrossingId,
+    stays: Stays,
+) -> Ended {
+    let Some(known) = hands.crossing(crossing) else {
+        return Ended::Refused(Why::CrossingClosed);
+    };
+    let Some(road) = roads.to(known.with, Some(wish.errand)) else {
+        return Ended::NoRoad;
+    };
+    match hands.settle_one(&road, crossing, ASKS_FOR).await {
+        Ok(Moved::Unsettled(Because::TwoAwake)) => {}
+        Ok(said) => return closed_as(said).unwrap_or(Ended::Moved(said)),
+        Err(why) => return Ended::Refused(why),
+    }
+    let claim = match hands.claims(&road, crossing, stays == Stays::There).await {
+        Ok(claim) => claim,
+        Err(why) => return Ended::Moved(Moved::Unsettled(why)),
+    };
+    let stopped = match stays {
+        Stays::There => hands
+            .stops_here(&claim)
+            .await
+            .map_err(|why| Box::new(Ended::Refused(why))),
+        Stays::Here => stops_there(hands, &road, wish, crossing, known.agent).await,
+    };
+    if let Err(ended) = stopped {
+        return *ended;
+    }
+    match hands.settle_after_choosing(&road, &claim, ASKS_FOR).await {
+        Ok(said) => closed_as(said).unwrap_or(Ended::Moved(said)),
+        Err(why) => Ended::Refused(why),
+    }
+}
+
+async fn stops_there(
+    hands: &CoreHands,
+    road: &impl Orders,
+    wish: &Wish,
+    crossing: &CrossingId,
+    agent: String,
+) -> Result<(), Box<Ended>> {
+    let data = serde_json::to_string(&Which { agent }).map_err(|_| Box::new(Ended::NotSent))?;
+    let has_stopped_here = AtomicBool::new(false);
+    let is_cancelled = || wish.is_given_up() || has_stopped_here.load(Ordering::Acquire);
+    let watches = async {
+        while hands.stands_awake_here(crossing).await {
+            tokio::time::sleep(LOOKS_HERE_EVERY).await;
+        }
+        has_stopped_here.store(true, Ordering::Release);
+        std::future::pending::<()>().await;
+    };
+    let answer = tokio::select! {
+        answer = road.order(Action::Stop, &data, &is_cancelled) => answer,
+        () = watches => Err(Lost::NeverSent),
+    };
+    match ordered(wish, answer) {
+        Ended::Done(Outcome::Stopped(_) | Outcome::NotDone(Why::NotRunning)) => Ok(()),
+        ended => Err(Box::new(ended)),
+    }
+}
+
+async fn takes_back(
+    hands: &CoreHands,
+    roads: &impl Roads,
+    errand: u64,
+    known: &Crossing,
+    may: May,
+) -> Ended {
+    let said = match roads.to(known.with, Some(errand)) {
+        Some(road) => hands.takes_back(&road, &known.id, ASKS_FOR).await,
+        None => Err(Because::LineLost),
+    };
+    match said {
+        Ok(followed) => Ended::Here(followed),
+        Err(Because::LineLost) if may == May::TurnOnAnyway => {
+            here(hands.turn_on_here(&known.id, may).await)
+        }
+        Err(Because::LineLost) => {
+            hands.has_no_answer(&known.id);
+            Ended::Moved(Moved::Unsettled(Because::LineLost))
+        }
+        Err(Because::Refused(why)) => Ended::Refused(why),
+        Err(why) => Ended::Moved(Moved::Unsettled(why)),
+    }
+}
+
 async fn turns_on(
     hands: &CoreHands,
     roads: &impl Roads,
@@ -514,6 +640,12 @@ async fn turns_on(
     crossing: &CrossingId,
     may: May,
 ) -> Ended {
+    if let Some(known) = hands.crossing(crossing)
+        && hands.is_one_of_two(&known)
+        && known.phase != Phase::Sent
+    {
+        return takes_back(hands, roads, errand, &known, may).await;
+    }
     let said = if may == May::TurnOnAnyway {
         match told_first(hands, roads, errand, crossing).await {
             Some(Err(why)) => return Ended::Refused(why),
@@ -538,6 +670,7 @@ async fn turns_on(
     }
 }
 
+const LOOKS_HERE_EVERY: Duration = Duration::from_secs(2);
 const ASKS_FOR: Duration = Duration::from_secs(15);
 
 async fn told_first(
