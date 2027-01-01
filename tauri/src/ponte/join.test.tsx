@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { readAccountNews, type AccountEnded, type AccountNews, type Met } from "../host/people.ts";
 import { lookWhileShown } from "../shell/looking.ts";
 import joinEnds from "../../../Tests/shared/join-ends.json" with { type: "json" };
+import joinSteps from "../../../Tests/shared/join-steps.json" with { type: "json" };
 import { Join } from "./Join.tsx";
 import {
   failureOf,
@@ -183,6 +184,29 @@ test("both apps say the same at every end", () => {
     const ended = typeof read === "object" && "ended" in read ? read.ended : "unknown";
     expect(failureOf(ended, computer)).toEqual(said as ReturnType<typeof failureOf>);
   }
+});
+
+test("whatever fails, the steps stop where it failed, and none after it looks done", () => {
+  const vouched = told(confirming, { waitsForAVouch: { secondsLeft: 240, by: [] } });
+  const theirs = told(confirming, "waitsForTheirYes");
+  const stages = { calling, waiting, numbers, confirming, theirs, vouch: vouched };
+  expect(Object.keys(stages)).toEqual(Object.keys(joinSteps.stages));
+  const marks = (joining: Joining) =>
+    [...shown(joining).matchAll(/<li class="(done|now|ahead|bad|unsure)"/g)].map(
+      ([, mark]) => mark,
+    );
+  for (const [at, joining] of Object.entries(stages)) {
+    const reached = joinSteps.stages[at as keyof typeof joinSteps.stages];
+    for (const why of new Set(joinEnds.map((end) => end.why))) {
+      const news = readAccountNews({ ended: { notDone: why } });
+      const step = joinSteps.numbersFailed.includes(why) ? Math.min(2, reached) : reached;
+      const wanted = [0, 1, 2, 3].map((one) =>
+        one < step ? "done" : one === step ? "bad" : "ahead",
+      );
+      expect({ at, why, marks: marks(told(joining, news)) }).toEqual({ at, why, marks: wanted });
+    }
+  }
+  expect(marks(ends("unsure"))).toEqual(["done", "done", "done", "unsure"]);
 });
 
 test("joined before the other says its name, the screen does not make one up", () => {

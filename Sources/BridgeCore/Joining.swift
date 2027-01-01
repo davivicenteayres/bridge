@@ -34,10 +34,12 @@ public enum Joining: Equatable, Sendable {
 
     public static let steps = ["Achou o computador", "Trocou as chaves", "Conferiu os números", "Abriu a ponte"]
 
+    private static let numbersStep = 2
+
     public var step: Int {
         switch self {
         case .calling, .waiting: 0
-        case .numbers: 2
+        case .numbers: Self.numbersStep
         case .confirming, .theirs, .vouch, .unsure: 3
         case .joined: Self.steps.count
         case .failed(_, let step): step
@@ -77,7 +79,8 @@ public enum Joining: Equatable, Sendable {
             return .numbers(Meeting(met: met, endsAt: now.addingTimeInterval(Double(met.secondsLeft))))
         case .ended(.joined(let machine)): return .joined(machine)
         case .ended(.unknown), .ended(.unsure), .ended(.notDone(.incomplete)): return .unsure
-        case .ended(.notDone(.wrongNumber)): return .failed(Self.failure(.wrongNumber), step: 2)
+        case .ended(.notDone(let why)) where why == .wrongNumber || why == .wrongNumberThere:
+            return .failed(Self.failure(why), step: min(Self.numbersStep, step))
         case .ended(.notDone(let why)): return .failed(Self.failure(why), step: step)
         case .ended: return .failed(Self.failure(.failed), step: step)
         case .goes, .opensWithout, .isBig, .ordersClaude, .openPage: return self
