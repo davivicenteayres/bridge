@@ -163,7 +163,9 @@ extension NativeCrossingOps {
         let status = await g(["status", "--porcelain"])
         guard status.succeeded, Self.trimmed(status).isEmpty else {
             let why = await drop("o repo no Windows ganhou mudanças sem commit no meio da volta")
-            guard status.succeeded, let untouched = was.untouched(by: code) else { throw why }
+            guard status.succeeded, let untouched = was.untouched(by: code),
+                await hasNothingToCarry(a, folder: folder, branch: code.branch, from: .mac)
+            else { throw why }
             return untouched
         }
 

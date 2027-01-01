@@ -97,7 +97,7 @@ public struct MacCrossingSide: Sendable {
     }
 
     func placeCode(
-        _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult
+        _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult, orHas same: () async -> Bool
     ) async throws(CrossingError) -> MacCheckout {
         let fetched = try await fetch()
         guard fetched.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetched))") }
@@ -130,7 +130,10 @@ public struct MacCrossingSide: Sendable {
         let status = await git(a, ["status", "--porcelain"])
         guard status.succeeded, status.stdout.isEmpty else {
             _ = await git(a, ["update-ref", "-d", incomingRef(a)])
-            if status.succeeded, let untouched = checkout.untouched(by: code) { return untouched }
+            if status.succeeded, let untouched = checkout.untouched(by: code), await same() {
+                _ = await git(a, ["update-ref", "-d", parkedRef(a)])
+                return untouched
+            }
             let changed = "a pasta do projeto no Mac ganhou mudanças sem commit no meio da ida, e a Bridge não mexeu nelas"
             throw .failed(.bringCode, status.succeeded ? changed : Self.why(status))
         }

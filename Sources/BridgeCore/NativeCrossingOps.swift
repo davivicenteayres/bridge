@@ -106,8 +106,25 @@ public struct NativeCrossingOps: CrossingOps {
         async let theirs = windows.git(place, in: folder)
         let (left, mac, there) = await (changes, mine, theirs)
         let (here, over) = (mac.stdout.split(whereSeparator: \.isWhitespace), there.stdout.split(whereSeparator: \.isWhitespace))
-        return left.succeeded && Self.trimmed(left).isEmpty && mac.succeeded && there.succeeded && here == over
-            && here.count == 2 && here[1] == "refs/heads/\(branch)"
+        guard left.succeeded, Self.trimmed(left).isEmpty, mac.succeeded, there.succeeded, here == over,
+            here.count == 2, here[1] == "refs/heads/\(branch)"
+        else { return false }
+        return await cameWithAnAgent(a, folder: folder, on: String(here[0]), from: leaving)
+    }
+
+    private func cameWithAnAgent(_ a: CrossingAgent, folder: String, on commit: String, from leaving: SessionDevice) async -> Bool {
+        let look = ["for-each-ref", "--format=%(parent) %(refname)", MacCrossingSide.parkedRefs]
+        let marks = leaving == .mac ? await macSide.git(a, look) : await windows.git(look, in: folder)
+        let went = marks.stdout.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            let words = line.split(separator: " ")
+            return words.count == 2 && words[0] == commit ? String(words[1].dropFirst(MacCrossingSide.parkedRefs.count)) : nil
+        }
+        guard marks.succeeded, !went.isEmpty else { return false }
+        let there = leaving == .mac ? await windows.sessions() : await macSessions.list()
+        let arrival = leaving == .mac ? folder : a.macFolder
+        return there.sessions.contains { one in
+            one.sessionID.map { $0 != a.sessionID && went.contains($0) } == true && Self.sameFolder(one.cwd, arrival)
+        }
     }
 
     static let askBranch = ["symbolic-ref", "-q", "--short", "HEAD"]
@@ -293,6 +310,8 @@ public struct NativeCrossingOps: CrossingOps {
         let folder = try folder(a, .bringCode)
         return try await macSide.placeCode(a, code) { () async throws(CrossingError) -> CommandResult in
             try await fetchBundle(a, code, folder: folder)
+        } orHas: {
+            await hasNothingToCarry(a, folder: folder, branch: code.branch, from: .windows)
         }
     }
 

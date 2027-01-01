@@ -5,11 +5,11 @@ import Testing
 
 private extension NativeWorld {
     func neighbour() async throws -> NativeWorld {
-        let other = try await NativeWorld()
-        for (theirs, ours) in [(other.windows.repo, windows.repo), (other.agent.macFolder, agent.macFolder)] {
-            try FileManager.default.removeItem(atPath: theirs)
-            try FileManager.default.createSymbolicLink(atPath: theirs, withDestinationPath: ours)
-        }
+        let other = try await NativeWorld(sessionID: "7f3c2a10-0000-4000-8000-0000000000b2", macFolder: agent.macFolder)
+        try FileManager.default.removeItem(atPath: other.windows.repo)
+        try FileManager.default.createSymbolicLink(atPath: other.windows.repo, withDestinationPath: windows.repo)
+        other.windows.state.withLock { $0.neighbour = windows }
+        other.mac.state.withLock { $0.neighbour = mac }
         return other
     }
 }
@@ -73,6 +73,55 @@ private extension NativeWorld {
         #expect(try await two.seen(goesBack ? two.mac : two.windows) == Self.bare)
         let aside = try await NativeWorld.sh(goesBack ? two.windows : two.mac, "git for-each-ref refs/kiwibridge/guardado")
         #expect(aside.isEmpty, "\(aside)")
+    }
+
+    private static let hers = "echo 'da pessoa' >> a.txt"
+
+    enum Before: CaseIterable { case nobody, clean, gone }
+
+    @Test(arguments: [false, true], Before.allCases)
+    func whatThePersonWasWritingIsNeverTakenForAnAgents(goesBack: Bool, before: Before) async throws {
+        let two = try await Two()
+        defer { two.clean() }
+        let arrival = goesBack ? two.windows : two.mac
+        let (first, second) = (two.first.agent, two.second.agent)
+        if goesBack {
+            for (engine, agent) in zip(two.engines, [first, second]) { #expect(await engine.cross(agent).failureValue == nil) }
+        }
+        if before != .gone { _ = try await NativeWorld.sh(goesBack ? two.mac : two.windows, "git checkout -q . && git clean -fdq") }
+        if before != .nobody {
+            let went = goesBack ? await two.engines[0].sendBack(first.sessionID) : await two.engines[0].cross(first)
+            #expect(went.failureValue == nil)
+        } else if !goesBack {
+            _ = try await NativeWorld.sh(two.mac, "git fetch -q '\(two.windows)' t12-fix && git checkout -q -B t12-fix FETCH_HEAD")
+        }
+        if before == .gone {
+            try FileManager.default.removeItem(atPath: goesBack ? two.first.windows.jobFolder : "\(two.first.mac.home)/.claude/jobs/7f3c2a10")
+            two.first.mac.state.withLock { $0.listed = false }
+            _ = try await NativeWorld.sh(arrival, "git checkout -q . && git clean -fdq")
+        }
+        _ = try await NativeWorld.sh(arrival, Self.hers)
+        let result = goesBack ? await two.engines[1].sendBack(second.sessionID) : await two.engines[1].cross(second)
+        #expect(result.failureValue?.description.contains("mudanças sem commit") == true, "\(result)")
+        #expect(try await two.seen(arrival) == "one\ntwo\nda pessoa\n M a.txt")
+    }
+
+    @Test(arguments: [false, true]) func whatThePersonWritesHalfwayIsNotTakenEither(goesBack: Bool) async throws {
+        let world = try await NativeWorld()
+        let (engine, dir) = try world.engine()
+        defer {
+            try? FileManager.default.removeItem(atPath: world.root)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        #expect(await engine.cross(world.agent).failureValue == nil)
+        _ = try await NativeWorld.sh(world.agent.macFolder, "git checkout -q . && git clean -fdq")
+        if !goesBack { #expect(await engine.sendBack(world.agent.sessionID).failureValue == nil) }
+        let arrival = goesBack ? world.windows.repo : world.agent.macFolder
+        let writes: @Sendable () async -> Void = { _ = try? await NativeWorld.sh(arrival, Self.hers) }
+        if goesBack { world.mac.state.withLock { $0.onStop = writes } } else { world.windows.state.withLock { $0.onStop = writes } }
+        let result = goesBack ? await engine.sendBack(world.agent.sessionID) : await engine.cross(world.agent)
+        #expect(result.failureValue?.description.contains("mudanças sem commit") == true, "\(result)")
+        #expect(try await NativeWorld.sh(arrival, "tail -n 1 a.txt") == "da pessoa")
     }
 
     @Test(arguments: [false, true]) func newWorkStillWaitsForACleanFolder(goesBack: Bool) async throws {
