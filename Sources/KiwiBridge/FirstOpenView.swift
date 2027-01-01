@@ -197,7 +197,7 @@ struct FirstOpenLogin: View {
             if let account, !account.acts.isEmpty {
                 HStack(spacing: 18) {
                     ForEach(account.acts, id: \.self) { act in
-                        Button(act.rawValue) { account.run(act) }.buttonStyle(.plain).foregroundStyle(colors[.link])
+                        Button(act.label) { account.run(act) }.buttonStyle(.plain).foregroundStyle(colors[.link])
                     }
                 }
                 .font(.system(size: 14 * scale))

@@ -1,3 +1,4 @@
+import { firstAccount } from "../words/opening.ts";
 import { useEffect } from "react";
 import type { AccountStore, AccountView, LoginFailure } from "../host/accountStore.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
@@ -25,7 +26,13 @@ export const mayEnterLater = (failure: LoginFailure): boolean =>
 export const offersLogins = ({ isIn }: Pick<AccountView, "isIn">): boolean => isIn !== true;
 
 export function liveLogin(
-  { isIn, login, you }: Pick<AccountView, "isIn" | "login" | "you">,
+  {
+    isIn,
+    login,
+    you,
+    hasGivenUp,
+    isSilent,
+  }: Pick<AccountView, "isIn" | "login" | "you" | "hasGivenUp" | "isSilent">,
   logins: readonly Provider[] | null,
   store: Pick<AccountStore, "login" | "giveUp">,
   onProfile: () => void,
@@ -34,12 +41,23 @@ export function liveLogin(
 ): LiveLogin {
   const failure = login?.at === "failed" ? login.failure : null;
   const isGoing = login !== null && failure === null;
+  const isWaiting = login?.at === "asking" && isSilent;
+  const later = () => {
+    if (isGoing) store.giveUp("login");
+    onLater();
+  };
   const closed = closedLine(you.provider, logins);
   return {
     hasEntered: isIn === true,
     page: {
       isGoing,
-      says: login === null ? (closed === null ? [] : [closed]) : loginSays(login),
+      says: isWaiting
+        ? [firstAccount.stillTrying()]
+        : login === null
+          ? closed === null
+            ? []
+            : [closed]
+          : loginSays(login),
       logins: logins ?? offeredUntold,
       acts: [
         ...(isGoing ? [{ label: "Cancelar", act: () => store.giveUp("login") }] : []),
@@ -49,8 +67,12 @@ export function liveLogin(
         ...(failure !== null && mayNeedTheLog(failure)
           ? [{ label: "Abrir o log", act: onOpenLog }]
           : []),
-        ...(failure !== null && mayEnterLater(failure)
-          ? [{ label: "Entrar depois", act: onLater }]
+        ...((
+          failure === null
+            ? isWaiting || (hasGivenUp && !isGoing && isIn !== true)
+            : mayEnterLater(failure)
+        )
+          ? [{ label: firstAccount.later(), act: later }]
           : []),
       ],
       onEnter: (provider) => store.login(provider),

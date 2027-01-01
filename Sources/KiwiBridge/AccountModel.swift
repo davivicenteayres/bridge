@@ -39,6 +39,10 @@ import Observation
     private(set) var silent: Silent?
     private(set) var owner = AccountOwner.nobody
     private(set) var login: Login?
+    private(set) var hasGivenUpLogin = false
+    private(set) var isLoginSilent = false
+    @ObservationIgnored private var loginWait: Task<Void, Never>?
+    @ObservationIgnored private let patience: Duration
     private(set) var logins: [HostProvider]?
     private(set) var joining: Joining?
     private(set) var doing: HostRequest?
@@ -77,9 +81,10 @@ import Observation
     @ObservationIgnored var openPage: (URL) -> Bool = { _ in false }
     @ObservationIgnored var comeToFront: () -> Void = {}
 
-    init(desk: any HostDesk, now: @escaping () -> Date) {
+    init(desk: any HostDesk, now: @escaping () -> Date, patience: Duration = .seconds(5)) {
         self.desk = desk
         self.now = now
+        self.patience = patience
     }
 
     func look() {
@@ -97,6 +102,13 @@ import Observation
     func enter(_ provider: HostProvider) {
         guard !isLoggingIn else { return }
         login = .asking(provider)
+        hasGivenUpLogin = false
+        isLoginSilent = false
+        loginWait?.cancel()
+        loginWait = Task { [weak self, patience] in
+            guard (try? await Task.sleep(for: patience)) != nil, let self, case .asking = self.login else { return }
+            self.isLoginSilent = true
+        }
         ask(.login(with: provider))
     }
 
@@ -126,6 +138,7 @@ import Observation
     func giveUpLogin() {
         giveUp { $0.isLogin }
         login = nil
+        hasGivenUpLogin = true
         look()
     }
 

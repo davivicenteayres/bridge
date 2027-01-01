@@ -344,3 +344,11 @@ export const pausedAgents = {
       ? "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade."
       : "The person resumed you from Bridge. Continue where you left off and check whether anything was left half done.",
 };
+
+export const firstAccount = {
+  later: (): string => (now() === "pt" ? "Entrar depois" : "Sign in later"),
+  stillTrying: (): string =>
+    now() === "pt"
+      ? "Sem resposta da internet. Ainda tentando…"
+      : "No answer from the internet. Still trying…",
+};
