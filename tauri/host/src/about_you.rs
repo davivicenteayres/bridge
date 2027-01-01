@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 
 use crate::called::clean;
-use crate::kept;
+use crate::kept::{self, Known};
 use crate::link::ToBridge;
 use crate::login::Provider;
 use crate::peers::MachineId;
@@ -159,6 +159,20 @@ impl Kept {
         self.coming = self.coming.take().filter(still);
     }
 
+    fn with(mut self, older: Self) -> Self {
+        if older.owner != self.owner || older.account != self.account {
+            return self;
+        }
+        if later(older.name.as_ref(), self.name.as_ref()) {
+            self.name = older.name;
+        }
+        if later(older.photo.as_ref(), self.photo.as_ref()) {
+            self.photo = older.photo;
+        }
+        self.account_photo = self.account_photo.or(older.account_photo);
+        self
+    }
+
     fn is_of(&self, told: &Told) -> bool {
         self.account.is_some() && self.account == told.account
     }
@@ -174,7 +188,12 @@ pub fn is_in_an_account(folder: &Path) -> bool {
 
 impl AboutYou {
     pub fn at(folder: &Path, here: MachineId, clock: Clock, fetches: Fetches) -> Arc<Self> {
-        let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == here);
+        let Known { what, may_write } =
+            kept::with_what_waited(folder, FILE, |kept: Option<Kept>, older| match kept {
+                None => Some(older),
+                Some(kept) => Some(kept.with(older)),
+            });
+        let kept = what.filter(|it| it.owner == here);
         let mut kept = kept.unwrap_or_else(|| Kept::nothing(here));
         kept.gives_up_on_the_photo();
         Arc::new(Self {
@@ -182,7 +201,7 @@ impl AboutYou {
             state: Mutex::new(State {
                 kept,
                 login: 0,
-                is_over: false,
+                is_over: !may_write,
             }),
             clock,
             fetches,
@@ -505,6 +524,10 @@ fn is_newer<T>(stamp: Stamp, ours: Option<&Dated<T>>, now: u64) -> bool {
     is_of_now(stamp, now) && ours.is_none_or(|ours| stamp > ours.stamp)
 }
 
+fn later<T>(one: Option<&Dated<T>>, other: Option<&Dated<T>>) -> bool {
+    one.map(|it| it.stamp) > other.map(|it| it.stamp)
+}
+
 fn short(name: &str) -> Option<String> {
     let name: String = clean(name)?.chars().take(LONGEST_NAME).collect();
     Some(name.trim_end().to_owned())
@@ -512,3 +535,79 @@ fn short(name: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    fn named(name: &str, at: u64, account: &str) -> Kept {
+        let machine = MachineId::new([1; 32]);
+        Kept {
+            account: Some(account.to_owned()),
+            name: Some(Dated {
+                stamp: stamp(machine, true, at),
+                what: name.to_owned(),
+            }),
+            ..Kept::nothing(machine)
+        }
+    }
+
+    #[test]
+    fn a_profile_that_waited_gives_back_only_what_is_later_and_of_the_same_account() {
+        let now = || named("Agora", 20, "a");
+        let name = |kept: Kept| kept.name.unwrap().what;
+        assert_eq!(name(now().with(named("Depois", 30, "a"))), "Depois");
+        assert_eq!(name(now().with(named("Antes", 10, "a"))), "Agora");
+        assert_eq!(name(now().with(named("Outra", 30, "b"))), "Agora");
+    }
+
+    #[test]
+    fn a_profile_an_older_bridge_cannot_read_waits_aside() {
+        let folder = crate::roster::tests::Folder::new();
+        fs::create_dir(&folder.0).unwrap();
+        fs::write(folder.0.join(FILE), "{}").unwrap();
+        let machine = MachineId::new([1; 32]);
+        let open = || {
+            let fetches: Fetches = Box::new(|_| Box::pin(std::future::ready(None)));
+            AboutYou::at(&folder.0, machine, Box::new(|| 20), fetches)
+        };
+        open();
+        let aside = folder.0.join(format!("{FILE}.unread-1"));
+        assert_eq!(fs::read(&aside).unwrap(), b"{}");
+        let newer = serde_json::to_vec(&named("Pessoa", 10, "a")).unwrap();
+        fs::write(&aside, newer).unwrap();
+        assert_eq!(open().you().name.as_deref(), Some("Pessoa"));
+        assert!(!aside.exists());
+    }
+
+    #[test]
+    fn the_profile_kept_by_every_earlier_bridge_still_reads() {
+        let machine = MachineId::new([1; 32]);
+        let stamp = Stamp {
+            is_chosen: true,
+            at: 1_000_000,
+            by: machine,
+        };
+        let photo = Photo::of(vec![7; 128 * 128 * 3]).unwrap();
+        let now = Kept {
+            owner: machine,
+            account: Some("a1".repeat(16)),
+            is_in: true,
+            provider: Some(Provider::GitHub),
+            name: Some(Dated {
+                stamp,
+                what: "Pessoa".to_owned(),
+            }),
+            photo: Some(Dated { stamp, what: None }),
+            account_photo: Some(photo),
+            coming: Some(Coming {
+                place: "https://avatars.githubusercontent.com/u/1".to_owned(),
+                failed: 1,
+                shown: 2,
+            }),
+        };
+        frozen::still_reads("you", &now);
+        frozen::still_says("you-words", &[("provider", frozen::words::<Provider>())]);
+    }
+}
