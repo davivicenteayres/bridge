@@ -23,6 +23,7 @@ const words = [
   "list",
   "moving",
   "orders",
+  "silent",
   "open",
   "bring",
   "send",
@@ -98,14 +99,19 @@ function demoForm(word: DemoComputer): HostForm | null {
 
 export function DemoPonte({ word }: { word: DemoComputer }) {
   const [store] = useState(
-    () => new HostStore(demoDesk(undefined, word === "orders" ? "orders" : null)),
+    () => new HostStore(demoDesk(undefined, word === "orders" || word === "silent" ? word : null)),
   );
   const [isReady, setReady] = useState(false);
   useEffect(() => {
     store.follow();
     store.look(computer);
     const wait = store.subscribe(() => {
-      if (store.read().lists[computer.machine]) setReady(true);
+      const { lists, problems, looking } = store.read();
+      if (!lists[computer.machine]) return;
+      setReady(true);
+      const isSilent = problems[computer.machine] !== undefined;
+      if (word === "silent" && !isSilent && !looking.includes(computer.machine))
+        store.look(computer);
     });
     if (word === "moving" || word === "orders") {
       const landing = {

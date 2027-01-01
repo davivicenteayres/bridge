@@ -17,12 +17,14 @@ const SOON: Duration = Duration::from_secs(20);
 pub(super) struct Seen {
     watched: watch::Sender<bool>,
     asks: watch::Sender<usize>,
+    stirs: watch::Sender<u64>,
     pub(super) addresses: Addresses,
     paths: Arc<Mutex<Vec<Path>>>,
 }
 
 pub(super) fn visits(side: &Side) -> Seen {
     let (watched, asks) = (watch::Sender::new(true), watch::Sender::new(0));
+    let stirs = watch::Sender::new(0);
     let (addresses, paths) = (Addresses::default(), Arc::default());
     let visits = Visits {
         host: Arc::clone(&side.host),
@@ -32,6 +34,7 @@ pub(super) fn visits(side: &Side) -> Seen {
         bridges: side.bridges.clone(),
         watched: watched.subscribe(),
         person_asks: asks.subscribe(),
+        stirred: stirs.subscribe(),
     };
     let told: Arc<Mutex<Vec<Path>>> = Arc::clone(&paths);
     tokio::spawn(visits.keep(move |what| {
@@ -42,6 +45,7 @@ pub(super) fn visits(side: &Side) -> Seen {
     Seen {
         watched,
         asks,
+        stirs,
         addresses,
         paths,
     }
@@ -184,6 +188,34 @@ async fn one_that_did_not_answer_and_calls_is_visited_at_once() {
     let called = Caller::meet(&b.endpoint, a.address.clone(), &[], said).await;
     assert!(called.is_ok());
     seen.until(&[How::None, How::Direct]).await;
+}
+
+#[tokio::test]
+async fn one_that_did_not_answer_is_visited_at_once_when_something_changes_here() {
+    let Pair { sides: [a, b], .. } = pair(true).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let there = b.keys.identity();
+    let bridged = a.bridges.of(there).unwrap();
+    let put = |exchange| {
+        let other = Bridged {
+            exchange,
+            ..bridged.clone()
+        };
+        a.bridges.put(BTreeMap::from([(there, other)]));
+    };
+    put([0; 32]);
+    let seen = visits(&a);
+    assert!(seen.addresses.put(there, b.address.clone()));
+    seen.until(&[How::None]).await;
+    put(bridged.exchange);
+    let said = a.host.transcript_for_tests(there);
+    let of_the_person = Caller::meet(&a.endpoint, b.address.clone(), &[], said);
+    let of_the_person = of_the_person.await.unwrap();
+    tokio::time::sleep(A_WHILE).await;
+    assert_eq!(seen.hows(), [How::None], "nothing changed yet");
+    crate::stirs::stir(&seen.stirs);
+    seen.until(&[How::None, How::Direct]).await;
+    assert!(of_the_person.who_are_you().await.is_ok(), "it was cut");
 }
 
 pub(super) fn knows_the_person(side: &Side) -> Arc<AboutYou> {

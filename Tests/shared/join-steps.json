@@ -1,0 +1,4 @@
+{
+  "stages": { "calling": 0, "waiting": 0, "numbers": 2, "confirming": 3, "theirs": 3, "vouch": 3 },
+  "numbersFailed": ["wrongNumber", "wrongNumberThere"]
+}

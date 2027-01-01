@@ -148,11 +148,13 @@ const loginOf = (
   isIn: boolean | null = false,
   logins: readonly Provider[] | null = ["github", "google"],
   entered: Provider | null = null,
+  hasGivenUp = false,
+  isSilent = false,
 ) => {
   const did: string[] = [];
   const note = (what: string) => () => void did.push(what);
   const live = liveLogin(
-    { isIn, login, you: { ...nobody, provider: entered } },
+    { isIn, login, hasGivenUp, isSilent, you: { ...nobody, provider: entered } },
     logins,
     { login: note("login"), giveUp: note("giveUp") },
     note("profile"),
@@ -171,6 +173,18 @@ test("the login of the first opening says where it is, and always has a way on",
   expect(browser.page).toContain("Termine de entrar no navegador.");
   expect(browser.page.match(/disabled=""/g)).toHaveLength(2);
   expect(browser.did).toEqual(["giveUp"]);
+  expect(loginOf(null).did).toEqual([]);
+  expect(loginOf(null, false, null, null, true).did).toEqual(["later"]);
+  expect(loginOf({ at: "asking", with: "github" }, false, null, null, true).did).toEqual([
+    "giveUp",
+  ]);
+  expect(loginOf(null, true, null, null, true).did).toEqual([]);
+  const silent = loginOf({ at: "asking", with: "github" }, false, null, null, false, true);
+  expect(silent.page).toContain("Sem resposta até agora. Ainda tentando…");
+  expect(silent.did).toEqual(["giveUp", "giveUp", "later"]);
+  const answered = loginOf({ at: "browser", with: "github" }, false, null, null, false, true);
+  expect(answered.did).toEqual(["giveUp"]);
+  expect(answered.page).not.toContain("Ainda tentando");
   const failed = (why: LoginFailure["why"], times = 1) =>
     loginOf({ at: "failed", with: "google", failure: { why, times } });
   expect(failed("noServer").page).toContain("Confira a internet e tente de novo.");

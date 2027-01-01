@@ -80,7 +80,7 @@ changed false "nenhum arquivo" ""
 changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swift\nscripts/smoke-app.sh\n'
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
-for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
+for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/update-windows.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
@@ -203,6 +203,7 @@ done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job mac-prints 'run: scripts/quiet-mac.sh'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
+in_job tauri-update "run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent"
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
 weighed=$(job tauri-weigh | sed -n 's/^            args: //p' | tr '\n' '|')
@@ -230,6 +231,7 @@ for name in host tauri-checks; do
 done
 in_job mac "run: scripts/real-host.sh"
 in_job mac "run: scripts/pack-mac-app.sh build/handed"
+in_job mac-prints "run: scripts/disk-mac.sh build/to-print"
 engine_on_mac=$(job host-mac)
 grep -qx '        run: cargo test -p bridge-host -p bridge-core --locked' <<<"$engine_on_mac" || broken "o host / mac corre os testes do motor, e nada depois deles esconde a falha (T17159)"
 grep -qE '^      (- |  )if:' <<<"$engine_on_mac" && broken "nenhum passo do host / mac se pode pular (T17159)"

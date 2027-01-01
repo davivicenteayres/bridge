@@ -441,6 +441,7 @@ final class AppModel {
                 sessionsRead[computer] = nil
                 let opened = Words.Frame.started(agent: "\(started.name ?? started.shortID)", computer: computer.name)
                 sessionNotice = [opened, started.withoutReading].compactMap(\.self).joined(separator: " ")
+                if computer == .mac { await refreshMacAgents() }
                 Task { await refresh() }
                 return .started
             case .failure(let error):

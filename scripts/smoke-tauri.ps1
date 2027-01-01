@@ -840,10 +840,16 @@ function Test-WaitForTheOld {
     Write-Output "com a antiga fechando, a nova esperou 3 s e abriu sozinha $([math]::Round(((Get-Date) - $freed).TotalSeconds, 1)) s depois de o lugar ficar livre."
   }
   finally {
-    foreach ($one in @($late, $new)) { if ($null -ne $one -and -not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null } }
+    $stays = @()
+    foreach ($one in @($late, $new)) {
+      if ($null -eq $one) { continue }
+      if (-not $one.HasExited) { & taskkill /PID $one.Id /T /F | Out-Null }
+      if (-not $one.WaitForExit(10000)) { $stays += $one.Id }
+    }
     if ($held) { $place.ReleaseMutex() }
     $place.Dispose()
     $notice.Dispose()
+    if ($stays.Count -gt 0) { throw "a Bridge (pid $($stays -join ', ')) não fechou em 10 s depois do taskkill /F." }
   }
 }
 
@@ -1079,6 +1085,8 @@ if ($Demo) {
       @{ Word = "list"; Says = "docs-b2" },
       @{ Word = "moving"; Says = "Trazendo" },
       @{ Word = "orders"; Says = "O que muda nas ordens do Claude" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-dark" },
+      @{ Word = "silent"; Says = "Podem ter mudado"; Side = "-light" },
       @{ Word = "open"; Says = "Novo agente em Servidor" },
       @{ Word = "bring"; Says = "vai parar em Servidor" },
       @{ Word = "send"; Says = "Age sem pedir confirma$([char]0xE7)$([char]0xE3)o" },
@@ -1108,7 +1116,10 @@ if ($Demo) {
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas" },
       @{ Word = "joinNumbers"; Says = "no outro"; Still = "-reduzido" },
       @{ Word = "joinConfirm"; Says = "duas vezes seguidas"; Still = "-reduzido" },
+      @{ Word = "joinTheirs"; Says = "Falta confirmar no outro computador" },
+      @{ Word = "joinDone"; Says = "ligados" },
       @{ Word = "joinWrong"; Says = "pode estar no meio" },
+      @{ Word = "joinUnsure"; Says = "se o outro terminou" },
       @{ Word = "joinVouch"; Says = "Falta o sim de um computador seu" },
       @{ Word = "vouch"; Says = "Autorizar mais um computador" },
       @{ Word = "vouchWrong"; Says = "pode estar no meio" },
@@ -1128,11 +1139,13 @@ if ($Demo) {
     $section = if ($shot.Section) { $shot.Section } else { "bridge" }
     $options = @("--demo", "--section", $section, "--demo-computer", $shot.Word)
     if ($still) { $options += @("--demo-motion", "reduzido") }
+    $side = "$($shot.Side)"
+    if ($side) { $options += "--demo$side" }
     $ponte = Open-Bridge $options
     try {
       $page = Wait-Page $ponte { param($seen) @($seen | Where-Object { $_.Contains($shot.Says) }).Count -gt 0 } "com --demo-computer $($shot.Word)"
       Start-Sleep -Milliseconds 800
-      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$still-$sha.png")
+      Save-Screen (Join-Path $shots "bridge-windows-computer-$($shot.Word)$side$still-$sha.png")
       if ($shot.Never -and @($page.Texts | Where-Object { $_.Contains($shot.Never) }).Count -gt 0) { Fail-Page $page "com --demo-computer $($shot.Word), a tela n$([char]0xE3)o devia dizer '$($shot.Never)'. O que ela diz: $($page.Texts -join ' | ')" }
       if (-not $page.Ready) { Fail-Page $page "com --demo-computer $($shot.Word), a tela devia dizer '$($shot.Says)'. O que ela diz: $($page.Texts -join ' | ')" }
     }
@@ -1276,10 +1289,10 @@ if ($Demo) {
     }
   }
   Test-MinimizeAndBack
-  foreach ($sample in @(@("login", "login", 6, "light"), @("login", "login", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 6, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
+  foreach ($sample in @(@("login", "login", 7, "light"), @("login", "login", 7, "dark"), @("waiting", "waiting", 6, "light"), @("waiting", "waiting", 6, "dark"), @("pairing", "film", 5.5, "dark"), @("agent", "film", 17, "light"), @("welcome", "film", 24, "dark"), @("welcome", "film", 24, "dark", "-maximo"), @("login", "login", 7, "dark", "", "-reduzido"), @("pairing", "film", 5.5, "dark", "", "-reduzido"), @("agent", "film", 17, "dark", "", "-reduzido"), @("welcome", "film", 24, "dark", "", "-reduzido"))) {
     $scene = $sample[0]
     $side = $sample[3]
-    $want = @{ login = "Entrar com GitHub"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
+    $want = @{ login = "Entrar com GitHub"; waiting = "Ainda tentando"; pairing = "Pular"; agent = "Pular"; welcome = "Pode começar" }[$scene]
     $large = "$($sample[4])"
     $options = @("--demo", "--demo-$side", "--demo-first-open", $sample[1], "--demo-first-open-at", $sample[2].ToString([System.Globalization.CultureInfo]::InvariantCulture))
     if ($large) { $options += @("--demo-text-size", "maximo") }

@@ -646,6 +646,30 @@ extension Words {
         public static var moving: String { Language.now == .pt ? "mudando de computador" : "moving" }
         public static var waiting: String { Language.now == .pt ? "Mensagens esperando ele terminar" : "Messages waiting for it to finish" }
         public static var inTerminal: String { Language.now == .pt ? "num terminal" : "in a terminal" }
+        public static var oldLess: String {
+            Language.now == .pt ? "Vistos há menos de 1 minuto. Podem ter mudado." : "Seen less than 1 minute ago. They may have changed."
+        }
+        public static func oldMinutes(count: Int) -> String {
+            if count == 1 {
+                Language.now == .pt ? "Vistos há \(count) minuto. Podem ter mudado." : "Seen \(count) minute ago. They may have changed."
+            } else {
+                Language.now == .pt ? "Vistos há \(count) minutos. Podem ter mudado." : "Seen \(count) minutes ago. They may have changed."
+            }
+        }
+        public static func oldHours(count: Int) -> String {
+            if count == 1 {
+                Language.now == .pt ? "Vistos há \(count) hora. Podem ter mudado." : "Seen \(count) hour ago. They may have changed."
+            } else {
+                Language.now == .pt ? "Vistos há \(count) horas. Podem ter mudado." : "Seen \(count) hours ago. They may have changed."
+            }
+        }
+        public static func oldDays(count: Int) -> String {
+            if count == 1 {
+                Language.now == .pt ? "Vistos há \(count) dia. Podem ter mudado." : "Seen \(count) day ago. They may have changed."
+            } else {
+                Language.now == .pt ? "Vistos há \(count) dias. Podem ter mudado." : "Seen \(count) days ago. They may have changed."
+            }
+        }
         public static var onlyThere: String {
             Language.now == .pt ? "Só dá pra mexer nele no terminal onde está aberto" : "You can only control it in the terminal where it is open"
         }

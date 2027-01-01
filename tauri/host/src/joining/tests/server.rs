@@ -9,7 +9,7 @@ pub(crate) const NAME: &str = "https://ours.example";
 pub(crate) struct Loses {
     web: Web,
     lost: Cell<Option<&'static str>>,
-    pub(crate) is_down: Cell<bool>,
+    pub(crate) is_down: Rc<Cell<bool>>,
     pub(crate) heard: Rc<RefCell<Vec<String>>>,
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn line_to(place: &str, lost: Option<&'static str>) -> Loses {
     Loses {
         web: Web::plain(place),
         lost: Cell::new(lost),
-        is_down: Cell::default(),
+        is_down: Rc::default(),
         heard: Rc::default(),
     }
 }
