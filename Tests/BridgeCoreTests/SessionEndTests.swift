@@ -22,136 +22,33 @@ import Testing
         log.filter { !$0.hasPrefix("claude agents") }
     }
 
-    @Test func theSeatIsHeldBeforeTheStopAndReleasedAfterTheRemoval() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        #expect(try await end("aa11bb22", on: sim) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
-        #expect(
-            Self.steps(sim.log) == [
-                "kiwi seat list --all --json",
-                "kiwi -c side-project --as b1 seat hold",
-                "claude stop aa11bb22",
-                "claude rm aa11bb22",
-                "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]",
-            ])
-        #expect(sim.sessions.isEmpty)
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func theSessionStopsAndLeavesTheListWithoutAskingTheChannel(device: SessionDevice) async throws {
+        let (mac, windows) = (MacSim(sessions: [b1], seats: ["aa11bb22": "b1"]), WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"]))
+        let runner: any CommandRunner = device == .mac ? mac : windows
+        #expect(try await end("aa11bb22", on: runner, device: device) == .removed)
+        #expect(Self.steps(device == .mac ? mac.log : windows.log) == ["claude stop aa11bb22", "claude rm aa11bb22"])
     }
 
-    @Test func onWindowsASeatKiwiCallsStoppedIsStillFoundByItsSession() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        sim.set {
-            $0.kiwiSeesRunning = false
-            $0.otherSeats = [#"{"channel":"side-project","handle":"old","pid":4242,"session":"0f0f0f0f-1111-4222-8333-444455556666","running":false}"#]
-        }
-        #expect(try await end("aa11bb22", on: sim) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
-        #expect(
-            Self.steps(sim.log) == [
-                "kiwi seat list --all --json",
-                "kiwi -c side-project --as b1 seat hold",
-                "claude stop aa11bb22",
-                "claude rm aa11bb22",
-                "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]",
-            ])
-    }
-
-    @Test func onTheMacTheTokenGoesInOnStdinNeverOnTheLine() async throws {
-        let mac = MacSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        #expect(try await end("aa11bb22", on: mac, device: .mac) == SessionEnd.Outcome(.removed, freedSeat: "b1"))
-        #expect(
-            Self.steps(mac.log) == [
-                "kiwi seat list --all --json",
-                "kiwi -c side-project --as b1 seat hold",
-                "claude stop aa11bb22",
-                "claude rm aa11bb22",
-                "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]",
-            ])
-    }
-
-    @Test func whenTheSeatCannotBeHeldNothingStops() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        sim.set { $0.failHold = true }
-        let outcome = try await end("aa11bb22", on: sim)
-        guard case .failed(.failed(let why)) = outcome.state else { Issue.record("should fail: \(outcome)"); return }
-        #expect(why.hasPrefix("Não consegui segurar o assento de @b1"))
-        #expect(why.hasSuffix("O agente não parou."))
-        #expect(!sim.log.contains { $0.hasPrefix("claude stop") || $0.hasPrefix("claude rm") })
-        #expect(sim.sessions.first?.alive == true)
-    }
-
-    @Test func whenTheSeatsCannotBeReadNothingStops() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        sim.set { $0.kiwi = CommandResult(exitCode: 1, stderr: "daemon down") }
-        let outcome = try await end("aa11bb22", on: sim)
-        guard case .failed(.failed(let why)) = outcome.state else { Issue.record("should fail: \(outcome)"); return }
-        #expect(why.hasPrefix("Não li os assentos do canal"))
-        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json"])
-    }
-
-    @Test func withoutKiwiOnTheComputerTheSessionStillStops() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        sim.set { $0.kiwi = CommandResult(exitCode: 127) }
-        #expect(try await end("aa11bb22", on: sim) == .removed)
-        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json", "claude stop aa11bb22", "claude rm aa11bb22"])
-    }
-
-    @Test func aSessionWithoutASeatIsNeitherHeldNorReleased() async throws {
+    @Test func whenTheStopFailsNothingElseRuns() async throws {
         let sim = WindowsSim(sessions: [b1])
-        #expect(try await end("aa11bb22", on: sim) == .removed)
-        #expect(Self.steps(sim.log) == ["kiwi seat list --all --json", "claude stop aa11bb22", "claude rm aa11bb22"])
-    }
-
-    @Test func whenTheStopFailsTheSeatGoesBackToTheSession() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
         sim.set { $0.failStop = true }
         #expect(try await end("aa11bb22", on: sim) == .failed(.failed("Parar o agente saiu com erro 1: stop refused")))
-        #expect(
-            Array(Self.steps(sim.log).suffix(2)) == [
-                "claude stop aa11bb22",
-                "kiwi -c side-project --as b1 seat bind --harness claude --session aa11bb22-1111-4222-8333-444455556666 [token tok-b1-0123456789abcdef]",
-            ])
+        #expect(Self.steps(sim.log) == ["claude stop aa11bb22"])
     }
 
-    @Test func whenTheRemovalIsRefusedTheStoppedSessionStaysListedAndTheSeatIsFreed() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
+    @Test func whenTheRemovalIsRefusedTheStoppedSessionStaysListed() async throws {
+        let why = "Tirar o agente da lista saiu com erro 1: worktree has unpushed commits"
+        let sim = WindowsSim(sessions: [b1, sleepy])
         sim.set { $0.refuseRm = true }
-        #expect(
-            try await end("aa11bb22", on: sim)
-                == SessionEnd.Outcome(.stoppedButListed("Tirar o agente da lista saiu com erro 1: worktree has unpushed commits"), freedSeat: "b1"))
-        #expect(Self.steps(sim.log).last == "kiwi -c side-project --as b1 seat release [token tok-b1-0123456789abcdef]")
-    }
-
-    @Test func whenTheRemovalOfAStoppedSessionFailsTheSeatGoesBack() async throws {
-        let sim = WindowsSim(sessions: [sleepy], seats: ["ee55ff66": "b2"])
-        sim.set { $0.refuseRm = true }
-        #expect(
-            try await end("ee55ff66", on: sim) == .failed(.failed("Tirar o agente da lista saiu com erro 1: worktree has unpushed commits")))
-        #expect(!sim.log.contains { $0.hasPrefix("claude stop") || $0.contains("seat release") })
-        #expect(Self.steps(sim.log).last?.hasPrefix("kiwi -c side-project --as b2 seat bind") == true)
+        #expect(try await end("aa11bb22", on: sim) == SessionEnd.Outcome(.stoppedButListed(why)))
+        #expect(try await end("ee55ff66", on: sim) == .failed(.failed(why)))
     }
 
     @Test func aSessionThatNoLongerRunsIsOnlyTakenOffTheList() async throws {
-        let sim = WindowsSim(sessions: [sleepy], seats: ["ee55ff66": "b2"])
-        #expect(try await end("ee55ff66", on: sim) == SessionEnd.Outcome(.removed, freedSeat: "b2"))
-        #expect(!sim.log.contains { $0.hasPrefix("claude stop") })
-        #expect(Self.steps(sim.log).contains("claude rm ee55ff66"))
-    }
-
-    @Test func whenTheReleaseFailsTheSeatStaysHeldAndTheScreenSaysSo() async throws {
-        let sim = WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        sim.set { $0.failRelease = true }
-        let outcome = try await end("aa11bb22", on: sim)
-        #expect(outcome.state == .removed)
-        #expect(outcome.freedSeat == nil)
-        #expect(
-            outcome.seatProblem
-                == "O assento de @b1 ficou segurado, sem agente (Soltar o assento de @b1 saiu com erro 1: release refused). "
-                + #"Pra soltar, rode no PowerShell do Windows: & "$env:USERPROFILE\.kiwi\bin\kiwi.exe" -c side-project --as b1 seat release --stale --force"#)
-    }
-
-    @Test func onTheMacTheStuckSeatSaysToReleaseItThere() async throws {
-        let mac = MacSim(sessions: [b1], seats: ["aa11bb22": "b1"])
-        mac.sim.set { $0.failRelease = true }
-        let outcome = try await end("aa11bb22", on: mac, device: .mac)
-        #expect(outcome.seatProblem?.hasSuffix("Pra soltar, rode no terminal do Mac: kiwi -c side-project --as b1 seat release --stale --force") == true)
+        let sim = WindowsSim(sessions: [sleepy])
+        #expect(try await end("ee55ff66", on: sim) == .removed)
+        #expect(Self.steps(sim.log) == ["claude rm ee55ff66"])
     }
 
     @Test(arguments: [
@@ -180,30 +77,25 @@ import Testing
         #expect(ChannelSeats(seats: [byPid]).seat(of: Self.session(pid: nil)) == nil)
     }
 
-    @Test func theConfirmationSaysTheSeatIsFreedAndNotWoken() {
-        let seat = ChannelSeat(channel: "side-project", handle: "wren", folder: "/Users/dev/code/side-project", pid: 4242)
-        let asked = SessionEnd.confirmation(Self.session(), on: .windows, seat: seat)
+    @Test func theConfirmationSaysWhatStopsAndWhatStays() {
+        let asked = SessionEnd.confirmation(Self.session(), on: .windows)
         #expect(asked.title == "Parar o agente side-project-b1?")
         #expect(asked.action == "Parar")
         #expect(asked.message.contains("para no Windows"))
         #expect(asked.message.contains("o worktree sai junto"))
-        #expect(asked.message.contains("O assento de @wren no canal side-project fica livre, e o canal não acorda o agente."))
+        #expect(!asked.message.contains("assento") && !asked.message.contains("canal"))
     }
 
-    @Test func withoutASeatTheConfirmationDoesNotTalkAboutOne() {
+    @Test func theConfirmationOfASessionThatNoLongerRunsSaysSo() {
         let asked = SessionEnd.confirmation(Self.session(pid: nil), on: .mac)
         #expect(asked.title == "Tirar da lista o agente side-project-b1?")
         #expect(asked.action == "Tirar da lista")
         #expect(asked.message.contains("não está mais rodando no Mac"))
-        #expect(!asked.message.contains("assento"))
     }
 
     @Test func theNoticeTellsWhatHappened() {
         let session = Self.session()
         #expect(SessionEnd.notice(.removed, session: session, on: .mac) == "O agente side-project-b1 saiu da lista do Mac.")
-        #expect(
-            SessionEnd.notice(SessionEnd.Outcome(.removed, freedSeat: "wren"), session: session, on: .mac)
-                == "O agente side-project-b1 saiu da lista do Mac. O assento de @wren ficou livre.")
         #expect(
             SessionEnd.notice(SessionEnd.Outcome(.stoppedButListed("x")), session: session, on: .mac)
                 == "O agente side-project-b1 parou, mas continua na lista: x")

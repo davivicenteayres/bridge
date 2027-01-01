@@ -4,10 +4,26 @@ enum KeptOptions {
     static let prefix = "kb-kept:"
     private static let alone: Set<String> = ["--dangerously-skip-permissions", "--strict-mcp-config"]
     private static let longestWord = 80
+    static let windowsCommand = PowerShell.commandLine(windowsScript)
+    private static let windowsScript = """
+        $ErrorActionPreference = 'Stop'
+        $ids = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) -split ','
+        foreach ($id in $ids) {
+          if ($id -cnotmatch '^[0-9a-f]{8}$') { continue }
+          try { $j = Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json") -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
+          $o = [ordered]@{ respawnFlags = $j.respawnFlags }
+          foreach ($n in $j.PSObject.Properties) { if ($n.Name -like '*worktree*') { $o[$n.Name] = $n.Value } }
+          $t = ConvertTo-Json -InputObject $o -Compress -Depth 4
+          [Console]::Out.Write('\(prefix)' + $id + ' ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) + "`n")
+        }
+        exit 0
+        """
 
     static func read(_ data: Data, cwd: String, instructions: [String], on device: SessionDevice) -> [String]? {
-        guard let job = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let flags = job["respawnFlags"] as? [String] else { return nil }
-        let hasWorktree = job.contains { $0.key.lowercased().contains("worktree") && !($0.value is NSNull) }
+        guard case .object(let job)? = JSONPiece(data), case .list(let pieces)? = job["respawnFlags"] else { return nil }
+        let flags = pieces.compactMap(\.text)
+        guard flags.count == pieces.count else { return nil }
+        let hasWorktree = job.contains { $0.key.lowercased().contains("worktree") && $0.value != .null }
         guard !hasWorktree, !inClaudeWorktree(cwd) else { return nil }
         return known(flags, instructions: instructions, on: device)
     }
@@ -51,24 +67,58 @@ enum KeptOptions {
     }
 
     private static func isBridgeSettings(_ text: String, on device: SessionDevice) -> Bool {
-        guard let settings = object(text) else { return false }
+        guard case .object(let settings)? = JSONPiece(Data(text.utf8)) else { return false }
         return settings.allSatisfy { key, value in
             switch key {
-            case "autoCompactWindow": return value is Int
+            case "autoCompactWindow": return value.isWhole
             case "modelSettings":
-                guard let models = value as? [String: [String: Any]] else { return false }
-                return models.allSatisfy { model, inside in isWord(model) && inside.allSatisfy { $0.key == "autoCompactWindow" && $0.value is Int } }
-            case "hooks":
-                guard let hook = object(Preset.readHook(on: device)) else { return false }
-                return (value as? NSDictionary) == (hook as NSDictionary)
+                guard case .object(let models) = value else { return false }
+                return models.allSatisfy { model, inside in
+                    guard isWord(model), case .object(let inside) = inside else { return false }
+                    return inside.allSatisfy { $0.key == "autoCompactWindow" && $0.value.isWhole }
+                }
+            case "hooks": return value == JSONPiece(Data(Preset.readHook(on: device).utf8))
             default: return false
             }
         }
     }
+}
 
-    private static func object(_ text: String) -> [String: Any]? {
-        (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+enum JSONPiece: Decodable, Equatable {
+    case null
+    case bool(Bool)
+    case whole(Int)
+    case number(Double)
+    case text(String)
+    case list([JSONPiece])
+    case object([String: JSONPiece])
+
+    init?(_ data: Data) {
+        guard let piece = try? JSONDecoder().decode(JSONPiece.self, from: data) else { return nil }
+        self = piece
     }
+
+    init(from decoder: any Decoder) throws {
+        let value = try decoder.singleValueContainer()
+        if value.decodeNil() {
+            self = .null
+        } else if let bool = try? value.decode(Bool.self) {
+            self = .bool(bool)
+        } else if let whole = try? value.decode(Int.self) {
+            self = .whole(whole)
+        } else if let number = try? value.decode(Double.self) {
+            self = .number(number)
+        } else if let text = try? value.decode(String.self) {
+            self = .text(text)
+        } else if let list = try? value.decode([JSONPiece].self) {
+            self = .list(list)
+        } else {
+            self = .object(try value.decode([String: JSONPiece].self))
+        }
+    }
+
+    var text: String? { if case .text(let text) = self { text } else { nil } }
+    var isWhole: Bool { if case .whole = self { true } else { false } }
 }
 
 public struct Stopped: Sendable {
@@ -99,9 +149,9 @@ extension BackgroundSessions {
                 ids.compactMap { id in (try? Data(contentsOf: config.macJobs.appending(path: "\(id)/state.json"))).map { (id, $0) } },
                 uniquingKeysWith: { first, _ in first })
         case .windows:
-            guard let job = Self.windowsJob(commandLine: "kept", folder: nil, kept: ids) else { return [:] }
+            let job = Data((Data(ids.joined(separator: ",").utf8).base64EncodedString() + "\n").utf8)
             let result = await BridgeLog.$hidesOutput.withValue(true) {
-                await bridge.ssh(bridge.config.windowsHost, Self.windowsCommand, stdin: job, timeout: config.listTimeout)
+                await bridge.ssh(bridge.config.windowsHost, KeptOptions.windowsCommand, stdin: job, timeout: config.listTimeout)
             }
             guard result.succeeded else { return [:] }
             let lines = result.stdout.split(whereSeparator: \.isNewline).filter { $0.hasPrefix(KeptOptions.prefix) }

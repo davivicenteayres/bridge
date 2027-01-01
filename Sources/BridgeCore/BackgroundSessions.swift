@@ -363,7 +363,9 @@ public struct BackgroundSessions: Sendable {
 
     static let windowsCommand = PowerShell.commandLine(windowsScript)
 
-    static func windowsJob(_ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil, firsts: Bool = false, kept: [String]? = nil)
+    static func windowsJob(
+        _ program: Program = .claude, commandLine: String, folder: String?, seatToken: String? = nil, firsts: Bool = false
+    )
         -> Data?
     {
         struct Job: Encodable {
@@ -372,11 +374,11 @@ public struct BackgroundSessions: Sendable {
             var dir: String?
             var token: String?
             var firsts: Bool?
-            var kept: [String]?
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken, firsts: firsts ? true : nil, kept: kept)) else {
+        guard let json = try? encoder.encode(Job(exe: program, cmdline: commandLine, dir: folder, token: seatToken, firsts: firsts ? true : nil))
+        else {
             return nil
         }
         return Data((json.base64EncodedString() + "\n").utf8)
@@ -419,17 +421,6 @@ public struct BackgroundSessions: Sendable {
         [Console]::OutputEncoding = [Text.Encoding]::UTF8
         $job = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim())) | ConvertFrom-Json
         if (-not $job.cmdline) { [Console]::Error.WriteLine('pedido vazio'); exit 2 }
-        if ($job.kept) {
-          foreach ($id in $job.kept) {
-            if ($id -cnotmatch '^[0-9a-f]{8}$') { continue }
-            try { $j = Get-Content -LiteralPath (Join-Path $env:USERPROFILE ".claude\\jobs\\$id\\state.json") -Raw -Encoding UTF8 | ConvertFrom-Json } catch { continue }
-            $o = [ordered]@{ respawnFlags = $j.respawnFlags }
-            foreach ($n in $j.PSObject.Properties) { if ($n.Name -like '*worktree*') { $o[$n.Name] = $n.Value } }
-            $t = ConvertTo-Json -InputObject $o -Compress -Depth 4
-            [Console]::Out.Write('\(KeptOptions.prefix)' + $id + ' ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) + "`n")
-          }
-          exit 0
-        }
         if ($job.exe -eq 'kiwi') { $name = 'kiwi.exe'; $local = Join-Path $env:USERPROFILE '.kiwi\\bin\\kiwi.exe' }
         else { $name = 'claude.exe'; $local = Join-Path $env:USERPROFILE '.local\\bin\\claude.exe' }
         $exe = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Path

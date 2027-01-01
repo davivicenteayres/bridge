@@ -159,7 +159,7 @@ struct ModeRun: Sendable {
         do { try await store.save(parked) } catch { return fail(.listSessions, error.description) }
 
         await waitTurns(of: alive, now: now)
-        if Task.isCancelled { return await undoPark(earlier: earlier, store: store) }
+        if Task.isCancelled { return await Task { await undoPark(earlier: earlier, store: store) }.value }
 
         let whole = Set(parked.sessions.filter { $0.options != nil }.map(\.sessionID))
         let stopped = await Task { await stop(open, comesBackWhole: whole) }.value
