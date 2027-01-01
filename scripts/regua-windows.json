@@ -11,6 +11,7 @@
       "medidaEm": { "sha": "55e8ea02254926525fc55cfb9b1a369ce7912671", "runs": [52644477989] },
       "motivo": "O túnel é um processo à parte, com teto próprio; o da Bridge não sobe (#13423)."
     },
+    "anfitriaoSemServidor": { "picoMB": 50 },
     "bandeja": {
       "picoMB": 66.3,
       "medidaEm": {

@@ -378,6 +378,11 @@ async fn serve(
         && let Some(place) = first_public_relay()
     {
         tokio::spawn(asks_as_the_accounts_do(place.to_string()));
+        let relayed = endpoint.clone();
+        tokio::spawn(async move {
+            relayed.online().await;
+            say("relé ligado.");
+        });
     }
     say("aberto.");
     let code = tokio::select! {
