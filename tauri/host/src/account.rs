@@ -114,7 +114,7 @@ pub enum Why {
 #[serde(rename_all = "camelCase")]
 pub struct Seen {
     #[serde(default, skip_serializing)]
-    pub account: Option<String>,
+    pub account: Option<Box<str>>,
     pub has_no_owner: bool,
     pub deletes_now: bool,
     pub may_cancel: bool,
@@ -122,7 +122,7 @@ pub struct Seen {
     pub slow_until: Option<u64>,
     pub deletion: Option<Waiting>,
     pub not_delivered: Vec<u64>,
-    pub links: Option<BTreeSet<[u64; 2]>>,
+    pub links: Option<Box<BTreeSet<[u64; 2]>>>,
     pub machines: Vec<Computer>,
 }
 
@@ -133,9 +133,8 @@ impl Seen {
         let others: BTreeSet<u64> = others.map(|it| it.number).collect();
         self.links = self.links.map(|links| {
             let links = links.into_iter().map(|[a, b]| [a.min(b), a.max(b)]);
-            links
-                .filter(|[a, b]| a != b && others.contains(a) && others.contains(b))
-                .collect()
+            let links = links.filter(|[a, b]| a != b && others.contains(a) && others.contains(b));
+            Box::new(links.collect())
         });
         self
     }
@@ -351,7 +350,7 @@ impl<L: Line> Desk<L> {
                     ..
                 }) => {
                     if let Some(inside) = &self.inside {
-                        inside.entered(Some(account)).await;
+                        inside.entered(Some(account.into())).await;
                     }
                     Done::Unknown
                 }
@@ -466,8 +465,10 @@ impl<L: Line> Desk<L> {
             about.account_is_gone(login);
         }
         if let (Some(word), Some(inside), Some(turn)) = (word, &self.inside, turn) {
-            let account = seen.as_ref().ok().and_then(|it| it.account.clone());
+            let account = seen.as_ref().ok().and_then(|it| it.account.as_deref());
+            let account = account.map(str::to_owned);
             inside.heard(turn, word, account).await;
+            inside.names_go_by(seen.as_ref().ok());
         }
         seen.map(Seen::with_the_links_of_others)
     }

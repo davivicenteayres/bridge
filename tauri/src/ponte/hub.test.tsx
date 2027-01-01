@@ -410,3 +410,15 @@ test("the computer at home is one in the links too", () => {
 test("both apps write the links with the same words", () => {
   for (const { names, says } of tiedLines) expect(tiedLine(names)).toBe(says);
 });
+
+test("a name told by another computer is only a label of one with no bridge here", () => {
+  const machines = [inOne(1), inAccount(4)];
+  const told = { 1: "Falso", 4: "Port\u200b\u00e1til" };
+  const spokes = spokesOf(null, { ...quiet, computers: [one(1)] }, machines, undefined, told);
+  expect(spokes.map(({ name, opens }) => [name, opens])).toEqual([
+    ["Um 1", "panel"],
+    ["Portátil", "join"],
+  ]);
+  const empty = spokesOf(null, { ...quiet, computers: [] }, [inAccount(4)], undefined, { 4: " " });
+  expect(empty[0]?.name).toBe("Um Windows");
+});

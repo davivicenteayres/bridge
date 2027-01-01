@@ -158,7 +158,8 @@ struct LivePonte: View {
         } else {
             BridgeView(
                 hub: HubAround(
-                    host: host, computers: host.computers, account: account.account?.machines ?? [], links: account.account?.links ?? [], chosen: $chosen,
+                    host: host, computers: host.computers, account: account.account?.machines ?? [], links: account.account?.links ?? [],
+                    toldNames: account.toldNames, chosen: $chosen,
                     notices: account.forgottenLines
                         + ComputerHub.pontesLines(
                             account.standing, host.reach, among: host.computers, since: account.since),

@@ -261,6 +261,26 @@ async fn only_one_that_controls_and_still_has_the_bridge_hears_of_the_person() {
 }
 
 #[tokio::test]
+async fn only_one_that_controls_is_told_the_names_of_the_others() {
+    let computers = [computer(), computer_that(Role::Receives)];
+    let opens: Opens = |builder| Box::pin(at_home(builder));
+    let Pair { sides: [a, b], .. } = pair_of(computers, true, opens).await;
+    a.goes_to_meet(&b).await.unwrap();
+    let said = a.host.transcript_for_tests(b.keys.identity());
+    let line = Caller::meet(&a.endpoint, b.address.clone(), &[], said);
+    assert_eq!(line.await.unwrap().your_names().await, Ok(Vec::new()));
+    let back = b.host.transcript_for_tests(a.keys.identity());
+    let line = Caller::meet(&b.endpoint, a.address.clone(), &[], back);
+    assert!(line.await.unwrap().your_names().await.is_err());
+    let unknown = Caller::dial(&a.endpoint, b.address.clone(), &[]).await;
+    assert!(unknown.unwrap().your_names().await.is_err());
+    b.host.leave(a.keys.identity(), Leaving::Forgotten).await;
+    let gone = Caller::dial(&a.endpoint, b.address.clone(), &[]).await;
+    let asks = async { gone.ok()?.your_names().await.ok() };
+    assert!(asks.await.is_none());
+}
+
+#[tokio::test]
 async fn another_computer_at_a_remembered_address_gets_nothing() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     let (there, secret) = computer();

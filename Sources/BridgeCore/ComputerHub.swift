@@ -106,7 +106,8 @@ public enum ComputerHub {
     public static func spokes(
         home: Home?, computers: [HostComputer], lists: [HostMachine: HostAgentList], problems: Set<HostMachine>,
         withoutClaude: Set<HostMachine> = [],
-        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], standing: HostStanding = .fine, now: Date = .now,
+        paths: [HostMachine: HostPath] = [:], account: [HostAccount.Computer] = [], toldNames: [UInt64: String] = [:],
+        standing: HostStanding = .fine, now: Date = .now,
         calendar: Calendar = .current
     ) -> [Spoke] {
         func joined(_ one: HostComputer) -> Spoke {
@@ -137,7 +138,8 @@ public enum ComputerHub {
         }
         func alone(_ one: HostAccount.Computer) -> Spoke {
             Spoke(
-                id: "account:\(one.number)", name: called(one.saysItIs), line: "Sem ponte", under: entered(one.since, now: now, calendar: calendar),
+                id: "account:\(one.number)", name: called(toldNames[one.number]) ?? called(one.saysItIs), line: "Sem ponte",
+                under: entered(one.since, now: now, calendar: calendar),
                 isWell: true, isLinked: false, opens: .join, drawn: drawn(one.saysItIs))
         }
         let mine = home.map { home in

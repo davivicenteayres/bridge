@@ -1,6 +1,13 @@
 import type { MacView } from "../mac/macView.ts";
 import { agentCount } from "../shell/places.ts";
-import type { Account, AccountMachine, Reach, System, Standing } from "../host/people.ts";
+import type {
+  Account,
+  AccountMachine,
+  Reach,
+  System,
+  Standing,
+  ToldNames,
+} from "../host/people.ts";
 import type { HostView } from "../host/store.ts";
 import { clean, NAMELESS, type HostListed } from "../host/words.ts";
 import type { Machine } from "../firstOpen/shapes.ts";
@@ -202,9 +209,9 @@ function joined(
   };
 }
 
-const alone = (machine: AccountMachine, now: Date): Spoke => ({
+const alone = (machine: AccountMachine, now: Date, told: string | undefined): Spoke => ({
   key: `account:${machine.number}`,
-  name: aSystem[machine.saysItIs],
+  name: clean(told ?? "") === NAMELESS ? aSystem[machine.saysItIs] : clean(told ?? ""),
   line: "Sem ponte",
   under: enteredAt(machine.since, now),
   isWell: true,
@@ -252,6 +259,7 @@ export function spokesOf(
     },
   inTheAccount: readonly AccountMachine[] = [],
   now = new Date(),
+  toldNames: ToldNames = {},
 ): Spoke[] {
   const mine: Spoke[] = home
     ? [
@@ -276,7 +284,7 @@ export function spokesOf(
     ...inTheAccount
       .filter((one) => !one.isYou && !one.isForgotten)
       .filter((one) => !view.computers.some(({ machine }) => machine === one.machine))
-      .map((one) => alone(one, now)),
+      .map((one) => alone(one, now, toldNames[one.number])),
   ];
 }
 

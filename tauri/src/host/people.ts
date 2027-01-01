@@ -206,6 +206,17 @@ export const readGone = (value: unknown): Gone[] =>
     return { machine: identity(read["machine"]), isFromHere: flag(read["isFromHere"]) };
   });
 
+export type ToldNames = Readonly<Record<number, string>>;
+
+export const readToldNames = (value: unknown): ToldNames =>
+  Object.fromEntries(
+    list(value).map((told) => {
+      const { number, name } = fields(told);
+      if (typeof name !== "string") throw new Error("a told name is a word");
+      return [count(number), name];
+    }),
+  );
+
 export const readForgotten = (value: unknown): Forgotten[] =>
   list(value).map((gone) => {
     const read = fields(gone);

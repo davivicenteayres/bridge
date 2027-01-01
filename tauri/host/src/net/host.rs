@@ -30,6 +30,7 @@ use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, OrderSignature};
 use crate::peers::{MachineId, Peer};
 use crate::roster::RosterError;
 use crate::starting_again::Again;
+use crate::told_names::ToldNames;
 use crate::vouching::going::GoesWith;
 use crate::vouching::{Doorbell, Landed, Petitions};
 
@@ -61,6 +62,7 @@ pub struct Host {
     members: OnceLock<Box<dyn Members>>,
     about_you: OnceLock<Arc<AboutYou>>,
     names: OnceLock<Arc<Names>>,
+    told_names: ToldNames,
     bell: Doorbell,
     goes_with: OnceLock<Arc<GoesWith>>,
     door: Mutex<()>,
@@ -109,6 +111,7 @@ impl Host {
             members: OnceLock::new(),
             about_you: OnceLock::new(),
             names: OnceLock::new(),
+            told_names: ToldNames::default(),
             bell: Doorbell::default(),
             goes_with: OnceLock::new(),
             door: Mutex::default(),
@@ -217,6 +220,15 @@ impl Host {
             members.map_or_else(Vec::new, |members| members.waiting(host.now()))
         });
         waiting.await.unwrap_or_default().into_iter().collect()
+    }
+
+    async fn listed_as_they_say(self: &Arc<Self>) -> Vec<Listed> {
+        let host = Arc::clone(self);
+        let listed = tokio::task::spawn_blocking(move || {
+            let members = host.members.get();
+            members.map_or_else(Vec::new, |it| it.listed(host.now()))
+        });
+        listed.await.unwrap_or_default()
     }
 
     pub async fn listed(self: &Arc<Self>) -> Vec<Listed> {
@@ -828,6 +840,9 @@ impl Host {
         if matches!(asked, Asked::AboutYou | Asked::PhotoOfYou(_)) {
             return Some(self.about_the_person(asked, line.peer).await);
         }
+        if asked == Asked::YourNames {
+            return Some(Reply::Words(self.names_for(line.peer).await));
+        }
         if matches!(asked, Asked::Petitions | Asked::Vouch { .. }) {
             return Some(Reply::Words(self.about_a_vouch(asked, line.peer).await));
         }
@@ -850,6 +865,19 @@ impl Host {
                 }
             }
         }))
+    }
+
+    async fn names_for(self: &Arc<Self>, from: MachineId) -> Answer {
+        let listed = self.listed_as_they_say().await;
+        let controls = listed.iter().any(|it| it.machine == from && it.controls);
+        if !controls {
+            return Answer::Refused;
+        }
+        Answer::YourNames(self.told_names.to_tell(&listed, from))
+    }
+
+    pub const fn told_names(&self) -> &ToldNames {
+        &self.told_names
     }
 
     async fn about_a_vouch(self: &Arc<Self>, asked: Asked, from: MachineId) -> Answer {
@@ -894,6 +922,7 @@ impl Host {
             | Asked::Forgot(_)
             | Asked::WhoAreYou
             | Asked::AboutYou
+            | Asked::YourNames
             | Asked::PhotoOfYou(_)
             | Asked::Petitions
             | Asked::Vouch { .. } => Err(Refusal::NotAPeer),

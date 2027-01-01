@@ -19,6 +19,7 @@ struct HubAround {
     let computers: [HostComputer]
     var account: [HostAccount.Computer] = []
     var links: [HostAccount.Link] = []
+    var toldNames: [UInt64: String] = [:]
     var book = FirstOpenColors.book
     @Binding var chosen: String
     var notices: [String] = []
@@ -57,7 +58,7 @@ struct HubAround {
     @MainActor private func all(_ home: ComputerHub.Home?) -> [ComputerHub.Spoke] {
         ComputerHub.spokes(
             home: home, computers: computers, lists: host.lists, problems: Set(host.lookProblems.keys), withoutClaude: host.withoutClaude, paths: host.paths,
-            account: account, standing: standing)
+            account: account, toldNames: toldNames, standing: standing)
     }
 
     func leaves(_ one: HostComputer) -> [String] { Vouching.leavesToo(one.vouched, names: names, on: ComputerHub.name(of: one)) }

@@ -406,6 +406,11 @@ public struct HostGone: Sendable, Equatable, Decodable {
     }
 }
 
+public struct HostToldName: Sendable, Equatable, Decodable {
+    public let number: UInt64
+    public let name: String
+}
+
 public struct HostForgotten: Sendable, Equatable, Decodable {
     public let machine: HostMachine
     public let notTold: [HostMachine]

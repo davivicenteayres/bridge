@@ -2,6 +2,7 @@ use crate::about_you::{OpenedPhoto, ToOpen, You};
 use crate::crossing::ledger::KeptAside;
 use crate::hands::{KeptHere, MuteHere, SeatLeft};
 use crate::photo::{Kind, Photo, Unopened};
+use crate::told_names::ToldName;
 use std::collections::BTreeSet;
 
 use bridge_core::agents::Shown;
@@ -705,7 +706,7 @@ fn of_account() -> [Done; 11] {
             slow_until: None,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
-            links: Some([[2, 3]].into()),
+            links: Some(Box::new([[2, 3]].into())),
             machines: vec![mac, linux],
         }),
         Done::AccountChanged,
@@ -765,6 +766,10 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
                 vouched: BTreeSet::new(),
             },
         ]),
+        ToBridge::ToldNames(vec![ToldName {
+            number: 4,
+            name: "Another Computer".to_owned(),
+        }]),
         ToBridge::Forgotten(vec![Forgotten {
             machine: FROM,
             not_told: BTreeSet::from([TO]),

@@ -408,8 +408,8 @@ async fn only_links_between_two_others_we_see_are_told() {
         }
     };
     let lies = json!([[3, 2], [2, 3], [1, 2], [2, 2], [2, 4], [3, 9]]);
-    assert_eq!(told(lies).await, Some([[2, 3]].into()));
-    assert_eq!(told(json!([])).await, Some([].into()));
+    assert_eq!(told(lies).await, Some(Box::new([[2, 3]].into())));
+    assert_eq!(told(json!([])).await, Some(Box::default()));
     assert_eq!(told(Value::Null).await, None);
 }
 

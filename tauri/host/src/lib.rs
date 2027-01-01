@@ -49,6 +49,7 @@ pub mod signing;
 pub mod starting_again;
 #[cfg(unix)]
 pub mod terminal;
+pub mod told_names;
 pub mod touch;
 pub mod visits;
 pub mod vouching;

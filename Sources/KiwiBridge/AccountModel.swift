@@ -33,6 +33,7 @@ import Observation
     private(set) var hasRemoved = false
     private(set) var problem: Problem?
     private(set) var forgotten: [HostForgotten] = []
+    private(set) var toldNames: [UInt64: String] = [:]
     private(set) var forgotYou: [HostMachine] = []
     private var gone: [HostGone] = []
     private(set) var standing = HostStanding.fine
@@ -181,6 +182,7 @@ import Observation
 
     func hear(_ event: HostEvent) {
         switch event {
+        case .toldNames(let all): toldNames = Dictionary(all.map { ($0.number, $0.name) }) { first, _ in first }
         case .forgotten(let all): forgotten = all
         case .gone(let all):
             gone = all

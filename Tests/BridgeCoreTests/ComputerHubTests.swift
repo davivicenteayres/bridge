@@ -233,6 +233,17 @@ struct ComputerHubTests {
         #expect(shown.map(\.tiedTo) == [[server.machine.text], [ComputerHub.home]])
     }
 
+    @Test("um nome contado por outro é só o rótulo de quem não tem ponte aqui")
+    func toldNamesAreOnlyLabels() throws {
+        let torre = try one(1)
+        let account = [entered(1, machine: torre.machine), entered(4)]
+        func names(_ told: [UInt64: String]) -> [String] {
+            ComputerHub.spokes(home: nil, computers: [torre], lists: [:], problems: [], account: account, toldNames: told).map(\.name)
+        }
+        #expect(names([1: "Falso", 4: "Port\u{200B}átil"]) == ["Torre", "Portátil"])
+        #expect(names([4: " "]) == ["Torre", "Um Mac"])
+    }
+
     private struct Tied: Decodable {
         let names: [String]
         let says: String?

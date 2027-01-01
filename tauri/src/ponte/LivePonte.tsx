@@ -106,7 +106,13 @@ export function LivePonte({
       ? { ...farewell(mac), check: homeRoad.mayEnd }
       : maybeHome(one, mine, hasHome);
   const spokes = (home: Home | null) =>
-    spokesOf(home, { ...view, standing: people.standing }, account?.machines ?? []);
+    spokesOf(
+      home,
+      { ...view, standing: people.standing },
+      account?.machines ?? [],
+      undefined,
+      people.toldNames,
+    );
   const isAway = opensInstead(
     macState(mac, 0),
     spokes(null).find(({ key }) => key === twin),
