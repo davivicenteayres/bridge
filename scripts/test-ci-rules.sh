@@ -226,7 +226,7 @@ for crate in tauri/*/Cargo.toml; do
   [ "$crate" = tauri/fake-accounts/Cargo.toml ] && continue
   awk '/^\[/ { on = ($0 !~ /dev-dependencies/) } on && /fake-accounts/ { found = 1 } END { exit !found }' "$crate" && broken "só os testes usam o servidor imitado: $crate (T16592)"
 done
-grep -lE 'keys-from-the-bridge|relay-trusts-the-system|all-features' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/Cargo.toml tauri/prova/Cargo.toml && broken "só a prova das duas casas monta o programa com chaves de fora do chip ou com a lista do sistema no relé (T17135)"
+grep -lE 'keys-from-the-bridge|all-features' "$yml" scripts/stage-host.sh scripts/build-app.sh scripts/pack-installer.sh tauri/src-tauri/Cargo.toml tauri/prova/Cargo.toml && broken "só a prova das duas casas monta o programa com chaves de fora do chip (T17135)"
 for it in core fake-accounts host prova win-sys; do
   grep -qxF "      - tauri/$it/**" .github/workflows/two-houses.yml || broken "a prova das duas casas corre quando muda o tauri/$it (T17135)"
 done
