@@ -25,8 +25,9 @@ fail() {
 [ -x "$fake" ] && [ -x "$windows" ] || fail "faltam os programas da prova: cargo build -p bridge-prova"
 [ ! -e "$claude" ] || fail "já há um claude em $claude"
 [ "$half" = home ] || [ ! -e "$ours/presets.json" ] || fail "a Bridge já foi usada aqui"
-[ "$half" = home ] || [ ! -e "$HOME/Bridge" ] || fail "já há uma pasta ~/Bridge"
 [ ! -e "$HOME/.ssh/config" ] || fail "já há um ~/.ssh/config"
+was_new=yes
+[ ! -e "$HOME/Bridge" ] || was_new=no
 work=$(mktemp -d)
 mkdir -p "$shots" "$(dirname "$claude")"
 finish() {
@@ -68,6 +69,7 @@ cat >"$work/only-here.sb" <<'P'
 (allow default)
 (deny network-outbound (remote ip "*:*"))
 (allow network-outbound (remote ip "localhost:*"))
+(allow process-exec (with no-sandbox) (literal "/usr/bin/screen"))
 P
 cut_off() { sandbox-exec -f "$work/only-here.sb" "$@"; }
 reaches() { "$@" curl -s --max-time 10 -o /dev/null "$outside"; }
@@ -88,6 +90,7 @@ if [ "$half" = home ]; then
   mkdir -p "$data/windows-home/projeto"
   echo "teste" >"$data/kb-prova.txt"
   cut_off "$prova" --data "$data" --fake "$fake" --prova "$windows" || fail "a prova de casa falhou sem internet"
+  echo "offline-mac: aceitar uma pasta nova correu fora do corte, pelo screen."
   echo "offline-mac: sem internet, a prova de trazer e levar pelo caminho de casa passa inteira."
   exit 0
 fi
@@ -112,8 +115,6 @@ esac
 KB_FAKE_CLAUDE_HOME="\$HOME" exec "$fake" "\$@"
 P
 chmod +x "$claude"
-mkdir "$HOME/Bridge"
-(cd "$HOME/Bridge" && echo | "$claude" --settings "{}" >/dev/null)
 swiftc -O scripts/press.swift -o "$work/press"
 press() {
   "$work/press" "$pid" "$@" && return 0
@@ -218,5 +219,9 @@ echo "offline-mac: $(wc -l <"$work/inside" | tr -d ' ') aberturas de agente expe
 echo "offline-mac: o ssh que não responde recebeu $(knocks ssh) ligações."
 echo "offline-mac: sem internet, a Bridge abre, abre agentes, manda mensagens, desliga e retoma."
 echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações: a entrada desiste dele, e sem conta tudo o que é de casa funciona."
-echo "offline-mac: NÃO PROVADO aqui: aceitar uma pasta nova. A Bridge usa o screen, que não trabalha dentro do sandbox-exec, e a pasta foi aceite antes."
+if [ "$was_new" = yes ]; then
+  echo "offline-mac: aceitar uma pasta nova correu fora do corte: a Bridge usa o screen, que não trabalha dentro do sandbox-exec."
+else
+  echo "offline-mac: a pasta padrão já existia, e aceitar uma nova não se provou aqui."
+fi
 echo "offline-mac: NÃO PROVADO aqui: quem já entrou na conta, que no Mac pede o chip. Para esse caso, two-houses, no Windows e no Linux."
