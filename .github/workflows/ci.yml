@@ -305,6 +305,10 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/test-windows-side.ps1
+      - name: the kept options and the git of the other computer read right on Windows
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/test-windows-kept.ps1
       - name: packages
         run: bun install --frozen-lockfile
       - name: screen format, lint, types and tests
