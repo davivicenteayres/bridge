@@ -799,3 +799,41 @@ mod tests {
         assert_eq!(a.project(), "api");
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn the_history_kept_by_every_earlier_bridge_still_reads() {
+        let agent = HistoryAgent {
+            args: "--resume".to_owned(),
+            block: "win:4c86d518".to_owned(),
+            claude_session_id: "4c86d518-b982-4015-a022-6f47f914e501".to_owned(),
+            cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
+            pid: 4242,
+            running_seconds: Some(60),
+            session_name: Some("docs-1".to_owned()),
+            source: Some("windows".to_owned()),
+            extra: Map::new(),
+        };
+        let now = vec![GameModeSession {
+            agents: vec![GameModeAgent {
+                agent,
+                state: ReturnState::Pending,
+                extra: Map::new(),
+            }],
+            ended_at: Some(Stamp::from_unix(1_000_060)),
+            ended_without_restore: true,
+            id: "a1".to_owned(),
+            started_at: Stamp::from_unix(1_000_000),
+            extra: Map::new(),
+        }];
+        frozen::still_reads("history", &now);
+        frozen::still_says(
+            "history-words",
+            &[("state", frozen::words::<ReturnState>())],
+        );
+    }
+}

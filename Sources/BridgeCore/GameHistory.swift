@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ReturnState: String, Sendable, Codable, Equatable {
+public enum ReturnState: String, Sendable, Codable, Equatable, CaseIterable {
     case returned
     case notSeen
     case pending

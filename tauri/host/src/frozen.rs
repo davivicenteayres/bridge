@@ -39,7 +39,8 @@ pub(crate) fn words<'de, E: Deserialize<'de>>() -> Vec<&'static str> {
 
 pub(crate) fn place(name: &str) -> PathBuf {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    root.join("Tests/shared/kept/host").join(name)
+    let of = env!("CARGO_PKG_NAME").trim_start_matches("bridge-");
+    root.join("Tests/shared/kept").join(of).join(name)
 }
 
 pub(crate) fn kept(name: &str) -> BTreeMap<u32, Value> {

@@ -1,7 +1,7 @@
 import Foundation
 
 public struct HomeRoad: Sendable {
-    public enum By: String, Codable, Sendable { case us, them, elsewhere }
+    public enum By: String, Codable, Sendable, CaseIterable { case us, them, elsewhere }
 
     public struct Kept: Codable, Equatable, Sendable {
         public var isClosed: Bool
