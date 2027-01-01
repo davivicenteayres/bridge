@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use iroh::endpoint::{AfterHandshakeOutcome, Builder, Connection, EndpointHooks, Side, presets};
+use iroh::tls::CaTlsConfig;
 use iroh::{Endpoint, EndpointAddr, RelayConfig, RelayMap, RelayMode, RelayUrl, SecretKey};
 use noq::crypto::rustls::HandshakeData;
 use rustls::NamedGroup;
@@ -247,6 +248,7 @@ pub fn secured(identity: SecretKey, relays: &[RelayUrl], guests: Guests) -> Buil
         .secret_key(identity)
         .alpns(vec![ALPN.to_vec()])
         .relay_mode(relay_mode)
+        .ca_tls_config(CaTlsConfig::system())
         .max_tls_tickets(0)
         .hooks(Gate(guests))
 }

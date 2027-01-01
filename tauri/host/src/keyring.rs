@@ -491,6 +491,8 @@ mod tests {
     mod bridge;
     #[cfg(target_os = "linux")]
     mod two_computers;
+    #[cfg(target_os = "linux")]
+    mod two_houses;
 
     #[test]
     fn the_identity_is_made_once_and_signs_as_the_card_says() {

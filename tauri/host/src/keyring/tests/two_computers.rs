@@ -1,7 +1,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use super::bridge::Bridge;
 const PATIENCE: Duration = Duration::from_secs(90);
 const AFTER_REOPENING: Duration = Duration::from_secs(15);
 const UNTIL_NOBODY_ANSWERS: Duration = Duration::from_secs(5 * 60 + 30);
-const PROJECT: &str = "side-project";
+pub(super) const PROJECT: &str = "side-project";
 const FAKE_KIWI: &str = r#"#!/bin/sh
 cd "$HOME/.kiwi" || exit 1
 echo "$*" >>said
@@ -37,12 +37,25 @@ case "$*" in
 esac
 "#;
 
-struct Place {
-    root: PathBuf,
+pub(super) struct Windows {
+    pub(super) opener: PathBuf,
+    pub(super) killer: PathBuf,
+    pub(super) folder: String,
+}
+
+pub(super) struct Programs {
+    pub(super) host: PathBuf,
+    pub(super) claude: PathBuf,
+    pub(super) windows: Option<Windows>,
+}
+
+pub(super) struct Place {
+    pub(super) root: PathBuf,
     name: &'static str,
     controls: bool,
     bridge: Bridge,
-    preset: String,
+    pub(super) preset: String,
+    programs: Programs,
 }
 
 struct Typed {
@@ -52,8 +65,8 @@ struct Typed {
     said: Arc<Mutex<String>>,
 }
 
-struct Computer {
-    place: Place,
+pub(super) struct Computer {
+    pub(super) place: Place,
     program: Child,
     says: Arc<Mutex<ChildStdin>>,
     heard: mpsc::Receiver<Value>,
@@ -61,46 +74,128 @@ struct Computer {
     errands: u64,
 }
 
-fn given(name: &str) -> PathBuf {
+pub(super) fn given(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("no {name}")))
 }
 
 impl Place {
     fn new(name: &'static str, controls: bool) -> Self {
         let root = given("KB_TWO_FOLDER").join(name);
-        let project = root.join(PROJECT);
-        std::fs::create_dir_all(&project).unwrap();
-        let bin = root.join(".local/bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        std::fs::copy(given("KB_FAKE_CLAUDE"), bin.join("claude")).unwrap();
         let kiwi = root.join(".kiwi/bin");
         std::fs::create_dir_all(&kiwi).unwrap();
         std::fs::write(root.join(".kiwi/seat"), "").unwrap();
         std::fs::write(kiwi.join("kiwi"), FAKE_KIWI).unwrap();
         let runs = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(kiwi.join("kiwi"), runs).unwrap();
+        let programs = Programs {
+            host: given("KB_REAL_HOST"),
+            claude: given("KB_FAKE_CLAUDE"),
+            windows: None,
+        };
+        Self::with(name, root, controls, programs)
+    }
+
+    pub(super) fn with(
+        name: &'static str,
+        root: PathBuf,
+        controls: bool,
+        programs: Programs,
+    ) -> Self {
         let place = Self {
             root,
             name,
             controls,
             bridge: Bridge::default(),
             preset: Preset::built_ins().remove(0).id,
+            programs,
         };
+        let project = place.root.join(PROJECT);
+        place.makes(&project);
+        let claude = place.claude_program();
+        place.makes(claude.parent().unwrap());
+        std::fs::copy(&place.programs.claude, &claude).unwrap();
         place.claude(&["--settings", "{}"]);
-        let project = project.to_str().unwrap();
-        let said = place.types(&["folder", "add", project], "");
+        let said = place.types(&["folder", "add", &place.sees(&project)], "");
         assert!(said.contains(PROJECT), "{said}");
         place
     }
 
+    fn claude_program(&self) -> PathBuf {
+        let windows = self.programs.windows.as_ref();
+        let name = windows.map_or("claude", |_| "claude.exe");
+        self.root.join(".local/bin").join(name)
+    }
+
+    fn makes(&self, folder: &Path) {
+        if self.programs.windows.is_none() {
+            return std::fs::create_dir_all(folder).unwrap();
+        }
+        let words = ["/d", "/c", "mkdir", &self.sees(folder)];
+        let made = self.runs(Path::new("cmd.exe"), &words, &[], &self.root);
+        assert!(output(made).status.success(), "{folder:?}");
+    }
+
+    pub(super) fn sees(&self, path: &Path) -> String {
+        let inside = |it: &Windows| {
+            let rest = path.strip_prefix(&self.root).ok()?.to_str()?;
+            let whole = format!("{}\\{}", it.folder, rest.replace('/', "\\"));
+            Some(whole.trim_end_matches('\\').to_owned())
+        };
+        let windows = self.programs.windows.as_ref();
+        let plain = || path.to_str().unwrap().to_owned();
+        windows.and_then(inside).unwrap_or_else(plain)
+    }
+
+    pub(super) fn finds(&self, said: &str) -> PathBuf {
+        let Some(windows) = &self.programs.windows else {
+            return PathBuf::from(said);
+        };
+        let (start, rest) = said.split_at(windows.folder.len());
+        assert!(start.eq_ignore_ascii_case(&windows.folder), "{said}");
+        let rest = rest.replace('\\', "/");
+        self.root.join(rest.trim_start_matches('/'))
+    }
+
+    fn sets(&self) -> Vec<(&'static str, String)> {
+        let root = self.sees(&self.root);
+        if self.programs.windows.is_some() {
+            return vec![
+                ("USERPROFILE", root.clone()),
+                ("APPDATA", self.sees(&self.root.join("AppData/Roaming"))),
+                ("LOCALAPPDATA", self.sees(&self.root.join("AppData/Local"))),
+                ("KB_FAKE_CLAUDE_HOME", root),
+            ];
+        }
+        vec![
+            ("HOME", root.clone()),
+            ("XDG_DATA_HOME", self.sees(&self.root.join("data"))),
+            ("KB_FAKE_CLAUDE_HOME", root),
+        ]
+    }
+
+    fn runs(
+        &self,
+        program: &Path,
+        words: &[&str],
+        sets: &[(&str, String)],
+        folder: &Path,
+    ) -> Command {
+        let Some(windows) = &self.programs.windows else {
+            let mut plain = Command::new(program);
+            let sets = sets.iter().map(|(name, value)| (name, value));
+            plain.args(words).envs(sets).current_dir(folder);
+            return plain;
+        };
+        let mut opener = Command::new(&windows.opener);
+        opener.arg(self.sees(folder)).arg(sets.len().to_string());
+        opener.args(sets.iter().map(|(name, value)| format!("{name}={value}")));
+        opener.arg(self.sees(program)).args(words);
+        opener
+    }
+
     fn types(&self, words: &[&str], answers: &str) -> String {
-        let mut program = Command::new(given("KB_REAL_HOST"));
-        program
-            .args(words)
-            .env("HOME", &self.root)
-            .env("XDG_DATA_HOME", self.root.join("data"))
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped());
+        let mut program = self.runs(&self.programs.host, words, &self.sets(), &self.root);
+        program.stdin(Stdio::piped()).stdout(Stdio::piped());
         let mut program = program.spawn().unwrap();
         let mut keyboard = program.stdin.take().unwrap();
         keyboard.write_all(answers.as_bytes()).unwrap();
@@ -111,22 +206,17 @@ impl Place {
     }
 
     fn claude(&self, words: &[&str]) -> String {
-        let mut claude = Command::new(self.root.join(".local/bin/claude"));
-        let claude = claude
-            .args(words)
-            .env("KB_FAKE_CLAUDE_HOME", &self.root)
-            .current_dir(self.root.join(PROJECT))
-            .stdin(Stdio::null());
-        let said = claude.output().unwrap();
+        let (claude, project) = (self.claude_program(), self.root.join(PROJECT));
+        let said = output(self.runs(&claude, words, &self.sets(), &project));
         assert!(said.status.success(), "{words:?}: {said:?}");
         String::from_utf8(said.stdout).unwrap()
     }
 
-    fn agents(&self) -> Vec<Value> {
+    pub(super) fn agents(&self) -> Vec<Value> {
         serde_json::from_str(&self.claude(&["agents", "--json", "--all"])).unwrap()
     }
 
-    fn talk(&self, agent: &str) -> String {
+    pub(super) fn talk(&self, agent: &str) -> String {
         let projects = std::fs::read_dir(self.root.join(".claude/projects")).unwrap();
         let mut files = projects.map(|it| it.unwrap().path().join(format!("{agent}.jsonl")));
         let file = files.find(|it| it.is_file());
@@ -134,11 +224,26 @@ impl Place {
             .unwrap_or_default()
     }
 
-    fn git(&self, words: &[&str]) -> String {
-        git(&self.root.join(PROJECT), words)
+    pub(super) fn git(&self, words: &[&str]) -> String {
+        self.git_in(&self.root.join(PROJECT), words)
     }
 
-    fn write(&self, path: &str, text: &str) {
+    pub(super) fn git_in(&self, folder: &Path, words: &[&str]) -> String {
+        let nowhere = self
+            .programs
+            .windows
+            .as_ref()
+            .map_or("/dev/null", |_| "NUL");
+        let sets = [("GIT_CONFIG_GLOBAL", nowhere.to_owned())];
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+        let words = [&who, words].concat();
+        let name = self.programs.windows.as_ref().map_or("git", |_| "git.exe");
+        let said = output(self.runs(Path::new(name), &words, &sets, folder));
+        assert!(said.status.success(), "{words:?}: {said:?}");
+        String::from_utf8(said.stdout).unwrap().trim().to_owned()
+    }
+
+    pub(super) fn write(&self, path: &str, text: &str) {
         let path = self.root.join(PROJECT).join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
@@ -148,19 +253,16 @@ impl Place {
         std::fs::read_to_string(self.root.join(".kiwi/seat")).unwrap()
     }
 
-    fn opens(self) -> Computer {
-        let mut program = Command::new(given("KB_REAL_HOST"));
+    pub(super) fn opens(self) -> Computer {
+        let host = &self.programs.host;
+        let mut program = self.runs(host, &["--join"], &self.sets(), &self.root);
         program
-            .arg("--join")
-            .env("HOME", &self.root)
-            .env("XDG_DATA_HOME", self.root.join("data"))
-            .env("KB_FAKE_CLAUDE_HOME", &self.root)
             .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
             .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
-        if self.controls {
+        if self.controls && self.programs.windows.is_none() {
             program.env("KB_TEST_THIS_LINUX_CONTROLS", "1");
         }
         let mut program = program.spawn().unwrap();
@@ -200,13 +302,10 @@ impl Place {
 impl Typed {
     fn at(place: Place, words: &[&str]) -> Self {
         let session = session_folder(&place.root);
-        let mut program = Command::new(given("KB_REAL_HOST"));
+        let host = &place.programs.host;
+        let mut program = place.runs(host, words, &place.sets(), &place.root);
         program
-            .args(words)
-            .env("HOME", &place.root)
-            .env("XDG_DATA_HOME", place.root.join("data"))
             .env("XDG_RUNTIME_DIR", session)
-            .env("KB_FAKE_CLAUDE_HOME", &place.root)
             .env("SSL_CERT_FILE", given("KB_TWO_ROOT"))
             .env_remove("KB_TEST_THIS_LINUX_CONTROLS")
             .stdin(Stdio::piped())
@@ -327,17 +426,17 @@ impl Computer {
         }
     }
 
-    fn tells(&self, what: &Value) {
+    pub(super) fn tells(&self, what: &Value) {
         writeln!(self.says.lock().unwrap(), "{what}").unwrap();
     }
 
-    fn wants(&mut self, what: &Value) -> u64 {
+    pub(super) fn wants(&mut self, what: &Value) -> u64 {
         self.errands += 1;
         self.tells(&json!({"wants": {"errand": self.errands, "what": what}}));
         self.errands
     }
 
-    fn news(&mut self, errand: u64, name: &str) -> Value {
+    pub(super) fn news(&mut self, errand: u64, name: &str) -> Value {
         self.until(name, |line| {
             let news = &line["news"];
             let what = &news["what"];
@@ -370,12 +469,12 @@ impl Computer {
         Some(self.unread.remove(at)["news"]["what"]["ended"].clone())
     }
 
-    fn does(&mut self, what: &Value) -> Value {
+    pub(super) fn does(&mut self, what: &Value) -> Value {
         let errand = self.wants(what);
         self.news(errand, "ended")
     }
 
-    fn enters(&mut self) {
+    pub(super) fn enters(&mut self) {
         let errand = self.wants(&json!({"login": {"with": "github"}}));
         let page = self.news(errand, "openPage");
         let jar = self.place.root.join("cookies");
@@ -393,7 +492,7 @@ impl Computer {
         assert_eq!(ended["entered"]["name"], "pessoa", "{ended}");
     }
 
-    fn reopens(mut self) -> Self {
+    pub(super) fn reopens(mut self) -> Self {
         let keeps_none = Command::new("true")
             .stdin(Stdio::piped())
             .spawn()
@@ -409,28 +508,38 @@ impl Computer {
         self.place.opens()
     }
 
-    fn dies_and_reopens(mut self) -> Self {
-        self.program.kill().unwrap();
+    pub(super) fn dies(&mut self) {
+        if let Some(windows) = &self.place.programs.windows {
+            let mut kills = Command::new(&windows.killer);
+            kills.args(["/F", "/IM", "bridge-host.exe"]);
+            assert!(output(kills).status.success());
+        } else {
+            self.program.kill().unwrap();
+        }
         self.program.wait().unwrap();
+    }
+
+    pub(super) fn dies_and_reopens(mut self) -> Self {
+        self.dies();
         self.place.opens()
     }
 
-    fn agent(&self, name: &str) -> Option<Value> {
+    pub(super) fn agent(&self, name: &str) -> Option<Value> {
         let mut agents = self.place.agents().into_iter();
         agents.find(|it| it["name"] == name)
     }
 
-    fn id_of(&self, name: &str) -> String {
+    pub(super) fn id_of(&self, name: &str) -> String {
         let agent = self.agent(name);
         let agent = agent.unwrap_or_else(|| panic!("no {name} in {:?}", self.place.agents()));
         agent["sessionId"].as_str().unwrap().to_owned()
     }
 
-    fn declines(&self, does: bool) {
+    pub(super) fn declines(&self, does: bool) {
         self.place.bridge.chip.lock().unwrap().declines = does;
     }
 
-    fn is_held_until_the_person_says_yes(&mut self, other: &str) {
+    pub(super) fn is_held_until_the_person_says_yes(&mut self, other: &str) {
         self.declines(true);
         let until = Instant::now() + PATIENCE;
         loop {
@@ -453,7 +562,7 @@ impl Computer {
         took
     }
 
-    fn reaches(&mut self, other: &str) -> Value {
+    pub(super) fn reaches(&mut self, other: &str) -> Value {
         let until = Instant::now() + PATIENCE;
         loop {
             let ended = self.does(&json!({"agents": {"on": other}}));
@@ -477,7 +586,12 @@ fn types(one: &Computer, errand: u64, number: &str) {
     one.tells(&json!({"typed": {"errand": errand, "number": number}}));
 }
 
-fn join(one: &mut Computer, here: u64, other: &mut Computer, is_right: bool) -> [Value; 2] {
+pub(super) fn join(
+    one: &mut Computer,
+    here: u64,
+    other: &mut Computer,
+    is_right: bool,
+) -> [Value; 2] {
     let there = other.wants(&json!("join"));
     let shown_there = shown(&other.news(there, "met"));
     let shown_here = shown(&one.news(here, "met"));
@@ -595,15 +709,8 @@ fn waits_while_the_other_gives_up(one: &mut Computer, other: &mut Computer) -> u
     panic!("it never waited for another try");
 }
 
-fn git(folder: &Path, words: &[&str]) -> String {
-    let mut git = Command::new("git");
-    git.args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-        .args(words)
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .current_dir(folder);
-    let said = git.output().unwrap();
-    assert!(said.status.success(), "{words:?}: {said:?}");
-    String::from_utf8(said.stdout).unwrap().trim().to_owned()
+fn output(mut program: Command) -> Output {
+    program.stdin(Stdio::null()).output().unwrap()
 }
 
 fn files_with(folder: &Path, what: &str) -> Vec<PathBuf> {
@@ -625,13 +732,13 @@ fn files_with(folder: &Path, what: &str) -> Vec<PathBuf> {
     found
 }
 
-fn seen(home: &mut Computer, on: &Value, agent: &str) -> Value {
+pub(super) fn seen(home: &mut Computer, on: &Value, agent: &str) -> Value {
     let looked = home.does(&json!({"code": {"on": on, "agent": agent}}));
     assert!(looked["code"]["seen"].is_string(), "{looked}");
     looked["code"]["seen"].clone()
 }
 
-fn asks_first(home: &mut Computer, errand: u64) -> (String, Value) {
+pub(super) fn asks_first(home: &mut Computer, errand: u64) -> (String, Value) {
     home.until("a question or the end", |line| {
         let news = &line["news"];
         let which = ["leavesSeat", "ordersClaude", "ended"];
@@ -644,7 +751,7 @@ fn asks_first(home: &mut Computer, errand: u64) -> (String, Value) {
     .unwrap()
 }
 
-fn until_true(what: &str, is_true: impl Fn() -> bool) {
+pub(super) fn until_true(what: &str, is_true: impl Fn() -> bool) {
     let until = Instant::now() + PATIENCE;
     while !is_true() {
         assert!(Instant::now() < until, "never: {what}");
@@ -652,7 +759,7 @@ fn until_true(what: &str, is_true: impl Fn() -> bool) {
     }
 }
 
-fn is_untouched(home: &Computer) {
+pub(super) fn is_untouched(home: &Computer) {
     let place = &home.place;
     assert_eq!(place.git(&["branch", "--show-current"]), "main");
     assert_eq!(place.git(&["status", "--porcelain"]), "");
@@ -746,7 +853,10 @@ fn moves_with_its_code(
     let apart = PathBuf::from(here["cwd"].as_str().unwrap());
     assert_ne!(apart, home.place.root.join(PROJECT));
     let read = |path: &str| std::fs::read_to_string(apart.join(path)).ok();
-    assert_eq!(git(&apart, &["branch", "--show-current"]), "work");
+    assert_eq!(
+        home.place.git_in(&apart, &["branch", "--show-current"]),
+        "work"
+    );
     assert_eq!(read("a.txt").as_deref(), Some("changed\n"));
     assert_eq!(read("b.txt").as_deref(), Some("committed\n"));
     assert_eq!(read("new.txt").as_deref(), Some("new\n"));
@@ -792,7 +902,7 @@ fn moves_with_its_code(
     home
 }
 
-fn text(value: &Value) -> String {
+pub(super) fn text(value: &Value) -> String {
     value.as_str().unwrap().to_owned()
 }
 
@@ -803,11 +913,11 @@ fn the_server_answers(does: bool) {
     assert!(told.unwrap().success());
 }
 
-fn step(what: &str) {
+pub(super) fn step(what: &str) {
     eprintln!("dois computadores: {what}");
 }
 
-fn is_listed(list: &Value, agent: &str) -> bool {
+pub(super) fn is_listed(list: &Value, agent: &str) -> bool {
     let agents = list["agents"].as_array().unwrap();
     agents.iter().any(|it| it["id"] == agent)
 }
