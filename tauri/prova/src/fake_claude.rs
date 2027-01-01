@@ -408,6 +408,7 @@ impl Fake {
         for (mark, value) in marks(text) {
             match mark {
                 "diz" => value.clone_into(&mut said),
+                "lembra" => said = remembers(&file)?,
                 "subagente" => {
                     line(
                         &side.join("subagents").join(format!("agent-{value}.jsonl")),
@@ -513,6 +514,27 @@ impl Fake {
 
 fn here() -> Result<String, Refusal> {
     Ok(std::env::current_dir()?.to_string_lossy().into_owned())
+}
+
+fn remembers(conversation: &Path) -> Result<String, Refusal> {
+    let all = std::fs::read_to_string(conversation)?;
+    let word = |before: &str, line: &Value| {
+        let text = line["message"]["content"].as_str()?;
+        let (_, rest) = text.split_once(before)?;
+        rest.split([' ', ']', '`']).next().map(str::to_owned)
+    };
+    let lines = all
+        .lines()
+        .rev()
+        .filter_map(|line| serde_json::from_str(line).ok());
+    let asked: Vec<Value> = lines
+        .filter(|line: &Value| line["type"] == "user")
+        .collect();
+    let last = |before| asked.iter().find_map(|line| word(before, line));
+    match (last("`cat "), last("[kb:diz ")) {
+        (Some(file), Some(step)) => Ok(format!("{file} {step}")),
+        _ => refuse("fake-claude: não achei na conversa o que fazia."),
+    }
 }
 
 fn big(name: &str, size: usize) -> Vec<u8> {

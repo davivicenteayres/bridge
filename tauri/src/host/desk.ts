@@ -289,7 +289,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "orders" | "seat" | "noClaude" | null = null,
+  shows: "stuck" | "big" | "orders" | "seat" | "noClaude" | "nobody" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -299,7 +299,7 @@ export function demoDesk(
   };
   let tell = unheard;
   let last = 0;
-  let known = demoList;
+  let known = shows === "nobody" ? { ...demoList, agents: [] } : demoList;
   const going = new Set<number>();
   const without = (gone: string) => {
     known = { ...known, agents: known.agents.filter((agent) => agent.id !== gone) };

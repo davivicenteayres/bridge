@@ -794,6 +794,35 @@ async fn between_two_that_control_the_power_stays_only_with_a_marked_preset() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_folder_is_never_trusted_for_what_comes_from_one_that_only_receives() {
+    for brings in [false, true] {
+        for from_one_that_controls in [true, false] {
+            let case = format!("{brings} {from_one_that_controls}");
+            let (here, there) = pair(brings);
+            both_control(&here, &there);
+            let to = if brings { &here } else { &there };
+            if !from_one_that_controls {
+                to.hands.these_control(BTreeSet::new());
+            }
+            powers(to, false, false, true);
+            let settings = to.place.0.join("KiwiBridge").join("settings.json");
+            fs::write(settings, r#"{"aceitaAvisos":true}"#).unwrap();
+            to.agent().is_folder_trusted = false;
+            let wire = Wire::new(&there, None);
+            let moved = go(&here, &wire, brings).await;
+            let (arrival, asked) = if from_one_that_controls {
+                (Arrival::Awake, 1)
+            } else {
+                (Arrival::Asleep, 0)
+            };
+            assert_eq!(moved, Moved::Arrived(arrival), "{case}");
+            assert_eq!(to.agent().asked_to_trust, asked, "{case}");
+            assert_eq!(to.agent().is_folder_trusted, asked == 1, "{case}");
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_talk_that_was_where_only_orders_come_in_never_gets_the_power_back() {
     let server = MachineId::new([9; 32]);
     let (here, there) = pair(false);
