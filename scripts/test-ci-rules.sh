@@ -2,7 +2,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-parts="tauri-build tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh"
+parts="tauri-build tauri-buttons tauri-checks tauri-login tauri-smoke tauri-update tauri-weigh"
 needs() {
   jq -n --arg changes "$1" --arg decided "$2" --arg tauri "$3" --arg mac "${4:-success}" --arg prints "${5:-$3}" --arg wants "${6-true}" --arg parts "$parts" '{
     changes: {result: $changes, outputs: ((if $decided == "" then {} else {tauri: $decided} end) + (if $wants == "" then {} else {mac: $wants} end))},
@@ -200,6 +200,8 @@ done
 for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tray" "scripts/pack-installer.sh tauri/target/release/bundle/nsis tauri/target/installer" ./scripts/size-tauri.ps1; do
   in_job tauri-smoke "run: $run"
 done
+in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
+in_job mac-prints 'run: scripts/quiet-mac.sh'
 in_job tauri-update 'run: ./scripts/update-windows.ps1 -Before $env:BEFORE'
 in_job tauri-update 'run: ./scripts/erase-windows.ps1'
 in_job tauri-weigh 'run: ./scripts/weigh-tauri.ps1 ${{ matrix.args }}'
