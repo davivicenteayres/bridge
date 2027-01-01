@@ -23,11 +23,11 @@ foreach ($flag in @("names", "approval", "approval-message", "shared-folder", "f
 foreach ($part in @("login", "film")) { $screens["first-$part"] = @("--demo-first-open", $part) }
 if ($screens.Count -lt 50) { throw "esperava pelo menos 50 telas, e li $($screens.Count) do smoke." }
 
-function Get-Words([System.Diagnostics.Process]$app) {
-  $app.Refresh()
-  if ($app.HasExited) { throw "a Bridge fechou sozinha." }
-  if ($app.MainWindowHandle -eq [IntPtr]::Zero) { return @() }
-  $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+function Get-Words([System.Diagnostics.Process]$bridge) {
+  $bridge.Refresh()
+  if ($bridge.HasExited) { throw "a Bridge fechou sozinha." }
+  if ($bridge.MainWindowHandle -eq [IntPtr]::Zero) { return @() }
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($bridge.MainWindowHandle)
   foreach ($element in @($window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))) {
     try {
       "$($element.Current.Name)" -replace '\s+', ' '
@@ -51,20 +51,20 @@ $wrong = @()
 $cleared = $false
 foreach ($name in $screens.Keys) {
   $options = @("--demo", "--demo-language", "en", "--demo-light", "--demo-text-size", $Size) + $screens[$name]
-  $app = Start-Process -FilePath $App -ArgumentList $options -PassThru
-  $null = $app.Handle
+  $bridge = Start-Process -FilePath $App -ArgumentList $options -PassThru
+  $null = $bridge.Handle
   try {
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $before = ""
     $words = @()
     while ($clock.Elapsed.TotalSeconds -lt $LoadSeconds) {
       Start-Sleep -Milliseconds 1200
-      $words = @(Get-Words $app | Where-Object { $_.Trim() } | Select-Object -Unique)
+      $words = @(Get-Words $bridge | Where-Object { $_.Trim() } | Select-Object -Unique)
       $now = $words -join "`n"
       if ($words.Count -ge 12 -and $now -ceq $before) { break }
       $before = $now
     }
-    if (-not $cleared) { Clear-OtherWindows $app.Id; $cleared = $true }
+    if (-not $cleared) { Clear-OtherWindows $bridge.Id; $cleared = $true }
     Save-Window "en-$Size-$name"
     $file = Join-Path $Shots "en-$Size-$name.txt"
     [System.IO.File]::WriteAllLines($file, [string[]]$words)
@@ -73,7 +73,7 @@ foreach ($name in $screens.Keys) {
     Write-Host "english-windows: $name, $($words.Count) textos, $(if ($LASTEXITCODE -eq 0) { 'nenhum em português' } else { "$($said.Count) a ver" })"
   }
   finally {
-    if (-not $app.HasExited) { & taskkill /PID $app.Id /T /F | Out-Null }
+    if (-not $bridge.HasExited) { & taskkill /PID $bridge.Id /T /F | Out-Null }
   }
 }
 $global:LASTEXITCODE = 0
