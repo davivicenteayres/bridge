@@ -32,6 +32,7 @@ import Testing
         case text(String)
         case number(UInt64)
         case object([String: JSON])
+        case flag(Bool)
         case nothing
 
         init(from decoder: any Decoder) throws {
@@ -40,6 +41,8 @@ import Testing
                 self = .nothing
             } else if let text = try? container.decode(String.self) {
                 self = .text(text)
+            } else if let flag = try? container.decode(Bool.self) {
+                self = .flag(flag)
             } else if let number = try? container.decode(UInt64.self) {
                 self = .number(number)
             } else {

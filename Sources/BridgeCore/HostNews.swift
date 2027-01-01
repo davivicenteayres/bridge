@@ -52,7 +52,7 @@ public enum HostWhy: String, Sendable, Decodable, CaseIterable {
     case codeLosesCommits, codeBranchElsewhere, codeNames, codeTooBig, codeLink, codeNewFiles
     case codeNotAccepted, codeNotUndone, codeUnread
     case talkChanged, didNotLeave, noRoom, talkTwice, talkNotTheSame, folderName, copyAwake, stillRunning
-    case moving, oneAtATime, crossingClosed, crossingsUnread, failed, notYet
+    case moving, oneAtATime, crossingClosed, wentElsewhere, crossingsUnread, failed, notYet
     case noClaude, noClaudeOnServer, noClaudeHere
 
     public var isNoClaude: Bool { self == .noClaude || self == .noClaudeOnServer || self == .noClaudeHere }
