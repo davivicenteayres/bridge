@@ -378,8 +378,20 @@ async fn written_over(repo: &Repo, before: &Before) -> Result<Vec<String>, CodeW
         let entries = repo.entries(tree).await?.into_iter();
         paths.extend(entries.map(|entry| entry.path));
     }
-    paths.retain(|path| fs::symlink_metadata(repo.folder().join(path)).is_ok());
+    paths.retain(|path| is_in_the_folder(repo.folder(), path));
     Ok(paths.into_iter().collect())
+}
+
+fn is_in_the_folder(folder: &Path, path: &str) -> bool {
+    let mut place = folder.to_owned();
+    let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
+    for part in above.split('/').filter(|part| !part.is_empty()) {
+        place.push(part);
+        if !fs::symlink_metadata(&place).is_ok_and(|it| it.is_dir()) {
+            return false;
+        }
+    }
+    fs::symlink_metadata(place.join(name)).is_ok()
 }
 
 async fn made_meanwhile(

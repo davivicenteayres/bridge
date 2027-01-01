@@ -291,6 +291,58 @@ async fn undoing_keeps_what_git_ignores_and_the_undoing_would_write_over() {
     }
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn undoing_goes_past_a_folder_that_became_a_link_and_leaves_what_is_behind_it() {
+    let two = Two::new();
+    two.write("here/sub/one.txt", "one\n");
+    let photo = two.carry("here", "there").await;
+    let there = two.repo("there").await;
+    let before = two.state("there");
+    two.put("there", &photo).await.unwrap();
+    two.write("outside/one.txt", "not of the project\n");
+    fs::remove_dir_all(two.at("there/sub")).unwrap();
+    std::os::unix::fs::symlink(two.at("outside"), two.at("there/sub")).unwrap();
+    let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+    let link = format!("{}:sub", kept.unwrap().as_str());
+    assert!(two.git("there", &["show", &link]).ends_with("outside"));
+    assert!(
+        two.at("there/sub").is_symlink(),
+        "the link of the person stays"
+    );
+    fs::remove_file(two.at("there/sub")).unwrap();
+    assert_eq!(two.state("there"), before);
+    assert_eq!(two.read("outside/one.txt"), "not of the project\n");
+}
+
+#[tokio::test]
+async fn undoing_keeps_the_files_of_a_folder_that_became_a_repo() {
+    for (has_commit, is_reset) in [(true, false), (false, false), (true, true), (false, true)] {
+        let two = Two::new();
+        two.write("here/sub/one.txt", "one\n");
+        let photo = two.carry("here", "there").await;
+        let there = two.repo("there").await;
+        two.put("there", &photo).await.unwrap();
+        two.write("there/sub/one.txt", "changed meanwhile\n");
+        two.git("there/sub", &["init", "-q"]);
+        if has_commit {
+            two.save("there/sub", "inner");
+        }
+        if is_reset {
+            two.git("there", &["reset", "-q"]);
+        }
+        let kept = undo(&there, &agent(), &two.at("crossing")).await;
+        if !has_commit && is_reset {
+            assert_eq!(kept, Err(CodeWhy::NotUndone), "git does not read it");
+            assert_eq!(two.read("there/sub/one.txt"), "changed meanwhile\n");
+            continue;
+        }
+        let kept = kept.unwrap().unwrap();
+        let mine = format!("{}:sub/one.txt", kept.as_str());
+        assert_eq!(two.git("there", &["show", &mine]), "changed meanwhile");
+    }
+}
+
 #[tokio::test]
 async fn undoing_keeps_a_commit_made_meanwhile_even_with_nothing_else_changed() {
     let two = Two::new();

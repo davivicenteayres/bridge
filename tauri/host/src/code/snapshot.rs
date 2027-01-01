@@ -167,7 +167,13 @@ pub(super) async fn tree_with(
     }
     let written = async {
         said(repo.run(&["add", "-A"], Some(scratch), None).await)?;
-        if !ignored_too.is_empty() {
+        let (inner, ours): (Vec<&String>, Vec<&String>) = ignored_too
+            .iter()
+            .partition(|path| is_in_an_inner_repo(repo.folder(), path));
+        for path in inner {
+            keep_as_it_is(repo, scratch, path).await?;
+        }
+        if !ours.is_empty() {
             let words = [
                 "--literal-pathspecs",
                 "add",
@@ -175,7 +181,8 @@ pub(super) async fn tree_with(
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
             ];
-            let paths = ignored_too.join("\0").into_bytes();
+            let ours: Vec<&str> = ours.into_iter().map(String::as_str).collect();
+            let paths = ours.join("\0").into_bytes();
             said(repo.run(&words, Some(scratch), Some(paths)).await)?;
         }
         said(repo.run(&["write-tree"], Some(scratch), None).await)
@@ -183,6 +190,22 @@ pub(super) async fn tree_with(
     .await;
     fs::remove_file(scratch)?;
     Sha::new(&written?).ok_or(CodeWhy::Git)
+}
+
+fn is_in_an_inner_repo(folder: &Path, path: &str) -> bool {
+    let inside = Path::new(path).ancestors().skip(1);
+    let mut above = inside.filter(|it| !it.as_os_str().is_empty());
+    above.any(|it| fs::symlink_metadata(folder.join(it).join(".git")).is_ok())
+}
+
+async fn keep_as_it_is(repo: &Repo, scratch: &Path, path: &str) -> Result<(), CodeWhy> {
+    if !fs::symlink_metadata(repo.folder().join(path))?.is_file() {
+        return Err(CodeWhy::InnerRepo);
+    }
+    let content = said(repo.git(&["hash-object", "-w", "--", path]).await)?;
+    let entry = format!("100644,{content},{path}");
+    let words = ["update-index", "--add", "--replace", "--cacheinfo", &entry];
+    said(repo.run(&words, Some(scratch), None).await).map(drop)
 }
 
 pub(super) async fn committed(
