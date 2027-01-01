@@ -49,6 +49,7 @@ final class FakeNativeWindows: NativeWindows {
         var refusesToLeave = false
         var isDead = false
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
         var cut = CutAfterCommit()
     }
 
@@ -236,6 +237,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        await state.withLock { $0.meanwhile }?()
         guard goes("resume") else { return .failure(.failed("o Windows não respondeu")) }
         let job = FileManager.default.fileExists(atPath: jobFolder)
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
@@ -270,6 +272,7 @@ final class FakeMac: CommandRunner {
         var worktree: String?
         var cut = CutAfterCommit()
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
         var isDead = false
     }
 
@@ -294,6 +297,7 @@ final class FakeMac: CommandRunner {
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = arguments.dropFirst(6).map(plainWord)
+        if claude.first == "--resume" { await state.withLock { $0.meanwhile }?() }
         guard state.withLock({ $0.pulse })?("mac \(claude.first ?? "")") ?? true else { return CommandResult(exitCode: 1, stderr: "a Bridge fechou") }
         switch claude.first {
         case "agents":
