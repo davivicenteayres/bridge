@@ -6,7 +6,7 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Histórico", subtitle: "Cada vez que o Windows foi liberado, quem estava rodando e quem voltou")
+            PageHeader(title: Words.PastPauses.title, subtitle: Words.PastPauses.about)
 
             if let history = model.history {
                 if !history.problems.isEmpty {
@@ -14,8 +14,8 @@ struct HistoryView: View {
                 }
                 if history.sessions.isEmpty {
                     ContentUnavailableView(
-                        "O Windows ainda não foi liberado nenhuma vez", systemImage: "pause.circle",
-                        description: Text("Aparece aqui cada vez que ele for liberado.")
+                        Words.PastPauses.none, systemImage: "pause.circle",
+                        description: Text(Words.PastPauses.showsHere)
                     )
                     .frame(maxWidth: .infinity, minHeight: 220)
                 } else {
@@ -44,7 +44,7 @@ struct GameModeCard: View {
                 Text(summary).scaledFont(.callout) { $0.weight(.semibold) }.foregroundStyle(summaryColor)
             }
             if session.agents.isEmpty {
-                Text("Nenhum agente rodava").scaledFont(.callout).foregroundStyle(.secondary)
+                Text(Words.PastPauses.noneRan).scaledFont(.callout).foregroundStyle(.secondary)
             } else {
                 FlowRow(items: session.agents)
             }
@@ -56,16 +56,16 @@ struct GameModeCard: View {
 
     private var title: String {
         guard let end = session.endedAt else {
-            if session.isOpen { return "Desde \(Format.day(session.startedAt)) · o Windows ainda está livre" }
-            return "\(Format.day(session.startedAt)) · terminou sem retomar"
+            if session.isOpen { return Words.PastPauses.stillOpen(since: Format.day(session.startedAt)) }
+            return Words.PastPauses.neverResumed(since: Format.day(session.startedAt))
         }
         return "\(Format.day(session.startedAt)) → \(Format.day(end)) · \(Format.span(session.startedAt, end))"
     }
 
     private var summary: String {
         if session.agents.isEmpty { return "" }
-        if session.isOpen { return "\(Format.plural(session.agents.count, "agente", "agentes")) esperando" }
-        return "\(session.returnedCount) de \(session.agents.count) voltaram"
+        if session.isOpen { return Words.PastPauses.waiting(count: session.agents.count) }
+        return Words.PastPauses.cameBack(back: "\(session.returnedCount)", all: "\(session.agents.count)")
     }
 
     private var summaryColor: AnyShapeStyle {
@@ -119,9 +119,9 @@ struct FlowRow: View {
 
     private func label(_ s: ReturnState) -> String {
         switch s {
-        case .returned: "voltou"
-        case .notSeen: "sem sinal"
-        case .pending: "esperando"
+        case .returned: Words.PastPauses.returned
+        case .notSeen: Words.PastPauses.notSeen
+        case .pending: Words.PastPauses.pending
         }
     }
 }
