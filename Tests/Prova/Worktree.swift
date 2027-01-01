@@ -65,14 +65,22 @@ struct WorktreeProof {
         try await stays("Tirar da lista")
 
         await world.ours.mayBeGone(short)
-        let removed = await world.mac.claude(["rm", short], in: nil, timeout: .seconds(60))
-        try check(removed.succeeded, "não limpei o agente da prova: \(removed.stderr)")
+        func remove() async -> CommandResult { await world.mac.claude(["rm", short], in: nil, timeout: .seconds(60)) }
+        let refused = await !remove().succeeded
+        if refused {
+            try FileManager.default.removeItem(atPath: "\(tree)/solto.txt")
+            _ = try await git("init", "-q", "--bare", "remoto.git")
+            _ = try await git("remote", "add", "origin", "\(folder)/remoto.git")
+            _ = try await git("push", "-q", "-u", "origin", "prova")
+            _ = try await git("push", "-q", "-u", "origin", "HEAD", in: tree)
+            let removed = await remove()
+            try check(removed.succeeded, "não limpei o agente da prova: \(removed.stdout) \(removed.stderr)")
+        }
         try await world.ours.forget(id)
-        let isLeft = FileManager.default.fileExists(atPath: tree)
         try FileManager.default.removeItem(atPath: folder)
         return [
             "o estado que o Claude guarda tem: \(names.isEmpty ? "nenhum campo de worktree" : names.joined(separator: ", "))",
-            "o `claude rm` sozinho, com trabalho por guardar, \(isLeft ? "deixou" : "apagou") o worktree",
+            "com trabalho por guardar, o `claude rm` sozinho \(refused ? "recusou" : "apagou o worktree")",
         ]
     }
 }

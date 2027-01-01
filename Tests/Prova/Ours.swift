@@ -39,6 +39,7 @@ actor Ours {
     let file: URL
     private(set) var agents: [Agent]
     private(set) var sent: Set<String> = []
+    private(set) var seen: [String: String] = [:]
 
     init(mac: any Computer, windows: any Computer, file: URL) throws {
         computers = [.mac: mac, .windows: windows]
@@ -87,7 +88,13 @@ actor Ours {
 
     func look(_ sessionID: String, on side: Side) async throws -> BackgroundSession? {
         try mine(sessionID)
-        return try await list(side).first { $0.sessionID == sessionID }
+        let now = try await list(side).first { $0.sessionID == sessionID }
+        seen[sessionID] =
+            now.map {
+                "\($0.name ?? "sem nome") no \(side.rawValue): status \($0.status.map { "\($0)" } ?? "nenhum"), state \($0.state), "
+                    + "waitingFor \($0.waitingFor ?? "nada"), pid \($0.pid.map(String.init) ?? "nenhum")"
+            } ?? "\(sessionID.prefix(8)) fora da lista do \(side.rawValue)"
+        return now
     }
 
     func say(_ text: String, to sessionID: String, on side: Side) async throws -> MessageOutcome {

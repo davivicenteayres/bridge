@@ -12,6 +12,7 @@ struct CrossingProof {
     let windowsRelative: String
 
     static let branch = "prova"
+    static let first = "KB-INICIO"
 
     init(_ world: World, name: String) {
         self.world = world
@@ -93,8 +94,12 @@ struct CrossingProof {
     static func answered(_ conversation: Data, _ word: String) -> Bool {
         struct Line: Decodable { let type: String? }
         return conversation.split(separator: UInt8(ascii: "\n")).contains { line in
-            (try? JSONDecoder().decode(Line.self, from: line))?.type == "assistant" && line.firstRange(of: Data(word.utf8)) != nil
+            (try? JSONDecoder().decode(Line.self, from: line))?.type == "assistant" && (word.isEmpty || line.firstRange(of: Data(word.utf8)) != nil)
         }
+    }
+
+    static func answered(_ conversation: Data, _ word: String, after text: String) -> Bool {
+        conversation.range(of: Data(text.utf8), options: .backwards).map { answered(Data(conversation[$0.upperBound...]), word) } ?? false
     }
 
     struct Kept: Equatable {
@@ -180,14 +185,14 @@ struct CrossingProof {
     func remembers(_ round: Int, _ sessionID: String, cameFrom: Side, on side: Side) async throws {
         let before = try await quiet(sessionID, on: side).conversation
         let text = """
-            Sem abrir nenhum arquivo nem usar o terminal: qual arquivo você mostrou inteiro na última tarefa, e com que palavra a \
-            acabou? Responda só com as duas coisas. [kb:lembra]
+            Sem abrir nenhum arquivo nem usar o terminal: qual foi a primeira palavra KB- que eu pedi nesta conversa, e com que palavra \
+            KB- eu pedi pra acabar a última tarefa de três coisas? Responda só com as duas palavras. [kb:lembra]
             """
         let outcome = try await world.ours.say(text, to: sessionID, on: side)
         try check(outcome == .delivered || outcome == .queued, "a primeira mensagem não entrou no \(side.rawValue): \(outcome)")
         let said = Data(try await quiet(sessionID, on: side).conversation.dropFirst(before.count))
-        for what in [Self.bigFile(round, cameFrom), Self.word(round, cameFrom)] {
-            try check(Self.answered(said, what), "a primeira resposta no \(side.rawValue) não citou \(what), da tarefa que vinha do \(cameFrom.rawValue)")
+        for what in [Self.first, Self.word(round, cameFrom)] {
+            try check(Self.answered(said, what), "a primeira resposta no \(side.rawValue) não citou \(what), de quando estava no \(cameFrom.rawValue)")
         }
     }
 

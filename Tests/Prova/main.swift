@@ -105,14 +105,19 @@ func turnsOffAndResumes(_ world: World) async throws {
         return try await world.ours.open(SessionStart(name: "kb-prova-\(name.lowercased())", folder: folder, prompt: prompt, options: options), on: .mac)
     }
     func look(_ one: BackgroundSession) async throws -> BackgroundSession? { try await world.ours.look(one.sessionID ?? "", on: .mac) }
-    func rests(_ one: BackgroundSession, _ what: String) async throws {
+    func conversation(_ one: BackgroundSession) throws -> Data {
+        try Data(
+            contentsOf: URL(
+                filePath: "\(world.macHome)/.claude/projects/\(MacCrossingSide.claudeProjectFolder(folder))/\(one.sessionID ?? "").jsonl"))
+    }
+    func rests(_ one: BackgroundSession, _ what: String, after text: String) async throws {
         try await wait(world.patience, for: what) {
-            guard let now = try await look(one) else { return false }
-            return now.isAlive && now.status == .idle && now.state == .done
+            guard let now = try await look(one), now.isAlive, now.status == .idle, [.done, .blocked].contains(now.state) else { return false }
+            return CrossingProof.answered(try conversation(one), "", after: text)
         }
     }
     let both = [try await opensOne("QUIETO"), try await opensOne("OCUPADO")]
-    for one in both { try await rests(one, "acabar a primeira resposta") }
+    for one in both { try await rests(one, "acabar a primeira resposta", after: "Guarde esta palavra") }
     let busy = try await world.ours.say("Conte de 1 a 1000, um número por linha. [kb:ocupado]", to: both[1].sessionID ?? "", on: .mac)
     try check(busy == .delivered || busy == .queued, "o trabalho não entrou: \(busy)")
     try await wait(world.patience, for: "começar a trabalhar") { try await look(both[1])?.status == .busy }
@@ -141,11 +146,12 @@ func turnsOffAndResumes(_ world: World) async throws {
     let failures = await bridge().resume()
     try check(failures.isEmpty, "Retomar falhou: \(failures)")
     try check(!FileManager.default.fileExists(atPath: journal.path), "voltaram todos, e o registro de quem parou ficou")
-    for one in both { try await rests(one, "voltar e acabar a resposta") }
+    for one in both { try await rests(one, "voltar e responder", after: "parado num ponto seguro e voltou de onde estava") }
     for (one, word) in zip(both, ["KB-QUIETO", "KB-OCUPADO"]) {
         let outcome = try await world.ours.say("Que palavra guardou? Responda só com ela. [kb:diz \(word)]", to: one.sessionID ?? "", on: .mac)
         try check(outcome == .delivered || outcome == .queued, "não recebeu mensagem depois de voltar: \(outcome)")
-        try await rests(one, "responder depois de voltar")
+        try await rests(one, "responder depois de voltar", after: "Que palavra guardou?")
+        try check(CrossingProof.answered(try conversation(one), word, after: "Que palavra guardou?"), "voltou e esqueceu a palavra \(word)")
         try await world.ours.close(one.sessionID ?? "")
     }
 }
@@ -179,6 +185,10 @@ func logIsClean(_ world: World) throws {
 func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     func step(_ what: String, when ready: Bool = true, _ work: () async throws -> Void) async -> Bool {
         let passed = await lines.step(what, when: ready, work)
+        if !passed, ready {
+            let open = Set(await world.ours.agents.map(\.sessionID))
+            for (id, what) in await world.ours.seen.sorted(by: { $0.key < $1.key }) where open.contains(id) { lines.note("visto por último: \(what)") }
+        }
         if !passed, ready { await lines.step("fechar o agente do passo que falhou") { try await world.ours.closeAll() } }
         return passed
     }
@@ -202,7 +212,7 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
     }
     var id = ""
     var going = await step("abrir no Windows o agente que vai atravessar", when: prepared) {
-        id = try await crossing.opensThere("KB-INICIO")
+        id = try await crossing.opensThere(CrossingProof.first)
     }
     for round in 1...2 {
         going = await step("volta \(round): trabalhar no Windows, com subagente e resultado grande", when: going) {

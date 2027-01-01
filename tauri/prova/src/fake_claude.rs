@@ -573,9 +573,12 @@ fn remembers(conversation: &Path) -> Result<String, Refusal> {
     let asked: Vec<Value> = lines
         .filter(|line: &Value| line["type"] == "user")
         .collect();
-    let last = |before| asked.iter().find_map(|line| word(before, line));
-    match (last("`cat "), last("[kb:diz ")) {
-        (Some(file), Some(step)) => Ok(format!("{file} {step}")),
+    let words: Vec<String> = asked
+        .iter()
+        .filter_map(|line| word("[kb:diz ", line))
+        .collect();
+    match (words.last(), words.first()) {
+        (Some(first), Some(last)) => Ok(format!("{first} {last}")),
         _ => refuse("fake-claude: não achei na conversa o que fazia."),
     }
 }
