@@ -1,0 +1,73 @@
+name: ensaio das provas pequenas
+on:
+  push:
+    branches: [ensaio-provas]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  quiet:
+    runs-on: macos-26
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - run: 53189644330
+            sha: f89eee12d76580a0e92806abb60e6b28f49baab3
+          - run: 53144562503
+            sha: b298f41396b5ead1d77750cb3bdcb3ec66d9edb7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ matrix.run }} -R "$GITHUB_REPOSITORY" -n mac-app-${{ matrix.sha }} -D build/to-print
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - run: scripts/quiet-mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: quiet-${{ matrix.sha }}
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 2
+  buttons:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            tauri/target
+          key: tauri-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tauri/rust-toolchain.toml', 'tauri/Cargo.lock') }}
+      - shell: bash
+        working-directory: tauri
+        run: |
+          rustup toolchain install
+          cargo build --locked -p bridge-prova --bin fake-claude
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 53201577933 -R "$GITHUB_REPOSITORY" -n tauri-windows-app-67efbb48b791fd3aea2698c847b0724998c90d64 -D app
+      - shell: pwsh
+        run: |
+          $app = @(Get-ChildItem app -Recurse -Filter bridge.exe)[0].FullName
+          ./scripts/buttons-windows.ps1 -App $app -Fake tauri/target/debug/fake-claude.exe -Shots shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: buttons
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 2
