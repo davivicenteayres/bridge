@@ -383,6 +383,9 @@ fn it_is_kept_for_this_identity_alone_and_nobody_else_can_read_it() {
     }
     let same = AboutYou::at(&a.folder, a.here, Box::new(|| 1000), never());
     assert_eq!(same.you(), a.about.you());
+    assert!(is_in_an_account(&a.folder));
+    a.about.leaves(true);
+    assert!(!is_in_an_account(&a.folder));
     let other = MachineId::new([9; 32]);
     let new = AboutYou::at(&a.folder, other, Box::new(|| 1000), never());
     assert_eq!((new.you().name, new.you().photo), (None, None));

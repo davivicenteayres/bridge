@@ -164,6 +164,10 @@ impl Kept {
     }
 }
 
+pub fn is_in_an_account(folder: &Path) -> bool {
+    kept::read::<Kept>(folder, FILE).is_some_and(|it| it.is_in)
+}
+
 impl AboutYou {
     pub fn at(folder: &Path, here: MachineId, clock: Clock, fetches: Fetches) -> Arc<Self> {
         let kept = kept::read::<Kept>(folder, FILE).filter(|it| it.owner == here);

@@ -354,7 +354,7 @@ struct ProfileDemo: View {
         case .profileDelete: .delete
         case .profileRemoved: .removed
         case .profileSwitch: .change
-        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .enter, .enterOther, .enterSwitched: nil
+        case .profile, .profileMarked, .profileElsewhere, .profileBlocked, .profilePhoto, .profileAway, .enter, .enterOther, .enterSwitched: nil
         }
     }
 
@@ -363,6 +363,7 @@ struct ProfileDemo: View {
         case .enter: enter(nil)
         case .enterOther: enter(.failed(.github, LoginFailure(why: .said(.inAnotherAccount), times: 1)))
         case .enterSwitched: enter(nil, hasLeftOld: true)
+        case .profileAway: AwayView(owner: owner, silent: .server, isLooking: false) {}
         default: profile
         }
     }

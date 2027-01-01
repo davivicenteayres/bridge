@@ -131,10 +131,10 @@ pub fn peers_for(mode: Mode, read: impl FnOnce() -> Peers) -> Peers {
     }
 }
 
-pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, bridges: usize) -> Verdict {
+pub fn verdict(mode: Mode, is_privileged: &io::Result<bool>, has_a_reason: bool) -> Verdict {
     match (mode, is_privileged) {
         (Mode::Weigh | Mode::WeighAlone, _) => Verdict::Open,
-        (Mode::Serve, Ok(false)) if bridges == 0 => Verdict::NoBridge,
+        (Mode::Serve, Ok(false)) if !has_a_reason => Verdict::NoBridge,
         (Mode::Serve | Mode::Join | Mode::Logins, Ok(false)) => Verdict::Open,
         (Mode::Serve | Mode::Join | Mode::Logins, _) => Verdict::Privileged,
     }
@@ -169,9 +169,10 @@ mod tests {
     #[test]
     fn it_never_opens_as_admin_or_when_it_cannot_tell() {
         let unknown = Err(io::Error::other("no token"));
-        for (is_privileged, bridges) in [(Ok(true), 0), (Ok(true), 2), (unknown, 2)] {
+        for (is_privileged, has_a_reason) in [(Ok(true), false), (Ok(true), true), (unknown, true)]
+        {
             assert_eq!(
-                verdict(Mode::Serve, &is_privileged, bridges),
+                verdict(Mode::Serve, &is_privileged, has_a_reason),
                 Verdict::Privileged
             );
         }
@@ -179,10 +180,10 @@ mod tests {
 
     #[test]
     fn without_a_bridge_it_stays_shut_and_with_one_it_opens() {
-        assert_eq!(verdict(Mode::Serve, &Ok(false), 0), Verdict::NoBridge);
-        assert_eq!(verdict(Mode::Serve, &Ok(false), 1), Verdict::Open);
-        assert_eq!(verdict(Mode::Join, &Ok(false), 0), Verdict::Open);
-        assert_eq!(verdict(Mode::Join, &Ok(true), 0), Verdict::Privileged);
+        assert_eq!(verdict(Mode::Serve, &Ok(false), false), Verdict::NoBridge);
+        assert_eq!(verdict(Mode::Serve, &Ok(false), true), Verdict::Open);
+        assert_eq!(verdict(Mode::Join, &Ok(false), false), Verdict::Open);
+        assert_eq!(verdict(Mode::Join, &Ok(true), false), Verdict::Privileged);
     }
 
     #[test]
@@ -204,8 +205,8 @@ mod tests {
     fn as_a_service_only_the_system_closes_it() {
         assert_eq!(open_until(Mode::Serve, true), Until::System);
         assert_eq!(open_until(Mode::Serve, false), Until::Bridge);
-        assert_eq!(verdict(Mode::Logins, &Ok(false), 0), Verdict::Open);
-        assert_eq!(verdict(Mode::Logins, &Ok(true), 0), Verdict::Privileged);
+        assert_eq!(verdict(Mode::Logins, &Ok(false), false), Verdict::Open);
+        assert_eq!(verdict(Mode::Logins, &Ok(true), false), Verdict::Privileged);
         for is_linux in [true, false] {
             assert_eq!(open_until(Mode::Weigh, is_linux), Until::Parent);
             assert_eq!(open_until(Mode::WeighAlone, is_linux), Until::Parent);

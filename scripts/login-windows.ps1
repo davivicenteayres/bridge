@@ -12,6 +12,7 @@ $origin = "https://localhost:8443"
 $photos = "127.0.0.2"
 $person = "kb-person"
 $shownName = "Pessoa de Teste"
+$agent = "agente-daqui"
 $colors = @([System.Drawing.Color]::FromArgb(255, 122, 0), [System.Drawing.Color]::FromArgb(0, 90, 255))
 $work = Join-Path $env:SystemDrive "kb-login"
 $hosts = Join-Path $env:SystemRoot "System32\drivers\etc\hosts"
@@ -80,6 +81,51 @@ function Push-Button([string]$name) {
   }
 }
 
+function Test-Enabled([string]$name) {
+  foreach ($element in @(Get-Elements)) {
+    try { if ($element.Current.Name -ceq $name -and $element.Current.IsEnabled) { return $true } }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+  }
+  return $false
+}
+
+function Open-Bridge {
+  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c", "`"$work\app\run.cmd`"" -WorkingDirectory "$work\app" -Credential $who -LoadUserProfile -WindowStyle Hidden
+  $script:found = $null
+  Wait-Until "a Bridge abrir" { $script:found = Get-Process -Name bridge -ErrorAction SilentlyContinue | Select-Object -First 1; $null -ne $script:found }
+  $null = $script:found.Handle
+  return $script:found
+}
+
+function Close-Bridge {
+  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Until "a Bridge fechar" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
+}
+
+function Open-Door {
+  Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -WindowStyle Hidden -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
+}
+
+function Test-Profile([string]$shot) {
+  Push-Button "Perfil"
+  Wait-Until "o nome da conta no Perfil" { @(Get-Words) -ccontains $shownName }
+  Clear-OtherWindows $app.Id
+  $script:counts = @(0, 0)
+  Wait-Until "a foto da conta no Perfil" {
+    $bitmap = Save-Window $shot
+    $script:counts = @(Get-ColorCounts $bitmap)
+    $bitmap.Dispose()
+    $script:counts[0] -ge 40 -and $script:counts[1] -ge 40
+  }
+  Write-Host "a foto: $($script:counts[0]) e $($script:counts[1]) pontos das duas cores."
+}
+
+function Test-Agents([string]$shot) {
+  Push-Button "Agentes"
+  Wait-Until "o agente daqui" { @(Get-Words) -ccontains $agent }
+  (Save-Window $shot).Dispose()
+}
+
 function Test-LastPage {
   foreach ($browser in @(Get-Process -Name msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })) {
     (Save-Window "login-2-browser").Dispose()
@@ -92,6 +138,7 @@ function Test-LastPage {
 
 function Test-Answer([string]$address, [int]$status) {
   $said = & curl.exe -s --ssl-no-revoke -o NUL -w "%{http_code}" $address
+  $global:LASTEXITCODE = 0
   return "$said" -eq "$status"
 }
 
@@ -113,7 +160,7 @@ function Get-ColorCounts($bitmap) {
 }
 
 try {
-  Copy-Item -LiteralPath (Join-Path $Bin "bridge.exe"), (Join-Path $Bin "bridge-host.exe") -Destination "$work\app"
+  Copy-Item -LiteralPath (Join-Path $Bin "bridge.exe"), (Join-Path $Bin "bridge-host.exe"), (Join-Path $Bin "fake-claude.exe") -Destination "$work\app"
   $picture = New-Object System.Drawing.Bitmap 128, 128
   $paint = [System.Drawing.Graphics]::FromImage($picture)
   $paint.Clear($colors[0])
@@ -140,7 +187,7 @@ avatars.githubusercontent.com {
 "@
   $front = [System.IO.File]::ReadAllText((Join-Path $root "tauri\fake-accounts\Caddyfile"))
   [System.IO.File]::WriteAllText("$work\Caddyfile", ($front + $avatars).Replace("`r`n", "`n"))
-  $door = Start-Process -FilePath (Join-Path $Bin "caddy.exe") -ArgumentList "run", "--adapter", "caddyfile", "--config", "$work\Caddyfile" -PassThru -RedirectStandardError "$work\door.log" -RedirectStandardOutput "$work\door-out.log"
+  $door = Open-Door
   $started += $door
   $certificate = "$work\caddy\caddy\pki\authorities\local\root.crt"
   Wait-Until "o certificado de teste" { if ($door.HasExited) { throw "o Caddy saiu com $($door.ExitCode)." }; Test-Path -LiteralPath $certificate }
@@ -175,14 +222,18 @@ avatars.githubusercontent.com {
     "set TEMP=$profileFolder\AppData\Local\Temp",
     "set TMP=$profileFolder\AppData\Local\Temp",
     "for %%v in (KB_ORIGIN KB_PORT XDG_DATA_HOME XDG_CONFIG_HOME) do set %%v=",
-    "`"$work\app\bridge.exe`" 2> `"$work\app\bridge-stderr.txt`""
+    "set KB_FAKE_CLAUDE_HOME=$profileFolder\fake-claude",
+    "set KB_CLAUDE=$profileFolder\.local\bin\claude.exe",
+    "if exist `"%KB_CLAUDE%`" goto open",
+    "mkdir `"$profileFolder\.local\bin`" `"$profileFolder\fake-claude`"",
+    "copy /y `"$work\app\fake-claude.exe`" `"%KB_CLAUDE%`" > nul",
+    "(echo 2&echo 2)| `"%KB_CLAUDE%`" --settings {} > `"$work\app\claude.txt`" 2>&1",
+    "`"%KB_CLAUDE%`" --bg --name $agent -- ensaio >> `"$work\app\claude.txt`" 2>&1",
+    ":open",
+    "`"$work\app\bridge.exe`" 2>> `"$work\app\bridge-stderr.txt`""
   )
   $who = [pscredential]::new("$env:COMPUTERNAME\$person", $secret)
-  Start-Process -FilePath "$env:SystemRoot\System32\cmd.exe" -ArgumentList "/c", "`"$work\app\run.cmd`"" -WorkingDirectory "$work\app" -Credential $who -LoadUserProfile -WindowStyle Hidden
-  $script:found = $null
-  Wait-Until "a Bridge abrir" { $script:found = Get-Process -Name bridge -ErrorAction SilentlyContinue | Select-Object -First 1; $null -ne $script:found }
-  $app = $script:found
-  $null = $app.Handle
+  $app = Open-Bridge
 
   Wait-Until "a tela de login" { @(Get-Words) -ccontains "Entrar com GitHub" }
   (Save-Window "login-1-door").Dispose()
@@ -199,23 +250,40 @@ avatars.githubusercontent.com {
   if (@(Get-Words) -ccontains "Pular") { Push-Button "Pular" }
   Push-Button "Começar"
   Push-Button "Não, eu decido a cada vez"
-  Push-Button "Perfil"
-  Wait-Until "o nome da conta no Perfil" { @(Get-Words) -ccontains $shownName }
-  Clear-OtherWindows $app.Id
-  $script:counts = @(0, 0)
-  Wait-Until "a foto da conta no Perfil" {
-    $bitmap = Save-Window "login-3-profile"
-    $script:counts = @(Get-ColorCounts $bitmap)
-    $bitmap.Dispose()
-    $script:counts[0] -ge 40 -and $script:counts[1] -ge 40
-  }
-  Write-Host "a foto: $($script:counts[0]) e $($script:counts[1]) pontos das duas cores."
+  Test-Profile "login-3-profile"
+  Test-Agents "login-4-agents"
   Write-Host "login-windows: a Bridge verdadeira entra com um servidor imitado, e o Perfil mostra o nome e a foto da conta."
+
+  Close-Bridge
+  $app = Open-Bridge
+  Test-Agents "login-5-again-agents"
+  Test-Profile "login-6-again-profile"
+  Write-Host "login-windows: a Bridge fecha e reabre sem nenhum computador juntado, e não esquece a conta."
+
+  Close-Bridge
+  $door.Kill()
+  $door.WaitForExit()
+  if (Test-Answer "$origin/go/x" 400) { throw "o servidor ainda responde, e assim a prova não prova nada." }
+  $app = Open-Bridge
+  Test-Agents "login-7-no-server-agents"
+  Test-Profile "login-8-no-server-profile"
+  $words = @(Get-Words)
+  if ($words -ccontains "Entrar com GitHub") { throw "com o servidor em baixo, pede para entrar outra vez." }
+  if (-not ($words -join " ").Contains("Sem contato com o servidor.")) { throw "o Perfil não diz que o servidor não responde: $($words -join ' | ')" }
+  Write-Host "login-windows: com o servidor em baixo, a Bridge volta a abrir, mostra os agentes daqui e não esquece a conta."
+
+  Wait-Until "a Bridge deixar de perguntar" { Test-Enabled "Tentar de novo" }
+  $door = Open-Door
+  $started += $door
+  Wait-Until "a conta voltar sozinha ao Perfil, com o servidor de volta" { @(Get-Words) -ccontains "Computadores nesta conta" }
+  Clear-OtherWindows $app.Id
+  (Save-Window "login-9-server-back").Dispose()
+  Write-Host "login-windows: o servidor volta, e o Perfil completa-se sem ninguém tocar."
 }
 catch {
   $why = $_
   try { (Save-Window "login-failed").Dispose() } catch { Write-Host "sem imagem da falha: $($_.Exception.Message)" }
-  $logs = @("$work\door.log", "$work\server.log", "$work\app\bridge-stderr.txt", "$env:SystemDrive\Users\$person\AppData\Local\Bridge\Logs\bridge.log")
+  $logs = @("$work\door.log", "$work\server.log", "$work\app\claude.txt", "$work\app\bridge-stderr.txt", "$env:SystemDrive\Users\$person\AppData\Local\Bridge\Logs\bridge.log")
   foreach ($log in $logs) {
     if (Test-Path -LiteralPath $log) { Write-Host "--- $log"; Get-Content -LiteralPath $log -Encoding UTF8 -Tail 40 | Write-Host }
   }
@@ -223,7 +291,7 @@ catch {
 }
 finally {
   [System.IO.File]::WriteAllBytes($hosts, $hostsBefore)
-  Get-Process -Name bridge, bridge-host, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process -Name bridge, bridge-host, claude, msedge -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   foreach ($one in $started) { if (-not $one.HasExited) { $one.Kill() } }
   if ($null -ne $trusted) { Remove-Item -LiteralPath "Cert:\LocalMachine\Root\$($trusted.Thumbprint)" -ErrorAction SilentlyContinue }
   Remove-LocalUser -Name $person -ErrorAction SilentlyContinue
