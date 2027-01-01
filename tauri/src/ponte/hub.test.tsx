@@ -280,18 +280,19 @@ test("while home is still looked for, the account is shown at once", () => {
   expect(opensInstead(macState(null, 0), { isWell: true, isLinked: true })).toBe(true);
 });
 
+const withoutServer = (how: "none" | "direct") =>
+  spokesOf(home, {
+    ...quiet,
+    computers: [one(1), one(2)],
+    paths: {
+      [twin]: { machine: twin, how, lastSeen: null },
+      [one(2).machine]: { machine: one(2).machine, how: "direct", lastSeen: null },
+    },
+  });
+
 test("with the server down, home and who is on the same network still work", () => {
-  const silent = (how: "none" | "direct") =>
-    spokesOf(home, {
-      ...quiet,
-      computers: [one(1), one(2)],
-      paths: {
-        [twin]: { machine: twin, how, lastSeen: null },
-        [one(2).machine]: { machine: one(2).machine, how: "direct", lastSeen: null },
-      },
-    });
   for (const how of ["none", "direct"] as const) {
-    const all = silent(how);
+    const all = withoutServer(how);
     expect(opensInstead(home, all[1])).toBe(false);
     const shown = asOne(all, twin, false);
     expect(shown.map(({ key }) => key)).toEqual([HOME, one(2).machine]);
