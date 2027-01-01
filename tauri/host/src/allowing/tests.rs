@@ -33,7 +33,13 @@ async fn the_first_yes_never_turns_on_one_that_acts_without_asking() {
     assert_eq!(open(&presets), ["Docs"]);
     let said = paper.said.borrow();
     let asked = |what: &str| said.iter().filter(|line| line.contains(what)).count();
-    assert_eq!((asked(MAY_THEY), asked(THESE_TOO)), (3, 2));
+    assert_eq!(
+        (
+            asked(linux_allow::may_they()),
+            asked(linux_allow::these_too())
+        ),
+        (3, 2)
+    );
     let named = said.iter().find(|line| line.starts_with("Agem sem pedir"));
     assert!(named.unwrap().contains("Lead") && !named.unwrap().contains("Docs"));
 }
@@ -58,13 +64,13 @@ async fn when_all_act_without_asking_there_is_one_question_that_says_so() {
     let paper = Paper::that_types(&["", "n"]);
     assert!(allow(&folder.0, &paper).await);
     assert!(open(&presets).is_empty());
-    assert_eq!(paper.said.borrow().last().unwrap(), LATER);
+    assert_eq!(paper.said.borrow().last().unwrap(), linux_allow::later());
     let paper = Paper::that_types(&["s"]);
     assert!(allow(&folder.0, &paper).await);
     assert_eq!(open(&presets).len(), Preset::built_ins().len());
     let said = paper.said.borrow();
     let named = "Eles agem sem pedir confirmação: Lead, Builder";
-    assert!(said[0].starts_with(MAY_THEY) && said[0].contains(named));
+    assert!(said[0].starts_with(linux_allow::may_they()) && said[0].contains(named));
 }
 
 #[cfg(unix)]
@@ -126,12 +132,12 @@ async fn it_answers_claude_only_after_a_yes_and_no_gives_the_exact_command() {
     let paper = Paper::that_types(&["s", "s"]);
     assert!(allow(&folder.0, &paper).await);
     assert_eq!(answers(&folder), Some(true));
-    for line in EXPLAINS {
+    for line in explains() {
         assert!(paper.said.borrow().iter().any(|said| said == line));
     }
     let paper = Paper::that_types(&["s"]);
     assert!(allow(&folder.0, &paper).await);
-    assert!(!paper.said.borrow().iter().any(|said| said == EXPLAINS[0]));
+    assert!(!paper.said.borrow().iter().any(|said| said == explains()[0]));
 }
 
 #[tokio::test]
@@ -150,20 +156,23 @@ async fn off_closes_the_presets_and_takes_back_the_answers_even_if_one_fails() {
     let paper = Paper::that_types(&[]);
     assert!(allow_none(&folder.0, &paper));
     assert!(open(&presets).is_empty() && answers(&folder) == Some(false));
-    assert_eq!(paper.said.borrow().last().unwrap(), NO_MORE);
+    assert_eq!(paper.said.borrow().last().unwrap(), linux_allow::no_more());
     let again = Paper::that_types(&["s", "s"]);
     assert!(allow(&folder.0, &again).await);
     fs::write(folder.0.join("presets.json"), "{").unwrap();
     let paper = Paper::that_types(&[]);
     assert!(!allow_none(&folder.0, &paper));
     assert_eq!(answers(&folder), Some(false));
-    assert_eq!(*paper.said.borrow(), [UNREAD, NO_MORE]);
+    assert_eq!(
+        *paper.said.borrow(),
+        [linux_allow::unread(), linux_allow::no_more()]
+    );
 }
 
 #[test]
 fn it_promises_the_same_as_the_settings_of_the_other_apps() {
     let settings = include_str!("../../../src/settings/settings.ts");
-    for line in [EXPLAINS[0], EXPLAINS[1], MAY_IT_ANSWER] {
+    for line in [explains()[0], explains()[1], accepts_alone::question()] {
         assert!(settings.contains(line), "{line}");
     }
 }

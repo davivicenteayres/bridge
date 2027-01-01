@@ -1,5 +1,7 @@
 use std::io;
 
+use bridge_core::language::Language;
+
 use crate::link::End;
 use crate::login::Provider;
 use crate::peers::Peers;
@@ -8,6 +10,19 @@ pub const WEIGH: &str = "--weigh";
 pub const WEIGH_ALONE: &str = "--weigh-alone";
 pub const JOIN: &str = "--join";
 pub const LOGINS: &str = "--logins";
+pub const LANGUAGE: &str = "BRIDGE_LANGUAGE";
+
+pub fn spoken(told: impl Fn(&str) -> Option<String>, by_the_system: bool) -> Language {
+    if let Some(chosen) = told(LANGUAGE).as_deref().and_then(Language::of) {
+        return chosen;
+    }
+    if !by_the_system {
+        return Language::Pt;
+    }
+    let system = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter();
+    let system = system.filter_map(told).find(|it| !it.is_empty());
+    Language::speaks(None, false, system.as_slice())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command<'a> {
@@ -172,6 +187,39 @@ mod tests {
     use std::cell::Cell;
 
     use super::*;
+
+    #[test]
+    fn it_speaks_what_the_bridge_says_or_what_the_linux_speaks() {
+        let cases: [(&[(&str, &str)], bool, Language); 8] = [
+            (
+                &[("BRIDGE_LANGUAGE", "pt"), ("LANG", "en_US.UTF-8")],
+                true,
+                Language::Pt,
+            ),
+            (&[("BRIDGE_LANGUAGE", "en")], false, Language::En),
+            (&[("LANG", "en_US.UTF-8")], false, Language::Pt),
+            (&[("LANG", "pt_BR.UTF-8")], true, Language::Pt),
+            (
+                &[("LC_ALL", "en_GB.UTF-8"), ("LANG", "pt_BR.UTF-8")],
+                true,
+                Language::En,
+            ),
+            (
+                &[("LC_ALL", ""), ("LANG", "pt_PT.UTF-8")],
+                true,
+                Language::Pt,
+            ),
+            (&[("LANG", "C.UTF-8")], true, Language::En),
+            (&[], true, Language::En),
+        ];
+        for (told, by_the_system, speaks) in cases {
+            let of = |name: &str| {
+                let found = told.iter().find(|it| it.0 == name);
+                found.map(|it| it.1.to_owned())
+            };
+            assert_eq!(spoken(of, by_the_system), speaks, "{told:?}");
+        }
+    }
 
     #[test]
     fn it_never_opens_as_admin_or_when_it_cannot_tell() {

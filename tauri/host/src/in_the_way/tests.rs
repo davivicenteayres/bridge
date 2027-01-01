@@ -59,10 +59,14 @@ fn the_question_names_the_agent_the_computer_and_how_to_open_it_here() {
 #[test]
 fn one_the_other_was_not_told_of_is_not_said_to_stay_here() {
     for (phase, one, says) in [
-        (Phase::Dead, "não chegou", STOPPED_THERE),
-        (Phase::Waking, "está chegando de", STOPPED_THERE),
-        (Phase::Arrived, "chegou a este", IN_BOTH),
-        (Phase::Back, "voltou para este", IN_BOTH),
+        (Phase::Dead, "não chegou", linux_moves::stopped_there()),
+        (
+            Phase::Waking,
+            "está chegando de",
+            linux_moves::stopped_there(),
+        ),
+        (Phase::Arrived, "chegou a este", linux_moves::in_both()),
+        (Phase::Back, "voltou para este", linux_moves::in_both()),
     ] {
         let lines = said("/loja", 1, phase, false);
         assert!(
@@ -70,7 +74,7 @@ fn one_the_other_was_not_told_of_is_not_said_to_stay_here() {
             "{lines:?}"
         );
         assert!(lines[0].ends_with(": Mac da Ana."), "{lines:?}");
-        assert_eq!(lines[1], format!("{says} {TELLS_IT}"));
+        assert_eq!(lines[1], format!("{says} {}", linux_moves::tells_it()));
     }
 }
 
@@ -83,7 +87,7 @@ fn a_folder_with_hidden_letters_is_not_shown_and_a_long_list_says_how_many() {
     let lines = said("/loja", 15, Phase::Sent, true);
     assert_eq!(lines.len(), 2 * MOST_TOLD + 2);
     assert!(lines[2 * MOST_TOLD].contains("mais 3 agentes"));
-    assert_eq!(lines.last().unwrap(), NOT_SURE);
+    assert_eq!(lines.last().unwrap(), linux_moves::not_sure());
 }
 
 #[test]

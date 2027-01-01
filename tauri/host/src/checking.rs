@@ -14,6 +14,7 @@ use crate::net::{Guests, secured};
 use crate::peers::MachineId;
 use crate::roster::{Roster, RosterError};
 use crate::starting_again;
+use bridge_core::words::linux::linux_program;
 
 #[cfg(test)]
 mod tests;
@@ -27,24 +28,20 @@ pub enum NotYet {
 
 pub fn reads_all(folder: &Path, crossings: &Path) -> Result<Roster<Keyring>, NotYet> {
     if starting_again::is_halfway(folder) {
-        let why = "este computador ainda está a recomeçar do zero";
+        let why = linux_program::starting_over();
         return Err(NotYet::DoesNotRead(why.to_owned()));
     }
     let list = list_as_it_is(folder).map_err(|why| match why {
-        ListError::List(RosterError::AlreadyOpen) => {
-            NotYet::NotNow("outro bridge-host já tem a lista aberta")
-        }
+        ListError::List(RosterError::AlreadyOpen) => NotYet::NotNow(linux_program::list_open()),
         why => NotYet::DoesNotRead(why.to_string()),
     })?;
     if !about_you::can_be_read(folder) {
-        let why = "não li em que conta este computador está";
+        let why = linux_program::account_unread();
         return Err(NotYet::DoesNotRead(why.to_owned()));
     }
     match Ledger::is_all_read_at(crossings) {
         Ok(true) => Ok(list),
-        Err(LedgerError::AlreadyOpen) => Err(NotYet::NotNow(
-            "outro bridge-host tem abertas as mudanças de agentes",
-        )),
+        Err(LedgerError::AlreadyOpen) => Err(NotYet::NotNow(linux_program::moves_open())),
         _ => Err(NotYet::JournalTorn),
     }
 }
@@ -55,7 +52,7 @@ pub fn reads_a_copy(folder: &Path, crossings: &Path, aside: &Path) -> Result<(),
 }
 
 fn copies_and_reads(folder: &Path, crossings: &Path, aside: &Path) -> Result<(), NotYet> {
-    let failed = |_| NotYet::NotNow("não consegui copiar os dados para os conferir");
+    let failed = |_| NotYet::NotNow(linux_program::not_copied());
     drop_the_copy(aside).map_err(failed)?;
     let (list, moves) = (aside.join("computers"), aside.join("crossings"));
     let copied = new_folder(aside)

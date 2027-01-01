@@ -13,23 +13,13 @@ use crate::peers::MachineId;
 use crate::service::{NAME, System};
 use crate::terminal::{Screen, decides};
 use crate::updating::{Places, Refused, World, is_noted, sum_of};
+use bridge_core::words::linux::{linux_install, linux_moves, linux_uninstall};
 
 #[cfg(test)]
 mod tests;
 
 const ANSWERS_IN: Duration = Duration::from_secs(5);
 const LOOKS_EVERY: Duration = Duration::from_millis(250);
-const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
-                        ficar parado até a Bridge ser instalada outra vez.";
-const MAY_STAY_STOPPED: &str =
-    "Se tirar a Bridge agora, ele pode ficar parado até ela ser instalada outra vez.";
-const LEAVES: &str = "Tirar a Bridge mesmo assim?";
-const NOBODY_TO_ASK: &str =
-    "Nada mudou. Para a tirar sem esta pergunta: bridge-host uninstall --anyway";
-const TORN: &str = "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Posso pô-lo de \
-                    lado e continuar: fica guardado no disco, mas a Bridge deixa de acompanhar essa mudança.";
-const SETS_ASIDE: &str = "Pôr de lado e atualizar?";
-const NOBODY_TO_SET_ASIDE: &str = "A versão nova não entrou. Para o pôr de lado sem esta pergunta: bridge-host install --set-aside";
 const COPY: &str = ".checking";
 
 pub struct Installer<'a, S> {
@@ -215,28 +205,30 @@ pub enum Moves {
 
 pub fn told(one: &Crossing, names: &BTreeMap<MachineId, String>) -> String {
     let agent = one.name().and_then(clean);
-    let agent = agent.map_or("Um agente".to_owned(), |it| format!("O agente {it}"));
+    let agent = agent.map_or(linux_moves::some_agent().to_owned(), |it| {
+        linux_moves::agent(&it)
+    });
     let there = names
         .get(&one.with)
-        .map_or("outro computador", String::as_str);
+        .map_or(linux_moves::another(), String::as_str);
     match one.phase {
-        Phase::Dead => format!("{agent} não chegou a este computador. Falta avisar: {there}."),
-        Phase::Arrived => format!("{agent} chegou a este computador. Falta avisar: {there}."),
-        Phase::Back => format!("{agent} voltou para este computador. Falta avisar: {there}."),
-        _ if one.is_leaving() => format!("{agent} está mudando para: {there}."),
-        _ => format!("{agent} está chegando de: {there}."),
+        Phase::Dead => linux_moves::never_arrived(&agent, there),
+        Phase::Arrived => linux_moves::arrived(&agent, there),
+        Phase::Back => linux_moves::came_back(&agent, there),
+        _ if one.is_leaving() => linux_moves::leaving(&agent, there),
+        _ => linux_moves::arriving(&agent, there),
     }
 }
 
 pub async fn may_set_aside(anyway: bool, screen: &impl Screen) -> bool {
-    screen.say(TORN);
+    screen.say(linux_install::torn_asks());
     if anyway {
         return true;
     }
-    match decides(SETS_ASIDE, screen).await {
+    match decides(linux_install::sets_aside(), screen).await {
         Some(is_yes) => is_yes,
         None => {
-            screen.say(NOBODY_TO_SET_ASIDE);
+            screen.say(linux_install::nobody_to_set_aside());
             false
         }
     }
@@ -255,19 +247,19 @@ impl Moves {
 pub async fn may_leave(moves: &Moves, anyway: bool, screen: &impl Screen) -> bool {
     match moves {
         Moves::None => return true,
-        Moves::NotSure => screen.say(NOT_SURE),
+        Moves::NotSure => screen.say(linux_uninstall::not_sure()),
         Moves::These(lines) => {
             lines.iter().for_each(|it| screen.say(it));
-            screen.say(MAY_STAY_STOPPED);
+            screen.say(linux_uninstall::may_stay_stopped());
         }
     }
     if anyway {
         return true;
     }
-    match decides(LEAVES, screen).await {
+    match decides(linux_uninstall::leaves(), screen).await {
         Some(is_yes) => is_yes,
         None => {
-            screen.say(NOBODY_TO_ASK);
+            screen.say(linux_uninstall::nobody_to_ask());
             false
         }
     }

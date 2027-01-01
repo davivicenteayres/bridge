@@ -188,8 +188,13 @@ async fn it_only_asks_which_login_when_the_server_has_both() {
     for (known, types, with, says) in [
         (&BOTH[..], &["2"][..], Some(Provider::Google), asks),
         (&BOTH[..], &[], None, asks),
-        (&BOTH[..1], &[], Some(Provider::GitHub), ONLY_GITHUB),
-        (&[], &[], Some(Provider::GitHub), UNTOLD),
+        (
+            &BOTH[..1],
+            &[],
+            Some(Provider::GitHub),
+            linux_account::only_github(),
+        ),
+        (&[], &[], Some(Provider::GitHub), linux_account::untold()),
     ] {
         let paper = Paper::that_types(types);
         assert_eq!(provider(known, &paper).await, with);

@@ -5,6 +5,7 @@ cd "$(dirname "$0")/../tauri"
 work=$(mktemp -d)
 user=$(id -u)
 export XDG_RUNTIME_DIR="/run/user/$user"
+export BRIDGE_LANGUAGE=pt
 door="$XDG_RUNTIME_DIR/bridge-host.sock"
 unit=bridge-host.service
 fail() {
@@ -103,6 +104,8 @@ rm -f /tmp/kb-find-claude
 asks env HOME="$work/empty" XDG_DATA_HOME="$work/empty" PATH=/usr/bin:/bin "$host" find-claude
 [ "$code" = 1 ] || fail "find-claude sem Claude deu $code"
 grep -q "Não achei o Claude" "$work/said" || fail "find-claude não diz que não achou"
+asks env -u BRIDGE_LANGUAGE -u LC_ALL LANG=en_US.UTF-8 HOME="$work/empty" XDG_DATA_HOME="$work/empty" PATH=/usr/bin:/bin "$host" find-claude
+grep -q "Claude Code wasn't found" "$work/said" || fail "num Linux em inglês, o terminal não fala inglês"
 asks "$host" forget
 [ "$code" = 2 ] || fail "um comando que não existe deu $code"
 

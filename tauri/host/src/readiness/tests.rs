@@ -140,7 +140,7 @@ async fn a_bridge_that_is_closed_leaves_its_lines_not_seen() {
     assert!(!said.contains('✓'), "{said}");
     assert_eq!(said.matches("? Não consegui ver").count(), 6, "{said}");
     let (_, said) = shown(Machine(Some("yes"), None), false, false).await;
-    assert_eq!(said, NOT_JOINED);
+    assert_eq!(said, linux_status::not_joined());
 }
 
 #[tokio::test(start_paused = true)]
@@ -149,7 +149,7 @@ async fn a_list_that_is_refused_gives_its_reason_and_never_sends_to_install() {
     let (is_ready, said) = shown_with(machine(), false, true, Some("a razão"), false).await;
     assert_eq!((is_ready, said.as_str()), (false, "a razão"));
     let (_, said) = shown_with(machine(), false, false, Some("a razão"), false).await;
-    assert_eq!(said, NOT_JOINED);
+    assert_eq!(said, linux_status::not_joined());
 }
 
 #[tokio::test]
@@ -165,6 +165,6 @@ async fn an_install_cut_halfway_is_told_with_the_way_to_end_it() {
         let machine = Machine(Some("yes"), Some("enabled"));
         let (is_ready, said) = shown_with(machine, is_open, true, None, true).await;
         assert!(!is_ready);
-        assert_eq!(said.trim_end(), HALFWAY);
+        assert_eq!(said.trim_end(), linux_status::halfway());
     }
 }
