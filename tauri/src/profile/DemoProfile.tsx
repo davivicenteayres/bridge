@@ -20,6 +20,7 @@ const profileWords = [
   "enter",
   "enterOther",
   "enterSwitched",
+  "enterGithub",
 ] as const;
 type ProfileWord = (typeof profileWords)[number];
 
@@ -116,7 +117,12 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
   const [{ account, computers }] = useState(() =>
     opening(word, mine === "mac", Math.floor(Date.now() / 1000)),
   );
-  if (word === "enter" || word === "enterOther" || word === "enterSwitched")
+  if (
+    word === "enter" ||
+    word === "enterOther" ||
+    word === "enterSwitched" ||
+    word === "enterGithub"
+  )
     return (
       <Enter
         login={
@@ -124,6 +130,7 @@ export function DemoProfile({ here, word }: { here: Here; word: ProfileWord }) {
             ? { at: "failed", with: "github", failure: { why: "inAnotherAccount", times: 1 } }
             : null
         }
+        logins={word === "enterGithub" ? ["github"] : ["github", "google"]}
         hasLeftOld={word === "enterSwitched" ? true : null}
         onEnter={() => undefined}
         onGiveUp={() => undefined}
