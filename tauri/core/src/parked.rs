@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::history::ParkedEntry;
 use crate::stamp::Stamp;
+use crate::words::asking::paused_list;
 
 pub const PARKED_VERSION: u32 = 1;
 
@@ -46,9 +47,7 @@ pub struct ParkedSession {
 
 impl ParkedSession {
     pub fn resume_message(opening: &str) -> String {
-        format!(
-            "{opening} Você foi parado num ponto seguro e voltou de onde estava: confira se ficou algo pela metade."
-        )
+        paused_list::safe_point(opening)
     }
 
     pub fn label(&self) -> &str {
@@ -122,16 +121,8 @@ pub enum ParkedError {
 impl fmt::Display for ParkedError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreadable(path) => write!(
-                f,
-                "Não consegui ler o diário de quem está estacionado ({path}); nada foi retomado."
-            ),
-            Self::Unwritable(path) => {
-                write!(
-                    f,
-                    "Não consegui gravar o diário de quem está estacionado ({path})."
-                )
-            }
+            Self::Unreadable(path) => f.write_str(&paused_list::unread(path)),
+            Self::Unwritable(path) => f.write_str(&paused_list::unwritten(path)),
         }
     }
 }
