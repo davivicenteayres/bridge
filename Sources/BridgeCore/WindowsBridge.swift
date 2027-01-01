@@ -6,6 +6,7 @@ public struct BridgeConfig: Sendable {
     public var sshPath: String { road.isOpen ? HomeRoad.ssh : HomeRoad.nowhere }
     public var scpPath: String { road.isOpen ? HomeRoad.scp : HomeRoad.nowhere }
     public var connectTimeoutSeconds = 4
+    public var beforeKnockingAgain: Duration = .milliseconds(500)
     public var commandTimeout: Duration = .milliseconds(4500)
     public var historyStore: GameHistoryStore?
     public var parkedStore: (any ParkedJournal)?
@@ -60,8 +61,15 @@ public struct WindowsBridge: Sendable {
         onLine: (@Sendable (String) -> Void)? = nil
     ) async -> CommandResult {
         guard config.road.isOpen else { return config.road.refusal }
-        return await runner.run(
-            config.sshPath, sshArguments(host, command), stdin: stdin, timeout: timeout ?? config.commandTimeout, onLine: onLine)
+        let words = sshArguments(host, command), limit = timeout ?? config.commandTimeout
+        let first = await runner.run(config.sshPath, words, stdin: stdin, timeout: limit, onLine: onLine)
+        guard Self.neverGotIn(first), !Task.isCancelled else { return first }
+        try? await Task.sleep(for: config.beforeKnockingAgain)
+        return await runner.run(config.sshPath, words, stdin: stdin, timeout: limit, onLine: onLine)
+    }
+
+    static func neverGotIn(_ r: CommandResult) -> Bool {
+        r.exitCode == 255 && r.stdout.isEmpty && r.stderr.contains("kex_exchange_identification")
     }
 
     public func status() async -> BridgeStatus {

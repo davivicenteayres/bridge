@@ -268,4 +268,25 @@ struct WindowsOverWire: NativeWindows {
                 "info", "git status", "git rev-parse", "git rev-list",
             ])
     }
+
+    @Test(arguments: ["remove", "git update-ref"]) func leavingWindowsOneHalfThatFailsDoesNotStopTheOther(cut: String) async throws {
+        var found = false
+        for at in 1...12 where !found {
+            let wire = CutWire(at: at, .beforeItArrives, isBlip: true)
+            let world = try await NativeWorld { WindowsOverWire(windows: $0, wire: wire) }
+            defer { try? FileManager.default.removeItem(atPath: world.root) }
+            let base = try await world.windowsGit("git rev-parse HEAD")
+            _ = try await world.windowsGit("git add -A && git commit -qm wip")
+            let wip = CodeSnapshot(branch: "t12-fix", base: base, wip: try await world.windowsGit("git rev-parse HEAD"))
+            _ = await world.windows.stop("7f3c2a10")
+            let said = await world.ops.releaseWindows(world.agent, wip)
+            guard let hit = wire.hitOn, hit == cut || hit.hasPrefix("\(cut) ") else { continue }
+            found = true
+            let keepsTalk = cut == "remove"
+            #expect(world.onWindows(nativeConversation) == keepsTalk)
+            #expect((try await world.windowsGit("git rev-parse HEAD") == base) == keepsTalk)
+            #expect(said.count == 1 && said[0].contains(keepsTalk ? "A conversa ficou também no Windows" : "ficou com o commit WIP"), "\(said)")
+        }
+        #expect(found)
+    }
 }
