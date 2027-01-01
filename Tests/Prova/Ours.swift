@@ -118,6 +118,11 @@ actor Ours {
         for agent in agents where agent.sessionID == sessionID { try await close(agent) }
     }
 
+    func forget(_ sessionID: String) throws {
+        agents.removeAll { $0.sessionID == sessionID }
+        try keep()
+    }
+
     func closeAll() async throws {
         var problems: [String] = []
         for agent in agents {
