@@ -127,6 +127,8 @@ const plainEnds = [
   "givenUp",
   "unknown",
   "cancelled",
+  "notConfirmed",
+  "boxFailed",
   "unsure",
   "forgot",
   "notForgot",
@@ -200,12 +202,16 @@ export const readVouchAsked = (value: unknown): VouchAsked[] =>
     };
   });
 
-export type ForgotYou = { machine: string; controls: boolean };
+export type ForgotYou = { machine: string; controls: boolean; by: string | null };
 
 export const readForgotYou = (value: unknown): ForgotYou[] =>
   list(value).map((by) => {
     const read = fields(by);
-    return { machine: identity(read["machine"]), controls: flag(read["controls"]) };
+    return {
+      machine: identity(read["machine"]),
+      controls: flag(read["controls"]),
+      by: orNothing(read["by"], identity),
+    };
   });
 
 export const readGone = (value: unknown): Gone[] =>

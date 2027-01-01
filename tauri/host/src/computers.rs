@@ -36,6 +36,7 @@ pub struct Forgotten {
 pub struct ForgotYou {
     pub machine: MachineId,
     pub controls: bool,
+    pub by: Option<MachineId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

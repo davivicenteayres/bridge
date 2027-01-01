@@ -88,6 +88,9 @@ import Testing
         #expect(reason(bring) == "trazer o agente “docs-1” do computador “escritório” para cá")
         #expect(reason(.say(on: there, agent: "a", text: "segredo")) == "mandar a sua mensagem ao agente “docs-1” no computador “escritório”")
         #expect(reason(stop) == nil)
+        #expect(
+            reason(.forget(there), .leaves(there))
+                == "tirar “docs-1” do computador “escritório”, e com ele os que ele deixou entrar lá. Este continua")
         for allows in [HostAllows.lookAndStop, .everything] { #expect(reason(stop, .pass(allows))?.contains("24 horas") == true) }
     }
 

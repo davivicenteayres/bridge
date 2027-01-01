@@ -924,11 +924,11 @@ fn being_forgotten_takes_that_bridge_only_and_is_never_our_word() {
     roster.add("two", &of_windows, None, NOW).unwrap();
     let by = of_mac.machine();
     let false_word = forgets(&Chip::of(&windows), chip.identity()).signature;
-    let refused = roster.was_forgotten_by(by, false_word);
+    let refused = roster.was_forgotten_by(by, false_word, None);
     assert_eq!(refused, Err(RosterError::Tampered));
     let word = forgets(&Chip::of(&mac), chip.identity()).signature;
     assert_eq!(
-        roster.was_forgotten_by(by, word),
+        roster.was_forgotten_by(by, word, None),
         Ok(vec!["one".to_owned()])
     );
     drop(roster);
@@ -943,17 +943,27 @@ fn being_forgotten_takes_that_bridge_only_and_is_never_our_word() {
 
 #[test]
 fn one_that_only_receives_never_shows_this_one_out() {
+    const WHO: MachineId = MachineId::new([77; 32]);
     for role in [Role::Receives, Role::Controls] {
         let (here, there) = (computer(Role::Controls), computer(role));
         let (folder, chip, of_it) = with_a_bridge(&here, &there);
         let mut roster = open(&folder, &chip).unwrap();
         assert!(!roster.was_shown_out());
         let word = forgets(&Chip::of(&there), chip.identity()).signature;
-        roster.was_forgotten_by(of_it.machine(), word).unwrap();
+        roster
+            .was_forgotten_by(of_it.machine(), word, Some(WHO))
+            .unwrap();
         let controls = role == Role::Controls;
         let machine = of_it.machine();
         let who: Vec<_> = roster.who_forgot_us().collect();
-        assert_eq!(who, [ForgotYou { machine, controls }]);
+        assert_eq!(
+            who,
+            [ForgotYou {
+                machine,
+                controls,
+                by: (!controls).then_some(WHO)
+            }]
+        );
         assert_eq!(roster.was_shown_out(), controls);
     }
 }
@@ -1138,6 +1148,7 @@ fn a_body_with_everything() -> Body {
                 signature: Confirmation(vec![43; 70]),
             },
         }],
+        ordered_out_by: BTreeMap::from([(machine(60), machine(62))]),
     }
 }
 

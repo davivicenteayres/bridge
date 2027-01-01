@@ -8,7 +8,7 @@ use crate::hands::tests::moving::{AGENT, There};
 use crate::hands::{Cancelled, Following, Hands, Looking, Lost, Moving, Outcome};
 use crate::link::Question;
 use crate::order::{Action, Base64Bytes, Order};
-use crate::signing::Unsigned;
+use crate::signing::{NoYes, Unsigned};
 
 const HERE: MachineId = MachineId::new([1; 32]);
 const THERE: MachineId = MachineId::new([2; 32]);
@@ -86,8 +86,17 @@ impl Roads for OneRoad {
         (machine == THERE).then(|| Direct(self.0.clone(), self.1, self.2.clone()))
     }
 
-    async fn forget(&self, machine: MachineId) -> bool {
-        machine == THERE
+    async fn forget(
+        &self,
+        machine: MachineId,
+        _errand: u64,
+        _is_cancelled: Cancelled<'_>,
+    ) -> Result<bool, NoYes> {
+        match machine {
+            THERE => Ok(true),
+            HERE => Err(NoYes::SaidNo),
+            _ => Err(NoYes::Failed),
+        }
     }
 
     async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {

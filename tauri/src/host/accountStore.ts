@@ -36,7 +36,10 @@ export type Done =
   | { kind: "startedAgain" }
   | { kind: "switched"; hasLeft: boolean };
 
-export type Refused = { kind: AccountRequest["kind"]; why: AccountWhy | "unsure" };
+export type Refused = {
+  kind: AccountRequest["kind"];
+  why: AccountWhy | "unsure" | "notConfirmed" | "boxFailed";
+};
 
 export type AccountView = {
   isIn: boolean | null;
@@ -267,7 +270,12 @@ export class AccountStore {
       case "news":
         if ("ended" in event.what && this.going.has(event.errand)) {
           const { ended } = event.what;
-          if (ended === "cancelled" || ended === "unsure")
+          if (
+            ended === "cancelled" ||
+            ended === "unsure" ||
+            ended === "notConfirmed" ||
+            ended === "boxFailed"
+          )
             return this.news(event.errand, { ended });
         }
         return;
@@ -433,7 +441,7 @@ export class AccountStore {
       const isGivenUp = ended === "cancelled" || ended === "givenUp";
       const refused: Refused | null = isGivenUp
         ? null
-        : { kind: request.kind, why: whyOf(ended) ?? "unsure" };
+        : { kind: request.kind, why: unconfirmed(ended) ?? whyOf(ended) ?? "unsure" };
       this.put({ doing: null, isInBrowser: false, refused });
       return this.look();
     }
@@ -482,6 +490,9 @@ export class AccountStore {
     }
   }
 }
+
+const unconfirmed = (ended: AccountEnded) =>
+  ended === "notConfirmed" || ended === "boxFailed" ? ended : null;
 
 function doneOf(request: AccountRequest, ended: AccountEnded): Done | null {
   if (ended === "leftAccount") return { kind: "left" };

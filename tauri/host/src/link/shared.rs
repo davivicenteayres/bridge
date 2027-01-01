@@ -17,6 +17,7 @@ use crate::confirm::Allows;
 use crate::crossing::bundle::Total;
 use crate::crossing::ledger::{Crossing, Landing, LeftOut, Phase, Stands, WhyLeftOut};
 use crate::errands::Stays;
+use crate::forgetting;
 use crate::frozen::Names;
 use crate::hands::{
     Agent, AgentKind, AgentList, Arrival, Because, BothStand, CodeThere, Ending, Followed, Giving,
@@ -173,6 +174,12 @@ fn both_sides_read_and_sign_the_same_words() {
             nonce: Base64Bytes([3; 32]),
         })));
     }
+    asked.push(confirms(ToConfirm::Forget(forgetting::Standing {
+        at: TO,
+        by: FROM,
+        gone: MachineId::new([5; 32]),
+        bridge: [7; 32],
+    })));
     let shared = shared("asks");
     assert_eq!(shared.len(), asked.len());
     for (shared, (what, text)) in shared.iter().zip(asked) {
@@ -767,10 +774,12 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
             ForgotYou {
                 machine: TO,
                 controls: true,
+                by: None,
             },
             ForgotYou {
                 machine: FROM,
                 controls: false,
+                by: Some(MachineId::new([5; 32])),
             },
         ]),
         ToBridge::Gone(vec![

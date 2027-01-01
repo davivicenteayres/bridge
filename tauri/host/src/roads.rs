@@ -7,12 +7,13 @@ use tokio::sync::watch;
 use crate::account;
 use crate::confirm::Role;
 use crate::errands::{self, IsFree, Roads};
-use crate::hands::CoreHands;
+use crate::hands::{Cancelled, CoreHands};
 use crate::link::Link;
-use crate::members::{Leaving, Transcript};
+use crate::members::Transcript;
 use crate::net::{Caller, Host, Road};
 use crate::peers::MachineId;
 use crate::roster::RosterError;
+use crate::signing::NoYes;
 use crate::starting_again::Again;
 use crate::touch::Settles;
 
@@ -260,12 +261,19 @@ impl Roads for Ways {
         Some(road.of_bridge(self.bridges.clone(), bridged.exchange))
     }
 
-    async fn forget(&self, machine: MachineId) -> bool {
-        let has_left = self.host.leave(machine, Leaving::Forgotten).await;
+    async fn forget(
+        &self,
+        machine: MachineId,
+        errand: u64,
+        is_cancelled: Cancelled<'_>,
+    ) -> Result<bool, NoYes> {
+        let signer = |bridge: &str| here::signer(&self.link, Some(errand), bridge);
+        let forgets = self.host.forget_confirmed(machine, signer, is_cancelled);
+        let has_left = forgets.await?;
         if let Some(names) = self.host.names().filter(|_| has_left) {
             drop(names.give(machine, ""));
         }
-        has_left
+        Ok(has_left)
     }
 
     async fn name(&self, machine: MachineId, name: String) -> Result<(), account::Why> {

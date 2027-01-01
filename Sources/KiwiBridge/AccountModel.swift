@@ -47,7 +47,7 @@ import Observation
     private(set) var names: [HostMachine: String] = [:]
     private(set) var since: [HostMachine: UInt64] = [:]
     private(set) var justForgot: HostMachine?
-    private(set) var hasFailedToForget = false
+    private(set) var notForgotten: String?
     private(set) var hasFailedToName = false
     private(set) var hasLeftOld: Bool?
 
@@ -125,12 +125,12 @@ import Observation
         hasRemoved = false
         problem = nil
         justForgot = nil
-        hasFailedToForget = false
+        notForgotten = nil
         hasFailedToName = false
     }
 
     var forgottenLines: [String] {
-        (hasFailedToForget || hasFailedToName ? [AccountProfile.unsure] : [])
+        (notForgotten.map { [$0] } ?? (hasFailedToName ? [AccountProfile.unsure] : []))
             + ComputerHub.forgottenLines(forgotten, names: names, just: justForgot, since: since)
     }
 
@@ -239,6 +239,9 @@ import Observation
 
     func shown(_ box: HostBox) -> HostShown? {
         guard going[box.errand] == box.request else { return nil }
+        if case .leaves(let at) = box.shows, case .forget(let gone) = box.request {
+            return HostShown(agent: names[gone] ?? HostComputer.another, there: names[at] ?? HostComputer.another)
+        }
         guard case .vouch(let request, _) = box.request else { return HostShown(agent: "", there: HostComputer.another) }
         guard let vouching, vouching.asked.request == request else { return nil }
         return HostShown(agent: "", there: names[vouching.asked.on] ?? HostComputer.another)
@@ -361,7 +364,9 @@ import Observation
         case .accountChanged: hasRemoved = request.isRemoval
         case .forgot:
             if case .forget(let machine) = request { justForgot = machine }
-        case .notForgot: hasFailedToForget = true
+        case .notForgot: notForgotten = AccountProfile.unsure
+        case .notConfirmed: notForgotten = AccountProfile.notConfirmed
+        case .boxFailed: notForgotten = AccountProfile.boxFailed
         case .accountDeletedLater, .cancelled, .givenUp: break
         case .notDone(let why): problem = .refused(why)
         default: problem = .unsure

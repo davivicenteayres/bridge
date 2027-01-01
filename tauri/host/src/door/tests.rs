@@ -477,7 +477,7 @@ async fn a_linux_joins_starts_over_and_joins_again_forgotten_or_in_another_accou
             list.met(mac, &said, NOW).unwrap();
             let signed = safes[0].sign_list(&notice_text(mac, old)).unwrap();
             let signature = Base64Bytes(signed.try_into().unwrap());
-            list.was_forgotten_by(mac, signature).unwrap();
+            list.was_forgotten_by(mac, signature, None).unwrap();
         }
         let room = room();
         let person = async {

@@ -171,6 +171,8 @@ public struct AccountProfile: Sendable {
     }
 
     public static let noAccountPhoto = "A foto da sua conta não está mais guardada aqui. Escolha outra."
+    public static let notConfirmed = "Não foi confirmado. Ninguém foi esquecido."
+    public static let boxFailed = "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."
     public static let unsure = "Não sei se deu certo. Confira aqui como ficou."
 
     public static func refusal(_ why: HostAccountWhy) -> String {

@@ -30,6 +30,20 @@ test("neither button stands out, for starting again drops every bridge", () => {
   expect(shown("Torre", true)).not.toContain("primary");
 });
 
+test("one taken out of a server reads who asked for that, by the name it has for them", () => {
+  const page = renderToStaticMarkup(
+    <StartAgain
+      by={{ machine: "02".repeat(32), name: "Servidor", asked: "Torre" }}
+      isAll={false}
+      mayStart={false}
+      onForget={nothing}
+      onStart={nothing}
+      onClose={nothing}
+    />,
+  );
+  expect(page).toContain("“Torre” tirou este Windows de “Servidor”");
+});
+
 test("one that only receives never makes this computer start again", () => {
   const page = shown("Servidor", false, false);
   expect(page).toContain("“Servidor” esqueceu este computador");

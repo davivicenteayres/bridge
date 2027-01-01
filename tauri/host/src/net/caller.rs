@@ -64,11 +64,17 @@ const fn without_a_yes(why: NoYes) -> CallError {
 const DIRECT_PATIENCE: Duration = Duration::from_secs(3);
 const DIRECT_LOOK: Duration = Duration::from_millis(100);
 
+#[derive(Clone, Copy, Debug)]
+pub struct ShownOut {
+    pub signature: OrderSignature,
+    pub by: Option<MachineId>,
+}
+
 pub struct Caller {
     connection: Connection,
     here: MachineId,
     there: MachineId,
-    shown_out: Option<OrderSignature>,
+    shown_out: Option<ShownOut>,
 }
 
 impl Caller {
@@ -107,7 +113,7 @@ impl Caller {
         let here = machine_of(endpoint);
         let shown_out = match greeting {
             Answer::Ready => None,
-            Answer::ShownOut(signature) => Some(signature),
+            Answer::ShownOut { signature, by } => Some(ShownOut { signature, by }),
             _ => return Err(CallError::NotUnderstood),
         };
         Ok(Self {
@@ -191,7 +197,7 @@ impl Caller {
         true
     }
 
-    pub const fn shown_out(&self) -> Option<OrderSignature> {
+    pub const fn shown_out(&self) -> Option<ShownOut> {
         self.shown_out
     }
 

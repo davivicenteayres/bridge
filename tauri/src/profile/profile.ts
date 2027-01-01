@@ -197,9 +197,13 @@ const refusals: Partial<Record<AccountWhy, string>> = {
 export const refusalLine = ({ kind, why }: Refused): string =>
   why === "unsure"
     ? "Não sei se deu certo. Confira aqui como ficou."
-    : kind === "useAccountPhoto" && why === "notThere"
-      ? "A foto da sua conta não está mais guardada aqui. Escolha outra."
-      : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
+    : why === "notConfirmed"
+      ? "Não foi confirmado. Ninguém foi esquecido."
+      : why === "boxFailed"
+        ? "Não deu para abrir a confirmação, e ninguém foi esquecido. Tente de novo."
+        : kind === "useAccountPhoto" && why === "notThere"
+          ? "A foto da sua conta não está mais guardada aqui. Escolha outra."
+          : (refusals[why] ?? "Não deu certo, e nada mudou. Tente de novo.");
 
 const loginWhys: Partial<Record<LoginFailure["why"], string>> = {
   needsUpdate: "Atualize a Bridge e tente de novo.",

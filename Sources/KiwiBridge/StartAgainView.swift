@@ -5,6 +5,7 @@ struct StartAgainView: View {
     let name: String?
     let isAll: Bool
     var mayStart = true
+    var by: String?
     var problem: String?
     var isBusy = false
     let forget: () -> Void
@@ -15,6 +16,7 @@ struct StartAgainView: View {
 
     private var title: String {
         if isAll { return "Todos os seus computadores esqueceram este" }
+        if !mayStart, let by { return "“\(by)” tirou este Mac de \(name.map { "“\($0)”" } ?? "outro computador seu")" }
         return name == nil ? "Outro computador seu esqueceu este" : "\(it) esqueceu este computador"
     }
 

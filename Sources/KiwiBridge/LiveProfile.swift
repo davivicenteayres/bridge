@@ -152,7 +152,8 @@ struct LivePonte: View {
             let forgot = Set(account.forgotYou.map(\.machine))
             let isAll = by.controls && host.computers.allSatisfy { forgot.contains($0.machine) }
             StartAgainView(
-                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, problem: account.problem?.line, isBusy: account.doing != nil,
+                name: account.names[by.machine], isAll: isAll, mayStart: by.controls, by: by.by.flatMap { account.names[$0] }, problem: account.problem?.line,
+                isBusy: account.doing != nil,
                 forget: {
                     account.act(.forget(by.machine))
                     if !isAll { leave() }

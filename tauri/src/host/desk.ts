@@ -297,7 +297,7 @@ const demoStuck: readonly Stuck[] = (
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "orders" | "noClaude" | "nobody" | null = null,
+  shows: "stuck" | "big" | "box" | "orders" | "noClaude" | "nobody" | null = null,
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
   let unreadable = shows === "stuck" ? 2 : 0;
@@ -323,7 +323,7 @@ export function demoDesk(
         without(request.agent);
         return { moved: { arrived: "awake" } };
       case "sendAway":
-        return { moved: { arrived: "awake" } };
+        return { moved: shows === "box" ? { stayed: "boxFailed" } : { arrived: "awake" } };
       case "open":
         return { opened: { name: request.opening.name, withoutReading: false } };
       case "say":
@@ -365,7 +365,8 @@ export function demoDesk(
       tell({ kind: "news", errand, what: { ordersClaude: demoOrders } });
       await said;
     }
-    for (let at = 1; isMove(request) && at <= 10 && going.has(errand); at += 1) {
+    const steps = shows === "box" ? 0 : 10;
+    for (let at = 1; isMove(request) && at <= steps && going.has(errand); at += 1) {
       tell({ kind: "news", errand, what: { goes: { at, of: 10 } } });
       await pause(600);
     }
