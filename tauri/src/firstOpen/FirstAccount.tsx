@@ -1,5 +1,10 @@
 import { useEffect } from "react";
-import type { AccountStore, AccountView, LoginFailure } from "../host/accountStore.ts";
+import {
+  nobody,
+  type AccountStore,
+  type AccountView,
+  type LoginFailure,
+} from "../host/accountStore.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
 import type { Provider } from "../host/people.ts";
 import { closedLine } from "../profile/profile.ts";
@@ -81,6 +86,23 @@ export function liveLogin(
     },
   };
 }
+
+const nothing = () => {};
+
+export const demoWaits = liveLogin(
+  {
+    isIn: false,
+    login: { at: "asking", with: "github" },
+    you: nobody,
+    hasGivenUp: false,
+    isSilent: true,
+  },
+  null,
+  { login: nothing, giveUp: nothing },
+  nothing,
+  nothing,
+  nothing,
+);
 
 export function FirstAccount({
   store,

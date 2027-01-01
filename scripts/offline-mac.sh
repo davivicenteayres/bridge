@@ -152,6 +152,7 @@ step="tentar entrar na conta, e seguir sem ela"
 SECONDS=0
 press click "Entrar com GitHub"
 press says "Ainda tentando"
+screencapture -x "$shots/bridge-mac-first-waiting-$(git rev-parse --short=7 HEAD).png"
 press click "Entrar depois"
 echo "offline-mac: $step: $SECONDS s"
 [ "$SECONDS" -lt 10 ] || fail "a pessoa ficou $SECONDS s sem poder seguir, e o máximo é 10"

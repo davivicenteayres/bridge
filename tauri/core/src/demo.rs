@@ -276,6 +276,7 @@ pub const DEMO_FIRST_OPEN_MEASURE_FLAG: &str = "--demo-first-open-measure";
 #[serde(rename_all = "lowercase")]
 pub enum FirstOpenPart {
     Login,
+    Waiting,
     Film,
 }
 
@@ -293,6 +294,7 @@ pub fn demo_first_open<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) ->
     let words: Vec<&str> = words.iter().map(AsRef::as_ref).collect();
     let part = match demo_word(words.iter(), DEMO_FIRST_OPEN_FLAG)?.as_str() {
         "login" => FirstOpenPart::Login,
+        "waiting" => FirstOpenPart::Waiting,
         "film" => FirstOpenPart::Film,
         _ => return None,
     };
@@ -1256,6 +1258,13 @@ mod tests {
                 at: Some(17.5),
                 frames_per_second: 60,
                 measured: true,
+            })
+        );
+        assert_eq!(
+            demo_first_open(["bridge", "--demo", "--demo-first-open", "waiting"]),
+            Some(FirstOpen {
+                part: FirstOpenPart::Waiting,
+                ..login
             })
         );
         for odd in ["-1", "NaN", "inf", "601", "soon"] {
