@@ -214,6 +214,10 @@ impl Host {
         self.members.get()?.marked_bridges()
     }
 
+    fn has_stopped(&self, machine: MachineId) -> bool {
+        self.bridges().is_some_and(|it| it.has_stopped(machine))
+    }
+
     pub async fn waiting(self: &Arc<Self>) -> BTreeSet<MachineId> {
         let host = Arc::clone(self);
         let waiting = tokio::task::spawn_blocking(move || {
@@ -349,6 +353,9 @@ impl Host {
             }
         }
         for some in notices.chunks(MOST_AT_ONCE) {
+            if self.has_stopped(machine) {
+                break;
+            }
             let said = line.tell(some.to_vec()).await?;
             let host = Arc::clone(self);
             let kept = tokio::task::spawn_blocking(move || {
@@ -360,7 +367,8 @@ impl Host {
             }
         }
         let Some(ShownOut { signature, by }) = line.shown_out() else {
-            return Ok(());
+            let has_stopped = self.has_stopped(machine);
+            return (!has_stopped).then_some(()).ok_or(CallError::Stopped);
         };
         let host = Arc::clone(self);
         let kept =
@@ -375,13 +383,16 @@ impl Host {
         ours: Transcript,
     ) -> Result<(), CallError> {
         let there = line.there();
+        if self.has_stopped(there) {
+            return Err(CallError::Stopped);
+        }
         let holds = self.holds(there).await;
         let mark = match holds {
             Some(Holds::Mark(mark)) => Some(mark),
             _ => None,
         };
         line.is_the_same_marked(ours, mark).await?;
-        let known = self.bridges().and_then(|it| Some((it.of(there)?, it)));
+        let known = self.bridges().and_then(|it| Some((it.known(there)?, it)));
         match known {
             Some((bridged, bridges)) => match bridges.check(line, &bridged).await {
                 Err(CallError::Closed(Some(NOT_AN_ORDER))) => Ok(()),
@@ -481,6 +492,9 @@ impl Host {
         orders: Vec<ToDeliver>,
     ) -> Result<bool, CallError> {
         for order in orders {
+            if self.has_stopped(to) {
+                return Err(CallError::Stopped);
+            }
             let said = line.deliver(order.clone()).await;
             if order.at != to {
                 if said.is_err() {

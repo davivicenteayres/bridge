@@ -443,3 +443,49 @@ async fn each_of_two_sees_the_copy_alone_and_when_one_forgets_the_other_stops_sa
     tells(windows, tower).await.unwrap();
     assert_eq!((stopped(windows).await, stopped(tower).await), (None, None));
 }
+
+#[tokio::test]
+async fn one_already_stopped_is_told_nothing_however_often_it_is_called() {
+    let home = home().await;
+    let Home {
+        server,
+        windows,
+        tower,
+        ..
+    } = &home;
+    let there = server.keys.identity();
+    let bridged = windows.bridges.of(there).unwrap();
+    let asks = async || {
+        let address = server.address.clone();
+        let asked = windows
+            .bridges
+            .meet(&windows.endpoint, address, &[], &bridged);
+        asked.await
+    };
+    let open = asks().await.unwrap();
+    let mine = format!("mark-mine-{}", windows.keys.identity());
+    std::fs::remove_file(server.folder.0.join(mine)).unwrap();
+    windows.bridges.marks().grows_old();
+    assert_eq!(asks().await.err(), Some(CallError::Stopped));
+
+    let on_the_open_line = windows.host.deliver(&open, there, vec![home.order()]);
+    assert_eq!(on_the_open_line.await, Err(CallError::Stopped));
+    assert!(!home.has_forgotten(server));
+
+    let gone = tower.keys.identity();
+    assert!(windows.host.leave(gone, Leaving::Forgotten).await);
+    let untold = || windows.list.lock().unwrap().to_tell(there).len();
+    assert_eq!(untold(), 1);
+    for is_closed in [false, false, true] {
+        windows.bridges.close(is_closed);
+        let told = tells(windows, server).await;
+        assert_eq!(told, Err(CallError::Stopped), "closed: {is_closed}");
+        let address = server.address.clone();
+        let met = windows.host.go_meet(&windows.endpoint, address, &[]).await;
+        assert_eq!(met, Err(CallError::Stopped), "closed: {is_closed}");
+        assert_eq!(untold(), 1);
+    }
+    windows.bridges.close(false);
+    assert!(windows.host.leave(there, Leaving::Forgotten).await);
+    assert!(!windows.bridges.has_stopped(there));
+}

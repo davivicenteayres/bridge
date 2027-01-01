@@ -77,8 +77,7 @@ impl Bridges {
     }
 
     pub fn lets_in(&self, machine: MachineId, mark: Option<Mark>, knows_marks: bool) -> bool {
-        let known = held(&self.all).get(&machine).cloned();
-        let Some(bridged) = known.filter(|it| it.is_marked) else {
+        let Some(bridged) = self.known(machine).filter(|it| it.is_marked) else {
             return true;
         };
         let is_in = self
@@ -88,6 +87,15 @@ impl Bridges {
             self.open.send_modify(|_| ());
         }
         is_in
+    }
+
+    pub fn known(&self, machine: MachineId) -> Option<Bridged> {
+        held(&self.all).get(&machine).cloned()
+    }
+
+    pub fn has_stopped(&self, machine: MachineId) -> bool {
+        let is_marked = self.known(machine).is_some_and(|it| it.is_marked);
+        is_marked && self.marks.is_stopped(machine)
     }
 
     pub async fn is_stopped(&self, machine: MachineId) {
