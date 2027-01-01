@@ -113,10 +113,18 @@ impl Place {
         place.makes(&project);
         let claude = place.claude_program();
         place.makes(claude.parent().unwrap());
-        std::fs::copy(&place.programs.claude, &claude).unwrap();
+        if place.programs.windows.is_some() {
+            std::fs::write(&claude, std::fs::read(&place.programs.claude).unwrap()).unwrap();
+            let ours = place.root.join("AppData/Roaming/KiwiBridge");
+            place.makes(&ours);
+            let projects = json!({PROJECT: place.sees(&project)}).to_string();
+            std::fs::write(ours.join("project-folders.json"), projects).unwrap();
+        } else {
+            std::fs::copy(&place.programs.claude, &claude).unwrap();
+            let said = place.types(&["folder", "add", &place.sees(&project)], "");
+            assert!(said.contains(PROJECT), "{said}");
+        }
         place.claude(&["--settings", "{}"]);
-        let said = place.types(&["folder", "add", &place.sees(&project)], "");
-        assert!(said.contains(PROJECT), "{said}");
         place
     }
 
