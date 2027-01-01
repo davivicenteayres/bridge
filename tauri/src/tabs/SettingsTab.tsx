@@ -27,6 +27,7 @@ import { ProjectFolderRows } from "../settings/ProjectFolderRows.tsx";
 import { coreProjects, type ProjectsSource } from "../settings/projectFolders.ts";
 import { EraseCard } from "../settings/EraseCard.tsx";
 import { coreErasing, type ErasingSource } from "../settings/erasing.ts";
+import { NoticesRow, type NoticesSource } from "../settings/NoticesRow.tsx";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
@@ -204,6 +205,7 @@ export function SettingsTab({
   answersOthers = false,
   source = coreSettings,
   glass = coreGlass,
+  notices,
   folderSource = coreFolder,
   projectsSource = coreProjects,
   appearanceSource = coreAppearance,
@@ -214,6 +216,7 @@ export function SettingsTab({
   answersOthers?: boolean;
   source?: SettingsSource;
   glass?: GlassSource;
+  notices?: NoticesSource | undefined;
   folderSource?: FolderSource;
   projectsSource?: ProjectsSource;
   appearanceSource?: AppearanceSource;
@@ -295,7 +298,12 @@ export function SettingsTab({
   ) : (
     <LivePairCard link={link} onMac={mac?.settings?.windowsHello ?? null} />
   );
-  const look = onWindows ? <GlassRow source={glass} /> : undefined;
+  const look = onWindows ? (
+    <>
+      {answersOthers ? <NoticesRow source={notices} /> : null}
+      <GlassRow source={glass} />
+    </>
+  ) : undefined;
   const appearance = onWindows ? <AppearanceCard source={appearanceSource} /> : undefined;
   return (
     <SettingsScreen

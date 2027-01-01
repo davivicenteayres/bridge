@@ -161,7 +161,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
                             break sleep_until(may_ask).await;
                         }
                     }
-                    Ok(_) = address.updated() => break sleep_until(may_ask).await,
+                    Ok(_) = address.updated() => {
+                        failures = 0;
+                        break sleep_until(may_ask).await;
+                    }
                     Ok(()) = bridged.changed() => {
                         aside.telling.values_mut().for_each(|it| it.after = None);
                         break sleep_until(may_ask).await;

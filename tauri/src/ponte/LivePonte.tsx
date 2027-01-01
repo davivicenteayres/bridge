@@ -4,6 +4,8 @@ import { computerName } from "../computer.ts";
 import { demo } from "../demo.ts";
 import { hereComputer, type Here } from "../here.ts";
 import type { AccountStore } from "../host/accountStore.ts";
+import { OpensAtLogin } from "../host/OpensAtLogin.tsx";
+import { coreSettings } from "../settings/settings.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
 import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
 import { doingWith, type HostStore } from "../host/store.ts";
@@ -200,6 +202,9 @@ export function LivePonte({
   ];
   return (
     <>
+      {demo || hereComputer(here) !== "windows" ? null : (
+        <OpensAtLogin hosts={hosts} source={coreSettings} />
+      )}
       <HostNotices store={hosts} className="host-notices" />
       <Notices
         lines={notices}
@@ -252,7 +257,11 @@ export function LivePonte({
         other={
           picked ? (
             <HostPanel
-              computer={{ machine: picked.machine, name: nameOf(picked), system: picked.system }}
+              computer={{
+                machine: picked.machine,
+                name: nameOf(picked),
+                system: picked.system,
+              }}
               store={hosts}
               here={ours}
               entered={enteredOf(nameOf(picked), people.since[picked.machine])}

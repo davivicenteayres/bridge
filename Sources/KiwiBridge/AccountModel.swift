@@ -55,6 +55,7 @@ import Observation
     private(set) var here: HostMachine?
     @ObservationIgnored var tellsHere: (HostMachine?) -> Void = { _ in }
     @ObservationIgnored var tellsGone: (HostMachine, String?, HomeRoad.By) -> Void = { _, _, _ in }
+    @ObservationIgnored var tellsWaiting: (UInt64?) -> Void = { _ in }
     @ObservationIgnored var tellsJoined: ([HostMachine]) -> Void = { _ in }
     private(set) var names: [HostMachine: String] = [:]
     private(set) var since: [HostMachine: UInt64] = [:]
@@ -218,6 +219,7 @@ import Observation
             asked = all.map { Vouching.Asked($0, before: asked, now: now()) }
             replied.formIntersection(all.map(\.request))
             showAsked()
+            tellsWaiting(asked.first { !$0.answered && !replied.contains($0.request) }?.request)
         case .you(let you):
             know(AccountOwner(you))
             here = you.machine

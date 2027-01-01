@@ -5,6 +5,7 @@ import SwiftUI
 struct EraseSection: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
+    @Environment(OpensWithMac.self) private var opensWithMac: OpensWithMac?
     @State private var isAsking = false
 
     var body: some View {
@@ -24,7 +25,7 @@ struct EraseSection: View {
             model.setElo(EloSwitch.isOn())
             return lines
         case .erased(let lines):
-            await leave(lines + [EraseTexts.closes], host)
+            await leave(lines + (opensWithMac?.turnOff() ?? []) + [EraseTexts.closes], host)
             return []
         }
     }

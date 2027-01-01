@@ -5,6 +5,7 @@ struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
     var hub: HubAround?
+    @Environment(OpensWithMac.self) private var opensWithMac: OpensWithMac?
     @State private var isHeld = false
     @State private var isAsking = false
 
@@ -24,6 +25,7 @@ struct BridgeView: View {
                 if let told = HomeClosed.told(model.homeKept) { ProblemsBox(problems: [told]) }
                 if let notice = model.homeNotice { ProblemsBox(problems: [notice]) }
             }
+            if let host = hub?.host ?? host, let opensWithMac, opensWithMac.mayAsk { OpensAtLoginQuestion(host: host, opens: opensWithMac) }
             if let host = hub?.host ?? host { HostNotices(model: host, showsAll: hub?.showsAllStuck == true) }
             if let hub, !hub.notices.isEmpty {
                 HubNotices(lines: hub.notices, enterWord: ComputerHub.enterWord(hub.standing, among: hub.computers), enter: hub.enter)
@@ -106,6 +108,7 @@ struct BridgeView: View {
         .preference(key: QuietFooter.self, value: isAway)
         .onPreferenceChange(PanelAsks.self) { [$isAsking] in $isAsking.wrappedValue = $0 }
         .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
+        .onChange(of: opensWithMac?.state, initial: true) { OpensAtLoginQuestion.hasChosen(opensWithMac) }
         .task { await model.refreshPonte(force: true) }
     }
 

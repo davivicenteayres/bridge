@@ -1,10 +1,12 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
 use crate::host_keeper::Told;
 
 use crate::WindowsMode;
+use crate::waiting_notice::Waits;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,29 +36,152 @@ pub const fn quit_text(answers_others: bool) -> &'static str {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct Answering {
-    has_others: AtomicBool,
-    is_cut: AtomicBool,
+pub const fn open_text(someone_waits: bool) -> &'static str {
+    if someone_waits {
+        "Abrir a Bridge (um computador espera a sua autorização)"
+    } else {
+        "Abrir a Bridge"
+    }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    AtOnce,
+    AsksAboutTheMove,
+    TellsTheOthers,
+}
+
+impl Leaving {
+    pub const fn asks(self) -> Option<&'static str> {
+        match self {
+            Self::AtOnce => None,
+            Self::AsksAboutTheMove => Some(
+                "Um agente está mudando de computador. Se você sair agora, a mudança para no meio, e a Bridge só a resolve quando abrir de novo.\n\nSair mesmo assim?",
+            ),
+            Self::TellsTheOthers => Some(
+                "Os seus outros computadores deixam de ver este até a Bridge abrir de novo. Para continuar à vista, feche só a janela: a Bridge fica na bandeja.\n\nSair da Bridge?",
+            ),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct Seen {
+    moving: BTreeSet<u64>,
+    joined: Vec<String>,
+    answering: BTreeMap<String, bool>,
+    is_cut: bool,
+    waits: Option<Waits>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Others {
+    pub answers: bool,
+    pub waits: Option<Waits>,
+    pub line: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Answering(Mutex<Seen>);
+
 impl Answering {
-    pub fn hear(&self, told: &Told) {
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn says(&self) -> Others {
+        Others {
+            answers: self.others(),
+            waits: self.waits(),
+            line: self.line(),
+        }
+    }
+
+    pub fn hear(&self, told: &Told) -> bool {
+        let before = self.says();
+        self.learn(told);
+        before != self.says()
+    }
+
+    fn learn(&self, told: &Told) {
+        let mut seen = self.seen();
         match told {
             Told::Computers(all) => {
-                let has_others = all.iter().any(|one| one["waiting"] != true);
-                self.has_others.store(has_others, Ordering::Relaxed);
+                let joined = all.iter().filter(|one| one["waiting"] != true);
+                seen.joined = joined
+                    .filter_map(|one| one["machine"].as_str().map(str::to_owned))
+                    .collect();
             }
             Told::Standing(standing) => {
-                let is_cut = standing == "cut" || standing == "anotherAccount";
-                self.is_cut.store(is_cut, Ordering::Relaxed);
+                seen.is_cut = standing == "cut" || standing == "anotherAccount";
+            }
+            Told::Path(path) => {
+                if let Some(machine) = path["machine"].as_str() {
+                    let answers = matches!(path["how"].as_str(), Some("direct" | "internet"));
+                    seen.answering.insert(machine.to_owned(), answers);
+                }
+            }
+            Told::VouchAsked(asked) => {
+                let mut all = asked.as_array().into_iter().flatten();
+                seen.waits = all.find(|one| one["answered"] != true).and_then(|one| {
+                    Some(Waits {
+                        request: one["request"].as_u64()?,
+                        seconds_left: one["secondsLeft"].as_u64()?,
+                    })
+                });
+            }
+            Told::Crosses { errand, .. } => {
+                seen.moving.insert(*errand);
+            }
+            Told::News { errand, what } if what.get("ended").is_some() => {
+                seen.moving.remove(errand);
+            }
+            Told::Closed { .. } => {
+                seen.moving.clear();
+                seen.answering.clear();
+                seen.waits = None;
             }
             _ => {}
         }
     }
 
     pub fn others(&self) -> bool {
-        self.has_others.load(Ordering::Relaxed) && !self.is_cut.load(Ordering::Relaxed)
+        let seen = self.seen();
+        !seen.joined.is_empty() && !seen.is_cut
+    }
+
+    pub fn leaving(&self, was_told: bool) -> Leaving {
+        if !self.seen().moving.is_empty() {
+            return Leaving::AsksAboutTheMove;
+        }
+        if self.others() && !was_told {
+            return Leaving::TellsTheOthers;
+        }
+        Leaving::AtOnce
+    }
+
+    pub fn waits(&self) -> Option<Waits> {
+        self.seen().waits
+    }
+
+    pub fn line(&self) -> String {
+        let seen = self.seen();
+        if seen.waits.is_some() {
+            return "Bridge: um computador espera a sua autorização".to_owned();
+        }
+        if seen.joined.is_empty() {
+            return "Bridge".to_owned();
+        }
+        let seeing = seen
+            .joined
+            .iter()
+            .filter(|machine| !seen.is_cut && seen.answering.get(*machine) == Some(&true))
+            .count();
+        match seeing {
+            0 => "Bridge: nenhum dos seus outros computadores está vendo este".to_owned(),
+            1 => "Bridge: à vista de 1 computador".to_owned(),
+            many => format!("Bridge: à vista de {many} computadores"),
+        }
     }
 }
 
@@ -126,6 +251,59 @@ mod tests {
         assert_eq!(TrayAsk::for_mode(&mode(true)), TrayAsk::Wake);
         assert_eq!(TrayAsk::Free.item_text(), "Liberar o Windows");
         assert_eq!(TrayAsk::Wake.item_text(), "Religar o Windows");
+    }
+
+    #[test]
+    fn the_tray_only_says_it_is_seen_by_who_really_answers() {
+        let one = serde_json::json!({"machine": "1", "waiting": false});
+        let two = serde_json::json!({"machine": "2", "waiting": false});
+        let path = |machine: &str, how: &str| {
+            Told::Path(serde_json::json!({"machine": machine, "how": how, "lastSeen": null}))
+        };
+        let answering = Answering::default();
+        assert_eq!(answering.line(), "Bridge");
+        answering.hear(&Told::Computers(vec![one, two]));
+        assert!(answering.line().contains("nenhum"));
+        answering.hear(&path("1", "direct"));
+        assert_eq!(answering.line(), "Bridge: à vista de 1 computador");
+        answering.hear(&path("2", "internet"));
+        assert_eq!(answering.line(), "Bridge: à vista de 2 computadores");
+        answering.hear(&path("1", "none"));
+        assert_eq!(answering.line(), "Bridge: à vista de 1 computador");
+        answering.hear(&Told::Standing("cut".into()));
+        assert!(answering.line().contains("nenhum"));
+        assert!(answering.waits().is_none());
+        let asked = Told::VouchAsked(
+            serde_json::json!([{"request": 4, "secondsLeft": 290, "answered": false}]),
+        );
+        assert!(answering.hear(&asked), "the tray is told to change");
+        assert!(!answering.hear(&asked), "and only when something changed");
+        assert!(answering.waits().is_some());
+        assert!(answering.line().contains("espera a sua autorização"));
+        answering.hear(&Told::VouchAsked(serde_json::json!([])));
+        assert!(answering.waits().is_none());
+        assert_ne!(open_text(true), open_text(false));
+    }
+
+    #[test]
+    fn leaving_asks_about_a_move_every_time_and_about_the_others_once() {
+        let answering = Answering::default();
+        assert_eq!(answering.leaving(false), Leaving::AtOnce);
+        let joined = serde_json::json!({"machine": "2", "waiting": false});
+        answering.hear(&Told::Computers(vec![joined]));
+        assert_eq!(answering.leaving(false), Leaving::TellsTheOthers);
+        assert_eq!(answering.leaving(true), Leaving::AtOnce);
+        let news = |what| Told::News { errand: 7, what };
+        answering.hear(&Told::Crosses {
+            errand: 7,
+            crossing: "a1".to_owned(),
+        });
+        answering.hear(&news(serde_json::json!({"goes": "stopping"})));
+        assert_eq!(answering.leaving(true), Leaving::AsksAboutTheMove);
+        answering.hear(&news(serde_json::json!({"ended": "noRoad"})));
+        assert_eq!(answering.leaving(true), Leaving::AtOnce);
+        assert!(Leaving::AtOnce.asks().is_none());
+        assert!(Leaving::AsksAboutTheMove.asks().is_some());
     }
 
     #[test]

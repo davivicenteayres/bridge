@@ -9,6 +9,11 @@ public enum SettingsTexts {
 
     public static let ponteDemo = "Na demonstração a Ponte funciona sempre, com um motor falso: nada sai de nenhum computador."
 
+    public static let opensWithMac =
+        "Quando você entra na sua conta do Mac, a Bridge abre sozinha, e os seus outros computadores voltam a ver este. Com a tampa fechada, o Mac dorme e ninguém o alcança."
+    public static let opensWithMacWaits = "Falta o seu sim: ligue a Bridge em Ajustes do Sistema, Geral, Itens de Início."
+    public static let opensWithMacFailed = "O macOS não deixou mudar isto agora. Tente de novo."
+
     public static let leavesOthers = "Ao sair da Bridge, este computador deixa de responder aos outros."
 
     public static let stayHere = "Os agentes dessas pastas, e das pastas dentro delas, não vão pra outro computador: nem os arquivos nem a conversa."

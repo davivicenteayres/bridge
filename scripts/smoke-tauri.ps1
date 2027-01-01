@@ -1098,6 +1098,7 @@ if ($Demo) {
       @{ Word = "hubBox"; Says = "Tentar de novo" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
       @{ Word = "hubNobody"; Says = "Ligada. Nenhum agente aberto." },
+      @{ Word = "hubOpens"; Says = "Abrir a Bridge quando este computador ligar?" },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "hubStopped"; Says = "bridge-host start-over" },
@@ -1120,10 +1121,12 @@ if ($Demo) {
       @{ Word = "enter"; Says = "Entrar com GitHub" },
       @{ Word = "enterGithub"; Says = "Entrar com GitHub"; Never = "Google" },
       @{ Word = "enterOther"; Says = "outra conta" },
-      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" }
+      @{ Word = "enterSwitched"; Says = "saiu da conta antiga" },
+      @{ Word = "noticesOff"; Says = "desligadas no Windows"; Section = "settings" }
     )) {
     $still = "$($shot.Still)"
-    $options = @("--demo", "--section", "bridge", "--demo-computer", $shot.Word)
+    $section = if ($shot.Section) { $shot.Section } else { "bridge" }
+    $options = @("--demo", "--section", $section, "--demo-computer", $shot.Word)
     if ($still) { $options += @("--demo-motion", "reduzido") }
     $ponte = Open-Bridge $options
     try {

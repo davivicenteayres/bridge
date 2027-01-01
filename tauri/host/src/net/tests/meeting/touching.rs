@@ -155,6 +155,27 @@ async fn a_server_that_does_not_answer_is_said_once() {
 }
 
 #[tokio::test]
+async fn a_network_that_comes_back_starts_the_wait_over() {
+    let Pair { sides: [a, _b], .. } = pair(true).await;
+    let line = line_to("http://127.0.0.1:9", None);
+    line.is_down.set(true);
+    let heard = Rc::clone(&line.heard);
+    let of_a: Touch<_, _, Settler> = touch_by(&a, line);
+    let asked_after_it_came_back = async {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        let before = heard.borrow().len();
+        let new = "203.0.113.7:4433".parse().unwrap();
+        a.endpoint.add_external_addr(new).await;
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        heard.borrow().len() - before
+    };
+    tokio::select! {
+        () = of_a.keep(|_| ()) => unreachable!(),
+        asked = asked_after_it_came_back => assert!(asked >= 2, "{asked}"),
+    }
+}
+
+#[tokio::test]
 async fn one_that_never_answers_holds_back_no_round() {
     let Pair { sides: [a, b], .. } = pair(true).await;
     let silent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();

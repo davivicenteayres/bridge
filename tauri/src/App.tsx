@@ -1,5 +1,6 @@
 import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
 import { Vouch } from "./ponte/Vouch.tsx";
+import { demoNoticesOff } from "./settings/NoticesRow.tsx";
 import {
   useCallback,
   useEffect,
@@ -27,6 +28,7 @@ import { DemoProfile, demoYou, isProfileWord } from "./profile/DemoProfile.tsx";
 import { cutWord } from "./ponte/hub.ts";
 import { LiveProfile, useAccount } from "./profile/LiveProfile.tsx";
 import { HostNotices, useHost } from "./host/HostPanel.tsx";
+import { OpensAtLogin } from "./host/OpensAtLogin.tsx";
 import {
   accountStore,
   DemoPonte,
@@ -101,6 +103,9 @@ function Content({
         );
       return (
         <>
+          {demo || hereComputer(here) !== "windows" ? null : (
+            <OpensAtLogin hosts={hostStore} source={coreSettings} />
+          )}
           <HostNotices store={hostStore} className="host-notices" />
           <LiveBridgeTab here={here} demo={demo} asks={asks} />
         </>
@@ -110,7 +115,11 @@ function Content({
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
-      return <SettingsTab here={here} link={link} answersOthers={answers} />;
+      return demoComputer === "noticesOff" ? (
+        <SettingsTab here={here} link={link} answersOthers notices={demoNoticesOff} />
+      ) : (
+        <SettingsTab here={here} link={link} answersOthers={answers} />
+      );
     case "profile":
       if (isProfileWord(demoComputer)) return <DemoProfile here={here} word={demoComputer} />;
       return hasAccounts ? (

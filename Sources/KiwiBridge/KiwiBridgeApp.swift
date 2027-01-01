@@ -5,9 +5,10 @@ import SwiftUI
 @main
 struct KiwiBridgeApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycle.self) private var lifecycle
-    @State private var model = AppModel(demo: Self.isDemo)
+    @State private var model: AppModel
 
-    @State private var host = Self.isDemo ? nil : HostModel.here()
+    @State private var host: HostModel?
+    @State private var opensWithMac = OpensWithMac(Self.isDemo ? DemoLoginItem.asked : SystemLoginItem())
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 
@@ -18,11 +19,20 @@ struct KiwiBridgeApp: App {
     static let leastWidth = 900.0
     static let leastHeight = 480.0
 
+    @Environment(\.openWindow) private var openWindow
+
     static let wantsLeast = isDemo && CommandLine.arguments.contains("--demo-narrow")
 
     static let demoText = TextChoice.demo(CommandLine.arguments, book: Themed.sizes)
 
     init() {
+        let (model, host) = (AppModel(demo: Self.isDemo), Self.isDemo ? nil : HostModel.here())
+        _model = State(initialValue: model)
+        _host = State(initialValue: host)
+        AppLifecycle.begins = { Self.begin(model, host) }
+        if !Self.isDemo {
+            AppLifecycle.goesOn = { (model.crossing?.isRunning == true || host?.isMoving == true, host?.answersOthers == true) }
+        }
         UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])
         NSApplication.shared.setActivationPolicy(.regular)
         if !Self.isDemo { OldGate.clear() }
@@ -34,15 +44,15 @@ struct KiwiBridgeApp: App {
     }
 
     var body: some Scene {
+        let _ = (AppLifecycle.opensTheWindow = { openWindow(id: "main") })
         Window("Bridge", id: "main") {
             RootView()
                 .frame(minWidth: Self.leastWidth, minHeight: Self.leastHeight)
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(host)
+                .environment(opensWithMac)
                 .task {
-                    model.startPolling()
-                    host?.start()
                     if Self.wantsLeast, let window = NSApp.windows.first(where: { $0.title == "Bridge" }) {
                         window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: Self.leastWidth, height: window.frame.height)), display: true)
                     }
@@ -72,6 +82,8 @@ struct KiwiBridgeApp: App {
         }
         .defaultSize(width: 1120, height: 720)
         .windowToolbarStyle(.unified)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
 
         MenuBarExtra {
             MenuBarPanel()
@@ -79,7 +91,6 @@ struct KiwiBridgeApp: App {
                 .buttonBorderShape(.capsule)
                 .environment(model)
                 .environment(host)
-                .task { model.startPolling() }
         } label: {
             Group {
                 if let icon = Self.menuBarIcon {
@@ -88,18 +99,25 @@ struct KiwiBridgeApp: App {
                     Image(systemName: menuBarSymbol)
                 }
             }
-            .task {
-                host?.account?.tellsHere = { [model] in model.homeComputer?.weAre($0) }
-                host?.account?.tellsGone = { [model] in model.homeIsGone($0, name: $1, by: $2) }
-                host?.account?.tellsJoined = { [model] in model.homeJoined($0) }
-                host?.account?.tellGone()
-                if host?.account == nil { model.homeComputer?.weAre(nil) }
-                host?.start()
-            }
-            .task { await model.followHome() }
+            .modifier(OpensTheWindow())
             .accessibilityLabel("Bridge")
         }
         .menuBarExtraStyle(.window)
+    }
+
+    private static func begin(_ model: AppModel, _ host: HostModel?) {
+        model.startPolling()
+        host?.account?.tellsHere = { model.homeComputer?.weAre($0) }
+        host?.account?.tellsGone = { model.homeIsGone($0, name: $1, by: $2) }
+        host?.account?.tellsJoined = { model.homeJoined($0) }
+        if let account = host?.account, !isDemo {
+            WaitingNotice.shared.begin()
+            account.tellsWaiting = { WaitingNotice.shared.tell($0) }
+        }
+        host?.account?.tellGone()
+        if host?.account == nil { model.homeComputer?.weAre(nil) }
+        host?.start()
+        Task { await model.followHome() }
     }
 
     static func appearance(_ mode: ThemeMode) -> NSAppearance? {

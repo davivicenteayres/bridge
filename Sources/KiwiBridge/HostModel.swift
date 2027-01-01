@@ -123,6 +123,17 @@ struct HostWarning: Equatable, Identifiable {
         computers.contains { !$0.waiting } && ComputerHub.cutWord(account?.standing ?? .fine) == nil
     }
 
+    var inSight: String? { InSight.line(computers, paths: paths, standing: account?.standing ?? .fine) }
+
+    var isMoving: Bool {
+        computers.flatMap { errands(with: $0.machine) }.contains { one in
+            switch one.request {
+            case .sendAway, .bringHere: !one.isOver
+            default: false
+            }
+        }
+    }
+
     func name(of machine: HostMachine) -> String { computers.first { $0.machine == machine }?.called ?? HostComputer.another }
 
     private func shown(_ who: HostWho?) -> HostShown {

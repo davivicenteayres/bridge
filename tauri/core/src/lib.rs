@@ -42,6 +42,7 @@ pub mod themes;
 pub mod trace;
 pub mod tray_menu;
 pub mod tunnel;
+pub mod waiting_notice;
 pub mod window;
 
 pub const VERSION: &str = match option_env!("KB_VERSION") {

@@ -76,6 +76,10 @@ asks env XDG_RUNTIME_DIR=/tmp "$host" join
 grep -q "não é só deste usuário" "$work/said" || fail "aceitou uma pasta de todos"
 asks "$work/without" login
 [ "$code" = 1 ] || fail "sem servidor deu $code"
+asks "$work/without" install
+[ "$code" = 1 ] || fail "sem servidor, install deu $code"
+grep -q "sem o endereço do servidor" "$work/said" || fail "sem servidor, install não diz porquê"
+[ ! -e "$HOME/.local/bin/bridge-host" ] || fail "sem servidor, install deixou lá o programa"
 mkdir -p "$work/node/bin" "$work/empty"
 printf '#!/bin/sh\n' >"$work/node/bin/claude"
 chmod 755 "$work/node/bin/claude" "$work/node/bin"

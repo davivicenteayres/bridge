@@ -39,6 +39,7 @@ const words = [
   "hubBox",
   "hubNoClaude",
   "hubNobody",
+  "hubOpens",
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
@@ -68,6 +69,7 @@ const words = [
   "enterOther",
   "enterSwitched",
   "enterGithub",
+  "noticesOff",
 ] as const;
 export type DemoComputer = (typeof words)[number];
 

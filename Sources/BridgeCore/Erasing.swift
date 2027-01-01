@@ -51,5 +51,6 @@ public enum EraseTexts {
     public static let confirm = "Apagar"
     public static let busy = "Apagando…"
     public static let failed = "Não consegui abrir o programa que apaga os dados. Nada foi apagado."
+    public static let stillOpens = "O Mac ainda abre a Bridge sozinho. Tire-a em Ajustes do Sistema, Geral, Itens de Início."
     public static let closes = "A Bridge fecha agora."
 }

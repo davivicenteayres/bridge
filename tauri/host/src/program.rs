@@ -708,6 +708,8 @@ mod terminal {
     const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
                                  administrador. Se pedir, digo o comando.";
     const OPENS_IN: Duration = Duration::from_secs(45);
+    const HAS_NO_SERVER: &str = "Esta versão foi feita sem o endereço do servidor da Bridge, e por \
+                                 isso não se instala. Nada mudou.";
     const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
                               ela continuar: sudo loginctl enable-linger \"$USER\"";
 
@@ -755,6 +757,10 @@ mod terminal {
         }
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if let Command::Install { sets_aside } = command {
+            if ACCOUNTS.is_none() {
+                Out.say(HAS_NO_SERVER);
+                return ExitCode::FAILURE;
+            }
             if !is_joined {
                 Out.say(NOT_JOINED);
                 return ExitCode::FAILURE;
@@ -1067,14 +1073,14 @@ mod terminal {
         match why {
             Refused::Busy => "Já há outra instalação rodando neste computador.",
             Refused::DoesNotRead => {
-                "Esta versão não lê o que está guardado neste computador. Nada mudou, e a anterior continua aberta."
+                "Esta versão não lê o que está guardado neste computador. A versão nova não entrou."
             }
             Refused::JournalTorn => {
-                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Nada mudou."
+                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. A versão nova não entrou."
             }
-            Refused::Older => "Já está instalada uma versão mais nova. Nada mudou.",
+            Refused::Older => "Já está instalada uma versão mais nova. Esta não entrou.",
             Refused::Crossing => {
-                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. Nada mudou."
+                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. A versão nova não entrou."
             }
             Refused::NotOurs => {
                 "Já existe um bridge-host em ~/.local/bin que não fui eu que instalei. Não lhe toquei."
@@ -1085,7 +1091,7 @@ mod terminal {
             Refused::NotWritten => {
                 "O disco não deixou gravar. Veja se há espaço e tente outra vez."
             }
-            Refused::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+            Refused::System => "A Bridge não abriu. Veja: journalctl --user -u bridge-host",
             Refused::NewStaysClosed | Refused::Cut => {
                 "A versão nova não abriu, e já não dá para voltar à anterior. Veja: journalctl --user -u bridge-host"
             }
