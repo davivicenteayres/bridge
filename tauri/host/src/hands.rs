@@ -24,10 +24,11 @@ use crate::peers::MachineId;
 mod carrying;
 mod choosing;
 mod conducting;
-mod moving;
+pub(crate) mod moving;
 mod receiving;
 mod shelf;
-mod stuck;
+mod starting;
+pub(crate) mod stuck;
 mod waiting;
 
 pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};
@@ -38,6 +39,7 @@ pub use conducting::{
 pub use moving::{Arrival, Followed, Following, Giving, Leaving, Look, Mover, Moves, Moving};
 pub use receiving::Taking;
 pub use shelf::Shelf;
+pub use starting::InTheWay;
 pub use stuck::{BothStand, May, Stuck};
 pub use waiting::{Ending, LastMessage};
 use waiting::{LOOK_AGAIN, Waiting};
@@ -384,11 +386,12 @@ impl CoreHands {
         let computer = host.computer;
         let shelf = Shelf::new(&data, computer, host.home.clone());
         let crossings = data.join("KiwiBridge").join("crossings");
+        let list = data.join("KiwiBridge").join("computers");
         let parked: Parked =
             Box::new(move || agents::parked_on(computer, || ParkedStore::windows_in(&data).load()));
         let accepter = Arc::new(PtyAccepter::new(host.clone()));
         let moves = if crosses {
-            Moves::here(&crossings, host.home.as_deref(), runner.clone())
+            Moves::here(&crossings, &list, host.home.as_deref(), runner.clone())
         } else {
             Moves::Off
         };

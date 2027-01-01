@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 
 use crate::readiness::Known;
 
-const NAME: &str = "bridge-host.service";
+pub const NAME: &str = "bridge-host.service";
 const MARK: &str = "# Escrito pelo bridge-host. Para o tirar: bridge-host uninstall\n";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,14 +43,14 @@ pub fn folder() -> Option<PathBuf> {
     Some(settings.join("systemd").join("user"))
 }
 
-fn text(program: &Path) -> Option<String> {
+pub fn text(program: &Path) -> Option<String> {
     let path = program.to_str().filter(|_| program.is_absolute())?;
     let is_plain = |it: char| it.is_alphanumeric() || "/._+-@ ".contains(it);
     path.chars().all(is_plain).then(|| {
         format!(
             "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nExecStart=\"{path}\"\n\
              KillMode=process\nRestart=on-failure\nRestartSec=5\n\
-             RestartPreventExitStatus=2 3\n\n[Install]\nWantedBy=default.target\n"
+             RestartPreventExitStatus=2 3 5\n\n[Install]\nWantedBy=default.target\n"
         )
     })
 }
@@ -61,6 +61,10 @@ fn is_ours(place: &Path) -> io::Result<Option<bool>> {
         Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(why) => Err(why),
     }
+}
+
+pub fn is_of_another(place: &Path) -> bool {
+    !matches!(is_ours(place), Ok(None | Some(true)))
 }
 
 pub fn is_installed(folder: &Path) -> bool {

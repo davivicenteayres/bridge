@@ -1377,7 +1377,11 @@ fn read_or_empty<T: Default + DeserializeOwned>(
     }
 }
 
-fn replace(folder: &Path, name: &str, value: &impl Serialize) -> Result<(), RosterError> {
+pub(crate) fn replace(
+    folder: &Path,
+    name: &str,
+    value: &impl Serialize,
+) -> Result<(), RosterError> {
     let bytes = serde_json::to_vec(value).map_err(|_| RosterError::Disk)?;
     let next = folder.join(format!("{name}.next"));
     match fs::remove_file(&next) {

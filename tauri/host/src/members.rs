@@ -10,7 +10,7 @@ use crate::order::OrderSignature;
 use crate::peers::{MachineId, Peer};
 use crate::roads::Bridges;
 use crate::roster::{Roster, RosterError, is_of_the_disk};
-use crate::starting_again::Again;
+use crate::starting_again::{Again, MayGo};
 
 pub type Transcript = [u8; 32];
 pub type TellControllers = Box<dyn Fn(BTreeSet<MachineId>) + Send + Sync>;
@@ -94,7 +94,7 @@ pub trait Members: Send + Sync {
     fn start_again(
         &self,
         _again: Again,
-        _is_free: &dyn Fn() -> bool,
+        _is_free: MayGo<'_>,
     ) -> Result<BTreeSet<MachineId>, RosterError> {
         Err(RosterError::NotThere)
     }
@@ -334,7 +334,7 @@ impl<K: JoinKeys + Send> Members for Book<K> {
     fn start_again(
         &self,
         again: Again,
-        is_free: &dyn Fn() -> bool,
+        is_free: MayGo<'_>,
     ) -> Result<BTreeSet<MachineId>, RosterError> {
         let mut list = self.list();
         K::start_again(&mut list, again, is_free)?;
