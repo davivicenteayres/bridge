@@ -9,8 +9,8 @@ struct EraseSection: View {
     @State private var isAsking = false
 
     var body: some View {
-        SettingsCard(EraseTexts.title, note: EraseTexts.about) {
-            Button(EraseTexts.button, role: .destructive) { isAsking = true }
+        SettingsCard(Words.EraseAsk.title, note: Words.EraseAsk.about) {
+            Button(Words.EraseAsk.button, role: .destructive) { isAsking = true }
                 .buttonStyle(.glass)
         }
         .sheet(isPresented: $isAsking) { EraseSheet(erase: erase) }
@@ -18,14 +18,14 @@ struct EraseSection: View {
     }
 
     private func erase() async -> [String] {
-        guard let host, !model.isDemo else { return [EraseTexts.failed] }
+        guard let host, !model.isDemo else { return [Words.EraseTold.notOpened] }
         model.setElo(false)
         switch await host.eraseHere() {
         case .stayed(let lines):
             model.setElo(EloSwitch.isOn())
             return lines
         case .erased(let lines):
-            await leave(lines + (opensWithMac?.turnOff() ?? []) + [EraseTexts.closes], host)
+            await leave(lines + (opensWithMac?.turnOff() ?? []) + [Words.EraseTold.closes], host)
             return []
         }
     }
@@ -55,11 +55,11 @@ struct EraseSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(EraseTexts.question).scaledFont(.title2) { $0.bold() }
+            Text(Words.EraseAsk.question).scaledFont(.title2) { $0.bold() }
             if refused.isEmpty {
-                list(EraseTexts.goesTitle, EraseTexts.goes)
-                list(EraseTexts.staysTitle, EraseTexts.stays)
-                Text(EraseTexts.warning)
+                list(Words.EraseAsk.goesTitle, [Words.EraseAsk.goesLinks, Words.EraseAsk.goesSettings, Words.EraseAsk.goesOpens])
+                list(Words.EraseAsk.staysTitle, [Words.EraseAsk.staysAgents, Words.EraseAsk.staysProgram])
+                Text(Words.EraseAsk.warning)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Tone.decide.opacity(0.15), in: .rect(cornerRadius: 10))
@@ -68,8 +68,8 @@ struct EraseSheet: View {
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                GrowingButton(refused.isEmpty ? EraseTexts.cancel : EraseTexts.close, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                GrowingButton(isBusy ? EraseTexts.busy : refused.isEmpty ? EraseTexts.confirm : EraseTexts.again, role: .destructive) {
+                GrowingButton(refused.isEmpty ? Words.Buttons.cancel : Words.Buttons.close, role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                GrowingButton(isBusy ? Words.EraseAsk.busy : refused.isEmpty ? Words.EraseAsk.confirm : Words.Buttons.again, role: .destructive) {
                     isBusy = true
                     Task {
                         refused = await erase()

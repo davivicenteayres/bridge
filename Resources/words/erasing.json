@@ -1,0 +1,254 @@
+{
+  "eraseAsk": {
+    "title": {
+      "pt": "Apagar os dados da Bridge neste computador",
+      "en": "Erase Bridge's data on this computer"
+    },
+    "about": {
+      "pt": "Para vender, dar ou começar de novo. O que é seu fica: os agentes, as conversas e o código.",
+      "en": "For selling it, giving it away or starting over. What's yours stays: agents, conversations and code."
+    },
+    "button": {
+      "pt": "Apagar…",
+      "en": "Erase…"
+    },
+    "question": {
+      "pt": "Apagar os dados da Bridge neste computador?",
+      "en": "Erase Bridge's data on this computer?"
+    },
+    "goesTitle": {
+      "pt": "O que sai",
+      "en": "What goes"
+    },
+    "goesLinks": {
+      "pt": "As ligações com os seus outros computadores. Este sai da sua conta.",
+      "en": "The links with your other computers. This one is signed out of your account."
+    },
+    "goesSettings": {
+      "pt": "As chaves, os presets, os ajustes, o histórico e o log.",
+      "en": "Keys, presets, settings, history and the log."
+    },
+    "goesOpens": {
+      "pt": "Abrir a Bridge com o computador.",
+      "en": "Opening Bridge when the computer starts."
+    },
+    "staysTitle": {
+      "pt": "O que fica",
+      "en": "What stays"
+    },
+    "staysAgents": {
+      "pt": "Os agentes abertos, as conversas e o código.",
+      "en": "Open agents, conversations and code."
+    },
+    "staysProgram": {
+      "pt": "O programa. Ele fecha no fim.",
+      "en": "The app. It closes at the end."
+    },
+    "warning": {
+      "pt": "Não dá para desfazer.",
+      "en": "This can't be undone."
+    },
+    "confirm": {
+      "pt": "Apagar",
+      "en": "Erase"
+    },
+    "busy": {
+      "pt": "Apagando…",
+      "en": "Erasing…"
+    }
+  },
+  "eraseTold": {
+    "notOpened": {
+      "pt": "Não consegui abrir o programa que apaga os dados. Nada foi apagado.",
+      "en": "Bridge couldn't open the program that erases the data. Nothing was erased."
+    },
+    "notSure": {
+      "pt": "Não sei se os dados foram todos apagados. Feche a Bridge, abra de novo e confira.",
+      "en": "Bridge can't tell whether all the data was erased. Quit Bridge, open it again and check."
+    },
+    "stillOpens": {
+      "pt": "O Mac ainda abre a Bridge sozinho. Tire-a em Ajustes do Sistema, Geral, Itens de Início.",
+      "en": "Your Mac still opens Bridge by itself. Remove it in System Settings, General, Login Items."
+    },
+    "closes": {
+      "pt": "A Bridge fecha agora.",
+      "en": "Bridge closes now."
+    }
+  },
+  "eraseDone": {
+    "hadNone": {
+      "pt": "A Bridge não tinha dados neste computador.",
+      "en": "Bridge had no data on this computer."
+    },
+    "erased": {
+      "pt": "Os dados da Bridge foram apagados deste computador.",
+      "en": "Bridge's data was erased from this computer."
+    },
+    "stillInTheAccount": {
+      "pt": "O servidor não respondeu: este computador ainda aparece na conta. Tire-o dela em outro computador seu.",
+      "en": "The server didn't answer: this computer still shows in your account. Remove it from another computer of yours."
+    },
+    "othersShowIt": {
+      "pt": "Nos seus outros computadores ele ainda aparece, sem ligação, até você escolher Esquecer.",
+      "en": "Your other computers still show it, not linked, until you choose Forget."
+    },
+    "keyLeft": {
+      "pt": "Uma chave deste computador não saiu. A Bridge tenta de novo quando for aberta.",
+      "en": "One of this computer's keys wasn't deleted. Bridge tries again the next time it opens."
+    },
+    "logLeft": {
+      "pt": "O log ficou em {place}.",
+      "en": "The log is still in {place}."
+    }
+  },
+  "eraseNot": {
+    "nothing": {
+      "pt": "Nada foi apagado.",
+      "en": "Nothing was erased."
+    },
+    "administrator": {
+      "pt": "A Bridge não apaga os dados como administrador. Nada foi apagado.",
+      "en": "Bridge doesn't erase its data as administrator. Nothing was erased."
+    },
+    "shortcut": {
+      "pt": "A pasta de dados da Bridge é um atalho para {place}, e eu não apago o que está em outro lugar.",
+      "en": "Bridge's data folder is a shortcut to {place}, and Bridge doesn't erase what's somewhere else."
+    },
+    "openTerminal": {
+      "pt": "A Bridge ainda está aberta em outro terminal. Feche-a e tente de novo.",
+      "en": "Bridge is still open in another terminal. Close it and try again."
+    },
+    "openHere": {
+      "pt": "A Bridge ainda está aberta neste computador, ou outro programa usa os arquivos dela. Feche-os e tente de novo.",
+      "en": "Bridge is still open on this computer, or another program is using its files. Close them and try again."
+    },
+    "updating": {
+      "pt": "Uma atualização da Bridge ficou pela metade. Rode antes: bridge-host install",
+      "en": "A Bridge update was left unfinished. First run: bridge-host install"
+    },
+    "disk": {
+      "pt": "O disco não deixou mexer nos dados da Bridge. Tente de novo.",
+      "en": "The disk didn't let Bridge change its data. Try again."
+    },
+    "halfway": {
+      "pt": "Comecei a apagar os dados da Bridge e não acabei. Tente de novo, ou abra a Bridge: ela acaba sozinha.",
+      "en": "Bridge started erasing its data and didn't finish. Try again, or open Bridge: it finishes by itself."
+    },
+    "movingTerminal": {
+      "pt": "Espere acabar, ou recomece antes: bridge-host start-over",
+      "en": "Wait for it to finish, or start over first: bridge-host start-over"
+    },
+    "movingHere": {
+      "pt": "Espere acabar, ou resolva no cartão do agente, na aba Ponte.",
+      "en": "Wait for it to finish, or sort it out on the agent's card, in the Computers tab."
+    },
+    "unreadTerminal": {
+      "pt": "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado antes: bridge-host install --set-aside",
+      "en": "Bridge can't read the record of an agent's move. Set it aside first: bridge-host install --set-aside"
+    },
+    "unreadHere": {
+      "pt": "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado na aba Ponte e tente de novo.",
+      "en": "Bridge can't read the record of an agent's move. Set it aside in the Computers tab and try again."
+    },
+    "fromWindows": {
+      "pt": "Há agentes que vieram do Windows e não voltaram. Devolva-os, ou tire os arquivos deles daqui: {place}",
+      "en": "Some agents came from Windows and haven't gone back. Send them back, or move their files out of here: {place}"
+    },
+    "parked": {
+      "pt": "Há agentes parados à espera de voltar. Traga-os de volta, ou tire a lista deles daqui: {place}",
+      "en": "Some agents are paused, waiting to come back. Bring them back, or move their list out of here: {place}"
+    },
+    "work": {
+      "pt": "Há trabalho seu guardado aqui. Mude a pasta de lugar, ou apague-a, e tente de novo: {place}",
+      "en": "Some of your work is kept here. Move the folder somewhere else, or delete it, and try again: {place}"
+    }
+  },
+  "eraseLeaves": {
+    "kept": {
+      "pt": "Os dados da Bridge ficaram neste computador.",
+      "en": "Bridge's data is still on this computer."
+    },
+    "administrator": {
+      "pt": "Os dados da Bridge ficaram neste computador: ela não os apaga como administrador.",
+      "en": "Bridge's data is still on this computer: Bridge doesn't erase it as administrator."
+    },
+    "shortcut": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque a pasta deles é um atalho para outro lugar:",
+      "en": "Bridge's data is still on this computer, because its folder is a shortcut to somewhere else:"
+    },
+    "open": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque a Bridge ou outro programa ainda usa os arquivos dela.",
+      "en": "Bridge's data is still on this computer, because Bridge or another program is using its files."
+    },
+    "updating": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque uma atualização ficou pela metade.",
+      "en": "Bridge's data is still on this computer, because an update was left unfinished."
+    },
+    "disk": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque o disco não deixou mexer neles.",
+      "en": "Bridge's data is still on this computer, because the disk didn't let Bridge change it."
+    },
+    "workInOne": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque há trabalho seu guardado aqui:",
+      "en": "Bridge's data is still on this computer, because some of your work is kept here:"
+    },
+    "workInMany": {
+      "pt": "Os dados da Bridge ficaram neste computador, porque há trabalho seu guardado nestas pastas:",
+      "en": "Bridge's data is still on this computer, because some of your work is kept in these folders:"
+    },
+    "halfway": {
+      "pt": "Comecei a apagar os dados da Bridge e não acabei.",
+      "en": "Bridge started erasing its data and didn't finish."
+    },
+    "unread": {
+      "pt": "Não consigo ler o registro de uma mudança de agente.",
+      "en": "Bridge can't read the record of an agent's move."
+    },
+    "fromWindows": {
+      "pt": "Há agentes que vieram do Windows e não voltaram.",
+      "en": "Some agents came from Windows and haven't gone back."
+    },
+    "parked": {
+      "pt": "Há agentes parados à espera de voltar.",
+      "en": "Some agents are paused, waiting to come back."
+    },
+    "work": {
+      "pt": "Há trabalho seu guardado aqui:",
+      "en": "Some of your work is kept here:"
+    },
+    "later": {
+      "pt": "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo e abra os Ajustes.",
+      "en": "The app is removed now. To erase the data later, install Bridge again and open Settings."
+    },
+    "laterMovesOne": {
+      "pt": "O programa sai agora. Para apagar os dados depois, mude essa pasta de lugar, instale a Bridge de novo e abra os Ajustes.",
+      "en": "The app is removed now. To erase the data later, move that folder somewhere else, install Bridge again and open Settings."
+    },
+    "laterMovesMany": {
+      "pt": "O programa sai agora. Para apagar os dados depois, mude essas pastas de lugar, instale a Bridge de novo e abra os Ajustes.",
+      "en": "The app is removed now. To erase the data later, move those folders somewhere else, install Bridge again and open Settings."
+    },
+    "laterSolves": {
+      "pt": "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo, resolva isto e abra os Ajustes.",
+      "en": "The app is removed now. To erase the data later, install Bridge again, sort this out and open Settings."
+    },
+    "finishes": {
+      "pt": "O programa sai agora. Para acabar, instale a Bridge de novo e abra-a: ela acaba sozinha.",
+      "en": "The app is removed now. To finish, install Bridge again and open it: it finishes by itself."
+    }
+  },
+  "eraseTerminal": {
+    "goes": {
+      "pt": "Sai deste computador: as pontes, as chaves, a conta, os ajustes e o serviço da Bridge.",
+      "en": "What goes from this computer: links, keys, the account, settings and the Bridge service."
+    },
+    "stays": {
+      "pt": "Fica: os agentes, as conversas, o código e este programa.",
+      "en": "What stays: agents, conversations, code and this program."
+    },
+    "typeYes": {
+      "pt": "Para apagar, escreva sim:",
+      "en": "To erase, type yes:"
+    }
+  }
+}
