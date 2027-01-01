@@ -24,10 +24,10 @@ use crate::peers::MachineId;
 mod carrying;
 mod choosing;
 mod conducting;
-mod moving;
+pub(crate) mod moving;
 mod receiving;
 mod shelf;
-mod stuck;
+pub(crate) mod stuck;
 mod waiting;
 
 pub use carrying::{Accepts, Answers, CodeThere, Digest, Looking, Offer, Room, Wanted, WithCode};

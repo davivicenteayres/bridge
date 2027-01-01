@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use crate::checking::{NotYet, drop_the_copy, has_someone_at, reads_a_copy};
 use crate::crossing::ledger::Ledger;
 use crate::door::{Knock, NoAnswer, Says, Tells};
+use crate::hands::moving::now;
 use crate::service::{NAME, System};
 use crate::updating::{Places, Refused, World, is_noted, sum_of};
 
@@ -92,7 +93,7 @@ impl<S: System> World for Installer<'_, S> {
     fn closes_the_door(&self) -> Result<(), Refused> {
         let closed = self.door.as_deref().and_then(closes_the_service);
         let is_free =
-            closed.unwrap_or_else(|| Ledger::has_none_open_at(&self.records("crossings")));
+            closed.unwrap_or_else(|| Ledger::has_none_open_at(&self.records("crossings"), now()));
         is_free.then_some(()).ok_or(Refused::Crossing)
     }
 

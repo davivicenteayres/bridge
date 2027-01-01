@@ -3,7 +3,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +12,7 @@ use super::parcel::{Incoming, PieceError};
 use crate::code::repo::Sha;
 use crate::disk::lock_soon;
 use crate::hands::AgentKind;
+use crate::hands::stuck::MAY_STILL_GO;
 use crate::peers::MachineId;
 
 pub const PARTS_LIFE_SECONDS: u64 = 24 * 60 * 60;
@@ -278,8 +279,16 @@ impl Crossing {
         }
     }
 
-    pub fn is_midway(&self) -> bool {
-        self.is_open() || self.phase.is_coming() || self.phase == Phase::Paused
+    fn still_moves(&self, folder: &Path, now: u64) -> bool {
+        if !self.phase.is_coming() {
+            return self.is_open() || self.phase == Phase::Paused;
+        }
+        let written = fs::metadata(folder.join(PARTS)).and_then(|it| it.modified());
+        let written = written
+            .ok()
+            .and_then(|it| it.duration_since(UNIX_EPOCH).ok());
+        let last = written.map_or(self.since, |it| self.since.max(it.as_secs()));
+        now.saturating_sub(last) < MAY_STILL_GO
     }
 }
 
@@ -362,9 +371,13 @@ impl Ledger {
         until.is_some_and(|it| Instant::now() < it)
     }
 
-    pub fn closes_for(&self, time: Duration) -> Result<(), LedgerError> {
+    pub fn closes_for(&self, time: Duration, now: u64) -> Result<(), LedgerError> {
         let _turn = self.turn();
-        if self.read_all()?.iter().any(Crossing::is_midway) {
+        let all = self.read_all()?;
+        if all
+            .iter()
+            .any(|it| it.still_moves(&self.folder_of(&it.id), now))
+        {
             return Err(LedgerError::OneAtATime);
         }
         let until = self.closed_until.lock();
@@ -372,7 +385,7 @@ impl Ledger {
         Ok(())
     }
 
-    pub fn has_none_open_at(folder: &Path) -> bool {
+    pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
         let Ok(inside) = fs::read_dir(folder) else {
             return !folder.exists();
         };
@@ -382,9 +395,8 @@ impl Ledger {
                 return true;
             }
             match fs::read(one.path().join(STATE)) {
-                Ok(text) => {
-                    serde_json::from_slice::<Crossing>(&text).is_ok_and(|known| !known.is_midway())
-                }
+                Ok(text) => serde_json::from_slice::<Crossing>(&text)
+                    .is_ok_and(|known| !known.still_moves(&one.path(), now)),
                 Err(why) => why.kind() == io::ErrorKind::NotFound,
             }
         })
