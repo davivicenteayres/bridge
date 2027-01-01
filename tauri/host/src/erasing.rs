@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -31,6 +31,7 @@ const MOVES: &str = "crossings";
 const PROGRAM: &str = "installed";
 const UPDATING: &str = "updating.json";
 const SHARED_KEY_IS_GONE: &str = "shared-key-is-gone";
+const GOES_TOO: &str = "goes-too";
 const WORK: [&str; 3] = ["conversas-guardadas", "sobras", "resultados"];
 const PARKED: &str = "game-mode";
 
@@ -171,30 +172,36 @@ pub async fn erase(ground: &Ground, outside: &impl Outside, now: u64) -> Result<
     {
         return Err(Stays::Link(fs::read_link(&ours)?));
     }
-    if !has_something(&ours)? {
-        return Ok(before.and(drops_the_log(ground)));
+    let asides = ground.named(PUT_ASIDE)?;
+    let has_ours = has_something(&ours)?;
+    for one in asides.iter().chain(has_ours.then_some(&ours)) {
+        may_go(one, ground.patience, now)?;
     }
-    may_go(&ours, ground.patience, now)?;
-    let checked = ground.data.join(BEING_CHECKED);
-    fs::rename(&ours, &checked).map_err(|why| match why.kind() {
-        io::ErrorKind::PermissionDenied | io::ErrorKind::ResourceBusy => Stays::Open,
-        _ => Stays::Disk,
-    })?;
-    sync_folder(&ground.data)?;
-    after(outside, Step::Checking)?;
-    if let Err(why) = may_go(&checked, ground.patience, now) {
-        gives_back(ground)?;
-        return Err(why);
+    let (first, others) = match (has_ours, asides.split_first()) {
+        (true, _) => (ground.data.join(BEING_CHECKED), &asides[..]),
+        (false, Some((first, others))) => (first.clone(), others),
+        (false, None) => return Ok(before.and(drops_the_log(ground))),
+    };
+    if has_ours {
+        fs::rename(&ours, &first).map_err(|why| match why.kind() {
+            io::ErrorKind::PermissionDenied | io::ErrorKind::ResourceBusy => Stays::Open,
+            _ => Stays::Disk,
+        })?;
+        sync_folder(&ground.data)?;
+        after(outside, Step::Checking)?;
+        if let Err(why) = may_go(&first, ground.patience, now) {
+            gives_back(ground)?;
+            return Err(why);
+        }
     }
     let gone = ground.next(BEING_ERASED);
-    if let Err(why) = fs::rename(&checked, &gone) {
+    if let Err(why) = says_who_goes_too(&first, others).and_then(|()| fs::rename(&first, &gone)) {
         gives_back(ground)?;
         return Err(why.into());
     }
     sync_folder(&ground.data)?;
     after(outside, Step::Moved)?;
-    let erased = empties(ground, &gone, outside, true).await;
-    let erased = erased.map_err(halfway)?;
+    let erased = ends(ground, outside, true).await?;
     Ok(before.and(erased).and(drops_the_log(ground)))
 }
 
@@ -203,13 +210,53 @@ pub async fn finish(ground: &Ground, outside: &impl Outside) -> Result<Erased, S
         return Err(Stays::Disk);
     }
     gives_back(ground)?;
+    ends(ground, outside, !is_there(&ground.ours())).await
+}
+
+async fn ends(
+    ground: &Ground,
+    outside: &impl Outside,
+    takes_the_shared_key: bool,
+) -> Result<Erased, Stays> {
+    takes_who_goes_too(ground).map_err(|_| Stays::Halfway)?;
     let mut all = Erased::default();
     for rest in ground.named(BEING_ERASED)? {
-        let is_new = is_there(&ground.ours());
-        let emptied = empties(ground, &rest, outside, !is_new).await;
+        let emptied = empties(ground, &rest, outside, takes_the_shared_key).await;
         all = all.and(emptied.map_err(halfway)?);
     }
     Ok(all)
+}
+
+fn says_who_goes_too(first: &Path, others: &[PathBuf]) -> io::Result<()> {
+    let names = others.iter().filter_map(|it| it.file_name()?.to_str());
+    let names: Vec<_> = names.collect();
+    let list = first.join(GOES_TOO);
+    unless_missing(fs::remove_file(&list))?;
+    if names.is_empty() {
+        return Ok(());
+    }
+    let mut file = new_file(&list)?;
+    file.write_all(names.join("\n").as_bytes())?;
+    file.sync_all()
+}
+
+fn takes_who_goes_too(ground: &Ground) -> io::Result<()> {
+    for rest in ground.named(BEING_ERASED)? {
+        let list = rest.join(GOES_TOO);
+        let names = match fs::read_to_string(&list) {
+            Err(why) if why.kind() == io::ErrorKind::NotFound => continue,
+            names => names?,
+        };
+        for one in ground.named(PUT_ASIDE)? {
+            let name = one.file_name().and_then(|it| it.to_str());
+            if name.is_some_and(|name| names.lines().any(|it| it == name)) {
+                fs::rename(&one, ground.next(BEING_ERASED))?;
+            }
+        }
+        sync_folder(&ground.data)?;
+        unless_missing(fs::remove_file(list))?;
+    }
+    Ok(())
 }
 
 fn halfway(why: Stays) -> Stays {

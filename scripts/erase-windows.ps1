@@ -58,7 +58,7 @@ function Wait-Until([string]$what, [scriptblock]$ready) {
     Start-Sleep -Milliseconds 300
   }
   Save-Screen "failed"
-  throw "erase-windows: $what não aconteceu em $LoadSeconds s. À vista: $((Get-Seen | ForEach-Object { $_.Said }) -join ' | ')"
+  throw "erase-windows: $what não aconteceu em $LoadSeconds s. À vista: $((@(Get-Seen) + @(Get-InApp) | ForEach-Object { $_.Said } | Where-Object { $_ }) -join ' | ')"
 }
 
 function Get-Seen {
@@ -98,6 +98,44 @@ function Install-Bridge {
 function Get-Data {
   if (-not (Test-Path -LiteralPath $data)) { return "" }
   return (Get-ChildItem -LiteralPath $data -Recurse -File -Force | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($data.Length) + " " + (Get-FileHash -LiteralPath $_.FullName).Hash }) -join "`n"
+}
+
+function Get-Left { return @(Get-ChildItem -LiteralPath (Split-Path $data -Parent) -Force | Where-Object { $_.Name -like "KiwiBridge*" } | ForEach-Object { $_.Name }) }
+
+function Get-App { return Get-Process -Name bridge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1 }
+
+function Get-InApp {
+  $app = Get-App
+  if ($null -eq $app) { return }
+  try {
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+    $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  }
+  catch [System.Windows.Automation.ElementNotAvailableException] { return }
+  foreach ($element in $all) {
+    try { [pscustomobject]@{ Element = $element; Said = $element.Current.Name } }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+  }
+}
+
+function Push-InApp([string]$name) {
+  foreach ($one in @(Get-InApp | Where-Object { $_.Said -ceq $name })) {
+    $press = $null
+    try {
+      if (-not $one.Element.Current.IsEnabled) { continue }
+      if ($one.Element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$press)) { $press.Toggle(); return $true }
+      if ($one.Element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$press)) { $press.Invoke(); return $true }
+      if ($one.Element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$press)) { $press.Select(); return $true }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
+  }
+  return $false
+}
+
+function Test-OpensWithWindows {
+  $asked = Start-AsPerson @("reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Bridge > nul 2>&1", "exit /b %errorlevel%")
+  if (-not $asked.WaitForExit(20000)) { throw "erase-windows: o reg não respondeu em 20 s." }
+  return $asked.ExitCode -eq 0
 }
 
 function Assert-Same([string]$what, [string]$want, [string]$got) {
@@ -156,9 +194,37 @@ try {
   Push-Button "OK"
   Wait-Uninstalled
   Push-Button "Fechar"
-  $left = @(Get-ChildItem -LiteralPath (Split-Path $data -Parent) -Force | Where-Object { $_.Name -like "KiwiBridge*" } | ForEach-Object { $_.Name })
-  Assert-Same "não ficou pasta nenhuma de dados" "" ($left -join " ")
+  Assert-Same "não ficou pasta nenhuma de dados" "" ((Get-Left) -join " ")
   Assert-Same "os registos saíram" "False" "$(Test-Path -LiteralPath "$place\Logs")"
+
+  Write-Output "apagar nos Ajustes, com a Bridge aberta"
+  Install-Bridge
+  $null = Start-AsPerson @("`"$place\bridge.exe`"")
+  Wait-Until "a Bridge abrir" { $null -ne (Get-App) }
+  Wait-Until "passar a primeira abertura" {
+    $words = @(Get-InApp | ForEach-Object { $_.Said })
+    foreach ($name in @("Pular", "Começar", "Pode começar", "Não, eu decido a cada vez")) {
+      if ($words -ccontains $name) { $null = Push-InApp $name; return $false }
+    }
+    $words -ccontains "Agentes" -and $words -ccontains "Ajustes"
+  }
+  Wait-Until "abrir os Ajustes" { (Push-InApp "Ajustes") -and @(Get-InApp | Where-Object { $_.Said -ceq "Apagar…" }).Count -gt 0 }
+  Wait-Until "apertar 'Abrir com o Windows'" { Push-InApp "Abrir com o Windows" }
+  Wait-Until "ficar a abrir com o Windows" { Test-OpensWithWindows }
+  Wait-Until "haver dados e um log" { (Test-Path -LiteralPath $data) -and (Test-Path -LiteralPath "$place\Logs\bridge.log") }
+  Wait-Until "apertar 'Apagar…'" { Push-InApp "Apagar…" }
+  Wait-Until "a pergunta" { @(Get-InApp | Where-Object { $_.Said -ceq "O que sai" }).Count -gt 0 }
+  Save-Screen "app-ask"
+  Wait-Until "apertar 'Apagar'" { Push-InApp "Apagar" }
+  Wait-Until "diz que apagou" { Test-Seen "foram apagados" }
+  Save-Screen "app-erased"
+  Push-Button "OK"
+  Wait-Until "a Bridge fechar sozinha" { @(Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue).Count -eq 0 }
+  Start-Sleep -Seconds 3
+  Assert-Same "não ficou pasta nenhuma de dados" "" ((Get-Left) -join " ")
+  Assert-Same "o log não voltou" "False" "$(Test-Path -LiteralPath "$place\Logs")"
+  Assert-Same "já não abre com o Windows" "False" "$(Test-OpensWithWindows)"
+  Assert-Same "o programa ficou" "True" "$(Test-Path -LiteralPath "$place\bridge.exe")"
 }
 finally {
   foreach ($process in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
@@ -167,4 +233,4 @@ finally {
   Remove-LocalUser -Name $person -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
-Write-Output "erase-windows: desinstalar só apaga os dados quando a pessoa marca a caixa, e nunca o trabalho dela."
+Write-Output "erase-windows: desinstalar só apaga os dados quando a pessoa marca a caixa, nunca o trabalho dela, e apagar nos Ajustes não deixa nada."

@@ -39,9 +39,16 @@ pub async fn erase_here(
         }
     });
     drop(closed.await);
+    let log = bridge_core::log::active();
+    if let Some(log) = &log {
+        log.release();
+    }
     let mut lines = match erase(&ProcessRunner, folder).await {
         Told::Erased(lines) => lines,
         Told::Stayed(lines) => {
+            if let Some(log) = log {
+                log.reopen();
+            }
             if let Some(keeper) = keeper {
                 keeper.resume();
             }

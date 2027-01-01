@@ -21,7 +21,7 @@ private actor StoppingDesk: HostDesk {
     func watch(_ isWatched: Bool) {}
 }
 
-@MainActor @Suite("Apagar os dados, nos Ajustes")
+@MainActor @Suite("Apagar os dados, nos Ajustes", .serialized)
 struct EraseTests {
     private func model(_ desk: StoppingDesk) throws -> HostModel {
         let resources = URL(filePath: #filePath)
@@ -42,6 +42,26 @@ struct EraseTests {
             }
             #expect(await model.eraseHere() == told)
             #expect(await desk.did == did)
+        }
+    }
+
+    @Test("enquanto apaga, ninguém escreve no log; recusado, o log volta")
+    func theLogIsSilent() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "bridge-erase-\(UUID().uuidString)")
+        defer {
+            _ = BridgeLog.stop()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        for (told, comesBack) in [(Erasing.Told.erased(["Uma."]), false), (.stayed(["Outra."]), true)] {
+            BridgeLog.start(BridgeLog(file: LogFile(folder: folder), toSystem: false))
+            let model = try model(StoppingDesk())
+            model.erases = {
+                BridgeLog.write(.info, .app, "não devia ficar")
+                return told
+            }
+            _ = await model.eraseHere()
+            #expect(!FileManager.default.fileExists(atPath: folder.path))
+            #expect((BridgeLog.current != nil) == comesBack)
         }
     }
 

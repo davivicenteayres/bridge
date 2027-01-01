@@ -162,6 +162,28 @@ press click "Apagar"
 press gone "Ensaio"
 ! saved "Ensaio" || fail "o preset continua guardado"
 
-step="fechar"
-quit
-echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets e Ajustes fazem o que dizem, e cancelar não muda nada."
+step="apagar os dados, e cancelar"
+data="$HOME/Library/Application Support"
+[ -f "$HOME/Library/Logs/Bridge/bridge.log" ] || fail "devia haver um log para apagar"
+press click "Ajustes"
+press click "Apagar…"
+press says "O que sai"
+press click "Cancelar"
+press gone "O que sai"
+[ -f "$data/KiwiBridge/presets.json" ] || fail "cancelar apagou os presets"
+
+step="apagar os dados"
+press click "Apagar…"
+press says "O que sai"
+press click "Apagar"
+press says "Os dados da Bridge foram apagados deste computador."
+press click "OK"
+for _ in {1..100}; do kill -0 "$pid" 2>/dev/null || { pid=; break; }; sleep 0.1; done
+[ -z "$pid" ] || fail "o app não fechou depois de apagar"
+sleep 2
+left=$(find "$data" -maxdepth 1 -name 'KiwiBridge*')
+[ -z "$left" ] || fail "ficou: $left"
+[ ! -e "$HOME/Library/Logs/Bridge" ] || fail "o log voltou: $(cat "$HOME/Library/Logs/Bridge/"*)"
+! defaults read "$bundle" 2>/dev/null || fail "os ajustes do app ficaram"
+[ -f "$talk" ] || fail "apagar os dados da Bridge levou a conversa"
+echo "buttons-mac: na app que vai para as pessoas, os botões de agentes, presets e Ajustes fazem o que dizem, cancelar não muda nada, e apagar os dados não deixa nenhum."

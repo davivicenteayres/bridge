@@ -31,13 +31,19 @@ struct EraseSection: View {
     }
 
     private func leave(_ lines: [String], _ host: HostModel) async {
-        if let ours = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: ours) }
+        forgetsTheSettings()
         let told = NSAlert()
         told.messageText = "Bridge"
         told.informativeText = lines.joined(separator: "\n\n")
         told.runModal()
         _ = await host.eraseHere()
+        forgetsTheSettings()
         exit(0)
+    }
+
+    private func forgetsTheSettings() {
+        guard let ours = Bundle.main.bundleIdentifier else { return }
+        UserDefaults.standard.removePersistentDomain(forName: ours)
     }
 }
 

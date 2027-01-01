@@ -194,6 +194,68 @@ async fn cut_before_it_was_sure_the_next_opening_gives_everything_back() {
     assert!(world.asked.borrow().is_empty());
 }
 
+fn put_aside(folder: &Folder, number: u32, file: &str) -> PathBuf {
+    let aside = folder.0.join(format!("{PUT_ASIDE}{number}"));
+    write(&aside.join(file), "born late");
+    aside
+}
+
+#[tokio::test]
+async fn what_was_put_aside_goes_too_and_nothing_is_left() {
+    let folder = Folder::new();
+    lived_in(&folder);
+    let world = World::default();
+    world.cut.set(Some(Step::Checking));
+    erase(&ground(&folder), &world, NOW).await.unwrap_err();
+    write(&ground(&folder).ours().join("models.json"), "born late");
+    finish(&ground(&folder), &world).await.unwrap();
+    assert_eq!(left_in(&folder).len(), 2);
+    world.cut.set(None);
+    let done = erase(&ground(&folder), &world, NOW).await.unwrap();
+    assert!(done.had_any && done.is_clean());
+    assert_eq!(left_in(&folder), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn with_only_folders_put_aside_they_still_go() {
+    let folder = Folder::new();
+    put_aside(&folder, 1, "models.json");
+    put_aside(&folder, 2, "presets.json");
+    let done = erase(&ground(&folder), &World::default(), NOW).await;
+    assert!(done.unwrap().had_any);
+    assert_eq!(left_in(&folder), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn the_persons_work_put_aside_keeps_everything_and_is_named() {
+    let folder = Folder::new();
+    lived_in(&folder);
+    let aside = put_aside(&folder, 1, "sobras/late.jsonl");
+    let world = World::default();
+    let told = erase(&ground(&folder), &world, NOW).await;
+    assert!(matches!(told, Err(Stays::Held(held)) if held.work == [aside.join("sobras")]));
+    assert_eq!(left_in(&folder).len(), 2);
+    assert!(ground(&folder).ours().join("presets.json").exists());
+    assert!(world.asked.borrow().is_empty());
+}
+
+#[tokio::test]
+async fn cut_after_any_step_what_was_put_aside_before_goes_and_what_came_later_stays() {
+    for step in &STEPS[1..] {
+        let folder = Folder::new();
+        lived_in(&folder);
+        put_aside(&folder, 1, "models.json");
+        let world = World::default();
+        world.cut.set(Some(*step));
+        erase(&ground(&folder), &world, NOW).await.unwrap_err();
+        let later = put_aside(&folder, 7, "models.json");
+        world.cut.set(None);
+        finish(&ground(&folder), &world).await.unwrap();
+        let name = later.file_name().unwrap().to_str().unwrap();
+        assert_eq!(left_in(&folder), [name], "{step:?}");
+    }
+}
+
 #[tokio::test]
 async fn what_is_finished_late_never_takes_what_is_new() {
     for step in &STEPS[1..] {
