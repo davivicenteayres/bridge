@@ -152,6 +152,14 @@ pub(super) fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 pub(super) async fn tree_of(repo: &Repo, scratch: &Path) -> Result<Sha, CodeWhy> {
+    tree_with(repo, scratch, &[]).await
+}
+
+pub(super) async fn tree_with(
+    repo: &Repo,
+    scratch: &Path,
+    ignored_too: &[String],
+) -> Result<Sha, CodeWhy> {
     let index = repo.path_of("index").await?;
     match copy_index(&index, scratch) {
         Err(why) if why.kind() == io::ErrorKind::NotFound => {}
@@ -159,6 +167,17 @@ pub(super) async fn tree_of(repo: &Repo, scratch: &Path) -> Result<Sha, CodeWhy>
     }
     let written = async {
         said(repo.run(&["add", "-A"], Some(scratch), None).await)?;
+        if !ignored_too.is_empty() {
+            let words = [
+                "--literal-pathspecs",
+                "add",
+                "-f",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ];
+            let paths = ignored_too.join("\0").into_bytes();
+            said(repo.run(&words, Some(scratch), Some(paths)).await)?;
+        }
         said(repo.run(&["write-tree"], Some(scratch), None).await)
     }
     .await;

@@ -264,6 +264,51 @@ async fn undoing_puts_everything_back_even_after_a_fall_midway() {
 }
 
 #[tokio::test]
+async fn undoing_keeps_what_git_ignores_and_the_undoing_would_write_over() {
+    let two = Two::new();
+    two.write("here/.env", "first\n");
+    two.git("here", &["add", "-f", ".env"]);
+    two.save("here", "second");
+    two.git("there", &["pull", "-q", "origin", "work:main"]);
+    two.git("here", &["rm", "-q", ".env"]);
+    two.write("here/sub/.env", "comes\n");
+    two.git("here", &["add", "-f", "sub/.env"]);
+    let photo = two.carry("here", "there").await;
+    let there = two.repo("there").await;
+    two.put("there", &photo).await.unwrap();
+    two.write("there/.env", "written meanwhile\n");
+    two.write("there/sub/.env", "changed meanwhile\n");
+    two.git("there", &["reset", "-q"]);
+    let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+    assert_eq!(two.read("there/.env"), "first\n");
+    let kept = kept.expect("somebody wrote in the folder");
+    for (path, text) in [
+        (".env", "written meanwhile"),
+        ("sub/.env", "changed meanwhile"),
+    ] {
+        let mine = format!("{}:{path}", kept.as_str());
+        assert_eq!(two.git("there", &["show", &mine]), text);
+    }
+}
+
+#[tokio::test]
+async fn undoing_keeps_a_commit_made_meanwhile_even_with_nothing_else_changed() {
+    let two = Two::new();
+    two.work();
+    let photo = two.carry("here", "there").await;
+    let there = two.repo("there").await;
+    let before = two.state("there");
+    two.put("there", &photo).await.unwrap();
+    two.save("there", "made meanwhile");
+    let made = two.git("there", &["rev-parse", "HEAD"]);
+    let kept = undo(&there, &agent(), &two.at("crossing")).await.unwrap();
+    assert_eq!(two.state("there"), before);
+    let kept = kept.expect("the commit is in no branch any more");
+    let parent = format!("{}^1", kept.as_str());
+    assert_eq!(two.git("there", &["rev-parse", &parent]), made);
+}
+
+#[tokio::test]
 async fn a_change_of_the_same_size_in_the_same_instant_is_seen() {
     let two = Two::new();
     two.write_at_once("here/a.txt", "b\n");
