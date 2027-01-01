@@ -11,13 +11,9 @@ use crate::elo::{Command, EloClient, EloError, NoArgs, OfComputer};
 use crate::roles::AgentRole;
 use crate::stamp::Stamp;
 
-mod build_alerts;
 mod over_elo;
 mod read_trail;
 
-pub use build_alerts::{
-    ALERT_BODY_UNNAMED, ALERT_TITLE, BuildAlert, BuildAlerts, alert_body, alert_project,
-};
 pub use over_elo::{CurrentMac, OverElo, mac_source};
 
 pub const MAC_READ_EVERY: Duration = Duration::from_secs(15);
@@ -183,127 +179,6 @@ fn name_only(folder: &str) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct MacBuild {
-    pub request: String,
-    pub repo: String,
-    pub commit: String,
-    pub command: String,
-    pub from: String,
-    pub channel: String,
-    #[serde(default)]
-    pub task: Option<String>,
-    pub until: Stamp,
-    #[serde(default)]
-    pub run: Option<String>,
-    #[serde(default)]
-    pub branch: Option<String>,
-    #[serde(default)]
-    pub subject: Option<String>,
-    #[serde(default)]
-    pub asked: Option<Stamp>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct MacBuilds {
-    pub builds: Vec<MacBuild>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BuildLine {
-    pub request: String,
-    pub repo: String,
-    pub commit: String,
-    pub command: String,
-    pub from: String,
-    pub channel: String,
-    pub task: Option<String>,
-    pub waits: String,
-    pub run: Option<String>,
-    pub branch: Option<String>,
-    pub subject: Option<String>,
-    pub asked: Option<String>,
-}
-
-impl BuildLine {
-    pub fn title(&self) -> String {
-        format!("{}: {} em {}", self.repo, self.command, self.commit)
-    }
-}
-
-fn build_line(build: &MacBuild, now: Stamp) -> Option<BuildLine> {
-    let left = build.until.unix() - now.unix();
-    (left > 0).then(|| BuildLine {
-        request: build.request.clone(),
-        repo: build.repo.clone(),
-        commit: build.commit.chars().take(10).collect(),
-        command: build.command.clone(),
-        from: build.from.clone(),
-        channel: build.channel.clone(),
-        task: build.task.clone(),
-        waits: if left < 60 {
-            format!("Espera mais {left} s")
-        } else {
-            format!("Espera mais {} min", left / 60)
-        },
-        run: build.run.as_deref().and_then(outside_line),
-        branch: build.branch.as_deref().and_then(outside_line),
-        subject: build.subject.as_deref().and_then(outside_line),
-        asked: build
-            .asked
-            .map(|asked| ago((now.unix() - asked.unix()).max(0))),
-    })
-}
-
-pub const OUTSIDE_LINE_MAX: usize = 120;
-
-fn hidden(c: char) -> bool {
-    c.is_control()
-        || matches!(
-            c,
-            '\u{ad}'
-                | '\u{600}'..='\u{605}'
-                | '\u{61c}'
-                | '\u{6dd}'
-                | '\u{70f}'
-                | '\u{890}'..='\u{891}'
-                | '\u{8e2}'
-                | '\u{180e}'
-                | '\u{200b}'..='\u{200f}'
-                | '\u{2028}'..='\u{202e}'
-                | '\u{2060}'..='\u{206f}'
-                | '\u{e000}'..='\u{f8ff}'
-                | '\u{feff}'
-                | '\u{fff0}'..='\u{fffb}'
-                | '\u{fffe}'..='\u{ffff}'
-                | '\u{110bd}'
-                | '\u{110cd}'
-                | '\u{13430}'..='\u{1343f}'
-                | '\u{1bca0}'..='\u{1bca3}'
-                | '\u{1d173}'..='\u{1d17a}'
-                | '\u{323b0}'..='\u{dffff}'
-                | '\u{e0000}'..='\u{e00ff}'
-                | '\u{e01f0}'..='\u{10ffff}'
-        )
-}
-
-pub fn outside_line(text: &str) -> Option<String> {
-    let clean: String = text
-        .chars()
-        .map(|c| if hidden(c) { ' ' } else { c })
-        .collect();
-    let clean = clean.trim();
-    if clean.is_empty() {
-        return None;
-    }
-    if clean.chars().count() <= OUTSIDE_LINE_MAX {
-        return Some(clean.to_owned());
-    }
-    let cut: String = clean.chars().take(OUTSIDE_LINE_MAX).collect();
-    Some(format!("{}…", cut.trim_end()))
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MacStuckCrossing {
     pub agent: String,
@@ -359,7 +234,6 @@ pub struct MacReading {
     pub sessions: MacSessions,
     pub seats: MacSeats,
     pub settings: Option<MacSettings>,
-    pub builds: Option<Vec<MacBuild>>,
     pub presets: Option<Vec<MacPreset>>,
     pub stuck: Option<Vec<MacStuckCrossing>>,
     pub computer: Option<Option<String>>,
@@ -430,7 +304,6 @@ pub struct MacView {
     pub agents: Vec<MacAgent>,
     pub card: Vec<MacCardAgent>,
     pub settings: Option<MacSettings>,
-    pub builds: Option<Vec<BuildLine>>,
     pub starts: Vec<MacPreset>,
     pub stuck: Vec<StuckCard>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -450,7 +323,6 @@ impl MacView {
             agents: Vec::new(),
             card: Vec::new(),
             settings: None,
-            builds: None,
             starts: Vec::new(),
             stuck: Vec::new(),
             computer: None,
@@ -459,15 +331,6 @@ impl MacView {
 
     pub fn home_closed() -> Self {
         Self::not_linked(Some(HOME_CLOSED.to_owned()))
-    }
-
-    pub fn build_title(&self, request: &str) -> Result<String, &'static str> {
-        self.builds
-            .iter()
-            .flatten()
-            .find(|build| build.request == request)
-            .map(BuildLine::title)
-            .ok_or(BUILD_GONE)
     }
 
     pub fn name_of(&self, session: &str) -> Option<String> {
@@ -634,7 +497,6 @@ fn view_of(
     seen: Option<String>,
     problem: Option<String>,
     elapsed: i64,
-    now: Stamp,
 ) -> MacView {
     let mut sessions: Vec<&MacSession> = reading
         .sessions
@@ -671,12 +533,6 @@ fn view_of(
         agents,
         card,
         settings: reading.settings.as_ref().map(MacSettings::names_only),
-        builds: reading.builds.as_ref().map(|builds| {
-            builds
-                .iter()
-                .filter_map(|build| build_line(build, now))
-                .collect()
-        }),
         starts: reading
             .presets
             .iter()
@@ -695,8 +551,6 @@ fn view_of(
 }
 
 pub const SETTINGS_ACTION: &str = "mac.settings";
-pub const BUILDS_ACTION: &str = "build.pending";
-pub const BUILD_GONE: &str = "Esse pedido não espera mais.";
 pub const PRESETS_ACTION: &str = "mac.presets";
 pub const STUCK_ACTION: &str = "mac.stuck";
 pub const COMPUTER_ACTION: &str = "elo.computer";
@@ -787,12 +641,6 @@ pub async fn read_traced(
     } else {
         None
     };
-    let builds = if mac.announced().iter().any(|action| action == BUILDS_ACTION) {
-        let pending: MacBuilds = asked(mac, Command::BuildPending(NoArgs {})).await?;
-        Some(pending.builds)
-    } else {
-        None
-    };
     let starts = [PRESETS_ACTION, START_ACTION]
         .iter()
         .all(|wanted| mac.announced().iter().any(|action| action == wanted));
@@ -813,7 +661,6 @@ pub async fn read_traced(
         sessions,
         seats,
         settings,
-        builds,
         presets,
         stuck,
         computer,
@@ -879,18 +726,6 @@ impl MacWatch {
         }
     }
 
-    pub fn waiting_builds(&self) -> Vec<MacBuild> {
-        let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
-        if watched.problem.is_some() {
-            return Vec::new();
-        }
-        watched
-            .last
-            .as_ref()
-            .and_then(|(reading, _)| reading.builds.clone())
-            .unwrap_or_default()
-    }
-
     pub fn view(&self, now: Moment) -> MacView {
         let watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         let problem = watched.problem.as_ref().map(|problem| match problem {
@@ -918,7 +753,7 @@ impl MacWatch {
         let seen = (link == Link::Stale).then(|| ago(elapsed));
         MacView {
             no_answer,
-            ..view_of(reading, link, seen, problem, elapsed, now.wall)
+            ..view_of(reading, link, seen, problem, elapsed)
         }
     }
 }
@@ -945,7 +780,6 @@ pub struct MacLink {
     watch: MacWatch,
     source: std::sync::Arc<dyn MacSource>,
     reading: tokio::sync::Mutex<()>,
-    alerts: BuildAlerts,
 }
 
 impl MacLink {
@@ -954,7 +788,6 @@ impl MacLink {
             watch: MacWatch::default(),
             source,
             reading: tokio::sync::Mutex::new(()),
-            alerts: BuildAlerts::default(),
         }
     }
 
@@ -967,11 +800,6 @@ impl MacLink {
         self.view()
     }
 
-    pub async fn read_once(&self, now: Moment) -> Vec<BuildAlert> {
-        self.refresh_once(now).await;
-        self.alerts.fresh(&self.watch.waiting_builds(), now.wall)
-    }
-
     async fn refresh_once(&self, now: Moment) {
         match self.reading.try_lock() {
             Ok(_turn) => self.watch.refresh(self.source.as_ref(), now).await,
@@ -979,28 +807,13 @@ impl MacLink {
         }
     }
 
-    pub fn clicked(&self, id: i32) -> Option<String> {
-        self.alerts.clicked(id)
-    }
-
-    pub fn unseen_build(&self) -> Option<String> {
-        self.alerts
-            .unseen(&self.watch.waiting_builds(), Stamp::now())
-    }
-
-    pub fn builds_seen(&self) {
-        self.alerts.all_seen();
-    }
-
-    pub async fn watch_forever(&self, alert: &(dyn Fn(BuildAlert) + Send + Sync)) {
+    pub async fn watch_forever(&self) {
         let mut last_read = None;
         let mut last_tick = Moment::now();
         loop {
             let now = Moment::now();
             if due(last_read, last_tick, now) {
-                for fresh in self.read_once(now).await {
-                    alert(fresh);
-                }
+                self.refresh_once(now).await;
                 last_read = Some(now);
             }
             last_tick = now;

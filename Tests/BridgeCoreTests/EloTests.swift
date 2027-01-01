@@ -124,7 +124,7 @@ struct FakeEloMac: EloMac {
             #expect(Self.failure(Self.request("session.message", args)) == .badArgs)
         }
         #expect(Self.failure(Self.request("session.stop", #"{"session":"--help"}"#)) == .badArgs)
-        #expect(Self.failure(Self.request("build.deny", #"{"request":"a/b"}"#)) == .badArgs)
+        #expect(Self.failure(Self.request("build.approve", #"{"request":"req-1"}"#)) == .unknownAction)
     }
 
     @Test func notJSONOrTooLongIsABadMessage() {

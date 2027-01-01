@@ -4,7 +4,6 @@ import SwiftUI
 struct MenuBarPanel: View {
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var model
-    @Environment(GateModel.self) private var gate
     @Environment(HostModel.self) private var host: HostModel?
     @Environment(\.openWindow) private var openWindow
     @State private var confirmGame: ModeTarget?
@@ -23,27 +22,6 @@ struct MenuBarPanel: View {
             }
             if model.mode == .code, model.windowsSessions != nil {
                 LabeledContent("Agentes", value: "\(model.windowsAgents.count) em segundo plano")
-            }
-
-            if let request = gate.current {
-                Button {
-                    gate.focus()
-                } label: {
-                    HStack(spacing: 10) {
-                        PhaseBadge(phase: request.phase, size: 24)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("\(request.commandLine) · \(request.request?.repo ?? request.channel)").bold().lineLimit(1)
-                            Text("@\(request.from) · \(RequestStyle.short(request))").scaledFont(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").scaledFont(.caption).foregroundStyle(.tertiary)
-                    }
-                    .padding(10)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.tint(RequestStyle.color(request.phase, palette).opacity(0.15)), in: .rect(cornerRadius: 14))
-                .transition(.opacity.combined(with: .scale(scale: 0.95)))
             }
 
             if let run = model.modeRun {
@@ -83,7 +61,6 @@ struct MenuBarPanel: View {
         }
         .padding(16)
         .frame(width: 320)
-        .moving(.smooth, value: gate.current)
     }
 
     private func confirmText(_ target: ModeTarget) -> String {

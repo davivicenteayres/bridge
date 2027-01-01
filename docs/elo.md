@@ -86,7 +86,6 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `mac.history` | `{}` | O histórico do modo jogo. |
 | `mac.stuck` | `{}` | As travessias presas no meio, as mesmas do cartão da Ponte do Mac (T6627): `crossings`, cada uma com o `agent` (o @nome), a `session`, o `lastStep` (o título fixo do último passo feito, sem o "Conferindo os dois computadores"; ausente se nada foi feito), o `partlyUndone` (a Bridge já desfez parte dela) e os `seconds` desde que ela começou, contados pelo relógio do Mac e nunca negativos. **Nada de caminho, arquivo, código nem os problemas do cartão**, que podem trazer caminho. O "Devolver ao Windows" continua só na Bridge do Mac. |
 | `mac.settings` | `{}` | Os Ajustes do Mac que a Bridge do Windows mostra, só pra ver: o "Ponte ao vivo" (`liveCrossing`), o "nunca sai daqui" (`stayHere`, ausente quando a lista não abre) e as "Pastas dos projetos" (`projectFolders`, cada uma com `project` e `folder`), e a pasta padrão dos agentes (`defaultFolder`, T12790; ausente quando o Mac não consegue ler qual é, e numa Bridge do Mac antiga). **Só o nome de cada pasta, nunca o caminho.** O `windowsHello` diz se o Mac tem a chave do Windows Hello e o SHA-256 dela (§5, T7897). |
-| `build.pending` | `{}` | O pedido de build que espera a digital no Mac (T5464): `request` (o id que o `build.approve`/`build.deny` usam), `repo`, `commit`, `command`, quem pediu (`from`), o `channel`, a `task` e até quando espera (`until`). Desde o T9012, também o que roda de verdade (`run`, o `argv` do catálogo numa linha, como `swift test`), o `branch`, o assunto do commit (`subject`) e quando o pedido chegou (`asked`), todos opcionais e já limpos pelo Mac (uma linha, até 120 letras); o Windows limpa de novo e mostra só o que chegou. Só nomes e o commit, nunca caminho nem segredo. Lista vazia quando nada espera. |
 | `elo.ping` | `{}` | `{}`, na hora. O Windows manda com o elo parado, pra saber que o Mac ainda está lá (§2). |
 | `elo.computer` | `{"computer":hex\|null}` | `{"computer":hex}`: cada lado diz ao outro a identidade dele na conta (32 bytes em hexadecimal, não é segredo; `null` se não há; sem a chave se ainda não sabe, e aí o outro fica com a que tinha). O Windows pede antes de cada leitura, só a um Mac que anuncia a ação. **Serve só pra desenhar um computador em vez de dois na roda, nunca pra autorizar nada.** Cada lado guarda a última; cada ligação de casa confirma ou troca, também por nenhuma; uma falha não apaga nada, e um `mac.status` sem esse pedido antes (um Windows antigo) apaga a que o Mac guardou. |
 | `elo.challenge` | `{"action","args"}` | Um `nonce` pra aprovar uma ação que muda algo (§5), e o resumo que a tela do Windows mostra. |
@@ -103,16 +102,13 @@ Nada fora desta lista roda. Uma ação nova é uma mudança neste arquivo e no `
 | `crossing.toWindows` | `{"session"}` | A Ponte manda essa sessão do Mac pro Windows (`CrossingEngine`). |
 | `crossing.toWindowsBatch` | `{"sessions":[…]}` | O "Trazer N pra cá" com **um** Windows Hello (T6021): de 1 a 16 sessões, sem repetir, na ordem do Windows. O Mac atravessa uma de cada vez, na ordem, e para na primeira que falha. A resposta é `{"agents":[…]}`, um por sessão, na ordem: `crossed` (com `done` e `problems`), `failed` (com `code` e `message`) ou `notTried` (não foi tentado e continua no Mac). |
 | `crossing.toMac` | `{"session"}` | A Ponte traz essa sessão do Windows pro Mac (a volta). |
-| `build.approve` | `{"request"}` | Aprova um pedido de build, como o Touch ID no Mac. Devolve `{"done": [frase]}`. |
-| `build.deny` | `{"request"}` | Recusa um pedido de build. Também pede o Windows Hello (#3144). Devolve `{"done": [frase]}`. |
 
-**Os builds pelo Windows (T5464).** As três ações de build só entram no `hello` quando o portão de builds roda dentro do app e está ligado (o `GateModel` marca o `BuildApprovals.serve` ao começar e ao parar, e o `hello` lê na hora de abrir a conversa: ligar o portão com o elo aberto aparece na próxima conexão); com o `kb-gate` sozinho, o pedido continua só com o Touch ID. Enquanto o Touch ID espera, o mesmo pedido aparece no `build.pending`: o primeiro que decide vale, e o outro fecha (o sim do Windows fecha a caixa do Touch ID, e o Touch ID tira o pedido da lista). Um Touch ID que não consegue perguntar (tampa fechada, travado, tela bloqueada) não decide: o pedido segue esperando o Windows até o prazo de 120 s. Um pedido que já saiu da lista responde `not_found`. Autorizar um agente novo no canal continua só no Mac.
 
 **Registrar a chave** (`elo.pair`, `{"key","publicKey"}`) é a exceção: não tem chave registrada pra assinar, e quem aprova é a pessoa no Mac, com Touch ID (§5).
 
 A travessia pelo elo passa pelas mesmas travas dos botões do Mac: o "Ponte ao vivo" (`LiveCrossingSwitch`, desligado de fábrica) e o "nunca sai daqui" das pastas (`StayHere`). Com qualquer uma fechando, a resposta é `not_allowed` com a frase que a Ponte do Mac mostraria.
 
-Cada `session`/`request` é conferido pelo formato antes de qualquer coisa (id de sessão do Claude, UUID; pedido de build, o id do `kiwi`), e precisa existir no Mac naquela hora (`not_found`).
+Cada `session` é conferido pelo formato antes de qualquer coisa (id de sessão do Claude, UUID), e precisa existir no Mac naquela hora (`not_found`).
 
 ## 4. Abrir sessão pelo Windows
 
@@ -149,7 +145,7 @@ Regra do spec: **só com preset marcado "pode abrir de fora"**.
 
 ## 5. Aprovar pelo Windows Hello
 
-Escolhas do dono: build aprovado no Mac com Touch ID **ou** no Windows com Windows Hello (#2901), e **toda ação que muda algo no Mac pede o Windows Hello** (#3144). O Mac só aceita um sim assinado pela chave do Windows Hello que ele registrou.
+Escolha do dono: **toda ação que muda algo no Mac pede o Windows Hello** (#3144). O Mac só aceita um sim assinado pela chave do Windows Hello que ele registrou.
 
 **Registrar a chave (uma vez).** A Bridge do Windows cria uma chave no Windows Hello (`KeyCredentialManager`, RSA 2048) e manda `elo.pair`:
 - `key`: o nome da chave, com a regra dos nomes de sessão (letras, números, `.`, `-`, `_`, até 64);
@@ -167,10 +163,10 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
   - **sem o campo:** um Mac de antes. Os Ajustes do Windows dizem o de sempre.
 
 **Aprovar uma ação.**
-1. O Windows manda `elo.challenge` com a `action` e os `args` que vai pedir. O Mac confere os `args` como no pedido de verdade (forma, existência, preset, pasta, canal; num build, as portas do §3 do `SECURITY.md`) e devolve:
+1. O Windows manda `elo.challenge` com a `action` e os `args` que vai pedir. O Mac confere os `args` como no pedido de verdade (forma, existência, preset, pasta, canal) e devolve:
    - `nonce`: 32 bytes aleatórios em **base64url sem `=`** (43 caracteres), que vale **uma vez, por 2 minutos**, e só pra essa ação com esses `args`;
-   - `summary`: as linhas que a Bridge do Windows mostra antes de pedir o Hello, em português (num build: repo, commit e comando, que vêm do Mac).
-   - `signed`: as linhas que o Mac põe no texto assinado depois dos args, já prontas (`nome:valor`) e na ordem do texto; `[]` quando não há (T3397). Hoje: `mac.name` num `session.start` sem `name`, `mac.trust` quando o sim vale também pra confiar na pasta padrão (§4), nessa ordem, e `repo`, `commit` e `command` num build.
+   - `summary`: as linhas que a Bridge do Windows mostra antes de pedir o Hello, em português.
+   - `signed`: as linhas que o Mac põe no texto assinado depois dos args, já prontas (`nome:valor`) e na ordem do texto; `[]` quando não há (T3397). Hoje: `mac.name` num `session.start` sem `name`, `mac.trust` quando o sim vale também pra confiar na pasta padrão (§4), nessa ordem.
 2. **A Bridge do Windows mostra o `summary` e só então pede o Windows Hello**, porque a caixa do Hello não mostra o que assina. Ela assina este texto, em UTF-8, com `\n` no fim de cada linha:
    ```
    kiwibridge-elo-action-v1
@@ -183,7 +179,7 @@ Só **depois** de receber a chave, o Mac responde ao `elo.pair` com um `pairNonc
    - A `message` entra como `message.sha256:<SHA-256 dos bytes UTF-8 recebidos, 64 hex minúsculos>`, não o texto inteiro. **Sem mensagem, a linha é `message:none`**, em vez de faltar: quem assina "sem mensagem" assina isso. Os vetores comuns são o `signed-start.txt` e o `signed-start-no-message.txt`. No `session.message` a linha é a mesma, junto da `session:` (`signed-message.txt`).
    - **Sem `project`, a linha é `folder:default`** no lugar da `project:`, em vez de faltar. O vetor comum é o `signed-start-default-folder.txt`, com a `mac.name` e a `mac.trust`.
    - **A resposta do `elo.challenge` de um `session.start` ou `session.message` traz a mensagem num campo próprio, `message`**, igual ao que chegou (ausente quando não há), e nunca numa linha do `summary`: o `summary` achata quebra de linha, e uma mensagem com "Preset: …" se passaria por linha do Mac. O Windows compara com o que mandou e, se diferir, não assina. No cartão ela aparece **inteira**, num bloco separado, com título, as quebras de linha, o total de caracteres e rolagem à vista. Nunca é cortada.
-   - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num build, são `repo:`, `commit:` (40 hex) e `command:`. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`. A `mac.trust:default-folder` segue a mesma regra: se a pasta deixou de cumprir as condições do §4, o texto não bate.
+   - Depois dos args entram as linhas do `signed` do challenge, cada uma como veio, na ordem em que veio. O Mac monta as dele com a mesma função do texto (`Elo.Line.text`), então as duas pontas não divergem. Num `session.start` sem `name`, é `mac.name:` com o nome que o Mac escolheu e mostrou no `summary`: se esse nome mudar entre o challenge e o pedido (outra sessão o tomou), o texto não bate e o pedido volta `not_allowed`. A `mac.trust:default-folder` segue a mesma regra: se a pasta deixou de cumprir as condições do §4, o texto não bate.
 3. Manda o pedido com `"approval":{"key","nonce","signature"}` (`signature` em base64 padrão). O Mac remonta o texto **com os `args` do pedido conferidos e os dados dele**, nunca com um texto do Windows, confere a assinatura (RSA PKCS#1 v1.5 com SHA-256) com a chave registrada, gasta o `nonce` e só então roda.
 
 **No Windows (T4863), quem pede a digital é o cartão, não o Mac.** O cartão tem como título a ação nas palavras do Windows, montada por quem pediu (`what`, por exemplo "Trazer @b1 pra cá"); o `summary` do Mac vem embaixo, só como detalhe. O texto assinado é sempre o do passo 2, montado no Windows: o `summary` nunca entra nele, então um Mac que mente no `summary` não faz a pessoa assinar outra coisa. O Windows também se recusa a assinar um `challenge` com linha do `signed` cujo nome seja `action`, `nonce` ou o de um arg do pedido: quem lê o que assinou nunca vê, por exemplo, dois `session:` (o Mac só manda o `mac.name` e o `mac.trust`, que não colidem). Uma linha `mac.` que o Windows não conhece também não é assinada (T12790). O Windows dá 110 s pra aprovar (o `nonce` vale 120 s): passou disso, ele larga o pedido de aprovação, o cartão fecha, e nada é mandado. Uma recusa também não manda nada.

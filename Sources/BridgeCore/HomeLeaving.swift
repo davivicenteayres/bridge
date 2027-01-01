@@ -37,11 +37,10 @@ public struct HomeFarewell: Equatable, Sendable {
         public var isBusy = false
         public var isFreed = false
         public var answers = false
-        public var hasBuilds = false
         public var stuck: [String] = []
 
-        public init(isBusy: Bool = false, isFreed: Bool = false, answers: Bool = false, hasBuilds: Bool = false, stuck: [String] = []) {
-            (self.isBusy, self.isFreed, self.answers, self.hasBuilds, self.stuck) = (isBusy, isFreed, answers, hasBuilds, stuck)
+        public init(isBusy: Bool = false, isFreed: Bool = false, answers: Bool = false, stuck: [String] = []) {
+            (self.isBusy, self.isFreed, self.answers, self.stuck) = (isBusy, isFreed, answers, stuck)
         }
     }
 
@@ -59,7 +58,6 @@ public struct HomeFarewell: Equatable, Sendable {
 
     public static func home(_ facts: Facts) -> HomeFarewell {
         var lines: [String] = []
-        if facts.hasBuilds { lines.append("Os builds pedidos por agentes do Windows deixam de funcionar.") }
         if facts.isFreed { lines.append("Os agentes do Windows estão estacionados. Religue-os antes, ou no próprio Windows.") }
         let names = facts.stuck.map { "“\(HostShown.clean($0))”" }.joined(separator: ", ")
         if !names.isEmpty, !facts.answers {

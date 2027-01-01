@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,8 +14,8 @@ use crate::history::{
     GameModeAgent, GameModeSession, HistoryAgent, HistoryError, HistoryStore, ReturnState,
 };
 use crate::mac_view::{
-    MacBuild, MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions,
-    MacSettings, MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
+    MacFuture, MacPreset, MacReading, MacSeat, MacSeats, MacSession, MacSessions, MacSettings,
+    MacSource, MacStatus, MacStuckCrossing, MacTask, ProjectFolder, WindowsHello,
 };
 use crate::parked::ParkedStore;
 use crate::presets::PresetStore;
@@ -85,15 +84,6 @@ pub fn wants_demo_tray_ask<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>
 }
 
 pub const DEMO_SHEET_FLAG: &str = "--demo-new-session";
-pub const DEMO_BUILD_ALERT_FLAG: &str = "--demo-build-alert";
-
-pub fn wants_demo_build_alert<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool {
-    let words: Vec<S> = arguments.into_iter().collect();
-    wants_demo(words.iter().map(AsRef::as_ref))
-        && words
-            .iter()
-            .any(|argument| argument.as_ref() == DEMO_BUILD_ALERT_FLAG)
-}
 
 pub const DEMO_TUNNEL_FLAG: &str = "--demo-tunnel";
 
@@ -323,9 +313,7 @@ pub fn wants_demo<S: AsRef<str>>(arguments: impl IntoIterator<Item = S>) -> bool
 
 pub const SECTION_FLAG: &str = "--section";
 
-pub const SECTIONS: [&str; 6] = [
-    "agents", "bridge", "presets", "requests", "history", "settings",
-];
+pub const SECTIONS: [&str; 5] = ["agents", "bridge", "presets", "history", "settings"];
 
 pub fn section_of<S: AsRef<str>>(
     arguments: impl IntoIterator<Item = S>,
@@ -625,8 +613,6 @@ pub struct DemoStory {
     pub windows: Vec<StorySession>,
     #[serde(default)]
     pub history: Vec<StoryFreeing>,
-    #[serde(default)]
-    pub requests: Option<StoryRequests>,
     #[serde(default, rename = "macSettings")]
     pub mac_settings: Option<StoryMacSettings>,
 }
@@ -658,45 +644,6 @@ pub struct StoryReturn {
     pub project: String,
     pub short: String,
     pub state: ReturnState,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct StoryRequests {
-    pub serving: Vec<String>,
-    pub pending: StoryBuild,
-    pub done: Vec<StoryBuild>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct StoryBuild {
-    #[serde(default)]
-    pub request: Option<String>,
-    pub seq: u64,
-    pub from: String,
-    pub repo: String,
-    pub command: String,
-    pub task: String,
-    pub commit: String,
-    #[serde(default)]
-    pub branch: Option<String>,
-    #[serde(default)]
-    pub subject: Option<String>,
-    #[serde(default)]
-    pub argv: Vec<String>,
-    #[serde(default)]
-    pub wait_seconds: Option<i64>,
-    #[serde(default)]
-    pub minutes_ago: Option<i64>,
-    #[serde(default)]
-    pub exit_code: Option<i32>,
-    #[serde(default)]
-    pub seconds: Option<u64>,
-    #[serde(default)]
-    pub log: Vec<String>,
-    #[serde(default)]
-    pub refused: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -882,24 +829,10 @@ impl DemoSession {
     }
 }
 
-#[derive(Debug, Clone, Default)]
-pub struct DemoAnswered(Arc<AtomicBool>);
-
-impl DemoAnswered {
-    pub fn answer(&self) {
-        self.0.store(true, Ordering::Relaxed);
-    }
-
-    pub fn answered(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
-}
-
 #[derive(Default)]
 pub struct DemoMac {
     pub stuck: bool,
     pub no_channels: bool,
-    pub answered: DemoAnswered,
 }
 
 impl DemoMac {
@@ -993,29 +926,6 @@ impl DemoMac {
                     sha256: None,
                 }),
             }),
-            builds: story
-                .requests
-                .filter(|_| !self.no_channels)
-                .map(|requests| {
-                    let pending = requests.pending;
-                    if self.answered.answered() {
-                        return Vec::new();
-                    }
-                    vec![MacBuild {
-                        request: pending.request.unwrap_or_else(|| DEMO_BUILD.to_owned()),
-                        channel: pending.repo.clone(),
-                        repo: pending.repo,
-                        commit: pending.commit,
-                        command: pending.command,
-                        from: pending.from,
-                        task: Some(pending.task),
-                        until: Stamp::from_unix(now + pending.wait_seconds.unwrap_or(100)),
-                        run: (!pending.argv.is_empty()).then(|| pending.argv.join(" ")),
-                        branch: pending.branch,
-                        subject: pending.subject,
-                        asked: Some(Stamp::from_unix(now - 60)),
-                    }]
-                }),
             presets: Some(vec![
                 MacPreset {
                     id: "builder".to_owned(),
@@ -1045,8 +955,6 @@ impl DemoMac {
         }
     }
 }
-
-pub const DEMO_BUILD: &str = "demo-build-1";
 
 impl MacSource for DemoMac {
     fn read(&self) -> MacFuture<'_> {
@@ -1612,13 +1520,6 @@ mod tests {
             None
         );
         assert_eq!(demo_theme(["bridge", "--demo-dark"]), None);
-        assert!(wants_demo_build_alert([
-            "bridge",
-            "--demo",
-            "--demo-build-alert"
-        ]));
-        assert!(!wants_demo_build_alert(["bridge", "--demo-build-alert"]));
-        assert!(!wants_demo_build_alert(["bridge", "--demo"]));
         assert!(wants_demo_tunnel(["bridge", "--demo", "--demo-tunnel"]));
         for word in DEMO_COMPUTER_WORDS {
             assert_eq!(
@@ -1655,7 +1556,7 @@ mod tests {
         assert_eq!(
             section_of(["bridge", "--section", "ponte"]),
             Err(
-                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, requests, history, settings."
+                "--section \"ponte\" não é uma aba. As abas são: agents, bridge, presets, history, settings."
                     .to_owned()
             )
         );
@@ -2233,12 +2134,6 @@ mod tests {
                 ("parked-demo-4", false)
             ]
         );
-        let requests = story.requests.ok_or_else(|| {
-            <serde_json::Error as serde::de::Error>::custom("a história não tem pedidos")
-        })?;
-        assert_eq!(requests.pending.repo, "web-server");
-        assert_eq!(requests.serving, ["side-project", "web-server"]);
-        assert_eq!(requests.done.len(), 3);
         Ok(())
     }
 

@@ -32,7 +32,6 @@ fn view() -> MacView {
             default_folder: Some("Bridge".to_owned()),
             windows_hello: None,
         }),
-        builds: None,
         starts: vec![MacPreset {
             id: "builder".to_owned(),
             name: "Builder".to_owned(),

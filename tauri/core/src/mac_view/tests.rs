@@ -8,11 +8,10 @@ use serde::de::DeserializeOwned;
 use tokio::sync::Semaphore;
 
 use super::{
-    BUILD_GONE, BuildLine, LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacBuild, MacBuilds,
-    MacCardAgent, MacFuture, MacLink, MacPreset, MacPresets, MacProblem, MacReading, MacSeat,
-    MacSeats, MacSessions, MacSettings, MacSource, MacStatus, MacStuck, MacStuckCrossing, MacWatch,
-    Moment, Mood, NO_ANSWER, NO_ANSWER_YET, ProjectFolder, STUCK_NOTE, StuckCard, WindowsHello,
-    ago, read_over_elo,
+    LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacCardAgent, MacFuture, MacLink, MacPreset,
+    MacPresets, MacProblem, MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource,
+    MacStatus, MacStuck, MacStuckCrossing, MacWatch, Moment, Mood, NO_ANSWER, NO_ANSWER_YET,
+    ProjectFolder, STUCK_NOTE, StuckCard, WindowsHello, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -40,7 +39,6 @@ fn reading() -> MacReading {
         sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
         seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
         settings: None,
-        builds: None,
         presets: None,
         stuck: None,
         computer: None,
@@ -314,7 +312,7 @@ fn the_age_reads_like_the_mac_ponte() {
 fn the_session_problem_from_the_mac_reaches_the_card() {
     let mut read = reading();
     read.sessions.problem = Some("Não consegui listar os agentes.".to_owned());
-    let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
+    let view = super::view_of(&read, Link::Live, None, None, 0);
     assert_eq!(
         view.problem.as_deref(),
         Some("Não consegui listar os agentes.")
@@ -343,21 +341,12 @@ fn the_swift_mac_sends_folder_names_and_never_a_path_of_the_mac() {
 #[tokio::test]
 async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-    assert_eq!(lines.len(), 6);
-    let builds = result::<MacBuilds>(lines[5]).builds;
-    assert_eq!(builds.len(), 1);
-    assert_eq!(builds[0].request, "req-1");
-    assert_eq!(builds[0].repo, "side-project");
-    assert_eq!(
-        builds[0].until,
-        Stamp::parse("2026-12-11T14:42:00Z").expect("a date")
-    );
+    assert_eq!(lines.len(), 5);
     let read = MacReading {
         status: result::<MacStatus>(lines[0]),
         sessions: result::<MacSessions>(lines[1]),
         seats: result::<MacSeats>(lines[2]),
         settings: Some(result::<MacSettings>(lines[3])),
-        builds: Some(builds),
         presets: Some(result::<MacPresets>(lines[4]).presets),
         stuck: None,
         computer: None,
@@ -601,7 +590,6 @@ struct ScriptedMac {
     announced: Vec<String>,
     asked: std::sync::Mutex<Vec<&'static str>>,
     refuse_settings: bool,
-    builds: Option<String>,
     who: String,
 }
 
@@ -611,15 +599,7 @@ impl ScriptedMac {
             announced: actions.iter().map(|action| (*action).to_owned()).collect(),
             asked: std::sync::Mutex::new(Vec::new()),
             refuse_settings: false,
-            builds: None,
             who: "{}".to_owned(),
-        }
-    }
-
-    fn announcing_with_builds(actions: &[&str], builds: &str) -> Self {
-        Self {
-            builds: Some(builds.to_owned()),
-            ..Self::announcing(actions)
         }
     }
 }
@@ -647,7 +627,6 @@ impl MacAsk for ScriptedMac {
             "mac.sessions" => Ok(result::<T>(lines[1])),
             "mac.seats" => Ok(result::<T>(lines[2])),
             "mac.settings" => Ok(result::<T>(lines[3])),
-            "build.pending" => Ok(result::<T>(self.builds.as_deref().unwrap_or(PENDING))),
             "mac.presets" => Ok(result::<T>(lines[4])),
             "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
             "elo.computer" if self.who.is_empty() => Err(EloError::TimedOut),
@@ -872,221 +851,6 @@ fn a_mac_from_before_the_wait_was_announced_still_reads() {
     assert_eq!(result::<MacStatus>(old).park_wait_seconds, None);
 }
 
-const PENDING: &str = r#"{"elo":1,"id":"r-1","ok":true,"result":{"builds":[{"channel":"web-server","command":"test","commit":"3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f","from":"b1","repo":"web-server","request":"req-1","task":"T12","until":"2026-12-11T14:42:00Z"},{"channel":"web-server","command":"lint","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"b2","repo":"web-server","request":"req-2","until":"2026-12-11T14:40:30Z"}]},"type":"response"}"#;
-
-#[tokio::test]
-async fn a_mac_that_serves_builds_is_asked_and_the_view_shows_the_ones_still_waiting() {
-    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "build.pending"]);
-    let read = read_over_elo(&mac).await.expect("the Mac answers");
-    assert_eq!(
-        *mac.asked.lock().expect("the asks are kept"),
-        [READS[0], READS[1], READS[2], "build.pending"]
-    );
-    let builds = read.builds.clone().expect("the reading carries the builds");
-    assert_eq!(builds.len(), 2);
-    assert_eq!(builds[1].task, None);
-    let now = Stamp::parse("2026-12-11T14:40:40Z").expect("a stamp");
-    let view = super::view_of(&read, Link::Live, None, None, 0, now);
-    let lines = view.builds.clone().expect("the view carries the builds");
-    assert_eq!(
-        lines,
-        [BuildLine {
-            request: "req-1".to_owned(),
-            repo: "web-server".to_owned(),
-            commit: "3f2a9c1e0b".to_owned(),
-            command: "test".to_owned(),
-            from: "b1".to_owned(),
-            channel: "web-server".to_owned(),
-            task: Some("T12".to_owned()),
-            waits: "Espera mais 1 min".to_owned(),
-            run: None,
-            branch: None,
-            subject: None,
-            asked: None,
-        }]
-    );
-    assert_eq!(lines[0].title(), "web-server: test em 3f2a9c1e0b");
-    assert_eq!(
-        view.build_title("req-1").as_deref(),
-        Ok("web-server: test em 3f2a9c1e0b")
-    );
-    assert_eq!(view.build_title("req-2"), Err(BUILD_GONE));
-    assert_eq!(view.build_title("req-9"), Err(BUILD_GONE));
-    let late = Stamp::parse("2026-12-11T14:41:30Z").expect("a stamp");
-    let last = super::view_of(&read, Link::Live, None, None, 0, late);
-    assert_eq!(
-        last.builds.expect("the builds")[0].waits,
-        "Espera mais 30 s"
-    );
-}
-
-const PENDING_FULL: &str = r#"{"elo":1,"id":"r-1","ok":true,"result":{"builds":[{"asked":"2026-12-11T14:39:30Z","branch":"t12-search","channel":"web-server","command":"test","commit":"3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f","from":"b1","repo":"web-server","request":"req-1","run":"swift test","subject":"Fix sync\u202eevil\nnext","task":"T12","until":"2026-12-11T14:42:00Z"},{"branch":"\u200f","channel":"web-server","command":"lint","commit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","from":"b2","repo":"web-server","request":"req-2","subject":"LONG","until":"2026-12-11T14:42:00Z"}]},"type":"response"}"#;
-
-#[tokio::test]
-async fn a_newer_mac_sends_what_runs_the_branch_the_subject_and_when_and_the_view_shows_them_clean()
-{
-    let full = PENDING_FULL.replace("LONG", &"x".repeat(200));
-    let mac = ScriptedMac::announcing_with_builds(
-        &[READS[0], READS[1], READS[2], "build.pending"],
-        &full,
-    );
-    let read = read_over_elo(&mac).await.expect("the Mac answers");
-    let now = Stamp::parse("2026-12-11T14:40:40Z").expect("a stamp");
-    let view = super::view_of(&read, Link::Live, None, None, 0, now);
-    let lines = view.builds.expect("the view carries the builds");
-    assert_eq!(lines[0].run.as_deref(), Some("swift test"));
-    assert_eq!(lines[0].branch.as_deref(), Some("t12-search"));
-    assert_eq!(lines[0].subject.as_deref(), Some("Fix sync evil next"));
-    assert_eq!(lines[0].asked.as_deref(), Some("há 1 min"));
-    assert_eq!(lines[1].run, None);
-    assert_eq!(lines[1].branch, None);
-    assert_eq!(lines[1].asked, None);
-    let cut = lines[1]
-        .subject
-        .clone()
-        .expect("a long subject is cut, not dropped");
-    assert_eq!(cut.chars().count(), super::OUTSIDE_LINE_MAX + 1);
-    assert!(cut.ends_with('…'));
-}
-
-#[test]
-fn text_from_the_mac_loses_controls_and_bidi_marks_and_an_empty_one_is_nothing() {
-    assert_eq!(
-        super::outside_line("swift test").as_deref(),
-        Some("swift test")
-    );
-    assert_eq!(
-        super::outside_line("a\u{202e}b\u{2066}c\u{0007}d\u{feff}e").as_deref(),
-        Some("a b c d e")
-    );
-    assert_eq!(super::outside_line("  \u{200b}\n "), None);
-    assert_eq!(
-        super::outside_line("main\u{e0041}\u{e0042}\u{e007f}").as_deref(),
-        Some("main"),
-        "the tag characters that can smuggle hidden text are gone"
-    );
-    assert_eq!(
-        super::outside_line("a\u{1d173}b\u{890}c\u{110bd}d\u{13430}e\u{1bca0}f\u{e0001}g")
-            .as_deref(),
-        Some("a b c d e f g")
-    );
-    assert_eq!(
-        super::outside_line("x\u{e0080}y\u{50000}z\u{fffe}w").as_deref(),
-        Some("x y z w"),
-        "the empty planes and the noncharacters go too"
-    );
-    assert_eq!(
-        super::outside_line("caf\u{e9} \u{4e2d} \u{1f600} \u{e0100}").as_deref(),
-        Some("caf\u{e9} \u{4e2d} \u{1f600} \u{e0100}"),
-        "letters, emoji and the ideographic variation selectors stay"
-    );
-    assert_eq!(super::outside_line(""), None);
-    assert_eq!(
-        super::outside_line(&"é".repeat(130)).map(|cut| cut.chars().count()),
-        Some(super::OUTSIDE_LINE_MAX + 1)
-    );
-}
-
-#[tokio::test]
-async fn a_mac_that_does_not_serve_builds_is_never_asked_and_the_view_has_no_list() {
-    let mac = ScriptedMac::announcing(&READS);
-    let read = read_over_elo(&mac).await.expect("the Mac answers");
-    assert_eq!(read.builds, None);
-    let (watch, at) = watching([Ok(read)]).await;
-    let view = watch.view(at(1));
-    assert_eq!(view.builds, None);
-    assert_eq!(view.build_title("req-1"), Err(BUILD_GONE));
-}
-
-fn with_builds(builds: Vec<MacBuild>) -> MacReading {
-    MacReading {
-        builds: Some(builds),
-        ..reading()
-    }
-}
-
-fn waiting_build(request: &str, left: i64) -> MacBuild {
-    MacBuild {
-        request: request.to_owned(),
-        repo: "web-server".to_owned(),
-        commit: "3f2a9c1e0b7d4e5f6a7b8c9d0e1f2a3b4c5d6e7f".to_owned(),
-        command: "test".to_owned(),
-        from: "b1".to_owned(),
-        channel: "web-server".to_owned(),
-        task: None,
-        until: Stamp::from_unix(Stamp::now().unix() + left),
-        run: None,
-        branch: None,
-        subject: None,
-        asked: None,
-    }
-}
-
-#[tokio::test]
-async fn the_link_alerts_a_new_request_once_and_not_while_the_mac_is_unreachable() {
-    let one = vec![waiting_build("req-1", 120)];
-    let two = vec![waiting_build("req-1", 120), waiting_build("req-2", 120)];
-    let link = MacLink::new(Arc::new(QueuedMac::new([
-        Err(MacProblem::NotLinked),
-        Ok(with_builds(one.clone())),
-        Ok(with_builds(one)),
-        Err(MacProblem::NotLinked),
-        Ok(with_builds(two)),
-    ])));
-    let at = clock();
-    let mut alerted = Vec::new();
-    for read in 0..5 {
-        for alert in link.read_once(at(read * 5)).await {
-            alerted.push(alert.request);
-        }
-    }
-    assert_eq!(alerted, ["req-1", "req-2"]);
-    assert_eq!(link.unseen_build(), Some("req-2".to_owned()));
-    assert_eq!(link.unseen_build(), Some("req-1".to_owned()));
-    assert_eq!(link.unseen_build(), None);
-}
-
-#[tokio::test]
-async fn a_click_on_the_alert_names_its_request_and_looking_at_the_page_sees_them_all() {
-    let link = MacLink::new(Arc::new(QueuedMac::new([Ok(with_builds(vec![
-        waiting_build("req-1", 120),
-        waiting_build("req-2", 120),
-    ]))])));
-    let alerts = link.read_once(clock()(0)).await;
-    assert_eq!(alerts.len(), 2);
-    assert_eq!(
-        alerts[0].body,
-        "web-server: abra a Bridge pra aprovar ou negar."
-    );
-    assert_eq!(link.clicked(alerts[0].id), Some("req-1".to_owned()));
-    link.builds_seen();
-    assert_eq!(link.unseen_build(), None);
-}
-
-#[tokio::test]
-async fn a_mac_without_builds_never_alerts() {
-    let link = MacLink::new(Arc::new(QueuedMac::new([Ok(reading())])));
-    assert!(link.read_once(clock()(0)).await.is_empty());
-    assert_eq!(link.unseen_build(), None);
-}
-
-#[tokio::test]
-async fn a_request_first_seen_by_looking_now_is_still_alerted_by_the_next_reading() {
-    let builds = vec![waiting_build("req-1", 120)];
-    let link = MacLink::new(Arc::new(QueuedMac::new([
-        Ok(with_builds(builds.clone())),
-        Ok(with_builds(builds)),
-    ])));
-    assert!(link.look_now().await.builds.is_some());
-    let alerted: Vec<String> = link
-        .read_once(clock()(15))
-        .await
-        .into_iter()
-        .map(|alert| alert.request)
-        .collect();
-    assert_eq!(alerted, ["req-1"]);
-}
-
 fn stuck_lines() -> Vec<&'static str> {
     include_str!("swift-stuck.jsonl").lines().collect()
 }
@@ -1185,7 +949,7 @@ async fn a_mac_that_does_not_announce_its_stuck_crossings_is_never_asked_and_sho
 #[test]
 fn a_mac_session_has_the_same_role_on_the_agents_tab_as_on_the_ponte() {
     let read = crate::demo::DemoMac::default().reading();
-    let view = super::view_of(&read, Link::Live, None, None, 0, Stamp::now());
+    let view = super::view_of(&read, Link::Live, None, None, 0);
     let line = view
         .background
         .iter()

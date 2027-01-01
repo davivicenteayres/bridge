@@ -358,7 +358,7 @@ struct HostPanelTests {
     }
 
     private func ponte(_ app: AppModel, _ host: HostModel?) throws -> (size: CGSize, picture: Data) {
-        let page = BridgeView().environment(app).environment(GateModel(demo: true, builds: BuildApprovals())).environment(host)
+        let page = BridgeView().environment(app).environment(host)
             .frame(width: PresetsWidthTests.room)
         let view = NSHostingView(rootView: page.background(.white))
         view.appearance = NSAppearance(named: .aqua)

@@ -46,20 +46,6 @@ export type MacSettings = {
   windowsHello: WindowsHello | null;
 };
 
-export type BuildLine = {
-  request: string;
-  repo: string;
-  commit: string;
-  command: string;
-  from: string;
-  channel: string;
-  task: string | null;
-  waits: string;
-  run: string | null;
-  branch: string | null;
-  subject: string | null;
-  asked: string | null;
-};
 export type MacStart = { id: string; name: string; shortcut: string; channelsRole: string | null };
 
 export type StuckCard = {
@@ -81,7 +67,6 @@ export type MacView = {
   agents: MacAgent[];
   card: MacCardAgent[];
   settings: MacSettings | null;
-  builds: BuildLine[] | null;
   starts: MacStart[];
   stuck: StuckCard[];
   computer?: string | null;
@@ -98,7 +83,6 @@ export const unlinked: MacView = {
   agents: [],
   card: [],
   settings: null,
-  builds: null,
   starts: [],
   stuck: [],
 };
@@ -220,38 +204,6 @@ function parseSettings(value: unknown): MacSettings | null | undefined {
   return { liveCrossing, stayHere, projectFolders, defaultFolder, windowsHello };
 }
 
-function parseBuild(value: unknown): BuildLine | null {
-  if (!isRecord(value)) return null;
-  const { request, repo, commit, command, from, channel, waits } = value;
-  const task = optionalText(value["task"]);
-  const run = optionalText(value["run"]);
-  const branch = optionalText(value["branch"]);
-  const subject = optionalText(value["subject"]);
-  const asked = optionalText(value["asked"]);
-  const words = [request, repo, commit, command, from, channel, waits];
-  const maybe = [task, run, branch, subject, asked];
-  if (maybe.includes(undefined) || !words.every((word) => typeof word === "string")) return null;
-  return {
-    request: String(request),
-    repo: String(repo),
-    commit: String(commit),
-    command: String(command),
-    from: String(from),
-    channel: String(channel),
-    task: task ?? null,
-    waits: String(waits),
-    run: run ?? null,
-    branch: branch ?? null,
-    subject: subject ?? null,
-    asked: asked ?? null,
-  };
-}
-
-function parseBuilds(value: unknown): BuildLine[] | null | undefined {
-  if (value === null || value === undefined) return null;
-  return all(value, parseBuild) ?? undefined;
-}
-
 function parseStart(value: unknown): MacStart | null {
   if (!isRecord(value)) return null;
   const { id, name, shortcut } = value;
@@ -289,14 +241,13 @@ export function parseMacView(value: unknown): MacView | null {
   const agents = all(value["agents"], parseAgent);
   const card = all(value["card"], parseCardAgent);
   const settings = parseSettings(value["settings"]);
-  const builds = parseBuilds(value["builds"]);
   const starts = all(value["starts"], parseStart);
   const stuck = all(value["stuck"], parseStuck);
   if (link === null || seen === undefined || problem === undefined || status === undefined)
     return null;
   if (background === null || inTerminal === null || agents === null || settings === undefined)
     return null;
-  if (builds === undefined || starts === null || stuck === null || card === null) return null;
+  if (starts === null || stuck === null || card === null) return null;
   if (typeof noAnswer !== "boolean") return null;
   return {
     link,
@@ -309,7 +260,6 @@ export function parseMacView(value: unknown): MacView | null {
     agents,
     card,
     settings,
-    builds,
     starts,
     stuck,
     ...("computer" in value

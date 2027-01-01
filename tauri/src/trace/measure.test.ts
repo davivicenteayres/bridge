@@ -67,7 +67,7 @@ test("the report carries numbers only, rounded, with the idle count apart", () =
 test("a warm-up is marked with the step it overlapped, and the route runs from the first click to the last step", () => {
   const windows = [
     { step: "aba Ponte", from: 1500.4, to: 1810 },
-    { step: "aba Pedidos", from: 2110, to: 2480.6 },
+    { step: "aba Ajustes", from: 2110, to: 2480.6 },
   ];
   expect(warmMark({ fromMs: 1200, commitMs: 1220, toMs: 1240 }, windows)).toEqual({
     fromMs: 1200,
@@ -87,7 +87,7 @@ test("a warm-up is marked with the step it overlapped, and the route runs from t
     ),
   ).toEqual({
     presets: null,
-    sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230, step: "aba Pedidos" },
+    sheet: { fromMs: 2200, commitMs: 2215, toMs: 2230, step: "aba Ajustes" },
     routeFromMs: 1500,
     routeToMs: 2481,
     firstFrameMs: 900,
@@ -289,7 +289,7 @@ test("the route waits for the warm-ups, at most 5 s, and a warm-up that never en
 test("a long task keeps when it started and the step it overlapped, rounded", () => {
   const windows = [
     { step: "aba Ponte", from: 1500, to: 1810 },
-    { step: "aba Pedidos", from: 2110, to: 2480 },
+    { step: "aba Ajustes", from: 2110, to: 2480 },
   ];
   expect(longTask({ startTime: 912.4, duration: 78.6 }, windows)).toEqual({
     ms: 79,
@@ -298,5 +298,5 @@ test("a long task keeps when it started and the step it overlapped, rounded", ()
   });
   expect(longTask({ startTime: 1790, duration: 60 }, windows).step).toBe("aba Ponte");
   expect(longTask({ startTime: 1900, duration: 60 }, windows).step).toBeNull();
-  expect(longTask({ startTime: 2060, duration: 60 }, windows).step).toBe("aba Pedidos");
+  expect(longTask({ startTime: 2060, duration: 60 }, windows).step).toBe("aba Ajustes");
 });

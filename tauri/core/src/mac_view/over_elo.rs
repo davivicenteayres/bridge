@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn the_demo_without_channels_has_no_seat_and_no_build() {
+    fn the_demo_without_channels_has_no_seat() {
         let alone = DemoMac {
             no_channels: true,
             ..DemoMac::default()
@@ -232,7 +232,6 @@ mod tests {
         .reading();
         assert!(!alone.seats.channels);
         assert!(alone.seats.seats.is_empty());
-        assert_eq!(alone.builds, None);
         assert_eq!(alone.sessions, DemoMac::default().reading().sessions);
     }
 

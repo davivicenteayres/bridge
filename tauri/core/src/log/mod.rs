@@ -19,7 +19,6 @@ pub enum Area {
     Ponte,
     Windows,
     Assentos,
-    Pedidos,
     App,
     Elo,
 }
@@ -31,7 +30,6 @@ impl Area {
             Self::Ponte => "ponte",
             Self::Windows => "windows",
             Self::Assentos => "assentos",
-            Self::Pedidos => "pedidos",
             Self::App => "app",
             Self::Elo => "elo",
         }

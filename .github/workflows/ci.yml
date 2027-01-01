@@ -117,9 +117,6 @@ jobs:
       - name: the format step refuses a crooked file
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: scripts/test-format-rule.sh
-      - name: privileged deps
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: scripts/check-privileged-deps.sh
       - name: test / build
         id: build
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}

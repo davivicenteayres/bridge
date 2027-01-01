@@ -4,7 +4,6 @@ import SwiftUI
 struct BridgeView: View {
     @Environment(AppModel.self) private var model
     @Environment(HostModel.self) private var host: HostModel?
-    @Environment(GateModel.self) private var gate: GateModel?
     var hub: HubAround?
     @State private var isHeld = false
     @State private var isAsking = false
@@ -119,8 +118,7 @@ struct BridgeView: View {
     private func farewell(_ one: HostComputer) -> HomeFarewell {
         guard !model.isHomeClosed else { return .nothing }
         guard hub?.twin == one.machine else { return .maybe(ComputerHub.mayBeHome(one, hasHome: model.hasHomeAccess)) }
-        let hasBuilds = if case .listening = gate?.state { true } else { false }
-        return .home(model.farewellFacts(hasBuilds: hasBuilds))
+        return .home(model.farewellFacts())
     }
 
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }

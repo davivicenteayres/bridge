@@ -52,7 +52,6 @@ A base nova da Bridge do Windows; o Mac fica com a Bridge em Swift (núcleo em R
 ### O que pede o ok do dono
 
 - `kb-mode` muda o estado do Windows (`code` = religar, `game` = liberar): só rode com o ok do dono.
-- `scripts/install-build-gate.sh` precisa da senha de admin do dono (cria o usuário `kiwibuild`, a regra do `sudo` e arquivos em `/usr/local`). Não rode sem o ok dele. `--uninstall` desfaz.
 - Antes de mexer em qualquer coisa fora deste repo (`~/.zshrc`, o `pc-agents` no WSL, o Windows), explique no canal o que vai mudar. A função `win` do `~/.zshrc` e o `pc-agents` continuam sendo o plano B: o app chama as mesmas peças, não as substitui.
 - Nenhuma credencial passa pelo app.
 

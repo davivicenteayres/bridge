@@ -266,7 +266,7 @@ export function DemoHub({
           name={computerName(theirs)}
           home={
             word === "hubHomeForget"
-              ? farewell({ link: "live", stuck: [], builds: [] })
+              ? farewell({ link: "live", stuck: [] })
               : maybeHome(same, mine, true)
           }
           asksToForget={word === "hubHomeForget"}

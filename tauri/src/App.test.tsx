@@ -15,7 +15,7 @@ function text(page: string): string {
 test("the app opens in Agentes, with the six tabs in order", () => {
   const page = renderToStaticMarkup(<Shell here={windows} />);
   const titles = [...page.matchAll(/role="tab"[^>]*>([^<]+)/g)].map((match) => match[1]);
-  expect(titles).toEqual(["Agentes", "Ponte", "Presets", "Pedidos", "Histórico", "Ajustes"]);
+  expect(titles).toEqual(["Agentes", "Ponte", "Presets", "Histórico", "Ajustes"]);
   expect(page).toMatch(/aria-selected="true"[^>]*>Agentes/);
   expect(page).toContain("<h1>Agentes</h1>");
 });
@@ -71,18 +71,6 @@ test("the footer says it's a demonstration only in the demo, and Channels only w
   expect(notYet).not.toContain("Demonstração");
   expect(notYet).not.toContain("Channels conectado");
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
-});
-
-test("Pedidos has no count and no made-up request before the Mac answers, demo or not", () => {
-  for (const demo of [true, false]) {
-    const page = renderToStaticMarkup(
-      <Shell here={windows} status={{ demo, channels: !demo }} start="requests" />,
-    );
-    expect(page).not.toMatch(/aria-label="Pedidos, \d/);
-    expect(page).not.toContain('class="count"');
-    expect(page).not.toContain("side-project");
-    expect(page).toContain("Os pedidos de build do Mac aparecem aqui");
-  }
 });
 
 test("no tab uses a machine word or calls the Windows a PC", () => {

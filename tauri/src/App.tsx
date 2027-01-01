@@ -8,8 +8,7 @@ import {
   type ReactNode,
   useSyncExternalStore,
 } from "react";
-import { useBuildFocus, type BuildFocus } from "./mac/buildFocus.ts";
-import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
+import { MacViewProvider } from "./mac/MacViewProvider.tsx";
 import { thisComputer } from "./computer.ts";
 import { demo } from "./demo.ts";
 import { tellFont } from "./design/font.ts";
@@ -57,7 +56,6 @@ import { LiveAgentsTab } from "./tabs/AgentsTab.tsx";
 import { LiveBridgeTab } from "./tabs/BridgeTab.tsx";
 import { HistoryTab } from "./tabs/HistoryTab.tsx";
 import { LivePresetsTab } from "./tabs/PresetsTab.tsx";
-import { LiveRequestsTab, waitingBuilds } from "./tabs/RequestsTab.tsx";
 import { SettingsTab } from "./tabs/SettingsTab.tsx";
 
 function Content({
@@ -65,7 +63,6 @@ function Content({
   here,
   channels,
   link,
-  marked,
   asks,
   demoComputer,
   hasAccounts,
@@ -76,7 +73,6 @@ function Content({
   here: Here;
   channels: boolean;
   link: EloLinkState | null;
-  marked: string | null;
   asks: TrayAsks;
   demoComputer: DemoComputer | null;
   hasAccounts: boolean;
@@ -113,8 +109,6 @@ function Content({
       );
     case "presets":
       return <LivePresetsTab here={here} channels={channels} />;
-    case "requests":
-      return <LiveRequestsTab marked={marked} />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -137,7 +131,6 @@ export function Shell({
   status = unknownStatus,
   start = firstTab,
   over,
-  focus = null,
   asks = noTrayAsks,
   demoComputer = null,
   hasAccounts = false,
@@ -147,12 +140,11 @@ export function Shell({
   status?: ShellStatus;
   start?: TabId;
   over?: ReactNode | undefined;
-  focus?: BuildFocus | null;
   asks?: TrayAsks;
   demoComputer?: DemoComputer | null;
   hasAccounts?: boolean;
 }) {
-  const [open, setOpen] = useState(() => opening(start, focus !== null));
+  const [open, setOpen] = useState(() => opening(start));
   if (start !== open.start) setOpen(arrived(open, start));
   const tab = open.tab;
   const [leaving, setLeaving] = useState<TabId | null>(null);
@@ -164,11 +156,6 @@ export function Shell({
     (next: TabId) => (asksBefore(tab, next, drafts) ? setLeaving(next) : setTab(next)),
     [tab, setTab],
   );
-  const [followed, setFollowed] = useState(focus?.at ?? 0);
-  if (focus && focus.at !== followed) {
-    setFollowed(focus.at);
-    setTab("requests");
-  }
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
@@ -177,7 +164,6 @@ export function Shell({
   const hasProfile = isDemoProfile || hasAccounts;
   const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
-  const waiting = waitingBuilds(useSharedMacView());
   const [isAway, setAway] = useState(false);
 
   const cover = useRef<HTMLDivElement>(null);
@@ -208,7 +194,6 @@ export function Shell({
           <Tabs
             selected={tab}
             onSelect={choose}
-            badges={{ requests: waiting }}
             profile={
               isDemoProfile
                 ? demoYou(demoComputer)
@@ -228,7 +213,6 @@ export function Shell({
             here={here}
             channels={status.channels}
             link={link}
-            marked={focus?.request ?? null}
             asks={asks}
             demoComputer={demoComputer}
             hasAccounts={hasAccounts}
@@ -298,7 +282,6 @@ export function App() {
   const status = useShellStatus();
   const approval = useApproval();
   const [refresh] = useState(refresher);
-  const focus = useBuildFocus();
   const [asks] = useState(trayAsks);
   useTrayAsks(asks);
   const [hasAccounts, setHasAccounts] = useState<boolean | null>(null);
@@ -451,7 +434,6 @@ export function App() {
           status={status}
           start={start}
           over={over}
-          focus={focus}
           asks={asks}
           demoComputer={demoComputer}
           hasAccounts={hasAccounts === true}

@@ -49,11 +49,9 @@ public enum EloApproval {
             lines = [Elo.Line("session", said.session), messageLine(said.message)]
         case .crossingToWindowsBatch(let sessions):
             lines = [Elo.Line("sessions", sessions.joined(separator: ","))]
-        case .buildApprove(let request), .buildDeny(let request):
-            lines = [Elo.Line("request", request)]
         case .macPark(let now):
             lines = now.map { [Elo.Line("now", $0 ? "true" : "false")] } ?? []
-        case .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .buildPending, .eloChallenge,
+        case .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge,
             .eloPing, .eloPair, .eloComputer:
             lines = []
         }

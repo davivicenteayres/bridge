@@ -107,16 +107,6 @@ import Testing
         #expect(freeings[1].endedAt == now.addingTimeInterval(-1440 * 60))
     }
 
-    @Test func theRequestsTellTheSameBuildWaiting() throws {
-        let requests = try #require(story.requests)
-        #expect(requests.serving == ["side-project", "web-server"])
-        #expect(requests.pending.repo == "web-server")
-        #expect(requests.pending.from == "b1")
-        #expect(requests.pending.task == "T12")
-        #expect(requests.done.map(\.seq) == [861, 845, 1201])
-        #expect(requests.done[2].refused == "gameMode")
-    }
-
     @Test func aMissingOrBrokenFileTellsNoStory() throws {
         #expect(DemoStory.load(nil) == DemoStory())
         let broken = FileManager.default.temporaryDirectory.appending(path: "demo-story-\(UUID().uuidString).json")

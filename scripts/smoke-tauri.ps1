@@ -893,7 +893,7 @@ finally {
 
 if ($Demo) {
   foreach ($theme in @("light", "dark")) {
-    foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
+    foreach ($section in @("agents", "bridge", "presets", "history", "settings")) {
       $tab = Open-Bridge @("--demo", "--section", $section, "--demo-$theme")
       try {
         Start-Sleep -Seconds 6
@@ -960,22 +960,17 @@ if ($Demo) {
   finally {
     if (-not $sheet.HasExited) { & taskkill /PID $sheet.Id /T /F | Out-Null }
   }
-  foreach ($section in @("agents", "bridge", "presets", "requests", "history", "settings")) {
+  foreach ($section in @("agents", "bridge", "presets", "history", "settings")) {
     $alone = Open-Bridge @("--demo", "--section", $section, "--demo-no-channels")
     try {
       $page = Wait-Page $alone {
         param($seen)
-        $seen -contains "Agentes" -and $seen -contains "Ajustes" -and ($section -ne "requests" -or @($seen | Where-Object { $_ -like "*opcional*Kiwi Channels*" }).Count -gt 0)
+        $seen -contains "Agentes" -and $seen -contains "Ajustes"
       } "com --demo-no-channels, na aba '$section'"
       Save-Screen (Join-Path $shots "bridge-windows-$section-sem-channels-$sha.png")
       if (-not $page.Ready) { Fail-Page $page "com --demo-no-channels, a aba '$section' devia abrir. O que ela diz: $($page.Texts -join ' | ')" }
       $said = @($page.Texts | Where-Object { $_ -like "*Channels conectado*" -or $_ -eq "No Channels" })
       if ($said.Count -gt 0) { Fail-Page $page "sem o Channels, a aba '$section' ainda fala dele: $($said -join ' | ')" }
-      if ($section -eq "requests") {
-        $optional = @($page.Texts | Where-Object { $_ -like "*opcional*Kiwi Channels*" })
-        $asked = @($page.Texts | Where-Object { $_ -eq "Um agente pede um build no Mac" })
-        if ($optional.Count -eq 0 -or $asked.Count -gt 0) { Fail-Page $page "sem o Channels, os Pedidos deviam dizer que s$([char]0xE3)o opcionais, sem nenhum pedido. O que ela diz: $($page.Texts -join ' | ')" }
-      }
     }
     finally {
       if (-not $alone.HasExited) { & taskkill /PID $alone.Id /T /F | Out-Null }
@@ -1318,7 +1313,7 @@ if ($Demo) {
       if (-not $themed.HasExited) { & taskkill /PID $themed.Id /T /F | Out-Null }
     }
   }
-  $titles = [ordered]@{ agents = "Agentes"; bridge = "Ponte"; presets = "Presets"; requests = "Pedidos"; history = "Hist$([char]0xF3)rico"; settings = "Ajustes" }
+  $titles = [ordered]@{ agents = "Agentes"; bridge = "Ponte"; presets = "Presets"; history = "Hist$([char]0xF3)rico"; settings = "Ajustes" }
   $hiddenEdge = 8
   foreach ($section in $titles.Keys) {
     $narrow = Open-Bridge @("--demo", "--section", $section, "--demo-light", "--demo-text-size", "maximo")
@@ -1522,21 +1517,6 @@ if ($Demo) {
     finally {
       if (-not $talk.HasExited) { & taskkill /PID $talk.Id /T /F | Out-Null }
     }
-  }
-  $alerted = Open-Bridge @("--demo", "--demo-build-alert", "--section", "agents")
-  try {
-    Start-Sleep -Seconds 6
-    if ($alerted.HasExited) { Stop-Exited $alerted "com --demo-build-alert, o app fechou sozinho" }
-    $mark = "Veio do aviso"
-    $page = Wait-Page $alerted { param($seen) $seen -contains $mark } "com --demo-build-alert"
-    $said = $page.Texts
-    Save-Screen (Join-Path $shots "bridge-windows-build-alert-$sha.png")
-    if ($said -notcontains $mark -or $said -notcontains "Pedidos") {
-      Fail-Page $page "com --demo-build-alert, o clique no aviso devia abrir a aba Pedidos com o cartão marcado '$mark'. O que ela diz: $($said -join ' | ')"
-    }
-  }
-  finally {
-    if (-not $alerted.HasExited) { & taskkill /PID $alerted.Id /T /F | Out-Null }
   }
   $ending = Open-Bridge @("--demo", "--section", "agents")
   try {

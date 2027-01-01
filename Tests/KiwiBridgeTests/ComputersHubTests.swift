@@ -74,7 +74,6 @@ struct ComputersHubTests {
         let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
             .padding(.vertical, 24)
             .environment(app)
-            .environment(GateModel(demo: true, builds: BuildApprovals()))
         return try await laidOut(page, scale: scale, height: height, isDark: isDark)
     }
 
@@ -181,7 +180,7 @@ struct ComputersHubTests {
     @Test("a folha de esquecer o Windows de casa cabe, com tudo o que tem a dizer", arguments: [1, 1.5])
     func forgettingHomeFits(scale: Double) async throws {
         let facts = [
-            HomeFarewell.Facts(isFreed: true, answers: true, hasBuilds: true), .init(answers: true, stuck: ["docs-1"]),
+            HomeFarewell.Facts(isFreed: true, answers: true), .init(answers: true, stuck: ["docs-1"]),
             .init(stuck: ["docs-1", "web-server-b1"]),
         ]
         for (at, one) in facts.enumerated() {
@@ -224,7 +223,6 @@ struct ComputersHubTests {
         await app.refresh()
         let page = PonteOnTheRoad(road: road, host: host, computer: computer)
             .environment(app)
-            .environment(GateModel(demo: true, builds: BuildApprovals()))
         let view = try await laidOut(page, scale: 1, height: 900)
         func settle() async throws {
             for _ in 0..<6 {

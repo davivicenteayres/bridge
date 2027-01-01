@@ -25,7 +25,6 @@
   --text-first-small: calc(14px * var(--text-scale));
   --text-first-note: calc(14.5px * var(--text-scale));
 
-  --corner-hero: 32px;
   --corner-card: 20px;
   --corner-computer: 18px;
   --corner-panel: 16px;
@@ -53,12 +52,10 @@
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
   --purple: light-dark(#af52de, #bf5af2);
-  --pink: light-dark(#ff2d55, #ff375f);
   --badge-red: light-dark(#ff3b30, #ff453a);
   --on-badge: #fff;
   --on-green: light-dark(#fff, #07140a);
   --on-red: light-dark(#fff, #1a0505);
-  --on-pink: #fff;
   --channels: light-dark(#43298f, #c4b5fd);
 
   --role-lead: light-dark(#9a7400, #ffd43b);
@@ -102,7 +99,6 @@
   --thumb-bridge-dark-purple: rgb(191 90 242 / 0.3);
   --thumb-bridge-dark-pink: rgb(255 55 95 / 0.25);
   --scrim: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.45));
-  --inset: light-dark(rgb(255 255 255 / 0.35), rgb(0 0 0 / 0.35));
   --menu-surface: light-dark(rgb(250 250 252), rgb(38 38 44));
   --edge-fade: #000;
 
@@ -113,7 +109,7 @@
   --glass-shadow: light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.28));
   --glass-blur: blur(24px) saturate(170%);
   --glass-tint-success: 12%;
-  --glass-tint-request: 10%;
+  --glass-tint-notice: 10%;
   --glass-tint-danger: 12%;
   --glass-tint-ask: 12%;
 
@@ -149,35 +145,6 @@
   --smooth-hero: 0.45s;
   --smooth-press: 0.1s;
   --smooth-light: 0.4s;
-
-  --spring-panel: linear(
-    0,
-    0.027,
-    0.096,
-    0.189,
-    0.294,
-    0.401,
-    0.505,
-    0.6,
-    0.685,
-    0.759,
-    0.822,
-    0.873,
-    0.915,
-    0.947,
-    0.972,
-    0.99,
-    1.003,
-    1.011,
-    1.016,
-    1.019,
-    1.02,
-    1.019,
-    1.018,
-    1.016,
-    1
-  );
-  --spring-panel-time: 0.4s;
   --spring-mark: linear(
     0,
     0.033,
@@ -234,34 +201,6 @@
     1
   );
   --spring-press-time: 0.35s;
-  --spring-out: linear(
-    0,
-    0.032,
-    0.107,
-    0.202,
-    0.304,
-    0.403,
-    0.495,
-    0.577,
-    0.649,
-    0.711,
-    0.764,
-    0.808,
-    0.844,
-    0.875,
-    0.899,
-    0.919,
-    0.935,
-    0.949,
-    0.959,
-    0.968,
-    0.974,
-    0.98,
-    0.984,
-    0.987,
-    1
-  );
-  --spring-out-time: 0.35s;
 
   --press: 0.95;
   --press-card: 0.98;
