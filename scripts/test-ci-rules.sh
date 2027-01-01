@@ -9,6 +9,7 @@ needs() {
     mac: {result: $mac, outputs: {prints: "success"}},
     prints: {result: $prints, outputs: {}},
     host: {result: $tauri, outputs: {}},
+    "host-mac": {result: $tauri, outputs: {}},
     static: {result: "success", outputs: {}}
   } + ([$parts | split(" ")[] | {(.): {result: $tauri, outputs: {}}}] | add)'
 }
@@ -49,7 +50,7 @@ ok falha "os pares do Mac e do Windows falharam" "$(needs success true success s
 ok falha "o PR mexe no tauri e os pares foram pulados" "$(needs success true success success skipped)"
 ok passa "PR sem tauri: os pares pulados junto" "$(needs success false skipped success skipped)"
 ok falha "os pares falharam num PR sem tauri" "$(needs success false success success failure)"
-for part in $parts host; do
+for part in $parts host host-mac; do
   for result in failure cancelled skipped; do
     ok falha "só o $part deu $result" "$(needs success true success | jq --arg part "$part" --arg result "$result" '.[$part].result = $result')"
   done
@@ -78,7 +79,7 @@ changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
   scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
-  scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
+  scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
   Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Tests/shared/first-open.tsv; do
   changed true "$file" "$file"$'\n'
 done
@@ -146,6 +147,7 @@ in_job() {
 }
 in_job tauri-build "run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json"
 in_job tauri-build "run: ../scripts/stage-host.sh"
+in_job tauri-build "run: ../scripts/check-app-commands.sh target/release/build"
 rehearsal="github.event_name == 'workflow_dispatch' && !inputs.mac"
 in_job changes "REHEARSAL: \${{ $rehearsal }}"
 in_job ci-ok "name: \${{ $rehearsal && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}"
@@ -180,7 +182,7 @@ traced=$(job tauri-smoke | grep -oE '^        run: ./scripts/(smoke|trace)-tauri
 [ "$traced" = "smoke-tauri.ps1 10 -Demo -Tray|trace-tauri.ps1 -WarmUp -TurnOnMotion|trace-tauri.ps1 -TurnOnMotion|trace-tauri.ps1 -Glass mica -TurnOnMotion|trace-tauri.ps1 -Glass acrylic -TurnOnMotion|" ] || broken "depois do smoke vem um trace de aquecimento, um só, e os três que contam: a primeira passagem de uma máquina é lenta (T12911): $traced"
 grep -q 'trace-tauri' <<<"$(job tauri-weigh)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
 grep -q 'weigh-tauri' <<<"$(job tauri-smoke)" && broken "o peso e o trace nunca dividem a mesma máquina (T12911)"
-[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints e host: $ci_ok_needs"
+[ "$ci_ok_needs" = "    needs: [changes, static, mac, ${parts// /, }, prints, host, host-mac]" ] || broken "o ci-ok espera changes, static, mac, cada parte do tauri, prints, host e host-mac: $ci_ok_needs"
 [ "$(job ci-ok | grep '^    if:')" = "    if: always()" ] || broken "o ci-ok roda sempre (if: always()): pulado, o GitHub conta como aprovado (T12215)"
 host_job=$(job host)
 grep -q '^    runs-on: ubuntu-latest$' <<<"$host_job" || broken "o anfitrião também roda no Linux, que é onde vai viver (T13437)"
@@ -193,6 +195,11 @@ for name in host tauri-checks; do
   in_job "$name" "run: ../scripts/real-host.sh"
 done
 in_job mac "run: scripts/real-host.sh"
+engine_on_mac=$(job host-mac)
+in_job host-mac "run: cargo test -p bridge-host -p bridge-core --locked"
+grep -q '^    runs-on: macos-26$' <<<"$engine_on_mac" && grep -q '^    timeout-minutes: 20$' <<<"$engine_on_mac" || broken "o motor que fala com os outros computadores também é testado num Mac, na macos-26 comum, que é grátis, e em 20 min no máximo (T17159)"
+grep -q "^    if: needs.changes.outputs.tauri == 'true'$" <<<"$engine_on_mac" || broken "o host / mac só é pulado quando o PR não mexe no tauri (T17159)"
+grep -q 'continue-on-error' <<<"$engine_on_mac" && broken "nenhum passo do host / mac esconde a falha com continue-on-error"
 in_job host "run: ../scripts/two-computers.sh"
 fake_with_the_app() {
   awk '
@@ -235,7 +242,7 @@ grep -q '^    runs-on: ubuntu-latest$' <<<"$(job static)" || broken "o repo / st
 grep -q 'swift' <<<"$(job static)" && broken "o repo / static não usa Swift: o que precisa dele fica no mac / tests and app (T12023)"
 grep -q '^    runs-on: ubuntu-latest$' <<<"$(job prints)" || broken "o prints / pairs só cola imagens e roda num Linux: cada PR pede uma vaga de Mac, não duas (T12911)"
 on_mac=$(awk '/^  [a-z-]+:$/ { name = $1; sub(":", "", name) } /^    runs-on: (macos|xcode)/ { print name }' "$yml" | sort | tr '\n' ' ')
-[ "$on_mac" = "mac " ] || broken "um job só pede máquina de Mac, o mac / tests and app (T12911): $on_mac"
+[ "$on_mac" = "host-mac mac " ] || broken "só dois jobs pedem máquina de Mac: o mac / tests and app, e o host / mac numa máquina comum (T12911, T17159): $on_mac"
 mac_job=$(job mac)
 [ "$(grep -c 'DEVELOPER_DIR:' "$yml")" = 1 ] && grep -qE '^      DEVELOPER_DIR: /Applications/Xcode_[0-9.]+\.app/Contents/Developer$' <<<"$mac_job" || broken "o DEVELOPER_DIR vale só no mac / tests and app, e fixa o Xcode"
 grep -qF '      prints: ${{ steps.prints_mac.outcome }}' <<<"$mac_job" || broken "o mac / tests and app diz ao prints / pairs se gravou os prints"
@@ -382,6 +389,31 @@ waits() {
     failed=$((failed + 1))
   fi
 }
+app_commands() {
+  local want=$1 what=$2 folder text
+  shift 2
+  local got=passa
+  rm -rf "$box/build"
+  while [ $# -gt 0 ]; do
+    folder=$box/build/$1/0123456789abcdef/out text=$2
+    shift 2
+    mkdir -p "$folder"
+    if [ -n "$text" ]; then echo "$text" >"$folder/allowed-commands.json"; fi
+  done
+  scripts/check-app-commands.sh "$box/build" >/dev/null 2>&1 || got=falha
+  if [ "$got" != "$want" ]; then
+    echo "  - check-app-commands devia dar '$want' e deu '$got': $what"
+    failed=$((failed + 1))
+  fi
+}
+none='{"commands":[],"has_app_acl":false}'
+app_commands passa "o app não tem lista, e a janela não chama plugins" bridge-app "" tauri "$none" tauri-plugin-notification "$none"
+app_commands falha "o app ganhou uma lista de permissões" bridge-app '{"commands":[],"has_app_acl":true}' tauri "$none"
+app_commands falha "a janela ganhou um comando do Tauri" bridge-app "" tauri '{"commands":["plugin:event|listen"],"has_app_acl":false}'
+app_commands falha "a janela ganhou um comando de plugin" bridge-app "" tauri "$none" tauri-plugin-notification '{"commands":["plugin:notification|notify"],"has_app_acl":false}'
+app_commands falha "a opção não valeu" bridge-app "" tauri "" tauri-plugin-notification "$none"
+app_commands falha "as pastas do build têm outro nome" bridge-app-0123 "" tauri "$none"
+
 mkdir -p "$box/waits"
 printf '%s\n' '$page = Wait-Page $app { param($seen) $seen -contains "Agentes" } "na abertura"' \
   'for ($i = 0; $i -lt 20 -and -not $back; $i++) {' '  Start-Sleep -Milliseconds 250' '  $back = $button.Current.IsEnabled' '}' >"$box/waits/good.ps1"

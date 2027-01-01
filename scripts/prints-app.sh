@@ -110,7 +110,7 @@ shoot bridge light "bridge-mac-computer-moving-$sha.png" --demo-computer --demo-
 for form in open bring send; do
   shoot bridge light "bridge-mac-computer-$form-$sha.png" --demo-computer --demo-computer-form "$form"
 done
-for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubSeat hubNoClaude hubHomeForget hubHomeOff startAgain startAgainAll; do
+for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubSeat hubNoClaude hubNobody hubHomeForget hubHomeOff startAgain startAgainAll; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow
@@ -168,5 +168,12 @@ done
 shoot agents dark "bridge-mac-first-pairing-dark-$sha.png" --demo-first-open film --demo-first-open-at 5.5
 shoot agents light "bridge-mac-first-agent-light-$sha.png" --demo-first-open film --demo-first-open-at 17
 shoot agents dark "bridge-mac-first-welcome-dark-$sha.png" --demo-first-open film --demo-first-open-at 24
+shoot agents dark "bridge-mac-first-login-reduzido-$sha.png" --demo-motion reduzido --demo-first-open login
+for at in 5.5 17 24; do
+  shoot agents dark "bridge-mac-first-film-$at-reduzido-$sha.png" --demo-motion reduzido --demo-first-open film --demo-first-open-at "$at"
+done
+for word in joinNumbers joinConfirm joinDone; do
+  shoot bridge dark "bridge-mac-computer-$word-reduzido-$sha.png" --demo-motion reduzido --demo-computer "$word" --demo-narrow
+done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots, de cada aba, no claro e no escuro, a aba Agentes com os 4 temas da amostra e os 3 de estados mais próximos, os Ajustes com o Nocturne Rose, as grades da Aparência com os 44 (escuros e claros) , Agentes, Ponte e Presets no Máximo, a janela mínima, um agente pronto, a lista de pastas aberta e a pergunta ao sair dos Presets."

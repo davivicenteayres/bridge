@@ -142,10 +142,16 @@ func walk(_ world: World, _ crossing: CrossingProof, _ lines: Lines) async {
             try await crossing.work(round, id, on: .windows)
         }
         going = await step("volta \(round): vir pro Mac com git por enviar", when: going) { try await crossing.toTheMac(id, round: round) }
+        going = await step("volta \(round): a primeira resposta no Mac cita a tarefa e o último passo", when: going) {
+            try await crossing.remembers(round, id, cameFrom: .windows, on: .mac)
+        }
         going = await step("volta \(round): trabalhar no Mac, com subagente e resultado grande", when: going) {
             try await crossing.work(round, id, on: .mac)
         }
         going = await step("volta \(round): voltar pro Windows com git por enviar", when: going) { try await crossing.toWindows(id, round: round) }
+        going = await step("volta \(round): a primeira resposta no Windows cita a tarefa e o último passo", when: going) {
+            try await crossing.remembers(round, id, cameFrom: .mac, on: .windows)
+        }
     }
     await lines.step("as mensagens não estão no log") { try logIsClean(world) }
 }

@@ -23,7 +23,8 @@ import {
   type Home,
   type Spoke,
 } from "./hub.ts";
-import type { Doing } from "../host/store.ts";
+import { demoDesk } from "../host/desk.ts";
+import { HostStore, type Doing } from "../host/store.ts";
 import { AlsoInTheAccount } from "./Forget.tsx";
 import { Hub } from "./Hub.tsx";
 
@@ -281,6 +282,36 @@ test("away from home the same computer stays linked through the account", () => 
 
 test("while home is still looked for, the account is shown at once", () => {
   expect(opensInstead(macState(null, 0), { isWell: true, isLinked: true })).toBe(true);
+});
+
+const withoutServer = (how: "none" | "direct") =>
+  spokesOf(home, {
+    ...quiet,
+    computers: [one(1), one(2)],
+    paths: {
+      [twin]: { machine: twin, how, lastSeen: null },
+      [one(2).machine]: { machine: one(2).machine, how: "direct", lastSeen: null },
+    },
+  });
+
+test("a forgotten computer is no longer a place to send to or open in", () => {
+  const store = new HostStore(demoDesk());
+  const shown = () => spokesOf(home, store.read()).map(({ key }) => key);
+  store.hear({ kind: "computers", all: [one(1), one(2)] });
+  expect(shown()).toEqual([HOME, one(1).machine, one(2).machine]);
+  store.hear({ kind: "computers", all: [one(1)] });
+  expect(shown()).toEqual([HOME, one(1).machine]);
+});
+
+test("with the server down, home and who is on the same network still work", () => {
+  for (const how of ["none", "direct"] as const) {
+    const all = withoutServer(how);
+    expect(opensInstead(home, all[1])).toBe(false);
+    const shown = asOne(all, twin, false);
+    expect(shown.map(({ key }) => key)).toEqual([HOME, one(2).machine]);
+    expect(shown[0]).toMatchObject({ line: "1 agente", isLinked: true });
+    expect(shown[1]).toMatchObject({ line: "Ligado direto", isLinked: true });
+  }
 });
 
 test("when neither answers the home one stays", () => {

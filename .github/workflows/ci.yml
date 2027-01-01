@@ -228,6 +228,8 @@ jobs:
         run: ../scripts/stage-host.sh
       - name: build the app
         run: bun run tauri build --bundles nsis --config src-tauri/installer.conf.json
+      - name: no command of ours was dropped
+        run: ../scripts/check-app-commands.sh target/release/build
       - name: the tunnel never opens as administrator, and the runner is one
         run: |
           code=0
@@ -415,6 +417,26 @@ jobs:
           ../scripts/check-test-role.sh linux
       - name: two real programs enter, join, use each other and forget
         run: ../scripts/two-computers.sh
+
+  host-mac:
+    name: host / mac
+    needs: changes
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tauri
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: test
+        run: cargo test -p bridge-host -p bridge-core --locked
 
   tauri-login:
     name: tauri / login
@@ -664,7 +686,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host]
+    needs: [changes, static, mac, tauri-build, tauri-checks, tauri-login, tauri-smoke, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

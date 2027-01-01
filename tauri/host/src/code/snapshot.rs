@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
@@ -145,12 +145,17 @@ pub fn fits_windows(name: &str) -> bool {
         && !name.chars().any(char::is_control)
 }
 
+pub(super) fn copy_index(from: &Path, to: &Path) -> io::Result<()> {
+    let written = fs::metadata(from)?.modified()?;
+    fs::copy(from, to)?;
+    File::options().write(true).open(to)?.set_modified(written)
+}
+
 pub(super) async fn tree_of(repo: &Repo, scratch: &Path) -> Result<Sha, CodeWhy> {
     let index = repo.path_of("index").await?;
-    match fs::copy(&index, scratch) {
+    match copy_index(&index, scratch) {
         Err(why) if why.kind() == io::ErrorKind::NotFound => {}
-        Err(why) => return Err(why.into()),
-        Ok(_) => {}
+        copied => copied?,
     }
     let written = async {
         said(repo.run(&["add", "-A"], Some(scratch), None).await)?;
