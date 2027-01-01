@@ -85,7 +85,7 @@ public struct NativeCrossingOps: CrossingOps {
 
         try await macSide.macChecks(a)
         if let branch {
-            try await macSide.cleanRepo(a)
+            try await macSide.cleanRepo(a) { await hasNothingToCarry(a, folder: folder, branch: branch, from: .windows) }
             if let why = await otherRepo { throw .refused(why, twin: false) }
             if let why = await branchProblem(a, folder: folder, branch: branch) { throw .refused(why, twin: false) }
         } else {
@@ -97,6 +97,17 @@ public struct NativeCrossingOps: CrossingOps {
                 kind: .conversation, windowsPath: conversation,
                 macPath: "\(macSide.onMac(".claude/projects"))/\(MacCrossingSide.claudeProjectFolder(a.macFolder))/\(a.sessionID).jsonl")
         ]
+    }
+
+    func hasNothingToCarry(_ a: CrossingAgent, folder: String, branch: String, from leaving: SessionDevice) async -> Bool {
+        let (look, place) = (["status", "--porcelain"], ["rev-parse", "HEAD", "--symbolic-full-name", "HEAD"])
+        async let changes = leaving == .mac ? macSide.git(a, look) : windows.git(look, in: folder)
+        async let mine = macSide.git(a, place)
+        async let theirs = windows.git(place, in: folder)
+        let (left, mac, there) = await (changes, mine, theirs)
+        let (here, over) = (mac.stdout.split(whereSeparator: \.isWhitespace), there.stdout.split(whereSeparator: \.isWhitespace))
+        return left.succeeded && Self.trimmed(left).isEmpty && mac.succeeded && there.succeeded && here == over
+            && here.count == 2 && here[1] == "refs/heads/\(branch)"
     }
 
     static let askBranch = ["symbolic-ref", "-q", "--short", "HEAD"]

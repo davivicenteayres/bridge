@@ -428,6 +428,7 @@ struct BridgeColumn: View {
     var isAway = false
     @State private var confirmFree: ModeTarget?
     @State private var details = false
+    @State private var sharesFolder = false
 
     static func shown(_ kind: PonteScene.Kind, isAway: Bool) -> PonteScene.Kind { isAway && kind != .looking ? .offline : kind }
 
@@ -524,6 +525,7 @@ struct BridgeColumn: View {
             note(line)
         }
         if let files = plan.filesLine, model.bringAsk == nil { note(files) }
+        if model.bringAsk == nil { shares(model.sharingOnWindows) }
         if plan.buttonTitle != nil, model.bringAsk == nil {
             note("\(CrossingPlan.timeLine(plan.coming.count)) Ninguém perde o que estava fazendo.")
         }
@@ -635,8 +637,9 @@ struct BridgeColumn: View {
 
     @ViewBuilder private var onMac: some View {
         let came = model.migrated
+        let sharing = model.sharingOnMac
         Button {
-            model.sendToWindows()
+            if sharing.isEmpty { model.sendToWindows() } else { sharesFolder = true }
         } label: {
             Label(came.count == 1 ? "Mandar o \(came[0].agent.name) pro Windows" : "Mandar \(came.count) pro Windows", systemImage: "arrow.right")
                 .labelStyle(.titleAndIcon)
@@ -647,6 +650,13 @@ struct BridgeColumn: View {
         .controlSize(.extraLarge)
         .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
         .help("Põe o Windows de volta ao trabalho, se ele estiver livre, e devolve esses agentes pra lá, um de cada vez")
+        .confirmationDialog(SameFolder.title, isPresented: $sharesFolder) {
+            Button(SameFolder.goAnyway) { model.sendToWindows() }
+            Button("Cancelar", role: .cancel) {}
+                .keyboardShortcut(.defaultAction)
+        } message: {
+            Text(sharing.joined(separator: "\n\n"))
+        }
         if let refusal = model.liveRefusal {
             switchedOff(refusal)
         } else if let line = model.busy.eloLine {
@@ -660,6 +670,7 @@ struct BridgeColumn: View {
         if let line = MacCard.stayLine(model.macTerminalAgents.map(\.name)) {
             note(line)
         }
+        shares(sharing)
         if !came.isEmpty, let warning = model.macPlace?.state.lidWarning {
             Label(warning, systemImage: "laptopcomputer")
                 .scaledFont(.caption)
@@ -668,6 +679,16 @@ struct BridgeColumn: View {
                 .warningPlate()
         }
         if model.mode == .game { wakeButton.controlSize(.small) } else { freeButton(prominent: false) }
+    }
+
+    private func shares(_ lines: [String]) -> some View {
+        ForEach(lines, id: \.self) { line in
+            Label(line, systemImage: "person.2")
+                .scaledFont(.caption)
+                .foregroundStyle(.decideText)
+                .fixedSize(horizontal: false, vertical: true)
+                .warningPlate()
+        }
     }
 
     private func switchedOff(_ refusal: String) -> some View {

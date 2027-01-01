@@ -37,7 +37,8 @@ extension NativeCrossingOps {
         if status.exitCode == WindowsCommands.folderMissing { throw .refused("A pasta \(folder) não existe mais no Windows.", twin: false) }
         guard let branch else { return }
         guard status.succeeded else { throw .refused("Não consegui olhar o Windows: \(MacCrossingSide.why(status))", twin: false) }
-        guard Self.trimmed(status).isEmpty else {
+        let isReady = if Self.trimmed(status).isEmpty { true } else { await hasNothingToCarry(a, folder: folder, branch: branch, from: .mac) }
+        guard isReady else {
             throw .refused("O repo no Windows (\(folder)) tem mudanças sem commit: o código que volta do Mac precisa de um checkout limpo.", twin: false)
         }
         if let why = await otherRepo { throw .refused(why, twin: false) }
@@ -160,7 +161,11 @@ extension NativeCrossingOps {
             throw await drop(MacCrossingSide.windowsAhead(code.branch))
         }
         let status = await g(["status", "--porcelain"])
-        guard status.succeeded, Self.trimmed(status).isEmpty else { throw await drop("o repo no Windows ganhou mudanças sem commit no meio da volta") }
+        guard status.succeeded, Self.trimmed(status).isEmpty else {
+            let why = await drop("o repo no Windows ganhou mudanças sem commit no meio da volta")
+            guard status.succeeded, let untouched = was.untouched(by: code) else { throw why }
+            return untouched
+        }
 
         var steps: [[String]] = [["checkout", "-q", "-B", code.branch, code.tip]]
         if code.wip != nil { steps.append(["reset", "-q", "--mixed", code.base]) }
@@ -179,6 +184,7 @@ extension NativeCrossingOps {
         guard let folder = a.windowsFolder, MacCrossingSide.isCheckout(was) else {
             throw .failedBack(.sendCode, "não sei como o repo do Windows estava")
         }
+        guard was.isUntouched != true else { return nil }
         let kept: String?
         do { kept = try await ProjectFolder(place: "Windows") { await windows.git($0, in: folder) }.keepBeforeUndoing(a, code, was) } catch {
             throw .failedBack(.sendCode, "não desfiz o código no Windows, pra não apagar nada: \(error.why)")
