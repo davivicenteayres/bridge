@@ -27,12 +27,31 @@ struct InSightTests {
         }
     }
 
-    @Test func theQuestionComesOnceAndOnlyWithAComputerJoined() {
+    @Test func theQuestionStaysUntilTheMacReallyOpensIt() {
         let joined = [computer(one, "Casa")]
-        #expect(InSight.asksToOpenAtLogin(joined, isOn: false, wasAsked: false))
-        #expect(!InSight.asksToOpenAtLogin(joined, isOn: true, wasAsked: false))
-        #expect(!InSight.asksToOpenAtLogin(joined, isOn: false, wasAsked: true))
-        #expect(!InSight.asksToOpenAtLogin([computer(one, "Casa", waiting: true)], isOn: false, wasAsked: false))
+        func asks(_ computers: [HostComputer], isOn: Bool = false, waits: Bool = false, wasAsked: Bool = false) -> InSight.AtLogin {
+            InSight.atLogin(computers, isOn: isOn, waits: waits, wasAsked: wasAsked)
+        }
+        #expect(asks(joined) == .asks)
+        #expect(asks(joined, isOn: true, waits: true) == .waitsForTheSystem)
+        #expect(asks(joined, isOn: true) == .nothing)
+        #expect(asks(joined, wasAsked: true) == .nothing && asks(joined, isOn: true, waits: true, wasAsked: true) == .nothing)
+        #expect(asks([computer(one, "Casa", waiting: true)]) == .nothing && asks([]) == .nothing)
+    }
+
+    @Test func aShutdownSomeoneStoppedNoLongerCounts() {
+        var leaving = WhyItLeaves()
+        #expect(leaving.isThePerson(asked: true) && !leaving.isThePerson(asked: false))
+        leaving.theSystemTurnsOff()
+        #expect(!leaving.isThePerson(asked: true))
+        leaving.goesOn()
+        #expect(leaving.isThePerson(asked: true) && leaving.why == nil)
+        leaving.leaves("a pessoa saiu")
+        #expect(leaving.why == "a pessoa saiu")
+        leaving.goesOn()
+        leaving.theSystemTurnsOff()
+        leaving.leaves("a pessoa saiu")
+        #expect(leaving.why?.hasPrefix("o sistema") == true)
     }
 
     @Test func onlyAPersonIsAskedBeforeLeaving() {

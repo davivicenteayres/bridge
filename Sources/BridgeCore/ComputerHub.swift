@@ -384,7 +384,7 @@ public struct DemoHub: Sendable {
         guard
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
-                "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubHomeForget", "hubHomeOff", "startAgain",
+                "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "startAgain",
                 "startAgainAll", "startAgainServer",
             ]
             .contains(word)

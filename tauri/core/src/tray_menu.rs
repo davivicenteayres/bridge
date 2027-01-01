@@ -73,6 +73,13 @@ struct Seen {
     someone_waits: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Others {
+    pub answers: bool,
+    pub someone_waits: bool,
+    pub line: String,
+}
+
 #[derive(Debug, Default)]
 pub struct Answering(Mutex<Seen>);
 
@@ -81,7 +88,21 @@ impl Answering {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn hear(&self, told: &Told) {
+    pub fn says(&self) -> Others {
+        Others {
+            answers: self.others(),
+            someone_waits: self.someone_waits(),
+            line: self.line(),
+        }
+    }
+
+    pub fn hear(&self, told: &Told) -> bool {
+        let before = self.says();
+        self.learn(told);
+        before != self.says()
+    }
+
+    fn learn(&self, told: &Told) {
         let mut seen = self.seen();
         match told {
             Told::Computers(all) => {
@@ -138,6 +159,9 @@ impl Answering {
 
     pub fn line(&self) -> String {
         let seen = self.seen();
+        if seen.someone_waits {
+            return "Bridge: um computador espera a sua autorização".to_owned();
+        }
         if seen.joined.is_empty() {
             return "Bridge".to_owned();
         }
@@ -242,8 +266,11 @@ mod tests {
         answering.hear(&Told::Standing("cut".into()));
         assert!(answering.line().contains("nenhum"));
         assert!(!answering.someone_waits());
-        answering.hear(&Told::VouchAsked(serde_json::json!([{"request": 4}])));
+        let asked = Told::VouchAsked(serde_json::json!([{"request": 4}]));
+        assert!(answering.hear(&asked), "the tray is told to change");
+        assert!(!answering.hear(&asked), "and only when something changed");
         assert!(answering.someone_waits());
+        assert!(answering.line().contains("espera a sua autorização"));
         answering.hear(&Told::VouchAsked(serde_json::json!([])));
         assert!(!answering.someone_waits());
         assert_ne!(open_text(true), open_text(false));

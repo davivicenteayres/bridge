@@ -355,7 +355,10 @@ fn main() -> ExitCode {
             app.manage(if demo {
                 host::Host::demo()
             } else {
-                host::Host::at(&bridge_folder, link.link())
+                let tray = app.handle().clone();
+                host::Host::at(&bridge_folder, link.link(), move || {
+                    tray::refresh_others_soon(&tray);
+                })
             });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");

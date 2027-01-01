@@ -88,6 +88,11 @@ pub fn refresh_mode(app: &AppHandle) {
     }
 }
 
+pub fn refresh_others_soon(app: &AppHandle) {
+    let tray = app.clone();
+    log_if_wrong(app.run_on_main_thread(move || refresh_others(&tray)));
+}
+
 fn refresh_others(app: &AppHandle) {
     let host = app.try_state::<Host>();
     let says = host.as_ref().map(|host| host.others());

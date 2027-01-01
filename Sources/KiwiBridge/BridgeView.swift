@@ -108,6 +108,7 @@ struct BridgeView: View {
         .preference(key: QuietFooter.self, value: isAway)
         .onPreferenceChange(PanelAsks.self) { [$isAsking] in $isAsking.wrappedValue = $0 }
         .onChange(of: [isAway, isBusy], initial: true) { isHeld = ComputerHub.holds(isHeld, showsAway: isAway, isBusy: isBusy) }
+        .onChange(of: opensWithMac?.state, initial: true) { OpensAtLoginQuestion.hasChosen(opensWithMac) }
         .task { await model.refreshPonte(force: true) }
     }
 

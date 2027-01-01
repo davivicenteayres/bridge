@@ -6,7 +6,7 @@ use bridge_core::host_keeper::Value;
 use bridge_core::host_keeper::{HostKeeper, Pace, Told, Unasked, beside};
 use bridge_core::host_page::Accounts;
 use bridge_core::log::{self, Area, Level};
-use bridge_core::tray_menu::{Answering, Leaving};
+use bridge_core::tray_menu::{Answering, Leaving, Others};
 use bridge_core::{ProcessRunner, host_logins};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -69,12 +69,6 @@ fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
     screen.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub struct Others {
-    pub answers: bool,
-    pub someone_waits: bool,
-    pub line: String,
-}
-
 pub struct Host {
     keeper: Option<Arc<HostKeeper>>,
     screen: Arc<Mutex<Screen>>,
@@ -92,7 +86,11 @@ impl Host {
         }
     }
 
-    pub fn at(bridge_folder: &Path, home: Arc<EloLink>) -> Self {
+    pub fn at(
+        bridge_folder: &Path,
+        home: Arc<EloLink>,
+        changed: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let answering = Arc::<Answering>::default();
         let program = std::env::current_exe().ok();
@@ -111,7 +109,9 @@ impl Host {
                 if let Told::You(you) = &told {
                     home.we_are(you["machine"].as_str());
                 }
-                answers.hear(&told);
+                if answers.hear(&told) {
+                    changed();
+                }
                 let told = opened(told);
                 held(&hears).hear(told);
             });
@@ -131,11 +131,7 @@ impl Host {
     }
 
     pub fn others(&self) -> Others {
-        Others {
-            answers: self.answering.others(),
-            someone_waits: self.answering.someone_waits(),
-            line: self.answering.line(),
-        }
+        self.answering.says()
     }
 
     pub fn stop(&self) {

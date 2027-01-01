@@ -11,6 +11,7 @@ import UserNotifications
     func begin() { center.delegate = self }
 
     func askPermission() {
+        guard !KiwiBridgeApp.isDemo else { return }
         Task { _ = await isAllowed() }
     }
 

@@ -28,6 +28,17 @@ struct SystemLoginItem: LoginItem {
 }
 
 @MainActor
+final class DemoLoginItem: LoginItem {
+    static var asked: DemoLoginItem? { CommandLine.arguments.contains("hubOpens") ? DemoLoginItem() : nil }
+
+    private(set) var state = LoginItemState.off
+
+    func register() { state = .on }
+
+    func unregister() { state = .off }
+}
+
+@MainActor
 @Observable
 final class OpensWithMac {
     private(set) var state: LoginItemState

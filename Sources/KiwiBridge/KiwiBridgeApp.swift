@@ -8,7 +8,7 @@ struct KiwiBridgeApp: App {
     @State private var model: AppModel
 
     @State private var host: HostModel?
-    @State private var opensWithMac = OpensWithMac(Self.isDemo ? nil : SystemLoginItem())
+    @State private var opensWithMac = OpensWithMac(Self.isDemo ? DemoLoginItem.asked : SystemLoginItem())
 
     static let isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["KIWIBRIDGE_DEMO"] == "1"
 

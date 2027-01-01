@@ -68,7 +68,12 @@ struct ComputersHubTests {
 
     private final class NotYet: LoginItem {
         var state = LoginItemState.off
-        func register() { state = .on }
+        var refuses = false
+        var becomes = LoginItemState.on
+        func register() throws {
+            if refuses { throw CancellationError() }
+            state = becomes
+        }
         func unregister() { state = .off }
     }
 
@@ -86,16 +91,24 @@ struct ComputersHubTests {
             return scrolled(in: try await laidOut(page, scale: 1, height: 600))?.documentView?.frame.height ?? 0
         }
         let (item, already) = (NotYet(), NotYet())
-        already.register()
+        try already.register()
         let quiet = try await height(OpensWithMac(nil))
         let asks = OpensWithMac(item)
         let asking = try await height(asks)
         #expect(quiet > 0 && asking > quiet)
-        #expect(try await height(OpensWithMac(already)) == quiet)
+        item.refuses = true
         asks.set(true)
+        #expect(try await height(asks) > asking)
+        (item.refuses, item.becomes) = (false, .waitsForThePerson)
+        asks.set(true)
+        #expect(try await height(asks) > asking)
+        item.state = .on
+        asks.read()
         #expect(try await height(asks) == quiet)
-        UserDefaults.standard.set(true, forKey: OpensAtLoginQuestion.asked)
-        #expect(try await height(OpensWithMac(NotYet())) == quiet)
+        asks.set(false)
+        #expect(try await height(asks) == quiet, "quem desligou já escolheu")
+        UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked)
+        #expect(try await height(OpensWithMac(already)) == quiet)
     }
 
     private func shown(_ word: String, scale: Double, height: Double = 600, isDark: Bool = true) async throws -> NSView {

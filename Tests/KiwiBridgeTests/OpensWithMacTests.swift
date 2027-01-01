@@ -73,4 +73,20 @@ struct OpensWithMacTests {
         event.setParam(NSAppleEventDescriptor(enumCode: OSType(keyAELaunchedAsLogInItem)), forKeyword: AEKeyword(keyAEPropData))
         #expect(OpenedBy.reading(event) == .theMac)
     }
+
+    @Test("desligar, reiniciar ou encerrar a conta é o sistema; um pedido sem motivo não é")
+    func whoTurnsItOff() {
+        let quit = {
+            NSAppleEventDescriptor(
+                eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: nil,
+                returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        }
+        for why in [kAEShutDown, kAERestart, kAEReallyLogOut] {
+            let (attribute, parameter) = (quit(), quit())
+            attribute.setAttribute(NSAppleEventDescriptor(enumCode: OSType(why)), forKeyword: AEKeyword(kAEQuitReason))
+            parameter.setParam(NSAppleEventDescriptor(enumCode: OSType(why)), forKeyword: AEKeyword(kAEQuitReason))
+            #expect(AppLifecycle.isTheSystem(attribute) && AppLifecycle.isTheSystem(parameter))
+        }
+        #expect(!AppLifecycle.isTheSystem(quit()) && !AppLifecycle.isTheSystem(nil))
+    }
 }

@@ -1098,6 +1098,7 @@ if ($Demo) {
       @{ Word = "hubBox"; Says = "Tentar de novo" },
       @{ Word = "hubNoClaude"; Says = "bridge-host find-claude" },
       @{ Word = "hubNobody"; Says = "Ligada. Nenhum agente aberto." },
+      @{ Word = "hubOpens"; Says = "Abrir a Bridge quando este computador ligar?" },
       @{ Word = "hubHomeForget"; Says = "Mais detalhes" },
       @{ Word = "hubHomeOff"; Says = "Voltar a usar" },
       @{ Word = "startAgain"; Says = "do zero" },

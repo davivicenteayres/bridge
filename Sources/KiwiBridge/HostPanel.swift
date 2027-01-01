@@ -1,4 +1,5 @@
 import BridgeCore
+import ServiceManagement
 import SwiftUI
 
 struct PanelAsks: PreferenceKey {
@@ -293,14 +294,24 @@ struct OpensAtLoginQuestion: View {
     let opens: OpensWithMac
     @AppStorage(Self.asked) private var wasAsked = false
 
+    static func hasChosen(_ opens: OpensWithMac?) {
+        if let opens, opens.mayAsk, opens.state == .on { UserDefaults.standard.set(true, forKey: asked) }
+    }
+
+    private var trouble: String? {
+        opens.state == .waitsForThePerson ? SettingsTexts.opensWithMacWaits : opens.hasFailed ? SettingsTexts.opensWithMacFailed : nil
+    }
+
     var body: some View {
-        if InSight.asksToOpenAtLogin(host.computers, isOn: opens.isOn, wasAsked: wasAsked) {
+        let asks = InSight.atLogin(host.computers, isOn: opens.isOn, waits: opens.state == .waitsForThePerson, wasAsked: wasAsked)
+        if asks != .nothing {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Abrir a Bridge quando este Mac ligar?").scaledFont(.headline)
                     Text("Os seus outros computadores só veem este enquanto a Bridge estiver aberta. Ela abre na barra de menus, sem janela.")
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let trouble { Text(trouble).foregroundStyle(.decideText).fixedSize(horizontal: false, vertical: true) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 GrowingButton("Agora não") {
@@ -308,13 +319,18 @@ struct OpensAtLoginQuestion: View {
                     WaitingNotice.shared.askPermission()
                 }
                 .buttonStyle(.glass).controlSize(.small)
-                GrowingButton("Abrir com o Mac") {
-                    opens.set(true)
-                    wasAsked = true
-                    WaitingNotice.shared.askPermission()
+                if asks == .waitsForTheSystem {
+                    GrowingButton("Abrir os Ajustes do Sistema") { SMAppService.openSystemSettingsLoginItems() }
+                        .buttonStyle(.glassProminent).controlSize(.small)
+                } else {
+                    GrowingButton("Abrir com o Mac") {
+                        opens.set(true)
+                        WaitingNotice.shared.askPermission()
+                    }
+                    .buttonStyle(.glassProminent).controlSize(.small)
                 }
-                .buttonStyle(.glassProminent).controlSize(.small)
             }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in opens.read() }
             .padding(14)
             .cardGlass(in: .rect(cornerRadius: 14))
         }

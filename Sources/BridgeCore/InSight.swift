@@ -13,9 +13,29 @@ public enum InSight {
         }
     }
 
-    public static func asksToOpenAtLogin(_ computers: [HostComputer], isOn: Bool, wasAsked: Bool) -> Bool {
-        !isOn && !wasAsked && computers.contains { !$0.waiting }
+    public enum AtLogin: Sendable, Equatable {
+        case nothing, asks, waitsForTheSystem
     }
+
+    public static func atLogin(_ computers: [HostComputer], isOn: Bool, waits: Bool, wasAsked: Bool) -> AtLogin {
+        guard !wasAsked, computers.contains(where: { !$0.waiting }) else { return .nothing }
+        return waits ? .waitsForTheSystem : isOn ? .nothing : .asks
+    }
+}
+
+public struct WhyItLeaves: Sendable, Equatable {
+    public private(set) var why: String?
+    private var isTheSystem = false
+
+    public init() {}
+
+    public mutating func theSystemTurnsOff() { (why, isTheSystem) = ("o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)", true) }
+
+    public mutating func goesOn() { self = Self() }
+
+    public func isThePerson(asked: Bool) -> Bool { asked && !isTheSystem }
+
+    public mutating func leaves(_ said: String) { why = why ?? said }
 }
 
 public enum Leaving: Sendable, Equatable {

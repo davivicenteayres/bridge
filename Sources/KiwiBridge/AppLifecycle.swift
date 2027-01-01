@@ -9,17 +9,17 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     static var goesOn: (() -> (isMoving: Bool, answersOthers: Bool))?
     private static let toldTheOthers = "toldLeavingStopsAnswering"
     private static let waitsForTheWindow: Duration = .seconds(3)
-    private var reason: String?
+    private var leaving = WhyItLeaves()
     private let marker = AppRunMarker()
     private var signalSources: [any DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let openedBy = OpenedBy.reading(NSAppleEventManager.shared().currentAppleEvent)
         Self.openedBy = openedBy
+        if !KiwiBridgeApp.isDemo { BridgeLog.start(BridgeLog(file: LogFile())) }
         Self.begins?()
         if openedBy == .thePerson { Task { await Self.opensEvenWithoutTheIcon() } }
         guard !KiwiBridgeApp.isDemo else { return }
-        BridgeLog.start(BridgeLog(file: LogFile()))
         let pid = ProcessInfo.processInfo.processIdentifier
         let version = BridgeVersion.ours
         BridgeLog.write(.info, .app, "a Bridge abriu (pid \(pid), versão \(version))\(openedBy == .theMac ? ", com o Mac e sem janela" : "")")
@@ -29,7 +29,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reason = "o sistema (o Mac vai desligar, reiniciar ou encerrar a conta)" }
+            MainActor.assumeIsolated { self?.leaving.theSystemTurnsOff() }
         }
         signalSources = ExitSignals.watch()
     }
@@ -41,14 +41,17 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         _ = try? await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: .init())
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) { leaving.goesOn() }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        let asker = reason == nil ? Self.quitAsker() : nil
+        let asker = Self.quitAsker()
+        if Self.isTheSystem(NSAppleEventManager.shared().currentAppleEvent) { leaving.theSystemTurnsOff() }
         let now = Self.goesOn?()
-        let leaving = Leaving.of(
-            byThePerson: reason == nil && asker.map(Self.isThePerson) != false, isMoving: now?.isMoving == true,
+        let asks = Leaving.of(
+            byThePerson: leaving.isThePerson(asked: asker.map(Self.isThePerson) != false), isMoving: now?.isMoving == true,
             answersOthers: now?.answersOthers == true, wasTold: UserDefaults.standard.bool(forKey: Self.toldTheOthers))
-        guard Self.mayLeave(leaving) else { return .terminateCancel }
-        if reason == nil { reason = asker.map(Self.named) ?? "a pessoa saiu (menu da Bridge ou ⌘Q)" }
+        guard Self.mayLeave(asks) else { return .terminateCancel }
+        leaving.leaves(asker.map(Self.named) ?? "a pessoa saiu (menu da Bridge ou ⌘Q)")
         return .terminateNow
     }
 
@@ -77,8 +80,13 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         guard BridgeLog.current != nil else { return }
-        BridgeLog.write(.info, .app, "a Bridge fechou: \(reason ?? "a pessoa saiu")")
+        BridgeLog.write(.info, .app, "a Bridge fechou: \(leaving.why ?? "a pessoa saiu")")
         marker.closed()
+    }
+
+    static func isTheSystem(_ event: NSAppleEventDescriptor?) -> Bool {
+        let why = event?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) ?? event?.paramDescriptor(forKeyword: AEKeyword(kAEQuitReason))
+        return [kAEShutDown, kAERestart, kAEReallyLogOut].map { OSType($0) }.contains(why?.enumCodeValue ?? 0)
     }
 
     private static func isThePerson(_ pid: Int32) -> Bool {
