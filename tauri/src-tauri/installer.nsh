@@ -2,6 +2,11 @@
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+    ${If} $LANGUAGE = ${LANG_PORTUGUESEBR}
+      System::Call 'kernel32::SetEnvironmentVariable(t "BRIDGE_LANGUAGE", t "pt")'
+    ${Else}
+      System::Call 'kernel32::SetEnvironmentVariable(t "BRIDGE_LANGUAGE", t "en")'
+    ${EndIf}
     ${If} ${Silent}
       nsExec::Exec '"$INSTDIR\bridge-host.exe" erase --yes'
     ${Else}
@@ -9,7 +14,11 @@
     ${EndIf}
     Pop $0
     ${If} $0 == "error"
-      MessageBox MB_OK|MB_ICONINFORMATION "Não consegui apagar os dados da Bridge. Eles ficam em $APPDATA\KiwiBridge." /SD IDOK
+      ${If} $LANGUAGE = ${LANG_PORTUGUESEBR}
+        MessageBox MB_OK|MB_ICONINFORMATION "Não consegui apagar os dados da Bridge. Eles ficam em $APPDATA\KiwiBridge." /SD IDOK
+      ${Else}
+        MessageBox MB_OK|MB_ICONINFORMATION "Bridge couldn't erase its data. It's still in $APPDATA\KiwiBridge." /SD IDOK
+      ${EndIf}
     ${EndIf}
     ${If} $0 != "0"
     ${AndIf} $0 != "6"
@@ -50,11 +59,19 @@
   ${EndIf}
 !macroend
 
+!macro NSIS_HOOK_POSTINSTALL
+  WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro BRIDGE_WAITS_FOR_HOST
   ${If} $R7 = 1
     SetErrorLevel 2
-    MessageBox MB_OK|MB_ICONSTOP "A Bridge ainda está em uso por outro programa. Nada foi trocado. Reinicie o computador e tente de novo." /SD IDOK
+    ${If} $LANGUAGE = ${LANG_PORTUGUESEBR}
+      MessageBox MB_OK|MB_ICONSTOP "A Bridge ainda está em uso por outro programa. Nada foi trocado. Reinicie o computador e tente de novo." /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONSTOP "Bridge is still in use by another program. Nothing was changed. Restart the computer and try again." /SD IDOK
+    ${EndIf}
     Abort
   ${EndIf}
 !macroend
@@ -63,6 +80,10 @@
   !insertmacro BRIDGE_ERASES_ITS_DATA
   !insertmacro BRIDGE_WAITS_FOR_HOST
   ${If} $R7 = 1
-    MessageBox MB_OK|MB_ICONINFORMATION "Um arquivo da Bridge está preso por outro programa e pode ficar neste computador: $INSTDIR\bridge-host.exe. O resto sai agora, e pode apagar esse à mão depois de reiniciar." /SD IDOK
+    ${If} $LANGUAGE = ${LANG_PORTUGUESEBR}
+      MessageBox MB_OK|MB_ICONINFORMATION "Um arquivo da Bridge está preso por outro programa e pode ficar neste computador: $INSTDIR\bridge-host.exe. O resto sai agora, e pode apagar esse à mão depois de reiniciar." /SD IDOK
+    ${Else}
+      MessageBox MB_OK|MB_ICONINFORMATION "Another program is holding a Bridge file, and it may stay on this computer: $INSTDIR\bridge-host.exe. Everything else is removed now, and you can delete that file yourself after restarting." /SD IDOK
+    ${EndIf}
   ${EndIf}
 !macroend

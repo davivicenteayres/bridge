@@ -3,16 +3,17 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Shell } from "../App.tsx";
 import type { Here } from "../here.ts";
 import { SettingsScreen, SettingsTab } from "../tabs/SettingsTab.tsx";
-import { FirstQuestion, firstAnswers } from "./FirstQuestion.tsx";
+import { FirstQuestion } from "./FirstQuestion.tsx";
 import {
+  explanation,
   firstAsk,
-  opensName,
   parseSaved,
   settingsGroups,
-  texts,
   type LogView,
   type SettingsView,
 } from "./settings.ts";
+import { settingsPage, settingsWindows } from "../words/settings.ts";
+import { acceptsAlone } from "../words/opening.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -97,19 +98,19 @@ test("the groups follow the Mac's order, with the connection named after the oth
 test("what is the Bridge's own on this Windows has its card on top, and the connection keeps only the Mac", () => {
   const groups = settingsGroups(windows, read(true), windowsLog);
   expect(groups[0]?.title).toBe("Neste Windows");
-  expect(groups[0]?.says).toBe(texts.thisWindows);
-  expect(groups[0]?.rows.map((row) => row.name)).toEqual([opensName]);
+  expect(groups[0]?.says).toBe(settingsWindows.hereSays());
+  expect(groups[0]?.rows.map((row) => row.name)).toEqual([settingsWindows.open()]);
   const connection = groups.find((group) => group.id === "connection");
-  expect(connection?.says).toBe(texts.macOpens);
+  expect(connection?.says).toBe(settingsWindows.macOpens());
   expect(connection?.rows).toEqual([]);
   const html = page(read(true));
   const top = html.slice(html.indexOf("<h2>Neste Windows</h2>"), html.indexOf("<h2>Agentes</h2>"));
-  expect(top).toContain(`aria-label="${opensName}"`);
+  expect(top).toContain(`aria-label="${settingsWindows.open()}"`);
   const link = html.slice(
     html.indexOf("<h2>Conexão com o Mac</h2>"),
     html.indexOf("<h2>No terminal</h2>"),
   );
-  expect(link).not.toContain(opensName);
+  expect(link).not.toContain(settingsWindows.open());
   expect(link).not.toContain('role="switch"');
 });
 
@@ -119,7 +120,7 @@ test("what belongs to the Mac only says so, with no switch and no made-up data",
   expect(ids).not.toContain("project-folders");
   for (const id of ["ponte", "stay-here"]) {
     const group = settingsGroups(windows, read(true), windowsLog).find((item) => item.id === id);
-    expect(group?.says).toBe(texts.onMac);
+    expect(group?.says).toBe(settingsWindows.onMac());
     expect(group?.rows).toEqual([]);
   }
   expect(page(read(true)).match(/role="switch"/g)?.length).toBe(2);
@@ -136,8 +137,8 @@ test("the switch shows what is saved and turns on only when it can be saved", ()
 });
 
 test("before the first answer, the row says the Bridge asks each time", () => {
-  expect(page(read(null))).toContain(texts.notAnswered);
-  expect(page(read(false))).not.toContain(texts.notAnswered);
+  expect(page(read(null))).toContain(settingsWindows.notAnswered());
+  expect(page(read(false))).not.toContain(settingsWindows.notAnswered());
 });
 
 test("a problem reading or saving is said in the row", () => {
@@ -154,10 +155,10 @@ test("a problem reading or saving is said in the row", () => {
 
 test("Saiba mais opens the same explanation as the first opening", () => {
   expect(page(read(null))).toContain('aria-expanded="false"');
-  expect(page(read(null))).not.toContain(texts.question);
+  expect(page(read(null))).not.toContain(acceptsAlone.question());
   const open = page(read(null), windows, true);
-  expect(open).toContain(texts.question);
-  for (const paragraph of texts.explanation) expect(plain(open)).toContain(paragraph);
+  expect(open).toContain(acceptsAlone.question());
+  for (const paragraph of explanation()) expect(plain(open)).toContain(paragraph);
 });
 
 test("the terminal commands are shown as code, and the Windows side has no ssh line", () => {
@@ -171,7 +172,7 @@ test("the terminal commands are shown as code, and the Windows side has no ssh l
 function opensRowOf(here: Here, view: SettingsView) {
   return settingsGroups(here, view, windowsLog)
     .find((group) => group.id === "this-windows")
-    ?.rows.find((item) => item.name === opensName);
+    ?.rows.find((item) => item.name === settingsWindows.open());
 }
 
 test("opening with Windows is a switch on the Windows side only, off until someone turns it on", () => {
@@ -180,7 +181,7 @@ test("opening with Windows is a switch on the Windows side only, off until someo
   expect(off?.on).toBe(false);
   expect(off?.enabled).toBe(true);
   expect(off?.toggles).toBe("opens");
-  expect(off?.says).toEqual([texts.opensWithWindows, texts.opensOff]);
+  expect(off?.says).toEqual([settingsWindows.openSays(), settingsWindows.openOff()]);
   const on = opensRowOf(windows, {
     state: "read",
     saved: { acceptsWarnings: true, opensWithWindows: true },
@@ -188,7 +189,7 @@ test("opening with Windows is a switch on the Windows side only, off until someo
     problem: null,
   });
   expect(on?.on).toBe(true);
-  expect(on?.says).toEqual([texts.opensWithWindows]);
+  expect(on?.says).toEqual([settingsWindows.openSays()]);
   expect(opensRowOf(windows, { state: "reading" })?.enabled).toBe(false);
   expect(parseSaved({ abreComWindows: true })).toEqual({
     acceptsWarnings: null,
@@ -201,8 +202,8 @@ const firstRows = (answers: boolean) =>
   settingsGroups(windows, read(true), windowsLog, null, answers)[0]?.rows.map(({ name }) => name);
 
 test("leaving is said to stop answering only when there are other computers", () => {
-  expect(firstRows(false)).toEqual([opensName]);
-  expect(firstRows(true)).toEqual([opensName, texts.leavesOthers]);
+  expect(firstRows(false)).toEqual([settingsWindows.open()]);
+  expect(firstRows(true)).toEqual([settingsWindows.open(), settingsPage.leavesOthers()]);
 });
 
 test("a switch that fails says so under itself, not under the other one", () => {
@@ -229,8 +230,8 @@ test("the log card shows the folder and a button to open it", () => {
   const html = page(read(true));
   expect(html).toContain('<span class="mono">%LOCALAPPDATA%\\Bridge\\Logs</span>');
   expect(html).toMatch(/<button type="button" class="capsule">Abrir o log<\/button>/);
-  expect(plain(html)).toContain(texts.log);
-  expect(html).not.toContain(texts.noLog);
+  expect(plain(html)).toContain(settingsPage.logSays());
+  expect(html).not.toContain(settingsWindows.noLog());
 });
 
 test("while the folder opens the button waits, and a failure is said under the folder", () => {
@@ -255,7 +256,7 @@ test("while the folder opens the button waits, and a failure is said under the f
 
 test("with nowhere to write the log, the card says so and has no button", () => {
   const html = page(read(true), windows, false, { state: "none" });
-  expect(html).toContain(texts.noLog);
+  expect(html).toContain(settingsWindows.noLog());
   expect(html).not.toContain("Abrir o log");
   const reading = page(read(true), windows, false, { state: "reading" });
   expect(reading).not.toContain("Abrir o log");
@@ -296,11 +297,11 @@ test("the first question explains both warnings and has two answers, neither the
   const html = renderToStaticMarkup(
     <FirstQuestion saving={false} problem={null} onAnswer={() => {}} />,
   );
-  expect(html).toContain(texts.question);
-  for (const paragraph of texts.explanation) expect(plain(html)).toContain(paragraph);
-  expect(html).toContain(texts.changeLater);
+  expect(html).toContain(acceptsAlone.question());
+  for (const paragraph of explanation()) expect(plain(html)).toContain(paragraph);
+  expect(html).toContain(acceptsAlone.changeLater());
   const buttons = [...html.matchAll(/<button([^>]*)>([^<]+)<\/button>/g)];
-  expect(buttons.map((match) => match[2])).toEqual([firstAnswers.no, firstAnswers.yes]);
+  expect(buttons.map((match) => match[2])).toEqual([acceptsAlone.no(), acceptsAlone.yes()]);
   for (const [, attributes] of buttons) {
     expect(attributes).toContain('type="button"');
     expect(attributes).not.toContain("autofocus");
@@ -331,5 +332,5 @@ test("the question sits over every tab, and the rest of the window waits for it"
   );
   expect(html).toContain('role="dialog"');
   expect(html).toMatch(/<div class="frame" inert="">/);
-  expect(html).toContain(texts.question);
+  expect(html).toContain(acceptsAlone.question());
 });

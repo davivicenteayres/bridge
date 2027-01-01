@@ -1,0 +1,454 @@
+{
+  "presetsPage": {
+    "line": {
+      "pt": "Um preset diz como o agente nasce. Vale em todos os seus computadores.",
+      "en": "A preset sets how an agent starts. It applies on all your computers."
+    },
+    "tabLine": {
+      "pt": "Como cada agente liga: modelo, esforço, ferramentas e permissões.",
+      "en": "How each agent starts: model, effort, tools and permissions."
+    },
+    "newOne": {
+      "pt": "Novo preset",
+      "en": "New preset"
+    },
+    "none": {
+      "pt": "Nenhum preset.",
+      "en": "No presets."
+    },
+    "reading": {
+      "pt": "Lendo os presets…",
+      "en": "Loading presets…"
+    },
+    "unnamed": {
+      "pt": "Sem nome",
+      "en": "Untitled"
+    },
+    "unsaved": {
+      "pt": "não salvo",
+      "en": "not saved"
+    },
+    "label": {
+      "pt": "Preset {name}",
+      "en": "Preset {name}"
+    },
+    "skips": {
+      "pt": "Age sem pedir confirmação",
+      "en": "Works without asking for confirmation"
+    },
+    "skipsToo": {
+      "pt": "age sem pedir confirmação",
+      "en": "works without asking for confirmation"
+    },
+    "effortOf": {
+      "pt": "esforço {effort}",
+      "en": "{effort} effort"
+    },
+    "oneLead": {
+      "pt": "o lead é um só",
+      "en": "there is only one lead"
+    },
+    "turnInto": {
+      "pt": "os agentes viram {name}-1, {name}-2, {name}-3…",
+      "en": "agents become {name}-1, {name}-2, {name}-3…"
+    },
+    "toolsLead": {
+      "pt": "Ferramentas do preset",
+      "en": "Preset tools"
+    },
+    "butNot": {
+      "pt": ", fora",
+      "en": ", except"
+    }
+  },
+  "presetButtons": {
+    "discard": {
+      "pt": "Descartar",
+      "en": "Discard"
+    },
+    "keepEditing": {
+      "pt": "Continuar editando",
+      "en": "Keep editing"
+    },
+    "turnOn": {
+      "pt": "Ligar",
+      "en": "Turn on"
+    },
+    "reset": {
+      "pt": "Voltar ao ccd",
+      "en": "Reset to ccd"
+    },
+    "resetHint": {
+      "pt": "Põe os valores do ccd de volta",
+      "en": "Puts the ccd values back"
+    },
+    "delete": {
+      "pt": "Apagar",
+      "en": "Delete"
+    },
+    "duplicate": {
+      "pt": "Duplicar",
+      "en": "Duplicate"
+    },
+    "saveFirst": {
+      "pt": "Salve antes de duplicar",
+      "en": "Save before duplicating"
+    },
+    "copyHint": {
+      "pt": "Uma cópia, que nasce pedindo confirmação",
+      "en": "A copy, which starts out asking for confirmation"
+    },
+    "save": {
+      "pt": "Salvar",
+      "en": "Save"
+    }
+  },
+  "presetAsks": {
+    "discardIn": {
+      "pt": "Descartar as alterações em {name}?",
+      "en": "Discard the changes to {name}?"
+    },
+    "discardYours": {
+      "pt": "Descartar o que você mudou?",
+      "en": "Discard your changes?"
+    },
+    "discardSays": {
+      "pt": "O que você mudou e não salvou se perde.",
+      "en": "Anything you changed and didn't save is lost."
+    },
+    "skip": {
+      "pt": "Deixar o {name} agir sem pedir confirmação?",
+      "en": "Let {name} work without asking for confirmation?"
+    },
+    "skipSays": {
+      "pt": "Os agentes deste preset vão rodar comandos, mudar arquivos e usar a rede sem perguntar antes. Ligue só num preset em que você confia.",
+      "en": "Agents with this preset will run commands, change files and use the network without asking first. Turn it on only for a preset you trust."
+    },
+    "reset": {
+      "pt": "Voltar o {name} aos valores do ccd?",
+      "en": "Reset {name} to the ccd values?"
+    },
+    "resetSays": {
+      "pt": "Modelo, esforço, janela, ferramentas, permissões e instruções voltam a ser os do ccd.",
+      "en": "Model, effort, window, tools, permissions and instructions go back to the ones from ccd."
+    },
+    "delete": {
+      "pt": "Apagar o preset {name}?",
+      "en": "Delete the preset {name}?"
+    },
+    "deleteSays": {
+      "pt": "Os agentes que já estão ligados com ele continuam rodando.",
+      "en": "Agents already running with it keep running."
+    }
+  },
+  "presetFields": {
+    "nameAndShortcut": {
+      "pt": "Nome e atalho",
+      "en": "Name and shortcut"
+    },
+    "name": {
+      "pt": "Nome",
+      "en": "Name"
+    },
+    "shortcut": {
+      "pt": "Atalho",
+      "en": "Shortcut"
+    },
+    "program": {
+      "pt": "Programa",
+      "en": "Program"
+    },
+    "othersLater": {
+      "pt": "os outros entram depois",
+      "en": "the others come later"
+    },
+    "model": {
+      "pt": "Modelo",
+      "en": "Model"
+    },
+    "effort": {
+      "pt": "Esforço",
+      "en": "Effort"
+    },
+    "window": {
+      "pt": "Janela de contexto",
+      "en": "Context window"
+    },
+    "tools": {
+      "pt": "Ferramentas",
+      "en": "Tools"
+    },
+    "lean": {
+      "pt": "Enxuto",
+      "en": "Lean"
+    },
+    "leanHint": {
+      "pt": "menos ferramentas, mais rápido e barato",
+      "en": "fewer tools, faster and cheaper"
+    },
+    "full": {
+      "pt": "Completo",
+      "en": "Full"
+    },
+    "fullHint": {
+      "pt": "tudo que o Claude Code tem",
+      "en": "everything Claude Code has"
+    },
+    "otherMcps": {
+      "pt": "outros MCPs",
+      "en": "other MCPs"
+    },
+    "allMcps": {
+      "pt": "todos os MCPs",
+      "en": "all MCPs"
+    },
+    "permissions": {
+      "pt": "Permissões",
+      "en": "Permissions"
+    },
+    "outside": {
+      "pt": "Arquivos de fora",
+      "en": "Files outside the folder"
+    },
+    "outsideHint": {
+      "pt": "o resto da sua pasta de usuário",
+      "en": "the rest of your user folder"
+    },
+    "instructions": {
+      "pt": "Instruções extras",
+      "en": "Extra instructions"
+    },
+    "character": {
+      "pt": "Personagem",
+      "en": "Character"
+    },
+    "characterHint": {
+      "pt": "o desenho que os agentes deste preset levam na tela",
+      "en": "the drawing agents with this preset show on screen"
+    },
+    "noCharacter": {
+      "pt": "Nenhum",
+      "en": "None"
+    },
+    "keys": {
+      "pt": "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.",
+      "en": "The preset goes along when the agent moves to another computer. Keys and passwords are never copied: each computer uses its own."
+    }
+  },
+  "presetSkip": {
+    "name": {
+      "pt": "Agir sem pedir confirmação",
+      "en": "Work without asking for confirmation"
+    },
+    "on": {
+      "pt": "O agente roda comandos sozinho. Em preset novo, isso nasce desligado.",
+      "en": "The agent runs commands on its own. In a new preset, this starts out off."
+    },
+    "off": {
+      "pt": "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
+      "en": "Claude Code's permission mode applies: in manual, the agent asks before running commands and changing files; in automatic, Claude Code decides."
+    }
+  },
+  "presetReads": {
+    "name": {
+      "pt": "Pode consultar arquivos fora da pasta",
+      "en": "Can read files outside the folder"
+    },
+    "on": {
+      "pt": "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo de fora segue o modo de permissão do Claude Code. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos. Mudar aqui vale pros agentes abertos daqui em diante.",
+      "en": "It can open any file in your user folder, keys included. Searching or changing anything outside follows Claude Code's permission mode. To protect a folder, add a rule for it in Claude Code's permissions: a hook alone doesn't see shortcuts. Changes here apply to agents started from now on."
+    },
+    "off": {
+      "pt": "Vale o modo de permissão do Claude Code: no manual, o agente pede antes de ler algo de fora; no automático, já lê sem pedir. A resposta vale enquanto o agente estiver aberto. Para abrir arquivos sem perguntar, ligue a caixinha. Mudar aqui vale pros agentes abertos daqui em diante.",
+      "en": "Claude Code's permission mode applies: in manual, the agent asks before reading anything outside; in automatic, it reads without asking. Your answer lasts while the agent is running. To open files without being asked, tick the box. Changes here apply to agents started from now on."
+    },
+    "locked": {
+      "pt": "Com \"Agir sem pedir confirmação\" ligado, o agente já lê e muda arquivos de fora sem perguntar.",
+      "en": "With \"Work without asking for confirmation\" on, the agent already reads and changes files outside without asking."
+    }
+  },
+  "presetElsewhere": {
+    "name": {
+      "pt": "Pode abrir de outro computador",
+      "en": "Can be started from another computer"
+    },
+    "on": {
+      "pt": "Os seus outros computadores podem abrir um agente com este preset aqui, na pasta padrão ou numa das Pastas dos projetos, depois de você confirmar lá.",
+      "en": "Your other computers can start an agent with this preset here, in the default folder or one of the Project folders, after you confirm there."
+    },
+    "off": {
+      "pt": "Só abre por aqui.",
+      "en": "Starts only from here."
+    },
+    "onlyHome": {
+      "pt": "Hoje, só o Windows de casa.",
+      "en": "Today, only the Windows computer at home."
+    },
+    "alsoOthers": {
+      "pt": "Permitir também os outros computadores",
+      "en": "Allow the other computers too"
+    }
+  },
+  "presetEfforts": {
+    "low": {
+      "pt": "baixo",
+      "en": "low"
+    },
+    "medium": {
+      "pt": "médio",
+      "en": "medium"
+    },
+    "high": {
+      "pt": "alto",
+      "en": "high"
+    },
+    "xhigh": {
+      "pt": "extra alto",
+      "en": "extra high"
+    },
+    "extra": {
+      "pt": "extra",
+      "en": "extra"
+    },
+    "max": {
+      "pt": "máximo",
+      "en": "maximum"
+    }
+  },
+  "presetRoles": {
+    "yours": {
+      "pt": "Criado por você",
+      "en": "Created by you"
+    },
+    "lead": {
+      "pt": "Coordena a equipe e cuida do quadro",
+      "en": "Coordinates the team and looks after the board"
+    },
+    "builder": {
+      "pt": "Escreve código e roda testes",
+      "en": "Writes code and runs tests"
+    },
+    "reviewer": {
+      "pt": "Revisa o que os outros fizeram",
+      "en": "Reviews what the others did"
+    },
+    "bugHunter": {
+      "pt": "Caça bugs e reproduz falhas",
+      "en": "Hunts bugs and reproduces failures"
+    },
+    "explorer": {
+      "pt": "Pesquisa e testa ideias",
+      "en": "Researches and tries out ideas"
+    },
+    "releaser": {
+      "pt": "Prepara e publica versões",
+      "en": "Prepares and publishes releases"
+    }
+  },
+  "presetProblems": {
+    "needsName": {
+      "pt": "O preset precisa de um nome.",
+      "en": "The preset needs a name."
+    },
+    "badShortcut": {
+      "pt": "O atalho só pode ter letras minúsculas e hífen, sem número no fim (o número é da aba: b1, b2).",
+      "en": "The shortcut can only have lowercase letters and hyphens, with no number at the end (the number belongs to the tab: b1, b2)."
+    },
+    "onlyClaude": {
+      "pt": "Por enquanto o único programa é o claude.",
+      "en": "For now, claude is the only program."
+    },
+    "windowSize": {
+      "pt": "A janela vai de 50k a 1M tokens.",
+      "en": "The window goes from 50k to 1M tokens."
+    },
+    "shortcutTaken": {
+      "pt": "O atalho \"{shortcut}\" já é de outro preset.",
+      "en": "The shortcut \"{shortcut}\" already belongs to another preset."
+    },
+    "notFound": {
+      "pt": "Não achei o preset {id}.",
+      "en": "Bridge couldn't find the preset {id}."
+    },
+    "builtIn": {
+      "pt": "O {name} vem do ccd e não pode ser apagado; dá pra voltar aos valores dele.",
+      "en": "{name} comes from ccd and can't be deleted; you can reset it to its values."
+    },
+    "unreadable": {
+      "pt": "Não consegui ler os presets: {why}",
+      "en": "Bridge couldn't read the presets: {why}"
+    },
+    "unwritable": {
+      "pt": "Não consegui gravar os presets: {why}",
+      "en": "Bridge couldn't save the presets: {why}"
+    },
+    "unknownModel": {
+      "pt": "modelo desconhecido: {model}",
+      "en": "unknown model: {model}"
+    },
+    "modelNotListed": {
+      "pt": "O modelo {model} não está na lista do Claude Code deste computador. Escolha outro modelo no preset.",
+      "en": "The model {model} isn't on this computer's Claude Code list. Choose another model in the preset."
+    }
+  },
+  "presetHints": {
+    "program": {
+      "pt": "quem roda o agente",
+      "en": "what runs the agent"
+    },
+    "effort": {
+      "pt": "o quanto ele pensa",
+      "en": "how much it thinks"
+    },
+    "window": {
+      "pt": "quando resumir a conversa",
+      "en": "when to summarize the conversation"
+    },
+    "instructions": {
+      "pt": "o que ele ouve ao nascer",
+      "en": "what it is told when it starts"
+    },
+    "optional": {
+      "pt": "opcional",
+      "en": "optional"
+    },
+    "allTools": {
+      "pt": "todas as ferramentas",
+      "en": "all tools"
+    }
+  },
+  "presetBits": {
+    "shortcutHint": {
+      "pt": "atalho",
+      "en": "shortcut"
+    },
+    "noShortcut": {
+      "pt": "sem atalho",
+      "en": "no shortcut"
+    },
+    "others": {
+      "pt": "os seus outros computadores",
+      "en": "your other computers"
+    },
+    "fromOutside": {
+      "pt": "De fora",
+      "en": "Remote start"
+    },
+    "fromOutsideTag": {
+      "pt": "de fora",
+      "en": "remote"
+    },
+    "million": {
+      "pt": "1 milhão",
+      "en": "1 million"
+    },
+    "thousands": {
+      "pt": "{tokens} mil",
+      "en": "{tokens}k"
+    },
+    "copied": {
+      "pt": "{name} (cópia)",
+      "en": "{name} (copy)"
+    }
+  }
+}

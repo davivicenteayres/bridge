@@ -52,7 +52,7 @@ struct MenuBarPanel: View {
                 .buttonStyle(.glassProminent)
             }
             if host?.answersOthers == true {
-                Text(SettingsTexts.leavesOthers)
+                Text(Words.SettingsPage.leavesOthers)
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

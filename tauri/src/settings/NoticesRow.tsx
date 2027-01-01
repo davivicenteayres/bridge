@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { settingsWindows } from "../words/settings.ts";
 
 export type NoticesSource = { areOff: () => Promise<boolean>; openSettings: () => Promise<void> };
 
@@ -17,11 +18,8 @@ export function NoticesOff({ problem, onOpen }: { problem: string | null; onOpen
   return (
     <li>
       <div>
-        <span>As notificações da Bridge estão desligadas no Windows</span>
-        <small className="secondary">
-          Quando um computador espera a sua autorização, só o ícone da bandeja e a janela dizem. O
-          pedido acaba em poucos minutos.
-        </small>
+        <span>{settingsWindows.noticesOff()}</span>
+        <small className="secondary">{settingsWindows.noticesSay()}</small>
         {problem === null ? null : (
           <small className="secondary" role="alert">
             {problem}
@@ -29,7 +27,7 @@ export function NoticesOff({ problem, onOpen }: { problem: string | null; onOpen
         )}
       </div>
       <button type="button" className="capsule" onClick={onOpen}>
-        Abrir as Configurações
+        {settingsWindows.noticesOpen()}
       </button>
     </li>
   );
@@ -60,9 +58,7 @@ export function NoticesRow({ source = coreNotices }: { source?: NoticesSource | 
   const open = () => {
     setProblem(null);
     source.openSettings().catch((error: unknown) => {
-      setProblem(
-        typeof error === "string" ? error : "Não deu pra abrir as Configurações do Windows.",
-      );
+      setProblem(typeof error === "string" ? error : settingsWindows.noticesFailed());
     });
   };
   return areOff ? <NoticesOff problem={problem} onOpen={open} /> : null;

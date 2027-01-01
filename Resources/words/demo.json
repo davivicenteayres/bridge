@@ -32,7 +32,7 @@
   "demoSays": {
     "notNow": {
       "pt": "Não responde agora",
-      "en": "Not answering right now"
+      "en": "Not responding now"
     },
     "high": {
       "pt": "{model} · esforço alto",
@@ -60,7 +60,7 @@
     },
     "nobodyStopped": {
       "pt": "Ninguém foi parado",
-      "en": "No one was stopped"
+      "en": "No one was paused"
     },
     "back": {
       "pt": "O Windows voltou ao trabalho: agentes retomados",
@@ -68,21 +68,21 @@
     },
     "free": {
       "pt": "O Windows está livre · 26,6 GB livres de 31,8 GB",
-      "en": "Windows is free · 26.6 GB free of 31.8 GB"
+      "en": "Everything on Windows is paused · 26.6 GB free of 31.8 GB"
     }
   },
   "demoAsks": {
     "toWindows": {
       "pt": "O agente sai do Mac e abre no Windows.",
-      "en": "The agent leaves your Mac and opens on Windows."
+      "en": "The agent moves from your Mac to Windows."
     },
     "severalToWindows": {
       "pt": "Os agentes saem do Mac e abrem no Windows.",
-      "en": "The agents leave your Mac and open on Windows."
+      "en": "The agents move from your Mac to Windows."
     },
     "toMac": {
       "pt": "O agente sai do Windows e abre no Mac.",
-      "en": "The agent leaves Windows and opens on your Mac."
+      "en": "The agent moves from Windows to your Mac."
     },
     "stops": {
       "pt": "O agente para no Mac.",
@@ -94,11 +94,11 @@
     },
     "parkNow": {
       "pt": "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar.",
-      "en": "The agents on your Mac stop right away, without waiting for a safe point, and are kept to resume."
+      "en": "The agents on your Mac are paused right away, without waiting for a safe point, and kept to resume."
     },
     "park": {
       "pt": "Os agentes do Mac param e ficam guardados pra religar.",
-      "en": "The agents on your Mac stop and are kept to resume."
+      "en": "The agents on your Mac are paused and kept to resume."
     },
     "start": {
       "pt": "Um agente novo abre em segundo plano no Mac.",
@@ -106,7 +106,7 @@
     },
     "resume": {
       "pt": "Os agentes guardados voltam a rodar no Mac.",
-      "en": "The kept agents resume on your Mac."
+      "en": "The paused agents resume on your Mac."
     },
     "nothingChanges": {
       "pt": "Demonstração: nada muda no Mac.",

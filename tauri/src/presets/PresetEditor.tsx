@@ -19,14 +19,15 @@ import {
   type Choices,
   type Preset,
 } from "./presets.ts";
-
-export const outsideTexts = {
-  name: "Pode abrir de outro computador",
-  on: "Os seus outros computadores podem abrir um agente com este preset aqui, na pasta padrão ou numa das Pastas dos projetos, depois de você confirmar lá.",
-  off: "Só abre por aqui.",
-  onlyHome: "Hoje, só o Windows de casa.",
-  alsoOthers: "Permitir também os outros computadores",
-} as const;
+import {
+  presetBits,
+  presetElsewhere,
+  presetFields,
+  presetHints,
+  presetReads,
+  presetSkip,
+  presetsPage,
+} from "../words/presets.ts";
 
 export type Outside = "off" | "onlyHome" | "on";
 
@@ -38,27 +39,10 @@ export const outsideOf = (
   return onMac && preset.openFromOutside ? "onlyHome" : "off";
 };
 
-export const readTexts = {
-  name: "Pode consultar arquivos fora da pasta",
-  on: "Ele abre qualquer arquivo da sua pasta de usuário, chaves também. Procurar ou mudar algo de fora segue o modo de permissão do Claude Code. Pra proteger uma pasta, ponha uma regra pra ela nas permissões do Claude Code: um hook sozinho não vê atalhos. Mudar aqui vale pros agentes abertos daqui em diante.",
-  off: "Vale o modo de permissão do Claude Code: no manual, o agente pede antes de ler algo de fora; no automático, já lê sem pedir. A resposta vale enquanto o agente estiver aberto. Para abrir arquivos sem perguntar, ligue a caixinha. Mudar aqui vale pros agentes abertos daqui em diante.",
-  locked:
-    'Com "Agir sem pedir confirmação" ligado, o agente já lê e muda arquivos de fora sem perguntar.',
-} as const;
-
 export function readSays(draft: Preset): string {
-  if (draft.skipPermissions) return readTexts.locked;
-  return draft.readOutside ? readTexts.on : readTexts.off;
+  if (draft.skipPermissions) return presetReads.locked();
+  return draft.readOutside ? presetReads.on() : presetReads.off();
 }
-
-export const skipTexts = {
-  name: "Agir sem pedir confirmação",
-  on: "O agente roda comandos sozinho. Em preset novo, isso nasce desligado.",
-  off: "Vale o modo de permissão do Claude Code: no manual, o agente pergunta antes de rodar comandos e mudar arquivos; no automático, o Claude Code decide.",
-} as const;
-
-export const keysNote =
-  "O preset vai junto quando o agente muda de computador. Chaves e senhas nunca são copiadas: cada computador usa as suas.";
 
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
@@ -106,9 +90,9 @@ function Switch({
   );
 }
 
-const tools: Choice[] = [
-  { id: "lean", label: "Enxuto" },
-  { id: "full", label: "Completo" },
+const tools = (): Choice[] => [
+  { id: "lean", label: presetFields.lean() },
+  { id: "full", label: presetFields.full() },
 ];
 
 export function PresetEditor({
@@ -134,13 +118,13 @@ export function PresetEditor({
   const outside = outsideOf(draft, onMac);
   const gone = modelGone(choices, draft.model);
   return (
-    <Glass className="preset-editor" label={`Preset ${saved.name}`}>
+    <Glass className="preset-editor" label={presetsPage.label({ name: saved.name })}>
       <header className="preset-head">
         <Character role={roleOf(draft)} mood="working" size={52} />
         <div>
           <h2>
-            {draft.name.trim() === "" ? "Sem nome" : draft.name}
-            {edited ? <span className="pill orange">não salvo</span> : null}
+            {draft.name.trim() === "" ? presetsPage.unnamed() : draft.name}
+            {edited ? <span className="pill orange">{presetsPage.unsaved()}</span> : null}
           </h2>
           <small className="secondary">{summaryOf(saved, choices)}</small>
         </div>
@@ -148,52 +132,52 @@ export function PresetEditor({
       </header>
       {problem ? <p className="problem">{problem}</p> : null}
       <ul className="preset-rows">
-        <Row title="Nome e atalho">
+        <Row title={presetFields.nameAndShortcut()}>
           <input
-            aria-label="Nome"
+            aria-label={presetFields.name()}
             value={draft.name}
             onChange={(event) => change({ name: event.target.value })}
           />
           <input
-            aria-label="Atalho"
+            aria-label={presetFields.shortcut()}
             className="mono shortcut"
             value={draft.shortcut}
-            placeholder="atalho"
+            placeholder={presetBits.shortcutHint()}
             onChange={(event) => change({ shortcut: event.target.value })}
           />
           <small className="secondary">{shortcutHint(draft.shortcut)}</small>
         </Row>
-        <Row title="Programa" hint="quem roda o agente">
+        <Row title={presetFields.program()} hint={presetHints.program()}>
           <Segmented
-            name="Programa"
+            name={presetFields.program()}
             options={[{ id: "claude", label: "Claude Code" }]}
             chosen={draft.program}
             pick={() => {}}
           />
-          <small className="secondary">os outros entram depois</small>
+          <small className="secondary">{presetFields.othersLater()}</small>
         </Row>
-        <Row title="Modelo">
+        <Row title={presetFields.model()}>
           <Segmented
-            name="Modelo"
+            name={presetFields.model()}
             options={choices.models}
             chosen={draft.model}
             pick={(model) => change({ model })}
           />
           {gone ? <small className="orange-text">{gone}</small> : null}
         </Row>
-        <Row title="Esforço" hint="o quanto ele pensa">
+        <Row title={presetFields.effort()} hint={presetHints.effort()}>
           <Segmented
-            name="Esforço"
+            name={presetFields.effort()}
             options={effortsFor(choices, draft.model, draft.effort)}
             chosen={draft.effort}
             pick={(effort) => change({ effort })}
           />
         </Row>
-        <Row title="Janela de contexto" hint="quando resumir a conversa">
+        <Row title={presetFields.window()} hint={presetHints.window()}>
           <div className="window-slider">
             <input
               type="range"
-              aria-label="Janela de contexto"
+              aria-label={presetFields.window()}
               aria-valuetext={windowText(windowStep(draft.contextWindow))}
               min={windowSlider.min}
               max={windowSlider.max}
@@ -219,52 +203,48 @@ export function PresetEditor({
           </div>
         </Row>
         <Row
-          title="Ferramentas"
-          hint={
-            draft.tools === "lean"
-              ? "menos ferramentas, mais rápido e barato"
-              : "tudo que o Claude Code tem"
-          }
+          title={presetFields.tools()}
+          hint={draft.tools === "lean" ? presetFields.leanHint() : presetFields.fullHint()}
         >
           <Segmented
-            name="Ferramentas"
-            options={tools}
+            name={presetFields.tools()}
+            options={tools()}
             chosen={draft.tools}
             pick={(id) => change({ tools: id === "full" ? "full" : "lean" })}
           />
-          <ul className="tool-chips" aria-label="Ferramentas do preset">
+          <ul className="tool-chips" aria-label={presetsPage.toolsLead()}>
             {toolChips(draft.tools, choices.leanTools).map((chip) => (
               <li key={chip.text} className={chip.on ? "tool-chip" : "tool-chip off"}>
                 {chip.text}
-                {chip.on ? null : <span className="hidden-text">, fora</span>}
+                {chip.on ? null : <span className="hidden-text">{presetsPage.butNot()}</span>}
               </li>
             ))}
           </ul>
         </Row>
-        <Row title="Permissões">
+        <Row title={presetFields.permissions()}>
           <Switch
-            name={skipTexts.name}
+            name={presetSkip.name()}
             on={draft.skipPermissions}
             turn={turnSkip}
-            says={draft.skipPermissions ? skipTexts.on : skipTexts.off}
+            says={draft.skipPermissions ? presetSkip.on() : presetSkip.off()}
             warn
           />
         </Row>
-        <Row title="Arquivos de fora" hint="o resto da sua pasta de usuário">
+        <Row title={presetFields.outside()} hint={presetFields.outsideHint()}>
           <Switch
-            name={readTexts.name}
+            name={presetReads.name()}
             on={draft.readOutside || draft.skipPermissions}
             turn={(on) => change({ readOutside: on })}
             says={readSays(draft)}
             locked={draft.skipPermissions}
           />
         </Row>
-        <Row title="De fora" hint="os seus outros computadores">
+        <Row title={presetBits.fromOutside()} hint={presetBits.others()}>
           <Switch
-            name={outsideTexts.name}
+            name={presetElsewhere.name()}
             on={outside !== "off"}
             turn={(on) => change({ openFromOthers: on, openFromOutside: on })}
-            says={outsideTexts[outside]}
+            says={presetElsewhere[outside]()}
           />
           {outside === "onlyHome" ? (
             <button
@@ -272,37 +252,37 @@ export function PresetEditor({
               className="capsule"
               onClick={() => change({ openFromOthers: true })}
             >
-              {outsideTexts.alsoOthers}
+              {presetElsewhere.alsoOthers()}
             </button>
           ) : null}
         </Row>
-        <Row title="Instruções extras" hint="o que ele ouve ao nascer">
+        <Row title={presetFields.instructions()} hint={presetHints.instructions()}>
           <textarea
-            aria-label="Instruções extras"
+            aria-label={presetFields.instructions()}
             value={draft.extraInstructions}
             onChange={(event) => change({ extraInstructions: event.target.value })}
           />
         </Row>
-        <Row title="Personagem" hint="opcional">
+        <Row title={presetFields.character()} hint={presetHints.optional()}>
           <select
-            aria-label="Personagem"
+            aria-label={presetFields.character()}
             value={draft.role ?? ""}
             onChange={(event) =>
               change({ role: event.target.value === "" ? null : event.target.value })
             }
           >
-            <option value="">Nenhum</option>
+            <option value="">{presetFields.noCharacter()}</option>
             {choices.roles.map((role) => (
               <option key={role.id} value={role.id}>
                 {role.label}
               </option>
             ))}
           </select>
-          <small className="secondary">o desenho que os agentes deste preset levam na tela</small>
+          <small className="secondary">{presetFields.characterHint()}</small>
         </Row>
       </ul>
       <p className="secondary callout keys-note">
-        <SymbolIcon name="lockFill" /> {keysNote}
+        <SymbolIcon name="lockFill" /> {presetFields.keys()}
       </p>
     </Glass>
   );

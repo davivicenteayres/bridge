@@ -59,7 +59,7 @@ pub mod demo_says {
     pub fn not_now() -> &'static str {
         match language::now() {
             Language::Pt => "Não responde agora",
-            Language::En => "Not answering right now",
+            Language::En => "Not responding now",
         }
     }
     #[must_use]
@@ -112,7 +112,7 @@ pub mod demo_says {
     pub fn nobody_stopped() -> &'static str {
         match language::now() {
             Language::Pt => "Ninguém foi parado",
-            Language::En => "No one was stopped",
+            Language::En => "No one was paused",
         }
     }
     #[must_use]
@@ -126,7 +126,7 @@ pub mod demo_says {
     pub fn free() -> &'static str {
         match language::now() {
             Language::Pt => "O Windows está livre · 26,6 GB livres de 31,8 GB",
-            Language::En => "Windows is free · 26.6 GB free of 31.8 GB",
+            Language::En => "Everything on Windows is paused · 26.6 GB free of 31.8 GB",
         }
     }
 }
@@ -138,21 +138,21 @@ pub mod demo_asks {
     pub fn to_windows() -> &'static str {
         match language::now() {
             Language::Pt => "O agente sai do Mac e abre no Windows.",
-            Language::En => "The agent leaves your Mac and opens on Windows.",
+            Language::En => "The agent moves from your Mac to Windows.",
         }
     }
     #[must_use]
     pub fn several_to_windows() -> &'static str {
         match language::now() {
             Language::Pt => "Os agentes saem do Mac e abrem no Windows.",
-            Language::En => "The agents leave your Mac and open on Windows.",
+            Language::En => "The agents move from your Mac to Windows.",
         }
     }
     #[must_use]
     pub fn to_mac() -> &'static str {
         match language::now() {
             Language::Pt => "O agente sai do Windows e abre no Mac.",
-            Language::En => "The agent leaves Windows and opens on your Mac.",
+            Language::En => "The agent moves from Windows to your Mac.",
         }
     }
     #[must_use]
@@ -176,7 +176,7 @@ pub mod demo_asks {
                 "Os agentes do Mac param já, sem esperar um ponto seguro, e ficam guardados pra religar."
             }
             Language::En => {
-                "The agents on your Mac stop right away, without waiting for a safe point, and are kept to resume."
+                "The agents on your Mac are paused right away, without waiting for a safe point, and kept to resume."
             }
         }
     }
@@ -184,7 +184,7 @@ pub mod demo_asks {
     pub fn park() -> &'static str {
         match language::now() {
             Language::Pt => "Os agentes do Mac param e ficam guardados pra religar.",
-            Language::En => "The agents on your Mac stop and are kept to resume.",
+            Language::En => "The agents on your Mac are paused and kept to resume.",
         }
     }
     #[must_use]
@@ -198,7 +198,7 @@ pub mod demo_asks {
     pub fn resume() -> &'static str {
         match language::now() {
             Language::Pt => "Os agentes guardados voltam a rodar no Mac.",
-            Language::En => "The kept agents resume on your Mac.",
+            Language::En => "The paused agents resume on your Mac.",
         }
     }
     #[must_use]

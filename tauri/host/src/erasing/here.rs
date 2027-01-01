@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use bridge_core::Computer;
 use bridge_core::log::LogFile;
+use bridge_core::words::erasing::{erase_done, erase_leaves, erase_not};
 use iroh::SecretKey;
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::timeout;
@@ -18,8 +19,6 @@ const ANSWERS_IN: Duration = Duration::from_secs(20);
 const WITH_A_NOTE: u8 = 6;
 const STAYED: u8 = 7;
 const TITLE: &str = "Bridge";
-const KEPT: &str = "Os dados da Bridge ficaram neste computador";
-const LATER: &str = "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo e abra os Ajustes.";
 
 pub struct Real {
     pub accounts: Option<&'static str>,
@@ -127,10 +126,12 @@ pub fn says(told: &Result<Erased, Stays>, ground: &Ground, in_a_box: bool) -> Ex
 pub fn refuses_an_administrator(in_a_box: bool) {
     if in_a_box {
         shows(&format!(
-            "{KEPT}: ela não os apaga como administrador.\n\n{LATER}"
+            "{}\n\n{}",
+            erase_leaves::administrator(),
+            erase_leaves::later()
         ));
     } else {
-        eprintln!("bridge-host: A Bridge não apaga os dados como administrador. Nada foi apagado.");
+        eprintln!("bridge-host: {}", erase_not::administrator());
     }
 }
 
@@ -147,32 +148,27 @@ fn shows(text: &str) {
 impl Erased {
     fn lines(self, log: Option<&Path>) -> Vec<String> {
         if !self.had_any {
-            return vec!["A Bridge não tinha dados neste computador.".to_owned()];
+            return vec![erase_done::had_none().to_owned()];
         }
-        let mut lines = vec!["Os dados da Bridge foram apagados deste computador.".to_owned()];
+        let mut lines = vec![erase_done::erased().to_owned()];
         if self.is_still_in_the_account {
-            lines.push(
-                "O servidor não respondeu: este computador ainda aparece na conta. Tire-o dela em outro computador seu."
-                    .to_owned(),
-            );
+            lines.push(erase_done::still_in_the_account().to_owned());
         }
         if self.had_others {
-            lines.push(
-                "Nos seus outros computadores ele ainda aparece, sem ligação, até você escolher Esquecer."
-                    .to_owned(),
-            );
+            lines.push(erase_done::others_show_it().to_owned());
         }
         if self.is_a_key_left {
-            lines.push(
-                "Uma chave deste computador não saiu. A Bridge tenta de novo quando for aberta."
-                    .to_owned(),
-            );
+            lines.push(erase_done::key_left().to_owned());
         }
         if let Some(log) = log.filter(|_| self.is_the_log_left) {
-            lines.push(format!("O log ficou em {}.", log.display()));
+            lines.push(erase_done::log_left(&shown(log)));
         }
         lines
     }
+}
+
+fn shown(place: &Path) -> String {
+    place.display().to_string()
 }
 
 const fn here_or(linux: &'static str, app: &'static str) -> &'static str {
@@ -187,146 +183,86 @@ impl Stays {
     fn as_the_program_leaves(&self) -> Vec<String> {
         let (why, then) = match self {
             Self::Link(to) => (
-                format!(
-                    "{KEPT}, porque a pasta deles é um atalho para outro lugar:\n{}",
-                    to.display()
-                ),
-                LATER,
+                format!("{}\n{}", erase_leaves::shortcut(), to.display()),
+                erase_leaves::later(),
             ),
-            Self::Open => (
-                format!("{KEPT}, porque a Bridge ou outro programa ainda usa os arquivos dela."),
-                LATER,
-            ),
-            Self::Updating => (
-                format!("{KEPT}, porque uma atualização ficou pela metade."),
-                LATER,
-            ),
+            Self::Open => (erase_leaves::open().to_owned(), erase_leaves::later()),
+            Self::Updating => (erase_leaves::updating().to_owned(), erase_leaves::later()),
             Self::Held(held) => return held.as_the_program_leaves(),
-            Self::Disk => (
-                format!("{KEPT}, porque o disco não deixou mexer neles."),
-                LATER,
-            ),
-            Self::Halfway | Self::Cut => (
-                "Comecei a apagar os dados da Bridge e não acabei.".to_owned(),
-                "O programa sai agora. Para acabar, instale a Bridge de novo e abra-a: ela acaba sozinha.",
-            ),
+            Self::Disk => (erase_leaves::disk().to_owned(), erase_leaves::later()),
+            Self::Halfway | Self::Cut => {
+                (erase_leaves::halfway().to_owned(), erase_leaves::finishes())
+            }
         };
         vec![why, then.to_owned()]
     }
 
     fn lines(&self) -> Vec<String> {
         let mut lines = match self {
-            Self::Link(to) => vec![format!(
-                "A pasta de dados da Bridge é um atalho para {}, e eu não apago o que está em outro lugar.",
-                to.display()
-            )],
-            Self::Open => vec![here_or(
-                "A Bridge ainda está aberta em outro terminal. Feche-a e tente de novo.",
-                "A Bridge ainda está aberta neste computador, ou outro programa usa os arquivos dela. Feche-os e tente de novo.",
-            )
-            .to_owned()],
-            Self::Updating => vec![
-                "Uma atualização da Bridge ficou pela metade. Rode antes: bridge-host install"
-                    .to_owned(),
-            ],
-            Self::Held(held) => held.lines(),
-            Self::Disk => vec!["O disco não deixou mexer nos dados da Bridge. Tente de novo.".to_owned()],
-            Self::Halfway | Self::Cut => {
-                return vec![
-                    "Comecei a apagar os dados da Bridge e não acabei. Tente de novo, ou abra a Bridge: ela acaba sozinha."
-                        .to_owned(),
-                ];
+            Self::Link(to) => vec![erase_not::shortcut(&shown(to))],
+            Self::Open => {
+                vec![here_or(erase_not::open_terminal(), erase_not::open_here()).to_owned()]
             }
+            Self::Updating => vec![erase_not::updating().to_owned()],
+            Self::Held(held) => held.lines(),
+            Self::Disk => vec![erase_not::disk().to_owned()],
+            Self::Halfway | Self::Cut => return vec![erase_not::halfway().to_owned()],
         };
-        lines.push("Nada foi apagado.".to_owned());
+        lines.push(erase_not::nothing().to_owned());
         lines
     }
 }
 
 impl super::Held {
     fn as_the_program_leaves(&self) -> Vec<String> {
-        let all = |places: &[PathBuf]| {
-            let names: Vec<_> = places.iter().map(|it| it.display().to_string()).collect();
-            names.join("\n")
-        };
+        let names: Vec<_> = self.work.iter().map(|it| shown(it)).collect();
+        let names = names.join("\n");
         let mut reasons = self.moves.clone();
         if self.is_one_unread {
-            reasons.push("Não consigo ler o registro de uma mudança de agente.".to_owned());
+            reasons.push(erase_leaves::unread().to_owned());
         }
         if self.from_windows.is_some() {
-            reasons.push("Há agentes que vieram do Windows e não voltaram.".to_owned());
+            reasons.push(erase_leaves::from_windows().to_owned());
         }
         if self.parked.is_some() {
-            reasons.push("Há agentes parados à espera de voltar.".to_owned());
+            reasons.push(erase_leaves::parked().to_owned());
         }
         if reasons.is_empty() {
-            let (folders, them) = if self.work.len() == 1 {
-                ("aqui", "essa pasta")
+            let (why, then) = if self.work.len() == 1 {
+                (erase_leaves::work_in_one(), erase_leaves::later_moves_one())
             } else {
-                ("nestas pastas", "essas pastas")
+                (
+                    erase_leaves::work_in_many(),
+                    erase_leaves::later_moves_many(),
+                )
             };
-            return vec![
-                format!(
-                    "{KEPT}, porque há trabalho seu guardado {folders}:\n{}",
-                    all(&self.work)
-                ),
-                format!(
-                    "O programa sai agora. Para apagar os dados depois, mude {them} de lugar, instale a Bridge de novo e abra os Ajustes."
-                ),
-            ];
+            return vec![format!("{why}\n{names}"), then.to_owned()];
         }
         if !self.work.is_empty() {
-            reasons.push(format!(
-                "Há trabalho seu guardado aqui:\n{}",
-                all(&self.work)
-            ));
+            reasons.push(format!("{}\n{names}", erase_leaves::work()));
         }
-        let mut lines = vec![format!("{KEPT}.")];
+        let mut lines = vec![erase_leaves::kept().to_owned()];
         lines.append(&mut reasons);
-        lines.push(
-            "O programa sai agora. Para apagar os dados depois, instale a Bridge de novo, resolva isto e abra os Ajustes."
-                .to_owned(),
-        );
+        lines.push(erase_leaves::later_solves().to_owned());
         lines
     }
 
     fn lines(&self) -> Vec<String> {
         let mut lines = self.moves.clone();
         if !self.moves.is_empty() {
-            lines.push(
-                here_or(
-                    "Espere acabar, ou recomece antes: bridge-host start-over",
-                    "Espere acabar, ou resolva no cartão do agente, na aba Ponte.",
-                )
-                .to_owned(),
-            );
+            lines.push(here_or(erase_not::moving_terminal(), erase_not::moving_here()).to_owned());
         }
         if self.is_one_unread {
-            lines.push(
-                here_or(
-                    "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado antes: bridge-host install --set-aside",
-                    "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado na aba Ponte e tente de novo.",
-                )
-                .to_owned(),
-            );
+            lines.push(here_or(erase_not::unread_terminal(), erase_not::unread_here()).to_owned());
         }
         if let Some(place) = &self.from_windows {
-            lines.push(format!(
-                "Há agentes que vieram do Windows e não voltaram. Devolva-os, ou tire os arquivos deles daqui: {}",
-                place.display()
-            ));
+            lines.push(erase_not::from_windows(&shown(place)));
         }
         if let Some(place) = &self.parked {
-            lines.push(format!(
-                "Há agentes parados à espera de voltar. Traga-os de volta, ou tire a lista deles daqui: {}",
-                place.display()
-            ));
+            lines.push(erase_not::parked(&shown(place)));
         }
         for place in &self.work {
-            lines.push(format!(
-                "Há trabalho seu guardado aqui. Mude a pasta de lugar, ou apague-a, e tente de novo: {}",
-                place.display()
-            ));
+            lines.push(erase_not::work(&shown(place)));
         }
         lines
     }

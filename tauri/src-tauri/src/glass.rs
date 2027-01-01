@@ -1,5 +1,6 @@
 use bridge_core::Computer;
 use bridge_core::glass::{Glass, GlassView, WindowsLooks, glass_view};
+use bridge_core::words::settings::settings_glass;
 use tauri::State;
 
 use crate::settings::SettingsFile;
@@ -61,9 +62,7 @@ pub fn choose_glass(
     word: String,
 ) -> Result<GlassView, String> {
     let Some(glass) = Glass::from_word(&word) else {
-        return Err(format!(
-            "\"{word}\" não é um vidro da janela: só Mica, Acrylic ou Nenhum."
-        ));
+        return Err(settings_glass::not_a_glass(&word));
     };
     let saved = settings.set_window_glass(glass)?;
     Ok(glass_view(now.looks(), saved.window_glass, now.in_use))

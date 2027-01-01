@@ -10,7 +10,10 @@ import { film, WELCOME_AT, welcomeWords, type Layer, type Side } from "./film.ts
 import { hub, hubTime, LOOP } from "./hub.ts";
 import type { Frame } from "./paint.ts";
 import { glyph, inOut, ramp } from "./shapes.ts";
-import { filmTold, firstOpenTexts as texts } from "./texts.ts";
+import { filmTold } from "./texts.ts";
+import { firstFilm, firstPage } from "../words/firstOpen.ts";
+import { providerName } from "../profile/profile.ts";
+import { profilePage } from "../words/profile.ts";
 
 export type Part = "login" | "film";
 
@@ -50,15 +53,15 @@ export function Login({
   return (
     <section className="first-login" aria-labelledby="first-name" tabIndex={-1} ref={region}>
       {children}
-      <h1 id="first-name">{texts.name}</h1>
+      <h1 id="first-name">Bridge</h1>
       <p className="first-line">
-        {texts.line[0]}
+        {firstPage.lineOne()}
         <br />
-        {texts.line[1]}
+        {firstPage.lineTwo()}
       </p>
       {logins.map((one) => (
         <button type="button" key={one} disabled={isGoing} onClick={() => onEnter(one)}>
-          {texts[one]}
+          {profilePage.enterWith({ site: providerName[one] })}
         </button>
       ))}
       <p className="first-problem" role="status">
@@ -79,17 +82,17 @@ export function Login({
           <path d="M3.5 8V5.5a4.5 4.5 0 0 1 9 0V8" />
         </svg>
         <div>
-          <b>{texts.sealed}</b>
-          <p>{texts.sealedMore}</p>
+          <b>{firstPage.sealed()}</b>
+          <p>{firstPage.sealedMore()}</p>
           <button
             type="button"
             className="first-how"
             aria-expanded={explains}
             onClick={() => setExplains((now) => !now)}
           >
-            {texts.how}
+            {firstPage.how()}
           </button>
-          {explains ? <p>{texts.howMore}</p> : null}
+          {explains ? <p>{firstPage.howMore()}</p> : null}
         </div>
       </div>
     </section>
@@ -109,14 +112,14 @@ export function DoorLogin({
   const [problem, setProblem] = useState<string | null>(null);
   const enter = (account: Account) => {
     if (door === null) {
-      setProblem(texts.noLogin);
+      setProblem(firstPage.noLogin());
       return;
     }
     setGoing(true);
     setProblem(null);
     door.enter(account).then(onEntered, () => {
       setGoing(false);
-      setProblem(texts.failed);
+      setProblem(firstPage.failed());
     });
   };
   return (
@@ -144,10 +147,12 @@ export function Welcome({
   }, [ready]);
   const move = { transform: `translateY(${shown.rise}px)` };
   return (
-    <section className="first-welcome" aria-label={texts.welcome} tabIndex={-1} ref={region}>
+    <section className="first-welcome" aria-label={firstPage.welcome()} tabIndex={-1} ref={region}>
       <div className="first-words">
-        <h1 style={{ opacity: shown.title, ...move }}>{texts.welcome}</h1>
-        <p style={{ opacity: shown.line, ...move }}>{linked ? texts.linked : texts.notLinked}</p>
+        <h1 style={{ opacity: shown.title, ...move }}>{firstPage.welcome()}</h1>
+        <p style={{ opacity: shown.line, ...move }}>
+          {linked ? firstPage.linked() : firstPage.notLinked()}
+        </p>
       </div>
       <button
         type="button"
@@ -156,7 +161,7 @@ export function Welcome({
         disabled={!ready}
         onClick={onStart}
       >
-        {texts.start}
+        {firstPage.start()}
       </button>
     </section>
   );
@@ -215,10 +220,10 @@ export function Film({
         onTime={follow}
       />
       {words === null ? (
-        <section className="first-film" aria-label={texts.filmLabel} tabIndex={-1} ref={told}>
+        <section className="first-film" aria-label={firstFilm.title()} tabIndex={-1} ref={told}>
           <p className="first-told">{filmTold(here)}</p>
           <button type="button" onClick={() => setJumped(true)}>
-            {texts.skip}
+            {firstPage.skip()}
           </button>
         </section>
       ) : (

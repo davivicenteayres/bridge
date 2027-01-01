@@ -1,12 +1,8 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { choosing, DefaultFolderRowView, firstRow, type RowState } from "./DefaultFolderRow.tsx";
-import {
-  folderTexts,
-  parseFolderChosen,
-  parseFolderView,
-  type FolderSource,
-} from "./defaultFolder.ts";
+import { parseFolderChosen, parseFolderView, type FolderSource } from "./defaultFolder.ts";
+import { settingsFolders } from "../words/settings.ts";
 
 const factory = "C:\\Users\\dev\\Bridge";
 const view = { folder: factory, factory, chosen: false, problem: null };
@@ -24,16 +20,16 @@ const page = (over: Partial<RowState>) =>
 
 test("the row shows the folder, and the way back only when another was chosen", () => {
   expect(page({})).toContain(factory);
-  expect(page({})).toContain(folderTexts.change);
-  expect(page({})).not.toContain(folderTexts.back(factory));
-  expect(page({ view: other })).toContain(folderTexts.back(factory));
-  expect(page({ view: null })).toContain(folderTexts.reading);
+  expect(page({})).toContain(settingsFolders.change());
+  expect(page({})).not.toContain(settingsFolders.backTo({ folder: factory }));
+  expect(page({ view: other })).toContain(settingsFolders.backTo({ folder: factory }));
+  expect(page({ view: null })).toContain(settingsFolders.reading());
 });
 
 test("changing says what trusting means, and an empty path cannot be used", () => {
   const use = (typed: string) =>
     /<button[^>]*disabled=""[^>]*>Confiar e usar<\/button>/.test(page({ editing: true, typed }));
-  expect(page({ editing: true })).toContain(folderTexts.trust);
+  expect(page({ editing: true })).toContain(settingsFolders.trust());
   expect(use("  ")).toBe(true);
   expect(use("D:\\agentes")).toBe(false);
 });
@@ -53,7 +49,9 @@ test("a refusal keeps the typed path, and a trust that did not come is said", as
     ...refuses,
     choose: () => Promise.resolve({ view: other, trusted }),
   });
-  expect((await choosing(typed, "D:\\agentes", answers(false))).note).toBe(folderTexts.asksLater);
+  expect((await choosing(typed, "D:\\agentes", answers(false))).note).toBe(
+    settingsFolders.asksIfNeeded(),
+  );
   expect(await choosing(typed, "D:\\agentes", answers(true))).toEqual({ ...firstRow, view: other });
 });
 

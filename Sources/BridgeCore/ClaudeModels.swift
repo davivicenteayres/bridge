@@ -55,7 +55,7 @@ public struct ModelList: Sendable, Equatable {
 
     public func problem(_ family: PresetModel) -> String? {
         guard !byFamily, current(family) == nil else { return nil }
-        return "O modelo \(label(family)) não está na lista do Claude Code deste computador. Escolha outro modelo no preset."
+        return Words.PresetProblems.modelNotListed(model: label(family))
     }
 
     func neverBelow(_ floor: ModelList) -> ModelList {
