@@ -97,6 +97,11 @@ public actor HostKeeper {
         await keeping?.value
     }
 
+    public func resume() {
+        isStopped = false
+        start()
+    }
+
     public func number() -> UInt64 {
         last += 1
         return last

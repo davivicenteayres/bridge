@@ -433,6 +433,25 @@ impl Ledger {
         Some(kept.filter(Crossing::is_unfinished).collect())
     }
 
+    pub fn in_the_way_at(
+        folder: &Path,
+        listed: &BTreeSet<MachineId>,
+        now: u64,
+    ) -> Option<Vec<Crossing>> {
+        let kept = Self::kept_at(folder)?.into_iter();
+        let stays = |(place, known): (PathBuf, Crossing)| {
+            let may_be_told = listed.contains(&known.with);
+            let holds = match known.phase {
+                Phase::Paused | Phase::Sent => true,
+                _ if !known.is_unfinished() => false,
+                Phase::Dead | Phase::Arrived | Phase::Back => may_be_told,
+                _ => known.still_moves(&place, known.since, now) || may_be_told && known.is_open(),
+            };
+            holds.then_some(known)
+        };
+        Some(kept.filter_map(stays).collect())
+    }
+
     pub fn has_none_open_at(folder: &Path, now: u64) -> bool {
         Self::kept_at(folder).is_some_and(|all| {
             !all.iter()

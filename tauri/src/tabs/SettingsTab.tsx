@@ -25,6 +25,8 @@ import { DefaultFolderRow } from "../settings/DefaultFolderRow.tsx";
 import { coreFolder, type FolderSource } from "../settings/defaultFolder.ts";
 import { ProjectFolderRows } from "../settings/ProjectFolderRows.tsx";
 import { coreProjects, type ProjectsSource } from "../settings/projectFolders.ts";
+import { EraseCard } from "../settings/EraseCard.tsx";
+import { coreErasing, type ErasingSource } from "../settings/erasing.ts";
 import { NoticesRow, type NoticesSource } from "../settings/NoticesRow.tsx";
 import { GlassRow } from "../settings/GlassRow.tsx";
 import { coreGlass, type GlassSource } from "../settings/windowGlass.ts";
@@ -135,6 +137,7 @@ export function SettingsScreen({
   folder,
   projects,
   appearance,
+  erase,
 }: {
   here: Here;
   view: SettingsView;
@@ -150,6 +153,7 @@ export function SettingsScreen({
   folder?: ReactNode;
   projects?: ReactNode;
   appearance?: ReactNode;
+  erase?: ReactNode;
 }) {
   const [open, setOpen] = useState(startOpen);
   return (
@@ -189,6 +193,7 @@ export function SettingsScreen({
         </Glass>
       ))}
       {appearance}
+      {erase}
       <p className="tertiary">{versionLine(ours)}</p>
     </Page>
   );
@@ -204,6 +209,7 @@ export function SettingsTab({
   folderSource = coreFolder,
   projectsSource = coreProjects,
   appearanceSource = coreAppearance,
+  erasing = coreErasing,
 }: {
   here: Here;
   link?: EloLinkState | null;
@@ -214,6 +220,7 @@ export function SettingsTab({
   folderSource?: FolderSource;
   projectsSource?: ProjectsSource;
   appearanceSource?: AppearanceSource;
+  erasing?: ErasingSource;
 }) {
   const [view, setView] = useState<SettingsView>({ state: "reading" });
   const mac = useSharedMacView();
@@ -313,6 +320,7 @@ export function SettingsTab({
       folder={<DefaultFolderRow source={folderSource} />}
       projects={<ProjectFolderRows source={projectsSource} />}
       appearance={appearance}
+      erase={<EraseCard source={erasing} />}
     />
   );
 }

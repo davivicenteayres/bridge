@@ -1160,7 +1160,7 @@
     },
     "sendNote": {
       "pt": "“{agent}” vai parar aqui e continuar em {there}, na mesma conversa.",
-      "en": "“{agent}” stops here and goes on on {there}, in the same conversation."
+      "en": "“{agent}” stops here and continues on {there}, in the same conversation."
     },
     "openGo": {
       "pt": "Abrir",

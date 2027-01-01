@@ -5,6 +5,7 @@ mod agents;
 mod appearance;
 mod closing;
 mod elo;
+mod erasing;
 mod frame;
 mod game_mode;
 mod glass;
@@ -325,6 +326,7 @@ fn main() -> ExitCode {
             app.manage(settings_file);
             app.manage(appearance::Themes(book));
             app.manage(glass);
+            app.manage(erasing::MayErase(!demo));
             app.manage(settings::OpensWithWindows::new(Arc::clone(&log), demo));
             app.manage(match &demo_runner {
                 Some(runner) => game_mode::WindowsGameMode::demo(
@@ -515,6 +517,7 @@ fn main() -> ExitCode {
             settings::read_settings,
             settings::set_accepts_warnings,
             settings::set_opens_with_windows,
+            erasing::erase_here,
             tray::page_visibility,
             tray::tray_asks,
             notice::notices_are_off,

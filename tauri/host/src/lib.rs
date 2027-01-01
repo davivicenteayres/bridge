@@ -21,6 +21,7 @@ pub mod desk;
 pub mod disk;
 #[cfg(unix)]
 pub mod door;
+pub mod erasing;
 pub mod errands;
 pub mod forgetting;
 #[cfg(test)]

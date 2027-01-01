@@ -13,6 +13,8 @@ private actor NumberedDesk: HostDesk {
     init() { (events, _) = AsyncStream.makeStream() }
 
     func start() {}
+    func stop() {}
+    func resume() {}
     func number() -> UInt64 {
         last += 1
         return last
