@@ -1064,6 +1064,40 @@
       "pt": "num terminal",
       "en": "in a terminal"
     },
+    "oldLess": {
+      "pt": "Vistos há menos de 1 minuto. Podem ter mudado.",
+      "en": "Seen less than 1 minute ago. They may have changed."
+    },
+    "oldMinutes": {
+      "one": {
+        "pt": "Vistos há {count} minuto. Podem ter mudado.",
+        "en": "Seen {count} minute ago. They may have changed."
+      },
+      "other": {
+        "pt": "Vistos há {count} minutos. Podem ter mudado.",
+        "en": "Seen {count} minutes ago. They may have changed."
+      }
+    },
+    "oldHours": {
+      "one": {
+        "pt": "Vistos há {count} hora. Podem ter mudado.",
+        "en": "Seen {count} hour ago. They may have changed."
+      },
+      "other": {
+        "pt": "Vistos há {count} horas. Podem ter mudado.",
+        "en": "Seen {count} hours ago. They may have changed."
+      }
+    },
+    "oldDays": {
+      "one": {
+        "pt": "Vistos há {count} dia. Podem ter mudado.",
+        "en": "Seen {count} day ago. They may have changed."
+      },
+      "other": {
+        "pt": "Vistos há {count} dias. Podem ter mudado.",
+        "en": "Seen {count} days ago. They may have changed."
+      }
+    },
     "onlyThere": {
       "pt": "Só dá pra mexer nele no terminal onde está aberto",
       "en": "You can only control it in the terminal where it is open"

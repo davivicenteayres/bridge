@@ -706,6 +706,34 @@ export const panel = {
   waiting: (): string =>
     now() === "pt" ? "Mensagens esperando ele terminar" : "Messages waiting for it to finish",
   inTerminal: (): string => (now() === "pt" ? "num terminal" : "in a terminal"),
+  oldLess: (): string =>
+    now() === "pt"
+      ? "Vistos há menos de 1 minuto. Podem ter mudado."
+      : "Seen less than 1 minute ago. They may have changed.",
+  oldMinutes: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Vistos há ${count} minuto. Podem ter mudado.`
+        : `Seen ${count} minute ago. They may have changed.`
+      : now() === "pt"
+        ? `Vistos há ${count} minutos. Podem ter mudado.`
+        : `Seen ${count} minutes ago. They may have changed.`,
+  oldHours: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Vistos há ${count} hora. Podem ter mudado.`
+        : `Seen ${count} hour ago. They may have changed.`
+      : now() === "pt"
+        ? `Vistos há ${count} horas. Podem ter mudado.`
+        : `Seen ${count} hours ago. They may have changed.`,
+  oldDays: ({ count }: { count: number }): string =>
+    count === 1
+      ? now() === "pt"
+        ? `Vistos há ${count} dia. Podem ter mudado.`
+        : `Seen ${count} day ago. They may have changed.`
+      : now() === "pt"
+        ? `Vistos há ${count} dias. Podem ter mudado.`
+        : `Seen ${count} days ago. They may have changed.`,
   onlyThere: (): string =>
     now() === "pt"
       ? "Só dá pra mexer nele no terminal onde está aberto"

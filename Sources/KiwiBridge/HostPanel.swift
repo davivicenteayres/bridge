@@ -30,6 +30,8 @@ struct HostPanel: View {
 
     private var problem: String? { cut ?? stopped?.line(computer.called) ?? model.lookProblems[computer.machine] }
 
+    var isOld: Bool { list != nil && (problem != nil || model.paths[computer.machine]?.how == .noAnswer) }
+
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
     private var movable: [BackgroundSession] { Self.movable(mine) }
@@ -54,12 +56,7 @@ struct HostPanel: View {
                         .foregroundStyle(.decideText)
                         Spacer(minLength: 0)
                         if stopped == nil { CopyCommand(problem) }
-                        if cut == nil, stopped?.triesAgain != false {
-                            if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
-                            GrowingButton(Words.Buttons.again) { model.look(at: computer) }
-                                .buttonStyle(.glass)
-                                .disabled(model.looking.contains(computer.machine))
-                        }
+                        if cut == nil, stopped?.triesAgain != false, !isOld { again }
                     }
                     .padding(16)
                     if list != nil { ThemeLine() }
@@ -73,10 +70,21 @@ struct HostPanel: View {
                     .padding(16)
                     ThemeLine()
                 }
+                if isOld {
+                    HStack(spacing: 12) {
+                        TimelineView(.periodic(from: .now, by: 20)) { context in
+                            Text(Self.old(model.listedAt[computer.machine] ?? .distantPast, now: context.date)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        again
+                    }
+                    .padding(16)
+                    ThemeLine()
+                }
                 if let list, !list.agents.isEmpty {
                     ForEach(list.agents, id: \.id) { agent in
                         if agent.id != list.agents.first?.id { ThemeLine() }
-                        HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth) { form = .bring(agent) }
+                        HostAgentRow(agent: agent, computer: computer, model: model, nameWidth: nameWidth, isOld: isOld) { form = .bring(agent) }
                     }
                 } else if list != nil || problem == nil {
                     Text(Self.nobody(isListed: list != nil, answers: problem == nil)).foregroundStyle(.secondary).padding(16)
@@ -101,6 +109,23 @@ struct HostPanel: View {
             HostFormSheet(
                 form: form, computer: computer, model: model, presets: presets(for: form), projects: projects(for: form),
                 chosen: demoForm == "send" ? "builder" : nil)
+        }
+    }
+
+    @ViewBuilder private var again: some View {
+        if model.looking.contains(computer.machine) { ProgressView().controlSize(.small) }
+        GrowingButton(Words.Buttons.again) { model.look(at: computer) }
+            .buttonStyle(.glass)
+            .disabled(model.looking.contains(computer.machine))
+    }
+
+    static func old(_ last: Date, now: Date) -> String {
+        let minutes = Int((now.timeIntervalSince(last) / 60).rounded(.down))
+        return switch minutes {
+        case ..<1: Words.Panel.oldLess
+        case ..<60: Words.Panel.oldMinutes(count: minutes)
+        case ..<1440: Words.Panel.oldHours(count: minutes / 60)
+        default: Words.Panel.oldDays(count: minutes / 1440)
         }
     }
 
@@ -134,7 +159,7 @@ struct HostPanel: View {
         HStack(spacing: 12) {
             Image(systemName: computer.symbol).scaledFont(.title2).foregroundStyle(.secondary).frame(width: 32)
             Text(computer.called).scaledFont(.title3) { $0.bold() }.lineLimit(1)
-            if let list { Text("· \(Words.Card.agents(count: list.agents.count))").foregroundStyle(.secondary) }
+            if let list, !isOld { Text("· \(Words.Card.agents(count: list.agents.count))").foregroundStyle(.secondary) }
             Spacer(minLength: 0)
             Menu(Words.Panel.send, systemImage: "arrow.right") {
                 ForEach(movable, id: \.rowID) { session in
@@ -439,6 +464,7 @@ struct HostAgentRow: View {
     let computer: HostComputer
     let model: HostModel
     let nameWidth: Double
+    let isOld: Bool
     let bring: () -> Void
     @State private var stopping = false
     @State private var writing = false
@@ -470,6 +496,7 @@ struct HostAgentRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
+        .opacity(isOld ? 0.55 : 1)
         .transformPreference(PanelAsks.self) { [stopping, writing] in $0 = $0 || stopping || writing }
     }
 
@@ -495,7 +522,7 @@ struct HostAgentRow: View {
         }
         .buttonStyle(.glass)
         .controlSize(.small)
-        .disabled(agent.isMoving)
+        .disabled(isOld || agent.isMoving)
     }
 
     private var text: String { model.draft(to: agent.id, on: computer.machine) }
