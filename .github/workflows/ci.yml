@@ -272,7 +272,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
