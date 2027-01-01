@@ -4,10 +4,18 @@ on:
   pull_request:
     paths:
       - .github/workflows/two-houses.yml
+      - scripts/check-test-role.sh
+      - scripts/get-caddy.sh
       - scripts/person.cs
       - scripts/two-houses.*
+      - tauri/Cargo.lock
+      - tauri/Cargo.toml
+      - tauri/core/**
       - tauri/fake-accounts/**
       - tauri/host/**
+      - tauri/prova/**
+      - tauri/rust-toolchain.toml
+      - tauri/win-sys/**
 
 concurrency:
   group: two-houses-${{ github.event.pull_request.number || github.ref }}
