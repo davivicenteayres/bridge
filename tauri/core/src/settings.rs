@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::sessions::PersonStep;
+use crate::words::settings::settings_look;
 
 pub const ACCEPTS_WARNINGS: &str = "aceitaAvisos";
 
@@ -97,8 +98,8 @@ pub enum SettingsError {
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unreadable(why) => write!(f, "Não consegui ler os ajustes: {why}"),
-            Self::Unwritable(why) => write!(f, "Não consegui gravar os ajustes: {why}"),
+            Self::Unreadable(why) => f.write_str(&settings_look::unreadable(why)),
+            Self::Unwritable(why) => f.write_str(&settings_look::unwritable(why)),
         }
     }
 }

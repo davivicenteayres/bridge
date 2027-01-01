@@ -16,35 +16,35 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            PageHeader(title: "Ajustes", subtitle: SettingsTexts.subtitle)
+            PageHeader(title: Words.Tabs.settings, subtitle: Words.SettingsPage.subtitle)
 
             AppearanceCard()
 
             if let opensWithMac { OpensWithMacCard(opens: opensWithMac) }
 
-            SettingsCard("Agentes") {
-                SettingsToggle("Aceitar sozinha os avisos do Claude Code", isOn: $acceptsAlone, disabled: model.isDemo) {
-                    Text(SettingsTexts.sessions)
-                    Button("Saiba mais") { showsAutoAccept = true }
+            SettingsCard(Words.Tabs.agents) {
+                SettingsToggle(Words.SettingsPage.accept, isOn: $acceptsAlone, disabled: model.isDemo) {
+                    Text(Words.SettingsPage.acceptSays)
+                    Button(Words.SettingsPage.learnMore) { showsAutoAccept = true }
                         .buttonStyle(.link)
                         .foregroundStyle(.tint)
                 }
             }
             DefaultFolderSection().id("default-folder")
-            SettingsCard("Ponte") {
+            SettingsCard(Words.Tabs.ponte) {
                 SettingsToggle(
-                    "Ponte ao vivo (em teste)", isOn: model.isDemo ? .constant(DemoService.story.liveCrossing) : $liveCrossing,
+                    Words.SettingsPage.live, isOn: model.isDemo ? .constant(DemoService.story.liveCrossing) : $liveCrossing,
                     disabled: model.isDemo
                 ) {
-                    Text(model.isDemo ? SettingsTexts.ponteDemo : SettingsTexts.ponte)
+                    Text(model.isDemo ? Words.SettingsPage.liveDemo : Words.SettingsPage.liveSays)
                 }
             }
             if host?.answersOthers == true {
-                SettingsCard("Os seus outros computadores", note: SettingsTexts.leavesOthers) { EmptyView() }
+                SettingsCard(Words.SettingsPage.others, note: Words.SettingsPage.leavesOthers) { EmptyView() }
             }
             StayHereSection()
             ProjectFoldersSection()
-            SettingsCard("Conexão com o Windows", note: SettingsTexts.connection) {
+            SettingsCard(Words.SettingsPage.connection, note: Words.SettingsPage.connectionSays) {
                 if model.isHomeClosed {
                     HomeClosedCard()
                 } else {
@@ -53,38 +53,38 @@ struct SettingsView: View {
                         .textSelection(.enabled)
                 }
             }
-            SettingsCard("Elo com o Windows") {
-                SettingsToggle("A Bridge do Windows pode pedir coisas a este Mac", isOn: $elo, disabled: model.isDemo) {
-                    Text(SettingsTexts.elo)
+            SettingsCard(Words.SettingsMac.link) {
+                SettingsToggle(Words.SettingsMac.linkOn, isOn: $elo, disabled: model.isDemo) {
+                    Text(Words.SettingsMac.linkSays)
                     if elo { Text(EloSwitch.says(model.eloState)) }
                 }
                 EloKeysRows(removing: $removingKey)
             }
             .alert(
-                "Tirar a chave \"\(removingKey?.name ?? "")\"?",
+                Words.SettingsMac.removeAsk(name: removingKey?.name ?? ""),
                 isPresented: Binding(get: { removingKey != nil }, set: { if !$0 { removingKey = nil } })
             ) {
-                Button("Tirar", role: .destructive) {
+                Button(Words.SettingsMac.remove, role: .destructive) {
                     if let key = removingKey { model.removeKey(key) }
                 }
-                Button("Cancelar", role: .cancel) {}
+                Button(Words.Buttons.cancel, role: .cancel) {}
             } message: {
-                Text("A Bridge do Windows deixa de mudar coisas neste Mac até registrar uma chave de novo.")
+                Text(Words.SettingsMac.removeSays)
             }
             .onChange(of: elo) { _, on in model.setElo(on) }
-            SettingsCard("No terminal") {
-                withCommands(SettingsTexts.terminal)
+            SettingsCard(Words.SettingsPage.terminal) {
+                withCommands(Words.SettingsPage.terminalSays)
                     .scaledFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            SettingsCard("Log", note: SettingsTexts.log) {
+            SettingsCard(Words.SettingsPage.log, note: Words.SettingsPage.logSays) {
                 HStack(spacing: 12) {
                     Text(Format.homeRelative(LogFile.standardFolder.path))
                         .scaledFont(.body) { $0.monospaced() }
                         .textSelection(.enabled)
                     Spacer(minLength: 0)
-                    Button("Abrir o log", action: openLog)
+                    Button(Words.ProfilePage.openLog, action: openLog)
                         .buttonStyle(.glass)
                 }
             }
@@ -100,16 +100,16 @@ struct OpensWithMacCard: View {
     let opens: OpensWithMac
 
     var body: some View {
-        SettingsCard("Ao ligar o Mac") {
-            SettingsToggle("Abrir a Bridge com o Mac", isOn: Binding(get: { opens.isOn }, set: { opens.set($0) }), disabled: false) {
-                Text(SettingsTexts.opensWithMac)
+        SettingsCard(Words.SettingsMac.atStart) {
+            SettingsToggle(Words.SettingsMac.open, isOn: Binding(get: { opens.isOn }, set: { opens.set($0) }), disabled: false) {
+                Text(Words.SettingsMac.openSays)
                 if opens.state == .waitsForThePerson {
-                    Text(SettingsTexts.opensWithMacWaits)
-                    Button("Abrir os Ajustes do Sistema") { SMAppService.openSystemSettingsLoginItems() }
+                    Text(Words.SettingsMac.openWaits)
+                    Button(Words.SettingsMac.systemSettings) { SMAppService.openSystemSettingsLoginItems() }
                         .buttonStyle(.link)
                         .foregroundStyle(.tint)
                 }
-                if opens.hasFailed { Text(SettingsTexts.opensWithMacFailed) }
+                if opens.hasFailed { Text(Words.SettingsMac.openFailed) }
             }
         }
         .onAppear { opens.read() }
@@ -205,7 +205,7 @@ struct AutoAcceptDetails: View {
             }
             HStack {
                 Spacer()
-                Button("Fechar", action: close)
+                Button(Words.Buttons.close, action: close)
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -221,7 +221,7 @@ struct EloKeysRows: View {
 
     var body: some View {
         if model.registeredKeys.isEmpty {
-            Text(SettingsTexts.eloKeysEmpty)
+            Text(Words.SettingsMac.noKeys)
                 .scaledFont(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -231,13 +231,13 @@ struct EloKeysRows: View {
                 Image(systemName: "key.fill").foregroundStyle(.live).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(key.name).scaledFont(.body) { $0.monospaced() }
-                    Text("chave do Windows Hello, registrada \(Format.ago(key.addedAt))")
+                    Text(Words.SettingsMac.keyAdded(ago: Format.ago(key.addedAt)))
                         .scaledFont(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Tirar") { removing = key }
+                Button(Words.SettingsMac.remove) { removing = key }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Tirar a chave \(key.name)")
+                    .accessibilityLabel(Words.SettingsMac.removeKey(name: key.name))
             }
         }
         if let notice = model.eloNotice, model.pairCard == nil {

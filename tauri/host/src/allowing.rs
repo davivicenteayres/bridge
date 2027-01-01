@@ -195,7 +195,7 @@ pub fn folders(wish: Folders<'_>, ours: &Path, home: Option<String>, screen: &im
     };
     if let Err(why) = &done {
         screen.say(why);
-        if why == bridge_core::NAME_TAKEN {
+        if why == bridge_core::words::settings::settings_folder_not::name_taken() {
             screen.say(linux_folders::like_this());
         }
     }
@@ -204,7 +204,8 @@ pub fn folders(wish: Folders<'_>, ours: &Path, home: Option<String>, screen: &im
 
 fn real(folder: &str) -> Result<String, String> {
     let real = Path::new(folder).canonicalize();
-    let real = real.map_err(|_| bridge_core::NOT_THERE.to_owned())?;
+    let real = real
+        .map_err(|_| bridge_core::words::settings::settings_folder_not::not_there().to_owned())?;
     real.into_os_string()
         .into_string()
         .map_err(|_| linux_folders::bad(folder))

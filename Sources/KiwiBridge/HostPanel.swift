@@ -305,7 +305,7 @@ struct OpensAtLoginQuestion: View {
     }
 
     private var trouble: String? {
-        opens.state == .waitsForThePerson ? SettingsTexts.opensWithMacWaits : opens.hasFailed ? SettingsTexts.opensWithMacFailed : nil
+        opens.state == .waitsForThePerson ? Words.SettingsMac.openWaits : opens.hasFailed ? Words.SettingsMac.openFailed : nil
     }
 
     var body: some View {

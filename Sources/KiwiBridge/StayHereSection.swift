@@ -15,14 +15,14 @@ struct StayHereSection: View {
             .appending(path: "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)/stay-here.json"))
 
     var body: some View {
-        SettingsCard("Nunca sai daqui", note: SettingsTexts.stayHere) {
+        SettingsCard(Words.SettingsFolders.stayHere, note: Words.SettingsFolders.stayHereSays) {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.decideText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if list.entries.isEmpty, problem == nil {
-                Text(SettingsTexts.stayHereEmpty)
+                Text(Words.SettingsFolders.stayHereNone)
                     .foregroundStyle(.secondary)
             }
             ForEach(list.entries) { entry in
@@ -30,33 +30,36 @@ struct StayHereSection: View {
                     Image(systemName: "lock.fill").foregroundStyle(.decide).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(StayHereList.displayPath(entry.path)).scaledFont(.body) { $0.monospaced() }
-                        Text("marcado \(entry.addedAt.formatted(date: .abbreviated, time: .omitted))")
-                            .scaledFont(.caption).foregroundStyle(.secondary)
+                        Text(
+                            Words.SettingsFolders.marked(
+                                day: entry.addedAt.formatted(Date.FormatStyle(date: .abbreviated, time: .omitted, locale: Language.now.locale)))
+                        )
+                        .scaledFont(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Tirar a marca") { removing = entry }
+                    Button(Words.SettingsFolders.unmark) { removing = entry }
                         .buttonStyle(.borderless)
-                        .accessibilityLabel("Tirar a marca de \(StayHereList.displayPath(entry.path))")
+                        .accessibilityLabel(Words.SettingsFolders.unmarkOf(folder: StayHereList.displayPath(entry.path)))
                 }
             }
             HStack {
-                Button("Marcar pasta…", action: choose).buttonStyle(.glass).disabled(problem != nil)
+                Button(Words.SettingsFolders.markFolder, action: choose).buttonStyle(.glass).disabled(problem != nil)
                 if let note { Text(note).scaledFont(.callout).foregroundStyle(.secondary) }
             }
         }
         .task { load() }
         .alert(
-            "Tirar a marca de \(removing.map { StayHereList.displayPath($0.path) } ?? "")?",
+            Words.SettingsFolders.unmarkAsk(folder: removing.map { StayHereList.displayPath($0.path) } ?? ""),
             isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
-            Button("Tirar a marca", role: .destructive) {
+            Button(Words.SettingsFolders.unmark, role: .destructive) {
                 if let entry = removing { remove(entry) }
                 removing = nil
             }
-            Button("Cancelar", role: .cancel) { removing = nil }
+            Button(Words.Buttons.cancel, role: .cancel) { removing = nil }
         } message: {
-            Text("Os agentes dessa pasta vão poder mudar de computador, levando os arquivos e a conversa.")
+            Text(Words.SettingsFolders.unmarkSays)
         }
     }
 
@@ -77,14 +80,14 @@ struct StayHereSection: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Marcar"
-        panel.message = "Escolha as pastas cujos agentes nunca saem deste Mac"
+        panel.prompt = Words.SettingsFolders.mark
+        panel.message = Words.SettingsFolders.markWhich
         guard panel.runModal() == .OK else { return }
         var updated = list
         let added = panel.urls.filter { updated.add($0.path) }.count
         let skipped = panel.urls.count - added
         save(updated)
-        note = skipped > 0 ? "\(skipped == 1 ? "Uma pasta já estava" : "\(skipped) pastas já estavam") dentro de uma marca." : nil
+        note = skipped > 0 ? Words.SettingsFolders.alreadyMarked(count: skipped) : nil
     }
 
     private func remove(_ entry: StayHereList.Entry) {
@@ -100,7 +103,7 @@ struct StayHereSection: View {
             withAnimation(.smooth(duration: 0.2)) { list = updated }
             problem = nil
         } catch {
-            problem = "Não consegui gravar a lista: \(error.localizedDescription)"
+            problem = Words.SettingsFolders.listNotSaved(why: error.localizedDescription)
         }
     }
 }

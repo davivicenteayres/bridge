@@ -57,8 +57,7 @@ pub use command::{
 };
 pub use computer::Computer;
 pub use default_folder::{
-    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, NOT_THERE, OpenedFolders,
-    folder_choices,
+    DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, folder_choices,
 };
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
@@ -82,7 +81,7 @@ pub use presets::{
     MCP_CONFIG_PATH, Preset, PresetEffort, PresetModel, PresetStore, PresetTools, StoreError,
     is_valid_shortcut,
 };
-pub use project_folders::{NAME_TAKEN, ProjectFolders, ProjectFoldersView, ProjectKept};
+pub use project_folders::{ProjectFolders, ProjectFoldersView, ProjectKept};
 pub use roles::AgentRole;
 pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};
 pub use stamp::Stamp;

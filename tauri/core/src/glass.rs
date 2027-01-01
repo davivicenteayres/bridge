@@ -2,6 +2,8 @@ use std::io;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
+use crate::words::settings::settings_glass;
+
 pub const MICA_BUILD: u32 = 22_000;
 pub const ACRYLIC_BUILD: u32 = 17_134;
 
@@ -37,11 +39,11 @@ impl Glass {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Mica => "Mica",
             Self::Acrylic => "Acrylic",
-            Self::Nenhum => "Nenhum",
+            Self::Nenhum => settings_glass::none(),
         }
     }
 }
@@ -91,10 +93,7 @@ impl WindowsLooks {
             return None;
         }
         if self.transparency == Some(false) {
-            return Some(
-                "Os efeitos de transparência estão desligados no Windows (Personalização › Cores)."
-                    .to_owned(),
-            );
+            return Some(settings_glass::effects_off().to_owned());
         }
         let needs = match glass {
             Glass::Mica => MICA_BUILD,
@@ -102,13 +101,11 @@ impl WindowsLooks {
             Glass::Nenhum => 0,
         };
         match self.build {
-            None => Some("Não deu pra saber a versão deste Windows.".to_owned()),
+            None => Some(settings_glass::version_unknown().to_owned()),
             Some(build) if build < needs && glass == Glass::Mica => {
-                Some("O Mica só existe no Windows 11.".to_owned())
+                Some(settings_glass::only_eleven().to_owned())
             }
-            Some(build) if build < needs => {
-                Some("Este Windows é antigo demais pro Acrylic.".to_owned())
-            }
+            Some(build) if build < needs => Some(settings_glass::too_old().to_owned()),
             Some(_) => None,
         }
     }
