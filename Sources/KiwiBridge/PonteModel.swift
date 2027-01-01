@@ -209,6 +209,7 @@ extension AppModel {
 
     private func refreshAfterMove() async {
         for _ in 0..<100 where isRefreshing { try? await Task.sleep(for: .milliseconds(50)) }
+        forgetWindowsSessions()
         await refresh()
     }
 

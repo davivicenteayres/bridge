@@ -51,6 +51,8 @@ import Testing
             let said = try #require(run.together).lines.joined(separator: " ")
             for agent in run.agents { #expect(said.contains(agent.name), "\(agent.name): \(said)") }
             #expect(run.freedWindows == false && model.mode == .code)
+            #expect(model.plan.coming.count == count - at + 1, "whoever came is not offered again")
+            #expect(model.windowsAgents.count == count - at + 1)
         }
     }
 
@@ -97,6 +99,8 @@ import Testing
         let run = try await ended(model)
         #expect(words(run) == ["chegou", "não chegou"] + Array(repeating: "não saiu", count: count - 2))
         #expect(run.together?.title == "Chegou 1 de \(count) no Windows.")
+        #expect(model.windowsAgents.count == 1, "whoever went back is already there")
+        #expect(model.migrated.count == count - 1)
     }
 
     @Test func cancelingLeavesTheOthersWhereTheyWere() async throws {
