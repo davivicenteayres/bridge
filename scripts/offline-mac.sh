@@ -125,9 +125,9 @@ agents() { "$claude" agents --json --all; }
 field() { agents | python3 -c 'import json, sys; print("\n".join(str(a.get(sys.argv[1])) for a in json.load(sys.stdin)))' "$1"; }
 count() { agents | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'; }
 start() {
-  sandbox-exec -f "$work/only-here.sb" "$app/Contents/MacOS/KiwiBridge" --section agents >>"$work/app.log" 2>&1 &
+  sandbox-exec -f "$work/only-here.sb" "$app/Contents/MacOS/KiwiBridge" --section "$1" >>"$work/app.log" 2>&1 &
   pid=$!
-  press says "$1"
+  press says "$2"
   open "$app" || fail "não deu para trazer a Bridge para a frente"
   sleep 2
   open_now=$(pgrep -f "$app/Contents/MacOS/KiwiBridge" || true)
@@ -146,7 +146,7 @@ took() {
 
 step="abrir a Bridge"
 began
-start "Entrar com GitHub"
+start agents "Entrar com GitHub"
 took
 
 step="tentar entrar na conta, e seguir sem ela"
@@ -196,20 +196,25 @@ done
 
 step="desligar tudo"
 began
+press click "Ponte"
 press click "Desligar tudo"
 press click "Desligar agora, sem esperar"
 press says "1 agente estacionado no Mac"
 took
-[ "$(field pid)" = None ] || fail "o agente continua ligado"
+[ "$(count)" = 0 ] || fail "devia ter saído da lista, e há: $(agents)"
+[ -f "$talk" ] || fail "desligar apagou a conversa"
 
 step="fechar, abrir e retomar"
 quit
 began
-start "1 agente estacionado no Mac"
+start bridge "1 agente estacionado no Mac"
 press click "Retomar"
 press gone "agente estacionado no Mac"
 took
 [ "$(count)" = 1 ] && [ "$(field sessionId)" = "$session" ] && [ "$(field pid)" != None ] || fail "devia ter voltado o mesmo agente, e há: $(agents)"
+for said in "primeira conversa" "segunda conversa"; do
+  [ "$(grep '"type":"user"' "$talk" | grep -c "$said")" = 1 ] || fail "depois de Retomar, '$said' devia estar uma vez na conversa"
+done
 quit
 
 step="o corte chegou a quem a Bridge abre"
