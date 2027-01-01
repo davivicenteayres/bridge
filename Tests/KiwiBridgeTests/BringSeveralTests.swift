@@ -103,6 +103,17 @@ import Testing
         #expect(model.migrated.count == count - 1)
     }
 
+    @Test func nobodyCrossesUntilTheBridgeSeesWindowsFreed() async throws {
+        let model = try await model(3, [:])
+        model.bringHere()
+        _ = try await ended(model)
+        for _ in 0..<4000 where !model.busy.canCross {
+            Task { await model.refresh() }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.busy.canCross && model.mode == .game)
+    }
+
     @Test func cancelingLeavesTheOthersWhereTheyWere() async throws {
         let model = try await model(5, [:])
         model.bringHere()

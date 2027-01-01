@@ -114,7 +114,8 @@ final class AppModel {
     }
 
     var mode: BridgeStatus.Mode? { status?.mode }
-    var isSwitching: Bool { modeRun?.isRunning == true }
+    private var isSettling = false
+    var isSwitching: Bool { modeRun?.isRunning == true || isSettling }
 
     func setElo(_ on: Bool) {
         guard on, !isDemo, !isHomeClosed else {
@@ -283,10 +284,12 @@ final class AppModel {
     func runSwitch(to target: ModeTarget) async -> Bool {
         guard busy.canSwitchMode else { return false }
         modeRun = ModeRunState(target: target)
+        isSettling = true
         for await event in service.switchMode(to: target) {
             modeRun?.apply(event)
         }
-        await refresh()
+        await refreshAfterMove()
+        isSettling = false
         await refreshHistory()
         return modeRun?.result?.ok == true
     }
