@@ -107,6 +107,10 @@ struct KiwiBridgeApp: App {
         host?.account?.tellsHere = { model.homeComputer?.weAre($0) }
         host?.account?.tellsGone = { model.homeIsGone($0, name: $1, by: $2) }
         host?.account?.tellsJoined = { model.homeJoined($0) }
+        if let account = host?.account, !isDemo {
+            WaitingNotice.shared.begin()
+            account.tellsWaiting = { WaitingNotice.shared.tell($0) }
+        }
         host?.account?.tellGone()
         if host?.account == nil { model.homeComputer?.weAre(nil) }
         host?.start()

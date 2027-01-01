@@ -303,10 +303,15 @@ struct OpensAtLoginQuestion: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                GrowingButton("Agora não") { wasAsked = true }.buttonStyle(.glass).controlSize(.small)
+                GrowingButton("Agora não") {
+                    wasAsked = true
+                    WaitingNotice.shared.askPermission()
+                }
+                .buttonStyle(.glass).controlSize(.small)
                 GrowingButton("Abrir com o Mac") {
                     opens.set(true)
                     wasAsked = true
+                    WaitingNotice.shared.askPermission()
                 }
                 .buttonStyle(.glassProminent).controlSize(.small)
             }
