@@ -374,6 +374,16 @@ extension HostKeeper {
         await keeper.stop()
     }
 
+    @Test func whoIsInAnAccountCountsWithoutAnyComputer() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "host-keeper-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appending(path: "you.json"))
+        let entered = try #require(HostList.read(in: folder))
+        try Data("{}".utf8).write(to: folder.appending(path: "computers.json"))
+        #expect(HostList.read(in: folder) != entered)
+    }
+
     @Test func aListThatCannotBeReadStillCountsAsOne() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "host-keeper-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: folder) }

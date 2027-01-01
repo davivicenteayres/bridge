@@ -1,19 +1,29 @@
 import Foundation
 
 public struct HostList: Sendable, Equatable {
-    private let inode: UInt64
-    private let bytes: Int64
-    private let seconds: Int
-    private let nanoseconds: Int
+    private struct Facts: Equatable {
+        let inode: UInt64
+        let bytes: Int64
+        let seconds: Int
+        let nanoseconds: Int
+
+        init?(_ file: URL) {
+            var info = stat()
+            if lstat(file.path, &info) != 0 {
+                guard errno != ENOENT else { return nil }
+                info = stat()
+            }
+            (inode, bytes) = (info.st_ino, info.st_size)
+            (seconds, nanoseconds) = (info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        }
+    }
+
+    private let list: Facts?
+    private let aboutYou: Facts?
 
     public static func read(in folder: URL) -> HostList? {
-        var info = stat()
-        if lstat(folder.appending(path: "computers.json").path, &info) != 0 {
-            guard errno != ENOENT else { return nil }
-            info = stat()
-        }
-        return HostList(
-            inode: info.st_ino, bytes: info.st_size, seconds: info.st_mtimespec.tv_sec, nanoseconds: info.st_mtimespec.tv_nsec)
+        let (list, aboutYou) = (Facts(folder.appending(path: "computers.json")), Facts(folder.appending(path: "you.json")))
+        return list == nil && aboutYou == nil ? nil : HostList(list: list, aboutYou: aboutYou)
     }
 }
 

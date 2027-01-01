@@ -112,6 +112,29 @@ private struct TestKeys: HostKeys, Decodable {
         try await closes(keeper)
     }
 
+    @Test func whoEnteredAndJoinedNothingIsStillThereWhenItOpensAgain() async throws {
+        for _ in 0..<2 {
+            let said = Mutex<[String]>([])
+            let keeper = keeper(at: "entered") { line in said.withLock { $0.append(line) } }
+            var events = keeper.events.makeAsyncIterator()
+            await keeper.start()
+            #expect(await events.next() == .ready, "\(said.withLock { $0 })")
+            var (computers, you): ([HostComputer]?, HostYou?) = (nil, nil)
+            while computers == nil || you == nil, let event = await events.next() {
+                switch event {
+                case .computers(let all): computers = all
+                case .you(let one): you = one
+                case .closed:
+                    Issue.record("fechou: \(said.withLock { $0 })")
+                    return await keeper.stop()
+                default: break
+                }
+            }
+            #expect(computers?.isEmpty == true && you?.name == "Pessoa de Teste" && you?.provider == .github)
+            try await closes(keeper)
+        }
+    }
+
     @Test func withAListItOpensByItselfAndLeavesWithTheBridge() async throws {
         let said = Mutex<[String]>([])
         let keeper = keeper(at: "home") { line in said.withLock { $0.append(line) } }

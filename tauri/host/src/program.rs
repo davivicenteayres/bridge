@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::about_you::AboutYou;
+use crate::about_you::{AboutYou, is_in_an_account};
 use crate::account::{Desk as People, Here, Signs};
 use crate::client::{Call, Line, Server, ServerError, Web};
 use crate::computers::keep_telling;
@@ -90,8 +90,11 @@ pub fn run() -> ExitCode {
         list.as_ref().map_or_else(Peers::default, Roster::peers)
     });
     let waiting = list.as_ref().map_or(0, |list| list.waiting(now()).count());
-    let bridges = peers.machines().count() + waiting;
-    let verdict = verdict(mode, &is_privileged, bridges);
+    let is_in = list
+        .as_ref()
+        .is_some_and(|it| is_in_an_account(it.folder()));
+    let has_a_reason = is_in || waiting > 0 || peers.machines().next().is_some();
+    let verdict = verdict(mode, &is_privileged, has_a_reason);
     match verdict {
         Verdict::Privileged => {
             eprintln!("bridge-host: não abro como administrador nem como root.");
@@ -106,7 +109,7 @@ pub fn run() -> ExitCode {
 }
 
 fn tells_the_logins() -> ExitCode {
-    let verdict = verdict(Mode::Logins, &is_privileged(), 0);
+    let verdict = verdict(Mode::Logins, &is_privileged(), false);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
@@ -145,7 +148,8 @@ type ListRead = (Option<Roster<Keyring>>, Option<Heard>);
 
 fn read_list(mode: Mode, until: Until) -> Result<ListRead, String> {
     let folder = list_folder().ok_or("não achei a pasta de dados deste usuário")?;
-    let talks = until == Until::Bridge && (mode == Mode::Join || has_a_list(&folder));
+    let talks = until == Until::Bridge
+        && (mode == Mode::Join || has_a_list(&folder) || is_in_an_account(&folder));
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
     let heard = link.map(|(link, end, wishes)| (Talk { link, wishes }, end));
     let link = heard.as_ref().map(|(talk, _)| Arc::clone(&talk.link));
