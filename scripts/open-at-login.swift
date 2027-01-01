@@ -23,6 +23,21 @@ if words.count == 3, words[1] == "close", let pid = pid_t(words[2]) {
     }
     exit(1)
 }
+if words.count == 4, ["says", "press"].contains(words[1]), let pid = pid_t(words[2]) {
+    func read(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+    func find(_ element: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
+        let isButton = read(element, kAXRoleAttribute) as? String == kAXButtonRole
+        let shown = read(element, isButton ? kAXTitleAttribute : kAXValueAttribute) as? String
+        if isButton == (words[1] == "press"), shown == words[3] { return element }
+        guard depth < 20 else { return nil }
+        return (read(element, kAXChildrenAttribute) as? [AXUIElement] ?? []).lazy.compactMap { find($0, depth + 1) }.first
+    }
+    guard let found = find(AXUIElementCreateApplication(pid)) else { exit(1) }
+    exit(words[1] == "says" || AXUIElementPerformAction(found, kAXPressAction as CFString) == .success ? 0 : 1)
+}
 guard words.count == 3, ["login", "person"].contains(words[1]) else { exit(64) }
 let setup = NSWorkspace.OpenConfiguration()
 if words[1] == "login" {

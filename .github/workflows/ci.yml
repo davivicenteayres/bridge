@@ -231,6 +231,9 @@ jobs:
       - name: every other picture, on the oldest macOS the app runs on
         id: prints_rest
         run: scripts/prints-app.sh rest
+      - name: the disk image a person downloads, opened, copied from and opened again
+        timeout-minutes: 4
+        run: scripts/disk-mac.sh build/to-print
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
         with:

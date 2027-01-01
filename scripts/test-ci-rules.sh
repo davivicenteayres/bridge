@@ -227,6 +227,7 @@ for name in host tauri-checks; do
 done
 in_job mac "run: scripts/real-host.sh"
 in_job mac "run: scripts/pack-mac-app.sh build/handed"
+in_job mac-prints "run: scripts/disk-mac.sh build/to-print"
 engine_on_mac=$(job host-mac)
 grep -qx '        run: cargo test -p bridge-host -p bridge-core --locked' <<<"$engine_on_mac" || broken "o host / mac corre os testes do motor, e nada depois deles esconde a falha (T17159)"
 grep -qE '^      (- |  )if:' <<<"$engine_on_mac" && broken "nenhum passo do host / mac se pode pular (T17159)"
