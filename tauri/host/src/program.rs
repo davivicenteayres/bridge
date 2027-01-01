@@ -513,6 +513,9 @@ async fn serve(
             let tells = move |what| tells.unasked(&what);
             tokio::spawn(vouches.keep(in_front, link.in_sight(), tells));
         }
+        let tells = Arc::clone(&link);
+        let counts = hands.clone();
+        tokio::spawn(counts.keep_counting_guests(move |what| tells.unasked(&what)));
         settles = Some(Settler {
             hands: hands.clone(),
             ways: Arc::clone(&ways),

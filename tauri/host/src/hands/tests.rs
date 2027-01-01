@@ -342,6 +342,24 @@ async fn an_agent_opens_with_a_preset_and_a_project_of_this_computer() {
 }
 
 #[tokio::test]
+async fn one_opened_from_another_computer_counts_as_a_guest_while_it_lives() {
+    let list = r#"[
+ {"pid":4242,"id":"aa11bb99","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":3,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"doc-1","state":"working"},
+ {"pid":4243,"id":"aa11bb23","cwd":"/Users/dev/code/side-project","kind":"background","startedAt":2,"sessionId":"5d86d518-b982-4015-a022-6f47f914e502","name":"side-project-b2","state":"working"}
+]"#;
+    let desk = Desk::new(list, true, Box::new(|| Ok(None)));
+    desk.place.with_choices();
+    assert_eq!(desk.hands.0.guests().await, Ok(0));
+    assert!(desk.runner.calls().is_empty());
+    let asked = serde_json::json!({"kind": "claude", "preset": "docs", "project": "side-project"});
+    let opened = open(&desk, asked).await;
+    assert!(matches!(opened, Outcome::Opened(_)), "{opened:?}");
+    assert_eq!(desk.hands.0.guests().await, Ok(1));
+    desk.stop(WORKING).await;
+    assert_eq!(desk.hands.0.guests().await, Ok(0));
+}
+
+#[tokio::test]
 async fn nothing_outside_the_lists_of_this_computer_is_opened() {
     let desk = Desk::usual();
     desk.place.with_choices();
