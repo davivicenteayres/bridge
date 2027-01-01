@@ -264,10 +264,10 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>, H: Settles> Touch<L, S, H> {
         if bridges.is_empty() && out.is_empty() && mail.is_empty() {
             return None;
         }
-        let controllers = self.host.controllers().await;
+        let who_controls = self.host.who_controls().await;
         let with = With {
             bridges,
-            controllers: &controllers,
+            who_controls: &who_controls,
             out,
             mail: &mail,
         };

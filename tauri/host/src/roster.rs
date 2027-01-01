@@ -423,6 +423,12 @@ impl<K: Keys> Roster<K> {
         met.map(Bridge::machine).collect()
     }
 
+    pub fn who_controls(&self) -> BTreeMap<MachineId, bool> {
+        let bridges = self.body.bridges.iter();
+        let controls = |bridge: &Bridge| bridge.theirs.role == KeptRole::Controls;
+        bridges.map(|it| (it.machine(), controls(it))).collect()
+    }
+
     pub fn waiting(&self, now: u64) -> impl Iterator<Item = MachineId> {
         let waiting = self
             .body

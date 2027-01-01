@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 
@@ -28,13 +29,19 @@ fn post(scene: &Scene, at: usize) -> Post<Loses, impl Fn(&str) -> Vec<u8>> {
 struct Two {
     scene: Scene,
     ids: [MachineId; 2],
+    who_controls: BTreeMap<MachineId, bool>,
 }
 
 impl Two {
     async fn new() -> Self {
         let scene = scene([Role::Controls, Role::Receives]).await;
         let ids = [0, 1].map(|at| scene.safes[at].identity());
-        Self { scene, ids }
+        let who_controls = BTreeMap::from([(ids[0], true), (ids[1], false)]);
+        Self {
+            scene,
+            ids,
+            who_controls,
+        }
     }
 
     async fn round<L: Line, S: Fn(&str) -> Vec<u8>>(
@@ -47,7 +54,7 @@ impl Two {
         let ours = address_of(self.ids[at], 5000);
         let with = With {
             bridges: &bridges,
-            controllers: &BTreeSet::from([self.ids[0]]),
+            who_controls: &self.who_controls,
             out: &BTreeSet::new(),
             mail: &BTreeMap::new(),
         };
@@ -294,6 +301,22 @@ async fn the_server_hears_who_only_receives() {
     assert_eq!(seen["machines"][0]["isForgotten"], false, "{seen}");
     assert_eq!(seen["mayCancel"], true);
     drop(fake);
+}
+
+#[tokio::test]
+async fn a_bridge_whose_role_is_not_known_is_not_said() {
+    let mut two = Two::new().await;
+    let known = std::mem::take(&mut two.who_controls);
+    let (place, _fake) = accounts_with(two.ids).await;
+    let mut mac = post(&two.scene, 0);
+    *mac.server.line_mut() = line_to(&place, None);
+    let heard = Rc::clone(&mac.server.line().heard);
+    let has_said = || heard.borrow().iter().any(|it| it == "/v1/say-bridge");
+    two.round(0, &mut mac, NOW).await;
+    assert!(!has_said());
+    two.who_controls = known;
+    two.round(0, &mut mac, NOW).await;
+    assert!(has_said(), "said as soon as it is known");
 }
 
 #[test]

@@ -46,7 +46,7 @@ struct Left {
 
 pub struct With<'a> {
     pub bridges: &'a BTreeSet<MachineId>,
-    pub controllers: &'a BTreeSet<MachineId>,
+    pub who_controls: &'a BTreeMap<MachineId, bool>,
     pub out: &'a BTreeSet<MachineId>,
     pub mail: &'a BTreeMap<MachineId, Mail>,
 }
@@ -185,12 +185,15 @@ impl<L: Line, S: Fn(&str) -> Vec<u8>> Post<L, S> {
             round.has_news |= self.key_sent.is_none();
             self.send_key(now).await?;
         }
-        for machine in wanted.bridges {
-            if with.iter().all(|it| it.machine != *machine) {
-                round.has_news |= !self.said.contains_key(machine);
+        for &machine in wanted.bridges {
+            let Some(&other_controls) = wanted.who_controls.get(&machine) else {
+                continue;
+            };
+            if with.iter().all(|it| it.machine != machine) {
+                round.has_news |= !self.said.contains_key(&machine);
                 let bridged = Bridged {
-                    machine: *machine,
-                    other_controls: wanted.controllers.contains(machine),
+                    machine,
+                    other_controls,
                 };
                 self.say_bridge(bridged, now).await?;
             }

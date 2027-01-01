@@ -58,8 +58,8 @@ pub trait Members: Send + Sync {
     fn who_forgot_us(&self) -> Vec<ForgotYou> {
         Vec::new()
     }
-    fn controllers(&self) -> BTreeSet<MachineId> {
-        BTreeSet::new()
+    fn who_controls(&self) -> BTreeMap<MachineId, bool> {
+        BTreeMap::new()
     }
     fn mail(&self) -> BTreeMap<MachineId, Mail> {
         BTreeMap::new()
@@ -236,8 +236,8 @@ impl<K: JoinKeys + Send> Members for Book<K> {
         self.list().who_forgot_us().collect()
     }
 
-    fn controllers(&self) -> BTreeSet<MachineId> {
-        self.list().controllers()
+    fn who_controls(&self) -> BTreeMap<MachineId, bool> {
+        self.list().who_controls()
     }
 
     fn mail(&self) -> BTreeMap<MachineId, Mail> {

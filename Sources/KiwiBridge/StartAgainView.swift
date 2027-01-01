@@ -36,7 +36,7 @@ struct StartAgainView: View {
                             : "Se não foi você, esqueça \(it). Continuam as pontes com quem ainda não esqueceu este computador.")
                 } else {
                     Text("Ele só recebe agentes, por isso este computador continua na sua conta. Esqueça \(it) aqui também.")
-                    Text("Para juntar os dois de novo, corra nele `bridge-host start-over` e depois `bridge-host join`.")
+                    Text("Para juntar os dois de novo, rode nele `bridge-host start-over` e depois `bridge-host join`.")
                 }
                 if let problem { Text(problem).foregroundStyle(.decideText) }
                 HStack(spacing: 8) {

@@ -397,8 +397,8 @@ impl Host {
         self.of_members(|members| members.who_forgot_us()).await
     }
 
-    pub async fn controllers(self: &Arc<Self>) -> BTreeSet<MachineId> {
-        self.of_members(|members| members.controllers()).await
+    pub async fn who_controls(self: &Arc<Self>) -> BTreeMap<MachineId, bool> {
+        self.of_members(|members| members.who_controls()).await
     }
 
     async fn of_members<T: Default + Send + 'static>(

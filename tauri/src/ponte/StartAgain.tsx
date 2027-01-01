@@ -51,7 +51,7 @@ export function StartAgain({
                 aqui também.
               </p>
               <p>
-                Para juntar os dois de novo, corra nele <code>bridge-host start-over</code> e depois{" "}
+                Para juntar os dois de novo, rode nele <code>bridge-host start-over</code> e depois{" "}
                 <code>bridge-host join</code>.
               </p>
             </>
