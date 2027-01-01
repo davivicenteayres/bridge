@@ -98,6 +98,7 @@ test("Ajustes has one card per group, in order, and the connection names the oth
     "No terminal",
     "Log",
     "Aparência",
+    "Apagar os dados da Bridge neste computador",
   ]);
   expect(page).toContain('role="switch"');
 });

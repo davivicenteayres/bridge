@@ -139,6 +139,14 @@ impl OpensWithWindows {
             std::env::var("SystemRoot").ok(),
         ))
     }
+
+    pub async fn turn_off(&self) -> Result<(), String> {
+        if self.0.available() {
+            self.0.set(false).await
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[tauri::command]

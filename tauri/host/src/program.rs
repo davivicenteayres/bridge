@@ -134,7 +134,7 @@ pub fn run() -> ExitCode {
 
 fn erases(how: Erase) -> ExitCode {
     if !matches!(is_privileged(), Ok(false)) {
-        eprintln!("bridge-host: não abro como administrador nem como root.");
+        here::refuses_an_administrator(how == Erase::Now { in_a_box: true });
         return ExitCode::from(Verdict::Privileged.exit_code());
     }
     let Some(ground) = data_folder().map(here::ground) else {

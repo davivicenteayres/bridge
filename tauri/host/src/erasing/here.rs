@@ -18,6 +18,8 @@ const ANSWERS_IN: Duration = Duration::from_secs(20);
 const WITH_A_NOTE: u8 = 6;
 const STAYED: u8 = 7;
 const TITLE: &str = "Bridge";
+const LATER: &str = "O programa sai mesmo assim. Para apagar os dados depois, instale a Bridge de novo e \
+                     abra os Ajustes.";
 
 pub struct Real {
     pub accounts: Option<&'static str>,
@@ -110,7 +112,7 @@ pub fn says(told: &Result<Erased, Stays>, ground: &Ground, in_a_box: bool) -> Ex
         Err(why) => why.lines(),
     };
     if in_a_box {
-        shows(&lines.join("\n\n"));
+        in_the_box(lines, told.is_err());
     } else {
         lines.iter().for_each(|it| println!("{it}"));
     }
@@ -119,6 +121,22 @@ pub fn says(told: &Result<Erased, Stays>, ground: &Ground, in_a_box: bool) -> Ex
         Ok(_) => ExitCode::from(WITH_A_NOTE),
         Err(_) => ExitCode::from(STAYED),
     }
+}
+
+pub fn refuses_an_administrator(in_a_box: bool) {
+    let why = "A Bridge não apaga os dados como administrador. Nada foi apagado.";
+    if in_a_box {
+        in_the_box(vec![why.to_owned()], true);
+    } else {
+        eprintln!("bridge-host: {why}");
+    }
+}
+
+fn in_the_box(mut lines: Vec<String>, has_stayed: bool) {
+    if has_stayed {
+        lines.push(LATER.to_owned());
+    }
+    shows(&lines.join("\n\n"));
 }
 
 #[cfg(windows)]
@@ -207,7 +225,7 @@ impl super::Held {
             lines.push(
                 here_or(
                     "Espere acabar, ou recomece antes: bridge-host start-over",
-                    "Espere acabar, resolva no cartão do agente, ou recomece do zero antes.",
+                    "Espere acabar, ou resolva no cartão do agente, na aba Ponte.",
                 )
                 .to_owned(),
             );
@@ -216,7 +234,7 @@ impl super::Held {
             lines.push(
                 here_or(
                     "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado antes: bridge-host install --set-aside",
-                    "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado na Bridge e tente de novo.",
+                    "Não consigo ler o registro de uma mudança de agente. Ponha-o de lado na aba Ponte e tente de novo.",
                 )
                 .to_owned(),
             );
