@@ -7,7 +7,7 @@ use bridge_core::autostart::{
 };
 use bridge_core::instance::Alone;
 use bridge_core::log::{self, Area, Level, exit_reason};
-use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks, quit_text};
+use bridge_core::tray_menu::{TrayAsk, TrayAskMessage, TrayAsks, open_text, quit_text};
 use tauri::ipc::Channel;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -21,6 +21,7 @@ const WINDOW: &str = "main";
 const OPEN: &str = "abrir";
 const MODE: &str = "modo";
 const QUIT: &str = "sair";
+const TRAY: &str = "bridge";
 
 #[derive(Default)]
 pub struct Tray(AtomicBool);
@@ -41,7 +42,7 @@ impl PageHidden {
 pub struct ModeItem(Mutex<Option<MenuItem<Wry>>>);
 
 #[derive(Default)]
-pub struct QuitItem(Mutex<Option<MenuItem<Wry>>>);
+pub struct OthersItems(Mutex<Vec<MenuItem<Wry>>>);
 
 #[derive(Default)]
 pub struct Asks(Mutex<TrayAsks<Channel<TrayAskMessage>>>);
@@ -84,23 +85,38 @@ pub fn refresh_mode(app: &AppHandle) {
     }
 }
 
-fn refresh_quit(app: &AppHandle) {
-    let answers = app
-        .try_state::<Host>()
-        .is_some_and(|host| host.answers_others());
-    let item = app.try_state::<QuitItem>().and_then(|item| {
-        item.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    });
-    if let Some(item) = item
-        && let Err(error) = item.set_text(quit_text(answers))
-    {
+fn refresh_others(app: &AppHandle) {
+    let host = app.try_state::<Host>();
+    let says = host.as_ref().map(|host| host.others());
+    let Some(others) = says else { return };
+    let item = |id: &str| {
+        let items = app.try_state::<OthersItems>()?;
+        let items = items.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = items.iter().find(|item| item.id().as_ref() == id);
+        let found = found.cloned();
+        drop(items);
+        found
+    };
+    let texts = [
+        (QUIT, quit_text(others.answers)),
+        (OPEN, open_text(others.someone_waits)),
+    ];
+    for (id, text) in texts {
+        if let Some(item) = item(id) {
+            log_if_wrong(item.set_text(text));
+        }
+    }
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        log_if_wrong(tray.set_tooltip(Some(others.line)));
+    }
+}
+
+fn log_if_wrong(done: tauri::Result<()>) {
+    if let Err(error) = done {
         log::write(
             Level::Error,
             Area::App,
-            &format!("Não deu pra trocar o item Sair da bandeja: {error}"),
+            &format!("Não deu pra atualizar a bandeja: {error}"),
         );
     }
 }
@@ -170,12 +186,12 @@ fn begin_closing(app: &AppHandle) {
     }
 }
 
-fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, MenuItem<Wry>)> {
-    let open = MenuItem::with_id(app, OPEN, "Abrir a Bridge", true, None::<&str>)?;
+fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, Vec<MenuItem<Wry>>)> {
+    let open = MenuItem::with_id(app, OPEN, open_text(false), true, None::<&str>)?;
     let mode = MenuItem::with_id(app, MODE, TrayAsk::Free.item_text(), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, QUIT, quit_text(false), true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &mode, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("bridge")
+    let mut tray = TrayIconBuilder::with_id(TRAY)
         .tooltip("Bridge")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -199,17 +215,19 @@ fn install(app: &AppHandle) -> tauri::Result<(MenuItem<Wry>, MenuItem<Wry>)> {
                     (MouseButton::Left, MouseButtonState::Up) => show(tray.app_handle()),
                     (MouseButton::Right, MouseButtonState::Down) => {
                         refresh_mode(tray.app_handle());
-                        refresh_quit(tray.app_handle());
+                        refresh_others(tray.app_handle());
                     }
                     _ => {}
                 }
+            } else if let TrayIconEvent::Enter { .. } = event {
+                refresh_others(tray.app_handle());
             }
         });
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
-    Ok((mode, quit))
+    Ok((mode, vec![open, quit]))
 }
 
 pub fn start(app: &AppHandle, demo: bool) {
@@ -219,12 +237,15 @@ pub fn start(app: &AppHandle, demo: bool) {
         starts_in_the_tray(std::env::args()),
     );
     let mode_item = ModeItem::default();
-    let quit_item = QuitItem::default();
+    let others_items = OthersItems::default();
     let has_tray = wanted
         && match install(app) {
-            Ok((mode, quit)) => {
+            Ok((mode, others)) => {
                 *mode_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(mode);
-                *quit_item.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(quit);
+                *others_items
+                    .0
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = others;
                 true
             }
             Err(error) => {
@@ -241,7 +262,7 @@ pub fn start(app: &AppHandle, demo: bool) {
     app.manage(Tray(AtomicBool::new(has_tray)));
     app.manage(PageHidden::default());
     app.manage(mode_item);
-    app.manage(quit_item);
+    app.manage(others_items);
     app.manage(Asks::default());
     if wanted && !has_tray && starts_in_the_tray(std::env::args()) {
         show(app);

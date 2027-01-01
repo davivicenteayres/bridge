@@ -69,6 +69,12 @@ fn held(screen: &Mutex<Screen>) -> MutexGuard<'_, Screen> {
     screen.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+pub struct Others {
+    pub answers: bool,
+    pub someone_waits: bool,
+    pub line: String,
+}
+
 pub struct Host {
     keeper: Option<Arc<HostKeeper>>,
     screen: Arc<Mutex<Screen>>,
@@ -120,8 +126,12 @@ impl Host {
         }
     }
 
-    pub fn answers_others(&self) -> bool {
-        self.answering.others()
+    pub fn others(&self) -> Others {
+        Others {
+            answers: self.answering.others(),
+            someone_waits: self.answering.someone_waits(),
+            line: self.answering.line(),
+        }
     }
 
     pub fn stop(&self) {

@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 
@@ -34,29 +35,83 @@ pub const fn quit_text(answers_others: bool) -> &'static str {
     }
 }
 
-#[derive(Debug, Default)]
-pub struct Answering {
-    has_others: AtomicBool,
-    is_cut: AtomicBool,
+pub const fn open_text(someone_waits: bool) -> &'static str {
+    if someone_waits {
+        "Abrir a Bridge (um computador espera a sua autorização)"
+    } else {
+        "Abrir a Bridge"
+    }
 }
 
+#[derive(Debug, Default)]
+struct Seen {
+    joined: Vec<String>,
+    answering: BTreeMap<String, bool>,
+    is_cut: bool,
+    someone_waits: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Answering(Mutex<Seen>);
+
 impl Answering {
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn hear(&self, told: &Told) {
+        let mut seen = self.seen();
         match told {
             Told::Computers(all) => {
-                let has_others = all.iter().any(|one| one["waiting"] != true);
-                self.has_others.store(has_others, Ordering::Relaxed);
+                let joined = all.iter().filter(|one| one["waiting"] != true);
+                seen.joined = joined
+                    .filter_map(|one| one["machine"].as_str().map(str::to_owned))
+                    .collect();
             }
             Told::Standing(standing) => {
-                let is_cut = standing == "cut" || standing == "anotherAccount";
-                self.is_cut.store(is_cut, Ordering::Relaxed);
+                seen.is_cut = standing == "cut" || standing == "anotherAccount";
+            }
+            Told::Path(path) => {
+                if let Some(machine) = path["machine"].as_str() {
+                    let answers = matches!(path["how"].as_str(), Some("direct" | "internet"));
+                    seen.answering.insert(machine.to_owned(), answers);
+                }
+            }
+            Told::VouchAsked(asked) => {
+                seen.someone_waits = asked.as_array().is_some_and(|all| !all.is_empty());
+            }
+            Told::Closed { .. } => {
+                seen.answering.clear();
+                seen.someone_waits = false;
             }
             _ => {}
         }
     }
 
     pub fn others(&self) -> bool {
-        self.has_others.load(Ordering::Relaxed) && !self.is_cut.load(Ordering::Relaxed)
+        let seen = self.seen();
+        !seen.joined.is_empty() && !seen.is_cut
+    }
+
+    pub fn someone_waits(&self) -> bool {
+        self.seen().someone_waits
+    }
+
+    pub fn line(&self) -> String {
+        let seen = self.seen();
+        if seen.joined.is_empty() {
+            return "Bridge".to_owned();
+        }
+        let seeing = seen
+            .joined
+            .iter()
+            .filter(|machine| !seen.is_cut && seen.answering.get(*machine) == Some(&true))
+            .count();
+        match seeing {
+            0 => "Bridge: nenhum dos seus outros computadores está vendo este".to_owned(),
+            1 => "Bridge: à vista de 1 computador".to_owned(),
+            many => format!("Bridge: à vista de {many} computadores"),
+        }
     }
 }
 
@@ -126,6 +181,33 @@ mod tests {
         assert_eq!(TrayAsk::for_mode(&mode(true)), TrayAsk::Wake);
         assert_eq!(TrayAsk::Free.item_text(), "Liberar o Windows");
         assert_eq!(TrayAsk::Wake.item_text(), "Religar o Windows");
+    }
+
+    #[test]
+    fn the_tray_only_says_it_is_seen_by_who_really_answers() {
+        let one = serde_json::json!({"machine": "1", "waiting": false});
+        let two = serde_json::json!({"machine": "2", "waiting": false});
+        let path = |machine: &str, how: &str| {
+            Told::Path(serde_json::json!({"machine": machine, "how": how, "lastSeen": null}))
+        };
+        let answering = Answering::default();
+        assert_eq!(answering.line(), "Bridge");
+        answering.hear(&Told::Computers(vec![one, two]));
+        assert!(answering.line().contains("nenhum"));
+        answering.hear(&path("1", "direct"));
+        assert_eq!(answering.line(), "Bridge: à vista de 1 computador");
+        answering.hear(&path("2", "internet"));
+        assert_eq!(answering.line(), "Bridge: à vista de 2 computadores");
+        answering.hear(&path("1", "none"));
+        assert_eq!(answering.line(), "Bridge: à vista de 1 computador");
+        answering.hear(&Told::Standing("cut".into()));
+        assert!(answering.line().contains("nenhum"));
+        assert!(!answering.someone_waits());
+        answering.hear(&Told::VouchAsked(serde_json::json!([{"request": 4}])));
+        assert!(answering.someone_waits());
+        answering.hear(&Told::VouchAsked(serde_json::json!([])));
+        assert!(!answering.someone_waits());
+        assert_ne!(open_text(true), open_text(false));
     }
 
     #[test]
