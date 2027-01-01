@@ -28,6 +28,9 @@ function Push-Linux {
 }
 
 try {
+  $known = "$profileFolder\AppData\Roaming\KiwiBridge\computers"
+  New-Item -ItemType Directory -Force -Path $known | Out-Null
+  foreach ($file in "computers.json", "you.json") { Copy-Item -LiteralPath "$place\home\AppData\Roaming\KiwiBridge\computers\$file" -Destination $known }
   $sets = @("USERNAME=kb-person", "BRIDGE_LANGUAGE=pt", "USERPROFILE=$profileFolder", "HOMEPATH=\Users\kb-person", "APPDATA=$profileFolder\AppData\Roaming", "LOCALAPPDATA=$profileFolder\AppData\Local", "TEMP=$profileFolder\AppData\Local\Temp", "TMP=$profileFolder\AppData\Local\Temp")
   $null = Start-Process -FilePath "$place\bin\person.exe" -ArgumentList (@("$place\home", "$($sets.Count)") + $sets + @("$PSScriptRoot\bridge.exe")) -WindowStyle Hidden -PassThru -RedirectStandardError "$PSScriptRoot\bridge-stderr.txt"
   $script:found = $null
@@ -57,6 +60,7 @@ try {
 catch {
   $why = $_
   try { (Save-Window "ponte-failed").Dispose() } catch { Write-Host "sem imagem da falha: $($_.Exception.Message)" }
+  Write-Host "a correr: $((Get-Process -Name 'bridge*' -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Id)" }) -join ', ')"
   foreach ($log in "$PSScriptRoot\bridge-stderr.txt", "$profileFolder\AppData\Local\Bridge\Logs\bridge.log") {
     if (Test-Path -LiteralPath $log) { Write-Host "--- $log"; Get-Content -LiteralPath $log -Encoding UTF8 -Tail 60 | Write-Host }
   }
