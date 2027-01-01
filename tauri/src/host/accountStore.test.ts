@@ -142,6 +142,7 @@ test("a login with no answer says so, goes on trying, and stops for good when gi
   store.hear({ kind: "opens", errand: 1 });
   expect(store.read().login).toBeNull();
   expect(fronts).toEqual([]);
+  await settle();
   store.login("github");
   expect(store.read()).toMatchObject({ isSilent: false, hasGivenUp: false });
   await settle();
