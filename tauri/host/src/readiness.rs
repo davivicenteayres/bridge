@@ -83,7 +83,7 @@ async fn in_its_account(claude: &ClaudeHost, runner: &dyn CommandRunner) -> Know
     }
 }
 
-const HALFWAY: &str = "Uma instalação ficou a meio. Para a terminar, rode outra vez, no programa que baixou: bridge-host install";
+const HALFWAY: &str = "Uma instalação ficou pela metade. Para a terminar, rode outra vez, no programa que baixou: bridge-host install";
 
 pub struct Around<'a, S> {
     pub system: &'a S,

@@ -26,7 +26,7 @@ const MAY_STAY_STOPPED: &str =
 const LEAVES: &str = "Tirar a Bridge mesmo assim?";
 const NOBODY_TO_ASK: &str =
     "Nada mudou. Para a tirar sem esta pergunta: bridge-host uninstall --anyway";
-const TORN: &str = "O registo de uma mudança de agente está estragado, e sem o ler não atualizo. Posso pô-lo de \
+const TORN: &str = "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. Posso pô-lo de \
                     lado e continuar: fica guardado no disco, mas a Bridge deixa de acompanhar essa mudança.";
 const SETS_ASIDE: &str = "Pôr de lado e atualizar?";
 const NOBODY_TO_SET_ASIDE: &str =
@@ -241,7 +241,17 @@ pub async fn may_set_aside(anyway: bool, screen: &impl Screen) -> bool {
     }
 }
 
-pub async fn may_leave(moves: Moves, anyway: bool, screen: &impl Screen) -> bool {
+impl Moves {
+    pub fn were_all_in(&self, shown: &Self) -> bool {
+        match (self, shown) {
+            (Self::None, _) | (Self::NotSure, Self::NotSure) => true,
+            (Self::These(now), Self::These(shown)) => now.iter().all(|it| shown.contains(it)),
+            (Self::NotSure | Self::These(_), _) => false,
+        }
+    }
+}
+
+pub async fn may_leave(moves: &Moves, anyway: bool, screen: &impl Screen) -> bool {
     match moves {
         Moves::None => return true,
         Moves::NotSure => screen.say(NOT_SURE),

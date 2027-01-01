@@ -266,13 +266,20 @@ fn adopt(world: &impl World, places: &Places, unit: &str, sum: &str) -> Result<D
         settle(places, sum)?;
         return Ok(Done::AlreadyThere);
     }
-    if places.unit.exists() {
+    let had_service = places.unit.exists();
+    if had_service {
         clears(world)?;
     } else {
         world.closes_the_door()?;
+        world.is_still_free()?;
     }
     if !is_same {
-        write(&places.unit, unit.as_bytes(), 0o644).map_err(|_| Refused::NotWritten)?;
+        if write(&places.unit, unit.as_bytes(), 0o644).is_err() {
+            if had_service {
+                let _ = world.starts();
+            }
+            return Err(Refused::NotWritten);
+        }
         after(world, Step::UnitWritten)?;
     }
     if !opens(world, sum) {

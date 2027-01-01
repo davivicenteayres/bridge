@@ -112,7 +112,7 @@ async fn nobody_is_kept_from_leaving_but_they_are_asked_when_it_is_not_sure() {
         (one(), true, None, true, 2),
     ] {
         let paper = Paper::that_types(types.as_slice());
-        assert_eq!(may_leave(moves, anyway, &paper).await, leaves);
+        assert_eq!(may_leave(&moves, anyway, &paper).await, leaves);
         let said = paper.said.borrow();
         assert_eq!(said.len(), says, "{said:?}");
         let tells_how = said.last().is_some_and(|it| it.contains("--anyway"));
@@ -203,4 +203,21 @@ fn a_service_that_does_not_answer_is_not_taken_for_a_moving_agent() {
     };
     assert_eq!(installer.closes_the_door(), Ok(()));
     assert_eq!(installer.what_moves(), Moves::None);
+}
+
+#[test]
+fn only_what_the_question_did_not_show_is_asked_again() {
+    let these = |all: &[&str]| Moves::These(all.iter().map(|it| (*it).to_owned()).collect());
+    for (now, shown, were) in [
+        (Moves::None, Moves::None, true),
+        (Moves::None, these(&["a"]), true),
+        (Moves::NotSure, Moves::NotSure, true),
+        (Moves::NotSure, these(&["a"]), false),
+        (these(&["a"]), Moves::NotSure, false),
+        (these(&["a"]), Moves::None, false),
+        (these(&["a"]), these(&["a", "b"]), true),
+        (these(&["a", "b"]), these(&["a"]), false),
+    ] {
+        assert_eq!(now.were_all_in(&shown), were, "{now:?} {shown:?}");
+    }
 }
