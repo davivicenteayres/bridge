@@ -40,6 +40,12 @@ struct ProjectFolder: Sendable {
             + "pra ver, rode `git show \(kept.prefix(10))` nessa pasta."
     }
 
+    static func joined(_ why: String, _ kept: String?) -> String { kept.map { "\(why). \($0)" } ?? why }
+
+    static func saying(_ undo: () async throws(CrossingError) -> String?) async -> String {
+        do { return joined("", try await undo()) } catch { return ". \(error.description)" }
+    }
+
     struct Unsaved: Error { let why: String }
 
     private func one(_ arguments: [String]) async throws(Unsaved) -> String {

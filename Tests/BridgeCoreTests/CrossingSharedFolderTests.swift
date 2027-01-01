@@ -188,6 +188,47 @@ import Testing
         #expect(try await NativeWorld.sh(moved.folder, "git status --porcelain").isEmpty)
     }
 
+    @Test(arguments: [false, true], ["echo tarde >> a.txt", "echo tarde > b.txt", "echo tarde > c.txt && git add c.txt"])
+    func whatIsWrittenBeforeTheCodeArrivesStaysInTheFolder(goesBack: Bool, does: String) async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        if goesBack { _ = try await engine.cross(world.agent).get() }
+        let folder = goesBack ? world.windows.repo : world.agent.macFolder
+        let meanwhile: @Sendable () async -> Void = { _ = try? await NativeWorld.sh(folder, does) }
+        if goesBack { world.mac.state.withLock { $0.onStop = meanwhile } } else { world.windows.state.withLock { $0.onStop = meanwhile } }
+        let error = goesBack ? await engine.sendBack(world.agent.sessionID).failureValue : await engine.cross(world.agent).failureValue
+        #expect("\(error.map(\.description) ?? "")".contains("ganhou mudanças sem commit"))
+        #expect(try await NativeWorld.sh(folder, "git status --porcelain | wc -l").contains("1"))
+        #expect(try await NativeWorld.sh(folder, "cat a.txt b.txt c.txt 2>/dev/null || true").contains("tarde"))
+        #expect(try await NativeWorld.sh(folder, "git for-each-ref refs/kiwibridge/guardado refs/kiwibridge/chegada").isEmpty)
+        #expect(world.mac.state.withLock { $0.alive } == goesBack && world.windows.isAwake == !goesBack)
+    }
+
+    @Test func aCommitMadeOnTheMacBeforeTheCodeArrivesIsNotLost() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let folder = world.agent.macFolder
+        world.windows.state.withLock {
+            $0.onStop = { _ = try? await NativeWorld.sh(folder, "git checkout -q -b t12-fix && echo tarde > c.txt && git add . && git commit -qm tarde") }
+        }
+        #expect(await engine.cross(world.agent).failureValue != nil)
+        #expect(try await NativeWorld.sh(folder, "git log -1 --format=%s t12-fix") == "tarde")
+        #expect(world.windows.isAwake)
+    }
+
+    @Test(arguments: [nil, "guardado em x"]) func theErrorNeverLosesWhereItWasKept(kept: String?) async {
+        let said = await ProjectFolder.saying { () async throws(CrossingError) in kept }
+        #expect(said == (kept.map { ". \($0)" } ?? ""))
+        let failed = await ProjectFolder.saying { () async throws(CrossingError) -> String? in
+            throw .failed(.bringCode, ProjectFolder.joined("não deu", kept))
+        }
+        #expect(failed.contains("não deu") && kept.map { failed.contains($0) } != false)
+    }
+
     @Test(arguments: [false, true]) func undoingAFolderNobodyTouchedKeepsNothingAside(goesBack: Bool) async throws {
         let moved = try await Self.move([], goesBack: goesBack, undone: true)
         defer { moved.clean() }

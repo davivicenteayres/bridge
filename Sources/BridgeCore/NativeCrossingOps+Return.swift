@@ -164,8 +164,8 @@ extension NativeCrossingOps {
         for args in steps {
             let r = await g(args)
             if !r.succeeded {
-                _ = try? await undoSendCode(a, code, was)
-                throw .failedBack(.sendCode, "git \(args[0]) falhou no Windows: \(MacCrossingSide.why(r))")
+                let undone = await ProjectFolder.saying { () async throws(CrossingError) in try await undoSendCode(a, code, was) }
+                throw .failedBack(.sendCode, "git \(args[0]) falhou no Windows: \(MacCrossingSide.why(r))\(undone)")
             }
         }
         return was
@@ -196,7 +196,8 @@ extension NativeCrossingOps {
         }
         _ = await windows.git(["update-ref", "-d", macSide.incomingRef(a)], in: folder)
         if !problems.isEmpty {
-            throw .failedBack(.sendCode, "não consegui pôr o repo do Windows como estava: \(problems.joined(separator: "; "))")
+            throw .failedBack(
+                .sendCode, ProjectFolder.joined("não consegui pôr o repo do Windows como estava: \(problems.joined(separator: "; "))", kept))
         }
         return kept
     }
