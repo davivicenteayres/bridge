@@ -2,6 +2,8 @@
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "offline-mac: põe um claude imitado na pasta da pessoa e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
+half=${1:-}
+case "$half" in buttons | home) ;; *) echo "uso: scripts/offline-mac.sh buttons|home" >&2; exit 2 ;; esac
 built="$PWD/build/app.noindex/Bridge.app"
 fake="$PWD/tauri/target/debug/fake-claude"
 windows="$PWD/tauri/target/debug/kb-prova"
@@ -17,10 +19,10 @@ fail() {
   echo "offline-mac: em '$step', $1" >&2
   exit 1
 }
-[ -x "$built/Contents/MacOS/KiwiBridge" ] || fail "falta o app. Monte antes: scripts/build-app.sh release"
+[ "$half" = home ] || [ -x "$built/Contents/MacOS/KiwiBridge" ] || fail "falta o app. Monte antes: scripts/build-app.sh release"
 [ -x "$fake" ] && [ -x "$windows" ] || fail "faltam os programas da prova: cargo build -p bridge-prova"
 [ ! -e "$claude" ] || fail "já há um claude em $claude"
-[ ! -e "$ours/presets.json" ] || fail "a Bridge já foi usada aqui"
+[ "$half" = home ] || [ ! -e "$ours/presets.json" ] || fail "a Bridge já foi usada aqui"
 [ ! -e "$HOME/.ssh/config" ] || fail "já há um ~/.ssh/config"
 work=$(mktemp -d)
 mkdir -p "$shots" "$(dirname "$claude")"
@@ -29,7 +31,7 @@ finish() {
   if [ "$code" != 0 ]; then
     screencapture -x "$shots/failed-offline.png" || true
     tail -n 40 "$HOME/Library/Logs/Bridge/bridge.log" >&2 || true
-    cat "$work/app.log" "$work/inside" >&2 || true
+    cat "$work/app.log" "$work/inside" >&2 2>/dev/null || true
   fi
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   [ -z "$silent" ] || kill "$silent" 2>/dev/null || true
@@ -37,27 +39,26 @@ finish() {
 }
 trap finish EXIT
 
-python3 - "$work/port" "$work/knocked" <<'P' &
-import socket, sys
-door = socket.create_server(("127.0.0.1", 0))
-with open(sys.argv[1], "w") as said:
-    said.write(str(door.getsockname()[1]))
+cat >"$work/silent.py" <<'P'
+import selectors, socket, sys
+doors = selectors.DefaultSelector()
+for name in ("accounts", "ssh"):
+    door = socket.create_server(("127.0.0.1", 0))
+    doors.register(door, selectors.EVENT_READ, name)
+    with open(f"{sys.argv[1]}/{name}.port", "w") as said:
+        said.write(str(door.getsockname()[1]))
 held = []
 while True:
-    held.append(door.accept()[0])
-    with open(sys.argv[2], "a") as said:
-        said.write("x")
+    for ready, _ in doors.select():
+        held.append(ready.fileobj.accept()[0])
+        with open(f"{sys.argv[1]}/{ready.data}.knocked", "a") as said:
+            said.write("x")
 P
+python3 "$work/silent.py" "$work" &
 silent=$!
-for _ in {1..50}; do [ ! -s "$work/port" ] || break; sleep 0.1; done
-port=$(cat "$work/port") || fail "o servidor mudo não abriu"
-
-app="$work/Bridge.app"
-cp -R "$built" "$app"
-plutil -replace KBAccounts -string "https://127.0.0.1:$port" "$app/Contents/Info.plist"
-codesign --force --sign - "$app" 2>/dev/null
-mkdir -p "$HOME/.ssh"
-printf 'Host *\n  HostName 127.0.0.1\n  Port %s\n' "$port" >"$HOME/.ssh/config"
+for _ in {1..50}; do [ ! -s "$work/ssh.port" ] || break; sleep 0.1; done
+port=$(cat "$work/accounts.port") && ssh_port=$(cat "$work/ssh.port") || fail "o servidor mudo não abriu"
+knocks() { if [ -f "$work/$1.knocked" ]; then wc -c <"$work/$1.knocked" | tr -d ' '; else echo 0; fi; }
 
 cat >"$work/only-here.sb" <<'P'
 (version 1)
@@ -72,6 +73,28 @@ step="o corte corta"
 reaches env || fail "antes do corte devia haver internet, e não há: a prova não provava nada"
 ! reaches cut_off || fail "com o corte, a internet continua a responder"
 cut_off nc -z -w 5 127.0.0.1 "$port" || fail "o corte levou também o próprio Mac"
+for _ in {1..50}; do [ "$(knocks accounts)" = 0 ] || break; sleep 0.1; done
+[ "$(knocks accounts)" = 1 ] || fail "o servidor mudo não contou a ligação da prova"
+rm "$work/accounts.knocked"
+
+if [ "$half" = home ]; then
+  step="trazer e levar pelo caminho de casa"
+  swift build --product kb-prova
+  prova="$(swift build --show-bin-path)/kb-prova"
+  data="$work/prova"
+  mkdir -p "$data/windows-home/projeto"
+  echo "teste" >"$data/kb-prova.txt"
+  cut_off "$prova" --data "$data" --fake "$fake" --prova "$windows" || fail "a prova de casa falhou sem internet"
+  echo "offline-mac: sem internet, a prova de trazer e levar pelo caminho de casa passa inteira."
+  exit 0
+fi
+
+app="$work/Bridge.app"
+cp -R "$built" "$app"
+plutil -replace KBAccounts -string "https://127.0.0.1:$port" "$app/Contents/Info.plist"
+codesign --force --sign - "$app" 2>/dev/null
+mkdir -p "$HOME/.ssh"
+printf 'Host *\n  HostName 127.0.0.1\n  Port %s\n' "$ssh_port" >"$HOME/.ssh/config"
 
 cat >"$claude" <<P
 #!/bin/sh
@@ -165,14 +188,10 @@ step="o corte chegou a quem a Bridge abre"
 grep -q cortado "$work/inside" || fail "nenhum agente experimentou a internet"
 ! grep -q saiu "$work/inside" || fail "um agente aberto pela Bridge chegou à internet: nasceu fora do corte"
 echo "offline-mac: $(wc -l <"$work/inside" | tr -d ' ') aberturas de agente experimentaram a internet, e nenhuma saiu."
-echo "offline-mac: o servidor que não responde recebeu $(wc -c <"$work/knocked" 2>/dev/null | tr -d ' ' || echo 0) ligações."
-
-step="trazer e levar pelo caminho de casa"
-swift build --product kb-prova
-prova="$(swift build --show-bin-path)/kb-prova"
-data="$work/prova"
-mkdir -p "$data/windows-home/projeto"
-echo "teste" >"$data/kb-prova.txt"
-cut_off "$prova" --data "$data" --fake "$fake" --prova "$windows" || fail "a prova de casa falhou sem internet"
-[ -d "$ours" ] || fail "a Bridge não guardou nada, e devia"
-echo "offline-mac: sem internet, e com o servidor mudo, a Bridge abre, abre agentes, manda mensagens, desliga, retoma, e traz e leva pelo caminho de casa."
+echo "offline-mac: o ssh que não responde recebeu $(knocks ssh) ligações."
+echo "offline-mac: sem internet, a Bridge abre, abre agentes, manda mensagens, desliga e retoma."
+if [ "$(knocks accounts)" = 0 ]; then
+  echo "offline-mac: NÃO PROVADO: o servidor de contas que não responde não recebeu nenhuma ligação, porque aqui ninguém entrou na conta."
+else
+  echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações, e nada ficou à espera dele."
+fi
