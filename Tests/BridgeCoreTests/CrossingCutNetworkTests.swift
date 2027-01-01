@@ -10,14 +10,18 @@ final class CutWire: Sendable {
         var count = 0
         var isDown = false
         var hitOn: String?
+        var waiting: [String] = []
+        var together: [[String]] = []
     }
 
     private let state = Mutex(State())
     let at: Int
     let cut: Cut
     let isBlip: Bool
+    let groups: [Int]?
 
-    init(at: Int, _ cut: Cut, isBlip: Bool) {
+    init(at: Int = .max, _ cut: Cut = .beforeItArrives, isBlip: Bool = false, groups: [Int]? = nil) {
+        self.groups = groups
         self.at = at
         self.cut = cut
         self.isBlip = isBlip
@@ -26,7 +30,20 @@ final class CutWire: Sendable {
     var hitOn: String? { state.withLock { $0.hitOn } }
     func comesBack() { state.withLock { $0.isDown = false } }
 
+    var together: [[String]] { state.withLock { $0.together } }
+
+    private func meets(_ what: String) async {
+        guard let groups, let size = state.withLock({ groups.count > $0.together.count ? groups[$0.together.count] : nil }) else { return }
+        let group = state.withLock { s in
+            s.waiting.append(what)
+            defer { if s.waiting.count == size { (s.together, s.waiting) = (s.together + [s.waiting], []) } }
+            return s.waiting.count == size ? s.together.count : s.together.count + 1
+        }
+        for _ in 0..<5000 where state.withLock({ $0.together.count }) < group { try? await Task.sleep(for: .milliseconds(1)) }
+    }
+
     func carry<T>(_ what: String, lost: T, _ run: () async -> T) async -> T {
+        await meets(what)
         let (isDown, isNow) = state.withLock { s in
             if s.isDown { return (true, false) }
             s.count += 1
@@ -209,5 +226,46 @@ struct WindowsOverWire: NativeWindows {
                 if holds, n + 1 > several.falls { #expect(one.world.windows.log.isEmpty && !onMac, "\(name): \(one.world.windows.log)") }
             }
         }
+    }
+
+    @Test func theReadsThatDoNotNeedEachOtherLeaveTogether() async throws {
+        func world(_ groups: [Int]) async throws -> (NativeWorld, CutWire) {
+            let wire = CutWire(groups: groups)
+            return (try await NativeWorld { WindowsOverWire(windows: $0, wire: wire) }, wire)
+        }
+        let shallow = "git rev-parse --is-shallow-repository", roots = "git rev-list --max-parents=0 --all"
+
+        let (going, looks) = try await world([5])
+        defer { try? FileManager.default.removeItem(atPath: going.root) }
+        _ = try await going.ops.preflight(going.agent)
+        #expect(looks.together.map { $0.sorted() } == [["git symbolic-ref -q --short HEAD", shallow, roots, "info", "list"].sorted()])
+
+        let (saving, saves) = try await world([3])
+        defer { try? FileManager.default.removeItem(atPath: saving.root) }
+        let code = try await saving.ops.commitWork(saving.agent)
+        #expect(saves.together.map { $0.sorted() } == [["git rev-parse HEAD", "git status --porcelain", "git symbolic-ref -q --short HEAD"]])
+
+        let (leaving, leaves) = try await world([1, 2])
+        defer { try? FileManager.default.removeItem(atPath: leaving.root) }
+        _ = try await leaving.windowsGit("git add -A && git commit -qm wip")
+        let wip = CodeSnapshot(branch: code.branch, base: code.base, wip: try await leaving.windowsGit("git rev-parse HEAD"))
+        _ = await leaving.windows.stop("7f3c2a10")
+        #expect(await leaving.ops.releaseWindows(leaving.agent, wip).isEmpty)
+        #expect(leaves.together.map { $0.sorted() } == [["list"], ["git rev-parse HEAD", "remove"]])
+        #expect(try await leaving.windowsGit("git status --porcelain").isEmpty)
+    }
+
+    @Test func goingBackTheReadsLeaveTogetherToo() async throws {
+        let world = try await NativeWorld()
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let (engine, dir) = try world.engine()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let record = try await engine.cross(world.agent).get()
+        let wire = CutWire(groups: [5])
+        try await world.ops(through: WindowsOverWire(windows: world.windows, wire: wire)).returnPreflight(record)
+        #expect(
+            wire.together.first.map { Set($0.map { $0.split(separator: " ").prefix(2).joined(separator: " ") }) } == [
+                "info", "git status", "git rev-parse", "git rev-list",
+            ])
     }
 }
