@@ -50,50 +50,50 @@ struct NewSessionSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Novo agente no \(computer.name)").scaledFont(.title2) { $0.bold() }
-                Text("Abre em segundo plano, sem janela. Depois dá pra ver no terminal pela lista.").foregroundStyle(.secondary)
+                Text(Words.NewAgent.title(there: computer.name)).scaledFont(.title2) { $0.bold() }
+                Text(Words.NewAgent.about).foregroundStyle(.secondary)
             }
 
             Form {
-                Picker("Preset", selection: $presetID) {
+                Picker(Words.NewAgent.preset, selection: $presetID) {
                     ForEach(presets) { p in
                         Text(p.skipPermissions ? "\(p.name)  ⚡" : p.name).tag(p.id)
                     }
                 }
                 if let preset {
-                    LabeledContent("Começa com") {
-                        Text("\(modelLabel(preset)) · esforço \(preset.effort.label) · janela \(Format.tokens(preset.contextWindow))")
+                    LabeledContent(Words.NewAgent.startsWith) {
+                        Text(Words.NewAgent.startsWithLine(model: modelLabel(preset), effort: preset.effort.label, window: Format.tokens(preset.contextWindow)))
                             .foregroundStyle(.secondary)
                     }
                     if preset.skipPermissions {
                         LabeledContent("") {
-                            Label("Age sem pedir confirmação", systemImage: "bolt.fill")
+                            Label(Words.NewAgent.noConfirmation, systemImage: "bolt.fill")
                                 .scaledFont(.callout)
                                 .foregroundStyle(.decideText)
                         }
                     }
                 }
-                LabeledContent("Pasta") {
+                LabeledContent(Words.NewAgent.folder) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Picker("Pasta", selection: $place) {
-                            Text(choices?.standard.map { "Pasta padrão (\(shown($0)))" } ?? "Pasta padrão").tag(Place.standard)
+                        Picker(Words.NewAgent.folder, selection: $place) {
+                            Text(choices?.standard.map { Words.NewAgent.standardAt(path: shown($0)) } ?? Words.NewAgent.standard).tag(Place.standard)
                             if let used = choices?.used, !used.isEmpty {
-                                Section("Já usadas no \(computer.name)") {
+                                Section(Words.NewAgent.used(there: computer.name)) {
                                     ForEach(used, id: \.self) { Text(shown($0)).tag(Place.used($0)) }
                                 }
                             }
                             Divider()
-                            Text("Outra pasta…").tag(Place.other)
+                            Text(Words.NewAgent.other).tag(Place.other)
                         }
                         .labelsHidden()
                         if place == .other {
                             HStack {
-                                TextField("", text: $folder, prompt: Text(computer == .mac ? "/caminho/do/projeto" : #"C:\caminho\do\projeto"#))
+                                TextField("", text: $folder, prompt: Text(computer == .mac ? Words.NewAgent.pathOnMac : Words.NewAgent.pathOnWindows))
                                     .textFieldStyle(.roundedBorder)
                                     .scaledFont(.callout) { $0.monospaced() }
-                                    .accessibilityLabel("Caminho da pasta")
+                                    .accessibilityLabel(Words.NewAgent.path)
                                 if computer == .mac {
-                                    Button("Escolher…", action: chooseFolder)
+                                    Button(Words.NewAgentOnMac.choose, action: chooseFolder)
                                 }
                             }
                         }
@@ -105,19 +105,19 @@ struct NewSessionSheet: View {
                         }
                     }
                 }
-                LabeledContent("Nome") {
-                    TextField("", text: $name, prompt: Text(suggested.isEmpty ? "automático" : "automático (\(suggested))"))
+                LabeledContent(Words.NewAgent.name) {
+                    TextField("", text: $name, prompt: Text(suggested.isEmpty ? Words.NewAgent.automatic : Words.NewAgent.automaticAs(name: suggested)))
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 260)
                 }
-                LabeledContent("Mensagem inicial") {
+                LabeledContent(Words.NewAgent.message) {
                     VStack(alignment: .leading, spacing: 4) {
                         TextEditor(text: $message)
-                            .accessibilityLabel("Mensagem inicial, opcional")
+                            .accessibilityLabel(Words.NewAgentOnMac.messageOptional)
                             .scaledFont(.callout)
                             .frame(height: 84)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(.quaternary))
-                        Text("Opcional. Vazia, o agente abre e espera.")
+                        Text(Words.NewAgent.messageNote)
                             .scaledFont(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -161,7 +161,7 @@ struct NewSessionSheet: View {
 
             HStack {
                 Spacer()
-                Button("Cancelar", role: .cancel) { dismiss() }
+                Button(Words.AgentList.cancel, role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button {
                     start()
@@ -169,7 +169,7 @@ struct NewSessionSheet: View {
                     if starting {
                         ProgressView().controlSize(.small).padding(.horizontal, 12)
                     } else {
-                        Text(step == nil ? "Abrir" : "Tentar de novo")
+                        Text(step == nil ? Words.NewAgent.open : Words.NewAgent.again)
                     }
                 }
                 .buttonStyle(.glassProminent)
@@ -200,7 +200,7 @@ struct NewSessionSheet: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Escolher"
+        panel.prompt = Words.NewAgentOnMac.chooseThis
         if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder) }
         if panel.runModal() == .OK, let url = panel.url { folder = url.path }
     }

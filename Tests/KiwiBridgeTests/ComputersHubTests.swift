@@ -83,7 +83,7 @@ struct ComputersHubTests {
     func asksToOpenWithTheMac() async throws {
         UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked)
         defer { UserDefaults.standard.removeObject(forKey: OpensAtLoginQuestion.asked) }
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let host = HostModel(desk: PatientDesk(), phrases: phrases)
         let computer = try #require(HostComputer.demo)
         host.hear(.computers([computer]))
@@ -115,7 +115,7 @@ struct ComputersHubTests {
 
     private func shown(_ word: String, scale: Double, height: Double = 600, isDark: Bool = true) async throws -> NSView {
         let demo = try #require(DemoHub(word: word))
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let app = AppModel(demo: true)
         await app.refresh()
         let page = ComputersHubDemo(demo, book: FirstOpenViewTests.book, phrases: phrases)
@@ -136,7 +136,7 @@ struct ComputersHubTests {
     }
 
     @Test func leavingSaysItOnlyWhileThisComputerStillAnswersSomeone() throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let model = HostModel(desk: PatientDesk(), phrases: phrases)
         model.hasAccounts()
         let machine = try #require(HostMachine(String(repeating: "02", count: 32)))
@@ -266,7 +266,7 @@ struct ComputersHubTests {
 
     @Test("a folha das ordens do Claude mostra cada linha que muda", arguments: [1, 1.5])
     func theOrdersFitTheSheet(scale: Double) async throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         for isDark in [true, false] {
             let sheet = HostOrdersSheet(
                 asked: DemoHostDesk.orders, since: .now, from: "Vem de Servidor.", phrases: phrases, accept: {}, refuse: {})
@@ -277,7 +277,7 @@ struct ComputersHubTests {
 
     @Test("a casa volta a meio de uma mudança: o painel fica até a pessoa fechar o resultado")
     func thePanelWaitsForTheMove() async throws {
-        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.fileName).json")))
+        let phrases = try #require(HostPhrases.load(Self.resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json")))
         let machine = try #require(HostMachine(String(repeating: "07", count: 32)))
         let computer = HostComputer(machine: machine, name: "Windows", system: .windows, controls: false, waiting: false)
         let host = HostModel(desk: PatientDesk(), phrases: phrases)

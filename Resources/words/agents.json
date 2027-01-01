@@ -1,0 +1,656 @@
+{
+  "agentList": {
+    "title": {
+      "pt": "Agentes",
+      "en": "Agents"
+    },
+    "looking": {
+      "pt": "Procurando os agentes…",
+      "en": "Looking for the agents…"
+    },
+    "lookingShort": {
+      "pt": "procurando…",
+      "en": "looking…"
+    },
+    "agents": {
+      "one": {
+        "pt": "{count} agente",
+        "en": "{count} agent"
+      },
+      "other": {
+        "pt": "{count} agentes",
+        "en": "{count} agents"
+      }
+    },
+    "noAgents": {
+      "pt": "nenhum agente",
+      "en": "no agents"
+    },
+    "agentsOn": {
+      "one": {
+        "pt": "{count} agente no {there}.",
+        "en": "{count} agent on {there}."
+      },
+      "other": {
+        "pt": "{count} agentes no {there}.",
+        "en": "{count} agents on {there}."
+      }
+    },
+    "agentsOnBoth": {
+      "one": {
+        "pt": "{count} agente no {here}, {others} no {there}.",
+        "en": "{count} agent on {here}, {others} on {there}."
+      },
+      "other": {
+        "pt": "{count} agentes no {here}, {others} no {there}.",
+        "en": "{count} agents on {here}, {others} on {there}."
+      }
+    },
+    "withTerminal": {
+      "pt": "{agents} · {open} num terminal",
+      "en": "{agents} · {open} in a terminal"
+    },
+    "newAgent": {
+      "pt": "Agente",
+      "en": "Agent"
+    },
+    "background": {
+      "pt": "Em segundo plano",
+      "en": "In the background"
+    },
+    "inTerminal": {
+      "pt": "Abertos num terminal",
+      "en": "Open in a terminal"
+    },
+    "close": {
+      "pt": "Fechar",
+      "en": "Close"
+    },
+    "cancel": {
+      "pt": "Cancelar",
+      "en": "Cancel"
+    },
+    "openInTerminal": {
+      "pt": "Abrir no terminal",
+      "en": "Open in terminal"
+    },
+    "goToTerminal": {
+      "pt": "Ir pro terminal",
+      "en": "Go to terminal"
+    },
+    "copyFolder": {
+      "pt": "Copiar a pasta",
+      "en": "Copy the folder"
+    },
+    "copyConversation": {
+      "pt": "Copiar o id da conversa",
+      "en": "Copy the conversation ID"
+    },
+    "copyResume": {
+      "pt": "Copiar comando de retomar",
+      "en": "Copy the resume command"
+    },
+    "runningFor": {
+      "pt": "Há quanto tempo este agente está rodando",
+      "en": "How long this agent has been running"
+    },
+    "noKnownId": {
+      "pt": "Este agente não tem um id que a Bridge reconheça.",
+      "en": "This agent has no ID that Bridge recognizes."
+    }
+  },
+  "agentStates": {
+    "ready": {
+      "pt": "pronto",
+      "en": "ready"
+    },
+    "working": {
+      "pt": "trabalhando",
+      "en": "working"
+    },
+    "waiting": {
+      "pt": "esperando",
+      "en": "waiting"
+    },
+    "needsYou": {
+      "pt": "precisa de você",
+      "en": "needs you"
+    },
+    "asleep": {
+      "pt": "dormindo",
+      "en": "asleep"
+    },
+    "stopped": {
+      "pt": "parado",
+      "en": "stopped"
+    },
+    "failed": {
+      "pt": "falhou",
+      "en": "failed"
+    },
+    "unknown": {
+      "pt": "sem estado",
+      "en": "no status"
+    },
+    "readyHint": {
+      "pt": "Aberto, esperando a primeira mensagem.",
+      "en": "Open, waiting for the first message."
+    }
+  },
+  "macAgentStates": {
+    "working": {
+      "pt": "Está no meio de um turno.",
+      "en": "In the middle of a turn."
+    },
+    "waiting": {
+      "pt": "Terminou o turno e espera a próxima mensagem.",
+      "en": "Finished its turn and is waiting for the next message."
+    },
+    "needsYou": {
+      "pt": "Parou numa pergunta ou num pedido de permissão. Abra o agente pra responder.",
+      "en": "Stopped at a question or a permission request. Open the agent to answer."
+    },
+    "asleep": {
+      "pt": "Ficou parado e o Claude Code encerrou o processo pra poupar a máquina. Ele volta de onde parou quando alguém abre ou responde.",
+      "en": "It was idle, so Claude Code ended the process to save resources. It picks up where it left off when someone opens it or answers."
+    },
+    "stopped": {
+      "pt": "Foi parado. A conversa está guardada.",
+      "en": "It was stopped. The conversation is saved."
+    },
+    "failed": {
+      "pt": "O processo caiu. A conversa está guardada.",
+      "en": "The process crashed. The conversation is saved."
+    },
+    "unknown": {
+      "pt": "O Claude Code não disse o estado deste agente.",
+      "en": "Claude Code didn't give this agent's status."
+    }
+  },
+  "macAgentList": {
+    "lookingHere": {
+      "pt": "Procurando os agentes deste Mac…",
+      "en": "Looking for the agents on this Mac…"
+    },
+    "noneHere": {
+      "pt": "Nenhum agente em segundo plano aqui.",
+      "en": "No agents in the background here."
+    },
+    "noneOnWindows": {
+      "pt": "Nenhum agente em segundo plano no Windows.",
+      "en": "No agents in the background on Windows."
+    },
+    "windowsFree": {
+      "pt": "livre pra você",
+      "en": "all paused"
+    },
+    "windowsSilent": {
+      "pt": "sem resposta",
+      "en": "not responding"
+    },
+    "windowsIsFree": {
+      "pt": "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho.",
+      "en": "Everything on Windows is paused. Its agents pick up where they left off when you resume it."
+    },
+    "windowsIsSilent": {
+      "pt": "O Windows não responde. Ele pode estar desligado, dormindo ou fora da rede.",
+      "en": "Windows isn't responding. It may be off, asleep or off the network."
+    },
+    "windowsNotYet": {
+      "pt": "Esperando o Windows responder…",
+      "en": "Waiting for Windows to respond…"
+    },
+    "youAreHere": {
+      "pt": "você está aqui",
+      "en": "you are here"
+    },
+    "newOn": {
+      "pt": "Novo agente no {there}",
+      "en": "New agent on {there}"
+    },
+    "newOnHelp": {
+      "pt": "Abre um agente em segundo plano no {there}, a partir de um preset, sem janela",
+      "en": "Starts an agent in the background on {there}, from a preset, with no window"
+    },
+    "inTerminalHelp": {
+      "pt": "Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles.",
+      "en": "Agents open in a terminal window. The terminal button takes you to their tab. “Pause all” leaves them alone."
+    },
+    "others": {
+      "pt": "Outros agentes",
+      "en": "Other agents"
+    },
+    "copyCommand": {
+      "pt": "Copiar comando",
+      "en": "Copy command"
+    },
+    "copyOpenCommand": {
+      "pt": "Copiar o comando que abre o agente",
+      "en": "Copy the command that opens the agent"
+    },
+    "opensHelp": {
+      "pt": "Abre o agente no terminal padrão. Fechar o terminal não fecha o agente.",
+      "en": "Opens the agent in the default terminal. Closing the terminal doesn't close the agent."
+    },
+    "copiesHelp": {
+      "pt": "Copia o claude attach pra colar no terminal do Windows",
+      "en": "Copies claude attach to paste in the terminal on Windows"
+    },
+    "goesHelp": {
+      "pt": "Traz pra frente a janela e a aba do terminal onde esse agente roda",
+      "en": "Brings forward the terminal window and tab where this agent runs"
+    },
+    "agentId": {
+      "pt": "Agente {id}",
+      "en": "Agent {id}"
+    },
+    "openOne": {
+      "pt": "Abrir o agente {name} no terminal",
+      "en": "Open agent {name} in the terminal"
+    },
+    "copyOne": {
+      "pt": "Copiar o comando que abre o agente {name} no Windows",
+      "en": "Copy the command that opens agent {name} on Windows"
+    },
+    "opensOneHelp": {
+      "pt": "Abre o agente no terminal padrão deste Mac (claude attach {id}). Fechar a janela não fecha o agente.",
+      "en": "Opens the agent in this Mac's default terminal (claude attach {id}). Closing the window doesn't close the agent."
+    },
+    "copiesOneHelp": {
+      "pt": "Copia o comando claude attach {id}, pra você colar no terminal do Windows.",
+      "en": "Copies the command claude attach {id}, for you to paste in the terminal on Windows."
+    },
+    "stopHelp": {
+      "pt": "Para o agente e tira da lista. A conversa fica guardada.",
+      "en": "Stops the agent and removes it from the list. The conversation stays saved."
+    },
+    "removeHelp": {
+      "pt": "Tira da lista o agente que não roda mais. A conversa fica guardada.",
+      "en": "Removes from the list an agent that no longer runs. The conversation stays saved."
+    }
+  },
+  "windowsAgentList": {
+    "lookingHere": {
+      "pt": "Olhando os agentes…",
+      "en": "Checking the agents…"
+    },
+    "noneHere": {
+      "pt": "Nenhum agente aqui.",
+      "en": "No agents here."
+    },
+    "noneOn": {
+      "pt": "Nenhum agente no {there}.",
+      "en": "No agents on {there}."
+    },
+    "showsWhenLinked": {
+      "pt": "Os agentes do {there} aparecem aqui quando as duas Bridges estiverem ligadas.",
+      "en": "The agents on {there} show here when the two computers are linked."
+    },
+    "moreFor": {
+      "pt": "Mais opções do agente {name}",
+      "en": "More options for agent {name}"
+    },
+    "inTerminal": {
+      "pt": "no terminal",
+      "en": "in terminal"
+    },
+    "parked": {
+      "pt": "estacionado",
+      "en": "paused"
+    },
+    "resume": {
+      "pt": "Retomar",
+      "en": "Resume"
+    },
+    "resumeOne": {
+      "pt": "Retomar o agente {name}",
+      "en": "Resume agent {name}"
+    },
+    "openOne": {
+      "pt": "Abrir o agente {name} no terminal do {there}",
+      "en": "Open agent {name} in the terminal on {there}"
+    },
+    "goToOne": {
+      "pt": "Ir pro terminal do agente {name} no {there}",
+      "en": "Go to the terminal of agent {name} on {there}"
+    },
+    "sendToMac": {
+      "pt": "Mandar o agente {name} pro Mac",
+      "en": "Move agent {name} to your Mac"
+    },
+    "stopOn": {
+      "pt": "Parar o agente {name} no {there}",
+      "en": "Stop agent {name} on {there}"
+    },
+    "copyOpen": {
+      "pt": "Copiar comando de abrir",
+      "en": "Copy the open command"
+    },
+    "resumed": {
+      "pt": "Retomado.",
+      "en": "Resumed."
+    },
+    "copied": {
+      "pt": "Copiado: {text}",
+      "en": "Copied: {text}"
+    },
+    "notCopied": {
+      "pt": "Não consegui copiar.",
+      "en": "Bridge couldn't copy it."
+    },
+    "noCore": {
+      "pt": "A Bridge não conseguiu falar com o núcleo. Feche e abra de novo.",
+      "en": "Bridge couldn't reach its core. Close it and open it again."
+    },
+    "strangeCore": {
+      "pt": "O núcleo respondeu num formato que a tela não conhece.",
+      "en": "The core answered in a format this screen doesn't know."
+    },
+    "noRole": {
+      "pt": "Sem papel",
+      "en": "No role"
+    },
+    "resting": {
+      "pt": "descansando",
+      "en": "resting"
+    },
+    "crossing": {
+      "pt": "atravessando…",
+      "en": "moving…"
+    }
+  },
+  "endAgent": {
+    "stop": {
+      "pt": "Parar",
+      "en": "Stop"
+    },
+    "remove": {
+      "pt": "Tirar da lista",
+      "en": "Remove from list"
+    },
+    "stopOne": {
+      "pt": "Parar o agente {name}",
+      "en": "Stop agent {name}"
+    },
+    "removeOne": {
+      "pt": "Tirar da lista o agente {name}",
+      "en": "Remove agent {name} from the list"
+    },
+    "asksStop": {
+      "pt": "Parar o agente {name}?",
+      "en": "Stop agent {name}?"
+    },
+    "asksRemove": {
+      "pt": "Tirar da lista o agente {name}?",
+      "en": "Remove agent {name} from the list?"
+    },
+    "stops": {
+      "pt": "O agente para no {there} e sai da lista.",
+      "en": "The agent stops on {there} and leaves the list."
+    },
+    "notRunning": {
+      "pt": "O agente não está mais rodando no {there}. Ele sai da lista.",
+      "en": "The agent is no longer running on {there}. It leaves the list."
+    },
+    "conversationKept": {
+      "pt": "A conversa fica guardada: dá pra voltar a ela com claude --resume.",
+      "en": "The conversation stays saved: you can return to it with claude --resume."
+    },
+    "worktreeStays": {
+      "pt": "Se ele trabalha num worktree do Claude, continua na lista, parado, pra não perder o que está lá.",
+      "en": "If it works in a Claude Code worktree, it stays in the list, stopped, so nothing there is lost."
+    },
+    "left": {
+      "pt": "O agente {name} saiu da lista do {there}.",
+      "en": "Agent {name} left the list on {there}."
+    },
+    "stoppedButListed": {
+      "pt": "O agente {name} parou, mas continua na lista: {why}",
+      "en": "Agent {name} stopped, but is still in the list: {why}"
+    },
+    "notStopped": {
+      "pt": "Não parei o agente {name}: {why}",
+      "en": "Bridge didn't stop agent {name}: {why}"
+    },
+    "noKnownId": {
+      "pt": "Esse agente não tem um id que a Bridge reconheça.",
+      "en": "That agent has no ID that Bridge recognizes."
+    }
+  },
+  "endAgentOnMac": {
+    "noId": {
+      "pt": "sem id",
+      "en": "no ID"
+    },
+    "removing": {
+      "pt": "Tirar o agente da lista",
+      "en": "Removing the agent from the list"
+    }
+  },
+  "endAgentOnWindows": {
+    "notRemoved": {
+      "pt": "Não tirei o agente {name} da lista: {why}",
+      "en": "Bridge didn't remove agent {name} from the list: {why}"
+    }
+  },
+  "sending": {
+    "send": {
+      "pt": "Enviar mensagem",
+      "en": "Send message"
+    },
+    "sendTo": {
+      "pt": "Enviar mensagem ao agente {name}",
+      "en": "Send a message to agent {name}"
+    },
+    "messageFor": {
+      "pt": "Mensagem pra {name}",
+      "en": "Message to {name}"
+    },
+    "message": {
+      "pt": "Mensagem",
+      "en": "Message"
+    },
+    "sendIt": {
+      "pt": "Enviar",
+      "en": "Send"
+    },
+    "sendingNow": {
+      "pt": "Enviando…",
+      "en": "Sending…"
+    },
+    "sendHelp": {
+      "pt": "Escreve uma mensagem pra este agente, sem abrir o terminal",
+      "en": "Write a message to this agent without opening the terminal"
+    },
+    "sendKeys": {
+      "pt": "Envia a mensagem (⌘↩)",
+      "en": "Sends the message (⌘↩)"
+    },
+    "copyOpenCommand": {
+      "pt": "Copiar o comando que abre o agente",
+      "en": "Copy the command that opens the agent"
+    },
+    "writeThere": {
+      "pt": "Este agente está aberto num terminal: escreve pra ele lá.",
+      "en": "This agent is open in a terminal: write to it there."
+    }
+  },
+  "messageAnswers": {
+    "delivered": {
+      "pt": "Entregue.",
+      "en": "Delivered."
+    },
+    "queued": {
+      "pt": "Na fila: ele lê quando terminar.",
+      "en": "Queued: the agent reads it when it finishes."
+    },
+    "queuedBehindPermission": {
+      "pt": "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente para responder.",
+      "en": "Queued: the agent is waiting for an answer to a permission request. Open it to answer."
+    },
+    "queuedOnTheMac": {
+      "pt": "Na fila: ele está esperando resposta a um pedido de permissão. Abra o agente no Mac para responder.",
+      "en": "Queued: the agent is waiting for an answer to a permission request. Open it on your Mac to answer."
+    },
+    "needsAnswer": {
+      "pt": "Não entregue. Ele está esperando uma resposta tua.",
+      "en": "Not delivered. The agent is waiting for an answer from you."
+    },
+    "notDelivered": {
+      "pt": "Não entregue: {why}",
+      "en": "Not delivered: {why}"
+    },
+    "unsure": {
+      "pt": "Não sei se chegou: {why} Confere no agente antes de mandar de novo.",
+      "en": "It's not clear whether it arrived: {why} Check the agent before sending again."
+    },
+    "strangeCore": {
+      "pt": "o núcleo respondeu num formato que a tela não conhece.",
+      "en": "the core answered in a format this screen doesn't know."
+    },
+    "silentCore": {
+      "pt": "o núcleo não respondeu.",
+      "en": "the core didn't answer."
+    }
+  },
+  "messageReasons": {
+    "asCommand": {
+      "pt": "o Claude Code leria essa mensagem como um comando.",
+      "en": "Claude Code would read this message as a command."
+    },
+    "claudeRefused": {
+      "pt": "o Claude Code recusou a mensagem.",
+      "en": "Claude Code refused the message."
+    },
+    "noConversation": {
+      "pt": "o Claude Code não achou mais essa conversa.",
+      "en": "Claude Code can no longer find this conversation."
+    },
+    "noTerminal": {
+      "pt": "não consegui abrir o terminal invisível.",
+      "en": "Bridge couldn't open the invisible terminal."
+    },
+    "notConfirmed": {
+      "pt": "o Claude Code não confirmou.",
+      "en": "Claude Code didn't confirm."
+    },
+    "agentGone": {
+      "pt": "não achei mais esse agente.",
+      "en": "this agent is no longer there."
+    },
+    "inTerminal": {
+      "pt": "esse agente está aberto num terminal.",
+      "en": "this agent is open in a terminal."
+    },
+    "timedOut": {
+      "pt": "o Claude Code passou do tempo.",
+      "en": "Claude Code timed out."
+    },
+    "whoWoke": {
+      "pt": "o Claude Code não disse qual agente acordou.",
+      "en": "Claude Code didn't say which agent it woke."
+    },
+    "copyStopped": {
+      "pt": "o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia.",
+      "en": "Claude Code opened a copy of the agent instead of waking it. Bridge stopped the copy."
+    },
+    "toldOnTheMac": {
+      "pt": "o motivo está na Bridge do Mac: tenta por lá.",
+      "en": "the reason is in Bridge on your Mac: try from there."
+    },
+    "unclear": {
+      "pt": "a resposta do Claude Code não foi clara.",
+      "en": "Claude Code's answer wasn't clear."
+    }
+  },
+  "messageFailures": {
+    "badAgent": {
+      "pt": "agente inválido.",
+      "en": "invalid agent."
+    },
+    "tooBig": {
+      "pt": "a mensagem ficou grande demais pro Windows.",
+      "en": "the message is too long for Windows."
+    },
+    "notWoken": {
+      "pt": "o Claude Code não acordou o agente (erro {code}).",
+      "en": "Claude Code didn't wake the agent (error {code})."
+    },
+    "copyStayed": {
+      "pt": "o Claude Code abriu uma cópia ({id}), e ela não parou: {why}",
+      "en": "Claude Code opened a copy ({id}), and it didn't stop: {why}"
+    },
+    "waking": {
+      "pt": "Acordar o agente",
+      "en": "Waking the agent"
+    }
+  },
+  "messageFailuresOnMac": {
+    "windowsDropped": {
+      "pt": "a conexão com o Windows caiu.",
+      "en": "the connection to Windows dropped."
+    }
+  },
+  "messageFailuresOnWindows": {
+    "ranAgain": {
+      "pt": "o agente voltou a rodar antes da mensagem.",
+      "en": "the agent started running again before the message."
+    },
+    "sending": {
+      "pt": "Enviar a mensagem",
+      "en": "Sending the message"
+    },
+    "noClaude": {
+      "pt": "não consegui chamar o Claude Code.",
+      "en": "Bridge couldn't run Claude Code."
+    }
+  },
+  "messageToMac": {
+    "oldBridge": {
+      "pt": "a Bridge do Mac ainda não recebe mensagens daqui. Atualiza a Bridge de lá.",
+      "en": "Bridge on your Mac can't receive messages from here yet. Update Bridge there."
+    },
+    "notThere": {
+      "pt": "não achei esse agente em segundo plano no Mac.",
+      "en": "that background agent wasn't found on your Mac."
+    },
+    "refused": {
+      "pt": "você recusou o pedido.",
+      "en": "you declined the request."
+    },
+    "expired": {
+      "pt": "o pedido venceu antes da aprovação.",
+      "en": "the request expired before it was approved."
+    },
+    "strange": {
+      "pt": "o Mac respondeu num formato que esta Bridge não conhece.",
+      "en": "your Mac answered in a format this Bridge can't read."
+    },
+    "waitsThere": {
+      "pt": "ele está esperando uma resposta tua. Responde no Mac.",
+      "en": "it is waiting for your answer. Answer on your Mac."
+    },
+    "noReason": {
+      "pt": "o Mac não disse o motivo.",
+      "en": "your Mac didn't say why."
+    }
+  },
+  "messageChecks": {
+    "hidden": {
+      "pt": "A mensagem tem um caractere que não aparece na tela (U+{code}). Tire e tente de novo.",
+      "en": "The message has a character that doesn't show on screen (U+{code}). Remove it and try again."
+    },
+    "blank": {
+      "pt": "A mensagem está em branco.",
+      "en": "The message is empty."
+    },
+    "tooLong": {
+      "pt": "A mensagem passou de {most} caracteres.",
+      "en": "The message is over {most} characters."
+    },
+    "startsLikeCommand": {
+      "pt": "A mensagem não pode começar com -, / nem !: o Claude Code pode ler como comando.",
+      "en": "The message can't start with -, / or !, because Claude Code may read it as a command."
+    }
+  }
+}

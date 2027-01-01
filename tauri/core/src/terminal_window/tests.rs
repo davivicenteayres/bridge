@@ -215,7 +215,7 @@ fn a_window_that_is_not_a_terminal_is_never_brought() {
     let list = list();
     assert_eq!(
         go_to_terminal(&ask(&list, OPEN), &started_from_the_menu),
-        Err(NOT_FOUND.to_owned())
+        Err(to_terminal_on_windows::not_found().to_owned())
     );
     assert!(started_from_the_menu.seen().is_empty());
     let under_the_bridge = || {
@@ -270,7 +270,7 @@ fn a_session_pid_now_held_by_another_program_is_a_closed_session() {
     let list = list();
     assert_eq!(
         go_to_terminal(&ask(&list, OPEN), &reused),
-        Err(SESSION_GONE.to_owned())
+        Err(to_terminal::gone().to_owned())
     );
     assert!(reused.seen().is_empty());
     let upper = FakeDesktop::default()
@@ -305,7 +305,7 @@ fn a_session_gone_a_broken_list_and_windows_keeping_the_window_back_each_say_so(
     let gone = FakeDesktop::default().with(SHELL, EXPLORER, "cmd.exe", 20);
     assert_eq!(
         go_to_terminal(&ask(&list, OPEN), &gone),
-        Err(SESSION_GONE.to_owned())
+        Err(to_terminal::gone().to_owned())
     );
     let broken = FakeDesktop {
         broken: true,
@@ -313,7 +313,7 @@ fn a_session_gone_a_broken_list_and_windows_keeping_the_window_back_each_say_so(
     };
     assert_eq!(
         go_to_terminal(&ask(&list, OPEN), &broken),
-        Err(NOT_FOUND.to_owned())
+        Err(to_terminal_on_windows::not_found().to_owned())
     );
     assert!(broken.seen().is_empty());
     let refused = FakeDesktop {
@@ -322,7 +322,7 @@ fn a_session_gone_a_broken_list_and_windows_keeping_the_window_back_each_say_so(
     };
     assert_eq!(
         go_to_terminal(&ask(&list, OPEN), &refused),
-        Err(NOT_IN_FRONT.to_owned())
+        Err(to_terminal_on_windows::not_in_front().to_owned())
     );
     assert_eq!(refused.seen(), [CONSOLE]);
 }
@@ -345,20 +345,23 @@ fn anything_else_is_refused_before_looking_at_the_desktop() {
     let mut mac = ask(&list, OPEN);
     mac.computer = Computer::Mac;
     let cases = [
-        (mac, ONLY_ON_WINDOWS.to_owned()),
+        (
+            mac,
+            to_terminal_on_windows::goes_only_on_windows().to_owned(),
+        ),
         (
             ask(&list, "9e0f1a2b & calc"),
             "Agente inválido: 9e0f1a2b & calc".to_owned(),
         ),
         (ask(&list, "--help"), "Agente inválido: --help".to_owned()),
-        (ask(&list, BACKGROUND), SESSION_GONE.to_owned()),
+        (ask(&list, BACKGROUND), to_terminal::gone().to_owned()),
         (
             ask(&list, "0123abcd-0000-4000-8000-000000000009"),
-            SESSION_GONE.to_owned(),
+            to_terminal::gone().to_owned(),
         ),
         (ask(&broken, OPEN), "O claude não respondeu.".to_owned()),
-        (ask(&closed, OPEN), SESSION_GONE.to_owned()),
-        (ask(&odd_pid, OPEN), SESSION_GONE.to_owned()),
+        (ask(&closed, OPEN), to_terminal::gone().to_owned()),
+        (ask(&odd_pid, OPEN), to_terminal::gone().to_owned()),
     ];
     for (asked, why) in cases {
         let desktop = classic_console().showing(CONSOLE, SHELL, "ConsoleWindowClass");

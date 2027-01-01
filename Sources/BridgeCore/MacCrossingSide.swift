@@ -46,11 +46,11 @@ public struct MacCrossingSide: Sendable {
     }
 
     static func why(_ r: CommandResult) -> String {
-        if r.timedOut { return "demorou demais" }
-        if r.exitCode == WindowsBridge.sshConnectionFailed { return "o Windows não respondeu (ele está livre, sem os agentes ligados?)" }
+        if r.timedOut { return Words.Crossing.tookLong }
+        if r.exitCode == WindowsBridge.sshConnectionFailed { return Words.Crossing.windowsSilent }
         let line = (r.stderr + "\n" + r.stdout).split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-        return line.map { String($0.prefix(200)) } ?? "saída \(r.exitCode)"
+        return line.map { String($0.prefix(200)) } ?? Words.Crossing.exit(code: "\(r.exitCode)")
     }
 
     static func fields(_ text: String) -> [String: [String]] {
@@ -73,38 +73,38 @@ public struct MacCrossingSide: Sendable {
         let fm = FileManager.default
         let projects = onMac(".claude/projects")
         let existing = ((try? fm.contentsOfDirectory(atPath: projects)) ?? []).filter { fm.fileExists(atPath: "\(projects)/\($0)/\(a.sessionID).jsonl") }
-        if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
+        if !existing.isEmpty { throw .refused(Words.Crossing.copyOnMac(id: a.sessionID), twin: false) }
     }
 
     func cleanRepo(_ a: CrossingAgent, orHas same: () async -> Bool) async throws(CrossingError) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: a.macFolder, isDirectory: &isDir), isDir.boolValue else {
-            throw .refused("O projeto não está no Mac (\(a.macFolder)): clone o repo aqui primeiro.", twin: false)
+            throw .refused(Words.Crossing.projectNotOnMac(folder: a.macFolder), twin: false)
         }
         let status = await git(a, ["status", "--porcelain"])
-        guard status.succeeded else { throw .refused("\(a.macFolder) não é um repo git: \(Self.why(status))", twin: false) }
+        guard status.succeeded else { throw .refused(Words.Crossing.notRepo(folder: a.macFolder, why: Self.why(status)), twin: false) }
         if status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
         guard await same() else {
-            throw .refused("O repo no Mac tem mudanças sem commit em \(a.macFolder): o código que vem do Windows precisa de um checkout limpo.", twin: false)
+            throw .refused(Words.Crossing.dirtyMac(folder: a.macFolder), twin: false)
         }
     }
 
     func incomingRef(_ a: CrossingAgent) -> String { "refs/kiwibridge/chegada/\(a.sessionID)" }
 
     static func losesCommits(_ branch: String) -> String {
-        "O branch \(branch) no Mac tem commits que o do Windows não tem: trazer o código do Windows tiraria esses commits do branch. Junte os dois (ou apague o do Mac) antes de mover."
+        Words.Crossing.losesMac(branch: branch)
     }
 
     func placeCode(
         _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult, orHas same: () async -> Bool
     ) async throws(CrossingError) -> MacCheckout {
         let fetched = try await fetch()
-        guard fetched.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetched))") }
+        guard fetched.succeeded else { throw .failed(.bringCode, Words.Crossing.codeNotFetched(why: Self.why(fetched))) }
         let got = await git(a, ["rev-parse", incomingRef(a)])
         guard got.succeeded, got.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == code.tip else {
             _ = await git(a, ["update-ref", "-d", incomingRef(a)])
-            throw .failed(.bringCode, "o branch no Windows não está no commit esperado (\(code.tip.prefix(10)))")
+            throw .failed(.bringCode, Words.Crossing.wrongCommit(commit: "\(code.tip.prefix(10))"))
         }
 
         let symbolic = await git(a, ["symbolic-ref", "-q", "HEAD"])
@@ -134,7 +134,7 @@ public struct MacCrossingSide: Sendable {
                 _ = await git(a, ["update-ref", "-d", parkedRef(a)])
                 return untouched
             }
-            let changed = "a pasta do projeto no Mac ganhou mudanças sem commit no meio da ida, e a Bridge não mexeu nelas"
+            let changed = Words.Crossing.dirtyOnArrival
             throw .failed(.bringCode, status.succeeded ? changed : Self.why(status))
         }
 
@@ -146,7 +146,7 @@ public struct MacCrossingSide: Sendable {
             let r = await git(a, args)
             if !r.succeeded {
                 let undone = await ProjectFolder.saying { () async throws(CrossingError) in try await undoBringCode(a, code, checkout) }
-                throw .failed(.bringCode, "git \(args[0]) falhou no Mac: \(Self.why(r))\(undone)")
+                throw .failed(.bringCode, Words.Crossing.gitFailedMac(command: "\(args[0])", why: Self.why(r), undone: undone))
             }
         }
         return checkout
@@ -156,7 +156,7 @@ public struct MacCrossingSide: Sendable {
         guard was.isUntouched != true else { return nil }
         let kept: String?
         do { kept = try await ProjectFolder(place: "Mac") { await git(a, $0) }.keepBeforeUndoing(a, code, was) } catch {
-            throw .failed(.bringCode, "não desfiz o código no Mac, pra não apagar nada: \(error.why)")
+            throw .failed(.bringCode, Words.Crossing.codeKeptMac(why: error.why))
         }
         var steps: [[String]] = [["reset", "-q", "--hard"]]
         let branchRef = "refs/heads/\(code.branch)"
@@ -176,7 +176,7 @@ public struct MacCrossingSide: Sendable {
             if !r.succeeded, args.first != "update-ref" || args.last != incomingRef(a) { problems.append("git \(args[0]): \(Self.why(r))") }
         }
         if !problems.isEmpty {
-            throw .failed(.bringCode, ProjectFolder.joined("não consegui pôr o repo do Mac como estava: \(problems.joined(separator: "; "))", kept))
+            throw .failed(.bringCode, ProjectFolder.joined(Words.Crossing.repoNotBackMac(why: problems.joined(separator: "; ")), kept))
         }
         return kept
     }

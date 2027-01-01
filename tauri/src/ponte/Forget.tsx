@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { computerName, type Computer } from "../computer.ts";
+import type { Computer } from "../computer.ts";
+import { list } from "../words/lists.ts";
+import { buttons, people } from "../words/shared.ts";
+import { forgetting, homeLink } from "../words/joining.ts";
 import type { Doing } from "../host/store.ts";
 import type { AccountView } from "../host/accountStore.ts";
 import type { Forgotten } from "../host/people.ts";
@@ -11,8 +14,6 @@ import { Modal } from "../shell/Modal.tsx";
 import { other } from "../shell/places.ts";
 import { quoted } from "./hub.ts";
 
-const listing = new Intl.ListFormat("pt-BR", { type: "conjunction" });
-
 export function forgottenLines(
   forgotten: readonly Forgotten[],
   names: Readonly<Record<string, string>>,
@@ -22,16 +23,16 @@ export function forgottenLines(
 ): string[] {
   const called = (machine: string) => {
     const name = names[machine];
-    return name === undefined ? "Um computador" : quoted(name, since[machine], now);
+    return name === undefined ? forgetting.some() : quoted(name, since[machine], now);
   };
   const waiting = forgotten.filter(({ notTold }) => notTold.length > 0);
   const isTold = just !== null && !waiting.some(({ machine }) => machine === just);
   return [
-    ...(isTold ? [`${called(just)} foi esquecido.`] : []),
+    ...(isTold ? [forgetting.wasForgotten({ name: called(just) })] : []),
     ...waiting.map(({ machine, notTold }) => {
-      const others = notTold.map((one) => names[one] ?? "outro computador");
-      const knows = others.length === 1 ? "Ainda não soube" : "Ainda não souberam";
-      return `${called(machine)} foi esquecido. ${knows}: ${listing.format(others)}.`;
+      const others = notTold.map((one) => names[one] ?? people.another());
+      const waits = others.length === 1 ? forgetting.oneWaits : forgetting.manyWait;
+      return waits({ name: called(machine), others: list(others) });
     }),
   ];
 }
@@ -80,7 +81,9 @@ export type Leaving = Farewell & { check?: () => Promise<string | null> };
 export function homeLine(one: HostListed, here: Computer, hasHome: boolean): string | null {
   const there = other(here);
   return hasHome && one.system === there
-    ? `Se este é o ${computerName(there)} de casa, este ${computerName(here)} ainda consegue abrir e parar agentes nele pela rede de casa.`
+    ? there === "mac"
+      ? homeLink.maybeMac()
+      : homeLink.maybeWindows()
     : null;
 }
 
@@ -92,13 +95,13 @@ export function maybeHome(one: HostListed, here: Computer, hasHome: boolean): Le
 export function doingLine(name: string, doing: Doing): string {
   switch (doing) {
     case "waits":
-      return `Um pedido no ${name} espera a sua resposta.`;
+      return forgetting.doingWaits({ name });
     case "going":
-      return `Um pedido no ${name} ainda está em andamento.`;
+      return forgetting.doingGoes({ name });
     case "over":
-      return `Um pedido no ${name} terminou. Veja o resultado.`;
+      return forgetting.doingOver({ name });
     case "draft":
-      return `Você começou uma mensagem para um agente do ${name}.`;
+      return forgetting.doingDraft({ name });
   }
 }
 
@@ -123,22 +126,22 @@ export function AlsoInTheAccount({
 }) {
   const [isAsking, setAsking] = useState(asksToForget);
   return (
-    <Glass className="card profile-line also-in-account" label={`${name} na sua conta`}>
+    <Glass className="card profile-line also-in-account" label={forgetting.inAccount({ name })}>
       <p>
         {doing
           ? doingLine(name, doing)
           : isCut
-            ? `A ponte pela internet com o ${name} está parada.`
-            : `O ${name} também está na sua conta: a Bridge chega a ele fora de casa.`}
+            ? forgetting.isCut({ name })
+            : forgetting.alsoThere({ name })}
       </p>
       <span className="profile-buttons">
         {doing ? (
           <button type="button" className="capsule" onClick={onShow}>
-            Ver
+            {forgetting.show()}
           </button>
         ) : null}
         <button type="button" className="capsule" onClick={() => setAsking(true)}>
-          Esquecer…
+          {forgetting.begin()}
         </button>
       </span>
       {isAsking ? (
@@ -182,16 +185,14 @@ export function ForgetAsk({
   }
   return (
     <Modal onCancel={onDone}>
-      <Glass className="ask" label={`Esquecer “${name}”?`}>
-        <h2 className="ask-title">Esquecer “{name}”?</h2>
-        {entered ? <p className="ask-message">É o que {entered}.</p> : null}
-        <p className="ask-message">
-          A ligação cai agora, e ele só volta se você juntar os dois de novo.
-        </p>
+      <Glass className="ask" label={forgetting.ask({ name })}>
+        <h2 className="ask-title">{forgetting.ask({ name })}</h2>
+        {entered ? <p className="ask-message">{forgetting.which({ entered })}</p> : null}
+        <p className="ask-message">{forgetting.dropsNow()}</p>
         <ul className="ask-message ask-steps">
           {home?.first ? <li>{home.first}</li> : null}
-          <li>Os agentes já abertos nele continuam lá.</li>
-          <li>Os seus outros computadores também o esquecem, assim que souberem.</li>
+          <li>{forgetting.agentsStay()}</li>
+          <li>{forgetting.othersToo()}</li>
           {leaves.map((line) => (
             <li key={line}>{line}</li>
           ))}
@@ -201,7 +202,7 @@ export function ForgetAsk({
         </ul>
         {home?.details ? (
           <details className="ask-message ask-details">
-            <summary>Mais detalhes</summary>
+            <summary>{forgetting.details()}</summary>
             <ul className="ask-steps">
               {home.details.map((line) => (
                 <li key={line}>{line}</li>
@@ -209,9 +210,7 @@ export function ForgetAsk({
             </ul>
           </details>
         ) : null}
-        <p className="ask-message ask-note">
-          Vai vender ou dar “{name}”? Antes, apague tudo o que está nele.
-        </p>
+        <p className="ask-message ask-note">{forgetting.selling({ name })}</p>
         {waits ? (
           <p className="ask-message problem" role="status">
             {waits}
@@ -219,7 +218,7 @@ export function ForgetAsk({
         ) : null}
         <div className="ask-buttons">
           <button type="button" className="capsule" ref={cancel} onClick={onDone}>
-            Cancelar
+            {buttons.cancel()}
           </button>
           <button
             type="button"
@@ -227,7 +226,7 @@ export function ForgetAsk({
             disabled={home !== null && home.waits !== null}
             onClick={() => void forget()}
           >
-            Esquecer
+            {forgetting.forget()}
           </button>
         </div>
       </Glass>

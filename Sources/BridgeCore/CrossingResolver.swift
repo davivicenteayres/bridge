@@ -11,7 +11,7 @@ public protocol CrossingResolver: Sendable {
 }
 
 public struct NoCrossingResolver: CrossingResolver {
-    public static let reason = "a Bridge ainda não sabe em que pasta do Mac ele continua."
+    public static var reason: String { Words.Crossing.whereUnknown }
 
     public init() {}
 

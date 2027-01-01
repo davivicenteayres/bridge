@@ -1,9 +1,11 @@
 import Foundation
 
 extension Elo.Failure {
-    static let badKey = Elo.Failure(.badArgs, "A chave tem que ser RSA de 2048 a 4096 bits, em SPKI DER.")
-    static let pairClash = Elo.Failure(
-        .notAllowed, "Chegaram dois pedidos de registro ao mesmo tempo. Nenhum foi aceito: peça de novo na Bridge do Windows.")
+    static var badKey: Elo.Failure { Elo.Failure(.badArgs, Words.LinkLines.badKey) }
+    static var pairClash: Elo.Failure {
+        Elo.Failure(
+            .notAllowed, Words.LinkLines.pairClash)
+    }
 }
 
 extension EloOut {

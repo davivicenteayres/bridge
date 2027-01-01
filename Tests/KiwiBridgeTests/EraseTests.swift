@@ -26,7 +26,7 @@ struct EraseTests {
     private func model(_ desk: StoppingDesk) throws -> HostModel {
         let resources = URL(filePath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Resources")
-        return HostModel(desk: desk, phrases: try #require(HostPhrases.load(resources.appending(path: "\(HostPhrases.fileName).json"))))
+        return HostModel(desk: desk, phrases: try #require(HostPhrases.load(resources.appending(path: "\(HostPhrases.folder)/\(HostPhrases.fileName).json"))))
     }
 
     @Test("o anfitrião fecha antes, e só volta a abrir quando nada foi apagado")

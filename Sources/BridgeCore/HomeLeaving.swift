@@ -50,7 +50,7 @@ public struct HomeFarewell: Equatable, Sendable {
     public let waits: String?
     public let offersWake: Bool
 
-    static let maybe = "Se este é o Windows de casa, este Mac ainda consegue abrir e parar agentes nele pela rede de casa."
+    static var maybe: String { Words.HomeLink.maybeWindows }
 
     public static let nothing = HomeFarewell(lines: [], waits: nil, offersWake: false)
 
@@ -58,52 +58,51 @@ public struct HomeFarewell: Equatable, Sendable {
 
     public static func home(_ facts: Facts) -> HomeFarewell {
         var lines: [String] = []
-        if facts.isFreed { lines.append("Os agentes do Windows estão estacionados. Religue-os antes, ou no próprio Windows.") }
+        if facts.isFreed { lines.append(Words.HomeLink.windowsParked) }
         let names = facts.stuck.map { "“\(HostShown.clean($0))”" }.joined(separator: ", ")
         if !names.isEmpty, !facts.answers {
-            lines.append("Não se sabe em que computador ficou: \(names). O que estava guardado aqui continua guardado.")
+            lines.append(Words.HomeLink.stuckNamed(names: names))
         }
         let waits: String? =
             facts.isBusy
-            ? "Espere acabar o que está em andamento com o Windows."
+            ? Words.HomeLink.busyWindows
             : !names.isEmpty && facts.answers
-                ? "Acabe primeiro a mudança de \(names), na aba Ponte: sem a rede de casa, a Bridge não a consegue desfazer." : nil
+                ? Words.HomeLink.finishNamed(names: names) : nil
         return HomeFarewell(
-            first: "A Bridge deixa também de usar a rede de casa com ele: não vai mais trazer, mandar nem liberar o Windows por aqui.",
+            first: Words.HomeLink.endsWindows,
             lines: lines,
             details: [
-                "Se você cadastrou o Windows Hello deste Windows, este Mac deixa de o aceitar.",
-                "O acesso por ssh que você configurou continua no Windows. A Bridge não o apaga.",
+                Words.HomeLink.helloLeaves,
+                Words.HomeLink.sshStays,
             ],
             waits: waits, offersWake: facts.isFreed && facts.answers && !facts.isBusy)
     }
 }
 
 public enum HomeClosed {
-    public static let title = "A Bridge não usa a rede de casa"
-    public static let line = "Os agentes do Windows ficam como estão, no próprio Windows."
-    public static let reason = "voltar a usar a rede de casa com o Windows"
-    public static let notConfirmed = "Não foi confirmado. A Bridge continua sem usar a rede de casa."
-    public static let notKept = "Não consegui gravar isso. Tente de novo."
-    public static let notReopened = "Não consegui voltar a usar a rede de casa. Tente de novo."
-    public static let notClosed = "Não consegui gravar que a Bridge deixa de usar a rede de casa: ela ainda a usa. Reabra a Bridge para tentar de novo."
-    public static let keyLeft =
-        "A Bridge já não usa a rede de casa, mas não consegui tirar a chave do Windows Hello deste Mac. Ela sai antes de você voltar a usar."
+    public static var title: String { Words.HomeLink.title }
+    public static var line: String { Words.HomeLink.windowsAsIs }
+    public static var reason: String { Words.HomeLink.reason }
+    public static var notConfirmed: String { Words.HomeLink.notConfirmed }
+    public static var notKept: String { Words.HomeLink.notKept }
+    public static var notReopened: String { Words.HomeLink.notReopened }
+    public static var notClosed: String { Words.HomeLink.notClosed }
+    public static var keyLeft: String { Words.HomeLink.keyLeftMac }
 
     public static func told(_ kept: HomeRoad.Kept?) -> String? {
         guard let kept, kept.isWaiting || kept.isClosed && kept.tells else { return nil }
-        let who = kept.name.map { "“\(HostShown.clean($0))”" } ?? "O Windows"
+        let who = kept.name.map { "“\(HostShown.clean($0))”" } ?? Words.HomeLink.theWindows
         let stops =
             kept.isWaiting
-            ? "A Bridge deixa de usar a rede de casa com ele assim que acabar o que está em andamento." : "A Bridge deixou de usar a rede de casa com ele."
+            ? Words.HomeLink.willStop : Words.HomeLink.hasStopped
         return switch kept.by {
         case .us: stops
-        case .them: "\(who) esqueceu este Mac. \(stops)"
-        case .elsewhere: "\(who) foi esquecido em outro computador seu. \(stops)"
+        case .them: Words.HomeLink.forgotHere(who: who, here: Words.Places.thisMac, stops: stops)
+        case .elsewhere: Words.HomeLink.forgottenElsewhere(who: who, stops: stops)
         }
     }
 
-    public static func button(isJoined: Bool) -> String { isJoined ? "Usar também a rede de casa" : "Voltar a usar" }
+    public static func button(isJoined: Bool) -> String { isJoined ? Words.HomeLink.also : Words.HomeLink.again }
 }
 
 public enum HomeClosing: Equatable, Sendable {

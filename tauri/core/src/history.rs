@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::stamp::Stamp;
+use crate::words::history::{past_pauses, past_pauses_file};
 
 pub const HISTORY_LIMIT: usize = 50;
 pub const WINDOWS_SESSION_PREFIX: &str = "win-bg:";
@@ -190,7 +191,7 @@ pub struct HistoryError(pub String);
 
 impl fmt::Display for HistoryError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Não consegui gravar o histórico: {}", self.0)
+        f.write_str(&past_pauses_file::not_written(&self.0))
     }
 }
 
@@ -259,7 +260,7 @@ impl HistoryStore {
         let folder = self
             .path
             .parent()
-            .ok_or_else(|| HistoryError("o caminho do histórico não tem pasta".to_owned()))?;
+            .ok_or_else(|| HistoryError(past_pauses_file::no_folder().to_owned()))?;
         let mut builder = fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]
@@ -370,10 +371,7 @@ impl HistoryStore {
         if parked_exists == Some(false)
             && let Err(error) = self.close_open(now)
         {
-            problems.push(format!(
-                "Não consegui fechar as entradas abertas do histórico: {}",
-                error.0
-            ));
+            problems.push(past_pauses::not_closed(&error.0));
         }
         GameHistory {
             sessions: self.load(),

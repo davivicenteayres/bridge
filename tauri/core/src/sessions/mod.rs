@@ -22,6 +22,7 @@ use crate::claude::{
 use crate::command::{CommandResult, CommandRunner};
 use crate::computer::Computer;
 use crate::models::{self, ModelList};
+use crate::words::opening::{session_errors, session_errors_on_windows, session_steps};
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use checks::{folder_problem, is_valid_short_id};
@@ -34,9 +35,6 @@ pub use message::{
     MessageAnswer, MessageOutcome, MessageTyper, PtyTyper, SaysSent, Tone, TypeFuture,
 };
 pub use pty::{PtyAccepter, PtyTerminal, answer_in_terminal};
-
-pub const IN_A_WORKTREE: &str =
-    "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
@@ -202,17 +200,12 @@ impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid(why) | Self::MayHaveOpened(why) | Self::Failed(why) => f.write_str(why),
-            Self::ClaudeMissing => f.write_str("Não achei o Claude Code nesse computador."),
-            Self::NotBack(why) => write!(f, "O agente não voltou: {why}."),
-            Self::FolderMissing(folder) => {
-                write!(f, "A pasta {folder} não existe nesse computador.")
-            }
-            Self::StillRunning(id) => write!(
-                f,
-                "O agente {id} ainda está rodando: retomar agora criaria uma cópia."
-            ),
-            Self::NotFound(id) => write!(f, "Não achei o agente {id}."),
-            Self::TimedOut(what) => write!(f, "{what} passou do tempo."),
+            Self::ClaudeMissing => f.write_str(session_errors::claude_missing()),
+            Self::NotBack(why) => f.write_str(&session_errors_on_windows::not_back(why)),
+            Self::FolderMissing(folder) => f.write_str(&session_errors::folder_missing(folder)),
+            Self::StillRunning(id) => f.write_str(&session_errors::still_running(id)),
+            Self::NotFound(id) => f.write_str(&session_errors::not_found(id)),
+            Self::TimedOut(what) => f.write_str(&session_steps::timed_out(what)),
         }
     }
 }
@@ -335,14 +328,11 @@ impl Sessions {
                 Lifetime::WithBridge,
             )
             .await;
-        if let Some(error) = error_of(&result, "A lista de agentes", None) {
+        if let Some(error) = error_of(&result, session_steps::listing(), None) {
             return Err(error);
         }
         let sessions = checks::parse_list(&result.stdout).ok_or_else(|| {
-            SessionError::Failed(format!(
-                "O Claude Code do {} respondeu num formato que não conheço.",
-                self.computer().name()
-            ))
+            SessionError::Failed(session_steps::strange_list(self.computer().name()))
         })?;
         Ok(fresh::marked(sessions, self.host.home.as_deref()))
     }
@@ -375,7 +365,7 @@ impl Sessions {
         self.launch(
             &arguments,
             &request.folder,
-            "Abrir o agente",
+            session_steps::opening(),
             &move |session| session.name.as_deref() == Some(name.as_str()) && session.is_alive(),
         )
         .await
@@ -383,9 +373,8 @@ impl Sessions {
 
     pub async fn resume(&self, request: &SessionResume) -> Result<StartedSession, SessionError> {
         if !checks::is_valid_session_id(&request.session_id) {
-            return Err(SessionError::Invalid(format!(
-                "Agente inválido: {}",
-                request.session_id
+            return Err(SessionError::Invalid(session_errors::invalid_agent(
+                &request.session_id,
             )));
         }
         let message = request.message.as_deref();
@@ -432,9 +421,14 @@ impl Sessions {
         arguments.extend(request.message.clone());
         let id = request.session_id.clone();
         let started = self
-            .launch(&arguments, &folder, "Retomar o agente", &move |session| {
-                session.session_id.as_deref() == Some(id.as_str()) && session.is_alive()
-            })
+            .launch(
+                &arguments,
+                &folder,
+                session_steps::resuming(),
+                &move |session| {
+                    session.session_id.as_deref() == Some(id.as_str()) && session.is_alive()
+                },
+            )
             .await?;
         self.came_back(&request.session_id, started).await
     }
@@ -473,9 +467,9 @@ impl Sessions {
             looks += 1;
             let listed = self.list().await;
             if let Some(problem) = listed.problem {
-                return Err(SessionError::NotBack(format!(
-                    "não deu pra conferir na lista ({problem})"
-                )));
+                return Err(SessionError::NotBack(
+                    session_errors_on_windows::list_unchecked(&problem),
+                ));
             }
             let opened = listed.sessions.into_iter().find(|session| {
                 if same {
@@ -487,7 +481,7 @@ impl Sessions {
             let why = match opened {
                 Some(session) if session.state == Some(State::Failed) => {
                     return Err(SessionError::NotBack(
-                        "o Claude Code marcou o agente como falha".to_owned(),
+                        session_errors_on_windows::marked_failed().to_owned(),
                     ));
                 }
                 Some(session) if session.is_alive() => {
@@ -497,8 +491,8 @@ impl Sessions {
                         ..started
                     });
                 }
-                Some(_) => "ele não ficou de pé depois de retomar",
-                None => "ele não apareceu na lista depois de retomar",
+                Some(_) => session_errors_on_windows::not_up(),
+                None => session_errors_on_windows::not_listed(),
             };
             if looks >= CAME_BACK_LOOKS {
                 return Err(SessionError::NotBack(why.to_owned()));
@@ -509,7 +503,7 @@ impl Sessions {
 
     pub async fn stop(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
-            return Err(SessionError::Invalid(format!("Agente inválido: {id}")));
+            return Err(SessionError::Invalid(session_errors::invalid_agent(id)));
         }
         let result = self
             .claude(
@@ -519,7 +513,7 @@ impl Sessions {
                 Lifetime::WithBridge,
             )
             .await;
-        error_of(&result, "Parar o agente", None).map_or(Ok(()), Err)
+        error_of(&result, session_steps::stopping(), None).map_or(Ok(()), Err)
     }
 
     pub fn kept_options(&self, session: &Session, instructions: &[String]) -> Option<Vec<String>> {
@@ -541,7 +535,7 @@ impl Sessions {
 
     pub async fn remove(&self, id: &str) -> Result<(), SessionError> {
         if !checks::is_valid_short_id(id) {
-            return Err(SessionError::Invalid(format!("Agente inválido: {id}")));
+            return Err(SessionError::Invalid(session_errors::invalid_agent(id)));
         }
         let listed = self.list().await;
         if let Some(problem) = listed.problem {
@@ -555,12 +549,14 @@ impl Sessions {
             return Err(SessionError::NotFound(id.to_owned()));
         };
         if known.is_alive() {
-            return Err(SessionError::Invalid(format!(
-                "O agente {id} ainda está rodando: ele só sai da lista depois de parar."
-            )));
+            return Err(SessionError::Invalid(
+                session_errors_on_windows::stop_first(id),
+            ));
         }
         if self.works_in_a_worktree(known) {
-            return Err(SessionError::Failed(IN_A_WORKTREE.to_owned()));
+            return Err(SessionError::Failed(
+                session_errors::in_worktree().to_owned(),
+            ));
         }
         let result = self
             .claude(
@@ -582,7 +578,7 @@ impl Sessions {
                 Lifetime::WithBridge,
             )
             .await;
-        error_of(&result, "Desligar os agentes", None).map_or(Ok(()), Err)
+        error_of(&result, session_steps::turning_off(), None).map_or(Ok(()), Err)
     }
 
     async fn launch(
@@ -598,8 +594,7 @@ impl Sessions {
             && windows_command_line(arguments).encode_utf16().count() > MAX_WINDOWS_COMMAND_LINE
         {
             return Err(SessionError::Invalid(
-                "O comando ficou grande demais pro Windows; encurte o prompt ou as opções."
-                    .to_owned(),
+                session_errors::long_command().to_owned(),
             ));
         }
         let mut result = self.attempt(arguments, folder, what, opened).await;
@@ -660,19 +655,16 @@ impl Sessions {
                     copy: false,
                     without_reading: None,
                 }),
-                _ => Err(SessionError::MayHaveOpened(format!(
-                    "{what} passou do tempo e o agente não apareceu na lista. Confira a lista antes de tentar de novo."
-                ))),
+                _ => Err(SessionError::MayHaveOpened(
+                    session_steps::timed_out_unseen(what),
+                )),
             };
         }
         if let Some(error) = error_of(&result, what, Some(folder)) {
             return Err(error);
         }
-        checks::parse_started(&result.stdout).ok_or_else(|| {
-            SessionError::MayHaveOpened(format!(
-                "{what}: o Claude Code não disse qual agente abriu."
-            ))
-        })
+        checks::parse_started(&result.stdout)
+            .ok_or_else(|| SessionError::MayHaveOpened(session_steps::which_opened(what)))
     }
 
     async fn claude(
@@ -720,7 +712,7 @@ fn error_of(result: &CommandResult, what: &str, folder: Option<&str>) -> Option<
             folder.unwrap_or("?").to_owned(),
         )),
         code => {
-            let mut why = format!("{what} saiu com erro {code}");
+            let mut why = session_steps::failed(what, &code.to_string());
             if let Some(detail) =
                 checks::first_line(&result.stderr).or_else(|| checks::first_line(&result.stdout))
             {

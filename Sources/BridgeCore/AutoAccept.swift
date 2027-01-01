@@ -3,16 +3,13 @@ import Foundation
 public enum AutoAccept {
     public static let key = "aceitaAvisos"
 
-    public static let question = "A Bridge pode aceitar sozinha os avisos do Claude Code?"
+    public static var question: String { Words.AcceptsAlone.question }
 
-    public static let explanation = [
-        "O Claude Code faz duas perguntas antes de abrir certos agentes em segundo plano, e a Bridge pode responder sim por você.",
-        "Pasta nova: ele pergunta se você confia nela. Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json).",
-        "Preset com ⚡: na primeira vez em cada computador, ele mostra o aviso do modo sem confirmação. Aceitar vale pra todos os agentes ⚡ daquele computador: eles rodam comandos e mexem em arquivos sem perguntar. O próprio aviso diz que esse modo é pra um ambiente isolado.",
-        "Com o sim, a Bridge aceita os dois sozinha, no Mac e no Windows. Com o não, ela mostra um botão a cada vez, e você decide na hora.",
-    ]
+    public static var explanation: [String] {
+        [Words.AcceptsAlone.twoQuestions, Words.AcceptsAlone.newFolder, Words.AcceptsAlone.bypass, Words.AcceptsAlone.choice]
+    }
 
-    public static let changeLater = "Dá pra trocar depois em Ajustes."
+    public static var changeLater: String { Words.AcceptsAlone.changeLater }
 
     public static func answer(in defaults: UserDefaults = .standard) -> Bool? {
         defaults.object(forKey: key) as? Bool

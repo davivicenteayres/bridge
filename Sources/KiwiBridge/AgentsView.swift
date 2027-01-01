@@ -35,7 +35,7 @@ struct AgentsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            PageHeader(title: "Agentes", subtitle: summary)
+            PageHeader(title: Words.AgentList.title, subtitle: summary)
             let problems = model.macAgents?.problems ?? []
             if !problems.isEmpty {
                 ProblemsBox(problems: problems)
@@ -45,7 +45,7 @@ struct AgentsView: View {
                     Image(systemName: "info.circle").foregroundStyle(.secondary)
                     Text(notice).scaledFont(.callout)
                     Spacer(minLength: 0)
-                    Button("Fechar") { model.dismissSessionNotice() }
+                    Button(Words.AgentList.close) { model.dismissSessionNotice() }
                         .buttonStyle(.glass)
                         .controlSize(.small)
                 }
@@ -73,40 +73,43 @@ struct AgentsView: View {
     }
 
     private var summary: String {
-        guard let mac = model.macAgents else { return "Procurando os agentes…" }
-        let here = Format.plural(mac.agents.count, "agente", "agentes")
-        guard model.mode == .code, model.windowsSessions != nil else { return "\(here) no Mac." }
-        return "\(Format.plural(model.windowsAgents.count, "agente", "agentes")) no Windows, \(mac.agents.count) no Mac."
+        guard let mac = model.macAgents else { return Words.AgentList.looking }
+        guard model.mode == .code, model.windowsSessions != nil else {
+            return Words.AgentList.agentsOn(count: mac.agents.count, there: Computer.mac.name)
+        }
+        return Words.AgentList.agentsOnBoth(
+            count: model.windowsAgents.count, here: Computer.windows.name, others: "\(mac.agents.count)", there: Computer.mac.name)
     }
 
     private var macSubtitle: String {
-        guard let list = model.macAgents else { return "procurando…" }
+        guard let list = model.macAgents else { return Words.AgentList.lookingShort }
         let open = model.macTerminalAgents.count
-        if open > 0 { return "\(Format.plural(list.agents.count, "agente", "agentes")) · \(open) num terminal" }
-        return list.agents.isEmpty ? "nenhum agente" : Format.plural(list.agents.count, "agente", "agentes")
+        let agents = Words.AgentList.agents(count: list.agents.count)
+        if open > 0 { return Words.AgentList.withTerminal(agents: agents, open: "\(open)") }
+        return list.agents.isEmpty ? Words.AgentList.noAgents : agents
     }
 
     private var macEmpty: String {
-        model.macAgents == nil ? "Procurando os agentes deste Mac…" : "Nenhum agente em segundo plano aqui."
+        model.macAgents == nil ? Words.MacAgentList.lookingHere : Words.MacAgentList.noneHere
     }
 
     private var windowsSubtitle: String {
         switch model.mode {
         case .code:
             let count = model.windowsAgents.count
-            return count == 0 ? "nenhum agente" : Format.plural(count, "agente", "agentes")
-        case .game: return "livre pra você"
-        case .offline: return "sem resposta"
-        case .unknown, nil: return "procurando…"
+            return count == 0 ? Words.AgentList.noAgents : Words.AgentList.agents(count: count)
+        case .game: return Words.MacAgentList.windowsFree
+        case .offline: return Words.MacAgentList.windowsSilent
+        case .unknown, nil: return Words.AgentList.lookingShort
         }
     }
 
     private var windowsEmpty: String {
         switch model.mode {
-        case .code: "Nenhum agente em segundo plano no Windows."
-        case .game: "O Windows está livre. Os agentes de lá estão estacionados e continuam de onde pararam quando ele voltar ao trabalho."
-        case .offline: "O Windows não responde. Ele pode estar desligado, dormindo ou fora da rede."
-        case .unknown, nil: "Esperando o Windows responder…"
+        case .code: Words.MacAgentList.noneOnWindows
+        case .game: Words.MacAgentList.windowsIsFree
+        case .offline: Words.MacAgentList.windowsIsSilent
+        case .unknown, nil: Words.MacAgentList.windowsNotYet
         }
     }
 }
@@ -172,7 +175,7 @@ struct ComputerSection: View {
                 Text(computer.name).scaledFont(.title3) { $0.bold() }
                 Text("· \(subtitle)").foregroundStyle(.secondary)
                 if isHere {
-                    Label("você está aqui", systemImage: "mappin")
+                    Label(Words.MacAgentList.youAreHere, systemImage: "mappin")
                         .scaledFont(.caption) { $0.bold() }
                         .padding(.horizontal, 9)
                         .padding(.vertical, 3)
@@ -181,10 +184,10 @@ struct ComputerSection: View {
                 }
                 Spacer(minLength: 0)
                 if let onSession {
-                    Button("Agente", systemImage: "plus", action: onSession)
+                    Button(Words.AgentList.newAgent, systemImage: "plus", action: onSession)
                         .buttonStyle(.glass)
-                        .accessibilityLabel("Novo agente no \(computer.name)")
-                        .help("Abre um agente em segundo plano neste \(computer.name), a partir de um preset, sem janela")
+                        .accessibilityLabel(Words.MacAgentList.newOn(there: Words.place(computer.name)))
+                        .help(Words.MacAgentList.newOnHelp(there: Words.place(computer.name)))
                 }
             }
             .padding(.horizontal, 16)
@@ -204,13 +207,13 @@ struct ComputerSection: View {
             }
             if !inTerminal.isEmpty {
                 ThemeLine()
-                Text("Abertos num terminal")
+                Text(Words.AgentList.inTerminal)
                     .scaledFont(.caption) { $0.bold() }
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .help("Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles.")
+                    .help(Words.MacAgentList.inTerminalHelp)
                 ForEach(inTerminal) { agent in
                     ThemeLine()
                     AgentRow(agent: agent, computer: computer, presets: presets, nameWidth: nameWidth)
@@ -219,7 +222,7 @@ struct ComputerSection: View {
             if !background.isEmpty || sessions?.problem != nil {
                 ThemeLine()
                 HStack(spacing: 8) {
-                    Text(agents.isEmpty ? "Em segundo plano" : "Outros agentes").scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
+                    Text(agents.isEmpty ? Words.AgentList.background : Words.MacAgentList.others).scaledFont(.caption) { $0.bold() }.foregroundStyle(.secondary)
                     if let problem = sessions?.problem {
                         Text(problem).scaledFont(.caption).foregroundStyle(.decideText).lineLimit(2)
                     }
@@ -268,10 +271,10 @@ struct AgentRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 9)
         .contextMenu {
-            Button("Copiar a pasta") { copy(agent.cwd) }
+            Button(Words.AgentList.copyFolder) { copy(agent.cwd) }
             if !agent.claudeSessionID.isEmpty {
-                Button("Copiar o id da conversa") { copy(agent.claudeSessionID) }
-                Button("Copiar comando de retomar") { copy("claude --resume \(agent.claudeSessionID)") }
+                Button(Words.AgentList.copyConversation) { copy(agent.claudeSessionID) }
+                Button(Words.AgentList.copyResume) { copy("claude --resume \(agent.claudeSessionID)") }
             }
         }
     }
@@ -294,31 +297,33 @@ struct AgentRow: View {
             Label(Format.running(agent.runningSeconds), systemImage: "clock")
                 .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
-                .help("Há quanto tempo este agente está rodando")
+                .help(Words.AgentList.runningFor)
             if !agent.isInTerminal {
                 Button {
                     model.openAgent(agent, on: computer)
                 } label: {
-                    Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
+                    Label(
+                        computer == .mac ? Words.AgentList.openInTerminal : Words.MacAgentList.copyCommand,
+                        systemImage: computer == .mac ? "terminal" : "doc.on.doc")
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .accessibilityLabel(computer == .mac ? "Abrir no terminal" : "Copiar o comando que abre o agente")
+                .accessibilityLabel(computer == .mac ? Words.AgentList.openInTerminal : Words.MacAgentList.copyOpenCommand)
                 .help(
                     computer == .mac
-                        ? "Abre o agente no terminal padrão. Fechar o terminal não fecha o agente."
-                        : "Copia o claude attach pra colar no terminal do Windows")
+                        ? Words.MacAgentList.opensHelp
+                        : Words.MacAgentList.copiesHelp)
             }
             if agent.isInTerminal, computer == .mac {
                 Button {
                     Task { await model.goToTerminal(agent) }
                 } label: {
-                    Label("Ir pro terminal", systemImage: "terminal")
+                    Label(Words.AgentList.goToTerminal, systemImage: "terminal")
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .accessibilityLabel("Ir pro terminal")
-                .help("Traz pra frente a janela e a aba do terminal onde esse agente roda")
+                .accessibilityLabel(Words.AgentList.goToTerminal)
+                .help(Words.MacAgentList.goesHelp)
             }
             if let session = model.session(of: agent, on: computer) {
                 MessageButton(session: session, computer: computer)
@@ -347,7 +352,7 @@ struct SessionRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 34)
                 .accessibilityHidden(true)
-            AgentName(name: session.label, width: nameWidth, hint: session.shortID.map { "Agente \($0)" })
+            AgentName(name: session.label, width: nameWidth, hint: session.shortID.map { Words.MacAgentList.agentId(id: $0) })
             Text(session.folderName).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .help(session.cwd)
@@ -373,18 +378,18 @@ struct SessionRow: View {
 
     private var openLabel: String {
         switch computer {
-        case .mac: "Abrir o agente \(session.label) no terminal"
-        case .windows: "Copiar o comando que abre o agente \(session.label) no Windows"
+        case .mac: Words.MacAgentList.openOne(name: session.label)
+        case .windows: Words.MacAgentList.copyOne(name: session.label)
         }
     }
 
     private var openHelp: String {
-        guard let id = session.attachID else { return "Este agente não tem um id que a Bridge reconheça." }
+        guard let id = session.attachID else { return Words.AgentList.noKnownId }
         switch computer {
         case .mac:
-            return "Abre o agente no terminal padrão deste Mac (claude attach \(id)). Fechar a janela não fecha o agente."
+            return Words.MacAgentList.opensOneHelp(id: id)
         case .windows:
-            return "Copia o comando claude attach \(id), pra você colar no terminal do Windows."
+            return Words.MacAgentList.copiesOneHelp(id: id)
         }
     }
 }
@@ -411,11 +416,11 @@ struct EndSessionButton: View {
         .buttonStyle(.glass)
         .controlSize(.small)
         .disabled(ending)
-        .accessibilityLabel("\(confirmation.action) o agente \(session.label)")
+        .accessibilityLabel(SessionEnd.label(for: session))
         .help(
             session.isAlive
-                ? "Para o agente e tira da lista. A conversa fica guardada."
-                : "Tira da lista o agente que não roda mais. A conversa fica guardada."
+                ? Words.MacAgentList.stopHelp
+                : Words.MacAgentList.removeHelp
         )
         .confirmationDialog(confirmation.title, isPresented: $asking) {
             Button(confirmation.action, role: .destructive) {
@@ -425,7 +430,7 @@ struct EndSessionButton: View {
                     ending = false
                 }
             }
-            Button("Cancelar", role: .cancel) {}
+            Button(Words.AgentList.cancel, role: .cancel) {}
         } message: {
             Text(confirmation.message)
         }
@@ -471,14 +476,14 @@ struct SessionStateBadge: View {
 
     private var stateHelp: String {
         switch shown {
-        case .ready: "Aberto, esperando a primeira mensagem."
-        case .working: "Está no meio de um turno."
-        case .waiting: "Terminou o turno e espera a próxima mensagem."
-        case .needsYou: "Parou numa pergunta ou num pedido de permissão. Abra o agente pra responder."
-        case .asleep: "Ficou parado e o Claude Code encerrou o processo pra poupar a máquina. Ele volta de onde parou quando alguém abre ou responde."
-        case .stopped: "Foi parado. A conversa está guardada."
-        case .failed: "O processo caiu. A conversa está guardada."
-        case .unknown: "O Claude Code não disse o estado deste agente."
+        case .ready: Words.AgentStates.readyHint
+        case .working: Words.MacAgentStates.working
+        case .waiting: Words.MacAgentStates.waiting
+        case .needsYou: Words.MacAgentStates.needsYou
+        case .asleep: Words.MacAgentStates.asleep
+        case .stopped: Words.MacAgentStates.stopped
+        case .failed: Words.MacAgentStates.failed
+        case .unknown: Words.MacAgentStates.unknown
         }
     }
 }

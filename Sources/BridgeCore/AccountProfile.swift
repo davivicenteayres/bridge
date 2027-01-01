@@ -150,7 +150,7 @@ public struct AccountProfile: Sendable {
 
     public var notTold: String? {
         let names = account.machines.filter { !$0.isYou && account.notDelivered.contains($0.number) }
-            .map { one in name(one).map { "“\($0)”" } ?? "outro computador" }
+            .map { one in name(one).map { "“\($0)”" } ?? Words.People.another }
         guard let last = names.last else { return nil }
         let isOne = names.count == 1
         let all = isOne ? last : names.dropLast().joined(separator: ", ") + " e " + last

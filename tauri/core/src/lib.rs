@@ -22,6 +22,7 @@ pub mod host_keeper;
 pub mod host_logins;
 pub mod host_page;
 pub mod instance;
+pub mod language;
 pub mod log;
 pub mod mac_view;
 mod models;
@@ -44,6 +45,7 @@ pub mod tray_menu;
 pub mod tunnel;
 pub mod waiting_notice;
 pub mod window;
+pub mod words;
 
 pub const VERSION: &str = match option_env!("KB_VERSION") {
     Some(version) => version,
@@ -62,8 +64,8 @@ pub use default_folder::{
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     Asks, DayEnd, DayEndAgain, DayEndAsk, DayEndReach, DayEndStep, GameMode, MacPart, MacSide,
-    ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, RESUME_OPENING, StepState, StillWorking,
-    TurnsRule, Why, WindowsMode, end_the_day, find_kiwi, is_token,
+    ModeEvent, ModeStep, ModeTarget, ModeTiming, OldSeats, StepState, StillWorking, TurnsRule, Why,
+    WindowsMode, end_the_day, find_kiwi, is_token, resume_opening,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,

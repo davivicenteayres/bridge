@@ -8,22 +8,13 @@ use crate::crossing::ledger::{Crossing, Phase};
 use crate::crossing::told::told;
 use crate::hands::InTheWay;
 use crate::peers::MachineId;
+use bridge_core::words::linux::linux_moves;
 
 #[cfg(test)]
 mod tests;
 
 const MOST_TOLD: usize = 12;
 const LONGEST_FOLDER: usize = 300;
-const NOT_SURE: &str = "Não consegui confirmar que não há um agente mudando de computador. Se houver, ele pode \
-                        ficar parado neste computador.";
-
-const NOT_LEFT: &str = "Ele ainda não saiu. Se recomeçar agora e ele estiver parado, só volta a abrir quando a Bridge \
-                        abrir outra vez, com bridge-host join.";
-const STAYS: &str = "Se recomeçar agora, ele fica parado neste computador.";
-const IN_BOTH: &str =
-    "Se recomeçar agora, o outro computador fica sem saber, e ele pode acabar aberto nos dois.";
-const STOPPED_THERE: &str = "Se recomeçar agora, ele pode ficar parado no outro computador.";
-const TELLS_IT: &str = "Para avisar, ligue o outro e espere um pouco antes de recomeçar.";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,10 +35,12 @@ pub fn asks(way: &InTheWay, names: &BTreeMap<MachineId, String>) -> Option<Asks>
         .collect();
     match way.left.len().saturating_sub(MOST_TOLD) {
         0 => {}
-        1 => lines.push("E mais um agente, na mesma situação.".to_owned()),
-        more => lines.push(format!("E mais {more} agentes, na mesma situação.")),
+        more => lines.push(linux_moves::more(more)),
     }
-    lines.extend(way.is_one_unread.then(|| NOT_SURE.to_owned()));
+    lines.extend(
+        way.is_one_unread
+            .then(|| linux_moves::not_sure().to_owned()),
+    );
     Some(Asks {
         lines,
         seen: way.seen(),
@@ -56,10 +49,18 @@ pub fn asks(way: &InTheWay, names: &BTreeMap<MachineId, String>) -> Option<Asks>
 
 fn what_happens(one: &Crossing) -> String {
     let (says, unless) = match one.phase {
-        Phase::Paused => (NOT_LEFT, "Se não vai juntar de novo"),
-        Phase::Sent => (STAYS, "Se não estiver aberto no outro"),
-        Phase::Arrived | Phase::Back => return format!("{IN_BOTH} {TELLS_IT}"),
-        _ => return format!("{STOPPED_THERE} {TELLS_IT}"),
+        Phase::Paused => (linux_moves::not_left(), linux_moves::unless_joins()),
+        Phase::Sent => (linux_moves::stays(), linux_moves::unless_open()),
+        Phase::Arrived | Phase::Back => {
+            return format!("{} {}", linux_moves::in_both(), linux_moves::tells_it());
+        }
+        _ => {
+            return format!(
+                "{} {}",
+                linux_moves::stopped_there(),
+                linux_moves::tells_it()
+            );
+        }
     };
     if TalkId::new(&one.agent).is_none() {
         return says.to_owned();
@@ -67,11 +68,8 @@ fn what_happens(one: &Crossing) -> String {
     let folder = one.stood.as_ref().map(|it| it.folder.as_str());
     let folder = folder.filter(|it| clean(it).is_some() && !it.chars().any(char::is_control));
     let folder = folder.filter(|it| it.chars().count() <= LONGEST_FOLDER);
-    let place = folder.map_or("na pasta do projeto".to_owned(), |it| {
-        format!("na pasta {it}")
+    let place = folder.map_or(linux_moves::in_the_project().to_owned(), |it| {
+        linux_moves::in_folder(it)
     });
-    format!(
-        "{says} {unless}, abra-o aqui, {place}: claude --resume {}",
-        one.agent
-    )
+    linux_moves::resume_here(says, unless, &place, &one.agent)
 }

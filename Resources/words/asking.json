@@ -1,0 +1,344 @@
+{
+  "asks": {
+    "theAgent": {
+      "pt": "o agente",
+      "en": "the agent"
+    },
+    "toWindows": {
+      "pt": "Trazer {who} pra cá",
+      "en": "Move {who} here"
+    },
+    "toMac": {
+      "pt": "Mandar {who} pro Mac",
+      "en": "Move {who} to your Mac"
+    },
+    "stop": {
+      "pt": "Parar {who} no Mac",
+      "en": "Stop {who} on your Mac"
+    },
+    "message": {
+      "pt": "Enviar uma mensagem pra {who} no Mac",
+      "en": "Send a message to {who} on your Mac"
+    },
+    "park": {
+      "pt": "Desligar tudo no Mac",
+      "en": "Pause all on your Mac"
+    },
+    "parkNow": {
+      "pt": "Desligar tudo no Mac agora, sem esperar",
+      "en": "Pause all on your Mac now, without waiting"
+    },
+    "resume": {
+      "pt": "Religar o Mac",
+      "en": "Resume all on your Mac"
+    },
+    "start": {
+      "pt": "Abrir um agente {place}",
+      "en": "Start an agent {place}"
+    },
+    "startPreset": {
+      "pt": "Abrir um agente {preset} {place}",
+      "en": "Start a {preset} agent {place}"
+    },
+    "inDefault": {
+      "pt": "na pasta padrão do Mac",
+      "en": "in the default folder on your Mac"
+    },
+    "inProject": {
+      "pt": "em {project} no Mac",
+      "en": "in {project} on your Mac"
+    },
+    "many": {
+      "pt": "Trazer {total} agentes pra cá",
+      "en": "Move {total} agents here"
+    },
+    "step": {
+      "pt": "{what} ({at} de {of})",
+      "en": "{what} ({at} of {of})"
+    },
+    "busy": {
+      "pt": "Já tem uma ação no Mac em andamento. Espere ela terminar.",
+      "en": "There is already an action in progress on your Mac. Wait for it to finish."
+    },
+    "linkDown": {
+      "pt": "O elo com o Mac caiu.",
+      "en": "The link with your Mac dropped."
+    },
+    "noAnswer": {
+      "pt": "O Mac não respondeu a tempo.",
+      "en": "Your Mac didn't answer in time."
+    },
+    "unknownAnswer": {
+      "pt": "O Mac respondeu num formato que esta Bridge não conhece.",
+      "en": "Your Mac answered in a format this Bridge can't read."
+    },
+    "notSignable": {
+      "pt": "O Mac mandou uma aprovação que esta Bridge não sabe assinar.",
+      "en": "Your Mac sent an approval this Bridge can't sign."
+    },
+    "oldMac": {
+      "pt": "A Bridge do Mac está desatualizada. Atualize lá pra abrir um agente daqui.",
+      "en": "Bridge on your Mac is out of date. Update it there to start an agent from here."
+    },
+    "someAgent": {
+      "pt": "um agente",
+      "en": "an agent"
+    }
+  },
+  "approval": {
+    "trust": {
+      "pt": "Confiar na pasta padrão do Mac, daqui em diante",
+      "en": "Trust the default folder on your Mac from now on"
+    },
+    "expired": {
+      "pt": "O pedido venceu antes da aprovação: nada mudou no Mac.",
+      "en": "The request expired before it was approved. Nothing changed on your Mac."
+    },
+    "busy": {
+      "pt": "Já tinha outra aprovação aberta na tela: nada mudou no Mac.",
+      "en": "Another approval was already open on the screen. Nothing changed on your Mac."
+    },
+    "refused": {
+      "pt": "Você recusou o pedido: nada mudou no Mac.",
+      "en": "You declined the request. Nothing changed on your Mac."
+    },
+    "canceled": {
+      "pt": "Você cancelou o Windows Hello: nada mudou no Mac.",
+      "en": "You canceled Windows Hello. Nothing changed on your Mac."
+    },
+    "stopped": {
+      "pt": "O Windows Hello parou no meio: nada mudou no Mac.",
+      "en": "Windows Hello stopped halfway. Nothing changed on your Mac."
+    },
+    "helloFailed": {
+      "pt": "O Windows Hello {what}: nada mudou no Mac.",
+      "en": "Windows Hello {what}. Nothing changed on your Mac."
+    }
+  },
+  "startThere": {
+    "notOffered": {
+      "pt": "O Mac não oferece esse preset ou esse projeto pra abrir de fora.",
+      "en": "Your Mac doesn't allow that preset or project to be started from another computer."
+    },
+    "noStart": {
+      "pt": "O Mac não oferece abrir agentes de fora.",
+      "en": "Your Mac doesn't allow starting agents from another computer."
+    },
+    "started": {
+      "pt": "O agente abriu no Mac.",
+      "en": "The agent started on your Mac."
+    },
+    "startedNamed": {
+      "pt": "O agente {name} abriu no Mac.",
+      "en": "The agent {name} started on your Mac."
+    }
+  },
+  "pairMac": {
+    "noLink": {
+      "pt": "O elo com o Mac não está ligado. Ligue nos Ajustes da Bridge do Mac e tente de novo.",
+      "en": "The link with your Mac is off. Turn it on in Settings in Bridge on your Mac and try again."
+    },
+    "macTooOld": {
+      "pt": "A Bridge do Mac ainda não aceita registro. Atualize a Bridge do Mac.",
+      "en": "Bridge on your Mac can't register this computer yet. Update Bridge on your Mac."
+    },
+    "noHello": {
+      "pt": "Este Windows não tem o Windows Hello configurado. Configure um PIN ou a biometria nos Ajustes do Windows.",
+      "en": "Windows Hello isn't set up on this computer. Set up a PIN or biometrics in Windows Settings."
+    },
+    "hello": {
+      "pt": "Não deu pra usar o Windows Hello: {why}.",
+      "en": "Windows Hello couldn't be used: {why}."
+    },
+    "timedOut": {
+      "pt": "O Mac não respondeu ao registro. Tente de novo.",
+      "en": "Your Mac didn't answer the registration. Try again."
+    },
+    "dropped": {
+      "pt": "O elo caiu no meio do registro. Tente de novo.",
+      "en": "The link dropped during the registration. Try again."
+    },
+    "halfway": {
+      "pt": "a chamada parou no meio",
+      "en": "the call stopped halfway"
+    }
+  },
+  "bothEnds": {
+    "nothingChanged": {
+      "pt": "Nada mudou no Mac nem no Windows.",
+      "en": "Nothing changed on your Mac or on Windows."
+    },
+    "macDown": {
+      "pt": "o Mac não responde",
+      "en": "your Mac isn't responding"
+    },
+    "refused": {
+      "pt": "Você recusou o pedido.",
+      "en": "You declined the request."
+    },
+    "expired": {
+      "pt": "O pedido venceu sem resposta.",
+      "en": "The request expired without an answer."
+    },
+    "macNotPaused": {
+      "pt": "O Mac não desligou: {why}.",
+      "en": "Your Mac wasn't paused: {why}."
+    },
+    "macNotResumed": {
+      "pt": "O Mac não religou: {why}.",
+      "en": "Your Mac didn't resume: {why}."
+    },
+    "macPaused": {
+      "pt": "O Mac desligou.",
+      "en": "Your Mac is paused."
+    },
+    "macResumed": {
+      "pt": "O Mac religou.",
+      "en": "Your Mac resumed."
+    },
+    "macPausedBut": {
+      "pt": "O Mac desligou, mas com problema: {why}.",
+      "en": "Your Mac is paused, but with a problem: {why}."
+    },
+    "macResumedBut": {
+      "pt": "O Mac religou, mas com problema: {why}.",
+      "en": "Your Mac resumed, but with a problem: {why}."
+    },
+    "windowsNotBack": {
+      "pt": "O Windows não voltou ao trabalho: {why}. O \"Religar o Windows\" continua à mão.",
+      "en": "Windows didn't resume: {why}. “Resume all on Windows” is still there."
+    },
+    "windowsNotFree": {
+      "pt": "O Windows não ficou livre: {why}. O \"Liberar\" continua à mão.",
+      "en": "Windows wasn't paused: {why}. “Pause all on Windows” is still there."
+    },
+    "macAsWas": {
+      "pt": "O Mac ficou como estava: {why}.",
+      "en": "Your Mac stayed as it was: {why}."
+    },
+    "switching": {
+      "pt": "O Windows já está trocando de estado. Espere terminar.",
+      "en": "Windows is already pausing or resuming. Wait for it to finish."
+    },
+    "onlyWindows": {
+      "pt": "Só a Bridge do Windows libera e religa o próprio Windows.",
+      "en": "Only Bridge on Windows can pause and resume Windows itself."
+    },
+    "unknownAsk": {
+      "pt": "Pedido desconhecido: {target}",
+      "en": "Unknown request: {target}"
+    }
+  },
+  "windowsRun": {
+    "workingFor": {
+      "pt": "ainda trabalhando: {agents} · esperando há {time}",
+      "en": "still working: {agents} · waiting for {time}"
+    },
+    "copyStopped": {
+      "pt": " (a cópia {id} foi parada)",
+      "en": " (the copy {id} was stopped)"
+    },
+    "copyNotStopped": {
+      "pt": " (a cópia {id} não parou: {why})",
+      "en": " (the copy {id} didn't stop: {why})"
+    },
+    "withoutOptions": {
+      "pt": "{agent} voltou sem as opções dele: confira o modelo e as permissões",
+      "en": "{agent} came back without its options: check the model and the permissions"
+    },
+    "notBack": {
+      "pt": "não voltou: {agent}: {why}",
+      "en": "didn't resume: {agent}: {why}"
+    },
+    "agentNotBack": {
+      "pt": "{agent} não voltou: {why}",
+      "en": "{agent} didn't resume: {why}"
+    },
+    "someResumed": {
+      "pt": "{back} de {total} retomados; {rest}",
+      "en": "{back} of {total} resumed; {rest}"
+    },
+    "keptBack": {
+      "one": {
+        "pt": "{count} agente não voltou e fica guardado pra tentar de novo",
+        "en": "{count} agent didn't resume and is kept so you can try again"
+      },
+      "other": {
+        "pt": "{count} agentes não voltaram e ficam guardados pra tentar de novo",
+        "en": "{count} agents didn't resume and are kept so you can try again"
+      }
+    },
+    "backWith": {
+      "one": {
+        "pt": "O Windows voltou ao trabalho: {count} agente retomado",
+        "en": "Windows resumed: {count} agent back"
+      },
+      "other": {
+        "pt": "O Windows voltou ao trabalho: {count} agentes retomados",
+        "en": "Windows resumed: {count} agents back"
+      }
+    },
+    "freeKept": {
+      "one": {
+        "pt": "O Windows está livre · {count} agente guardado",
+        "en": "Everything on Windows is paused · {count} agent kept"
+      },
+      "other": {
+        "pt": "O Windows está livre · {count} agentes guardados",
+        "en": "Everything on Windows is paused · {count} agents kept"
+      }
+    }
+  },
+  "helloErrors": {
+    "unsupported": {
+      "pt": "o Windows Hello não está configurado neste Windows",
+      "en": "Windows Hello isn't set up on this computer"
+    },
+    "exists": {
+      "pt": "a chave da Bridge já existe no Windows Hello",
+      "en": "Bridge's key already exists in Windows Hello"
+    },
+    "noKey": {
+      "pt": "a chave da Bridge não existe no Windows Hello",
+      "en": "Bridge's key doesn't exist in Windows Hello"
+    },
+    "canceled": {
+      "pt": "o pedido foi cancelado",
+      "en": "the request was canceled"
+    },
+    "locked": {
+      "pt": "o Windows Hello está bloqueado por tentativas erradas",
+      "en": "Windows Hello is locked after wrong attempts"
+    },
+    "failed": {
+      "pt": "o Windows Hello falhou: {why}",
+      "en": "Windows Hello failed: {why}"
+    }
+  },
+  "helloWent": {
+    "unsupported": {
+      "pt": "não está configurado neste Windows",
+      "en": "isn't set up on this computer"
+    },
+    "exists": {
+      "pt": "já tem a chave da Bridge",
+      "en": "already has Bridge's key"
+    },
+    "noKey": {
+      "pt": "não tem a chave da Bridge",
+      "en": "doesn't have Bridge's key"
+    },
+    "canceled": {
+      "pt": "foi cancelado",
+      "en": "was canceled"
+    },
+    "locked": {
+      "pt": "está bloqueado por tentativas erradas",
+      "en": "is locked after wrong attempts"
+    },
+    "failed": {
+      "pt": "falhou ({why})",
+      "en": "failed ({why})"
+    }
+  }
+}

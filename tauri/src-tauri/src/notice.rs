@@ -35,7 +35,7 @@ impl Notice {
 
     #[cfg(windows)]
     fn take(&self, step: NoticeStep, app: &AppHandle) -> Result<(), String> {
-        use bridge_core::waiting_notice::{BODY, TITLE};
+        use bridge_core::words::notices::waits;
         let mut screen = held(&self.screen);
         let done = match step {
             NoticeStep::Nothing => Ok(()),
@@ -50,7 +50,7 @@ impl Notice {
                 }
                 let app = app.clone();
                 let lasts = std::time::Duration::from_secs(waits.seconds_left);
-                screen.show(TITLE, BODY, lasts, move || {
+                screen.show(waits::title(), waits::body(), lasts, move || {
                     let bridge = app.clone();
                     if let Err(why) = app.run_on_main_thread(move || tray::show(&bridge)) {
                         log::write(

@@ -152,7 +152,7 @@ private final class JoinKeys: HostKeys {
         await pipe.waitFor(10)
         #expect(pipe.lines[9].contains(#""done""#))
         #expect(keys.said.withLock { $0 } == ["make", cases[0].text, "keep"])
-        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/words/host.json")))
         let shown = HostShown(agent: "", there: "outro computador")
         let box = try #require(keys.boxes.withLock { $0.first })
         #expect(phrases.reason(box, shown) == "juntar este computador ao que mostra o número 042 917")
@@ -191,7 +191,7 @@ private final class JoinKeys: HostKeys {
 
     @Test func theYesIsSignedOnceWithTheWordsMadeHereFromTheTypedNumber() async throws {
         let owner = String(repeating: "03", count: 32)
-        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/host-phrases.json")))
+        let phrases = try #require(HostPhrases.load(Self.repo.appending(path: "Resources/words/host.json")))
         #expect(vouches.count == 2)
         for (one, line) in zip(vouches, vouchLines) {
             #expect(one.typed.hasPrefix("0") && one.typed.count == 6 && ConfirmChipKey.isConfirmation(one.text))

@@ -8,14 +8,14 @@ extension MacCrossingSide {
 
     static func what(_ kind: CrossingFile.Kind) -> String {
         switch kind {
-        case .conversation: "a conversa"
-        case .key: "a chave"
-        case .cursor, .seen: "o cursor"
+        case .conversation: Words.Crossing.theTalk
+        case .key: Words.Crossing.theKey
+        case .cursor, .seen: Words.Crossing.theCursor
         }
     }
 
     static func windowsAhead(_ branch: String) -> String {
-        "O branch \(branch) no Windows tem commits que o do Mac não tem: levar o código do Mac tiraria esses commits do branch. Junte os dois antes de mandar."
+        Words.Crossing.losesWindows(branch: branch)
     }
 
     static func isCheckout(_ was: MacCheckout) -> Bool {
@@ -53,13 +53,13 @@ extension MacCrossingSide {
             if !left { return }
             if attempt < waitTries - 1 { try? await Task.sleep(for: waitStep) }
         }
-        throw .failedBack(.stopOnMac, "o Claude do \(a.handle) ainda roda no Mac: feche a aba dele e tente de novo")
+        throw .failedBack(.stopOnMac, Words.Crossing.stillRunsMac(agent: a.handle))
     }
 
     func commitOnMac(_ a: CrossingAgent) async throws(CrossingError) -> CodeSnapshot {
         let head = await git(a, ["symbolic-ref", "-q", "--short", "HEAD"])
         let branch = head.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard head.succeeded, Self.isBranch(branch) else { throw .failedBack(.commitWork, "o projeto no Mac não está num branch") }
+        guard head.succeeded, Self.isBranch(branch) else { throw .failedBack(.commitWork, Words.Crossing.noBranchMac) }
         let sha = await git(a, ["rev-parse", "HEAD"])
         let base = sha.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         guard sha.succeeded, Self.isSHA(base) else { throw .failedBack(.commitWork, Self.why(sha)) }
@@ -74,7 +74,7 @@ extension MacCrossingSide {
             : add
         guard commit.succeeded else {
             _ = await git(a, ["reset", "-q"])
-            throw .failedBack(.commitWork, "o commit WIP falhou no Mac: \(Self.why(commit))")
+            throw .failedBack(.commitWork, Words.Crossing.wipFailed(why: Self.why(commit)))
         }
         let wip = await git(a, ["rev-parse", "HEAD"])
         let wipSHA = wip.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -90,9 +90,9 @@ extension MacCrossingSide {
         guard let wip = code.wip else { return }
         let head = await git(a, ["rev-parse", "HEAD"])
         guard head.succeeded, head.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == wip else {
-            throw .failedBack(.commitWork, "não desfiz o commit WIP no Mac: o branch andou depois dele")
+            throw .failedBack(.commitWork, Words.Crossing.wipCovered)
         }
         let reset = await git(a, ["reset", "-q", "--mixed", code.base])
-        guard reset.succeeded else { throw .failedBack(.commitWork, "não consegui desfazer o commit WIP no Mac: \(Self.why(reset))") }
+        guard reset.succeeded else { throw .failedBack(.commitWork, Words.Crossing.wipNotUndoneMac(why: Self.why(reset))) }
     }
 }

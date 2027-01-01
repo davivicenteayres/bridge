@@ -74,7 +74,7 @@ enum SideFolder {
             case .typeDirectory? where isValid(path): try walk(root, path, &found)
             case .typeRegular? where isValid(path):
                 guard let size = try FileManager.default.attributesOfItem(atPath: full)[.size] as? Int, let sha = WindowsFiles.sha256(ofFile: full)
-                else { throw Problem(description: "não consegui ler \(path)") }
+                else { throw Problem(description: Words.SideFiles.unread(path: path)) }
                 found.files.append(SideFile(path: path, size: size, sha: sha))
             default: found.skipped.append(path)
             }
@@ -85,7 +85,7 @@ enum SideFolder {
         let fm = FileManager.default
         try? fm.removeItem(atPath: archive)
         guard fm.createFile(atPath: archive, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw Problem(description: "não consegui criar \(archive)")
+            throw Problem(description: Words.SideFiles.notMade(path: archive))
         }
         let out = try FileHandle(forWritingTo: URL(filePath: archive))
         defer { try? out.close() }
@@ -98,7 +98,7 @@ enum SideFolder {
 
     static func unpack(_ archive: String, _ files: [SideFile], into root: String) throws {
         let fm = FileManager.default
-        guard files.allSatisfy({ isValid($0.path) && $0.size >= 0 }) else { throw Problem(description: "a lista dos resultados tem um caminho inválido") }
+        guard files.allSatisfy({ isValid($0.path) && $0.size >= 0 }) else { throw Problem(description: Words.SideFiles.badPath) }
         let stage = "\(archive).d"
         try? fm.removeItem(atPath: stage)
         try fm.createDirectory(atPath: stage, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -112,14 +112,14 @@ enum SideFolder {
             let full = "\(root)/\(file.path)"
             try makeFolders(root, for: file.path)
             guard rename("\(stage)/\(i)", full) == 0 else {
-                throw Problem(description: "não consegui gravar \(file.path): \(String(cString: strerror(errno)))")
+                throw Problem(description: Words.SideFiles.notWritten(path: file.path, why: String(cString: strerror(errno))))
             }
         }
     }
 
     private static func split(_ from: FileHandle, _ file: SideFile, to path: String) throws {
         guard FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
-            throw Problem(description: "não consegui criar \(path)")
+            throw Problem(description: Words.SideFiles.notMade(path: path))
         }
         let out = try FileHandle(forWritingTo: URL(filePath: path))
         defer { try? out.close() }
@@ -131,7 +131,7 @@ enum SideFolder {
             left -= chunk.count
         }
         guard left == 0, hasher.finalize().map({ String(format: "%02x", $0) }).joined() == file.sha else {
-            throw Problem(description: "\(file.path) chegou diferente do que saiu")
+            throw Problem(description: Words.SideFiles.changed(path: file.path))
         }
     }
 
@@ -143,7 +143,7 @@ enum SideFolder {
             case nil:
                 try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             case .typeDirectory?: continue
-            default: throw Problem(description: "\(folder) é um atalho ou um arquivo, e não uma pasta")
+            default: throw Problem(description: Words.SideFiles.notFolder(path: folder))
             }
         }
     }
@@ -153,7 +153,7 @@ enum SideFolder {
         for file in files where isValid(file.path) {
             let full = "\(root)/\(file.path)"
             guard kind(full) == .typeRegular, WindowsFiles.sha256(ofFile: full) == file.sha else { continue }
-            guard unlink(full) == 0 else { throw Problem(description: "não consegui apagar \(file.path)") }
+            guard unlink(full) == 0 else { throw Problem(description: Words.SideFiles.notErased(path: file.path)) }
         }
         try prune(root)
     }
@@ -187,7 +187,7 @@ public struct WindowsSideFolder: Sendable {
     public func tree(_ folder: String) async -> Result<SideTree, WindowsFiles.Problem> {
         let r = await run(Job(op: "tree", path: folder))
         if let problem = Self.problem(r, folder) { return .failure(problem) }
-        guard let tree = Self.parse(r.stdout) else { return .failure(.failed("O Windows respondeu num formato que não conheço.")) }
+        guard let tree = Self.parse(r.stdout) else { return .failure(.failed(Words.SideFiles.oddAnswer)) }
         return .success(tree)
     }
 
@@ -206,8 +206,8 @@ public struct WindowsSideFolder: Sendable {
     func run(_ job: Job) async -> CommandResult {
         guard WindowsFiles.isValid(job.path), job.archive.map(WindowsFiles.isValid) ?? true,
             (job.files ?? []).allSatisfy({ SideFolder.isValid($0.path) })
-        else { return CommandResult(exitCode: -1, stderr: "caminho inválido pro Windows") }
-        guard let json = try? JSONEncoder().encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
+        else { return CommandResult(exitCode: -1, stderr: Words.SideFiles.badWindowsPath) }
+        guard let json = try? JSONEncoder().encode(job) else { return CommandResult(exitCode: -1, stderr: Words.SideFiles.notBuilt) }
         return await BridgeLog.doing(.ponte, "resultados no Windows: \(job.op)") {
             await files.bridge.ssh(
                 files.bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: files.timeout)
@@ -215,7 +215,7 @@ public struct WindowsSideFolder: Sendable {
     }
 
     static func problem(_ r: CommandResult, _ folder: String) -> WindowsFiles.Problem? {
-        if !r.timedOut, r.exitCode == linkInTheWay { return .failed("Há um atalho no lugar de uma pasta dos resultados no Windows.") }
+        if !r.timedOut, r.exitCode == linkInTheWay { return .failed(Words.SideFiles.linkInTheWay) }
         return WindowsFiles.problem(r, path: folder)
     }
 

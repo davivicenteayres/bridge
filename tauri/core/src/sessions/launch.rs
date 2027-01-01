@@ -7,6 +7,7 @@ use crate::computer::Computer;
 use crate::elo::message_problem;
 use crate::models::ModelList;
 use crate::presets::{MCP_CONFIG_PATH, Preset, PresetTools};
+use crate::words::opening::{claude_asks, new_agent, opening_refused};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewSession {
@@ -27,16 +28,10 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoFolder => f.write_str("Escolha uma pasta."),
+            Self::NoFolder => f.write_str(new_agent::no_folder()),
             Self::BadMessage(why) => f.write_str(why),
-            Self::ListUnread(why) => write!(
-                f,
-                "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: {why}"
-            ),
-            Self::NameTaken(name) => write!(
-                f,
-                "Já existe um agente rodando com o nome {name} nesse computador. Escolha outro nome."
-            ),
+            Self::ListUnread(why) => f.write_str(&opening_refused::list_unread(why)),
+            Self::NameTaken(name) => f.write_str(&opening_refused::name_taken(name)),
         }
     }
 }
@@ -77,7 +72,7 @@ fn clean(text: &str) -> String {
         .take(48)
         .collect();
     if short.is_empty() {
-        "agente".to_owned()
+        opening_refused::nameless().to_owned()
     } else {
         short
     }
@@ -189,10 +184,7 @@ pub fn needs_bypass_accept(error: &SessionError) -> bool {
 }
 
 pub fn home_folder_text(computer: Computer) -> String {
-    format!(
-        "O Claude Code não guarda confiança pra pasta pessoal do {}, então não abre agente em segundo plano nela. Escolha a pasta de um projeto.",
-        computer.name()
-    )
+    claude_asks::home_folder(computer.name())
 }
 
 pub fn explain(error: &SessionError, computer: Computer) -> String {

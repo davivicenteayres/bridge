@@ -54,6 +54,8 @@ import {
   type HostPreset,
   type Stopped,
 } from "./words.ts";
+import { forgetting, panel } from "../words/joining.ts";
+import { buttons } from "../words/shared.ts";
 
 export type MyAgent = { sessionId: string; name: string };
 export type HostForm =
@@ -105,7 +107,7 @@ function ErrandCard({
             className="capsule primary"
             onClick={() => store.goesOn(errand.number)}
           >
-            Continuar
+            {buttons.goOn()}
           </button>
         ) : null}
         {mayTryAgain(errand) ? (
@@ -114,7 +116,7 @@ function ErrandCard({
             className="capsule primary"
             onClick={() => void store.tryAgain(errand)}
           >
-            Tentar de novo
+            {buttons.again()}
           </button>
         ) : null}
         <button
@@ -122,7 +124,7 @@ function ErrandCard({
           className="capsule"
           onClick={() => (over ? store.dismiss(errand.number) : store.cancel(errand.number))}
         >
-          {over ? "Ok" : "Cancelar"}
+          {over ? buttons.ok() : buttons.cancel()}
         </button>
       </div>
       {!over && typeof step === "object" && "of" in step && step.of > 0 ? (
@@ -134,11 +136,11 @@ function ErrandCard({
 }
 
 const stuckButtons = {
-  turnOn: "Ligar",
-  turnOnAnyway: "Ligar aqui mesmo assim",
-  cancel: "Cancelar a mudança",
-  takeBack: "Ligar aqui",
-  choose: "Ficar com o daqui",
+  turnOn: panel.turnOn,
+  turnOnAnyway: panel.turnOnAnyway,
+  cancel: panel.cancelMove,
+  takeBack: panel.takeBack,
+  choose: panel.keepMine,
 };
 
 function StuckCard({
@@ -201,11 +203,11 @@ export function HostNotices({
         <StuckCard
           key={`${kept.crossing} ${kept.commit}`}
           line={keptAsideLine(kept)}
-          button="Já vi"
+          button={panel.saw()}
           act={() =>
             void store.ask(
               { kind: "sawKeptAside", crossing: kept.crossing, isTalk: kept.commit === null },
-              shownAs("", another),
+              shownAs("", another()),
             )
           }
         />
@@ -213,7 +215,7 @@ export function HostNotices({
       {stuck.length > 1 ? (
         <StuckCard
           line={manyLine(stuck.length)}
-          button={showsAll ? "Fechar" : "Ver"}
+          button={showsAll ? buttons.close() : forgetting.show()}
           act={() => setShowsAll(!showsAll)}
         />
       ) : null}
@@ -221,12 +223,12 @@ export function HostNotices({
         <StuckCard
           key={one.crossing}
           line={line}
-          button={stuckButtons[one.may]}
+          button={stuckButtons[one.may]()}
           act={() => void store.ask(unstick(one), shownOf(view, one))}
           other={
             one.may === "choose"
               ? {
-                  button: "Ficar com o de lá",
+                  button: panel.keepTheirs(),
                   act: () => void store.ask(unstick(one, "there"), shownOf(view, one)),
                 }
               : null
@@ -236,8 +238,8 @@ export function HostNotices({
       {unreadable === null ? null : (
         <StuckCard
           line={unreadable}
-          button="Deixar de lado"
-          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another))}
+          button={panel.setAside()}
+          act={() => void store.ask({ kind: "setUnreadableAside" }, shownAs("", another()))}
         />
       )}
       {alone.map((errand) => (
@@ -279,7 +281,7 @@ function Balloon({
         if (event.key === "Escape") onClose();
       }}
     >
-      <label htmlFor={id}>Mensagem pra {shown.agent}</label>
+      <label htmlFor={id}>{panel.messageTo({ agent: shown.agent })}</label>
       <textarea
         id={id}
         rows={4}
@@ -294,7 +296,7 @@ function Balloon({
       />
       <div className="message-buttons">
         <button type="button" className="capsule" onClick={onClose}>
-          Fechar
+          {buttons.close()}
         </button>
         <button
           type="submit"
@@ -302,7 +304,7 @@ function Balloon({
           disabled={text.trim() === ""}
           title="Ctrl+Enter"
         >
-          Enviar
+          {panel.sendMessage()}
         </button>
       </div>
     </form>
@@ -320,17 +322,17 @@ function StopCard({
   onStop: () => void;
   onCancel: () => void;
 }) {
-  const title = `Parar “${agent}” em ${there}?`;
+  const title = panel.askStop({ agent, there });
   return (
     <Glass className="ask" label={title}>
       <h2 className="ask-title">{title}</h2>
-      <p className="secondary">Ele para agora. A conversa fica guardada.</p>
+      <p className="secondary">{panel.stopNote()}</p>
       <div className="ask-buttons">
         <button type="button" className="capsule" onClick={onCancel}>
-          Cancelar
+          {buttons.cancel()}
         </button>
         <button type="button" className="capsule danger" onClick={onStop}>
-          Parar
+          {panel.stopGo()}
         </button>
       </div>
     </Glass>
@@ -371,11 +373,11 @@ function AgentRow({
     <li className="host-row">
       <b title={shown.agent}>{shown.agent}</b>
       <span className="mono secondary">{clean(agent.project)}</span>
-      <span className="secondary" title="Mensagens esperando ele terminar">
+      <span className="secondary" title={panel.waiting()}>
         {agent.messagesWaiting > 0 ? `✉ ${agent.messagesWaiting}` : ""}
       </span>
       {agent.isMoving ? (
-        <span className="secondary">mudando de computador</span>
+        <span className="secondary">{panel.moving()}</span>
       ) : (
         <span className={`pill ${shownTint(agent.shown)}`}>
           <ShownIcon shown={agent.shown} />
@@ -387,17 +389,17 @@ function AgentRow({
           {updateWords.agent}
         </span>
       ) : agent.inTerminal ? (
-        <span className="secondary" title="Só dá pra mexer nele no terminal onde está aberto">
-          num terminal
+        <span className="secondary" title={panel.onlyThere()}>
+          {panel.inTerminal()}
         </span>
       ) : (
         <span className="session-buttons">
-          {button(`Trazer “${shown.agent}” pra cá`, <ActionIcon name="toHere" />, onBring)}
-          {button(`Mandar mensagem a “${shown.agent}”`, <ActionIcon name="message" />, () =>
+          {button(panel.bring({ agent: shown.agent }), <ActionIcon name="toHere" />, onBring)}
+          {button(panel.write({ agent: shown.agent }), <ActionIcon name="message" />, () =>
             setOpen(open === "message" ? null : "message"),
           )}
           {button(
-            `Parar “${shown.agent}”`,
+            panel.stop({ agent: shown.agent }),
             <ActionIcon name="stop" />,
             () => setOpen("stop"),
             !agent.canStop,
@@ -434,24 +436,24 @@ function wordsOf(form: HostForm, there: string) {
   switch (form.kind) {
     case "open":
       return {
-        title: `Novo agente em ${there}`,
-        note: `Abre em segundo plano em ${there}, com um preset e uma pasta de lá.`,
-        go: "Abrir",
+        title: panel.openTitle({ there }),
+        note: panel.openNote({ there }),
+        go: panel.openGo(),
       };
     case "bring": {
       const agent = clean(form.agent.name);
       return {
-        title: `Trazer “${agent}” pra cá`,
-        note: `“${agent}” vai parar em ${there} e continuar aqui, na mesma conversa.`,
-        go: "Trazer",
+        title: panel.bring({ agent }),
+        note: panel.bringNote({ agent, there }),
+        go: panel.bringGo(),
       };
     }
     case "send": {
       const agent = clean(form.agent.name);
       return {
-        title: `Levar “${agent}” para ${there}`,
-        note: `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa.`,
-        go: "Levar",
+        title: panel.sendTitle({ agent, there }),
+        note: panel.sendNote({ agent, there }),
+        go: panel.sendGo(),
       };
     }
   }
@@ -543,13 +545,13 @@ export function HostFormCard({
       <h2 className="ask-title">{words.title}</h2>
       <p className="secondary">{words.note}</p>
       <ul className="preset-rows">
-        <Field title="Preset">
+        <Field title={panel.preset()}>
           <select
-            aria-label="Preset"
+            aria-label={panel.preset()}
             value={preset}
             onChange={(event) => setPreset(event.target.value)}
           >
-            {preset === "" ? <option value="">Escolha um</option> : null}
+            {preset === "" ? <option value="">{panel.chooseOne()}</option> : null}
             {presets.map((one) => (
               <option key={one.id} value={one.id}>
                 {clean(one.name)}
@@ -559,17 +561,17 @@ export function HostFormCard({
           </select>
           {presets.find((one) => one.id === preset)?.skipsPermissions ? (
             <span className="host-warning">
-              <SymbolIcon name="boltFill" /> Age sem pedir confirmação
+              <SymbolIcon name="boltFill" /> {panel.noConfirm()}
             </span>
           ) : null}
         </Field>
-        <Field title="Pasta">
+        <Field title={panel.folder()}>
           <select
-            aria-label="Pasta"
+            aria-label={panel.folder()}
             value={place === "+" && !takesCode ? "" : place}
             onChange={(event) => setChose(event.target.value)}
           >
-            <option value="">Pasta padrão</option>
+            <option value="">{panel.standard()}</option>
             {made && takesCode ? <option value="+">{newProjectLine(folder)}</option> : null}
             {projects.map((one) => (
               <option key={one} value={`=${one}`}>
@@ -588,25 +590,29 @@ export function HostFormCard({
             onTakes={setTakesCode}
           />
         )}
-        <Field title="Nome">
-          <input aria-label="Nome" value={name} onChange={(event) => setName(event.target.value)} />
+        <Field title={panel.name()}>
+          <input
+            aria-label={panel.name()}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
           {problem ? <span className="host-warning">{problem}</span> : null}
         </Field>
         {form.kind === "open" ? (
-          <Field title="Mensagem">
+          <Field title={panel.message()}>
             <textarea
-              aria-label="Mensagem inicial"
+              aria-label={panel.firstMessage()}
               rows={3}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
             />
-            <span className="secondary">Opcional. Vazia, o agente abre e espera.</span>
+            <span className="secondary">{panel.optional()}</span>
           </Field>
         ) : null}
       </ul>
       <div className="ask-buttons">
         <button type="button" className="capsule" onClick={onClose}>
-          Cancelar
+          {buttons.cancel()}
         </button>
         <button
           type="button"
@@ -645,8 +651,8 @@ type PanelProps = {
 };
 
 export function nobodyLine(isListed: boolean, answers: boolean): string {
-  if (!isListed) return "Procurando os agentes…";
-  return answers ? "Ligada. Nenhum agente aberto." : "Nenhum agente aberto.";
+  if (!isListed) return panel.looking();
+  return answers ? panel.onAndEmpty() : panel.empty();
 }
 
 export function HostPanel(props: PanelProps) {
@@ -688,7 +694,7 @@ function OnePanel({
         ? noPresetsLine(computer.system ?? null, computer.name)
         : null;
   const cannot = presets.length === 0 || view.withoutClaude.includes(machine);
-  const mine = here.agents.length > 0 ? null : "Nenhum agente daqui pode ir agora";
+  const mine = here.agents.length > 0 ? null : panel.noneToSend();
   return (
     <div className="host-panel">
       {view.errands
@@ -713,16 +719,16 @@ function OnePanel({
           </span>
           <select
             className="capsule"
-            aria-label="Levar daqui"
+            aria-label={panel.send()}
             value=""
             disabled={cannot || mine !== null}
-            title={noPresets ?? mine ?? `Leva um agente deste computador para ${there}`}
+            title={noPresets ?? mine ?? panel.sendHelp({ there })}
             onChange={(event) => {
               const agent = here.agents.find((one) => one.sessionId === event.target.value);
               if (agent) setForm({ kind: "send", agent });
             }}
           >
-            <option value="">Levar daqui</option>
+            <option value="">{panel.send()}</option>
             {here.agents.map((one) => (
               <option key={one.sessionId} value={one.sessionId}>
                 {clean(one.name)}
@@ -733,10 +739,10 @@ function OnePanel({
             type="button"
             className="capsule"
             disabled={cannot}
-            title={noPresets ?? `Abre um agente em ${there}`}
+            title={noPresets ?? panel.openHelp({ there })}
             onClick={() => setForm({ kind: "open" })}
           >
-            <SymbolIcon name="plus" /> Agente
+            <SymbolIcon name="plus" /> {panel.agent()}
           </button>
           {onForget ? (
             <button type="button" className="capsule" onClick={() => setForgetting(true)}>
@@ -757,7 +763,7 @@ function OnePanel({
                 disabled={isLooking}
                 onClick={() => store.look(computer)}
               >
-                Tentar de novo
+                {buttons.again()}
               </button>
             ) : null}
           </div>

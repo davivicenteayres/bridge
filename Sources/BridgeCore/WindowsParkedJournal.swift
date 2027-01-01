@@ -7,7 +7,7 @@ public struct WindowsParkedJournal: ParkedJournal {
         case file(Data)
     }
 
-    public static let place = "o diário de quem está estacionado no Windows"
+    public static var place: String { Words.Parking.recordPlace }
     static let stillThere: Int32 = 7
 
     let bridge: WindowsBridge
@@ -94,17 +94,17 @@ public struct WindowsParkedJournal: ParkedJournal {
     func script(_ job: [String: String]) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: "não consegui montar o pedido pro Windows") }
+        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: Words.Parking.notBuilt) }
         return await BridgeLog.doing(.ponte, "diário de quem está estacionado no Windows: \(job["op"] ?? "?")") {
             await bridge.ssh(bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
         }
     }
 
     static func problem(_ result: CommandResult, reading: Bool) -> ParkedSessionsError? {
-        if result.timedOut { return .windowsSilent("passou do tempo") }
+        if result.timedOut { return .windowsSilent(Words.Parking.tookLong) }
         switch result.exitCode {
         case 0: return nil
-        case WindowsBridge.sshConnectionFailed: return .windowsSilent("sem conexão")
+        case WindowsBridge.sshConnectionFailed: return .windowsSilent(Words.Parking.noConnection)
         case stillThere: return .unwritable(place)
         default:
             let detail = WindowsBridge.firstLine(result.stderr).map { ": \(String($0.prefix(200)))" } ?? ""

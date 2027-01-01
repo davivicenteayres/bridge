@@ -131,11 +131,13 @@ final class ProcessEloPipe: EloPipe {
     }
 
     static func start(
-        _ executable: String, _ arguments: [String], limit: Int = Elo.maxLineBytes, says: (@Sendable (String) -> Void)? = nil
+        _ executable: String, _ arguments: [String], limit: Int = Elo.maxLineBytes, telling: [String: String] = [:],
+        says: (@Sendable (String) -> Void)? = nil
     ) -> ProcessEloPipe? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
         process.arguments = arguments
+        if !telling.isEmpty { process.environment = ProcessInfo.processInfo.environment.merging(telling) { $1 } }
         let out = Pipe()
         let inPipe = Pipe()
         process.standardOutput = out
@@ -336,7 +338,9 @@ public actor EloLink {
                     queue.yield(line)
                     continue
                 }
-                pipe.send(EloOut.failure(Self.requestID(line), .busyNow))
+                await Language.answering(in: await talk.speaks) {
+                    pipe.send(EloOut.failure(Self.requestID(line), .busyNow))
+                }
             }
         }
         queue.finish()
@@ -358,7 +362,7 @@ public actor EloLink {
 }
 
 extension Elo.Failure {
-    static let busyNow = Elo.Failure(.busy, "O Mac já tem 8 pedidos na fila. Tente de novo daqui a pouco.")
+    static var busyNow: Elo.Failure { Elo.Failure(.busy, Words.LinkLines.tooMany) }
 }
 
 public struct LiveEloMac: EloMac {

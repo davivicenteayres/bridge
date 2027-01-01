@@ -84,6 +84,10 @@ struct FakeEloMac: EloMac {
         #expect(Self.failure(Self.request("elo.ping", #"{"x":1}"#)) == .badArgs)
         #expect(Self.failure(Self.request("elo.ping", "{}", extra: Self.approval)) == .badArgs)
         #expect(Elo.Action.eloPing.changesTheMac == false)
+        #expect(Self.command(Self.request("elo.language", #"{"language":"en"}"#)) == .eloLanguage(.en))
+        for args in [#"{"language":"fr"}"#, "{}", #"{"language":"en","x":1}"#] {
+            #expect(Self.failure(Self.request("elo.language", args)) == .badArgs)
+        }
         #expect(Self.failure(Self.request("elo.challenge", #"{"action":"elo.ping","args":{}}"#)) == .badArgs)
     }
 
@@ -250,7 +254,7 @@ struct FakeEloMac: EloMac {
     static let hello = #"{"elo":1,"type":"hello","side":"windows","bridge":"0.1.0"}"#
 
     struct Answer: Decodable {
-        struct Failure: Decodable { var code: String }
+        struct Failure: Decodable { var code: String; var message: String }
         var id: String?
         var ok: Bool
         var error: Failure?
@@ -264,7 +268,7 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.history","mac.stuck","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
+                == #"{"actions":["mac.status","mac.sessions","mac.history","mac.stuck","mac.settings","elo.ping","elo.language"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
         )
     }
 
@@ -273,6 +277,21 @@ struct FakeEloMac: EloMac {
         _ = await talk.receive(Self.hello)
         let reply = await talk.receive(EloProtocolTests.request("elo.ping", "{}"))
         #expect(reply == .init([#"{"elo":1,"id":"r-1","ok":true,"result":{},"type":"response"}"#]))
+    }
+
+    @Test func theMacAnswersInTheLanguageTheWindowsSaysAndInPortugueseUntilThen() async throws {
+        let talk = EloConversation(mac: FakeEloMac())
+        func refused() async throws -> String? {
+            try Self.answer(await talk.receive(EloProtocolTests.request("mac.presets", "{}")).lines.first).error?.message
+        }
+        _ = await talk.receive(Self.hello)
+        #expect(try await refused() == "Este Mac ainda não atende essa ação.")
+        let said = await talk.receive(EloProtocolTests.request("elo.language", #"{"language":"en"}"#))
+        #expect(said == .init([#"{"elo":1,"id":"r-1","ok":true,"result":{},"type":"response"}"#]))
+        #expect(try await refused() == "This Mac can't do this action yet.")
+        #expect(Language.now == .pt)
+        _ = await talk.receive(EloProtocolTests.request("elo.language", #"{"language":"pt"}"#))
+        #expect(try await refused() == "Este Mac ainda não atende essa ação.")
     }
 
     @Test func nothingIsAnsweredBeforeTheWindowsHello() async throws {

@@ -12,10 +12,11 @@ use tokio::io::{AsyncBufRead, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{Mutex, mpsc, oneshot};
 
 use super::approval::signed_text;
-use super::command::{Command, NoArgs, Pair};
+use super::command::{Command, NoArgs, Pair, Spoken};
 use super::lines::{LineError, MAX_LINE, ascii_json, read_line};
 use super::message::Message;
 use super::pair::pair_code;
+use crate::language::{self, Language};
 
 pub const VERSION: u32 = 1;
 pub const QUIET: Duration = Duration::from_secs(120);
@@ -184,7 +185,7 @@ struct Waiting {
 pub struct EloClient {
     asks: mpsc::Sender<Asked>,
     next: Arc<AtomicU64>,
-    turn: Arc<Mutex<()>>,
+    turn: Arc<Mutex<Language>>,
     mac: Arc<MacHello>,
     quiet: Duration,
 }
@@ -325,7 +326,7 @@ where
     let client = EloClient {
         asks,
         next: Arc::new(AtomicU64::new(1)),
-        turn: Arc::new(Mutex::new(())),
+        turn: Arc::new(Mutex::new(Language::Pt)),
         mac: Arc::new(mac),
         quiet: QUIET,
     };
@@ -494,9 +495,39 @@ impl EloClient {
         &self,
         command: &Command,
         approval: Option<&Approval>,
+        on_event: impl FnMut(Progress),
+    ) -> Result<Box<RawValue>, EloError> {
+        self.ask_speaking(language::now(), command, approval, on_event)
+            .await
+    }
+
+    pub(super) async fn ask_speaking(
+        &self,
+        speaks: Language,
+        command: &Command,
+        approval: Option<&Approval>,
+        on_event: impl FnMut(Progress),
+    ) -> Result<Box<RawValue>, EloError> {
+        let mut told = self.turn.lock().await;
+        if *told != speaks && self.mac.actions.iter().any(|it| it == "elo.language") {
+            let says = Command::EloLanguage(Spoken {
+                language: speaks.code().to_owned(),
+            });
+            match self.asks_now(&says, None, |_| {}).await {
+                Ok(_) | Err(EloError::Refused(_)) => {}
+                Err(why) => return Err(why),
+            }
+            *told = speaks;
+        }
+        self.asks_now(command, approval, on_event).await
+    }
+
+    async fn asks_now(
+        &self,
+        command: &Command,
+        approval: Option<&Approval>,
         mut on_event: impl FnMut(Progress),
     ) -> Result<Box<RawValue>, EloError> {
-        let _turn = self.turn.lock().await;
         let id = format!("w-{}", self.next.fetch_add(1, Ordering::Relaxed));
         let line = line_of(&Request {
             elo: VERSION,

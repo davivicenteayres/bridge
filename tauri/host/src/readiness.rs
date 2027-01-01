@@ -8,12 +8,11 @@ use tokio::time::sleep;
 use crate::door::{Knock, NoAnswer, Says, Tells};
 use crate::service::{self, System};
 use crate::terminal::Screen;
+use bridge_core::words::linux::linux_status;
 
 #[cfg(test)]
 mod tests;
 
-pub const NOT_JOINED: &str =
-    "Este computador ainda não está junto de nenhum outro. Rode: bridge-host join";
 const ANSWERS_IN: Duration = Duration::from_secs(20);
 const TRIES: usize = 25;
 const TRIES_EVERY: Duration = Duration::from_millis(200);
@@ -83,8 +82,6 @@ async fn in_its_account(claude: &ClaudeHost, runner: &dyn CommandRunner) -> Know
     }
 }
 
-const HALFWAY: &str = "Uma instalação ficou pela metade. Para a terminar, rode outra vez, no programa que baixou: bridge-host install";
-
 pub struct Around<'a, S> {
     pub system: &'a S,
     pub services: Option<&'a Path>,
@@ -107,11 +104,11 @@ pub async fn status(place: &Path, around: Around<'_, impl System>, screen: &impl
     });
     let lingers = service::lingers(around.system, around.user);
     if is_open == Known::No && !around.is_joined {
-        screen.say(NOT_JOINED);
+        screen.say(linux_status::not_joined());
         return false;
     }
     if around.is_halfway {
-        screen.say(HALFWAY);
+        screen.say(linux_status::halfway());
         return false;
     }
     if is_open == Known::No
@@ -120,56 +117,56 @@ pub async fn status(place: &Path, around: Around<'_, impl System>, screen: &impl
         screen.say(&why);
         return false;
     }
-    screen.say("O que falta para os seus outros computadores abrirem um agente aqui:");
+    screen.say(linux_status::title());
     let lines = [
         (
             is_open,
-            "A Bridge está aberta neste computador.",
-            "A Bridge não está aberta. Rode: bridge-host install",
-            "se a Bridge está aberta",
+            linux_status::open(),
+            linux_status::not_open(),
+            linux_status::if_open(),
         ),
         (
             stays,
-            "Ela abre sozinha com este computador.",
-            "Ela só fica aberta com o terminal. Rode: bridge-host install",
-            "se ela abre sozinha",
+            linux_status::starts(),
+            linux_status::does_not_start(),
+            linux_status::if_starts(),
         ),
         (
             lingers,
-            "Ela continua aberta quando você sai, e volta depois de reiniciar.",
-            "O sistema fecha-a quando você sai. Rode: sudo loginctl enable-linger \"$USER\"",
-            "se ela continua aberta quando você sai",
+            linux_status::lingers(),
+            linux_status::does_not_linger(),
+            linux_status::if_lingers(),
         ),
         (
             ready.claude,
-            "Achei o Claude.",
-            "Não achei o Claude. Depois de o instalar, rode: bridge-host find-claude",
-            "se o Claude está instalado",
+            linux_status::claude(),
+            linux_status::no_claude(),
+            linux_status::if_claude(),
         ),
         (
             ready.account,
-            "O Claude está na conta dele.",
-            "O Claude ainda não entrou na conta dele. Rode claude uma vez e entre na sua conta.",
-            "se o Claude está na conta dele. Rode claude uma vez e veja",
+            linux_status::account(),
+            linux_status::no_account(),
+            linux_status::if_account(),
         ),
         (
             ready.presets,
-            "Os seus outros computadores podem abrir agentes aqui.",
-            "Nenhum preset abre a partir de outro computador. Rode: bridge-host allow",
-            "que presets podem abrir a partir de outro computador",
+            linux_status::presets(),
+            linux_status::no_presets(),
+            linux_status::if_presets(),
         ),
         (
             ready.answers,
-            "A Bridge responde aos avisos do Claude Code por você.",
-            "A Bridge não responde aos avisos do Claude Code por você: responda em cada pasta, ou rode bridge-host allow",
-            "se a Bridge responde aos avisos do Claude Code por você",
+            linux_status::answers(),
+            linux_status::no_answers(),
+            linux_status::if_answers(),
         ),
     ];
     for (known, yes, no, what) in lines {
         screen.say(&match known {
             Known::Yes => format!("  ✓ {yes}"),
             Known::No => format!("  ✗ {no}"),
-            Known::NotSeen => format!("  ? Não consegui ver {what}."),
+            Known::NotSeen => format!("  ? {}", linux_status::not_seen(what)),
         });
     }
     lines.iter().all(|line| line.0 == Known::Yes)

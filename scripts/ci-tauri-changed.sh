@@ -7,7 +7,7 @@ while IFS= read -r file || [ -n "$file" ]; do
       scripts/ruler.ps1 | scripts/glass-line.ps1 | scripts/test-glass-line.ps1 | scripts/page-wait.ps1 | scripts/test-page-wait.ps1 | scripts/test-console-of.ps1 | scripts/windows-clear.ps1 | scripts/test-windows-clear.ps1 | scripts/test-windows-side.ps1 | scripts/test-windows-fetch.ps1 | scripts/test-old-git.sh | Sources/BridgeCore/SideFolder.swift | scripts/test-windows-kept.ps1 | Sources/BridgeCore/KeptOptions.swift | Sources/BridgeCore/WindowsCommands.swift | scripts/size-tauri.ps1 | scripts/erase-windows.ps1 | scripts/update-windows.ps1 | scripts/test-ruler.ps1 | scripts/regua-windows.json | \
       scripts/check-forbidden.sh | scripts/ci-tauri-changed.sh | scripts/ci-ok.sh | scripts/test-ci-rules.sh | \
       scripts/check-test-login.sh | scripts/login-windows.ps1 | scripts/get-caddy.sh | scripts/ci-accounts.sh | scripts/ci-cargo-deny.sh | scripts/pack-installer.sh | scripts/check-app-commands.sh | scripts/fixtures/deny-forbidden-license/* | Tests/shared/* | \
-      scripts/side-by-side.py | scripts/prints-app.sh | scripts/ci-mac-prints.sh | scripts/ci-mac-proof.sh | Resources/demo-story.json | Resources/themes.json | Resources/text-sizes.json | Resources/first-open.json)
+      scripts/side-by-side.py | scripts/prints-app.sh | scripts/ci-mac-prints.sh | scripts/ci-mac-proof.sh | Resources/demo-story.json | Resources/themes.json | Resources/text-sizes.json | Resources/first-open.json | Resources/words/*)
       touched=true
       ;;
   esac

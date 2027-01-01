@@ -22,7 +22,7 @@ use crate::keyring::{Keyring, is_told_to_control, list_at, list_or_new, role_her
 use crate::last_seen_at::{EVERYWHERE, LastSeenAt, bind};
 use crate::launch::{
     Command, Erase, Mode, Until, Verdict, command_of, exit_after, is_privileged, keep_stdio,
-    mode_of, open_until, peers_for, verdict,
+    mode_of, open_until, peers_for, spoken, verdict,
 };
 use crate::link::{End, Link, ToBridge, Wish};
 use crate::login::Provider;
@@ -46,6 +46,8 @@ use crate::{
     door, readiness, service,
     updating::{self, Places},
 };
+use bridge_core::language;
+use bridge_core::words::linux::linux_program;
 use iroh::{RelayUrl, SecretKey};
 #[cfg(unix)]
 use std::time::Duration;
@@ -56,6 +58,8 @@ const CLOSED_TO_UPDATE: Duration = Duration::from_secs(60);
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
 
 pub fn run() -> ExitCode {
+    let told = |name: &str| std::env::var(name).ok();
+    language::speak(spoken(told, cfg!(target_os = "linux")));
     let words: Vec<String> = std::env::args().skip(1).collect();
     let said: Vec<&str> = words.iter().map(String::as_str).collect();
     if let Some(command) = command_of(&said) {
@@ -65,11 +69,11 @@ pub fn run() -> ExitCode {
         return commanded(command);
     }
     let Some(mode) = mode_of(words.iter().map(String::as_str)) else {
-        eprintln!("bridge-host: argumento desconhecido.");
+        eprintln!("bridge-host: {}", linux_program::unknown_argument());
         return ExitCode::from(2);
     };
     if keep_stdio().is_err() {
-        eprintln!("bridge-host: não consegui guardar a ligação com a Bridge só pra mim.");
+        eprintln!("bridge-host: {}", linux_program::link_not_kept());
         return ExitCode::FAILURE;
     }
     if mode == Mode::Logins {
@@ -120,9 +124,9 @@ pub fn run() -> ExitCode {
     let verdict = verdict(mode, &is_privileged, has_a_reason);
     match verdict {
         Verdict::Privileged => {
-            eprintln!("bridge-host: não abro como administrador nem como root.");
+            eprintln!("bridge-host: {}", linux_program::still_privileged());
         }
-        Verdict::NoBridge => say("sem ponte, nada a abrir."),
+        Verdict::NoBridge => say(linux_program::no_bridge()),
         Verdict::DoesNotRead => {}
         Verdict::Open => {
             let (talk, end) = heard.unzip();
@@ -216,7 +220,7 @@ fn checked_after_an_update(
         return Ok(None);
     }
     let stays = |why: &str, verdict: ExitCode| {
-        say(&format!("a atualização ainda não está feita: {why}."));
+        say(&linux_program::not_updated_yet(why));
         verdict
     };
     let list = checking::reads_all(
@@ -226,25 +230,25 @@ fn checked_after_an_update(
     let list = list.map_err(|why| match why {
         NotYet::DoesNotRead(why) => {
             let code = ExitCode::from(Verdict::DoesNotRead.exit_code());
-            stays(&format!("{why}. Rode bridge-host install outra vez"), code)
+            stays(&linux_program::install_again(&why), code)
         }
         NotYet::JournalTorn => stays(
-            "o registro de uma mudança está estragado",
+            linux_program::move_torn(),
             Verdict::DoesNotRead.exit_code().into(),
         ),
         NotYet::NotNow(why) => stays(why, ExitCode::FAILURE),
     })?;
     if door::place().is_ok_and(|it| checking::has_someone_at(&it)) {
-        return Err(stays("já há um bridge-host aberto", ExitCode::FAILURE));
+        return Err(stays(linux_program::already_open(), ExitCode::FAILURE));
     }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build();
     if !runtime.is_ok_and(|it| it.block_on(checking::opens_the_network())) {
-        return Err(stays("a rede não abriu", ExitCode::FAILURE));
+        return Err(stays(linux_program::network_closed(), ExitCode::FAILURE));
     }
     if updating::it_opened(&places).is_err() {
-        return Err(stays("o disco não deixou gravar", ExitCode::FAILURE));
+        return Err(stays(linux_program::disk_refused(), ExitCode::FAILURE));
     }
     Ok(Some(list))
 }
@@ -262,7 +266,7 @@ fn read_list(
     until: Until,
     checked: Option<Roster<Keyring>>,
 ) -> Result<ListRead, String> {
-    let folder = list_folder().ok_or("não achei a pasta de dados deste usuário")?;
+    let folder = list_folder().ok_or(linux_program::no_data_folder_here())?;
     let talks = until == Until::Bridge
         && (mode == Mode::Join || has_a_list(&folder) || is_in_an_account(&folder));
     let link = talks.then(|| Link::over(std::io::stdin(), std::io::stdout()));
@@ -297,7 +301,10 @@ fn open(
             code
         }
         Err(why) => {
-            eprintln!("bridge-host: não começou: {why}");
+            eprintln!(
+                "bridge-host: {}",
+                linux_program::did_not_start_because(&why.to_string())
+            );
             ExitCode::FAILURE
         }
     }
@@ -312,7 +319,7 @@ async fn serve(
 ) -> ExitCode {
     let relays = relays_for(mode, ACCOUNTS);
     let Some(data) = data_folder() else {
-        eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+        eprintln!("bridge-host: {}", linux_program::no_data_folder());
         return ExitCode::FAILURE;
     };
     let identity = list
@@ -374,7 +381,7 @@ async fn serve(
     };
     let ports = last_seen.as_ref().map(LastSeenAt::ports);
     let Some(endpoint) = bind(build, EVERYWHERE, ports.unwrap_or_default()).await else {
-        eprintln!("bridge-host: não abriu a rede.");
+        eprintln!("bridge-host: {}.", linux_program::network_closed());
         return ExitCode::FAILURE;
     };
     let addresses = Addresses::default();
@@ -633,9 +640,9 @@ async fn told_to_close(until: Until, end: Option<Ending>) -> ExitCode {
             let end = end.await.ok();
             match end {
                 Some(End::NotUnderstood) => {
-                    eprintln!("bridge-host: não entendi a Bridge, e fechei.");
+                    eprintln!("bridge-host: {}", linux_program::not_understood());
                 }
-                Some(End::StartsAgain) => say("começo do zero ao abrir de novo."),
+                Some(End::StartsAgain) => say(linux_program::starts_again()),
                 Some(End::BridgeGone) | None => {}
             }
             return ExitCode::from(exit_after(end));
@@ -665,7 +672,7 @@ fn commanded(_: Command<'_>) -> ExitCode {
 }
 
 fn by_the_bridge() -> ExitCode {
-    eprintln!("bridge-host: neste computador, isso faz-se na Bridge.");
+    eprintln!("bridge-host: {}", linux_program::by_the_bridge());
     ExitCode::from(2)
 }
 
@@ -690,7 +697,7 @@ mod terminal {
     use crate::keyring::{list_or_new, why_it_never_opens};
     use crate::launch::{Command, Mode, Verdict, is_privileged};
     use crate::login::Provider;
-    use crate::readiness::{Around, NOT_JOINED, status};
+    use crate::readiness::{Around, status};
     use crate::roster::has_a_list;
     use crate::service::{self, Failed};
     use crate::terminal::{
@@ -698,20 +705,15 @@ mod terminal {
         say_search, start_over, why_not, yes,
     };
     use crate::updating::{self, Done, Refused};
+    use bridge_core::words::linux::{
+        linux_install, linux_not, linux_program, linux_start_over, linux_status, linux_uninstall,
+    };
 
     use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
 
     const CLOSES_IN: usize = 100;
     const LOOKS_EVERY: Duration = Duration::from_millis(200);
-    const ASKS: &str = "Deixar a Bridge sempre aberta neste computador, como serviço do seu \
-                        usuário? Sem isso, este computador só responde com este terminal aberto.";
-    const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
-                                 administrador. Se pedir, digo o comando.";
     const OPENS_IN: Duration = Duration::from_secs(45);
-    const HAS_NO_SERVER: &str = "Esta versão foi feita sem o endereço do servidor da Bridge, e por \
-                                 isso não se instala. Nada mudou.";
-    const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
-                              ela continuar: sudo loginctl enable-linger \"$USER\"";
 
     pub fn hears_the_terminal(people: Option<Arc<Here>>, mode: Mode) -> impl Future<Output = ()> {
         let door = people
@@ -719,7 +721,7 @@ mod terminal {
             .and_then(|people| {
                 let door = place().ok().and_then(|place| Door::open(&place).ok());
                 if door.is_none() {
-                    say("sem porta para o terminal: login e join não chegam aqui.");
+                    say(linux_program::no_door());
                 }
                 Some((door?, people))
             });
@@ -739,7 +741,7 @@ mod terminal {
             return by_the_bridge();
         }
         if !matches!(is_privileged(), Ok(false)) {
-            eprintln!("bridge-host: não abro como administrador nem como root. Tente sem sudo.");
+            eprintln!("bridge-host: {}", linux_program::privileged());
             return ExitCode::from(Verdict::Privileged.exit_code());
         }
         if command == Command::Version {
@@ -758,11 +760,11 @@ mod terminal {
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if let Command::Install { sets_aside } = command {
             if ACCOUNTS.is_none() {
-                Out.say(HAS_NO_SERVER);
+                Out.say(linux_install::no_server());
                 return ExitCode::FAILURE;
             }
             if !is_joined {
-                Out.say(NOT_JOINED);
+                Out.say(linux_status::not_joined());
                 return ExitCode::FAILURE;
             }
             if let Some(why) = never_opens() {
@@ -781,7 +783,7 @@ mod terminal {
             };
         }
         if ACCOUNTS.is_none() {
-            eprintln!("bridge-host: esta versão ainda não tem login.");
+            eprintln!("bridge-host: {}", linux_program::no_login());
             return ExitCode::FAILURE;
         }
         let place = match place() {
@@ -795,7 +797,7 @@ mod terminal {
             .enable_all()
             .build();
         let Ok(runtime) = runtime else {
-            eprintln!("bridge-host: não começou.");
+            eprintln!("bridge-host: {}", linux_program::did_not_start());
             return ExitCode::FAILURE;
         };
         if command == Command::Join {
@@ -826,7 +828,7 @@ mod terminal {
             }
         };
         if is_over && code == ExitCode::SUCCESS && !has_closed() {
-            screen.say("O programa antigo ainda não fechou. Espere um minuto antes de juntar.");
+            screen.say(linux_start_over::old_still_open());
             return ExitCode::FAILURE;
         }
         code
@@ -860,7 +862,7 @@ mod terminal {
 
     fn chosen_here(command: Command<'_>) -> ExitCode {
         let Some(ours) = ours() else {
-            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            eprintln!("bridge-host: {}", linux_program::no_data_folder());
             return ExitCode::FAILURE;
         };
         let home = std::env::var("HOME").ok().filter(|it| !it.is_empty());
@@ -900,7 +902,7 @@ mod terminal {
         let home = std::env::var("HOME").ok().filter(|it| !it.is_empty());
         let paths = std::env::var_os("PATH");
         let Some(folder) = list_folder() else {
-            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            eprintln!("bridge-host: {}", linux_program::no_data_folder());
             return ExitCode::FAILURE;
         };
         match find_and_keep(home.as_deref(), paths.as_deref(), &folder) {
@@ -913,7 +915,7 @@ mod terminal {
                 }
             }
             Err(_) => {
-                eprintln!("bridge-host: achei o Claude, mas não consegui guardar o caminho dele.");
+                eprintln!("bridge-host: {}", linux_status::place_not_kept());
                 ExitCode::FAILURE
             }
         }
@@ -962,7 +964,7 @@ mod terminal {
 
     fn alone(command: Command<'_>, place: &Path, screen: &Terminal) -> ExitCode {
         let Some(folder) = list_folder() else {
-            eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
+            eprintln!("bridge-host: {}", linux_program::no_data_folder());
             return ExitCode::FAILURE;
         };
         let list = match list_or_new(&folder, None, now()) {
@@ -984,10 +986,10 @@ mod terminal {
             }
             let user = rustix::process::geteuid().as_raw();
             if !service::stays_after_leaving(&service::Here, user) {
-                screen.say(MAY_NEED_SUDO);
+                screen.say(linux_install::may_need_sudo());
             }
-            if !yes(ASKS, screen).await {
-                screen.say("Este computador responde enquanto este terminal estiver aberto.");
+            if !yes(linux_install::asks(), screen).await {
+                screen.say(linux_install::while_open());
                 let _ = what_is_left(screen).await;
                 return std::future::pending().await;
             }
@@ -1049,52 +1051,35 @@ mod terminal {
         };
         match done {
             Done::Installed => {
-                screen.say("A Bridge fica aberta neste computador.");
+                screen.say(linux_install::stays());
                 let program = program.display();
-                screen.say(&format!(
-                    "O programa ficou em {program}: pode apagar o que baixou."
-                ));
-                screen.say("Para a tirar: bridge-host uninstall");
+                screen.say(&linux_install::place(&program.to_string()));
+                screen.say(linux_install::to_remove());
             }
-            Done::AlreadyThere => screen.say("Esta versão já está instalada e aberta."),
+            Done::AlreadyThere => screen.say(linux_install::already()),
             Done::WentBack => {
-                screen
-                    .say("A versão nova não abriu, e por isso voltou a anterior, que está aberta.");
+                screen.say(linux_install::went_back());
                 return ExitCode::FAILURE;
             }
         }
         if !service::stay_after_leaving(&service::Here, rustix::process::geteuid().as_raw()) {
-            screen.say(NEEDS_SUDO);
+            screen.say(linux_install::needs_sudo());
         }
         ExitCode::SUCCESS
     }
 
-    const fn refused(why: Refused) -> &'static str {
+    fn refused(why: Refused) -> &'static str {
         match why {
-            Refused::Busy => "Já há outra instalação rodando neste computador.",
-            Refused::DoesNotRead => {
-                "Esta versão não lê o que está guardado neste computador. A versão nova não entrou."
-            }
-            Refused::JournalTorn => {
-                "O registro de uma mudança de agente está estragado, e sem o ler não atualizo. A versão nova não entrou."
-            }
-            Refused::Older => "Já está instalada uma versão mais nova. Esta não entrou.",
-            Refused::Crossing => {
-                "Um agente está mudando de computador, ou não deu para confirmar que não está. Espere que acabe e tente outra vez. A versão nova não entrou."
-            }
-            Refused::NotOurs => {
-                "Já existe um bridge-host em ~/.local/bin que não fui eu que instalei. Não lhe toquei."
-            }
-            Refused::Unknown => {
-                "O programa instalado não é nenhum dos que eu conheço. Não lhe toquei."
-            }
-            Refused::NotWritten => {
-                "O disco não deixou gravar. Veja se há espaço e tente outra vez."
-            }
-            Refused::System => "A Bridge não abriu. Veja: journalctl --user -u bridge-host",
-            Refused::NewStaysClosed | Refused::Cut => {
-                "A versão nova não abriu, e já não dá para voltar à anterior. Veja: journalctl --user -u bridge-host"
-            }
+            Refused::Busy => linux_install::busy(),
+            Refused::DoesNotRead => linux_install::does_not_read(),
+            Refused::JournalTorn => linux_install::torn(),
+            Refused::Older => linux_install::older(),
+            Refused::Crossing => linux_install::crossing(),
+            Refused::NotOurs => linux_install::program_not_ours(),
+            Refused::Unknown => linux_install::unknown(),
+            Refused::NotWritten => linux_install::not_written(),
+            Refused::System => linux_install::did_not_open(),
+            Refused::NewStaysClosed | Refused::Cut => linux_install::no_way_back(),
         }
     }
 
@@ -1133,13 +1118,11 @@ mod terminal {
         match removed.unwrap_or(Err(not_installed(Failed::NoFolder))) {
             Ok(None) => ExitCode::FAILURE,
             Ok(Some(true)) => {
-                println!(
-                    "A Bridge saiu, e este computador já não responde. As pontes ficam guardadas, e os agentes abertos continuam."
-                );
+                println!("{}", linux_uninstall::done());
                 ExitCode::SUCCESS
             }
             Ok(Some(false)) => {
-                println!("Não havia nada para tirar.");
+                println!("{}", linux_uninstall::nothing());
                 ExitCode::SUCCESS
             }
             Err(why) => {
@@ -1167,28 +1150,20 @@ mod terminal {
         service::stopped_while(&service::Here, folder.as_deref(), erases)
     }
 
-    const fn no_place(why: NoPlace) -> &'static str {
+    fn no_place(why: NoPlace) -> &'static str {
         match why {
-            NoPlace::NotSet => {
-                "não há uma pasta de sessão deste usuário (XDG_RUNTIME_DIR). Entre por SSH ou pela tela com o próprio usuário, sem su nem sudo."
-            }
-            NoPlace::NotOnlyOurs => {
-                "a pasta de sessão (XDG_RUNTIME_DIR) não é só deste usuário, e por isso não a uso."
-            }
+            NoPlace::NotSet => linux_not::no_session(),
+            NoPlace::NotOnlyOurs => linux_not::session_of_others(),
         }
     }
 
-    const fn not_installed(why: Failed) -> &'static str {
+    fn not_installed(why: Failed) -> &'static str {
         match why {
-            Failed::NoFolder => "Não achei a pasta dos serviços deste usuário. Nada mudou.",
-            Failed::OddPath => {
-                "O programa está numa pasta com um nome que o systemd leria mal. Mude-o de pasta e tente outra vez."
-            }
-            Failed::NotOurs => {
-                "Já existe um bridge-host.service que não fui eu que escrevi. Não lhe toquei."
-            }
-            Failed::NotWritten => "Não consegui escrever ou apagar o arquivo do serviço.",
-            Failed::System => "O systemd não aceitou. Veja: systemctl --user status bridge-host",
+            Failed::NoFolder => linux_install::no_folder(),
+            Failed::OddPath => linux_install::odd_path(),
+            Failed::NotOurs => linux_install::service_not_ours(),
+            Failed::NotWritten => linux_install::service_not_written(),
+            Failed::System => linux_install::system_refused(),
         }
     }
 }

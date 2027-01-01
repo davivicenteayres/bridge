@@ -8,17 +8,44 @@ public enum MessageOutcome: Sendable, Equatable {
     case notDelivered(String)
     case unsure(String)
 
-    static let toldOnTheMac = "o motivo está na Bridge do Mac: tenta por lá."
-
-    var delivery: (kind: String, why: String?) {
+    var delivery: (kind: String, why: String?, reason: MessageReason?) {
         switch self {
-        case .delivered: ("delivered", nil)
-        case .queued, .queuedBehindPermission: ("queued", nil)
-        case .needsAnswer: ("needsAnswer", nil)
-        case .notDelivered(let why): ("notDelivered", AgentMessage.plainReasons.contains(why) ? why : Self.toldOnTheMac)
-        case .unsure(let why): ("unsure", AgentMessage.plainReasons.contains(why) ? why : "a resposta do Claude Code não foi clara.")
+        case .delivered: return ("delivered", nil, nil)
+        case .queued, .queuedBehindPermission: return ("queued", nil, nil)
+        case .needsAnswer: return ("needsAnswer", nil, nil)
+        case .notDelivered(let why):
+            let reason = MessageReason.saying(why) ?? .toldOnTheMac
+            return ("notDelivered", reason.onTheWire, reason)
+        case .unsure(let why):
+            let reason = MessageReason.saying(why) ?? .unclear
+            return ("unsure", reason.onTheWire, reason)
         }
     }
+}
+
+public enum MessageReason: String, Sendable, Codable, CaseIterable {
+    case asCommand, claudeRefused, noConversation, noTerminal, notConfirmed, agentGone, inTerminal, timedOut, whoWoke, copyStopped, toldOnTheMac, unclear
+
+    public var says: String {
+        switch self {
+        case .asCommand: Words.MessageReasons.asCommand
+        case .claudeRefused: Words.MessageReasons.claudeRefused
+        case .noConversation: Words.MessageReasons.noConversation
+        case .noTerminal: Words.MessageReasons.noTerminal
+        case .notConfirmed: Words.MessageReasons.notConfirmed
+        case .agentGone: Words.MessageReasons.agentGone
+        case .inTerminal: Words.MessageReasons.inTerminal
+        case .timedOut: Words.MessageReasons.timedOut
+        case .whoWoke: Words.MessageReasons.whoWoke
+        case .copyStopped: Words.MessageReasons.copyStopped
+        case .toldOnTheMac: Words.MessageReasons.toldOnTheMac
+        case .unclear: Words.MessageReasons.unclear
+        }
+    }
+
+    var onTheWire: String { Language.saying(in: .pt) { says } }
+
+    static func saying(_ why: String) -> MessageReason? { allCases.first { $0.says == why } }
 }
 
 public enum AgentMessage {
@@ -28,19 +55,16 @@ public enum AgentMessage {
     static let shellPath = "/bin/zsh"
     static let noTerminalCode: Int32 = 5
     static let tooLongCode: Int32 = 4
-    static let asCommand = "o Claude Code leria essa mensagem como um comando."
-    static let claudeRefused = "o Claude Code recusou a mensagem."
-    static let noConversation = "o Claude Code não achou mais essa conversa."
-    static let noTerminal = "não consegui abrir o terminal invisível."
-    static let notConfirmed = "o Claude Code não confirmou."
-    static let agentGone = "não achei mais esse agente."
-    static let inTerminal = "esse agente está aberto num terminal."
-    static let timedOut = "o Claude Code passou do tempo."
-    static let whoWoke = "o Claude Code não disse qual agente acordou."
-    static let copyStopped = "o Claude Code abriu uma cópia do agente em vez de acordar ele. Parei a cópia."
-    static let plainReasons: Set<String> = [
-        asCommand, claudeRefused, noConversation, noTerminal, notConfirmed, agentGone, inTerminal, timedOut, whoWoke, copyStopped,
-    ]
+    static var asCommand: String { MessageReason.asCommand.says }
+    static var claudeRefused: String { MessageReason.claudeRefused.says }
+    static var noConversation: String { MessageReason.noConversation.says }
+    static var noTerminal: String { MessageReason.noTerminal.says }
+    static var notConfirmed: String { MessageReason.notConfirmed.says }
+    static var agentGone: String { MessageReason.agentGone.says }
+    static var inTerminal: String { MessageReason.inTerminal.says }
+    static var timedOut: String { MessageReason.timedOut.says }
+    static var whoWoke: String { MessageReason.whoWoke.says }
+    static var copyStopped: String { MessageReason.copyStopped.says }
 
     static let script = #"""
         limit=$1
@@ -140,7 +164,7 @@ public enum AgentMessage {
         }
         if said.contains("No conversation found") { return .notDelivered(noConversation) }
         if result.exitCode == noTerminalCode { return .notDelivered(noTerminal) }
-        if result.exitCode == WindowsBridge.sshConnectionFailed { return .unsure("a conexão com o Windows caiu.") }
+        if result.exitCode == WindowsBridge.sshConnectionFailed { return .unsure(Words.MessageFailuresOnMac.windowsDropped) }
         return .unsure(notConfirmed)
     }
 }
@@ -168,7 +192,7 @@ actor MessageTurns {
 
 extension BackgroundSessions {
     public func send(_ text: String, to sessionID: String) async -> MessageOutcome {
-        guard Self.isValidSessionID(sessionID) else { return .notDelivered("agente inválido.") }
+        guard Self.isValidSessionID(sessionID) else { return .notDelivered(Words.MessageFailures.badAgent) }
         if let problem = Elo.messageProblem(text) { return .notDelivered(problem) }
         return await MessageTurns.shared.run("\(device.rawValue) \(sessionID.lowercased())") {
             await BridgeLog.$hidesOutput.withValue(true) { await sendNow(text, to: sessionID) }
@@ -194,7 +218,7 @@ extension BackgroundSessions {
             command = AgentMessage.macCommand(arguments, folder: session.cwd, claudePath: config.macClaudePath)
         case .windows:
             guard let built = AgentMessage.windowsCommand(arguments, folder: session.cwd, bridge: bridge.config) else {
-                return .notDelivered("a mensagem ficou grande demais pro Windows.")
+                return .notDelivered(Words.MessageFailures.tooBig)
             }
             command = built
         }
@@ -209,17 +233,17 @@ extension BackgroundSessions {
     private func wake(_ sessionID: String, with text: String, in folder: String) async -> MessageOutcome {
         let arguments = ["--resume", sessionID, "--bg", "--", text]
         if device == .windows, Self.windowsCommandLine(arguments).utf16.count > Self.maxWindowsCommandLine {
-            return .notDelivered("a mensagem ficou grande demais pro Windows.")
+            return .notDelivered(Words.MessageFailures.tooBig)
         }
         let result = await claude(arguments, in: folder, timeout: config.startTimeout)
         if result.timedOut { return .unsure(AgentMessage.timedOut) }
-        if let error = Self.error(result, doing: "Acordar o agente", folder: folder) {
-            return error == .unreachable ? .unsure(error.description) : .notDelivered("o Claude Code não acordou o agente (erro \(result.exitCode)).")
+        if let error = Self.error(result, doing: Words.MessageFailures.waking, folder: folder) {
+            return error == .unreachable ? .unsure(error.description) : .notDelivered(Words.MessageFailures.notWoken(code: "\(result.exitCode)"))
         }
         guard let started = Self.parseStarted(result.stdout) else { return .unsure(AgentMessage.whoWoke) }
         if sessionID.lowercased().hasPrefix(started.shortID.lowercased()) { return .delivered }
         if let error = await stop(started.shortID) {
-            return .notDelivered("o Claude Code abriu uma cópia (\(started.shortID)), e ela não parou: \(error)")
+            return .notDelivered(Words.MessageFailures.copyStayed(id: started.shortID, why: "\(error)"))
         }
         return .notDelivered(AgentMessage.copyStopped)
     }

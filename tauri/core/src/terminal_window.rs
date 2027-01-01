@@ -2,12 +2,8 @@ use crate::agents::label;
 use crate::computer::Computer;
 use crate::log::is_session_id;
 use crate::sessions::{Kind, Session, SessionList};
-
-pub const ONLY_ON_WINDOWS: &str = "Ir pro terminal por aqui é só no Windows.";
-pub const SESSION_GONE: &str = "Esse agente fechou.";
-pub const NOT_FOUND: &str = "Não achei a janela do terminal desse agente.";
-pub const NOT_IN_FRONT: &str =
-    "O Windows não deixou o terminal vir pra frente: ele está piscando na barra de tarefas.";
+use crate::words::opening::session_errors;
+use crate::words::terminal::{to_terminal, to_terminal_on_windows};
 
 const CONSOLE_CLASS: &str = "ConsoleWindowClass";
 const TERMINAL_CLASS: &str = "CASCADIA_HOSTING_WINDOW_CLASS";
@@ -178,7 +174,8 @@ impl Desktop for SystemDesktop {
     }
 
     fn bring(&self, window: isize) -> Result<bool, String> {
-        bridge_win_sys::bring_to_front(window).map_err(|_| NOT_FOUND.to_owned())
+        bridge_win_sys::bring_to_front(window)
+            .map_err(|_| to_terminal_on_windows::not_found().to_owned())
     }
 
     fn console_of(&self, process_id: u32) -> Option<isize> {
@@ -381,10 +378,10 @@ pub struct WindowAsk<'a> {
 
 pub fn go_to_terminal(ask: &WindowAsk<'_>, desktop: &dyn Desktop) -> Result<String, String> {
     if ask.computer != Computer::Windows {
-        return Err(ONLY_ON_WINDOWS.to_owned());
+        return Err(to_terminal_on_windows::goes_only_on_windows().to_owned());
     }
     if !is_session_id(ask.session_id) {
-        return Err(format!("Agente inválido: {}", ask.session_id));
+        return Err(session_errors::invalid_agent(ask.session_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());
@@ -397,18 +394,18 @@ pub fn go_to_terminal(ask: &WindowAsk<'_>, desktop: &dyn Desktop) -> Result<Stri
             session.kind == Kind::Interactive
                 && session.session_id.as_deref() == Some(ask.session_id)
         })
-        .ok_or_else(|| SESSION_GONE.to_owned())?;
-    let process_id = process_id(session).ok_or_else(|| SESSION_GONE.to_owned())?;
+        .ok_or_else(|| to_terminal::gone().to_owned())?;
+    let process_id = process_id(session).ok_or_else(|| to_terminal::gone().to_owned())?;
     match terminal_window_of(process_id, desktop) {
         Found::Window(window) => {
             if desktop.bring(window)? {
-                Ok(format!("Trouxe o terminal de {}.", label(session)))
+                Ok(to_terminal::brought(&label(session)))
             } else {
-                Err(NOT_IN_FRONT.to_owned())
+                Err(to_terminal_on_windows::not_in_front().to_owned())
             }
         }
-        Found::Gone => Err(SESSION_GONE.to_owned()),
-        Found::NotFound => Err(NOT_FOUND.to_owned()),
+        Found::Gone => Err(to_terminal::gone().to_owned()),
+        Found::NotFound => Err(to_terminal_on_windows::not_found().to_owned()),
     }
 }
 

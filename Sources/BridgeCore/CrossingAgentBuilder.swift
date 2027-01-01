@@ -49,9 +49,9 @@ public struct ProjectFoldersStore: Sendable {
         try encoder.encode(map).write(to: url, options: .atomic)
     }
 
-    public static let nameTaken = "Já existe um projeto com esse nome. Dê outro nome a este."
-    public static let nameBad = "Escreva um nome curto para o projeto, numa linha só."
-    public static let unread = "Não consegui ler a lista das pastas dos projetos, e por isso não mexi nela."
+    public static var nameTaken: String { Words.Projects.nameTaken }
+    public static var nameBad: String { Words.Projects.nameBad }
+    public static var unread: String { Words.Projects.unread }
 
     public func add(_ name: String, macFolder: String, standard: DefaultFolderStore = DefaultFolderStore()) throws(ProjectFolderRefusal) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,7 +60,7 @@ public struct ProjectFoldersStore: Sendable {
         }
         if let why = standard.refusal(macFolder) { throw ProjectFolderRefusal(why) }
         guard try !read().keys.contains(where: { $0.lowercased() == name.lowercased() }) else { throw ProjectFolderRefusal(Self.nameTaken) }
-        do { try set(name, macFolder: macFolder) } catch { throw ProjectFolderRefusal("Não consegui gravar: \(error.localizedDescription)") }
+        do { try set(name, macFolder: macFolder) } catch { throw ProjectFolderRefusal(Words.Projects.notKept(why: error.localizedDescription)) }
     }
 
     public static func guess(project: String, macAgents: [Agent]) -> String? {
@@ -86,7 +86,7 @@ public struct CrossingAgentBuilder: Sendable {
     }
 
     static let noPreset = CrossingAgentProblem(
-        .notMovable, "não sei com que preset ele foi ligado, então não daria pra reabrir no Windows se a travessia desfizer")
+        .notMovable, Words.Crossing.presetNotKnown)
 
     public static func preset(for agent: Agent, among presets: [Preset], opened: [String: String]) -> Preset? {
         if let id = OpenedPresets.preset(of: agent.claudeSessionID, in: opened), let preset = presets.first(where: { $0.id == id }) { return preset }
@@ -106,14 +106,14 @@ public struct CrossingAgentBuilder: Sendable {
             NativeCrossingOps.sameFolder(seen.folder, agent.cwd)
         else {
             throw CrossingAgentProblem(
-                .noMacFolder(project: agent.project), "o projeto \(agent.project) ainda não tem pasta no Mac (escolha em Ajustes)")
+                .noMacFolder(project: agent.project), Words.Crossing.noFolderOnMac(project: agent.project))
         }
         do { return try standard.folder() } catch { throw CrossingAgentProblem(.notMovable, error.description) }
     }
 
     public func build(_ agent: Agent, presets: [Preset], stayHere: StayHereList) async -> Result<CrossingAgent, CrossingAgentProblem> {
         guard !agent.claudeSessionID.isEmpty, WindowsBridge.isValidSessionID(agent.claudeSessionID) else {
-            return .failure(CrossingAgentProblem(.notMovable, "não sei qual é a conversa dele"))
+            return .failure(CrossingAgentProblem(.notMovable, Words.Crossing.talkUnknown))
         }
         let mapped = folders.load()[agent.project]
         let macFolder: String
@@ -152,14 +152,14 @@ public struct LiveCrossingResolver: CrossingResolver {
         let list: StayHereList
         do { list = try stayHere() } catch {
             // Can't tell which projects are protected: nobody moves (T962).
-            return .failure(CrossingRefusal("não consegui ler a lista de projetos que nunca saem daqui, então ninguém muda de computador"))
+            return .failure(CrossingRefusal(Words.Crossing.listUnread))
         }
         switch await builder.build(agent, presets: presets(), stayHere: list) {
         case .failure(let problem):
             return .failure(CrossingRefusal(problem.description))
         case .success(let crossing):
             if crossing.neverLeaves {
-                return .failure(CrossingRefusal("a pasta dele no Mac (\(StayHereList.displayPath(crossing.macFolder))) está marcada \"nunca sai daqui\""))
+                return .failure(CrossingRefusal(Words.Crossing.markedFolder(folder: StayHereList.displayPath(crossing.macFolder))))
             }
             return .success(crossing)
         }

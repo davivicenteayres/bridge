@@ -3,6 +3,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRefresh, type Refresh } from "../shell/refresh.ts";
 import type { Link } from "./macView.ts";
 import { togetherWords } from "./movedTogether.ts";
+import { onMac } from "../words/computers.ts";
+import { buttons } from "../words/shared.ts";
 
 export type MoveKind = "toWindows" | "toMac" | "stop" | "message" | "park" | "parkNow" | "resume";
 
@@ -31,37 +33,62 @@ export const actionOf: Record<MoveKind, string> = {
 };
 
 export const moveTexts = {
-  send: "Mandar pro Mac",
-  stop: "Parar",
-  park: "Desligar tudo",
-  parkNow: "Desligar agora, sem esperar",
-  parkAsk: "Desligar todos os agentes do Mac?",
-  cancel: "Cancelar",
-  resume: "Religar o Mac",
-  failed: "A ação no Mac não andou.",
-  unknown: "O núcleo respondeu num formato que a tela não conhece.",
-  refused: "Você recusou o pedido: nada mudou no Mac.",
-  expired: "O pedido venceu antes da aprovação: nada mudou no Mac.",
-  notOffered: "O Mac não oferece essa ação.",
-  unread:
-    "O Mac respondeu num formato que esta Bridge não conhece, então não deu pra saber quem veio pra cá. Confira na aba Agentes.",
+  get send() {
+    return onMac.send();
+  },
+  get stop() {
+    return onMac.stop();
+  },
+  get park() {
+    return onMac.pause();
+  },
+  get parkNow() {
+    return onMac.pauseNow();
+  },
+  get parkAsk() {
+    return onMac.pauseAsk();
+  },
+  get resume() {
+    return onMac.resume();
+  },
+  get failed() {
+    return onMac.failed();
+  },
+  get unknown() {
+    return onMac.unknown();
+  },
+  get refused() {
+    return onMac.refused();
+  },
+  get expired() {
+    return onMac.expired();
+  },
+  get notOffered() {
+    return onMac.notOffered();
+  },
+  get unread() {
+    return onMac.unread();
+  },
+  get cancel() {
+    return buttons.cancel();
+  },
 };
 
 const doneWords: Record<MoveKind, (count: number) => string> = {
-  toWindows: (count) => (count === 1 ? "Veio pra cá." : `Os ${count} vieram pra cá.`),
-  toMac: () => "Foi pro Mac.",
-  stop: () => "Parou no Mac.",
-  message: () => "Mensagem enviada.",
-  park: () => "O Mac desligou tudo.",
-  parkNow: () => "O Mac desligou tudo, sem esperar.",
-  resume: () => "O Mac religou.",
+  toWindows: (count) => onMac.came({ count }),
+  toMac: onMac.went,
+  stop: onMac.stopped,
+  message: onMac.sent,
+  park: onMac.paused,
+  parkNow: onMac.pausedNow,
+  resume: onMac.resumed,
 };
 
 export function waitWords(seconds: number): string {
   if (seconds < 60) return `${seconds} s`;
-  const minutes = Math.floor(seconds / 60);
+  const minutes = String(Math.floor(seconds / 60));
   const rest = seconds % 60;
-  return rest === 0 ? `${minutes} min` : `${minutes} min e ${rest} s`;
+  return rest === 0 ? `${minutes} min` : onMac.andSeconds({ minutes, seconds: String(rest) });
 }
 
 export function parkMessage(
@@ -69,23 +96,13 @@ export function parkMessage(
   inTerminal: number,
   waitSeconds: number | null,
 ): string {
-  const parts = [
-    background === 1
-      ? "O agente em segundo plano do Mac para, e volta de onde parou quando você religar."
-      : `Os ${background} agentes em segundo plano do Mac param, e cada um volta de onde parou quando você religar.`,
-  ];
-  if (inTerminal > 0) {
-    parts.push(
-      inTerminal === 1
-        ? "O aberto num terminal fica ligado."
-        : `Os ${inTerminal} abertos num terminal ficam ligados.`,
-    );
-  }
-  const until = waitSeconds === null ? "um tempo" : `até ${waitWords(waitSeconds)}`;
-  parts.push(
-    `Quem está no meio de um turno tem ${until} pra terminar; se alguém não terminar, ninguém para, e a Bridge pergunta o que fazer. Com "agora", todos param na hora.`,
-  );
-  return parts.join(" ");
+  const time =
+    waitSeconds === null ? onMac.someTime() : onMac.upTo({ time: waitWords(waitSeconds) });
+  return [
+    onMac.background({ count: background }),
+    ...(inTerminal > 0 ? [onMac.inTerminal({ count: inTerminal })] : []),
+    onMac.midTask({ time }),
+  ].join(" ");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,12 +163,6 @@ function whyWords(result: MoveResult): string {
   }
 }
 
-function stayedWords(count: number): string {
-  return count === 1
-    ? "1 não foi tentado e continua no Mac."
-    : `${count} não foram tentados e continuam no Mac.`;
-}
-
 export function resultNote(
   kind: MoveKind,
   asked: number,
@@ -175,14 +186,20 @@ export function resultNote(
     return { text: [title, ...lines].join(" "), problem: true };
   }
   const why = missed ? whyWords(missed) : moveTexts.failed;
-  const still = stayed === 0 ? "" : ` ${stayedWords(stayed)}`;
+  const still = stayed === 0 ? "" : ` ${onMac.notTried({ count: stayed })}`;
   if (asked > 1)
-    return { text: `${done} de ${asked} vieram pra cá. ${why}${still}`, problem: true };
+    return {
+      text: `${onMac.someCame({ done: String(done), asked: String(asked) })} ${why}${still}`,
+      problem: true,
+    };
   return { text: why, problem: true };
 }
 
 export function stepLine(step: MoveStep): string {
-  const where = step.agents > 1 ? `${step.agent} de ${step.agents} · ` : "";
+  const where =
+    step.agents > 1
+      ? `${onMac.place({ at: String(step.agent), total: String(step.agents) })} · `
+      : "";
   return `${where}${step.step} (${step.done}/${step.of})`;
 }
 

@@ -31,10 +31,10 @@ public struct LeftOnWindows: Sendable, Equatable {
     }
 
     public var notice: String {
-        if !problems.isEmpty { return "A travessia continua presa: \(problems.joined(separator: " "))" }
+        if !problems.isEmpty { return Words.StuckMove.still(why: problems.joined(separator: " ")) }
         let done =
-            kept.map { "Pronto: ele está rodando no Windows com a conversa de lá. A do Mac, que também tinha mudado, ficou guardada em \($0)." }
-            ?? "Pronto: ele está rodando no Windows, com a conversa mais nova."
+            kept.map { Words.StuckMove.doneKept(folder: $0) }
+            ?? Words.StuckMove.done
         return ([done] + warnings).joined(separator: " ")
     }
 }
@@ -50,14 +50,14 @@ public struct StuckCrossing: Sendable, Equatable, Identifiable {
 
     public var id: String { record.agent.sessionID }
 
-    public var title: String { "A travessia do \(record.agent.handle) ficou no meio" }
+    public var title: String { Words.StuckMove.title(agent: record.agent.handle) }
 
     public var reached: String {
-        let last = record.lastStepDone.map { "O último passo feito foi \"\($0.title)\"." } ?? "Nenhum passo tinha sido feito."
-        return record.partlyUndone ? "\(last) A Bridge já desfez parte dela." : last
+        let last = record.lastStepDone.map { Words.StuckMove.lastStep(step: $0.title) } ?? Words.StuckMove.noStep
+        return record.partlyUndone ? Words.StuckMove.partlyUndone(last: last) : last
     }
 
     public static func leaveNote(leftovers: String) -> String {
-        "\"Devolver ao Windows\" desfaz a travessia: para o que sobrou dele no Mac, leva de volta a conversa (a mais nova das duas), põe o código como estava e religa ele no Windows. Se ele já roda lá, continua rodando. Se a conversa mudou nos dois lados, fica a do Windows e a do Mac é guardada em \(leftovers); se o código do Windows andou depois da travessia, o trabalho novo fica e o commit da travessia fica no histórico."
+        Words.StuckMove.leaveNote(folder: leftovers)
     }
 }

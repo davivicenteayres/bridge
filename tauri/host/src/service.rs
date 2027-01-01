@@ -4,6 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use bridge_core::language::{TOLD_IN, now};
+
 use crate::readiness::Known;
 
 pub const NAME: &str = "bridge-host.service";
@@ -48,9 +50,11 @@ pub fn text(program: &Path) -> Option<String> {
     let is_plain = |it: char| it.is_alphanumeric() || "/._+-@ ".contains(it);
     path.chars().all(is_plain).then(|| {
         format!(
-            "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nExecStart=\"{path}\"\n\
+            "{MARK}[Unit]\nDescription=Bridge\n\n[Service]\nEnvironment={TOLD_IN}={}\n\
+             ExecStart=\"{path}\"\n\
              KillMode=process\nRestart=on-failure\nRestartSec=5\n\
-             RestartPreventExitStatus=2 3 5\n\n[Install]\nWantedBy=default.target\n"
+             RestartPreventExitStatus=2 3 5\n\n[Install]\nWantedBy=default.target\n",
+            now().code()
         )
     })
 }
@@ -202,6 +206,7 @@ mod tests {
         assert!(is_installed(&units));
         let text = fs::read_to_string(units.join(NAME)).unwrap();
         assert!(text.contains(&format!("\nExecStart=\"{PROGRAM}\"\n")));
+        assert!(text.contains("\nEnvironment=BRIDGE_LANGUAGE=pt\n"));
         assert!(text.contains("\nKillMode=process\n"));
         install(&system, &units, Path::new(PROGRAM)).unwrap();
         system.ran.borrow_mut().clear();

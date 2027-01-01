@@ -9,6 +9,7 @@ import {
   type HistoryCard,
   type HistoryState,
 } from "./history.ts";
+import { speak } from "../words/language.ts";
 
 const plain = (page: string) => page.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -140,4 +141,16 @@ test("what comes from the core is checked before it becomes a screen", () => {
     }),
   ).toBeNull();
   expect(parseHistory(null)).toBeNull();
+});
+
+test("in English the history says the same, and the hours stay as they are", () => {
+  speak("en");
+  const history = { sessions: [open, back, gaveUp], problems: [] };
+  const page = plain(render({ state: "seen", history, now }));
+  speak("pt");
+  expect(page).toContain("Since today 20:55 · Windows is still paused");
+  expect(page).toContain("2 agents waiting");
+  expect(page).toContain("yesterday 18:00 → yesterday 21:10 · 3 h 10 min");
+  expect(page).toContain("1 of 2 came back");
+  expect(page).not.toMatch(/agente|hoje|ontem|voltou/);
 });

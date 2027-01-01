@@ -9,12 +9,12 @@ struct VouchView: View {
     var retry: () -> Void = {}
     let close: () -> Void
 
-    private var server: String { names[vouching.asked.on] ?? "um computador seu" }
+    private var server: String { names[vouching.asked.on] ?? Words.Vouch.aComputer }
 
     private var title: String {
         switch vouching.step {
         case .over(let said), .failed(let said): said.title
-        case .asking, .confirming: "Autorizar mais um computador em “\(server)”?"
+        case .asking, .confirming: Words.Vouch.ask(server: server)
         }
     }
 
@@ -27,16 +27,16 @@ struct VouchView: View {
                 VouchNumber(endsAt: vouching.asked.endsAt, answer: answer, types: types).id(vouching.asked.request)
             case .confirming(let typed):
                 who
-                line(Text("Confirme com o Touch ID o número que você digitou: \(Text(Joining.spaced(typed)).bold())."))
-                line("Sem a confirmação, nada fica ligado.").scaledFont(.callout)
+                line(Text(said: Words.Vouch.confirm(lock: "Touch ID", number: Words.strong(Joining.spaced(typed)))))
+                line(Words.Join.nothingWithout).scaledFont(.callout)
             case .over(let said):
                 ForEach(said.lines, id: \.self) { line($0) }
-                GrowingButton("Fechar", action: close).buttonStyle(.bordered)
+                GrowingButton(Words.Buttons.close, action: close).buttonStyle(.bordered)
             case .failed(let said):
                 ForEach(said.lines, id: \.self) { line($0) }
                 HStack(spacing: 10) {
-                    GrowingButton("Não autorizar") { answer(nil) }.buttonStyle(.bordered)
-                    GrowingButton("Tentar de novo", action: retry).buttonStyle(.glassProminent).tint(Tone.live)
+                    GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
+                    GrowingButton(Words.Buttons.again, action: retry).buttonStyle(.glassProminent).tint(Tone.live)
                 }
             }
         }
@@ -51,8 +51,8 @@ struct VouchView: View {
     }
 
     private var who: some View {
-        let known = vouching.asked.joins.flatMap { names[$0] }.map { "“\($0)”" }
-        return line("\(known ?? "O computador novo") vai poder abrir e parar agentes em “\(server)”.")
+        let known = vouching.asked.joins.flatMap { names[$0] }
+        return line(known.map { Words.Vouch.known(name: $0, server: server) } ?? Words.Vouch.unknown(server: server))
     }
 
     private func line(_ words: String) -> some View { line(Text(words)) }
@@ -69,13 +69,13 @@ private struct VouchNumber: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("Digite o número que aparece no computador novo").scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
-            JoinTyping(label: "Digite o número que aparece no computador novo", typed: $typed, isTyping: $isTyping, send: send)
-            Text("Digite só um número que você está vendo num computador seu.").scaledFont(.callout)
-            Text("Se não foi você que pediu, escolha Não autorizar.").scaledFont(.callout)
+            Text(Words.Vouch.typeNew).scaledFont(.callout) { $0.bold() }.accessibilityHidden(true)
+            JoinTyping(label: Words.Vouch.typeNew, typed: $typed, isTyping: $isTyping, send: send)
+            Text(Words.Join.onlySeen).scaledFont(.callout)
+            Text(Words.Vouch.notYou).scaledFont(.callout)
             HStack(spacing: 10) {
-                GrowingButton("Não autorizar") { answer(nil) }.buttonStyle(.bordered)
-                GrowingButton("Autorizar", action: send)
+                GrowingButton(Words.Vouch.deny) { answer(nil) }.buttonStyle(.bordered)
+                GrowingButton(Words.Vouch.approve, action: send)
                     .buttonStyle(.glassProminent)
                     .tint(Tone.live)
                     .disabled(!Joining.isWhole(typed))

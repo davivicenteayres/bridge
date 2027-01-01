@@ -3,6 +3,7 @@ use serde::de::IgnoredAny;
 
 use super::{Kind, Session, StartedSession, State, Status};
 use crate::computer::Computer;
+use crate::words::opening::session_errors;
 
 pub const MAX_PROMPT: usize = 4000;
 pub const MAX_OPTION: usize = 4000;
@@ -120,10 +121,7 @@ pub fn first_line(text: &str) -> Option<&str> {
 }
 
 pub fn name_problem(name: &str) -> Option<String> {
-    (!is_valid_short_id(name)).then(|| {
-        "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número."
-            .to_owned()
-    })
+    (!is_valid_short_id(name)).then(|| session_errors::invalid_name().to_owned())
 }
 
 pub fn kept_name_problem(name: &str) -> Option<String> {
@@ -131,11 +129,11 @@ pub fn kept_name_problem(name: &str) -> Option<String> {
         || name.chars().count() > 200
         || name.starts_with('-')
         || has_control(name, &[]);
-    bad.then(|| "Nome de agente inválido.".to_owned())
+    bad.then(|| session_errors::invalid_kept_name().to_owned())
 }
 
 pub fn folder_problem(computer: Computer, folder: &str) -> Option<String> {
-    let bad = Some(format!("Pasta inválida: {folder}"));
+    let bad = Some(session_errors::invalid_folder(folder));
     if folder.is_empty() || folder.chars().count() > 1024 || has_control(folder, &[]) {
         return bad;
     }
@@ -158,18 +156,16 @@ pub fn folder_problem(computer: Computer, folder: &str) -> Option<String> {
 
 pub fn prompt_problem(prompt: &str) -> Option<String> {
     if prompt.trim().is_empty() {
-        return Some("O recado do agente está vazio.".to_owned());
+        return Some(session_errors::empty_prompt().to_owned());
     }
     if prompt.chars().count() > MAX_PROMPT {
-        return Some(format!(
-            "O recado do agente passou de {MAX_PROMPT} caracteres."
-        ));
+        return Some(session_errors::long_prompt(&MAX_PROMPT.to_string()));
     }
     if prompt.starts_with('-') {
-        return Some("O recado do agente não pode começar com -.".to_owned());
+        return Some(session_errors::dash_prompt().to_owned());
     }
     if has_control(prompt, &['\n', '\t']) {
-        return Some("O recado do agente tem um caractere de controle.".to_owned());
+        return Some(session_errors::control_prompt().to_owned());
     }
     None
 }
@@ -183,12 +179,10 @@ pub fn options_problem(options: &[String]) -> Option<String> {
                     .is_some_and(|rest| rest.starts_with('='))
         });
         if forbidden {
-            return Some(format!("A opção {option} é da Bridge, não do preset."));
+            return Some(session_errors::own_option(option));
         }
         if option.chars().count() > MAX_OPTION || has_control(option, &['\n', '\t']) {
-            return Some(
-                "Uma opção do preset é longa demais ou tem caractere de controle.".to_owned(),
-            );
+            return Some(session_errors::bad_option().to_owned());
         }
     }
     None

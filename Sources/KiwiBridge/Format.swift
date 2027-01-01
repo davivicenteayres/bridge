@@ -1,7 +1,8 @@
+import BridgeCore
 import Foundation
 
 enum Format {
-    static let locale = Locale(identifier: "pt_BR")
+    static var locale: Locale { Language.now.locale }
 
     static func gb(_ bytes: UInt64) -> String {
         let value = Double(bytes) / 1_073_741_824
@@ -16,7 +17,7 @@ enum Format {
     static func running(_ seconds: Int?) -> String {
         guard let s = seconds else { return "–" }
         switch s {
-        case ..<60: return "agora"
+        case ..<60: return Words.Times.justNow
         case ..<3600: return "\(s / 60) min"
         case ..<86400:
             let m = s % 3600 / 60
@@ -27,14 +28,14 @@ enum Format {
 
     static func ago(_ date: Date, now: Date = Date()) -> String {
         let s = Int(now.timeIntervalSince(date))
-        return s < 5 ? "agora" : s < 60 ? "há \(s) s" : "há \(running(s))"
+        return s < 5 ? Words.Times.justNow : Words.Times.ago(time: s < 60 ? "\(s) s" : running(s))
     }
 
     static func day(_ date: Date, now: Date = Date()) -> String {
         let cal = Calendar.current
-        let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
-        if cal.isDate(date, inSameDayAs: now) { return "hoje \(time)" }
-        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return "ontem \(time)" }
+        let time = Language.clock(date, cal)
+        if cal.isDate(date, inSameDayAs: now) { return Words.Times.today(time: time) }
+        if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: y) { return Words.Times.yesterday(time: time) }
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(locale)) + " \(time)"
     }
 

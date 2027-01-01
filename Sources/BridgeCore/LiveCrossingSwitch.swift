@@ -3,7 +3,7 @@ import Foundation
 public enum LiveCrossingSwitch {
     public static let key = "ponteAoVivo"
 
-    public static let offReason = "a travessia ainda não foi testada com o Windows de verdade"
+    public static var offReason: String { Words.LinkMoves.untested }
 
     public static func isOn(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: key)

@@ -14,7 +14,7 @@ public struct PonteAgent: Sendable, Equatable, Identifiable {
     public var id: String { agent.id }
     public var name: String { agent.name }
     public var role: AgentRole? { agent.role }
-    public static let nothingToBring = "ainda não recebeu nenhuma mensagem, então não tem o que levar"
+    public static var nothingToBring: String { Words.Moving.nothingToBring }
     var stays: String? { cannotMove ?? (agent.shown == .ready ? Self.nothingToBring : nil) }
 
     var priority: (Int, Int) {
@@ -75,41 +75,28 @@ public struct CrossingPlan: Sendable, Equatable {
     public var buttonTitle: String? {
         switch coming.count {
         case 0: nil
-        case 1: "Trazer o \(coming[0].name) pra cá"
-        default: "Trazer \(coming.count) pra cá"
+        case 1: Words.Moving.here(agent: coming[0].name)
+        default: Words.Moving.manyHere(total: String(coming.count))
         }
     }
 
     public static func timeLine(_ agents: Int) -> String {
-        agents == 1 ? "Costuma levar menos de 1 minuto." : "Um de cada vez, cerca de 1 minuto cada um."
+        agents == 1 ? Words.Moving.timeOne : Words.Moving.timeMany
     }
 
-    public var filesLine: String? { Self.filesLine(coming.filter(\.filesStay).map(\.name), on: "Windows", verb: "vem") }
+    public var filesLine: String? { Self.filesLine(coming.filter(\.filesStay).map(\.name), on: "Windows", comes: true) }
 
-    public static func filesLine(_ names: [String], on origin: String, verb: String) -> String? {
+    public static func filesLine(_ names: [String], on origin: String, comes: Bool) -> String? {
         guard !names.isEmpty else { return nil }
-        return "Os arquivos \(owners(names)) ficam no \(origin). Só a conversa \(verb)."
-    }
-
-    static func owners(_ names: [String]) -> String {
-        names.count == 1 ? "do \(names[0])" : names.dropLast().map { "do \($0)" }.joined(separator: ", ") + " e do \(names[names.count - 1])"
+        let (owners, computer) = (Words.owners(names), Words.place(origin))
+        return comes ? Words.Moving.filesStayCome(owners: owners, computer: computer) : Words.Moving.filesStayGo(owners: owners, computer: computer)
     }
 
     public func stayLines(other: String = "Windows") -> [String] {
         var lines: [String] = []
         for stay in staying {
-            if case .cannot(let why) = stay.reason { lines.append("O \(stay.agent.name) fica no \(other): \(why)") }
+            if case .cannot(let why) = stay.reason { lines.append(Words.Moving.stays(agent: stay.agent.name, computer: Words.place(other), why: why)) }
         }
         return lines
-    }
-
-    static func subject(_ names: [String]) -> String {
-        switch names.count {
-        case 0: return ""
-        case 1: return "O \(names[0])"
-        default:
-            let head = names.dropLast().enumerated().map { $0.offset == 0 ? "O \($0.element)" : "o \($0.element)" }.joined(separator: ", ")
-            return "\(head) e o \(names[names.count - 1])"
-        }
     }
 }

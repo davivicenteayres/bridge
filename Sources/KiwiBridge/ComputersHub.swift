@@ -150,7 +150,7 @@ struct ComputersHub: View {
             room = $0
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Seus computadores")
+        .accessibilityLabel(Words.Card.yours)
     }
 
     private func scene(_ size: CGSize) -> some View {
@@ -162,7 +162,7 @@ struct ComputersHub: View {
                 colors: chosenColors.colors(KiwiBridgeApp.demoColors, book: book))
             VStack(spacing: 1) {
                 Text("Mac").bold()
-                Text("você está aqui").scaledFont(.callout).foregroundStyle(.quietText)
+                Text(Words.Card.youAreHere).scaledFont(.callout).foregroundStyle(.quietText)
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .accessibilityElement(children: .combine)
@@ -180,7 +180,7 @@ struct ComputersHub: View {
     }
 
     private var empty: some View {
-        Button(action: join) { Text("+ Juntar computador").scaledFont(.callout).foregroundStyle(.quietText) }
+        Button(action: join) { Text(Words.Card.addOne).scaledFont(.callout).foregroundStyle(.quietText) }
             .buttonStyle(HubButton(isChosen: false))
     }
 
@@ -208,7 +208,7 @@ struct ComputersHub: View {
                     Text(tied).scaledFont(.callout).foregroundStyle(.quietText).fixedSize(horizontal: false, vertical: true)
                 }
                 if spoke.opens == .join {
-                    Text("Juntar").underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
+                    Text(Words.Card.add).underline().scaledFont(.callout) { $0.bold() }.foregroundStyle(.primary)
                 }
             }
             .multilineTextAlignment(isLeft ? .trailing : .leading)
@@ -284,7 +284,7 @@ struct ComputersHubDemo: View {
 
     init(
         _ demo: DemoHub, book: FirstOpenBook = FirstOpenColors.book,
-        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json"))
+        phrases: HostPhrases? = HostPhrases.load(Bundle.main.url(forResource: HostPhrases.fileName, withExtension: "json", subdirectory: HostPhrases.folder))
     ) {
         self.demo = demo
         self.book = book

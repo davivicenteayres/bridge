@@ -1,0 +1,80 @@
+{
+  "toTerminal": {
+    "gone": {
+      "pt": "Esse agente fechou.",
+      "en": "That agent has closed."
+    },
+    "brought": {
+      "pt": "Trouxe o terminal de {name}.",
+      "en": "The terminal of {name} is in front."
+    }
+  },
+  "toTerminalOnMac": {
+    "cannotPickTab": {
+      "pt": "Trouxe o {app} pra frente. Nele eu não sei escolher a aba.",
+      "en": "{app} is in front. Bridge can't choose the tab in it."
+    },
+    "noPermission": {
+      "pt": "Trouxe o {app} pra frente. Pra ir na aba, a Bridge precisa da permissão de Automação (Ajustes do Sistema › Privacidade e Segurança › Automação).",
+      "en": "{app} is in front. To go to the tab, Bridge needs the Automation permission (System Settings › Privacy & Security › Automation)."
+    },
+    "tabNotFound": {
+      "pt": "Trouxe o {app} pra frente, mas não achei a aba desse agente.",
+      "en": "{app} is in front, but Bridge couldn't find this agent's tab."
+    },
+    "sessionNotShown": {
+      "pt": "Trouxe o {app} pra frente, mas ele não aceitou mudar de aba. Pra isso, ligue o Remote Control nos ajustes do app do {app}.",
+      "en": "{app} is in front, but it didn't accept changing tabs. For that, turn on Remote Control in the {app} app's settings."
+    },
+    "noApp": {
+      "pt": "Não achei a janela de terminal desse agente.",
+      "en": "Bridge couldn't find this agent's terminal window."
+    },
+    "invalid": {
+      "pt": "Esse agente não tem um processo que a Bridge reconheça.",
+      "en": "This agent has no process that Bridge recognizes."
+    },
+    "notASession": {
+      "pt": "Esse agente não tem um id que a Bridge reconheça, então não dá pra abrir.",
+      "en": "This agent has no ID that Bridge recognizes, so it can't be opened."
+    },
+    "notWritten": {
+      "pt": "Não consegui gravar o arquivo que abre o terminal: {why}",
+      "en": "Bridge couldn't save the file that opens the terminal: {why}"
+    }
+  },
+  "toTerminalOnWindows": {
+    "opensOnlyOnWindows": {
+      "pt": "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando.",
+      "en": "Opening in the terminal from Bridge is only on Windows. On your Mac, copy the command."
+    },
+    "goesOnlyOnWindows": {
+      "pt": "Ir pro terminal por aqui é só no Windows.",
+      "en": "Going to the terminal from here is only on Windows."
+    },
+    "noClaude": {
+      "pt": "Não achei o Claude Code neste computador.",
+      "en": "Claude Code isn't on this computer."
+    },
+    "alreadyOpen": {
+      "pt": "O terminal desse agente já está aberto, mas não achei a janela dele. Se acabou de abrir, espere um instante.",
+      "en": "This agent's terminal is already open, but Bridge couldn't find its window. If it has just opened, wait a moment."
+    },
+    "notOpened": {
+      "pt": "Não consegui abrir o terminal: {why}",
+      "en": "Bridge couldn't open the terminal: {why}"
+    },
+    "opened": {
+      "pt": "Abri o agente {name} no terminal do Windows.",
+      "en": "Agent {name} is open in the terminal on Windows."
+    },
+    "notFound": {
+      "pt": "Não achei a janela do terminal desse agente.",
+      "en": "Bridge couldn't find this agent's terminal window."
+    },
+    "notInFront": {
+      "pt": "O Windows não deixou o terminal vir pra frente: ele está piscando na barra de tarefas.",
+      "en": "Windows didn't let the terminal come to the front: it is flashing in the taskbar."
+    }
+  }
+}

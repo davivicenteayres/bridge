@@ -5,15 +5,12 @@ use crate::agents::{ParkedRead, is_attach_id, label, refuse_parked};
 use crate::computer::Computer;
 use crate::session_end::find;
 use crate::sessions::{Kind, SessionList};
-use crate::terminal_window::{Desktop, Found, NOT_IN_FRONT, Opened, window_opened};
+use crate::terminal_window::{Desktop, Found, Opened, window_opened};
+use crate::words::opening::{session_errors, session_errors_on_windows};
+use crate::words::terminal::{to_terminal, to_terminal_on_windows};
 
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
-
-pub const ONLY_ON_WINDOWS: &str =
-    "Abrir no terminal pela Bridge é só no Windows. No Mac, copie o comando.";
-pub const NO_CLAUDE: &str = "Não achei o Claude Code neste computador.";
-pub const ALREADY_OPEN: &str = "O terminal desse agente já está aberto, mas não achei a janela dele. Se acabou de abrir, espere um instante.";
 
 #[derive(Default)]
 pub struct OpenTerminals(Mutex<HashMap<String, Opened>>);
@@ -36,7 +33,7 @@ impl TerminalLauncher for NewConsole {
         command
             .spawn()
             .map(|opened| Some(opened.id()))
-            .map_err(|error| format!("Não consegui abrir o terminal: {error}"))
+            .map_err(|error| to_terminal_on_windows::not_opened(&error.to_string()))
     }
 }
 
@@ -63,30 +60,32 @@ pub fn open_attach(
     terminals: &OpenTerminals,
 ) -> Result<String, String> {
     if ask.computer != Computer::Windows {
-        return Err(ONLY_ON_WINDOWS.to_owned());
+        return Err(to_terminal_on_windows::opens_only_on_windows().to_owned());
     }
     if !is_attach_id(ask.short_id) {
-        return Err(format!("Agente inválido: {}", ask.short_id));
+        return Err(session_errors::invalid_agent(ask.short_id));
     }
     if let Some(problem) = &ask.list.problem {
         return Err(problem.clone());
     }
     let session = find(ask.list, ask.short_id)
         .filter(|session| session.kind == Kind::Background)
-        .ok_or_else(|| format!("Não achei o agente {} na lista.", ask.short_id))?;
+        .ok_or_else(|| session_errors_on_windows::not_in_list(ask.short_id))?;
     refuse_parked(ask.parked, session.session_id.as_deref()).map_err(str::to_owned)?;
-    let claude = ask.claude.ok_or_else(|| NO_CLAUDE.to_owned())?;
+    let claude = ask
+        .claude
+        .ok_or_else(|| to_terminal_on_windows::no_claude().to_owned())?;
     let mut terminals = terminals.0.lock().unwrap_or_else(PoisonError::into_inner);
     let found = terminals
         .get(ask.short_id)
         .map_or(Found::Gone, |opened| window_opened(*opened, desktop));
     match found {
         Found::Window(window) => match desktop.bring(window) {
-            Ok(true) => return Ok(format!("Trouxe o terminal de {}.", label(session))),
-            Ok(false) => return Err(NOT_IN_FRONT.to_owned()),
+            Ok(true) => return Ok(to_terminal::brought(&label(session))),
+            Ok(false) => return Err(to_terminal_on_windows::not_in_front().to_owned()),
             Err(_) => {}
         },
-        Found::NotFound => return Err(ALREADY_OPEN.to_owned()),
+        Found::NotFound => return Err(to_terminal_on_windows::already_open().to_owned()),
         Found::Gone => {}
     }
     terminals.remove(ask.short_id);
@@ -102,10 +101,7 @@ pub fn open_attach(
         terminals.insert(ask.short_id.to_owned(), opened);
     }
     drop(terminals);
-    Ok(format!(
-        "Abri o agente {} no terminal do Windows.",
-        label(session)
-    ))
+    Ok(to_terminal_on_windows::opened(&label(session)))
 }
 
 #[cfg(test)]
@@ -242,7 +238,10 @@ mod tests {
         let mut without = ask(&list, &free, "4c86d518");
         without.claude = None;
         let cases = [
-            (mac, ONLY_ON_WINDOWS.to_owned()),
+            (
+                mac,
+                to_terminal_on_windows::opens_only_on_windows().to_owned(),
+            ),
             (
                 ask(&list, &free, "4c86d518 & calc"),
                 "Agente inválido: 4c86d518 & calc".to_owned(),
@@ -265,13 +264,13 @@ mod tests {
             ),
             (
                 ask(&list, &parked, "4c86d518"),
-                crate::agents::PARKED_NOTE.to_owned(),
+                crate::words::opening::paused_agents::note().to_owned(),
             ),
             (
                 ask(&list, &unknown, "4c86d518"),
-                crate::agents::PARKED_UNKNOWN.to_owned(),
+                crate::words::opening::paused_agents::unknown().to_owned(),
             ),
-            (without, NO_CLAUDE.to_owned()),
+            (without, to_terminal_on_windows::no_claude().to_owned()),
         ];
         for (asked, why) in cases {
             assert_eq!(
@@ -375,11 +374,14 @@ mod tests {
         assert_eq!(twice(&screen, || {}), (said, 1));
         assert_eq!(*screen.brought.lock().unwrap(), [9]);
         let held_back = Screen::with(Some(9), Ok(false));
-        assert_eq!(twice(&held_back, || {}), (Err(NOT_IN_FRONT.to_owned()), 1));
+        assert_eq!(
+            twice(&held_back, || {}),
+            (Err(to_terminal_on_windows::not_in_front().to_owned()), 1)
+        );
         let not_shown_yet = Screen::with(None, Ok(true));
         assert_eq!(
             twice(&not_shown_yet, || {}),
-            (Err(ALREADY_OPEN.to_owned()), 1)
+            (Err(to_terminal_on_windows::already_open().to_owned()), 1)
         );
     }
 

@@ -16,22 +16,22 @@ struct UnnotedCommit: Sendable {
         guard let last = found.first else { return nil }
         let (commit, before) = (last[0], String(last[1].prefix { $0 != " " }))
         guard try await lines(["rev-parse", "HEAD"]) == [commit], MacCrossingSide.isSHA(before) else {
-            return left(commit, "já há trabalho por cima dele, ou ele está em outro branch")
+            return left(commit, Words.Crossing.workOnTop)
         }
         guard try await lines(["for-each-ref", "--contains", commit, "--format=%(refname)", "refs/remotes"]).isEmpty else {
-            return left(commit, "ele já foi enviado pro remoto")
+            return left(commit, Words.Crossing.pushed)
         }
         _ = try await lines(["reset", "-q", "--mixed", before])
         return nil
     }
 
     private func left(_ commit: String, _ why: String) -> String {
-        "O commit que a travessia fez no \(place) (\(commit.prefix(10))) ficou lá, porque \(why). O trabalho está todo dentro dele."
+        Words.Crossing.commitStayed(computer: Words.place(place), commit: "\(commit.prefix(10))", why: why)
     }
 
     private func lines(_ arguments: [String]) async throws(CrossingError) -> [String] {
         let r = await git(arguments)
-        guard r.succeeded else { throw step("não consegui ver se ficou um commit da travessia no \(place): \(MacCrossingSide.why(r))") }
+        guard r.succeeded else { throw step(Words.Crossing.commitUnseen(computer: Words.place(place), why: MacCrossingSide.why(r))) }
         return r.stdout.split(whereSeparator: \.isNewline).map(String.init)
     }
 }

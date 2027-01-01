@@ -1,7 +1,9 @@
 import type { Computer } from "../computer.ts";
 import type { AccountEnded, AccountMachine, VouchAsked } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
-import { aSystem, nameOf } from "./hub.ts";
+import { joinEnd, vouch } from "../words/joining.ts";
+import { either } from "../words/lists.ts";
+import { isUnnamed, nameOf } from "./hub.ts";
 
 export type Asked = VouchAsked & { endsAt: number };
 
@@ -14,50 +16,44 @@ export type Vouching = { asked: Asked } & (
 export type Said = { title: string; lines: string[]; isGood: boolean };
 
 const bad = (title: string, ...lines: string[]): Said => ({ title, lines, isGood: false });
-const there = "Comece de novo no computador novo.";
-const elsewhere = bad("Já foi respondido em outro computador.");
-const tooLate = bad("O tempo acabou", `Nada foi ligado. ${there}`);
-const gone = bad("Este pedido já acabou", "Daqui, nada foi ligado.");
-const notOpened = bad("Não deu para abrir a confirmação", "Nada foi ligado.");
-const lookThere = "Veja no computador novo se ele ficou ligado. Se não ficou, comece de novo nele.";
-const unsure = bad("Não sei se a autorização chegou", lookThere);
+const elsewhere = () => bad(vouch.elsewhere());
+const tooLate = () => bad(vouch.tooLate(), vouch.startThere());
+const gone = () => bad(vouch.gone(), vouch.nothingHere());
+const notOpened = () => bad(vouch.notOpened(), joinEnd.nothing());
+const unsure = () => bad(vouch.unsure(), vouch.lookThere());
 
 export function saidOf(ended: AccountEnded, here: Computer, on: string): Said | null {
   if (ended === "vouched")
     return {
-      title: "Autorizado",
-      lines: [`O computador novo já pode abrir agentes em ${on}.`],
+      title: vouch.approved(),
+      lines: [vouch.mayOpen({ server: on })],
       isGood: true,
     };
   if (ended === "givenUp" || ended === "cancelled") return null;
-  if (typeof ended !== "object" || !("notDone" in ended)) return unsure;
+  if (typeof ended !== "object" || !("notDone" in ended)) return unsure();
   switch (ended.notDone) {
     case "noAnswer":
-      return unsure;
+      return unsure();
     case "wrongNumber":
-      return bad(
-        "Os números não são iguais. Nada foi ligado.",
-        "Se você digitou certo, pare: alguém pode estar no meio da ligação.",
-        `Se foi engano, ${there.toLowerCase()} O número muda.`,
-      );
+      return bad(joinEnd.notEqual(), joinEnd.stopNow(), vouch.byMistake());
     case "expired":
-      return tooLate;
+      return tooLate();
     case "tooManyTries":
     case "tooManyToday":
-      return bad("Chega por hoje", "Foram muitas tentativas neste computador. Tente amanhã.");
+      return bad(joinEnd.enough(), joinEnd.tomorrow());
     case "answeredElsewhere":
-      return elsewhere;
+      return elsewhere();
     case "notThere":
-      return gone;
+      return gone();
     case "notAccepted":
       return bad(
-        "Você não confirmou",
-        `O ${here === "mac" ? "Touch ID" : "Windows Hello"} foi cancelado. Nada foi ligado. ${there}`,
+        joinEnd.notConfirmed(),
+        vouch.wasCanceled({ lock: here === "mac" ? "Touch ID" : "Windows Hello" }),
       );
     case "failed":
-      return bad("Não deu para autorizar", `Nada foi ligado. ${there}`);
+      return bad(vouch.failed(), vouch.startThere());
     default:
-      return bad("Não deu para autorizar", lookThere);
+      return bad(vouch.failed(), vouch.lookThere());
   }
 }
 
@@ -87,7 +83,7 @@ export function afterAnswer(
 ): Vouching | null {
   const hasFailed = typeof ended === "object" && "notDone" in ended && ended.notDone === "failed";
   if (hasFailed && isOpen(asked.request, all))
-    return { asked, at: "over", said: notOpened, mayRetry: true };
+    return { asked, at: "over", said: notOpened(), mayRetry: true };
   const said = saidOf(ended, here, on);
   return said === null ? null : { asked, at: "over", said };
 }
@@ -107,17 +103,16 @@ export function nextOf(
   if (same === undefined) {
     if (!isTyping) return openIn(all, replied);
     const isLate = at >= now.asked.endsAt - SOON;
-    return { asked: now.asked, at: "over", said: isLate ? tooLate : gone };
+    return { asked: now.asked, at: "over", said: isLate ? tooLate() : gone() };
   }
-  return same.answered ? { asked: same, at: "over", said: elsewhere } : now;
+  return same.answered ? { asked: same, at: "over", said: elsewhere() } : now;
 }
 
-const either = new Intl.ListFormat("pt-BR", { type: "disjunction" });
 const systems = {
-  mac: "no Mac",
-  windows: "no Windows",
-  linux: "no Linux",
-  unknown: "em outro computador seu",
+  mac: vouch.onMac,
+  windows: vouch.onWindows,
+  linux: vouch.onLinux,
+  unknown: vouch.onOther,
 } as const;
 
 export function whereToVouch(
@@ -125,16 +120,15 @@ export function whereToVouch(
   names: Readonly<Record<string, string>>,
   machines: readonly Pick<AccountMachine, "machine" | "saysItIs">[],
 ): string {
-  const unnamed: readonly string[] = [...Object.values(aSystem), "Outro computador"];
   const places = by.map((machine) => {
     const name = names[machine];
-    if (name !== undefined && !unnamed.includes(name)) return `em “${name}”`;
+    if (name !== undefined && !isUnnamed(name)) return vouch.onNamed({ name });
     const seen = machines.find((one) => one.machine === machine);
-    return seen ? systems[seen.saysItIs] : "em outro computador seu";
+    return (seen ? systems[seen.saysItIs] : vouch.onOther)();
   });
   const all = [...new Set(places)];
-  const where = all.length === 0 ? "em outro computador seu" : either.format(all);
-  return `Agora abra a Bridge ${where} e digite lá este número.`;
+  const where = all.length === 0 ? vouch.onOther() : either(all);
+  return vouch.openThere({ place: where });
 }
 
 export const confirms = (
@@ -144,10 +138,7 @@ export const confirms = (
   one.controls
     ? all
         .filter((it) => !it.controls && !it.waiting && it.machine !== one.machine)
-        .map(
-          (it) =>
-            `Para o tirar de “${nameOf(it)}”, você confirma a seguir. Saem também os que ele deixou entrar lá.`,
-        )
+        .map((it) => vouch.takesOut({ name: nameOf(it) }))
     : [];
 
 export function leavesToo(
@@ -155,10 +146,11 @@ export function leavesToo(
   names: Readonly<Record<string, string>>,
   on: string,
 ): string[] {
-  const called = vouched.map((machine) =>
-    names[machine] === undefined ? "Outro computador seu" : `“${names[machine]}”`,
-  );
-  return [...new Set(called)].map(
-    (one) => `${one} também perde a ligação com “${on}”: entrou nele com o sim deste computador.`,
-  );
+  const called = vouched.map((machine) => {
+    const name = names[machine];
+    return name === undefined
+      ? vouch.otherLeavesToo({ server: on })
+      : vouch.leavesToo({ name, server: on });
+  });
+  return [...new Set(called)];
 }

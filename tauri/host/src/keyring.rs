@@ -15,6 +15,7 @@ use crate::link::Link;
 use crate::peers::{MachineId, OrderKey};
 use crate::roster::{CouldNotAsk, Keys, Roster, RosterError, has_a_list};
 use crate::starting_again::{Again, MayGo, finish, start_again};
+use bridge_core::words::linux::linux_program;
 
 pub(crate) const IDENTITY: &str = "identity";
 
@@ -28,20 +29,13 @@ impl fmt::Display for ListError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Identity(why) => {
-                return write!(f, "não li a identidade deste computador ({why:?})");
+                return f.write_str(&linux_program::identity_unread(&format!("{why:?}")));
             }
-            Self::List(RosterError::Tampered) => {
-                "a lista de computadores não confere: ninguém entra até ela ser refeita"
-            }
-            Self::List(RosterError::Newer) => {
-                "a lista de computadores é de uma versão mais nova do bridge-host: atualize-o; \
-                 ninguém entra até lá, e a lista fica como estava"
-            }
-            Self::List(RosterError::CouldNotAsk) => {
-                "não consegui perguntar pelas chaves deste computador: a lista ficou como estava"
-            }
-            Self::List(RosterError::AlreadyOpen) => "outro bridge-host já tem a lista aberta",
-            Self::List(_) => "não consegui ler a lista de computadores",
+            Self::List(RosterError::Tampered) => linux_program::list_tampered(),
+            Self::List(RosterError::Newer) => linux_program::list_newer(),
+            Self::List(RosterError::CouldNotAsk) => linux_program::list_not_asked(),
+            Self::List(RosterError::AlreadyOpen) => linux_program::list_open(),
+            Self::List(_) => linux_program::list_unread(),
         })
     }
 }
@@ -60,7 +54,7 @@ pub fn list_at(
 pub fn why_it_never_opens(folder: &Path, now: u64) -> Option<String> {
     match list_at(folder, None, now) {
         Ok(_) | Err(ListError::List(RosterError::AlreadyOpen)) => None,
-        Err(why) => Some(format!("A Bridge não abre neste computador: {why}.")),
+        Err(why) => Some(linux_program::never_opens(&why.to_string())),
     }
 }
 

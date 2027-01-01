@@ -26,10 +26,10 @@ public enum SessionLaunch {
 
         public var description: String {
             switch self {
-            case .noFolder: "Escolha uma pasta."
+            case .noFolder: Words.NewAgent.noFolder
             case .badMessage(let why): why
-            case .listUnread(let why): "Não consegui conferir os agentes que já rodam nesse computador, então não abri nada: \(why)"
-            case .nameTaken(let name): "Já existe um agente rodando com o nome \(name) nesse computador. Escolha outro nome."
+            case .listUnread(let why): Words.OpeningRefused.listUnread(why: why)
+            case .nameTaken(let name): Words.OpeningRefused.nameTaken(name: name)
             case .modelGone(let why): why
             }
         }
@@ -48,7 +48,7 @@ public enum SessionLaunch {
         let kept = String(text.unicodeScalars.map { allowed.contains($0) ? Character($0) : "-" })
         let trimmed = kept.drop { !($0.isLetter || $0.isNumber) }
         let short = String(trimmed.prefix(48))
-        return short.isEmpty ? "agente" : short
+        return short.isEmpty ? Words.OpeningRefused.nameless : short
     }
 
     public static func liveNames(in sessions: [BackgroundSession]) -> [String] {
@@ -104,23 +104,23 @@ public enum SessionLaunch {
         public func acceptWhy(on device: SessionDevice) -> String {
             switch self {
             case .trustFolder:
-                "O Claude Code ainda não conhece essa pasta no \(device.label). Confiar libera, sem perguntar de novo, as permissões e os comandos que a própria pasta traz (em .claude e .mcp.json). Só confie em pasta sua ou de quem você conhece."
+                Words.ClaudeAsks.trustWhy(there: device.label)
             case .acceptBypass:
-                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) ainda não teve o aviso desse modo aceito. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+                Words.ClaudeAsks.bypassWhy(there: device.label)
             }
         }
 
         public var acceptButton: String {
             switch self {
-            case .trustFolder: "Confiar na pasta e abrir"
-            case .acceptBypass: "Aceitar o modo sem confirmação e abrir"
+            case .trustFolder: Words.ClaudeAsks.trustButton
+            case .acceptBypass: Words.ClaudeAsks.bypassButton
             }
         }
 
         public func acceptFailed(on device: SessionDevice) -> String {
             switch self {
-            case .trustFolder: "A Bridge tentou aceitar a pasta por você no \(device.label) e não conseguiu."
-            case .acceptBypass: "A Bridge tentou aceitar o aviso por você no \(device.label) e não conseguiu."
+            case .trustFolder: Words.ClaudeAsks.trustFailed(there: device.label)
+            case .acceptBypass: Words.ClaudeAsks.bypassFailed(there: device.label)
             }
         }
 
@@ -134,32 +134,32 @@ public enum SessionLaunch {
         public func why(on device: SessionDevice) -> String {
             switch self {
             case .trustFolder:
-                "O Claude Code ainda não conhece essa pasta no \(device.label). Ele só abre em segundo plano depois que você aceitar a pasta uma vez."
+                Words.ClaudeAsks.trustByHand(there: device.label)
             case .acceptBypass:
-                "Esse preset age sem pedir confirmação (⚡), e o Claude Code do \(device.label) só abre assim em segundo plano depois que você aceitar o aviso dele uma vez, no terminal. Aceitar vale pra todos os agentes sem confirmação desse computador: eles rodam comandos e mexem em arquivos sem perguntar. Se não quiser, escolha um preset sem o ⚡."
+                Words.ClaudeAsks.bypassByHand(there: device.label)
             }
         }
 
         public func button(on device: SessionDevice) -> String {
             switch device {
-            case .mac: "Abrir no terminal pra aceitar"
-            case .windows: "Copiar o comando pra colar no PowerShell do Windows"
+            case .mac: Words.NewAgentOnMac.openTerminal
+            case .windows: Words.NewAgentOnMac.copyForWindows
             }
         }
 
         public func copied() -> String {
             switch self {
-            case .trustFolder: "Copiei o comando. Cole no PowerShell do Windows, aceite a pasta no Claude Code e volte aqui pra abrir o agente."
+            case .trustFolder: Words.NewAgentOnMac.trustCopied
             case .acceptBypass:
-                "Copiei o comando. Cole no PowerShell do Windows, aceite o aviso do Claude Code (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
+                Words.NewAgentOnMac.bypassCopied
             }
         }
 
         public func opened() -> String {
             switch self {
-            case .trustFolder: "Abri o Claude Code nessa pasta no terminal. Aceite a pasta lá, feche a janela e volte aqui pra abrir o agente."
+            case .trustFolder: Words.NewAgentOnMac.trustOpened
             case .acceptBypass:
-                "Abri o Claude Code no terminal. Aceite o aviso lá (e a pasta, se ele perguntar), saia com /exit e volte aqui pra abrir o agente."
+                Words.NewAgentOnMac.bypassOpened
             }
         }
     }
@@ -180,7 +180,7 @@ public enum SessionLaunch {
     }
 
     public static func homeFolder(on device: SessionDevice) -> String {
-        "O Claude Code não guarda confiança pra pasta pessoal do \(device.label), então não abre agente em segundo plano nela. Escolha a pasta de um projeto."
+        Words.ClaudeAsks.homeFolder(there: device.label)
     }
 
     public static func explain(_ error: SessionError, on device: SessionDevice) -> String {
@@ -201,7 +201,7 @@ public enum SessionLaunch {
         }
     }
 
-    public static let badFolder = "Essa pasta tem um caractere que a Bridge não põe num comando. Confira o caminho."
+    public static var badFolder: String { Words.NewAgentOnMac.badFolder }
 
     public static func script(for step: PersonStep, claudePath: String, folder: String) -> String? {
         guard folder.hasPrefix("/"), !folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { return nil }

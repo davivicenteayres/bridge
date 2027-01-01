@@ -27,7 +27,7 @@ const line = {
   shown: "needsYou",
   inTerminal: false,
   canResume: false,
-  endAction: "Parar",
+  endAction: "stop",
   attachCommand: "claude attach 4c86d518",
   resumeCommand: "claude --resume 7f3c2a10-0000-4000-8000-0000000000b1",
   opensTerminal: false,

@@ -39,16 +39,16 @@ extension NativeCrossingOps {
     static let step = CrossingStep.moveConversation
 
     static func onMac<T>(_ work: () throws -> T) throws(CrossingError) -> T {
-        do { return try work() } catch { throw .failed(step, "os resultados guardados da conversa, no Mac: \(error)") }
+        do { return try work() } catch { throw .failed(step, Words.Crossing.resultsMac(why: "\(error)")) }
     }
 
     static func onWindows(_ problem: WindowsFiles.Problem?) throws(CrossingError) {
-        if let problem { throw .failed(step, "os resultados guardados da conversa, no Windows: \(problem)") }
+        if let problem { throw .failed(step, Words.Crossing.resultsWindows(why: "\(problem)")) }
     }
 
     func trees(_ r: Results) async throws(CrossingError) -> (windows: SideTree, mac: SideTree) {
         switch await windows.sideTree(r.onWindows) {
-        case .failure(let problem): throw .failed(Self.step, "os resultados guardados da conversa, no Windows: \(problem)")
+        case .failure(let problem): throw .failed(Self.step, Words.Crossing.resultsWindows(why: "\(problem)"))
         case .success(let there): return (there, try Self.onMac { try SideFolder.tree(r.onMac) })
         }
     }
@@ -117,11 +117,9 @@ extension NativeCrossingOps {
             try? FileManager.default.removeItem(at: url)
             let left = source.files.count - safe.count + source.skipped.count
             guard left > 0 else { return nil }
-            let many = left > 1
-            return
-                "\(many ? "\(left) arquivos guardados" : "1 arquivo guardado") da conversa \(many ? "ficaram" : "ficou") em \(folder), no \(computer): \(many ? "mudaram" : "mudou") depois da cópia, ou \(many ? "são atalhos ou têm" : "é um atalho ou tem") um nome ou caminho que o Windows não aceita."
+            return Words.Crossing.resultsLeft(count: left, folder: folder, computer: Words.place(computer))
         } catch {
-            return "Os resultados guardados da conversa ficaram também em \(folder), no \(computer) (\(error))."
+            return Words.Crossing.resultsStayed(folder: folder, computer: Words.place(computer), why: "\(error)")
         }
     }
 }

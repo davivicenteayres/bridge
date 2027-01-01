@@ -1,0 +1,40 @@
+{
+  "loginPage": {
+    "language": {
+      "pt": "pt-BR",
+      "en": "en"
+    },
+    "done": {
+      "pt": "Pronto, você entrou.",
+      "en": "Done, you're signed in."
+    },
+    "mayClose": {
+      "pt": "Já pode fechar esta página.",
+      "en": "You can close this page."
+    },
+    "notDone": {
+      "pt": "O login não terminou.",
+      "en": "Sign-in didn't finish."
+    },
+    "tryAgain": {
+      "pt": "Volte à Bridge e tente de novo.",
+      "en": "Go back to Bridge and try again."
+    },
+    "unsure": {
+      "pt": "Volte à Bridge para ver se o login terminou.",
+      "en": "Go back to Bridge to see whether sign-in finished."
+    },
+    "deleted": {
+      "pt": "Pronto, a conta foi apagada.",
+      "en": "Done, the account was deleted."
+    },
+    "notDeleted": {
+      "pt": "A conta não foi apagada.",
+      "en": "The account wasn't deleted."
+    },
+    "unsureDeleted": {
+      "pt": "Volte à Bridge para ver se a conta foi apagada.",
+      "en": "Go back to Bridge to see whether the account was deleted."
+    }
+  }
+}

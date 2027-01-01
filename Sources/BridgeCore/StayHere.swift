@@ -34,8 +34,7 @@ public struct StayHereList: Sendable, Equatable, Codable {
 
     public func eloRefusal(handle: String, macFolder: String) -> String? {
         guard covering(macPath: macFolder) != nil else { return nil }
-        return "O \(handle) trabalha numa pasta marcada como \"nunca sai daqui\" no Mac: "
-            + "nem os arquivos nem a conversa dele vão pro Windows."
+        return Words.LinkMoves.staysThere(agent: handle)
     }
 
     @discardableResult

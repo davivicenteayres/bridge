@@ -1,9 +1,11 @@
 import Foundation
 
 extension Elo.Failure {
-    static let noKey = Elo.Failure(.notAllowed, "Nenhuma chave do Windows Hello está registrada neste Mac.")
-    static let badApproval = Elo.Failure(
-        .notAllowed, "A aprovação não confere: assinatura, chave ou nonce (vencido, já usado ou de outro pedido).")
+    static var noKey: Elo.Failure { Elo.Failure(.notAllowed, Words.LinkLines.noKey) }
+    static var badApproval: Elo.Failure {
+        Elo.Failure(
+            .notAllowed, Words.LinkLines.badApproval)
+    }
 }
 
 extension EloOut {

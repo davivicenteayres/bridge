@@ -5,10 +5,10 @@ import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
 import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
 import { useRefresh } from "../shell/refresh.ts";
+import { onMac } from "../words/computers.ts";
 import type { Agent } from "../shell/places.ts";
 
-export const notLinked =
-  "Os agentes do Mac aparecem aqui quando as duas Bridges estiverem ligadas.";
+export const notLinked = onMac.notLinked;
 
 export type Link = "notLinked" | "live" | "stale";
 
@@ -272,7 +272,7 @@ export function statusWords(status: MacStatus | null): string[] {
 }
 
 export function seenLine(view: MacView): string | null {
-  if (view.link === "notLinked") return view.problem ?? notLinked;
+  if (view.link === "notLinked") return view.problem ?? notLinked();
   const seen = view.seen ? `visto ${view.seen}` : null;
   if (view.link === "live") return seen;
   return [seen, view.problem].filter((part) => part !== null).join(" · ");
@@ -308,7 +308,7 @@ export const coreMac: MacSource = () => invoke("mac_view");
 
 export const coreMacNow: MacSource = () => invoke("look_at_mac");
 
-const unknownAnswer = "O núcleo respondeu num formato que a tela não conhece.";
+const unknownAnswer = onMac.unknown;
 
 export function useMacView(
   source: MacSource = coreMac,
@@ -325,7 +325,7 @@ export function useMacView(
       from().then(
         (answer) => {
           if (alive && changed(answerKey(answer)))
-            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer });
+            setView(parseMacView(answer) ?? { ...unlinked, problem: unknownAnswer() });
         },
         () => {
           if (alive && changed(failedKey)) setView(unlinked);

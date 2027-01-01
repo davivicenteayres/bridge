@@ -1,8 +1,18 @@
+import { stillWorking } from "../words/pausing.ts";
+
 export const stillWorkingTexts = {
-  wait: "Esperar mais",
-  stop: "Parar mesmo assim",
-  keep: "Deixar ligado",
-  cost: '"Parar mesmo assim" para todos agora, e o que estiver no meio se perde.',
+  get wait() {
+    return stillWorking.wait();
+  },
+  get stop() {
+    return stillWorking.stop();
+  },
+  get keep() {
+    return stillWorking.keep();
+  },
+  get cost() {
+    return stillWorking.cost({ button: stillWorking.stop() });
+  },
 };
 
 export type StillWorkingAnswer = "wait" | "stop" | "keep";

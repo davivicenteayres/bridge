@@ -6,14 +6,14 @@ extension BackgroundSession {
 
         public var title: String {
             switch self {
-            case .ready: "pronto"
-            case .working: "trabalhando"
-            case .waiting: "esperando"
-            case .needsYou: "precisa de você"
-            case .asleep: "dormindo"
-            case .stopped: "parado"
-            case .failed: "falhou"
-            case .unknown: "sem estado"
+            case .ready: Words.AgentStates.ready
+            case .working: Words.AgentStates.working
+            case .waiting: Words.AgentStates.waiting
+            case .needsYou: Words.AgentStates.needsYou
+            case .asleep: Words.AgentStates.asleep
+            case .stopped: Words.AgentStates.stopped
+            case .failed: Words.AgentStates.failed
+            case .unknown: Words.AgentStates.unknown
             }
         }
     }
@@ -57,8 +57,8 @@ public enum SessionAttach {
 
         public var description: String {
             switch self {
-            case .notASession: "Esse agente não tem um id que a Bridge reconheça, então não dá pra abrir."
-            case .notWritten(let why): "Não consegui gravar o arquivo que abre o terminal: \(why)"
+            case .notASession: Words.ToTerminalOnMac.notASession
+            case .notWritten(let why): Words.ToTerminalOnMac.notWritten(why: why)
             }
         }
     }

@@ -3,16 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::computer::Computer;
 use crate::parked::{ParkedError, ParkedSessions};
 use crate::roles::AgentRole;
-use crate::session_end;
+use crate::session_end::{self, EndAction};
 use crate::sessions::checks::is_valid_session_id;
 use crate::sessions::{Kind, Session, SessionList, Sessions, State};
-
-pub const RESUME_MESSAGE: &str =
-    "A pessoa te religou pela Bridge. Continue de onde parou e confira se ficou algo pela metade.";
-
-pub const PARKED_NOTE: &str = "Estacionado enquanto o Windows está livre. Volta de onde parou quando você tocar em \"Religar o Windows\", na Ponte.";
-
-pub const PARKED_UNKNOWN: &str = "Não consegui ver quem está estacionado no Windows, então o \"Retomar\" e o \"Parar\" ficam desligados até eu conseguir.";
+use crate::words::opening::paused_agents;
 
 pub type ParkedRead = Result<Option<ParkedSessions>, ParkedError>;
 
@@ -34,8 +28,8 @@ pub fn is_parked(parked: &ParkedRead, session_id: Option<&str>) -> bool {
 pub fn refuse_parked(parked: &ParkedRead, session_id: Option<&str>) -> Result<(), &'static str> {
     match parked {
         _ if !is_parked(parked, session_id) => Ok(()),
-        Err(_) => Err(PARKED_UNKNOWN),
-        Ok(_) => Err(PARKED_NOTE),
+        Err(_) => Err(paused_agents::unknown()),
+        Ok(_) => Err(paused_agents::note()),
     }
 }
 
@@ -84,7 +78,7 @@ pub struct AgentLine {
     pub shown: Shown,
     pub in_terminal: bool,
     pub can_resume: bool,
-    pub end_action: Option<String>,
+    pub end_action: Option<EndAction>,
     pub attach_command: Option<String>,
     pub resume_command: Option<String>,
     pub opens_terminal: bool,
@@ -160,7 +154,7 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
             && !session.is_alive()
             && session.session_id.is_some()
             && shown != Shown::Failed,
-        end_action: session_end::can_end(session).then(|| session_end::action(session).to_owned()),
+        end_action: session_end::can_end(session).then(|| session_end::action(session)),
         attach_command: attach_id.and_then(attach_command),
         resume_command: session.session_id.as_deref().and_then(resume_command),
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
@@ -186,11 +180,11 @@ pub fn mark_parked(view: &mut AgentsView, parked: &ParkedRead) {
         line.opens_terminal = false;
         line.resume_command = None;
         if parked.is_ok() {
-            line.parked = Some(PARKED_NOTE.to_owned());
+            line.parked = Some(paused_agents::note().to_owned());
         }
     }
     if parked.is_err() && touched && view.problem.is_none() {
-        view.problem = Some(PARKED_UNKNOWN.to_owned());
+        view.problem = Some(paused_agents::unknown().to_owned());
     }
 }
 
@@ -231,7 +225,9 @@ mod tests {
         AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command, shown, view,
     };
     use crate::computer::Computer;
+    use crate::session_end::EndAction;
     use crate::sessions::{Kind, Session, SessionList, State};
+    use crate::words::opening::paused_agents;
 
     fn session(kind: Kind, state: Option<State>, pid: Option<i64>) -> Session {
         Session {
@@ -332,12 +328,9 @@ mod tests {
     #[test]
     fn a_background_session_can_be_stopped_or_taken_off_the_list_and_a_terminal_cannot() {
         let alive = view_of(session(Kind::Background, Some(State::Working), Some(9)));
-        assert_eq!(alive.background[0].end_action.as_deref(), Some("Parar"));
+        assert_eq!(alive.background[0].end_action, Some(EndAction::Stop));
         let asleep = view_of(session(Kind::Background, Some(State::Done), None));
-        assert_eq!(
-            asleep.background[0].end_action.as_deref(),
-            Some("Tirar da lista")
-        );
+        assert_eq!(asleep.background[0].end_action, Some(EndAction::Remove));
         let terminal = view_of(session(Kind::Interactive, Some(State::Working), Some(9)));
         assert_eq!(terminal.in_terminal[0].end_action, None);
         let mut odd = session(Kind::Background, Some(State::Working), Some(9));
@@ -472,10 +465,10 @@ mod tests {
         let parked_line = line_of(&shown, "parked-1");
         assert!(!parked_line.can_resume);
         assert_eq!(parked_line.end_action, None);
-        assert_eq!(parked_line.parked.as_deref(), Some(super::PARKED_NOTE));
+        assert_eq!(parked_line.parked.as_deref(), Some(paused_agents::note()));
         let free = line_of(&shown, "free-2");
         assert!(free.can_resume);
-        assert_eq!(free.end_action.as_deref(), Some("Tirar da lista"));
+        assert_eq!(free.end_action, Some(EndAction::Remove));
         assert_eq!(free.parked, None);
         assert_eq!(shown.problem, None);
     }
@@ -494,7 +487,7 @@ mod tests {
         let journal = parked(&["parked-1"]);
         assert_eq!(
             super::refuse_parked(&journal, Some("parked-1")),
-            Err(super::PARKED_NOTE)
+            Err(paused_agents::note())
         );
         assert_eq!(super::refuse_parked(&journal, Some("free-2")), Ok(()));
         assert_eq!(super::refuse_parked(&journal, None), Ok(()));
@@ -513,11 +506,11 @@ mod tests {
                 .iter()
                 .all(|line| !line.can_resume && line.end_action.is_none() && line.parked.is_none())
         );
-        assert_eq!(shown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
+        assert_eq!(shown.problem.as_deref(), Some(paused_agents::unknown()));
         for id in [Some("free-2"), None] {
             assert_eq!(
                 super::refuse_parked(&unreadable, id),
-                Err(super::PARKED_UNKNOWN)
+                Err(paused_agents::unknown())
             );
         }
     }
@@ -539,7 +532,7 @@ mod tests {
 
     #[test]
     fn the_parked_words_stay_screen_words() {
-        for text in [super::PARKED_NOTE, super::PARKED_UNKNOWN] {
+        for text in [paused_agents::note(), paused_agents::unknown()] {
             assert!(!text.contains("diário"), "{text}");
         }
     }
@@ -599,7 +592,7 @@ mod tests {
             &Err(crate::parked::ParkedError::Unreadable("x".to_owned())),
         );
         assert!(!unknown.background[0].opens_terminal);
-        assert_eq!(unknown.problem.as_deref(), Some(super::PARKED_UNKNOWN));
+        assert_eq!(unknown.problem.as_deref(), Some(paused_agents::unknown()));
     }
 
     #[test]
