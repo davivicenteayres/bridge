@@ -1098,6 +1098,10 @@ impl Desktop for DemoDesktop {
         Some(u64::from(process_id))
     }
 
+    fn console_of(&self, _process_id: u32) -> Option<isize> {
+        None
+    }
+
     fn bring(&self, _window: isize) -> Result<bool, String> {
         Ok(true)
     }
