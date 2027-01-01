@@ -594,21 +594,17 @@ struct BridgeColumn: View {
     @ViewBuilder private func outcome(_ run: CrossingRun) -> some View {
         let arrived = run.arrived.count
         VStack(spacing: 8) {
-            if let failure = run.failure {
+            if let together = run.together {
                 Label(
-                    run.cancelling ? "Cancelado. O \(failure.agent.name) voltou pro \(run.origin)." : "O \(failure.agent.name) voltou pro \(run.origin).",
+                    run.cancelling ? "Cancelado. \(together.title)" : together.title,
                     systemImage: run.cancelling ? "arrow.uturn.backward.circle" : "exclamationmark.triangle.fill"
                 )
                 .symbolRenderingMode(.multicolor)
                 .scaledFont(.callout) { $0.bold() }
-                if !run.cancelling {
-                    Text(failure.why).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                ForEach(together.lines, id: \.self) { line in
+                    Text(line).scaledFont(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
-                let freed = run.direction == .toMac ? " O Windows não foi liberado." : ""
-                note(
-                    arrived == 0
-                        ? "Ninguém mudou de lugar.\(freed)"
-                        : "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) e \(arrived == 1 ? "fica" : "ficam") no \(run.destination).\(freed)")
+                if run.direction == .toMac { note("O Windows não foi liberado.") }
             } else {
                 Label(
                     "\(Format.plural(arrived, "agente chegou", "agentes chegaram")) no \(run.destination).", systemImage: "checkmark.circle.fill"
@@ -623,7 +619,7 @@ struct BridgeColumn: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity)
-        .toneGlass(run.failure == nil ? .live : .decide, 0.12, in: .rect(cornerRadius: 14))
+        .toneGlass(run.together == nil ? .live : .decide, 0.12, in: .rect(cornerRadius: 14))
     }
 
     static func words(_ state: AgentCrossing?, origin: String) -> String {
@@ -632,7 +628,7 @@ struct BridgeColumn: View {
         case .crossing(let step): step.lowercased() + "…"
         case .returning: "voltando pro \(origin)…"
         case .arrived: "chegou"
-        case .returned: "voltou pro \(origin)"
+        case .returned: "não chegou"
         case .stayed: "não saiu do \(origin)"
         }
     }

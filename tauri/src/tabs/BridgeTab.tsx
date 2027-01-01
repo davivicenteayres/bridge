@@ -281,7 +281,13 @@ export function BridgeTab({
                 type="button"
                 className="capsule primary big"
                 disabled={!canBring}
-                onClick={() => moves.run("toWindows", comingIds)}
+                onClick={() =>
+                  moves.run(
+                    "toWindows",
+                    comingIds,
+                    coming.map((agent) => agent.name),
+                  )
+                }
               >
                 {button}
               </button>

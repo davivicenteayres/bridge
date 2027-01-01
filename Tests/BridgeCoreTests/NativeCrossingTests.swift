@@ -375,7 +375,7 @@ struct NativeWorld {
         return root
     }
 
-    init(named: String? = nil) async throws {
+    init(named: String? = nil, through wire: (FakeNativeWindows) -> any NativeWindows = { $0 }) async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "kb-native-\(UUID().uuidString)").path
         let repo = "\(root)/windows-repo", disk = "\(root)/windows-home", home = "\(root)/mac-home"
         let template = try await Self.template.value
@@ -404,16 +404,22 @@ struct NativeWorld {
             agent.handle = named
         }
         self.agent = agent
+        ops = Self.ops(wire(windows), root: root, mac: mac)
+    }
+
+    func ops(through windows: any NativeWindows) -> NativeCrossingOps { Self.ops(windows, root: root, mac: mac) }
+
+    private static func ops(_ windows: any NativeWindows, root: String, mac: FakeMac) -> NativeCrossingOps {
         var config = BridgeConfig()
         config.historyStore = nil
         var sessions = BackgroundSessionsConfig()
         sessions.macClaudePath = "/fake/claude"
-        sessions.macJobs = URL(filePath: home).appending(path: ".claude/jobs")
-        var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: home), sessions: sessions, scratch: root)
+        sessions.macJobs = URL(filePath: mac.home).appending(path: ".claude/jobs")
+        var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: mac.home), sessions: sessions, scratch: root)
         ops.stopStep = .milliseconds(1)
         ops.opened = OpenedPresets(url: URL(filePath: root).appending(path: "opened.json"))
         ops.carried = URL(filePath: root).appending(path: "resultados")
-        self.ops = ops
+        return ops
     }
 
     func engine() throws -> (CrossingEngine, URL) {
