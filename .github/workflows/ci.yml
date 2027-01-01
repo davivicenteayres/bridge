@@ -165,6 +165,10 @@ jobs:
         id: prints_mac
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: scripts/prints-app.sh
+      - name: app / the buttons of the app that ships, pressed with a fake claude
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: scripts/buttons-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_mac.outcome == 'success' || steps.prints_mac.outcome == 'failure')
         with:
