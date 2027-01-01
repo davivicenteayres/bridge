@@ -216,6 +216,8 @@ pub const DEMO_COMPUTER_WORDS: [&str; 44] = [
     "hub",
     "hubOther",
     "hubFull",
+    "hubThree",
+    "hubFive",
     "hubForget",
     "hubOne",
     "hubAway",

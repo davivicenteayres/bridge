@@ -453,11 +453,12 @@
       "actions": [
         "account"
       ],
-      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}",
+      "body": "{\"account\":\"0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a\",\"hasNoOwner\":false,\"deletesNow\":true,\"mayCancel\":true,\"slowUntil\":9000,\"deletion\":{\"at\":9000,\"askedBy\":1},\"notDelivered\":[2],\"links\":[[1,2],[2,3]],\"machines\":[{\"number\":1,\"since\":1001,\"saysItIs\":\"mac\",\"machine\":\"8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c\",\"isYou\":true,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":false},{\"number\":2,\"since\":1002,\"saysItIs\":\"linux\",\"machine\":\"8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394\",\"isYou\":false,\"isLinkedToYou\":true,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true},{\"number\":3,\"since\":1003,\"saysItIs\":\"linux\",\"isYou\":false,\"isLinkedToYou\":false,\"isLoose\":false,\"isForgotten\":false,\"enteredByCode\":true}]}",
       "mayMiss": [
         "account",
         "slowUntil",
         "deletion",
+        "links",
         "machine"
       ]
     },

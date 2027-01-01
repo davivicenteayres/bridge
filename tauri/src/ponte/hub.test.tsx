@@ -16,6 +16,7 @@ import {
   opensInstead,
   placeOf,
   twinOf,
+  withTies,
   spokesOf,
   type Home,
   type Spoke,
@@ -307,4 +308,99 @@ test("what is still under way with the home computer can be opened again, and sa
   }
   expect(inTheAccountToo(null)).toContain("também está na sua conta");
   expect(inTheAccountToo(null)).not.toContain("Ver</button>");
+});
+
+const linksDrawn = (spokes: Spoke[]) =>
+  hubLayers("desk", spokes, 4, HOME, 0, true).flatMap(({ shapes }) =>
+    shapes.flatMap((shape) =>
+      shape.kind === "poly" && shape.dash?.[0] === 1 ? [[...shape.points]] : [],
+    ),
+  );
+const inOne = (at: number) => inAccount(at, { machine: one(at).machine, isLinkedToYou: true });
+const fiveOf = (links: [number, number][]) => {
+  const machines = [inAccount(8, { isYou: true }), inOne(1), inOne(2), inOne(3), inAccount(4)];
+  const computers = [one(1), one(2), one(3)];
+  const spokes = spokesOf(null, { ...quiet, computers }, machines);
+  return withTies(spokes, { machines, links }, null);
+};
+
+test("what is drawn between the others is what is written about them", () => {
+  const spokes = fiveOf([
+    [1, 2],
+    [1, 4],
+    [2, 4],
+  ]);
+  expect(spokes.map(({ tied }) => tied)).toEqual([
+    "Ligado a Um 2 e um Windows",
+    "Ligado a Um 1 e um Windows",
+    null,
+    "Ligado a Um 1 e Um 2",
+  ]);
+  expect(spokes[3]).toMatchObject({ line: "Ligado a Um 1 e Um 2", opens: "join" });
+  const ends = spokes.reduce((all, { tiedTo }) => all + (tiedTo?.length ?? 0), 0);
+  expect(linksDrawn(spokes)).toHaveLength(ends / 2);
+  const shown = renderToStaticMarkup(
+    <Hub
+      here={{ name: "Windows", line: "você está aqui", drawn: "desk" }}
+      spokes={spokes}
+      chosen={HOME}
+      onChoose={() => undefined}
+      onJoin={() => undefined}
+    />,
+  );
+  expect(shown.match(/Ligado a [^<]+/g)).toHaveLength(3);
+});
+
+test("a link between the others never makes a bridge of ours, nor one of theirs to somebody unseen", () => {
+  const without = fiveOf([]);
+  const spokes = fiveOf([
+    [4, 8],
+    [1, 9],
+    [3, 3],
+  ]);
+  expect(spokes).toEqual(without);
+  expect(spokes[3]).toMatchObject({ line: "Sem ponte", isLinked: false, opens: "join" });
+  const linked = fiveOf([[1, 4]]);
+  expect(linked[3]).toMatchObject({ isLinked: false, opens: "join" });
+  expect(bridgesDrawn(linked)).toEqual(bridgesDrawn(without));
+});
+
+test("a link of the others goes around this computer, never through it", () => {
+  const all = fiveOf([
+    [1, 2],
+    [1, 3],
+    [1, 4],
+    [2, 3],
+    [2, 4],
+    [3, 4],
+  ]);
+  const drawn = linksDrawn(all);
+  expect(drawn).toHaveLength(6);
+  for (const points of drawn)
+    for (let at = 0; at < points.length; at += 2) {
+      const [x, y] = [(points[at] ?? 0) - 590, (points[at + 1] ?? 0) - 178];
+      expect(Math.hypot(x / 78, y / 44)).toBeGreaterThan(1);
+    }
+});
+
+test("without what the server says there are no links, and many names are counted", () => {
+  const spokes = fiveOf([]);
+  expect(withTies(spokes, null, null).every(({ tied }) => tied === null)).toBe(true);
+  const machines = [1, 2, 3, 4, 5].map(inOne);
+  const computers = [1, 2, 3, 4, 5].map((at) => one(at));
+  const links = [2, 3, 4, 5].map((to): [number, number] => [1, to]);
+  const many = withTies(spokesOf(null, { ...quiet, computers }), { machines, links }, null);
+  expect(many[0]?.tied).toBe("Ligado a Um 2, Um 3 e mais 2");
+});
+
+test("the computer at home is one in the links too", () => {
+  const same = one(7).machine;
+  const computers = [one(7), one(2)];
+  const machines = [inOne(7), inOne(2)];
+  const all = asOne(spokesOf(home, { ...quiet, computers }, machines), same, false);
+  const tied = withTies(all, { machines, links: [[2, 7]] }, same);
+  expect(tied.map(({ key, tiedTo }) => [key, tiedTo])).toEqual([
+    [HOME, [one(2).machine]],
+    [one(2).machine, [HOME]],
+  ]);
 });

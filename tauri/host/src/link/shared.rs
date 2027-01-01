@@ -705,6 +705,7 @@ fn of_account() -> [Done; 11] {
             slow_until: None,
             deletion: Some(Deletion { at: 9, asked_by: 2 }),
             not_delivered: vec![2],
+            links: Some([[2, 3]].into()),
             machines: vec![mac, linux],
         }),
         Done::AccountChanged,

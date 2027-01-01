@@ -32,6 +32,7 @@ import {
   pontesLines,
   spokesOf,
   twinOf,
+  withTies,
   type Home,
 } from "./hub.ts";
 import { Hub } from "./Hub.tsx";
@@ -209,7 +210,11 @@ export function LivePonte({
                 line: "você está aqui",
                 drawn: drawnAs(mine),
               }}
-              spokes={asOne(spokes(road.isClosed ? null : home), twin, isAway)}
+              spokes={withTies(
+                asOne(spokes(road.isClosed ? null : home), twin, isAway),
+                account,
+                twin,
+              )}
               chosen={known.some(({ machine }) => machine === at) ? at : HOME}
               hasNotices={notices.length > 0}
               onChoose={(key) => {

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -121,7 +122,23 @@ pub struct Seen {
     pub slow_until: Option<u64>,
     pub deletion: Option<Waiting>,
     pub not_delivered: Vec<u64>,
+    pub links: Option<BTreeSet<[u64; 2]>>,
     pub machines: Vec<Computer>,
+}
+
+impl Seen {
+    fn with_the_links_of_others(mut self) -> Self {
+        let others = self.machines.iter();
+        let others = others.filter(|it| !it.is_you && !it.is_forgotten);
+        let others: BTreeSet<u64> = others.map(|it| it.number).collect();
+        self.links = self.links.map(|links| {
+            let links = links.into_iter().map(|[a, b]| [a.min(b), a.max(b)]);
+            links
+                .filter(|[a, b]| a != b && others.contains(a) && others.contains(b))
+                .collect()
+        });
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -452,7 +469,7 @@ impl<L: Line> Desk<L> {
             let account = seen.as_ref().ok().and_then(|it| it.account.clone());
             inside.heard(turn, word, account).await;
         }
-        seen
+        seen.map(Seen::with_the_links_of_others)
     }
 
     async fn changes(

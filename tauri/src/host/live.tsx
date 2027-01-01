@@ -26,6 +26,8 @@ const words = [
   "hub",
   "hubOther",
   "hubFull",
+  "hubThree",
+  "hubFive",
   "hubForget",
   "hubOne",
   "hubAway",

@@ -385,6 +385,34 @@ async fn what_was_not_done_or_is_not_known_is_told_as_such() {
     }
 }
 
+#[tokio::test]
+async fn only_links_between_two_others_we_see_are_told() {
+    let row = |number: u64| {
+        json!({
+            "number": number, "since": 1, "saysItIs": "linux", "isYou": number == 1, "isLinkedToYou": true,
+            "isLoose": false, "isForgotten": number == 4, "enteredByCode": false,
+        })
+    };
+    let machines: Vec<_> = (1..=4).map(row).collect();
+    let told = async |links: Value| {
+        let account = json!({
+            "hasNoOwner": false, "deletesNow": true, "mayCancel": true, "deletion": null, "notDelivered": [],
+            "links": links, "machines": machines,
+        });
+        match desk(Box::new(move |_, _| Some(Ok(account.clone()))))
+            .see()
+            .await
+        {
+            Done::Account(seen) => seen.links,
+            other => unreachable!("{other:?}"),
+        }
+    };
+    let lies = json!([[3, 2], [2, 3], [1, 2], [2, 2], [2, 4], [3, 9]]);
+    assert_eq!(told(lies).await, Some([[2, 3]].into()));
+    assert_eq!(told(json!([])).await, Some([].into()));
+    assert_eq!(told(Value::Null).await, None);
+}
+
 type Answered = Option<Result<Value, &'static str>>;
 
 fn by_code(says: Vec<Answered>, account: Answered) -> Desk<Fake> {

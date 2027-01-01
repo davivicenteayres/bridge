@@ -11,6 +11,7 @@ const account: Account = {
   mayCancel: false,
   deletion: null,
   notDelivered: [],
+  links: [],
   machines: [],
 };
 const met: Met = {
