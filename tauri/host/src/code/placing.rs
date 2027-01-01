@@ -395,3 +395,24 @@ fn forget(crossing: &Path) -> Result<(), CodeWhy> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn a_placing_cut_by_every_earlier_bridge_still_reads() {
+        let sha = |two: &str| Sha::new(&two.repeat(20)).unwrap();
+        let now = Before {
+            folder: PathBuf::from("/Users/dev/code/side-project"),
+            on: "main".to_owned(),
+            branch: "work".to_owned(),
+            branch_was: Some(sha("ab")),
+            tree: sha("bc"),
+            comes: sha("cd"),
+            had_index: true,
+        };
+        frozen::still_reads("code-before", &now);
+    }
+}

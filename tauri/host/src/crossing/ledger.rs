@@ -1007,3 +1007,66 @@ pub const fn sync_folder(_folder: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+    use crate::order::Base64Bytes;
+
+    #[test]
+    fn a_move_left_halfway_by_every_earlier_bridge_still_reads() {
+        let now = Crossing {
+            id: CrossingId::new(&"a".repeat(32)).unwrap(),
+            with: MachineId::new([2; 32]),
+            agent: "4c86d518-b982-4015-a022-6f47f914e501".to_owned(),
+            total: Some(Total {
+                bytes: 10,
+                sha256: Base64Bytes([3; 32]),
+            }),
+            phase: Phase::Paused,
+            since: 1_000_000,
+            is_asleep: true,
+            has_woken: true,
+            back_by: Some(Proof::ThePerson),
+            process: Some(Process {
+                pid: 4242,
+                started: Some("7".to_owned()),
+            }),
+            code: Some(Code::Goes),
+            landing: Some(Landing {
+                kind: AgentKind::Claude,
+                name: "docs-1".to_owned(),
+                preset: "docs".to_owned(),
+                project: Some("side-project".to_owned()),
+                creates: true,
+                through: Some(MachineId::new([5; 32])),
+            }),
+            is_brought: true,
+            is_told: true,
+            stood: Some(Stood {
+                folder: "/Users/dev/code/side-project".to_owned(),
+                name: Some("docs-1".to_owned()),
+            }),
+            left_out: LeftOut {
+                why: Some(WhyLeftOut::Through(MachineId::new([5; 32]))),
+                skips_permissions: true,
+                reads_outside: true,
+            },
+            kept_aside: Some(KeptAside {
+                folder: "/Users/dev/code/side-project".to_owned(),
+                commit: Sha::new(&"ab".repeat(20)).unwrap(),
+            }),
+            has_code: true,
+        };
+        frozen::still_reads("crossing", &now);
+        let words = [
+            ("phase", frozen::words::<Phase>()),
+            ("proof", frozen::words::<Proof>()),
+            ("code", frozen::words::<Code>()),
+            ("whyLeftOut", frozen::words::<WhyLeftOut>()),
+            ("kind", frozen::words::<AgentKind>()),
+        ];
+        frozen::still_says("crossing-words", &words);
+    }
+}
