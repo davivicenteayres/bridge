@@ -133,7 +133,7 @@ struct AccountModelTests {
     func openingWithASilentServer() async throws {
         let desk = AskedDesk()
         let model = model(desk)
-        for (at, why) in [HostWhy.noAnswer, .failed].enumerated() {
+        for (at, why) in [HostAccountWhy.noAnswer, .failed].enumerated() {
             model.look()
             try await asked(desk, at + 1)
             #expect(model.isLooking)
