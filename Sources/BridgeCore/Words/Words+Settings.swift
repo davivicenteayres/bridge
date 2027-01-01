@@ -284,7 +284,7 @@ extension Words {
         public static var noProjectsMac: String {
             Language.now == .pt
                 ? "Nenhuma pasta ainda. Os projetos do Windows de casa aparecem aqui sozinhos, quando há agentes rodando lá."
-                : "No folders yet. Projects from your Windows computer at home show up here by themselves when agents are running there."
+                : "No folders yet. Projects from the Windows computer linked over SSH show up here by themselves when agents are running there."
         }
         public static var noProjects: String { Language.now == .pt ? "Nenhuma pasta ainda." : "No folders yet." }
         public static var readingProjects: String { Language.now == .pt ? "Lendo as pastas dos projetos…" : "Loading project folders…" }

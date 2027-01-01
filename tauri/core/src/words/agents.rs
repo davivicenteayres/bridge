@@ -264,7 +264,7 @@ pub mod mac_agent_states {
     pub fn asleep() -> &'static str {
         match language::now() {
             Language::Pt => {
-                "Ficou parado e o Claude Code encerrou o processo pra poupar a máquina. Ele volta de onde parou quando alguém abre ou responde."
+                "Ficou parado e o Claude Code encerrou o processo pra poupar o computador. Ele volta de onde parou quando alguém abre ou responde."
             }
             Language::En => {
                 "It was idle, so Claude Code ended the process to save resources. It picks up where it left off when someone opens it or answers."

@@ -68,7 +68,7 @@ extension Words {
         }
         public static var asleep: String {
             Language.now == .pt
-                ? "Ficou parado e o Claude Code encerrou o processo pra poupar a máquina. Ele volta de onde parou quando alguém abre ou responde."
+                ? "Ficou parado e o Claude Code encerrou o processo pra poupar o computador. Ele volta de onde parou quando alguém abre ou responde."
                 : "It was idle, so Claude Code ended the process to save resources. It picks up where it left off when someone opens it or answers."
         }
         public static var stopped: String { Language.now == .pt ? "Foi parado. A conversa está guardada." : "It was stopped. The conversation is saved." }

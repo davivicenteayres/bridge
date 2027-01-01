@@ -540,7 +540,7 @@ pub mod preset_elsewhere {
     pub fn only_home() -> &'static str {
         match language::now() {
             Language::Pt => "Hoje, só o Windows de casa.",
-            Language::En => "Today, only the Windows computer at home.",
+            Language::En => "Today, only the Windows computer linked over SSH.",
         }
     }
     #[must_use]
