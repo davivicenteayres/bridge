@@ -127,7 +127,7 @@ public actor DemoHostDesk: HostDesk {
         case .say: return .done(.said(.delivered))
         case .crossings:
             return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
-        case .turnOnHere(let crossing, _):
+        case .turnOnHere(let crossing, _), .stays(_, let crossing, _, _):
             stuck.removeAll { $0.crossing == crossing }
             return .here(.back)
         case .cancelComing(let crossing):

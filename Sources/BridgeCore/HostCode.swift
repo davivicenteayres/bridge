@@ -112,9 +112,9 @@ public struct HostKeptAside: Sendable, Equatable, Decodable {
     public let crossing: String
     public let name: String?
     public let folder: String
-    public let commit: HostTree
+    public let commit: HostTree?
 
-    public init(crossing: String, name: String?, folder: String, commit: HostTree) {
+    public init(crossing: String, name: String?, folder: String, commit: HostTree?) {
         self.crossing = crossing
         self.name = name
         self.folder = folder

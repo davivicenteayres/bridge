@@ -540,6 +540,44 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "takeBack",
+       "two": {
+        "here": {
+         "isAwake": false,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": false,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "choose",
+       "two": {
+        "here": {
+         "isAwake": true,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": true,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
       }
      ],
      "kept": [
@@ -548,6 +586,11 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      },
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/kept"
       }
      ]
     }
@@ -608,6 +651,44 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "takeBack",
+       "two": {
+        "here": {
+         "isAwake": false,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": false,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "choose",
+       "two": {
+        "here": {
+         "isAwake": true,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": true,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
       }
      ],
      "kept": [
@@ -616,6 +697,11 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      },
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/kept"
       }
      ]
     }
@@ -676,6 +762,44 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "takeBack",
+       "two": {
+        "here": {
+         "isAwake": false,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": false,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "choose",
+       "two": {
+        "here": {
+         "isAwake": true,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": true,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
       }
      ],
      "kept": [
@@ -684,6 +808,11 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      },
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/kept"
       }
      ]
     }
@@ -744,6 +873,44 @@
        "agent": "4c86d518-b982-4015-a022-6f47f914e501",
        "name": null,
        "may": "cancel"
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "takeBack",
+       "two": {
+        "here": {
+         "isAwake": false,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": false,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
+      },
+      {
+       "crossing": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "with": "0202020202020202020202020202020202020202020202020202020202020202",
+       "agent": "4c86d518-b982-4015-a022-6f47f914e501",
+       "name": "docs-1",
+       "may": "choose",
+       "two": {
+        "here": {
+         "isAwake": true,
+         "changed": 1700000000,
+         "messages": 3
+        },
+        "there": {
+         "isAwake": true,
+         "changed": 1700000600,
+         "messages": null
+        }
+       }
       }
      ],
      "kept": [
@@ -752,6 +919,11 @@
        "name": "docs-1",
        "folder": "/work/docs",
        "commit": "abababababababababababababababababababab"
+      },
+      {
+       "crossing": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+       "name": "docs-1",
+       "folder": "/work/kept"
       }
      ]
     }

@@ -31,6 +31,8 @@ import {
   readNews,
   shownAs,
   stepLine,
+  unstick,
+  whenLine,
   wireOf,
   type Ended,
   type Request,
@@ -184,7 +186,15 @@ test("requests go out as the host reads them", () => {
     { kind: "bringHere", on, agent, landing, code: tree },
     { kind: "code", on: null, agent },
     { kind: "code", on, agent },
+    { kind: "turnOnHere", crossing: "a".repeat(32), may: "turnOnAnyway" },
+    { kind: "turnOnHere", crossing: "a".repeat(32), may: "takeBack" },
+    { kind: "choose", crossing: "a".repeat(32), stays: "here" },
+    { kind: "choose", crossing: "a".repeat(32), stays: "there" },
+    { kind: "cancelComing", crossing: "a".repeat(32) },
     { kind: "crossings" },
+    { kind: "sawKeptAside", crossing: "b".repeat(32), isTalk: false },
+    { kind: "sawKeptAside", crossing: "b".repeat(32), isTalk: true },
+    { kind: "setUnreadableAside" },
   ];
   const kinds = new Set<string>(all.map(({ kind }) => kind));
   const known: unknown[] = link.wants
@@ -557,13 +567,23 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   const read = readNews(known);
   if (!("ended" in read)) throw new Error("no crossings");
   end(1, read.ended);
-  for (const button of ["Ligar<", "Ligar aqui mesmo assim", "Cancelar a mudança", "Deixar de lado"])
+  for (const button of [
+    "Ligar<",
+    "Ligar aqui mesmo assim",
+    "Cancelar a mudança",
+    "Deixar de lado",
+    "Ligar aqui<",
+    "Ficar com o daqui",
+    "Ficar com o de lá",
+  ])
     expect(cards()).toContain(button);
   expect(cards()).toContain("“docs-1” está neste computador, mas parado.");
   expect(cards()).toContain(`terminal em /work/docs e rode: git branch recuperado ${tree}`);
-  expect(drawn(false)).toContain("3 agentes pararam no meio de uma mudança.");
+  expect(drawn(false)).toContain("5 agentes pararam no meio de uma mudança.");
   expect(drawn(false)).toContain(">Ver<");
   expect(drawn(false)).not.toContain("Ligar aqui mesmo assim");
+  expect(cards()).toContain("com 3 mensagens novas desde que se separaram.");
+  expect(cards()).toContain("A que estava aqui não se apagou: está inteira em /work/kept.");
   expect(cards()).toContain("“um agente” vinha de outro computador e parou no caminho.");
   await store.ask({ kind: "cancelComing", crossing: "a".repeat(32) }, shown);
   expect(cards()).not.toContain("Cancelar a mudança");
@@ -582,6 +602,33 @@ test("a stuck agent has its button, that goes away while it is asked", async () 
   end(3, { crossings: [], stuck: [], unreadable: 0, kept: [] });
   store.dismiss(2);
   expect(cards()).toBe("");
+});
+
+test("a talk says when it changed in the words people use", () => {
+  const now = new Date(2026, 2, 1, 15, 0);
+  const at = (...when: [number, number, number, number, number]) =>
+    whenLine(new Date(...when).getTime() / 1000, now);
+  expect(at(2026, 2, 1, 10, 12)).toBe("hoje às 10:12");
+  expect(at(2026, 1, 28, 23, 59)).toBe("ontem às 23:59");
+  expect(at(2025, 11, 30, 8, 5)).toBe("em 30 de dezembro às 08:05");
+});
+
+test("choosing who stays hides the card and the loose warning while it goes", async () => {
+  const { store, end } = fakeDesk();
+  const drawn = () => renderToStaticMarkup(<HostNotices store={store} className="host-notices" />);
+  const crossing = "a".repeat(32);
+  store.hear({ kind: "ready" });
+  store.hear({ kind: "settled", crossing, how: { unsettled: "twoAwake" } });
+  await settled();
+  expect(drawn()).toContain("Pare um dos dois");
+  const stands = { changed: null, messages: null };
+  const two = { here: stands, there: stands };
+  const one = { crossing, machine: on, agent, name: "docs-1", may: "choose", two } as const;
+  end(1, { crossings: [], stuck: [one], unreadable: 0, kept: [] });
+  expect(drawn()).not.toContain("Pare um dos dois");
+  expect(drawn()).toContain("Escolha qual fica.");
+  await store.ask(unstick(one, "there"), shown);
+  expect(drawn()).not.toContain("Ficar com o daqui");
 });
 
 test("while the window is in sight the stuck ones are asked again on their own", async () => {

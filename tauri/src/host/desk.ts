@@ -278,6 +278,7 @@ const demoStuck: readonly Stuck[] = (["turnOn", "turnOnAnyway", "cancel"] as con
     agent: `${at + 1}`,
     name: ["docs-1", "web-server-b1", "side-project-b1"][at] ?? null,
     may,
+    two: null,
   }),
 );
 
@@ -324,6 +325,7 @@ export function demoDesk(
           unreadable,
           kept: [],
         };
+      case "choose":
       case "turnOnHere":
         unstuck(request.crossing);
         return { here: "back" };
