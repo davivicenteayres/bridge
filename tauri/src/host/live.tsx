@@ -36,6 +36,7 @@ const words = [
   "hubBig",
   "hubSeat",
   "hubNoClaude",
+  "hubNobody",
   "hubHomeForget",
   "hubHomeOff",
   "startAgain",

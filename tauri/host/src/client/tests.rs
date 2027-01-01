@@ -58,12 +58,12 @@ async fn hears(status: u16, answer: &str) -> ServerError {
     let door = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let place = format!("http://{}", door.local_addr().unwrap());
     let long = answer.len();
-    let answers = [(200, 2, "00"), (status, long, answer)];
+    let answers = [("\r\n\r\n", 200, 2, "00"), ("{}", status, long, answer)];
     let serving = async {
-        for (status, long, body) in answers {
+        for (end, status, long, body) in answers {
             let (mut line, _) = door.accept().await.unwrap();
             let mut asked = Vec::new();
-            while !asked.ends_with(b"\r\n\r\n") && !asked.ends_with(b"{}") {
+            while !asked.ends_with(end.as_bytes()) {
                 asked.push(line.read_u8().await.unwrap());
             }
             let head = format!("HTTP/1.1 {status} X\r\nconnection: close");
