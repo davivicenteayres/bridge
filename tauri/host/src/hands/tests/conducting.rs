@@ -206,11 +206,24 @@ pub(super) fn check(here: &There, there: &There, moved: Moved, brings: bool, cas
         Moved::Arrived(Arrival::Awake) => assert_eq!(awake, (false, true), "{case}"),
         Moved::Stayed(_) => assert_eq!(awake, (true, false), "{case}"),
         Moved::Unsettled(_) => assert_ne!(awake, (true, true), "{case}"),
-        Moved::Arrived(_) => panic!("{case}: {moved:?}"),
+        Moved::Arrived(_) | Moved::ArrivedStillListed(_) => panic!("{case}: {moved:?}"),
     }
     let holder = if awake.1 { to } else { from };
     let talk = fs::read_to_string(talk_of(&holder.place));
     assert_eq!(talk.unwrap(), "a\n", "{case}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_that_stays_on_the_list_where_it_left_is_told_on_arrival() {
+    for brings in [false, true] {
+        let (here, there) = pair(brings);
+        let from = if brings { &there } else { &here };
+        from.saves(Some(&["--model", "haiku"]), Some("/work/docs-b1"));
+        let moved = go(&here, &Wire::new(&there, None), brings).await;
+        assert_eq!(moved, Moved::ArrivedStillListed(Arrival::Awake));
+        assert_eq!((from.did("stop"), from.did("rm")), (1, 0));
+        assert!(from.agent().is_listed && from.agent().status.is_none());
+    }
 }
 
 #[tokio::test(start_paused = true)]

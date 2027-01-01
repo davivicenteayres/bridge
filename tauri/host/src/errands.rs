@@ -557,6 +557,7 @@ async fn told_first(
 const fn closed_as(said: Moved) -> Option<Ended> {
     match said {
         Moved::Arrived(_)
+        | Moved::ArrivedStillListed(_)
         | Moved::Stayed(Because::Refused(Why::StoppedNotBack) | Because::TwoAwake) => {
             Some(Ended::Moved(said))
         }

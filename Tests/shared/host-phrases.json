@@ -1890,6 +1890,58 @@
  {
   "request": "agents",
   "news": {
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
+  ]
+ },
+ {
+  "request": "stop",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
+  ]
+ },
+ {
+  "request": "sendAway",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou em Servidor e já está ligado. Ele continua na lista do Claude aqui, parado: outro programa ainda pode acordá-lo."
+  ]
+ },
+ {
+  "request": "bringHere",
+  "news": {
+   "ended": {
+    "moved": {
+     "arrivedStillListed": "awake"
+    }
+   }
+  },
+  "says": [
+   "“docs-1” chegou aqui e já está ligado. Ele continua na lista do Claude em Servidor, parado: outro programa ainda pode acordá-lo."
+  ]
+ },
+ {
+  "request": "agents",
+  "news": {
    "ordersClaude": {
     "changes": [
      {

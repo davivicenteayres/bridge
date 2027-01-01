@@ -48,7 +48,7 @@ public struct HostPhrases: Sendable, Decodable {
     enum Box: String, CaseIterable { case open, message, sendAway, bringHere, join, vouch, lookAndStop, everything }
     enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude }
     enum End: String, CaseIterable {
-        case arrived, arrivedAsleep, arrivedCopy, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
+        case arrived, arrivedAsleep, arrivedCopy, stillListed, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
         case cancelledComing, setAside, stopped, stoppedListed, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
         case notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
@@ -276,6 +276,7 @@ public struct HostPhrases: Sendable, Decodable {
         case .arrived(.awake): return say(.arrived, shown, places)
         case .arrived(.asleep): return say(.arrivedAsleep, shown, places)
         case .arrived(.copyAwake): return say(.arrivedCopy, shown, places)
+        case .arrivedStillListed(let arrival): return self.moved(.arrived(arrival), of: request, shown) + " " + say(.stillListed, shown, places)
         case .stayed(.twoAwake), .unsettled(.twoAwake): return say(.twoAwake, shown)
         case .stayed(.refused(.stoppedNotBack)):
             return say(.stayedAsleep, shown, places.merging(["why": word(.stoppedNotBack, shown)]) { $1 })

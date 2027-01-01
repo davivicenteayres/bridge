@@ -179,8 +179,17 @@ impl Errand<'_> {
 #[serde(rename_all = "camelCase")]
 pub enum Moved {
     Arrived(Arrival),
+    ArrivedStillListed(Arrival),
     Stayed(Because),
     Unsettled(Because),
+}
+
+const fn arrived(arrival: Arrival, still_listed: bool) -> Moved {
+    if still_listed {
+        Moved::ArrivedStillListed(arrival)
+    } else {
+        Moved::Arrived(arrival)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -659,7 +668,9 @@ impl CoreHands {
             total,
         };
         match self.locally(there, Action::Follow, &release).await {
-            Outcome::Followed(Followed::Released { .. }) => return Moved::Arrived(arrival),
+            Outcome::Followed(Followed::Released { still_listed }) => {
+                return arrived(arrival, still_listed);
+            }
             Outcome::Followed(Followed::ThePersonTurnedItOn) => {}
             Outcome::NotDone(why) => return Moved::Unsettled(Because::Refused(why)),
             _ => return Moved::Unsettled(why),
@@ -725,7 +736,9 @@ impl CoreHands {
             total,
         };
         match self.locally(there, Action::Follow, &release).await {
-            Outcome::Followed(Followed::Released { .. }) => Moved::Arrived(arrival),
+            Outcome::Followed(Followed::Released { still_listed }) => {
+                arrived(arrival, still_listed)
+            }
             Outcome::NotDone(why) => Moved::Unsettled(Because::Refused(why)),
             _ => Moved::Unsettled(why),
         }
@@ -753,9 +766,9 @@ impl CoreHands {
             total,
         };
         match insist(|| far.follow(&release)).await {
-            Ok(Outcome::Followed(Followed::Released { .. })) => {
+            Ok(Outcome::Followed(Followed::Released { still_listed })) => {
                 self.0.is_told(&known.id);
-                Moved::Arrived(arrival)
+                arrived(arrival, still_listed)
             }
             Ok(Outcome::Followed(Followed::ThePersonTurnedItOn)) => {
                 let way = Following::GiveWay {

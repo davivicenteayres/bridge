@@ -14,7 +14,11 @@ export type Because =
   | "forgotten"
   | "joinAgain"
   | "noAnswer";
-export type Moved = { arrived: Arrival } | { stayed: Because } | { unsettled: Because };
+export type Moved =
+  | { arrived: Arrival }
+  | { arrivedStillListed: Arrival }
+  | { stayed: Because }
+  | { unsettled: Because };
 export type HereNow =
   | { arrived: Arrival }
   | "back"
@@ -273,6 +277,8 @@ export function readMoved(value: unknown): Moved {
   switch (name) {
     case "arrived":
       return { arrived: arrival(inside) };
+    case "arrivedStillListed":
+      return { arrivedStillListed: arrival(inside) };
     case "stayed":
       return { stayed: because(inside) };
     case "unsettled":
@@ -600,6 +606,10 @@ function movedLine(moved: Moved, request: Request, shown: HostShown): string {
   if ("arrived" in moved) {
     const which = { awake: ends.arrived, asleep: ends.arrivedAsleep, copyAwake: ends.arrivedCopy };
     return fill(which[moved.arrived], shown, places);
+  }
+  if ("arrivedStillListed" in moved) {
+    const arrived = movedLine({ arrived: moved.arrivedStillListed }, request, shown);
+    return `${arrived} ${fill(ends.stillListed, shown, places)}`;
   }
   const reason = "stayed" in moved ? moved.stayed : moved.unsettled;
   if (reason === "twoAwake") return twoAwakeLine(shown);

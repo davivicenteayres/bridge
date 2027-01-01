@@ -88,7 +88,7 @@ function movedOf(ended: Ended | null): Moved | null {
 
 function saysTwoAwake(ended: Ended | null): boolean {
   const moved = movedOf(ended);
-  if (moved === null || "arrived" in moved) return false;
+  if (moved === null || "arrived" in moved || "arrivedStillListed" in moved) return false;
   return ("stayed" in moved ? moved.stayed : moved.unsettled) === "twoAwake";
 }
 

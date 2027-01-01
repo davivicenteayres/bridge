@@ -485,6 +485,8 @@ fn news() -> Vec<News> {
         sign,
         text: text.to_owned(),
     };
+    let still_listed = Moved::ArrivedStillListed(Arrival::Awake);
+    news.push(News::Ended(Ended::Moved(still_listed)));
     news.push(News::OrdersClaude {
         changes: vec![
             Change {

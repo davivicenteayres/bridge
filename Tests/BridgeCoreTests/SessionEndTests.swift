@@ -68,6 +68,13 @@ import Testing
         #expect(try await end("aa11bb22", on: folder) == listed)
         let macs = [#"{"worktreePath":"/x"}"#, "{"].map { (MacSim(sessions: [b1]), $0) }
         for (mac, state) in macs { #expect(try await end("aa11bb22", on: mac, device: .mac, states: ["aa11bb22": state]) == listed) }
+        var asleep = sleepy
+        asleep.worktree = "/x"
+        let stopped = (MacSim(sessions: [asleep]), WindowsSim(sessions: [asleep]))
+        let stays = SessionEnd.Outcome.failed(.failed(BackgroundSessions.inWorktree))
+        #expect(try await end("ee55ff66", on: stopped.0, device: .mac, states: ["ee55ff66": #"{"worktreePath":"/x"}"#]) == stays)
+        #expect(try await end("ee55ff66", on: stopped.1) == stays)
+        #expect(Self.steps(stopped.0.log).isEmpty && Self.steps(stopped.1.log).isEmpty)
         for log in [windows.log, unread.log, folder.log] + macs.map(\.0.log) {
             #expect(log.contains("claude stop aa11bb22") && !log.contains { $0.hasPrefix("claude rm") })
         }

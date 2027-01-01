@@ -1532,6 +1532,18 @@
    "news": {
     "errand": 7,
     "what": {
+     "ended": {
+      "moved": {
+       "arrivedStillListed": "awake"
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
      "ordersClaude": {
       "changes": [
        {

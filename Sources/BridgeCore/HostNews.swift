@@ -86,6 +86,7 @@ public enum HostBecause: Sendable, Equatable, Decodable {
 
 public enum HostMoved: Sendable, Equatable, Decodable {
     case arrived(HostArrival)
+    case arrivedStillListed(HostArrival)
     case stayed(HostBecause)
     case unsettled(HostBecause)
 
@@ -94,6 +95,7 @@ public enum HostMoved: Sendable, Equatable, Decodable {
         self =
             switch one.name {
             case "arrived": .arrived(try one.read())
+            case "arrivedStillListed": .arrivedStillListed(try one.read())
             case "stayed": .stayed(try one.read())
             case "unsettled": .unsettled(try one.read())
             default: throw one.unknown

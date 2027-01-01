@@ -88,6 +88,7 @@
     "arrived": "“{agent}” chegou {where} e já está ligado.",
     "arrivedAsleep": "“{agent}” chegou {where}, mas não ligou.",
     "arrivedCopy": "“{agent}” chegou {where}, mas o Claude Code abriu uma cópia da conversa e não consegui parar essa cópia.",
+    "stillListed": "Ele continua na lista do Claude {origin}, parado: outro programa ainda pode acordá-lo.",
     "stayed": "“{agent}” continua {origin}: {why}.",
     "stayedAsleep": "“{agent}” continua {origin}, mas parado: {why}.",
     "unsettled": "Ainda não sei onde “{agent}” ficou: {why}. A Bridge volta a perguntar sozinha.",
@@ -205,6 +206,6 @@
     "noClaude": "instale o Claude Code em “{there}” e tente de novo",
     "noClaudeOnServer": "não achei o Claude em “{there}”. Rode bridge-host find-claude no terminal dele",
     "noClaudeHere": "instale o Claude Code neste computador e tente de novo",
-    "worktreeThere": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele"
+    "worktreeThere": "ele ainda tem um worktree do Claude no computador de destino, e pousar ali podia apagar o que está nele. Termine o trabalho onde ele está, ou guarde-o e abra lá um agente novo"
   }
 }
