@@ -12,6 +12,7 @@ shots="$PWD/build/prints"
 ours="$HOME/Library/Application Support/KiwiBridge"
 outside=https://github.com
 most=15
+door=18443
 step="preparar"
 pid=
 silent=
@@ -29,7 +30,7 @@ mkdir -p "$shots" "$(dirname "$claude")"
 finish() {
   code=$?
   if [ "$code" != 0 ]; then
-    screencapture -x "$shots/failed-offline.png" || true
+    screencapture -x "$shots/failed-offline-$half.png" || true
     tail -n 40 "$HOME/Library/Logs/Bridge/bridge.log" >&2 || true
     cat "$work/app.log" "$work/inside" >&2 2>/dev/null || true
   fi
@@ -42,8 +43,8 @@ trap finish EXIT
 cat >"$work/silent.py" <<'P'
 import selectors, socket, sys
 doors = selectors.DefaultSelector()
-for name in ("accounts", "ssh"):
-    door = socket.create_server(("127.0.0.1", 0))
+for name, port in (("accounts", int(sys.argv[2])), ("ssh", 0)):
+    door = socket.create_server(("127.0.0.1", port))
     doors.register(door, selectors.EVENT_READ, name)
     with open(f"{sys.argv[1]}/{name}.port", "w") as said:
         said.write(str(door.getsockname()[1]))
@@ -54,10 +55,10 @@ while True:
         with open(f"{sys.argv[1]}/{ready.data}.knocked", "a") as said:
             said.write("x")
 P
-python3 "$work/silent.py" "$work" &
+python3 "$work/silent.py" "$work" "$door" &
 silent=$!
 for _ in {1..50}; do [ ! -s "$work/ssh.port" ] || break; sleep 0.1; done
-port=$(cat "$work/accounts.port") && ssh_port=$(cat "$work/ssh.port") || fail "o servidor mudo não abriu"
+ssh_port=$(cat "$work/ssh.port") || fail "o servidor mudo não abriu"
 knocks() { if [ -f "$work/$1.knocked" ]; then wc -c <"$work/$1.knocked" | tr -d ' '; else echo 0; fi; }
 
 cat >"$work/only-here.sb" <<'P'
@@ -72,7 +73,7 @@ reaches() { "$@" curl -s --max-time 10 -o /dev/null "$outside"; }
 step="o corte corta"
 reaches env || fail "antes do corte devia haver internet, e não há: a prova não provava nada"
 ! reaches cut_off || fail "com o corte, a internet continua a responder"
-cut_off nc -z -w 5 127.0.0.1 "$port" || fail "o corte levou também o próprio Mac"
+cut_off nc -z -w 5 127.0.0.1 "$door" || fail "o corte levou também o próprio Mac"
 for _ in {1..50}; do [ "$(knocks accounts)" = 0 ] || break; sleep 0.1; done
 [ "$(knocks accounts)" = 1 ] || fail "o servidor mudo não contou a ligação da prova"
 rm "$work/accounts.knocked"
@@ -91,8 +92,11 @@ fi
 
 app="$work/Bridge.app"
 cp -R "$built" "$app"
-plutil -replace KBAccounts -string "https://127.0.0.1:$port" "$app/Contents/Info.plist"
-codesign --force --sign - "$app" 2>/dev/null
+plutil -replace KBAccounts -string "https://127.0.0.1:$door" "$app/Contents/Info.plist"
+(cd tauri && KIWIBRIDGE_ACCOUNTS="https://127.0.0.1:$door" CARGO_TARGET_DIR="$work/target" cargo build -p bridge-host --bin bridge-host --locked)
+cp "$work/target/debug/bridge-host" "$app/Contents/MacOS/bridge-host"
+codesign --force --sign - "$app/Contents/MacOS/bridge-host"
+codesign --force --preserve-metadata=entitlements --sign - "$app"
 mkdir -p "$HOME/.ssh"
 printf 'Host *\n  HostName 127.0.0.1\n  Port %s\n' "$ssh_port" >"$HOME/.ssh/config"
 
@@ -139,6 +143,18 @@ took() {
 step="abrir a Bridge"
 began
 start
+press says "Entrar com GitHub"
+took
+
+step="tentar entrar na conta, e seguir sem ela"
+SECONDS=0
+press click "Entrar com GitHub"
+press click "Entrar depois"
+echo "offline-mac: $step: $SECONDS s"
+[ "$(knocks accounts)" != 0 ] || fail "a entrada falhou sem chamar o servidor mudo: não prova nada"
+
+step="a primeira pergunta"
+began
 press click "Sim, pode aceitar sozinha"
 press gone "pode aceitar sozinha"
 took
@@ -193,8 +209,5 @@ grep -q cortado "$work/inside" || fail "nenhum agente experimentou a internet"
 echo "offline-mac: $(wc -l <"$work/inside" | tr -d ' ') aberturas de agente experimentaram a internet, e nenhuma saiu."
 echo "offline-mac: o ssh que não responde recebeu $(knocks ssh) ligações."
 echo "offline-mac: sem internet, a Bridge abre, abre agentes, manda mensagens, desliga e retoma."
-if [ "$(knocks accounts)" = 0 ]; then
-  echo "offline-mac: NÃO PROVADO: o servidor de contas que não responde não recebeu nenhuma ligação, porque aqui ninguém entrou na conta."
-else
-  echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações, e nada ficou à espera dele."
-fi
+echo "offline-mac: o servidor de contas que não responde recebeu $(knocks accounts) ligações: a entrada desiste dele, e sem conta tudo o que é de casa funciona."
+echo "offline-mac: NÃO PROVADO aqui: quem já entrou na conta, que no Mac pede o chip. Para esse caso, two-houses, no Windows e no Linux."
