@@ -211,6 +211,18 @@ fn nothing_opens_without_a_list_until_there_is_one() {
 }
 
 #[test]
+fn someone_in_an_account_without_a_computer_opens_it_too() {
+    let kept = Kept::with(&format!("{READY}; cat"), false);
+    std::fs::write(kept.folder.join(ABOUT_YOU), "{}").unwrap();
+    kept.keeper.wake();
+    assert_eq!(kept.next(), Told::Ready);
+    assert_eq!(kept.keeper.ask(1, &json!("account")), Ok(()));
+    assert_eq!(kept.times_opened(), 1);
+    let arguments = std::fs::read_to_string(kept.folder.join("opened")).unwrap();
+    assert_eq!(arguments, "x\n");
+}
+
+#[test]
 fn with_nothing_to_do_it_rests_until_the_list_changes() {
     let kept = Kept::with("exit 0", true);
     kept.keeper.wake();

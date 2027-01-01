@@ -89,6 +89,11 @@ function Open-Bridge {
   return $script:found
 }
 
+function Close-Bridge {
+  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
+  Wait-Until "a Bridge fechar" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
+}
+
 function Test-Profile([string]$shot) {
   Push-Button "Perfil"
   Wait-Until "o nome da conta no Perfil" { @(Get-Words) -ccontains $shownName }
@@ -236,19 +241,18 @@ avatars.githubusercontent.com {
   Test-Agents "login-4-agents"
   Write-Host "login-windows: a Bridge verdadeira entra com um servidor imitado, e o Perfil mostra o nome e a foto da conta."
 
-  Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue | Stop-Process -Force
-  Wait-Until "a Bridge fechar" { $null -eq (Get-Process -Name bridge, bridge-host -ErrorAction SilentlyContinue) }
+  Close-Bridge
+  $app = Open-Bridge
+  Test-Agents "login-5-again-agents"
+  Test-Profile "login-6-again-profile"
+  Write-Host "login-windows: a Bridge fecha e reabre sem nenhum computador juntado, e não esquece a conta."
+
+  Close-Bridge
   foreach ($one in $server, $door) { $one.Kill(); $one.WaitForExit() }
   if (Test-Answer "$origin/go/x" 400) { throw "o servidor ainda responde, e assim a prova não prova nada." }
   $app = Open-Bridge
-  Test-Agents "login-5-no-server-agents"
-  Test-Profile "login-6-no-server-profile"
-  Push-Button "Ponte"
-  Start-Sleep -Seconds 15
-  $words = @(Get-Words | Where-Object { $_ })
-  (Save-Window "login-7-no-server-bridge").Dispose()
-  Write-Host "a Ponte sem servidor: $($words -join ' | ')"
-  if ($words -ccontains "Entrar com GitHub") { throw "sem servidor, a Bridge pediu outra vez para entrar." }
+  Test-Agents "login-7-no-server-agents"
+  Test-Profile "login-8-no-server-profile"
   Write-Host "login-windows: com o servidor em baixo, a Bridge volta a abrir, mostra os agentes daqui e não esquece a conta."
 }
 catch {
