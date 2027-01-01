@@ -22,14 +22,43 @@ function Install-Bridge([string]$what) {
   }
 }
 
+$notifies = @'
+$ErrorActionPreference = "Stop"
+$app = "com.kiwiinit.bridge"
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
+$page = New-Object Windows.Data.Xml.Dom.XmlDocument
+$page.LoadXml("<toast><visual><binding template='ToastGeneric'><text>Bridge</text></binding></visual></toast>")
+$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app)
+$notifier.Show((New-Object Windows.UI.Notifications.ToastNotification $page))
+$history = [Windows.UI.Notifications.ToastNotificationManager]::History
+$kept = 0
+foreach ($try in 1..50) {
+  Start-Sleep -Milliseconds 200
+  $kept = @($history.GetHistory($app)).Count
+  if ($kept -gt 0) { break }
+}
+"$kept $($notifier.Setting)"
+$history.Clear($app)
+'@
+
 function Assert-WindowsKnowsTheApp {
-  $asks = '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null; [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("com.kiwiinit.bridge").Setting.ToString()'
-  $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($asks))
-  $listed = @(Get-StartApps | Where-Object { $_.AppID -eq "com.kiwiinit.bridge" })
-  if ($listed.Count -ne 1) { throw "instalada, a Bridge devia estar uma vez no menu Iniciar com o nome que as notificações usam, e está $($listed.Count)." }
-  $setting = (& powershell.exe -NoProfile -EncodedCommand $encoded | Out-String).Trim()
-  if ($setting -ne "Enabled") { throw "instalada, o Windows devia deixar a Bridge notificar, e diz '$setting'." }
-  Write-Output "o Windows conhece a Bridge instalada e deixa-a notificar."
+  $menu = [Environment]::GetFolderPath("Programs")
+  $links = @(Get-ChildItem -LiteralPath $menu -Filter "Bridge.lnk" -Recurse -File)
+  if ($links.Count -ne 1) { throw "instalada, a Bridge devia ter um atalho no menu Iniciar, e tem $($links.Count)." }
+  $shell = New-Object -ComObject Shell.Application
+  $named = $shell.Namespace($links[0].DirectoryName).ParseName($links[0].Name).ExtendedProperty("System.AppUserModel.ID")
+  if ($named -ne "com.kiwiinit.bridge") { throw "o atalho da Bridge devia levar o nome que as notificações usam, e leva '$named'." }
+  $clock = [System.Diagnostics.Stopwatch]::StartNew()
+  while (-not @(Get-StartApps | Where-Object { $_.AppID -eq $named })) {
+    if ($clock.Elapsed.TotalSeconds -gt 60) { throw "em 1 min, o menu Iniciar não listou a Bridge instalada." }
+    Start-Sleep -Milliseconds 500
+  }
+  $listed = [math]::Round($clock.Elapsed.TotalSeconds, 1)
+  $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($notifies))
+  $said = (& powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded 2>&1 | Out-String).Trim()
+  if ($said -ne "1 Enabled") { throw "instalada, a Bridge devia conseguir notificar (1 Enabled), e o Windows disse: $said" }
+  Write-Output "o atalho leva o nome da Bridge, o menu Iniciar listou-a em $listed s, e uma notificação com esse nome chegou."
 }
 
 function Open-InTheTray([string]$what) {

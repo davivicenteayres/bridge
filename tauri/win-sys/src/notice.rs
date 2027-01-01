@@ -144,13 +144,13 @@ mod tests {
     fn a_notice_stays_until_it_is_taken_back_or_its_time_ends() {
         let registered = Registered::now();
         let mut notices = Notices::of(APP);
-        assert!(notices.are_on().unwrap());
         let tell = |notices: &mut Notices, lasts| {
             let lasts = Duration::from_secs(lasts);
             notices.show("Título", "Corpo & <nada>", lasts, || {})
         };
         tell(&mut notices, 290).unwrap();
         assert!(becomes(1), "it came");
+        assert!(notices.are_on().unwrap(), "and Windows knows who notified");
         tell(&mut notices, 290).unwrap();
         assert!(becomes(1), "a second one takes the place of the first");
         notices.take_back().unwrap();
