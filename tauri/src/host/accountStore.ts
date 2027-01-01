@@ -388,8 +388,7 @@ export class AccountStore {
     const request = this.going.get(errand);
     if (!request) return;
     if (request.kind === "join") {
-      if (this.view.joining)
-        this.put({ joining: hear(this.view.joining, news, this.now(), this.here) });
+      if (this.view.joining) this.put({ joining: hear(this.view.joining, news, this.now()) });
       if (typeof news === "object" && "ended" in news) {
         this.going.delete(errand);
         this.look();
@@ -480,7 +479,7 @@ export class AccountStore {
         if (!joining) return;
         const mayHaveJoined = ["confirming", "theirs", "vouch"].includes(joining.at);
         const ended: AccountEnded = mayHaveJoined ? "unsure" : { notDone: "failed" };
-        this.put({ joining: hear(joining, { ended }, this.now(), this.here) });
+        this.put({ joining: hear(joining, { ended }, this.now()) });
         return this.look();
       }
       case "renameMe":

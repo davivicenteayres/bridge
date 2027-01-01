@@ -21,6 +21,14 @@
     "windows": {
       "pt": "Windows",
       "en": "Windows"
+    },
+    "thisMac": {
+      "pt": "este Mac",
+      "en": "this Mac"
+    },
+    "thisWindows": {
+      "pt": "este Windows",
+      "en": "this Windows computer"
     }
   },
   "lists": {
@@ -39,6 +47,74 @@
     "ofThe": {
       "pt": "do {name}",
       "en": "{name}"
+    },
+    "or": {
+      "pt": "{head} ou {last}",
+      "en": "{head} or {last}"
+    }
+  },
+  "buttons": {
+    "cancel": {
+      "pt": "Cancelar",
+      "en": "Cancel"
+    },
+    "ok": {
+      "pt": "Ok",
+      "en": "OK"
+    },
+    "again": {
+      "pt": "Tentar de novo",
+      "en": "Try again"
+    },
+    "close": {
+      "pt": "Fechar",
+      "en": "Close"
+    },
+    "goOn": {
+      "pt": "Continuar",
+      "en": "Continue"
+    },
+    "copy": {
+      "pt": "Copiar",
+      "en": "Copy"
+    },
+    "copied": {
+      "pt": "Copiado",
+      "en": "Copied"
+    },
+    "notCopied": {
+      "pt": "Não consegui copiar",
+      "en": "Bridge couldn't copy it"
+    },
+    "copyThis": {
+      "pt": "Copiar {command}",
+      "en": "Copy {command}"
+    }
+  },
+  "tabs": {
+    "ponte": {
+      "pt": "Ponte",
+      "en": "Computers"
+    },
+    "agents": {
+      "pt": "Agentes",
+      "en": "Agents"
+    },
+    "presets": {
+      "pt": "Presets",
+      "en": "Presets"
+    },
+    "history": {
+      "pt": "Histórico",
+      "en": "History"
+    },
+    "settings": {
+      "pt": "Ajustes",
+      "en": "Settings"
+    },
+    "profile": {
+      "pt": "Perfil",
+      "en": "Profile"
     }
   }
 }

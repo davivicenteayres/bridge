@@ -215,8 +215,6 @@ extension Words {
                 Language.now == .pt ? "\(count) de \(total) já chegaram" : "\(count) of \(total) arrived"
             }
         }
-        public static var cancel: String { Language.now == .pt ? "Cancelar" : "Cancel" }
-        public static var ok: String { Language.now == .pt ? "Ok" : "OK" }
         public static func ifCanceled(computer: String) -> String {
             Language.now == .pt
                 ? "Se cancelar: quem chegou fica no \(computer), quem está na ponte volta."
@@ -241,7 +239,6 @@ extension Words {
         public static var arrived: String { Language.now == .pt ? "chegou" : "arrived" }
         public static var didNotArrive: String { Language.now == .pt ? "não chegou" : "didn't arrive" }
         public static func didNotLeave(computer: String) -> String { Language.now == .pt ? "não saiu do \(computer)" : "didn't leave \(computer)" }
-        public static var again: String { Language.now == .pt ? "Tentar de novo" : "Try again" }
         public static var homeComesBack: String {
             Language.now == .pt
                 ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."

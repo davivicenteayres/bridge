@@ -15,3 +15,13 @@ export const owners = (names: readonly string[]): string =>
 export const placeName = (computer: Computer): string => places[computer]();
 
 export const placeOf = (name: string): string => (name === "Mac" ? places.mac() : name);
+
+export function either(names: readonly string[]): string {
+  const last = names.at(-1) ?? "";
+  return names.length < 2 ? last : lists.or({ head: names.slice(0, -1).join(", "), last });
+}
+
+export const strong = (said: string): string => `\ue000${said}\ue001`;
+
+export const thisPlace = (computer: Computer): string =>
+  computer === "mac" ? places.thisMac() : places.thisWindows();

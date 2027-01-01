@@ -39,7 +39,7 @@ const done: AccountNews = { ended: { joined: { machine: "03".repeat(32) } } };
 function opening(word: JoinWord, here: Computer): Joining {
   const now = Date.now();
   const told = (joining: Joining, ...all: AccountNews[]) =>
-    all.reduce((so, news) => hear(so, news, now, here), joining);
+    all.reduce((so, news) => hear(so, news, now), joining);
   const numbers = told(waiting, { met: metIn(here) });
   const confirming = send(numbers, here === "mac" ? "730264" : "482915");
   switch (word) {
@@ -84,7 +84,7 @@ export function DemoJoin({
     const news = plays ? next[joining.at] : undefined;
     if (!news) return;
     const wait = setTimeout(() => {
-      setJoining((so) => hear(so, news(here), Date.now(), here));
+      setJoining((so) => hear(so, news(here), Date.now()));
     }, 2500);
     return () => clearTimeout(wait);
   }, [joining, plays, here]);

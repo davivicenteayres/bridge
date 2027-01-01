@@ -17,7 +17,7 @@ import { MoveNoteLine } from "../mac/MoveNoteLine.tsx";
 import { StuckCards } from "../mac/StuckCards.tsx";
 import { noMoves, useMacMoves, type Moves } from "../mac/moves.ts";
 import { sameFolderLines, type InFolder } from "../mac/sameFolder.ts";
-import { card, moving, sameFolder } from "../words/computers.ts";
+import { card, sameFolder } from "../words/computers.ts";
 import {
   comingAgents,
   freeMemory,
@@ -47,6 +47,7 @@ import {
   type Demo,
   type Place,
 } from "../shell/places.ts";
+import { buttons, tabs } from "../words/shared.ts";
 
 export type PlaceNote = {
   words: string[];
@@ -141,7 +142,7 @@ export function SameFolderCard({
       ))}
       <div className="ask-buttons">
         <button type="button" className="capsule" onClick={onCancel}>
-          {moving.cancel()}
+          {buttons.cancel()}
         </button>
         <button type="button" className="capsule primary" onClick={onBring}>
           {sameFolder.bringAnyway()}
@@ -312,7 +313,7 @@ export function BridgeTab({
           others,
         })
       : {
-          title: "Ponte",
+          title: tabs.ponte(),
           line: `Traga os agentes do ${computerName(there)} pra cá, ou mande os daqui pra lá.`,
         };
   return (

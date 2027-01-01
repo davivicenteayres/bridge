@@ -7,12 +7,12 @@ enum AppTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .agents: "Agentes"
-        case .bridge: "Ponte"
-        case .presets: "Presets"
-        case .history: "Histórico"
-        case .settings: "Ajustes"
-        case .profile: "Perfil"
+        case .agents: Words.Tabs.agents
+        case .bridge: Words.Tabs.ponte
+        case .presets: Words.Tabs.presets
+        case .history: Words.Tabs.history
+        case .settings: Words.Tabs.settings
+        case .profile: Words.Tabs.profile
         }
     }
 

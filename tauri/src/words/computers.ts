@@ -245,8 +245,6 @@ export const moving = {
       : now() === "pt"
         ? `${count} de ${total} já chegaram`
         : `${count} of ${total} arrived`,
-  cancel: (): string => (now() === "pt" ? "Cancelar" : "Cancel"),
-  ok: (): string => (now() === "pt" ? "Ok" : "OK"),
   ifCanceled: ({ computer }: { computer: string }): string =>
     now() === "pt"
       ? `Se cancelar: quem chegou fica no ${computer}, quem está na ponte volta.`
@@ -276,7 +274,6 @@ export const moving = {
   didNotArrive: (): string => (now() === "pt" ? "não chegou" : "didn't arrive"),
   didNotLeave: ({ computer }: { computer: string }): string =>
     now() === "pt" ? `não saiu do ${computer}` : `didn't leave ${computer}`,
-  again: (): string => (now() === "pt" ? "Tentar de novo" : "Try again"),
   homeComesBack: (): string =>
     now() === "pt"
       ? "A ponte de casa volta sozinha quando os dois estiverem na mesma rede."

@@ -1,5 +1,9 @@
-import { computerName, type Computer } from "../computer.ts";
+import type { Computer } from "../computer.ts";
+import { thisPlace } from "../words/lists.ts";
+import { Said } from "../words/Said.tsx";
 import { Glass, Page } from "../shell/Glass.tsx";
+import { tabs } from "../words/shared.ts";
+import { join, startAgain } from "../words/joining.ts";
 
 export type ForgotUs = { machine: string; name: string | null; asked?: string | null };
 
@@ -26,40 +30,33 @@ export function StartAgain({
   onStart: () => void;
   onClose: () => void;
 }) {
-  const it = by.name === null ? "o outro" : `“${by.name}”`;
+  const it = by.name === null ? startAgain.theOther() : startAgain.named({ name: by.name });
   const title = isAll
-    ? "Todos os seus computadores esqueceram este"
+    ? startAgain.byAll()
     : by.asked && !mayStart
-      ? `“${by.asked}” tirou este ${computerName(here)} de ${by.name === null ? "outro computador seu" : it}`
+      ? startAgain.tookOut({
+          by: by.asked,
+          here: thisPlace(here),
+          from: by.name === null ? startAgain.anotherYours() : it,
+        })
       : by.name === null
-        ? "Outro computador seu esqueceu este"
-        : `${it} esqueceu este computador`;
+        ? startAgain.byOther()
+        : startAgain.byNamed({ name: by.name });
   return (
-    <Page title="Juntar computador" lines={[]} back={{ label: "Ponte", onClick: onClose }}>
+    <Page title={join.title()} lines={[]} back={{ label: tabs.ponte(), onClick: onClose }}>
       <Glass className="join-card" label={title}>
         <div className="join-step">
           <h2>{title}</h2>
           {mayStart ? (
             <>
-              <p>
-                Para juntar de novo, ele começa do zero: as pontes daqui caem e você entra na conta
-                de novo. Os agentes continuam.
-              </p>
-              <p>
-                {isAll
-                  ? `Se não foi você, esqueça ${it} primeiro. Depois, comece do zero.`
-                  : `Se não foi você, esqueça ${it}. Continuam as pontes com quem ainda não esqueceu este computador.`}
-              </p>
+              <p>{startAgain.fromZero()}</p>
+              <p>{isAll ? startAgain.notYouAll({ it }) : startAgain.notYou({ it })}</p>
             </>
           ) : (
             <>
+              <p>{startAgain.receivesOnly({ it })}</p>
               <p>
-                Ele só recebe agentes, por isso este computador continua na sua conta. Esqueça {it}{" "}
-                aqui também.
-              </p>
-              <p>
-                Para juntar os dois de novo, rode nele <code>bridge-host start-over</code> e depois{" "}
-                <code>bridge-host join</code>.
+                <Said line={startAgain.runThere()} />
               </p>
             </>
           )}
@@ -69,11 +66,11 @@ export function StartAgain({
           {problem ? <p role="status">{problem}</p> : null}
           <div className="join-buttons">
             <button type="button" className="capsule" disabled={isBusy} onClick={onForget}>
-              Esquecer {it}
+              {startAgain.forget({ it })}
             </button>
             {mayStart ? (
               <button type="button" className="capsule" disabled={isBusy} onClick={onStart}>
-                Começar do zero
+                {startAgain.start()}
               </button>
             ) : null}
           </div>

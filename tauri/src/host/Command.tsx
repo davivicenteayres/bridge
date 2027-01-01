@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { commandIn } from "./words.ts";
+import { buttons } from "../words/shared.ts";
 
 export function WithCommand({ line }: { line: string }) {
   const command = commandIn(line);
@@ -14,7 +15,7 @@ export function WithCommand({ line }: { line: string }) {
   );
 }
 
-const says = { ready: "Copiar", copied: "Copiado", failed: "Não consegui copiar" };
+const says = { ready: buttons.copy, copied: buttons.copied, failed: buttons.notCopied };
 
 export function CopyCommand({ line }: { line: string }) {
   const [at, setAt] = useState<keyof typeof says>("ready");
@@ -24,7 +25,7 @@ export function CopyCommand({ line }: { line: string }) {
     <button
       type="button"
       className="capsule"
-      title={`Copiar ${command}`}
+      title={buttons.copyThis({ command })}
       onClick={() =>
         void navigator.clipboard.writeText(command).then(
           () => setAt("copied"),
@@ -32,7 +33,7 @@ export function CopyCommand({ line }: { line: string }) {
         )
       }
     >
-      <span aria-live="polite">{says[at]}</span>
+      <span aria-live="polite">{says[at]()}</span>
     </button>
   );
 }

@@ -75,7 +75,9 @@ export function rowsOf(
       : entered;
     const says =
       name === null && machine.saysItIs !== "unknown"
-        ? `Diz ser ${aSystem[machine.saysItIs].toLowerCase().replace(/(mac|windows|linux)/, capital)}. `
+        ? `Diz ser ${aSystem[machine.saysItIs]()
+            .toLowerCase()
+            .replace(/(mac|windows|linux)/, capital)}. `
         : "";
     return {
       number: machine.number,

@@ -360,14 +360,6 @@
         "en": "{count} of {total} arrived"
       }
     },
-    "cancel": {
-      "pt": "Cancelar",
-      "en": "Cancel"
-    },
-    "ok": {
-      "pt": "Ok",
-      "en": "OK"
-    },
     "ifCanceled": {
       "pt": "Se cancelar: quem chegou fica no {computer}, quem está na ponte volta.",
       "en": "If you cancel: whoever arrived stays on {computer}, whoever is on the way goes back."
@@ -421,10 +413,6 @@
     "didNotLeave": {
       "pt": "não saiu do {computer}",
       "en": "didn't leave {computer}"
-    },
-    "again": {
-      "pt": "Tentar de novo",
-      "en": "Try again"
     },
     "homeComesBack": {
       "pt": "A ponte de casa volta sozinha quando os dois estiverem na mesma rede.",

@@ -37,7 +37,7 @@ struct JoiningTests {
             Issue.record("a server that does not answer is not a wait")
             return
         }
-        #expect(why.title == "Sem ligação com o servidor")
+        #expect(Joining.failure(why).title == "Sem ligação com o servidor")
     }
 
     @Test("o número vai inteiro, uma vez, e nunca o daqui, digitado ou colado")

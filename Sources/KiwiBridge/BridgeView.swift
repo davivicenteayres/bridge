@@ -47,7 +47,7 @@ struct BridgeView: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    Button(Words.Moving.ok) { model.stuckNotice = nil }
+                    Button(Words.Buttons.ok) { model.stuckNotice = nil }
                         .buttonStyle(.glass)
                         .controlSize(.small)
                 }
@@ -456,7 +456,7 @@ struct BridgeColumn: View {
                         await model.refreshPonte(force: true)
                     }
                 } label: {
-                    Label(Words.Moving.again, systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
+                    Label(Words.Buttons.again, systemImage: "arrow.clockwise").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glassProminent)
                 .controlSize(.extraLarge)
@@ -486,7 +486,7 @@ struct BridgeColumn: View {
             Button(target == .game(now: true) ? Words.Pausing.now : Words.Pausing.all, role: .destructive) {
                 model.switchMode(to: target)
             }
-            Button(Words.Moving.cancel, role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: { target in
             Text(freeMessage(target))
@@ -577,7 +577,7 @@ struct BridgeColumn: View {
         Text(Words.Moving.arrivedOf(count: run.arrived.count, total: String(run.agents.count)))
             .scaledFont(.callout) { $0.bold() }
             .monospacedDigit()
-        Button(Words.Moving.cancel) { model.cancelCrossing() }
+        Button(Words.Buttons.cancel) { model.cancelCrossing() }
             .buttonStyle(.glass)
             .controlSize(.large)
             .disabled(run.cancelling)
@@ -621,7 +621,7 @@ struct BridgeColumn: View {
                 .scaledFont(.callout) { $0.bold() }
                 if run.freedWindows { note(Words.Moving.freeingWindows) }
             }
-            Button(Words.Moving.ok) { model.dismissCrossing() }
+            Button(Words.Buttons.ok) { model.dismissCrossing() }
                 .buttonStyle(.glass)
                 .controlSize(.small)
         }
@@ -661,7 +661,7 @@ struct BridgeColumn: View {
         .help(Words.Moving.sendHelp)
         .confirmationDialog(SameFolder.title, isPresented: $sharesFolder) {
             Button(SameFolder.goAnyway) { model.sendToWindows() }
-            Button(Words.Moving.cancel, role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(sharing.joined(separator: "\n\n"))
@@ -844,7 +844,7 @@ struct StuckCrossingCard: View {
         .toneGlass(.decide, 0.18, in: .rect(cornerRadius: 14))
         .confirmationDialog("Devolver o \(stuck.record.agent.handle) ao Windows?", isPresented: $confirm) {
             Button("Devolver ao Windows") { model.leaveOnWindows(stuck) }
-            Button(Words.Moving.cancel, role: .cancel) {}
+            Button(Words.Buttons.cancel, role: .cancel) {}
                 .keyboardShortcut(.defaultAction)
         } message: {
             Text(note)
