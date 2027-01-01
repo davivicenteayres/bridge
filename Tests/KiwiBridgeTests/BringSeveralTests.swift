@@ -14,7 +14,10 @@ import Testing
 
     private func model(_ count: Int, _ stops: [Int: CrossingError]) async throws -> AppModel {
         let model = AppModel(demo: true, demoService: DemoService(onMac: [], onWindows: try Self.onWindows(count), stops: stops, pace: 0.02))
-        await model.refresh()
+        for _ in 0..<2000 where model.plan.coming.count != count || model.mode != .code {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(model.plan.coming.count == count)
         return model
     }
@@ -64,8 +67,11 @@ import Testing
         let model = try await model(count, [count + 2: .failedBack(.sendCode, "a ligação caiu")])
         model.bringHere()
         #expect(try await ended(model).together == nil)
-        for _ in 0..<2000 where !model.busy.canCross { try await Task.sleep(for: .milliseconds(10)) }
-        await model.refresh()
+        for _ in 0..<2000 where !model.busy.canCross || model.migrated.count != count {
+            await model.refresh()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.migrated.count == count)
         model.dismissCrossing()
         model.sendToWindows()
         let run = try await ended(model)
