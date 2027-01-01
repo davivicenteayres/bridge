@@ -9,9 +9,9 @@ use tokio::sync::Semaphore;
 
 use super::{
     LINK_LOST, Link, MAC_TICK, MacAgent, MacAsk, MacCardAgent, MacFuture, MacLink, MacPreset,
-    MacPresets, MacProblem, MacReading, MacSeat, MacSeats, MacSessions, MacSettings, MacSource,
-    MacStatus, MacStuck, MacStuckCrossing, MacWatch, Moment, Mood, NO_ANSWER, NO_ANSWER_YET,
-    ProjectFolder, STUCK_NOTE, StuckCard, WindowsHello, ago, read_over_elo,
+    MacPresets, MacProblem, MacReading, MacSessions, MacSettings, MacSource, MacStatus, MacStuck,
+    MacStuckCrossing, MacWatch, Moment, Mood, NO_ANSWER, NO_ANSWER_YET, ProjectFolder, STUCK_NOTE,
+    StuckCard, WindowsHello, ago, read_over_elo,
 };
 use crate::agents::Shown;
 use crate::elo::{Command, EloError, Failure};
@@ -22,22 +22,16 @@ const STATUS: &str = r#"{"availableBytes":8589934592,"bridge":"0.1.0","externalD
 
 const SESSIONS: &str = r#"{"sessions":[
 {"folder":"side-project","kind":"background","name":"side-project-b1","session":"aa11bb22-0000-4000-8000-00000000b001","shortID":"aa11bb22","startedAt":"2026-12-17T10:00:00Z","state":"working"},
-{"folder":"side-project","kind":"background","name":"side-project-b2","session":"cc33dd44-0000-4000-8000-00000000b002","shortID":"cc33dd44","startedAt":"2026-12-17T11:00:00Z","state":"waiting"},
+{"folder":"side-project","kind":"background","name":"side-project-b2","session":"cc33dd44-0000-4000-8000-00000000b002","shortID":"cc33dd44","startedAt":"2026-12-17T11:00:00Z","state":"needsYou"},
 {"folder":"web-server","kind":"background","name":"web-server-rev","session":"ee55ff66-0000-4000-8000-00000000b003","shortID":"ee55ff66","startedAt":"2026-12-17T09:00:00Z","state":"asleep"},
 {"folder":"web-server","kind":"terminal","name":"web-server-exp","session":"0b1c2d3e-0000-4000-8000-00000000e004","startedAt":"2026-12-17T12:00:00Z","state":"waiting"},
 {"folder":"dev","kind":"other","session":"99999999-0000-4000-8000-000000000009","startedAt":"2026-12-17T08:00:00Z","state":"working"}
-]}"#;
-
-const SEATS: &str = r#"{"channels":true,"seats":[
-{"channel":"side-project","handle":"b1","needsPerson":false,"role":"builder","running":true,"session":"aa11bb22-0000-4000-8000-00000000b001","state":"working","task":{"id":"T7","title":"Busca nas notas"}},
-{"channel":"side-project","handle":"b2","needsPerson":true,"running":true,"session":"cc33dd44-0000-4000-8000-00000000b002","state":"waiting"}
 ]}"#;
 
 fn reading() -> MacReading {
     MacReading {
         status: serde_json::from_str::<MacStatus>(STATUS).expect("the status reads"),
         sessions: serde_json::from_str::<MacSessions>(SESSIONS).expect("the sessions read"),
-        seats: serde_json::from_str::<MacSeats>(SEATS).expect("the seats read"),
         settings: None,
         presets: None,
         stuck: None,
@@ -95,15 +89,6 @@ fn what_the_mac_writes_is_read_field_by_field() {
         Stamp::parse("2026-12-17T10:00:00Z").expect("iso")
     );
     assert_eq!(read.sessions.sessions[3].short_id, None);
-    assert!(read.seats.channels);
-    assert_eq!(
-        read.seats.seats[0]
-            .task
-            .as_ref()
-            .map(|task| task.title.as_str()),
-        Some("Busca nas notas")
-    );
-    assert_eq!(read.seats.seats[1].role, None);
 }
 
 #[test]
@@ -136,7 +121,7 @@ async fn a_fresh_reading_shows_the_mac_sessions_without_any_button() {
         ["side-project-b2", "side-project-b1", "web-server-rev"]
     );
     let shown: Vec<Shown> = view.background.iter().map(|line| line.shown).collect();
-    assert_eq!(shown, [Shown::Waiting, Shown::Working, Shown::Asleep]);
+    assert_eq!(shown, [Shown::NeedsYou, Shown::Working, Shown::Asleep]);
     assert_eq!(view.in_terminal.len(), 1);
     assert!(view.in_terminal[0].in_terminal);
     assert_eq!(view.in_terminal[0].folder_name, "web-server");
@@ -148,25 +133,23 @@ async fn a_fresh_reading_shows_the_mac_sessions_without_any_button() {
 }
 
 #[tokio::test]
-async fn the_ponte_shows_who_each_running_agent_is_on_the_channels() {
+async fn the_ponte_shows_every_running_agent_and_who_needs_you() {
     let (watch, at) = watching([Ok(reading())]).await;
     assert_eq!(
         watch.view(at(0)).agents,
         [
             MacAgent {
                 session: Some("cc33dd44-0000-4000-8000-00000000b002".to_owned()),
-                name: "@b2".to_owned(),
+                name: "side-project-b2".to_owned(),
                 role: Some(AgentRole::Builder),
                 project: "side-project".to_owned(),
-                task: None,
                 mood: Mood::NeedsYou,
             },
             MacAgent {
                 session: Some("aa11bb22-0000-4000-8000-00000000b001".to_owned()),
-                name: "@b1".to_owned(),
+                name: "side-project-b1".to_owned(),
                 role: Some(AgentRole::Builder),
                 project: "side-project".to_owned(),
-                task: Some("Busca nas notas".to_owned()),
                 mood: Mood::Working,
             },
         ]
@@ -341,13 +324,12 @@ fn the_swift_mac_sends_folder_names_and_never_a_path_of_the_mac() {
 #[tokio::test]
 async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
     let lines: Vec<&str> = include_str!("swift-reads.jsonl").lines().collect();
-    assert_eq!(lines.len(), 5);
+    assert_eq!(lines.len(), 4);
     let read = MacReading {
         status: result::<MacStatus>(lines[0]),
         sessions: result::<MacSessions>(lines[1]),
-        seats: result::<MacSeats>(lines[2]),
-        settings: Some(result::<MacSettings>(lines[3])),
-        presets: Some(result::<MacPresets>(lines[4]).presets),
+        settings: Some(result::<MacSettings>(lines[2])),
+        presets: Some(result::<MacPresets>(lines[3]).presets),
         stuck: None,
         computer: None,
     };
@@ -370,11 +352,10 @@ async fn the_lines_the_swift_mac_writes_are_read_as_they_are() {
         view.agents,
         [MacAgent {
             session: Some("5af853de-38d0-483b-94c0-0f58eb87dc79".to_owned()),
-            name: "@warm-koala".to_owned(),
+            name: "side-project-b1".to_owned(),
             role: Some(AgentRole::Builder),
             project: "side-project".to_owned(),
-            task: Some("Exportar em PDF".to_owned()),
-            mood: Mood::NeedsYou,
+            mood: Mood::Working,
         }]
     );
 }
@@ -388,7 +369,7 @@ async fn the_mac_card_shows_every_session_by_name_and_only_the_ones_on_the_ponte
         .map(|shown| {
             (
                 shown.agent.name.as_str(),
-                shown.under.as_str(),
+                shown.agent.project.as_str(),
                 shown.comes,
                 shown.in_terminal,
             )
@@ -397,8 +378,8 @@ async fn the_mac_card_shows_every_session_by_name_and_only_the_ones_on_the_ponte
     assert_eq!(
         names,
         [
-            ("@b2", "sem tarefa", true, false),
-            ("@b1", "Busca nas notas", true, false),
+            ("side-project-b2", "side-project", true, false),
+            ("side-project-b1", "side-project", true, false),
             ("web-server-rev", "web-server", false, false),
             ("web-server-exp", "web-server", false, true),
         ]
@@ -408,13 +389,11 @@ async fn the_mac_card_shows_every_session_by_name_and_only_the_ones_on_the_ponte
         MacCardAgent {
             agent: MacAgent {
                 session: Some("aa11bb22-0000-4000-8000-00000000b001".to_owned()),
-                name: "@b1".to_owned(),
+                name: "side-project-b1".to_owned(),
                 role: Some(AgentRole::Builder),
                 project: "side-project".to_owned(),
-                task: Some("Busca nas notas".to_owned()),
                 mood: Mood::Working,
             },
-            under: "Busca nas notas".to_owned(),
             in_terminal: false,
             comes: true,
         }
@@ -423,39 +402,6 @@ async fn the_mac_card_shows_every_session_by_name_and_only_the_ones_on_the_ponte
     assert_eq!(shown["name"], "web-server-exp");
     assert_eq!(shown["inTerminal"], true);
     assert_eq!(shown["comes"], false);
-}
-
-#[tokio::test]
-async fn a_resting_seat_says_so_and_a_seat_without_a_state_shows_the_project() {
-    let seats = r#"{"channels":true,"seats":[
-{"channel":"side-project","handle":"b1","needsPerson":false,"running":true,"session":"aa11bb22-0000-4000-8000-00000000b001","state":"idle"},
-{"channel":"side-project","handle":"b2","needsPerson":false,"running":true,"session":"cc33dd44-0000-4000-8000-00000000b002"}
-]}"#;
-    let read = MacReading {
-        seats: serde_json::from_str::<MacSeats>(seats).expect("the seats read"),
-        ..reading()
-    };
-    let (watch, at) = watching([Ok(read)]).await;
-    let under: Vec<String> = watch
-        .view(at(0))
-        .card
-        .into_iter()
-        .map(|shown| shown.under)
-        .collect();
-    assert_eq!(
-        under,
-        ["side-project", "descansando", "web-server", "web-server"]
-    );
-}
-
-#[test]
-fn a_seat_that_comes_with_a_token_or_a_link_keeps_neither() {
-    let line = r#"{"channel":"side-project","handle":"b1","link":"kiwi://open/0123456789abcdef0123456789abcdef?ask=57","needsPerson":false,"running":true,"token":"kst_0123456789abcdef0123456789"}"#;
-    let seat: MacSeat = serde_json::from_str(line).expect("extra keys are ignored");
-    let kept = format!("{seat:?}");
-    assert!(!kept.contains("kst_"), "{kept}");
-    assert!(!kept.contains("kiwi://"), "{kept}");
-    assert_eq!(seat.handle, "b1");
 }
 
 #[tokio::test]
@@ -570,13 +516,13 @@ async fn a_look_that_comes_while_the_mac_is_being_read_waits_for_that_reading() 
 }
 
 #[tokio::test]
-async fn the_card_title_names_the_agent_by_its_seat_or_by_its_line() {
+async fn the_card_title_names_the_agent() {
     let (watch, at) = watching([Ok(reading())]).await;
     let view = watch.view(at(0));
     assert_eq!(
         view.name_of("aa11bb22-0000-4000-8000-00000000b001")
             .as_deref(),
-        Some("@b1")
+        Some("side-project-b1")
     );
     assert_eq!(
         view.name_of("ee55ff66-0000-4000-8000-00000000b003")
@@ -625,9 +571,8 @@ impl MacAsk for ScriptedMac {
             })),
             "mac.status" => Ok(result::<T>(lines[0])),
             "mac.sessions" => Ok(result::<T>(lines[1])),
-            "mac.seats" => Ok(result::<T>(lines[2])),
-            "mac.settings" => Ok(result::<T>(lines[3])),
-            "mac.presets" => Ok(result::<T>(lines[4])),
+            "mac.settings" => Ok(result::<T>(lines[2])),
+            "mac.presets" => Ok(result::<T>(lines[3])),
             "mac.stuck" => Ok(result::<T>(stuck_lines()[0])),
             "elo.computer" if self.who.is_empty() => Err(EloError::TimedOut),
             "elo.computer" => Ok(result::<T>(&format!(r#"{{"result":{}}}"#, self.who))),
@@ -640,7 +585,7 @@ impl MacAsk for ScriptedMac {
 #[tokio::test]
 async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
     let one = "07".repeat(32);
-    let actions = ["mac.status", "mac.sessions", "mac.seats", "elo.computer"];
+    let actions = ["mac.status", "mac.sessions", "elo.computer"];
     for (who, heard) in [
         (
             format!(r#"{{"computer":"{one}"}}"#),
@@ -666,7 +611,7 @@ async fn a_mac_that_says_which_computer_it_is_is_asked_before_anything_else() {
 
 #[tokio::test]
 async fn an_old_mac_is_nobody_and_a_failed_answer_is_not_known() {
-    let old = ScriptedMac::announcing(&["mac.status", "mac.sessions", "mac.seats"]);
+    let old = ScriptedMac::announcing(&["mac.status", "mac.sessions"]);
     let read = read_over_elo(&old).await.expect("the Mac answers");
     assert_eq!(read.computer, Some(None));
     let ours = |computer| {
@@ -676,15 +621,15 @@ async fn an_old_mac_is_nobody_and_a_failed_answer_is_not_known() {
     assert_eq!(ours(Some(None)), r#"{"computer":null}"#);
 }
 
-const READS: [&str; 3] = ["mac.status", "mac.sessions", "mac.seats"];
+const READS: [&str; 2] = ["mac.status", "mac.sessions"];
 
 #[tokio::test]
 async fn a_mac_that_announces_its_settings_is_asked_for_them() {
-    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], "mac.settings"]);
     let read = read_over_elo(&mac).await.expect("the Mac answers");
     assert_eq!(
         *mac.asked.lock().expect("the asks are kept"),
-        [READS[0], READS[1], READS[2], "mac.settings"]
+        [READS[0], READS[1], "mac.settings"]
     );
     let (watch, at) = watching([Ok(read)]).await;
     let settings = watch
@@ -715,12 +660,11 @@ async fn a_mac_that_does_not_announce_its_settings_is_never_asked_and_the_view_h
 
 #[tokio::test]
 async fn a_mac_that_opens_sessions_from_outside_gives_only_the_presets_marked_for_it() {
-    let mac =
-        ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.presets", "session.start"]);
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], "mac.presets", "session.start"]);
     let read = read_over_elo(&mac).await.expect("the Mac answers");
     assert_eq!(
         *mac.asked.lock().expect("the asks are kept"),
-        [READS[0], READS[1], READS[2], "mac.presets"]
+        [READS[0], READS[1], "mac.presets"]
     );
     let all = read.presets.clone().expect("the presets are read");
     assert!(all.iter().any(|preset| !preset.open_from_outside));
@@ -737,8 +681,8 @@ async fn a_mac_that_opens_sessions_from_outside_gives_only_the_presets_marked_fo
 #[tokio::test]
 async fn presets_are_never_asked_when_the_mac_cannot_open_a_session() {
     for announced in [
-        &[READS[0], READS[1], READS[2], "mac.presets"][..],
-        &[READS[0], READS[1], READS[2], "session.start"][..],
+        &[READS[0], READS[1], "mac.presets"][..],
+        &[READS[0], READS[1], "session.start"][..],
     ] {
         let mac = ScriptedMac::announcing(announced);
         let read = read_over_elo(&mac).await.expect("the Mac answers");
@@ -751,7 +695,7 @@ async fn presets_are_never_asked_when_the_mac_cannot_open_a_session() {
 
 #[tokio::test]
 async fn a_refused_reading_says_the_mac_words() {
-    let mut mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.settings"]);
+    let mut mac = ScriptedMac::announcing(&[READS[0], READS[1], "mac.settings"]);
     mac.refuse_settings = true;
     assert_eq!(
         read_over_elo(&mac).await,
@@ -917,11 +861,11 @@ fn the_age_keeps_counting_from_the_read_and_never_goes_below_zero() {
 
 #[tokio::test]
 async fn a_mac_that_announces_its_stuck_crossings_is_asked_and_the_ponte_gets_a_card_for_each() {
-    let mac = ScriptedMac::announcing(&[READS[0], READS[1], READS[2], "mac.stuck"]);
+    let mac = ScriptedMac::announcing(&[READS[0], READS[1], "mac.stuck"]);
     let read = read_over_elo(&mac).await.expect("the Mac answers");
     assert_eq!(
         *mac.asked.lock().expect("the asks are kept"),
-        [READS[0], READS[1], READS[2], "mac.stuck"]
+        [READS[0], READS[1], "mac.stuck"]
     );
     let (watch, at) = watching([Ok(read)]).await;
     let view = watch.view(at(60));

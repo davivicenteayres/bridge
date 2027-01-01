@@ -48,7 +48,7 @@ import Testing
 
     @Test func aThemeCarriesItsSideAndWhatFollowsFromItsColors() {
         let light = book.theme("channels-light")
-        #expect(light?.name == "Channels Light")
+        #expect(light?.name == "Iris Light")
         #expect(light?.appearance == .light)
         #expect(light?.onAccent == "#ffffff")
         #expect(light?.pillText(.live) == "#1f9352")

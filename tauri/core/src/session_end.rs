@@ -1,18 +1,8 @@
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
-
 use serde::Serialize;
 
 use crate::agents::{is_attach_id, label};
-use crate::command::CommandRunner;
 use crate::computer::Computer;
-use crate::seats::{ChannelSeats, kiwi_candidates, read_seats};
 use crate::sessions::{Kind, Session, SessionError, SessionList, Sessions};
-
-pub const SEAT_TOKEN: &str = "KIWI_SEAT_TOKEN";
-const KIWI_TIMEOUT: Duration = Duration::from_secs(30);
-const SEAT_LIST_TIMEOUT: Duration = Duration::from_secs(8);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EndState {
@@ -39,45 +29,6 @@ pub struct Confirmation {
     pub title: String,
     pub action: String,
     pub message: String,
-}
-
-pub struct Kiwi {
-    path: Option<String>,
-    runner: Arc<dyn CommandRunner>,
-    timeout: Duration,
-}
-
-impl Kiwi {
-    pub fn new(path: Option<String>, runner: Arc<dyn CommandRunner>) -> Self {
-        Self {
-            path,
-            runner,
-            timeout: KIWI_TIMEOUT,
-        }
-    }
-
-    pub fn detect(computer: Computer, home: Option<&Path>, runner: Arc<dyn CommandRunner>) -> Self {
-        let path = kiwi_candidates(computer, home)
-            .into_iter()
-            .find(|candidate| candidate.is_file())
-            .map(|candidate| candidate.to_string_lossy().into_owned());
-        Self::new(path, runner)
-    }
-
-    pub async fn listed_seats(&self) -> Option<ChannelSeats> {
-        read_seats(
-            self.runner.as_ref(),
-            self.path.as_deref(),
-            SEAT_LIST_TIMEOUT,
-        )
-        .await
-    }
-
-    pub async fn answers(&self) -> bool {
-        crate::seats::read_seats(self.runner.as_ref(), self.path.as_deref(), self.timeout)
-            .await
-            .is_some()
-    }
 }
 
 fn short_id(session: &Session) -> Option<&str> {

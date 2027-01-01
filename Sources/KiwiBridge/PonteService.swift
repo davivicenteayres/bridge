@@ -209,7 +209,7 @@ extension DemoService {
         guard CommandLine.arguments.contains("--demo-stuck"), await !state.leftStuck else { return [] }
         let agent = CrossingAgent(
             handle: "b2",
-            sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "kiwi-channels", macFolder: "/Users/dev/code/kiwi-channels",
+            sessionID: "e2674301-0000-4000-8000-000000000000", pid: 2290, project: "side-project", macFolder: "/Users/dev/code/side-project",
             tab: "b2")
         var record = CrossingRecord(agent: agent, startedAt: Date(timeIntervalSinceNow: -600))
         record.done = [.preflight, .stopAgent, .commitWork, .bringCode, .moveConversation, .startOnMac]

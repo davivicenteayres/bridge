@@ -401,12 +401,6 @@ dialog > .window-buttons {
   background: var(--fill);
 }
 
-.pill.channels {
-  margin-left: auto;
-  color: var(--channels);
-  background: color-mix(in srgb, var(--channels) 14%, transparent);
-}
-
 .capsule {
   min-height: 30px;
   padding: 4px 14px;
@@ -1168,7 +1162,7 @@ dialog > .window-buttons {
 
 .session-info {
   display: grid;
-  grid-template-columns: auto minmax(0, 130px) 90px minmax(0, 150px) minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 200px) 90px minmax(0, 1fr) auto auto;
   flex: 1 1 auto;
   align-items: center;
   gap: 12px;
@@ -1201,14 +1195,6 @@ dialog > .window-buttons {
 
 .session-folder {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.session-task {
-  min-width: 0;
-  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -209,7 +209,7 @@ struct PresetsView: View {
                     }
                 }
             }
-            row("Instruções extras", "o que ele ouve ao nascer", divider: model.channelsConnected) {
+            row("Instruções extras", "o que ele ouve ao nascer") {
                 TextEditor(text: $model.presetEditor.draft.extraInstructions)
                     .scaledFont(.body)
                     .scrollContentBackground(.hidden)
@@ -219,16 +219,14 @@ struct PresetsView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                     .accessibilityLabel("Instruções extras")
             }
-            if model.channelsConnected {
-                row("No Channels", "opcional", divider: false) {
-                    HStack(spacing: 12) {
-                        Picker("No Channels", selection: $model.presetEditor.draft.channelsRole) {
-                            Text("Nenhuma").tag(String?.none)
-                            ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
-                        }
-                        .labelsHidden().fixedSize()
-                        Text("a personalidade com que ele entra nos canais").scaledFont(.callout).foregroundStyle(.secondary)
+            row("Personagem", "opcional", divider: false) {
+                HStack(spacing: 12) {
+                    Picker("Personagem", selection: $model.presetEditor.draft.role) {
+                        Text("Nenhum").tag(String?.none)
+                        ForEach(AgentRole.allCases, id: \.self) { Text($0.presetName).tag(Optional($0.rawValue)) }
                     }
+                    .labelsHidden().fixedSize()
+                    Text("o desenho que os agentes deste preset levam na tela").scaledFont(.callout).foregroundStyle(.secondary)
                 }
             }
             if let why = editor.draft.problem, editor.hasChanges {
@@ -248,7 +246,7 @@ struct PresetsView: View {
 
     private var header: some View {
         HStack(spacing: 14) {
-            AgentAvatar(role: editor.draft.role, size: 52)
+            AgentAvatar(role: editor.draft.character, size: 52)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(editor.draft.name.isEmpty ? "Sem nome" : editor.draft.name).scaledFont(.title) { $0.bold() }
@@ -389,7 +387,7 @@ struct PresetCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                AgentAvatar(role: preset.role, size: 34)
+                AgentAvatar(role: preset.character, size: 34)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(preset.name.isEmpty ? "Sem nome" : preset.name).bold()
                     Text("\(model.models.label(preset.model)) · \(preset.effort.shortLabel) · \(WindowSlider.text(preset.contextWindow))")
@@ -543,11 +541,11 @@ struct FlowLayout: Layout {
 }
 
 extension Preset {
-    var role: AgentRole? { channelsRole.flatMap(AgentRole.init(rawValue:)) }
+    var character: AgentRole? { role.flatMap(AgentRole.init(rawValue:)) }
 
     var summary: String {
-        guard builtIn, let role else { return "Criado por você" }
-        return switch role {
+        guard builtIn, let character else { return "Criado por você" }
+        return switch character {
         case .lead: "Coordena a equipe e cuida do quadro"
         case .builder: "Escreve código e roda testes"
         case .reviewer: "Revisa o que os outros fizeram"

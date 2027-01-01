@@ -4,8 +4,6 @@ import Synchronization
 
 protocol BridgeService: Sendable {
     func status() async -> BridgeStatus
-    func macSeats() async -> ChannelSeats?
-    func windowsSeats() async -> WindowsSeatsRead
     func history() async -> GameHistory
     func switchMode(to target: ModeTarget) -> AsyncStream<ModeEvent>
     func backgroundSessions(on computer: Computer) async -> BackgroundSessionList
@@ -50,12 +48,6 @@ extension BridgeService {
 
 extension WindowsBridge: BridgeService {
     func history() async -> GameHistory { await gameHistory() }
-
-    func macSeats() async -> ChannelSeats? { await LocalChannels().seats() }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        .from(await BackgroundSessions(device: .windows, bridge: config).seats())
-    }
 
     var presetStore: PresetStore { PresetStore() }
 
@@ -218,20 +210,6 @@ final class DemoService: BridgeService {
         return [:]
     }
 
-    static let hasChannels = !CommandLine.arguments.contains("--demo-no-channels")
-
-    func macSeats() async -> ChannelSeats? {
-        guard Self.hasChannels else { return nil }
-        let gone = await state.crossedPIDs
-        return ChannelSeats(seats: Self.sampleMacSeats + Self.sampleSeats.filter { gone.contains($0.pid ?? 0) })
-    }
-
-    func windowsSeats() async -> WindowsSeatsRead {
-        guard Self.hasChannels, await state.working else { return .off }
-        let gone = await state.crossedPIDs
-        return .read(ChannelSeats(seats: Self.sampleSeats.filter { !gone.contains($0.pid ?? 0) }))
-    }
-
     var presetStore: PresetStore { Self.demoPresets }
     private static let demoPresets = PresetStore(
         url: FileManager.default.temporaryDirectory
@@ -301,8 +279,6 @@ final class DemoService: BridgeService {
 }
 
 extension DemoService {
-    static let sampleSeats: [ChannelSeat] = story.seats(on: .windows)
-
     static let sampleMacSessions: [BackgroundSession] = story.sessions(on: .mac, now: Date())
 
     static func macSession(_ agent: Agent) -> BackgroundSession {
@@ -312,8 +288,6 @@ extension DemoService {
     }
 
     static let sampleWindowsSessions: [BackgroundSession] = story.sessions(on: .windows, now: Date())
-
-    static let sampleMacSeats: [ChannelSeat] = story.seats(on: .mac)
 }
 
 actor DemoState {

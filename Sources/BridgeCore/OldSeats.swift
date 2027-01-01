@@ -24,3 +24,11 @@ extension CrossingEngine {
         BridgeLog.write(.error, .ponte, "\(r.agent.handle) · o lugar de um diário antigo não voltou: \(why)")
     }
 }
+
+enum OldKiwi {
+    static func find() -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return ["\(home)/.kiwi/bin/kiwi", "/opt/homebrew/bin/kiwi", "/usr/local/bin/kiwi"]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}

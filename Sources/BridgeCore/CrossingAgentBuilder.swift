@@ -97,7 +97,7 @@ public struct CrossingAgentBuilder: Sendable {
             }
         }
         guard let role = AgentRole.of(args: agent.args, tab: agent.sessionName) else { return nil }
-        let builtIn = Preset.builtIns.first { $0.channelsRole == role.rawValue }
+        let builtIn = Preset.builtIns.first { $0.role == role.rawValue }
         return presets.first { $0.id == builtIn?.id } ?? builtIn
     }
 

@@ -26,7 +26,6 @@ mod preset_choices;
 mod presets;
 mod project_folders;
 mod roles;
-mod seats;
 pub mod session_end;
 pub mod sessions;
 mod settings;
@@ -52,7 +51,7 @@ pub use default_folder::{
 pub use fake::{Call, FakeRunner};
 pub use game_mode::{
     DayEnd, DayEndAsk, DayEndStep, GameMode, MacSide, ModeEvent, ModeStep, ModeTarget, ModeTiming,
-    OldSeats, RESUME_OPENING, StepState, WindowsMode, end_the_day, is_token,
+    OldSeats, RESUME_OPENING, StepState, WindowsMode, end_the_day, find_kiwi, is_token,
 };
 pub use history::{
     GameHistory, GameModeAgent, GameModeSession, HISTORY_LIMIT, HistoryAgent, HistoryError,
@@ -74,9 +73,5 @@ pub use presets::{
 };
 pub use project_folders::{NAME_TAKEN, ProjectFolders, ProjectFoldersView, ProjectKept};
 pub use roles::AgentRole;
-pub use seats::{
-    ChannelSeat, ChannelSeats, ChannelsLink, LinkTarget, SEATS_ARGUMENTS, SEATS_VERSION, SeatGate,
-    SeatState, SeatTask, find_kiwi, kiwi_candidates, read_seats,
-};
 pub use settings::{ACCEPTS_WARNINGS, Settings, SettingsError, SettingsStore};
 pub use stamp::Stamp;

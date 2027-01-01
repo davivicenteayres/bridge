@@ -2,32 +2,29 @@ import Foundation
 
 public struct PonteAgent: Sendable, Equatable, Identifiable {
     public var agent: Agent
-    public var seat: ChannelSeat?
     public var cannotMove: String?
     public var filesStay: Bool
 
-    public init(agent: Agent, seat: ChannelSeat? = nil, cannotMove: String? = nil, filesStay: Bool = false) {
+    public init(agent: Agent, cannotMove: String? = nil, filesStay: Bool = false) {
         self.agent = agent
-        self.seat = seat
         self.cannotMove = cannotMove
         self.filesStay = filesStay
     }
 
     public var id: String { agent.id }
     public var name: String { agent.name }
-    public var role: AgentRole? { agent.role ?? seat?.agentRole }
+    public var role: AgentRole? { agent.role }
     public static let nothingToBring = "ainda não recebeu nenhuma mensagem, então não tem o que levar"
     var stays: String? { cannotMove ?? (agent.shown == .ready ? Self.nothingToBring : nil) }
-    public var isIdle: Bool { seat?.state == .idle }
 
     var priority: (Int, Int) {
-        let rank: Int
-        switch seat?.state {
-        case .working: rank = 0
-        case .waiting: rank = seat?.needsPerson == true ? 1 : 2
-        case .idle: rank = 4
-        case nil: rank = 3
-        }
+        let rank =
+            switch agent.shown {
+            case .working: 0
+            case .needsYou: 1
+            case .waiting: 2
+            default: 3
+            }
         return (rank, -(agent.runningSeconds ?? 0))
     }
 }

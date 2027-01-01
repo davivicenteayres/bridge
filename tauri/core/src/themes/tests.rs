@@ -74,7 +74,7 @@ fn the_bundled_file_reads_whole_with_the_same_ids_the_swift_and_the_page_read() 
 fn a_theme_carries_its_side_its_colors_and_what_follows_from_them() {
     let book = ThemeBook::bundled();
     let light = book.theme("channels-light");
-    assert_eq!(light.map(|t| t.name.as_str()), Some("Channels Light"));
+    assert_eq!(light.map(|t| t.name.as_str()), Some("Iris Light"));
     assert_eq!(light.map(|t| t.appearance), Some(ThemeSide::Light));
     assert_eq!(
         light

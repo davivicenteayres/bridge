@@ -51,7 +51,7 @@ public enum EloApproval {
             lines = [Elo.Line("sessions", sessions.joined(separator: ","))]
         case .macPark(let now):
             lines = now.map { [Elo.Line("now", $0 ? "true" : "false")] } ?? []
-        case .macResume, .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge,
+        case .macResume, .macStatus, .macSessions, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge,
             .eloPing, .eloPair, .eloComputer:
             lines = []
         }

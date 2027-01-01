@@ -29,7 +29,7 @@ import Testing
         #expect(sent.projectFolders.map { [$0.project, $0.folder] } == [["side-project", "side-project"], ["work/web-server", "web-server"]])
     }
 
-    @Test func anAgentKeepsTheStateOfItsSessionForTheRowWithoutASeat() {
+    @Test func anAgentKeepsTheStateOfItsSession() {
         let sessions = story.sessions(on: .mac, now: now)
         let notes = sessions.first { $0.name == "notas" }.flatMap { Agent(terminalSession: $0) }
         #expect(notes?.isInTerminal == true)
@@ -63,7 +63,6 @@ import Testing
     @Test func theReadyFlagShowsAnAgentWaitingForItsFirstMessage() {
         let ready = story.told(by: ["KiwiBridge", "--demo", "--demo-ready"])
         #expect(ready.sessions(on: .windows, now: now).map(\.shown) == [.working, .ready, .asleep, .waiting])
-        #expect(ready.seats(on: .windows).map(\.handle).contains("b2") == false)
         #expect(ready.mac == story.mac)
     }
 
@@ -80,21 +79,13 @@ import Testing
         #expect(sessions[0].cwd == "/Users/dev/code/web-server")
     }
 
-    @Test func theSeatsComeFromTheLiveSessionsWithOne() {
-        let windows = story.seats(on: .windows)
-        #expect(windows.map(\.handle) == ["b1", "b2"])
-        #expect(windows[1].needsPerson)
-        #expect(windows[1].gate?.ask == 31)
-        #expect(windows[0].task == ChannelSeat.Task(id: "T7", title: "Lista de agentes"))
-        let mac = story.seats(on: .mac)
-        #expect(mac.map(\.handle) == ["exp"])
-        #expect(mac[0].role == "explorer")
-    }
-
     @Test func theAgentsAreTheLiveBackgroundSessions() {
         let agents = story.agents(on: .windows, now: now)
         #expect(agents.map(\.sessionName) == ["side-project-b1", "side-project-b2"])
         #expect(agents.map(\.pid) == [4101, 4102])
+        #expect(agents.map(\.role) == [.builder, .builder])
+        #expect(agents.map(\.needsPerson) == [false, true])
+        #expect(story.agents(on: .mac, now: now).map(\.role) == [.explorer])
     }
 
     @Test func theFreeingsAreTheOnesTheTauriKeeps() {

@@ -5,7 +5,6 @@ use crate::claude::ClaudeHost;
 use crate::command::CommandResult;
 use crate::fake::{Call, FakeRunner};
 
-const KIWI: &str = "/opt/kiwi/bin/kiwi";
 const SESSION: &str = "4c86d518-b982-4015-a022-6f47f914e501";
 
 #[derive(Default)]
@@ -287,32 +286,4 @@ async fn a_session_is_found_by_its_short_id() {
         Some("side-project-b1")
     );
     assert!(find(&listed, "bb22cc33").is_none());
-}
-
-#[tokio::test]
-async fn channels_answers_only_when_kiwi_lists_the_seats() {
-    let listing = Arc::new(FakeRunner::new(|_| {
-        CommandResult::success(r#"{"version":1,"seats":[]}"#)
-    }));
-    assert!(
-        Kiwi::new(Some(KIWI.to_owned()), listing.clone())
-            .answers()
-            .await
-    );
-    let calls = listing.calls();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].executable, KIWI);
-    assert_eq!(calls[0].arguments, ["seat", "list", "--all", "--json"]);
-
-    let broken = Arc::new(FakeRunner::new(|_| {
-        CommandResult::failure(1, "sem conexão")
-    }));
-    assert!(!Kiwi::new(Some(KIWI.to_owned()), broken).answers().await);
-
-    let strange = Arc::new(FakeRunner::new(|_| CommandResult::success("não é json")));
-    assert!(!Kiwi::new(Some(KIWI.to_owned()), strange).answers().await);
-
-    let nobody = Arc::new(FakeRunner::new(|_| CommandResult::success("{}")));
-    assert!(!Kiwi::new(None, nobody.clone()).answers().await);
-    assert!(nobody.calls().is_empty());
 }

@@ -32,7 +32,6 @@ function line(over: Partial<AgentLine>): AgentLine {
     parked: null,
     role: null,
     runningSinceMs: null,
-    seat: null,
     ...over,
   };
 }
@@ -77,62 +76,7 @@ test("the Windows card shows the sessions of the core, never the demonstration o
   }
 });
 
-test("a session with a seat shows its @handle, its character and its task, like the Mac card", () => {
-  const seated = line({
-    label: "side-project-b1",
-    role: "builder",
-    seat: {
-      handle: "b1",
-      channel: "side-project",
-      task: { id: "T7", title: "Busca rápida" },
-      needsPerson: false,
-      waiting: null,
-    },
-  });
-  expect(herePlace("windows", seen([seated])).place.agents).toEqual([
-    {
-      id: "a-1",
-      name: "@b1",
-      role: "builder",
-      project: "web-server",
-      task: "Busca rápida",
-      mood: "working",
-    },
-  ]);
-  const html = card(
-    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={seen([seated])} />),
-    "Windows",
-  );
-  expect(html).toContain('<b title="@b1">@b1</b>');
-  expect(html).toContain("character role-builder working");
-  expect(plain(html)).toContain("Busca rápida");
-  expect(plain(html)).not.toContain("side-project-b1");
-});
-
-test("a seat with no task says sem tarefa, and a seat that waits for a person shows it", () => {
-  const waiting = line({
-    shown: "working",
-    seat: {
-      handle: "rev",
-      channel: "side-project",
-      task: null,
-      needsPerson: true,
-      waiting: "aprovar o PR",
-    },
-  });
-  const [agent] = herePlace("windows", seen([waiting])).place.agents;
-  expect(agent?.task).toBeNull();
-  expect(agent?.under).toBeUndefined();
-  expect(agent?.mood).toBe("needsYou");
-  const html = card(
-    renderToStaticMarkup(<BridgeTab here={windows} demo={demo} sessions={seen([waiting])} />),
-    "Windows",
-  );
-  expect(plain(html)).toContain("sem tarefa");
-  expect(html).toContain('<span class="alert">!</span>');
-});
-
-test("with no seat, the character comes from the session name the core read", () => {
+test("the character comes from the session name the core read", () => {
   const named = line({ label: "side-project-rev", role: "reviewer" });
   const html = renderToStaticMarkup(
     <BridgeTab here={windows} demo={demo} sessions={seen([named])} />,
@@ -341,9 +285,7 @@ const visitor = {
   name: "exp",
   role: "explorer" as const,
   project: "web-server",
-  task: null,
   mood: "resting" as const,
-  under: "web-server",
   inTerminal: false,
   comes: true,
 };

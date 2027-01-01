@@ -15,7 +15,7 @@ extension AppModel {
             case .success(let found)?: filesStay = found.filesStay
             case nil: break
             }
-            return PonteAgent(agent: agent, seat: windowsSeats?.seat(of: agent), cannotMove: cannot, filesStay: filesStay)
+            return PonteAgent(agent: agent, cannotMove: cannot, filesStay: filesStay)
         }
     }
 
@@ -146,7 +146,7 @@ extension AppModel {
 
     func sendToWindows() {
         guard busy.canCross, liveRefusal == nil else { return }
-        let going = migrated.map { (agent: PonteAgent(agent: $0.agent, seat: seat(of: $0.agent, on: .mac)), session: $0.record.agent.sessionID) }
+        let going = migrated.map { (agent: PonteAgent(agent: $0.agent), session: $0.record.agent.sessionID) }
         guard !going.isEmpty else { return }
         crossing = CrossingRun(agents: going.map(\.agent), direction: .toWindows)
         Task {

@@ -30,9 +30,16 @@ impl OpenedPresets {
             .unwrap_or_default()
     }
 
+    pub fn presets(&self) -> impl Fn(&str) -> Option<String> + use<> {
+        let entries = self.entries();
+        move |session_id| {
+            let entry = entries.get(session_id.get(..8)?)?;
+            Some(entry.preset.clone())
+        }
+    }
+
     pub fn preset_of(&self, session_id: &str) -> Option<String> {
-        let short = session_id.get(..8)?;
-        self.entries().remove(short).map(|entry| entry.preset)
+        self.presets()(session_id)
     }
 
     pub fn remember(&self, short_id: &str, preset: &str, now_seconds: f64) -> bool {

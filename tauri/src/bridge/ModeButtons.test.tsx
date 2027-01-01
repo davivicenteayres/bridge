@@ -195,7 +195,6 @@ function running(name: string): AgentLine {
     parked: null,
     role: null,
     runningSinceMs: null,
-    seat: null,
   };
 }
 

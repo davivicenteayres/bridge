@@ -48,7 +48,6 @@ struct SimSession: Sendable {
 final class WindowsSim: CommandRunner {
     struct State {
         var sessions: [SimSession]
-        var seats: [String: String]
         var log: [String] = []
         var kiwi = CommandResult(exitCode: 0)
         var failResume: Set<String> = []
@@ -56,12 +55,10 @@ final class WindowsSim: CommandRunner {
         var failBind = false
         var failDaemonStop = false
         var listFails = false
-        var failHold = false
         var failStop = false
         var refuseRm = false
         var failRelease = false
         var kiwiSeesRunning = true
-        var otherSeats: [String] = []
         var forgotten: [SimSession] = []
         var statesFail = false
         var wakes = Waker.nobody
@@ -85,8 +82,8 @@ final class WindowsSim: CommandRunner {
     let state: Mutex<State>
     let onHold: (@Sendable () async -> Void)?
 
-    init(sessions: [SimSession], seats: [String: String] = [:], onHold: (@Sendable () async -> Void)? = nil) {
-        state = Mutex(State(sessions: sessions, seats: seats))
+    init(sessions: [SimSession], onHold: (@Sendable () async -> Void)? = nil) {
+        state = Mutex(State(sessions: sessions))
         self.onHold = onHold
     }
 
@@ -134,23 +131,6 @@ final class WindowsSim: CommandRunner {
     func answer(_ job: Job, _ argv: [String], _ s: inout State) -> CommandResult {
         if job.exe == "kiwi" {
             if s.kiwi != CommandResult(exitCode: 0) { return s.kiwi }
-            if argv == ["seat", "list", "--json"] || argv == ["seat", "list", "--all", "--json"] {
-                let seats = s.sessions.compactMap { session -> (json: String, running: Bool)? in
-                    s.seats[session.shortID].map {
-                        let running = s.kiwiSeesRunning && session.alive
-                        return ("{\"channel\":\"side-project\",\"handle\":\"\($0)\",\"session\":\"\(session.sessionID)\",\"running\":\(running)}", running)
-                    }
-                }
-                let listed = (s.otherSeats.map { ($0, false) } + seats).filter { argv.contains("--all") || $0.running }.map(\.json)
-                return CommandResult(exitCode: 0, stdout: "{\"version\":1,\"seats\":[\(listed.joined(separator: ","))]}")
-            }
-            if argv.suffix(2) == ["seat", "hold"] {
-                if s.failHold { return CommandResult(exitCode: 1, stderr: "seat busy") }
-                return CommandResult(exitCode: 0, stdout: "held\ntok-\(argv[3])-0123456789abcdef\n")
-            }
-            if argv.suffix(2) == ["seat", "release"] {
-                return s.failRelease ? CommandResult(exitCode: 1, stderr: "release refused") : CommandResult(exitCode: 0)
-            }
             if argv.contains("bind") { return s.failBind ? CommandResult(exitCode: 1, stderr: "bind refused") : CommandResult(exitCode: 0) }
             return CommandResult(exitCode: 2, stderr: "unexpected kiwi \(argv)")
         }
@@ -232,7 +212,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         terminal.kind = "interactive"
         var failed = SimSession.asleep("12121212", "broken")
         failed.state = "failed"
-        let sim = WindowsSim(sessions: [b1, rev, sleepy, terminal, failed], seats: ["aa11bb22": "b1", "ee55ff66": "b2"])
+        let sim = WindowsSim(sessions: [b1, rev, sleepy, terminal, failed])
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: false)))
 
@@ -349,7 +329,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
     }
 
     @Test func journalComesBeforeAnyStop() async throws {
-        let sim = WindowsSim(sessions: [rev], seats: ["cc33dd44": "rev"])
+        let sim = WindowsSim(sessions: [rev])
         sim.set { $0.failDaemonStop = true }
         let store = try tempParkedStore()
         let events = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
@@ -362,7 +342,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
         let store = try tempParkedStore()
         let old = ParkedSession(sessionID: "old-session", name: "web-server-b2", cwd: sleepy.cwd)
         try store.save(ParkedSessions(sessions: [old]))
-        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)], seats: ["aa11bb22": "b1"])
+        let sim = WindowsSim(sessions: [SimSession.alive("aa11bb22", "side-project-b1", busy: true)])
         let run = ModeRun(bridge: sim.bridge(store: store) { $0.waitClock = .stopped }, emit: { _ in })
         let task = Task { await run.toGame(now: false) }
         while !sim.log.contains("claude agents --json --all") { await Task.yield() }
@@ -483,7 +463,7 @@ func position(_ log: [String], _ prefix: String) -> Int {
                     sessionID: sleepy.sessionID, name: "web-server-b2", cwd: sleepy.cwd,
                     seat: ParkedSeat(channel: "x", handle: "b2", token: "tok-old-0123456789abcdef"))
             ]))
-        let sim = WindowsSim(sessions: [sleepy, rev], seats: ["ee55ff66": "b2"])
+        let sim = WindowsSim(sessions: [sleepy, rev])
         _ = await collect(sim.bridge(store: store).switchMode(to: .game(now: true)))
         let parked = try #require(try store.load())
         #expect(parked.sessions.map(\.name) == ["web-server-b2", "side-project-rev"])

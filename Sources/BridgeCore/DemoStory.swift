@@ -1,14 +1,6 @@
 import Foundation
 
 public struct DemoStory: Sendable, Equatable, Decodable {
-    public struct Seat: Sendable, Equatable, Decodable {
-        public var handle: String
-        public var role: String?
-        public var state: ChannelSeat.State?
-        public var task: ChannelSeat.Task?
-        public var gate: ChannelSeat.Gate?
-    }
-
     public struct Session: Sendable, Equatable, Decodable {
         public var short: String?
         public var session: String
@@ -18,7 +10,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         public var state: String
         public var pid: Int?
         public var minutes: Double
-        public var seat: Seat?
         public var more: Bool?
     }
 
@@ -83,7 +74,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
         if arguments.contains(Self.readyFlag) {
             for index in story.windows.indices where story.windows[index].state == "blocked" {
                 story.windows[index].state = Self.ready
-                story.windows[index].seat = nil
             }
         }
         if arguments.contains(Self.namesFlag) {
@@ -127,15 +117,6 @@ public struct DemoStory: Sendable, Equatable, Decodable {
                 shortID: told.short, sessionID: told.session, name: told.name, cwd: Self.folder(told.project, on: device),
                 kind: BackgroundSession.Kind(told.kind), state: state, pid: told.pid, status: status,
                 startedAt: now.addingTimeInterval(-told.minutes * 60))
-        }
-    }
-
-    public func seats(on device: SessionDevice) -> [ChannelSeat] {
-        told(on: device).compactMap { told in
-            guard let seat = told.seat, let pid = told.pid else { return nil }
-            return ChannelSeat(
-                channel: told.project, handle: seat.handle, folder: Self.folder(told.project, on: device), pid: pid,
-                session: told.session, role: seat.role, state: seat.state, task: seat.task, gate: seat.gate)
         }
     }
 

@@ -27,7 +27,7 @@ extension EloOut {
         public var model: String
         public var effort: String
         public var skipPermissions: Bool
-        public var channelsRole: String?
+        public var role: String?
         public var openFromOutside: Bool
 
         public init(_ preset: BridgeCore.Preset, models: ModelList = ClaudeModels.shared.list) {
@@ -37,7 +37,7 @@ extension EloOut {
             model = models.argument(preset.model)
             effort = preset.effort.rawValue
             skipPermissions = preset.skipPermissions
-            channelsRole = preset.channelsRole
+            role = preset.role
             openFromOutside = preset.openFromOutside
         }
     }

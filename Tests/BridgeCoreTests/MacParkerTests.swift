@@ -7,11 +7,11 @@ final class MacSim: CommandRunner {
     let sim: WindowsSim
     let onHold: (@Sendable () async -> Void)?
 
-    init(sessions: [SimSession], seats: [String: String] = [:], onHold: (@Sendable () async -> Void)? = nil) {
+    init(sessions: [SimSession], onHold: (@Sendable () async -> Void)? = nil) {
         sim = WindowsSim(
             sessions: sessions.map {
                 var s = $0; s.cwd = "/Users/dev/code/\(s.name)"; return s
-            }, seats: seats)
+            })
         self.onHold = onHold
     }
 
@@ -318,13 +318,14 @@ private func outcomes(_ parker: MacParker, _ agents: [Agent], now: Bool = false)
         #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "tok-side-project-0123456789abcdef")
         #expect(try String(contentsOf: dir.appending(path: "cwd"), encoding: .utf8).hasSuffix("/\(dir.lastPathComponent)/side project\n"))
 
-        let list = await mac.run(.kiwi, ["seat", "list", "--json"], in: nil, timeout: .seconds(10))
+        let list = await mac.run(.kiwi, ["version"], in: nil, timeout: .seconds(10))
         #expect(list.succeeded)
         #expect(try String(contentsOf: dir.appending(path: "token"), encoding: .utf8) == "unset")
 
         config.macKiwiPath = dir.appending(path: "nao-existe").path
-        let missing = await BackgroundSessions(device: .mac, config: config, runner: LimitedRunner()).seats()
-        #expect(missing == .failure(.claudeMissing))
+        let missing = await BackgroundSessions(device: .mac, config: config, runner: LimitedRunner())
+            .bindSeat(seat, sessionID: "aa11aa11-1111-4222-8333-444455556666", in: project.path)
+        #expect(missing == .claudeMissing)
     }
 }
 

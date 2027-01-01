@@ -58,31 +58,6 @@ pub struct MacSessions {
     pub problem: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct MacTask {
-    pub id: String,
-    pub title: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MacSeat {
-    pub channel: String,
-    pub handle: String,
-    pub role: Option<String>,
-    pub state: Option<String>,
-    pub task: Option<MacTask>,
-    pub needs_person: bool,
-    pub session: Option<String>,
-    pub running: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct MacSeats {
-    pub channels: bool,
-    pub seats: Vec<MacSeat>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectFolder {
     pub project: String,
@@ -160,7 +135,7 @@ pub struct MacPreset {
     pub model: String,
     pub effort: String,
     #[serde(default)]
-    pub channels_role: Option<String>,
+    pub role: Option<String>,
     pub open_from_outside: bool,
 }
 
@@ -232,7 +207,6 @@ impl StuckCard {
 pub struct MacReading {
     pub status: MacStatus,
     pub sessions: MacSessions,
-    pub seats: MacSeats,
     pub settings: Option<MacSettings>,
     pub presets: Option<Vec<MacPreset>>,
     pub stuck: Option<Vec<MacStuckCrossing>>,
@@ -277,7 +251,6 @@ pub struct MacAgent {
     pub name: String,
     pub role: Option<AgentRole>,
     pub project: String,
-    pub task: Option<String>,
     pub mood: Mood,
 }
 
@@ -286,7 +259,6 @@ pub struct MacAgent {
 pub struct MacCardAgent {
     #[serde(flatten)]
     pub agent: MacAgent,
-    pub under: String,
     pub in_terminal: bool,
     pub comes: bool,
 }
@@ -391,22 +363,11 @@ fn label(session: &MacSession) -> String {
         .unwrap_or_else(|| "agente".to_owned())
 }
 
-fn seat_of<'a>(session: &MacSession, seats: &'a [MacSeat]) -> Option<&'a MacSeat> {
-    session.session.as_deref().and_then(|id| {
-        seats
-            .iter()
-            .find(|seat| seat.session.as_deref() == Some(id))
-    })
+fn role(session: &MacSession) -> Option<AgentRole> {
+    session.name.as_deref().and_then(AgentRole::from_name)
 }
 
-fn mac_role(session: &MacSession, seat: Option<&MacSeat>) -> Option<AgentRole> {
-    seat.and_then(|seat| seat.role.as_deref())
-        .and_then(|role| AgentRole::from_key(role).or_else(|| AgentRole::from_word(role)))
-        .or_else(|| seat.and_then(|seat| AgentRole::from_word(&seat.handle)))
-        .or_else(|| session.name.as_deref().and_then(AgentRole::from_word))
-}
-
-fn line(session: &MacSession, seats: &[MacSeat]) -> AgentLine {
+fn line(session: &MacSession) -> AgentLine {
     let label = label(session);
     let id = session
         .session
@@ -430,16 +391,12 @@ fn line(session: &MacSession, seats: &[MacSeat]) -> AgentLine {
         goes_to_terminal: false,
         parked: None,
         running_since_ms: None,
-        role: mac_role(session, seat_of(session, seats)),
-        seat: None,
+        role: role(session),
     }
 }
 
-fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
-    let seat = seat_of(session, seats);
-    let name = seat.map_or_else(|| label(session), |seat| format!("@{}", seat.handle));
-    let role = mac_role(session, seat);
-    let mood = if seat.is_some_and(|seat| seat.needs_person) || session.state == "needsYou" {
+fn agent(session: &MacSession) -> MacAgent {
+    let mood = if session.state == "needsYou" {
         Mood::NeedsYou
     } else if session.state == "working" {
         Mood::Working
@@ -448,35 +405,16 @@ fn agent(session: &MacSession, seats: &[MacSeat]) -> MacAgent {
     };
     MacAgent {
         session: session.session.clone(),
-        name,
-        role,
+        name: label(session),
+        role: role(session),
         project: folder_name(&session.folder),
-        task: seat
-            .and_then(|seat| seat.task.as_ref())
-            .map(|task| task.title.clone()),
         mood,
     }
 }
 
-fn card_agent(session: &MacSession, seats: &[MacSeat]) -> MacCardAgent {
-    let agent = agent(session, seats);
-    let under = seat_of(session, seats)
-        .and_then(|seat| {
-            let state = seat.state.as_deref()?;
-            Some(seat.task.as_ref().map_or_else(
-                || {
-                    if state == "idle" {
-                        "descansando".to_owned()
-                    } else {
-                        "sem tarefa".to_owned()
-                    }
-                },
-                |task| task.title.clone(),
-            ))
-        })
-        .unwrap_or_else(|| agent.project.clone());
+fn card_agent(session: &MacSession) -> MacCardAgent {
+    let agent = agent(session);
     MacCardAgent {
-        under,
         in_terminal: session.kind == "terminal",
         comes: is_on_the_ponte(session),
         agent,
@@ -507,21 +445,17 @@ fn view_of(
     sessions.sort_by_key(|session| std::cmp::Reverse(session.started_at));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .iter()
-        .map(|session| line(session, &reading.seats.seats))
+        .map(|session| line(session))
         .partition(|line| line.in_terminal);
     let agents = sessions
         .iter()
         .filter(|session| is_on_the_ponte(session))
-        .map(|session| agent(session, &reading.seats.seats))
+        .map(|session| agent(session))
         .collect();
     let (terminal, away): (Vec<&MacSession>, Vec<&MacSession>) = sessions
         .iter()
         .partition(|session| session.kind == "terminal");
-    let card = away
-        .into_iter()
-        .chain(terminal)
-        .map(|session| card_agent(session, &reading.seats.seats))
-        .collect();
+    let card = away.into_iter().chain(terminal).map(card_agent).collect();
     MacView {
         link,
         seen,
@@ -631,7 +565,6 @@ pub async fn read_traced(
     let computer = who_it_is(mac, ours).await;
     let status = asked(mac, Command::MacStatus(NoArgs {})).await?;
     let sessions = asked(mac, Command::MacSessions(NoArgs {})).await?;
-    let seats = asked(mac, Command::MacSeats(NoArgs {})).await?;
     let settings = if mac
         .announced()
         .iter()
@@ -659,7 +592,6 @@ pub async fn read_traced(
     Ok(MacReading {
         status,
         sessions,
-        seats,
         settings,
         presets,
         stuck,

@@ -19,29 +19,3 @@ public struct NoCrossingResolver: CrossingResolver {
         .failure(CrossingRefusal(Self.reason))
     }
 }
-
-public enum WindowsSeatsRead: Sendable, Equatable {
-    case off
-    case read(ChannelSeats)
-    case unreadable(String)
-
-    public var seats: ChannelSeats? {
-        if case .read(let seats) = self { return seats }
-        return nil
-    }
-
-    public func seat(of agent: Agent) -> ChannelSeat? { seats?.seat(of: agent) }
-
-    public func live(among sessions: [BackgroundSession]) -> WindowsSeatsRead {
-        guard case .read(let seats) = self else { return self }
-        return .read(seats.live(among: sessions))
-    }
-
-    public static func from(_ result: Result<[ChannelSeat], SessionError>) -> WindowsSeatsRead {
-        switch result {
-        case .success(let seats): .read(ChannelSeats(seats: seats))
-        case .failure(.claudeMissing): .off
-        case .failure(let error): .unreadable(error.description)
-        }
-    }
-}

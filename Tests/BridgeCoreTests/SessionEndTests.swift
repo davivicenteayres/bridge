@@ -31,8 +31,8 @@ import Testing
     }
 
     @Test(arguments: [SessionDevice.mac, .windows])
-    func theSessionStopsAndLeavesTheListWithoutAskingTheChannel(device: SessionDevice) async throws {
-        let (mac, windows) = (MacSim(sessions: [b1], seats: ["aa11bb22": "b1"]), WindowsSim(sessions: [b1], seats: ["aa11bb22": "b1"]))
+    func theSessionStopsAndLeavesTheList(device: SessionDevice) async throws {
+        let (mac, windows) = (MacSim(sessions: [b1]), WindowsSim(sessions: [b1]))
         let runner: any CommandRunner = device == .mac ? mac : windows
         #expect(try await end("aa11bb22", on: runner, device: device) == .removed)
         #expect(Self.steps(device == .mac ? mac.log : windows.log) == ["claude stop aa11bb22", "claude rm aa11bb22"])
@@ -101,15 +101,6 @@ import Testing
         let (bg, runner) = sessions(.mac) { _ in CommandResult(exitCode: 0) }
         #expect(await bg.remove(Self.session(shortID: id)) == .invalid("Agente inválido: \(id)"))
         #expect(runner.recorded.isEmpty)
-    }
-
-    @Test func aSeatIsFoundByPidThenBySession() {
-        let byPid = ChannelSeat(channel: "side-project", handle: "wren", folder: "/Users/dev/code/side-project", pid: 4242)
-        let bySession = ChannelSeat(
-            channel: "side-project", handle: "owl", folder: "/Users/dev/code/side-project", session: "4c86d518-b982-4015-a022-6f47f914e501")
-        #expect(ChannelSeats(seats: [bySession, byPid]).seat(of: Self.session())?.handle == "wren")
-        #expect(ChannelSeats(seats: [bySession, byPid]).seat(of: Self.session(pid: nil))?.handle == "owl")
-        #expect(ChannelSeats(seats: [byPid]).seat(of: Self.session(pid: nil)) == nil)
     }
 
     @Test func theConfirmationSaysWhatStopsAndWhatStays() {

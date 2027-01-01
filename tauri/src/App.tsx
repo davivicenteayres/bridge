@@ -61,7 +61,6 @@ import { SettingsTab } from "./tabs/SettingsTab.tsx";
 function Content({
   tab,
   here,
-  channels,
   link,
   asks,
   demoComputer,
@@ -71,7 +70,6 @@ function Content({
 }: {
   tab: TabId;
   here: Here;
-  channels: boolean;
   link: EloLinkState | null;
   asks: TrayAsks;
   demoComputer: DemoComputer | null;
@@ -108,7 +106,7 @@ function Content({
         </>
       );
     case "presets":
-      return <LivePresetsTab here={here} channels={channels} />;
+      return <LivePresetsTab here={here} />;
     case "history":
       return <HistoryTab here={here} />;
     case "settings":
@@ -211,7 +209,6 @@ export function Shell({
           <Content
             tab={tab}
             here={here}
-            channels={status.channels}
             link={link}
             asks={asks}
             demoComputer={demoComputer}
@@ -225,7 +222,6 @@ export function Shell({
           here={here}
           link={link}
           demo={status.demo}
-          channels={status.channels}
         />
       </div>
       {isVouchWord(demoComputer) ? (

@@ -25,14 +25,6 @@ struct PathyMac: EloMac {
             problem: "claude agents falhou em \(Self.folder)/.claude")
     }
 
-    func seats() async -> ChannelSeats? {
-        ChannelSeats(seats: [
-            ChannelSeat(
-                channel: "hidden-project", handle: "warm-koala", folder: Self.folder, pid: 4242, session: Self.sessionID, role: "builder",
-                state: .waiting, task: .init(id: "T7", title: "Exportar em PDF"))
-        ])
-    }
-
     func settings() async -> MacSettings {
         MacSettings(liveCrossing: true, stayHere: [Self.folder + "/secret"], projectFolders: ["hidden-project": Self.folder])
     }
@@ -69,17 +61,17 @@ struct PathyMac: EloMac {
         let talk = EloConversation(mac: PathyMac())
         _ = await talk.receive(EloConversationTests.hello)
         var lines: [String] = []
-        for action in ["mac.status", "mac.sessions", "mac.seats", "mac.history", "mac.settings", "mac.stuck"] {
+        for action in ["mac.status", "mac.sessions", "mac.history", "mac.settings", "mac.stuck"] {
             lines += await talk.receive(EloProtocolTests.request(action, "{}")).lines
         }
-        #expect(lines.count == 6)
+        #expect(lines.count == 5)
         for line in lines { #expect(Self.clean(line), "\(line)") }
         #expect(lines[1].contains(#""folder":"hidden-project""#), "\(lines[1])")
         #expect(lines[1].contains(#""problem":"\#(Elo.sessionsUnread)""#), "\(lines[1])")
-        #expect(lines[3].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[3])")
-        #expect(lines[3].contains(#""project":"hidden-project""#), "\(lines[3])")
-        #expect(lines[4].contains(#""folder":"hidden-project""#) && lines[4].contains(#""secret""#), "\(lines[4])")
-        #expect(lines[5].contains(#""lastStep":"Trazendo a conversa""#) && !lines[5].contains("hidden-project"), "\(lines[5])")
+        #expect(lines[2].contains(#""problems":["\#(Elo.historyUnread)"]"#), "\(lines[2])")
+        #expect(lines[2].contains(#""project":"hidden-project""#), "\(lines[2])")
+        #expect(lines[3].contains(#""folder":"hidden-project""#) && lines[3].contains(#""secret""#), "\(lines[3])")
+        #expect(lines[4].contains(#""lastStep":"Trazendo a conversa""#) && !lines[4].contains("hidden-project"), "\(lines[4])")
     }
 
     @Test func theFolderNameIsTheLastPieceOfAnyPath() {

@@ -100,9 +100,6 @@ shoot agents dark "bridge-mac-agents-dark-cathode-amber-$sha.png" --demo-color-t
 shoot agents dark "bridge-mac-agents-dark-ember-hollow-$sha.png" --demo-color-theme ember-hollow --demo-failed
 shoot agents light "bridge-mac-agents-light-silver-point-light-$sha.png" --demo-color-theme silver-point-light --demo-failed
 shoot bridge light "bridge-mac-bridge-files-stay-$sha.png" --demo-default-folder
-for section in agents bridge presets history settings; do
-  shoot "$section" light "bridge-mac-$section-sem-channels-$sha.png" --demo-no-channels
-done
 for theme in light dark; do
   shoot bridge "$theme" "bridge-mac-computer-$theme-$sha.png" --demo-computer
 done
@@ -135,11 +132,10 @@ for word in profile profileMarked; do
   shoot profile light "bridge-mac-computer-$word-light-$sha.png" --demo-computer "$word" --demo-narrow
 done
 shoot profile light "bridge-mac-computer-profile-maximo-$sha.png" --demo-computer profile --demo-narrow --demo-text-size maximo
-shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names --demo-no-channels
+shoot bridge light "bridge-mac-bridge-names-$sha.png" --demo-names
 shoot agents light "bridge-mac-agents-light-ready-$sha.png" --demo-ready
 shoot agents light "bridge-mac-agents-message-$sha.png" --demo-message web-server-exp
 shoot agents light "bridge-mac-agents-narrow-$sha.png" --demo-narrow
-shoot agents light "bridge-mac-agents-narrow-sem-channels-$sha.png" --demo-narrow --demo-no-channels
 shoot settings light "bridge-mac-default-folder-$sha.png" --demo-scroll-to default-folder
 list="Pasta padrão"
 for computer in mac windows; do

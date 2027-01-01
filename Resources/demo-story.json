@@ -8,12 +8,7 @@
       "kind": "background",
       "state": "done",
       "pid": 5101,
-      "minutes": 25,
-      "seat": {
-        "handle": "exp",
-        "role": "explorer",
-        "state": "waiting"
-      }
+      "minutes": 25
     },
     {
       "session": "9c8d7e6f-0000-4000-8000-00000000a002",
@@ -34,16 +29,7 @@
       "kind": "background",
       "state": "working",
       "pid": 4101,
-      "minutes": 42,
-      "seat": {
-        "handle": "b1",
-        "role": "builder",
-        "state": "working",
-        "task": {
-          "id": "T7",
-          "title": "Lista de agentes"
-        }
-      }
+      "minutes": 42
     },
     {
       "short": "cc33dd44",
@@ -53,20 +39,7 @@
       "kind": "background",
       "state": "blocked",
       "pid": 4102,
-      "minutes": 125,
-      "seat": {
-        "handle": "b2",
-        "role": "builder",
-        "state": "waiting",
-        "task": {
-          "id": "T9",
-          "title": "Escolher o nome"
-        },
-        "gate": {
-          "kind": "decision",
-          "ask": 31
-        }
-      }
+      "minutes": 125
     },
     {
       "short": "ee55ff66",
@@ -75,10 +48,7 @@
       "project": "web-server",
       "kind": "background",
       "state": "done",
-      "minutes": 320,
-      "seat": {
-        "handle": "rev"
-      }
+      "minutes": 320
     },
     {
       "session": "0b1c2d3e-0000-4000-8000-00000000e004",
@@ -98,9 +68,6 @@
       "state": "working",
       "pid": 4105,
       "minutes": 1860,
-      "seat": {
-        "handle": "b3"
-      },
       "more": true
     }
   ],

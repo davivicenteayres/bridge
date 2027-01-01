@@ -147,7 +147,6 @@ impl MacMover for DemoMover {
         [
             "mac.status",
             "mac.sessions",
-            "mac.seats",
             "crossing.toWindows",
             "crossing.toMac",
             BATCH_ACTION,
@@ -350,7 +349,6 @@ pub fn agents_in(command: &Command) -> usize {
         | Command::CrossingToMac(_) => 1,
         Command::MacStatus(_)
         | Command::MacSessions(_)
-        | Command::MacSeats(_)
         | Command::MacPresets(_)
         | Command::MacHistory(_)
         | Command::MacSettings(_)

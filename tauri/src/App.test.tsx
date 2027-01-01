@@ -46,30 +46,21 @@ test("the computer the person is on comes first, with the pin", () => {
   expect(fromWindows.indexOf(" Windows ")).toBeLessThan(fromWindows.indexOf(" Mac "));
 });
 
-test("the footer says it's a demonstration only in the demo, and Channels only when it answers", () => {
-  const both = renderToStaticMarkup(
-    <Shell here={windows} link="ligado" status={{ demo: true, channels: true }} />,
+test("the footer says it's a demonstration only in the demo", () => {
+  const shown = renderToStaticMarkup(
+    <Shell here={windows} link="ligado" status={{ demo: true }} />,
   );
-  expect(both).toContain("Demonstração");
-  expect(both).toContain("Mac · conectado");
-  expect(both).toContain("Channels conectado");
+  expect(shown).toContain("Demonstração");
+  expect(shown).toContain("Mac · conectado");
 
   const real = renderToStaticMarkup(
-    <Shell here={windows} link="ligado" status={{ demo: false, channels: true }} />,
+    <Shell here={windows} link="ligado" status={{ demo: false }} />,
   );
   expect(real).not.toContain("Demonstração");
-  expect(real).toContain("Channels conectado");
-
-  const noKiwi = renderToStaticMarkup(
-    <Shell here={windows} link="ligado" status={{ demo: false, channels: false }} />,
-  );
-  expect(noKiwi).not.toContain("Demonstração");
-  expect(noKiwi).not.toContain("Channels conectado");
-  expect(noKiwi).toContain("Mac · conectado");
+  expect(real).toContain("Mac · conectado");
 
   const notYet = renderToStaticMarkup(<Shell here={windows} link="ligado" />);
   expect(notYet).not.toContain("Demonstração");
-  expect(notYet).not.toContain("Channels conectado");
   expect(renderToStaticMarkup(<Shell here={mac} />)).toContain("Windows · conectado · visto agora");
 });
 

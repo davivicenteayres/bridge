@@ -15,12 +15,6 @@ struct FakeEloMac: EloMac {
                 shortID: "0f0f0f0f", sessionID: "0f0f0f0f-1111-4222-8333-444455556666", name: nil, cwd: "/Users/dev/code/web-server",
                 kind: .interactive, state: .working, pid: 4343, startedAt: Date(timeIntervalSince1970: 1_797_268_000)),
         ])
-    var channelSeats: ChannelSeats? = ChannelSeats(seats: [
-        ChannelSeat(
-            channel: "side-project", handle: "warm-koala", folder: "/Users/dev/code/side-project", pid: 4242,
-            session: "5af853de-38d0-483b-94c0-0f58eb87dc79", role: "builder", state: .waiting, task: .init(id: "T7", title: "Exportar em PDF"),
-            gate: .init(kind: "decision", ask: 57), link: "kiwi://open/0123456789abcdef0123456789abcdef?ask=57")
-    ])
 
     func host() async -> MacHostState {
         MacHostState(
@@ -28,7 +22,6 @@ struct FakeEloMac: EloMac {
     }
 
     func sessions() async -> BackgroundSessionList { list }
-    func seats() async -> ChannelSeats? { channelSeats }
     func history() async -> GameHistory { GameHistory(sessions: []) }
 
     var macSettings = MacSettings(
@@ -80,7 +73,6 @@ struct FakeEloMac: EloMac {
     @Test func readsEachReadAction() {
         #expect(Self.command(Self.request("mac.status", "{}")) == .macStatus)
         #expect(Self.command(Self.request("mac.sessions", "{}")) == .macSessions)
-        #expect(Self.command(Self.request("mac.seats", "{}")) == .macSeats)
         #expect(Self.command(Self.request("mac.presets", "{}")) == .macPresets)
         #expect(Self.command(Self.request("mac.history", "{}")) == .macHistory)
         #expect(Self.command(Self.request("mac.settings", "{}")) == .macSettings)
@@ -272,7 +264,7 @@ struct FakeEloMac: EloMac {
         let hello = EloConversation(mac: FakeEloMac()).opening()
         #expect(
             hello
-                == #"{"actions":["mac.status","mac.sessions","mac.seats","mac.history","mac.stuck","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
+                == #"{"actions":["mac.status","mac.sessions","mac.history","mac.stuck","mac.settings","elo.ping"],"bridge":"0.1.0","elo":1,"side":"mac","type":"hello"}"#
         )
     }
 
@@ -305,22 +297,6 @@ struct FakeEloMac: EloMac {
         #expect(sessions.contains(#""kind":"background""#))
         #expect(sessions.contains(#""kind":"terminal""#))
         #expect(sessions.contains(#""startedAt":"2026-12-14T"#))
-    }
-
-    @Test func seatsNeverCarryTheLinkOrTheFolder() async throws {
-        let talk = EloConversation(mac: FakeEloMac())
-        _ = await talk.receive(Self.hello)
-        let seats = try #require(await talk.receive(EloProtocolTests.request("mac.seats", "{}")).lines.first)
-        #expect(seats.contains(#""handle":"warm-koala""#))
-        #expect(seats.contains(#""needsPerson":true"#))
-        #expect(!seats.contains("kiwi://"))
-        #expect(!seats.contains("/Users/dev"))
-        var noChannels = FakeEloMac()
-        noChannels.channelSeats = nil
-        let other = EloConversation(mac: noChannels)
-        _ = await other.receive(Self.hello)
-        let none = try #require(await other.receive(EloProtocolTests.request("mac.seats", "{}")).lines.first)
-        #expect(none.contains(#""channels":false"#))
     }
 
     static func noKeys() -> EloKeyStore {

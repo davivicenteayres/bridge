@@ -182,7 +182,7 @@ public enum SessionError: Error, Sendable, Equatable, CustomStringConvertible {
 public struct BackgroundSessionsConfig: Sendable {
     public var macClaudePath: String = BackgroundSessionsConfig.findClaude()
     public var macJobs: URL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/jobs")
-    public var macKiwiPath: String = LocalChannels.findKiwi() ?? "kiwi"
+    public var macKiwiPath: String = OldKiwi.find() ?? "kiwi"
     public var listTimeout: Duration = .seconds(15)
     public var startTimeout: Duration = .seconds(90)
     public var stopTimeout: Duration = .seconds(30)

@@ -198,7 +198,7 @@ struct ComputerSection: View {
             } else {
                 ForEach(Self.sorted(agents)) { agent in
                     ThemeLine()
-                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask, nameWidth: nameWidth)
+                    AgentRow(agent: agent, computer: computer, presets: presets, nameWidth: nameWidth)
                 }
             }
             if !inTerminal.isEmpty {
@@ -212,7 +212,7 @@ struct ComputerSection: View {
                     .help("Agentes abertos numa janela de terminal. O botão de terminal leva até a aba deles. O \"Desligar tudo\" não mexe neles.")
                 ForEach(inTerminal) { agent in
                     ThemeLine()
-                    AgentRow(agent: agent, computer: computer, presets: presets, showsTask: showsTask, nameWidth: nameWidth)
+                    AgentRow(agent: agent, computer: computer, presets: presets, nameWidth: nameWidth)
                 }
             }
             if !background.isEmpty || sessions?.problem != nil {
@@ -237,8 +237,6 @@ struct ComputerSection: View {
 
     @Environment(AppModel.self) private var model
 
-    private var showsTask: Bool { (agents + inTerminal).contains { model.seat(of: $0, on: computer) != nil } }
-
     private static func sorted(_ agents: [Agent]) -> [Agent] {
         agents.sorted {
             ($0.project.localizedLowercase, $0.name.localizedLowercase, $0.pid) < ($1.project.localizedLowercase, $1.name.localizedLowercase, $1.pid)
@@ -252,14 +250,10 @@ struct AgentRow: View {
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
-    var showsTask = false
     let nameWidth: Double
 
     private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
-    private var seat: ChannelSeat? { model.seat(of: agent, on: computer) }
-    private var role: AgentRole? {
-        preset?.channelsRole.flatMap(AgentRole.init(rawValue:)) ?? agent.role ?? seat?.agentRole
-    }
+    private var role: AgentRole? { preset?.character ?? agent.role }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -283,52 +277,28 @@ struct AgentRow: View {
 
     private var line: some View {
         HStack(spacing: NameColumn.gap) {
-            AgentAvatar(role: role, asleep: seat?.state == .idle, alert: seat?.needsPerson == true)
-            AgentName(name: agent.name, width: nameWidth, hint: seat.map { "@\($0.handle) no canal \($0.channel)" })
+            AgentAvatar(role: role, asleep: agent.isResting, alert: agent.needsPerson)
+            AgentName(name: agent.name, width: nameWidth, hint: nil)
             Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: NameColumn.role * scale, alignment: .leading)
             Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
-                .frame(maxWidth: showsTask ? 170 * scale : .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .help(agent.displayCwd)
-            if showsTask {
-                taskText
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
             if agent.isInTerminal {
                 InTerminalBadge()
             }
-            if let seat, let state = seat.state {
-                AgentStateBadge(seat: seat, state: state, running: agent.runningSeconds)
-            } else {
-                if let shown = agent.shown {
-                    SessionStateBadge(shown: shown)
-                }
-                Label(Format.running(agent.runningSeconds), systemImage: "clock")
-                    .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
-                    .help("Há quanto tempo este agente está rodando")
+            if let shown = agent.shown {
+                SessionStateBadge(shown: shown)
             }
-            if let link = seat?.opens {
-                Button {
-                    model.openChannels(at: link)
-                } label: {
-                    Image(systemName: "bubble.left.and.text.bubble.right")
-                }
-                .buttonStyle(.glass)
-                .controlSize(.small)
-                .accessibilityLabel(link.says)
-                .help(link.says)
-            }
+            Label(Format.running(agent.runningSeconds), systemImage: "clock")
+                .scaledFont(.callout).monospacedDigit().foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
+                .help("Há quanto tempo este agente está rodando")
             if !agent.isInTerminal {
                 Button {
                     model.openAgent(agent, on: computer)
                 } label: {
-                    if showsTask {
-                        Image(systemName: computer == .mac ? "terminal" : "doc.on.doc")
-                    } else {
-                        Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
-                    }
+                    Label(computer == .mac ? "Abrir no terminal" : "Copiar comando", systemImage: computer == .mac ? "terminal" : "doc.on.doc")
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
@@ -342,11 +312,7 @@ struct AgentRow: View {
                 Button {
                     Task { await model.goToTerminal(agent) }
                 } label: {
-                    if showsTask {
-                        Image(systemName: "terminal")
-                    } else {
-                        Label("Ir pro terminal", systemImage: "terminal")
-                    }
+                    Label("Ir pro terminal", systemImage: "terminal")
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
@@ -356,92 +322,15 @@ struct AgentRow: View {
             if let session = model.session(of: agent, on: computer) {
                 MessageButton(session: session, computer: computer)
                 if SessionEnd.canEnd(session) {
-                    EndSessionButton(session: session, computer: computer, seat: seat)
+                    EndSessionButton(session: session, computer: computer)
                 }
             }
-        }
-    }
-
-    @ViewBuilder private var taskText: some View {
-        if let task = seat?.task {
-            Text(task.title).bold().help("\(task.id) · \(task.title)")
-        } else if seat?.state != nil {
-            Text("sem tarefa").foregroundStyle(.secondary)
-        } else {
-            Text("")
         }
     }
 
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-    }
-}
-
-struct AgentStateBadge: View {
-    @Environment(\.palette) private var palette
-    @Environment(AppModel.self) private var model
-    let seat: ChannelSeat
-    let state: ChannelSeat.State
-    let running: Int?
-
-    var body: some View {
-        if seat.needsPerson {
-            Button {
-                model.openChannels(at: seat.opens)
-            } label: {
-                badge
-            }
-            .buttonStyle(.plain)
-            .help(seat.needsPersonHint)
-            .accessibilityLabel("Precisa de você. \(seat.opens?.says ?? "Abrir o Channels")")
-        } else {
-            badge.help(help)
-        }
-    }
-
-    private var badge: some View {
-        Label(title, systemImage: symbol)
-            .scaledFont(.caption) { $0.bold() }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .foregroundStyle(state == .waiting && seat.needsPerson ? AnyShapeStyle(.decideText) : AnyShapeStyle(color))
-            .background(color.opacity(0.14), in: .capsule)
-            .contentShape(.capsule)
-    }
-
-    private var title: String {
-        switch state {
-        case .working: "trabalhando"
-        case .waiting: seat.needsPerson ? "precisa de você" : "esperando"
-        case .idle: "descansando"
-        }
-    }
-
-    private var symbol: String {
-        switch state {
-        case .working: "play.fill"
-        case .waiting: seat.needsPerson ? "exclamationmark" : "hourglass"
-        case .idle: "moon.fill"
-        }
-    }
-
-    private var color: Color {
-        switch state {
-        case .working: palette[.live]
-        case .waiting: seat.needsPerson ? palette[.decide] : .secondary
-        case .idle: .secondary
-        }
-    }
-
-    private var ran: String { "Rodando há \(Format.running(running))." }
-
-    private var help: String {
-        switch state {
-        case .working: "Trabalhando no canal \(seat.channel). \(ran)"
-        case .waiting: "Espera algo que não depende de você\(seat.gate?.text.map { ": \($0)" } ?? ""). \(ran)"
-        case .idle: "Sem tarefa no canal \(seat.channel). \(ran)"
-        }
     }
 }
 
@@ -474,7 +363,7 @@ struct SessionRow: View {
             .help(openHelp)
             MessageButton(session: session, computer: computer)
             if SessionEnd.canEnd(session) {
-                EndSessionButton(session: session, computer: computer, seat: model.seat(of: session, on: computer))
+                EndSessionButton(session: session, computer: computer)
             }
         }
         .padding(.horizontal, 16)
@@ -503,7 +392,6 @@ struct EndSessionButton: View {
     @Environment(AppModel.self) private var model
     let session: BackgroundSession
     let computer: Computer
-    var seat: ChannelSeat?
     @State private var asking = false
     @State private var ending = false
 

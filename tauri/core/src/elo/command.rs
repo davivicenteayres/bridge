@@ -53,8 +53,6 @@ pub enum Command {
     MacStatus(NoArgs),
     #[serde(rename = "mac.sessions")]
     MacSessions(NoArgs),
-    #[serde(rename = "mac.seats")]
-    MacSeats(NoArgs),
     #[serde(rename = "mac.presets")]
     MacPresets(NoArgs),
     #[serde(rename = "mac.history")]
@@ -116,7 +114,6 @@ impl Command {
         match self {
             Self::MacStatus(_) => "mac.status",
             Self::MacSessions(_) => "mac.sessions",
-            Self::MacSeats(_) => "mac.seats",
             Self::MacPresets(_) => "mac.presets",
             Self::MacHistory(_) => "mac.history",
             Self::MacSettings(_) => "mac.settings",

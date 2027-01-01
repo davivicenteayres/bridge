@@ -16,7 +16,6 @@ public enum Elo {
     public enum Action: String, Sendable, CaseIterable, Encodable {
         case macStatus = "mac.status"
         case macSessions = "mac.sessions"
-        case macSeats = "mac.seats"
         case macPresets = "mac.presets"
         case macHistory = "mac.history"
         case macStuck = "mac.stuck"
@@ -36,7 +35,7 @@ public enum Elo {
 
         public var changesTheMac: Bool {
             switch self {
-            case .macStatus, .macSessions, .macSeats, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge, .eloPing,
+            case .macStatus, .macSessions, .macPresets, .macHistory, .macStuck, .macSettings, .eloChallenge, .eloPing,
                 .eloPair, .eloComputer:
                 false
             case .sessionStart, .sessionStop, .sessionMessage, .macPark, .macResume, .crossingToWindows, .crossingToMac, .crossingToWindowsBatch:
@@ -200,7 +199,7 @@ public enum Elo {
     }
 
     public indirect enum Command: Sendable, Equatable {
-        case macStatus, macSessions, macSeats, macPresets, macHistory, macStuck, macSettings
+        case macStatus, macSessions, macPresets, macHistory, macStuck, macSettings
         case eloChallenge(Command)
         case eloPing
         case eloPair(Pair)
@@ -218,7 +217,6 @@ public enum Elo {
             switch self {
             case .macStatus: .macStatus
             case .macSessions: .macSessions
-            case .macSeats: .macSeats
             case .macPresets: .macPresets
             case .macHistory: .macHistory
             case .macStuck: .macStuck
@@ -315,7 +313,6 @@ public enum Elo {
             switch action {
             case .macStatus: return try none(data, decoder, .macStatus)
             case .macSessions: return try none(data, decoder, .macSessions)
-            case .macSeats: return try none(data, decoder, .macSeats)
             case .macPresets: return try none(data, decoder, .macPresets)
             case .macHistory: return try none(data, decoder, .macHistory)
             case .macStuck: return try none(data, decoder, .macStuck)

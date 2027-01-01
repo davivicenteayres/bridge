@@ -10,9 +10,6 @@ final class AppModel {
     var presetEditor = PresetEditor(presets: Preset.builtIns)
 
     private(set) var status: BridgeStatus?
-    private(set) var macSeats: ChannelSeats?
-    private(set) var windowsSeatsRead: WindowsSeatsRead = .off
-    var windowsSeats: ChannelSeats? { windowsSeatsRead.seats }
     private(set) var macSessions: BackgroundSessionList?
     private(set) var windowsSessions: BackgroundSessionList?
 
@@ -188,17 +185,11 @@ final class AppModel {
         if status.windows == .reachable, !isDemo { UserDefaults.standard.set(true, forKey: Self.homeAnswered) }
         switch status.mode {
         case .code:
-            async let seats = service.windowsSeats()
-            async let sessions = freshSessions(on: .windows, kept: windowsSessions)
-            let fresh = await sessions
-            windowsSeatsRead = (await seats).live(among: fresh.sessions)
-            windowsSessions = fresh
+            windowsSessions = await freshSessions(on: .windows, kept: windowsSessions)
         case .game:
-            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         case .offline, .unknown:
-            windowsSeatsRead = .off
             windowsSessions = nil
             sessionsRead[.windows] = nil
         }
@@ -207,10 +198,7 @@ final class AppModel {
     }
 
     private func refreshMacAgents() async {
-        async let seats = service.macSeats()
-        async let sessions = service.backgroundSessions(on: .mac)
-        let fresh = await sessions
-        macSeats = (await seats)?.live(among: fresh.sessions)
+        let fresh = await service.backgroundSessions(on: .mac)
         macSessions = fresh
         let shown = Set(SessionGroups(fresh.sessions, on: .mac).inTerminal.map(\.id))
         terminalNotices = terminalNotices.filter { shown.contains($0.key) }
@@ -266,32 +254,6 @@ final class AppModel {
             await refreshMacAgents()
             try? await Task.sleep(for: .seconds(3))
             await refreshMacAgents()
-        }
-    }
-
-    func seat(of agent: Agent, on computer: Computer) -> ChannelSeat? {
-        switch computer {
-        case .mac: macSeats?.seat(of: agent)
-        case .windows: windowsSeats?.seat(of: agent)
-        }
-    }
-
-    func seat(of session: BackgroundSession, on computer: Computer) -> ChannelSeat? {
-        switch computer {
-        case .mac: macSeats?.seat(of: session)
-        case .windows: windowsSeats?.seat(of: session)
-        }
-    }
-
-    var channelsConnected: Bool { macSeats != nil || windowsSeats != nil }
-
-    func openChannels(at link: ChannelsLink? = nil) {
-        guard !isDemo, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.kiwiinit.channels") else { return }
-        let configuration = NSWorkspace.OpenConfiguration()
-        if let link {
-            NSWorkspace.shared.open([link.url], withApplicationAt: app, configuration: configuration)
-        } else {
-            NSWorkspace.shared.openApplication(at: app, configuration: configuration)
         }
     }
 

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bridge_core::agents::{self, AgentsView, RESUME_MESSAGE, ShellStatus};
 use bridge_core::demo;
 use bridge_core::log::{BridgeLog, LoggingRunner};
-use bridge_core::session_end::{self, Confirmation, EndNotice, Kiwi};
+use bridge_core::session_end::{self, Confirmation, EndNotice};
 use bridge_core::sessions::{
     self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
     Session, SessionResume, Sessions, Woken,
@@ -24,7 +24,6 @@ use crate::settings::SettingsFile;
 
 pub struct Agents {
     sessions: Sessions,
-    kiwi: Kiwi,
     demo: bool,
     launcher: Arc<dyn TerminalLauncher>,
     desktop: Arc<dyn Desktop>,
@@ -50,16 +49,10 @@ impl Agents {
     pub fn logging_to(log: Arc<BridgeLog>) -> Self {
         let host = ClaudeHost::detect();
         let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
-        let kiwi = Kiwi::detect(
-            host.computer,
-            host.home.as_deref().map(Path::new),
-            runner.clone(),
-        );
         let mcp_config = mcp_config_in(host.home.as_deref());
         Self {
             sessions: Sessions::new(host.clone(), runner)
                 .with_accepter(Arc::new(PtyAccepter::new(host))),
-            kiwi,
             demo: false,
             launcher: Arc::new(NewConsole),
             desktop: system_desktop(),
@@ -71,8 +64,7 @@ impl Agents {
 impl Agents {
     pub fn demo(runner: Arc<dyn CommandRunner>) -> Self {
         Self {
-            sessions: demo::demo_sessions(Computer::current(), runner.clone()),
-            kiwi: Kiwi::new(demo::demo_kiwi(std::env::args()), runner),
+            sessions: demo::demo_sessions(Computer::current(), runner),
             demo: true,
             launcher: Arc::new(NoTerminal),
             desktop: Arc::new(demo::DemoDesktop),
@@ -117,19 +109,20 @@ fn refuse_parked(game: &WindowsGameMode, session_id: Option<&str>) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn shell_status(agents: State<'_, Agents>) -> Result<ShellStatus, String> {
-    Ok(ShellStatus {
-        demo: agents.demo,
-        channels: agents.kiwi.answers().await,
-    })
+pub fn shell_status(agents: State<'_, Agents>) -> ShellStatus {
+    ShellStatus { demo: agents.demo }
 }
 
 #[tauri::command]
 pub async fn list_agents(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
+    presets: State<'_, Presets>,
+    opened: State<'_, OpenedPresets>,
 ) -> Result<AgentsView, String> {
-    let mut view = agents::listed(&agents.sessions, &agents.kiwi).await;
+    let mut view = agents::listed(&agents.sessions).await;
+    let preset_of = opened.presets();
+    agents::wear_preset_roles(&mut view, |session| presets.role(&preset_of(session)?));
     agents::mark_parked(&mut view, &game.parked());
     Ok(view)
 }

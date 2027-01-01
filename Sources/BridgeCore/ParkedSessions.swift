@@ -142,15 +142,6 @@ public enum ParkedSessionsError: Error, Sendable, Equatable, CustomStringConvert
 }
 
 extension BackgroundSessions {
-    public func seats() async -> Result<[ChannelSeat], SessionError> {
-        let result = await run(.kiwi, ChannelSeats.arguments, in: nil, timeout: config.listTimeout)
-        if let error = Self.error(result, doing: "A lista de assentos") { return .failure(error) }
-        guard let seats = ChannelSeats.parse(result) else {
-            return .failure(.failed("O kiwi do \(device.label) respondeu num formato que não conheço."))
-        }
-        return .success(seats.seats)
-    }
-
     func giveOldSeatsBack(to back: [ParkedSession]) async -> [ParkedSession] {
         var left: [ParkedSession] = []
         for session in back {

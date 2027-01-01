@@ -3,25 +3,21 @@ import Testing
 @testable import BridgeCore
 
 private func agent(
-    _ name: String, pid: Int, state: ChannelSeat.State? = .working, needsPerson: Bool = false, minutes: Int = 10,
+    _ name: String, pid: Int, shown: BackgroundSession.Shown? = .working, minutes: Int = 10,
     cannot: String? = nil
 ) -> PonteAgent {
-    let listed = Agent(
+    var listed = Agent(
         pid: pid, block: "block:\(pid)", claudeSessionID: "sess-\(pid)", cwd: "/home/dev/code/side-project", args: name,
         runningSeconds: minutes * 60, sessionName: name)
-    let seat = state.map {
-        ChannelSeat(
-            channel: "app", handle: "h\(pid)", folder: listed.cwd, pid: pid, state: $0,
-            gate: needsPerson ? .init(kind: "decision", ask: 7, by: "owner") : nil)
-    }
-    return PonteAgent(agent: listed, seat: seat, cannotMove: cannot)
+    listed.shown = shown
+    return PonteAgent(agent: listed, cannotMove: cannot)
 }
 
 @Suite struct CrossingPlanTests {
     let b1 = agent("b1", pid: 1)
-    let b2 = agent("b2", pid: 2, state: .waiting, needsPerson: true)
+    let b2 = agent("b2", pid: 2, shown: .needsYou)
     let rev = agent("rev", pid: 3)
-    let exp = agent("exp", pid: 4, state: .idle)
+    let exp = agent("exp", pid: 4, shown: .waiting)
 
     @Test func everybodyComesAndWhoHasWorkGoesFirst() {
         let plan = CrossingPlan.make(agents: [b1, b2, rev, exp])
@@ -31,7 +27,7 @@ private func agent(
         #expect(plan.stayLines().isEmpty)
     }
 
-    @Test func anAgentWithoutATaskComesToo() {
+    @Test func anAgentWaitingForWorkComesToo() {
         let plan = CrossingPlan.make(agents: [exp])
         #expect(plan.coming.map(\.name) == ["exp"])
         #expect(plan.buttonTitle == "Trazer o exp pra cá")
@@ -69,8 +65,8 @@ private func agent(
         #expect(plan.stayLines().isEmpty)
     }
 
-    @Test func withoutChannelsEverybodyComes() {
-        let a = agent("b1", pid: 1, state: nil), b = agent("exp", pid: 2, state: nil)
+    @Test func whoseStateIsNotKnownComesToo() {
+        let a = agent("b1", pid: 1, shown: nil), b = agent("exp", pid: 2, shown: nil)
         let plan = CrossingPlan.make(agents: [a, b])
         #expect(plan.coming.map(\.name) == ["b1", "exp"])
         #expect(plan.staying.isEmpty)

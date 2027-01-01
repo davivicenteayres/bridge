@@ -27,7 +27,6 @@ test("a draft kept while the app changed the tab by itself is still there on the
       choices={choices}
       actions={restingActions}
       onMac={false}
-      channels={true}
       keeper={keeper}
     />,
   );

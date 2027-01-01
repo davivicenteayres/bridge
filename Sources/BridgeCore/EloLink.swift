@@ -375,7 +375,6 @@ public struct LiveEloMac: EloMac {
 
     public func host() async -> MacHostState { MacHost.current() }
     public func sessions() async -> BackgroundSessionList { await BackgroundSessions(device: .mac).list() }
-    public func seats() async -> ChannelSeats? { await LocalChannels().seats() }
     public func history() async -> GameHistory { GameHistory(sessions: GameHistoryStore().load()) }
     public func settings() async -> MacSettings {
         MacSettings(

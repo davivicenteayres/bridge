@@ -287,16 +287,6 @@ struct StatusFooter: View {
                 Text("· visto \(Format.ago(status.checkedAt))").scaledFont(.caption).foregroundStyle(.tertiary)
             }
             Spacer(minLength: 0)
-            if model.channelsConnected {
-                Label("Channels conectado", systemImage: "circle.fill")
-                    .scaledFont(.caption) { $0.bold() }
-                    .imageScale(.small)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 3)
-                    .foregroundStyle(.channels)
-                    .background(.channels.opacity(0.14), in: .capsule)
-                    .help("O Kiwi Channels diz a tarefa e o estado de cada agente. Sem ele, a Bridge funciona igual, só sem essas colunas.")
-            }
         }
     }
 

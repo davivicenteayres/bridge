@@ -8,7 +8,6 @@ use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
 use crate::history::HistoryStore;
 use crate::parked::{ParkedSeat, ParkedSession, ParkedSessions, ParkedStore};
 use crate::presets::PresetStore;
-use crate::session_end::SEAT_TOKEN;
 use crate::sessions::checks::{
     first_line, folder_problem, is_valid_session_id, is_valid_short_id, kept_name_problem,
 };
@@ -18,9 +17,12 @@ use crate::sessions::{
 use crate::stamp::Stamp;
 
 mod day_end;
+mod old_kiwi;
 
 pub use day_end::{DayEnd, DayEndAsk, DayEndStep, MacSide, end_the_day};
+pub use old_kiwi::find_kiwi;
 
+const SEAT_TOKEN: &str = "KIWI_SEAT_TOKEN";
 pub const RESUME_OPENING: &str = "O Windows voltou ao trabalho.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

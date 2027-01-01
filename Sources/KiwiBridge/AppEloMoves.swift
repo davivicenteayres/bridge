@@ -73,7 +73,7 @@ final class AppEloMoves: EloMoveTarget {
 
     private func show(_ agent: Agent?, _ direction: CrossingRun.Direction, on model: AppModel) -> String? {
         guard let agent else { return nil }
-        let shown = PonteAgent(agent: agent, seat: model.seat(of: agent, on: direction == .toMac ? .windows : .mac))
+        let shown = PonteAgent(agent: agent)
         guard let run = CrossingRun.showing(shown, direction, over: model.crossing) else { return nil }
         model.crossing = run
         return shown.id
