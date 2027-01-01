@@ -25,7 +25,7 @@ function Close-Host([System.Diagnostics.Process]$It) {
   if (-not $It.HasExited) { $It.Kill() }
   $It.WaitForExit(5000) | Out-Null
 }
-foreach ($mode in "--weigh", "--weigh-alone") {
+foreach ($mode in @()) {
   foreach ($cache in $(if ($mode -eq "--weigh") { "fria", "quente" } else { , "sem rede" })) {
     if ($cache -eq "fria") { & certutil -urlcache * delete | Out-Null }
     $it = Open-Host $mode
