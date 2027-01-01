@@ -546,6 +546,11 @@ jobs:
       - name: leave a print from an old build, for the smoke to clear
         working-directory: .
         run: mkdir -p tauri/target/smoke && echo old > tauri/target/smoke/bridge-old-build.png
+      - name: the app tells which window a console is in
+        shell: pwsh
+        working-directory: .
+        timeout-minutes: 5
+        run: ./scripts/test-console-of.ps1
       - name: open the app on Windows, read the window and close it
         id: smoke_windows
         shell: pwsh
