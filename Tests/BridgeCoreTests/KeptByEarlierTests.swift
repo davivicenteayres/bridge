@@ -117,7 +117,8 @@ struct KeptByEarlierTests {
         agent.oldSeat = seat
         let options = ["--model", "haiku"]
         let code = CodeSnapshot(branch: "main", base: String(repeating: "ab", count: 20), wip: String(repeating: "cd", count: 20))
-        let checkout = MacCheckout(head: "main", branchWas: String(repeating: "ab", count: 20))
+        var checkout = MacCheckout(head: "main", branchWas: String(repeating: "ab", count: 20))
+        checkout.isUntouched = true
         let file = CrossingFile(kind: .conversation, windowsPath: ".claude/a.jsonl", macPath: "/Users/dev/.claude/a.jsonl", optional: true)
         var back = WayBack(startedAt: when)
         back.joined = OldJoin(handle: "b1", seat: seat, files: [file])

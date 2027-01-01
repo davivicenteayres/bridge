@@ -88,8 +88,11 @@ public struct CrossingPlan: Sendable, Equatable {
 
     public static func filesLine(_ names: [String], on origin: String, verb: String) -> String? {
         guard !names.isEmpty else { return nil }
-        let owners = names.count == 1 ? "do \(names[0])" : names.dropLast().map { "do \($0)" }.joined(separator: ", ") + " e do \(names[names.count - 1])"
-        return "Os arquivos \(owners) ficam no \(origin). Só a conversa \(verb)."
+        return "Os arquivos \(owners(names)) ficam no \(origin). Só a conversa \(verb)."
+    }
+
+    static func owners(_ names: [String]) -> String {
+        names.count == 1 ? "do \(names[0])" : names.dropLast().map { "do \($0)" }.joined(separator: ", ") + " e do \(names[names.count - 1])"
     }
 
     public func stayLines(other: String = "Windows") -> [String] {

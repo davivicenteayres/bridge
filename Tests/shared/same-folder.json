@@ -1,0 +1,40 @@
+{
+  "title": "Há outro agente na mesma pasta",
+  "cases": [
+    {
+      "from": "Windows",
+      "comes": true,
+      "moving": [{ "name": "b1", "folder": "loja" }],
+      "others": [{ "name": "b5", "folder": "loja" }, { "name": "rev", "folder": "site" }],
+      "lines": ["O b5 também trabalha na pasta do b1 e fica no Windows. As mudanças sem commit dos dois vêm com o b1."]
+    },
+    {
+      "from": "Mac",
+      "comes": false,
+      "moving": [{ "name": "b1", "folder": "loja" }],
+      "others": [{ "name": "b5", "folder": "loja" }, { "name": "b6", "folder": "loja" }],
+      "lines": ["O b5 e o b6 também trabalham na pasta do b1 e ficam no Mac. As mudanças sem commit de todos vão com o b1."]
+    },
+    {
+      "from": "Mac",
+      "comes": true,
+      "moving": [
+        { "name": "b1", "folder": "loja" },
+        { "name": "b2", "folder": "site" },
+        { "name": "b3", "folder": "loja" }
+      ],
+      "others": [{ "name": "b5", "folder": "loja" }, { "name": "b6", "folder": "site" }],
+      "lines": [
+        "O b5 também trabalha na pasta do b1 e do b3 e fica no Mac. As mudanças sem commit de todos vêm com o b1.",
+        "O b6 também trabalha na pasta do b2 e fica no Mac. As mudanças sem commit dos dois vêm com o b2."
+      ]
+    },
+    {
+      "from": "Windows",
+      "comes": true,
+      "moving": [{ "name": "b1", "folder": "loja" }, { "name": "b2", "folder": "loja" }],
+      "others": [{ "name": "rev", "folder": "site" }],
+      "lines": []
+    }
+  ]
+}

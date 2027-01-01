@@ -1,7 +1,5 @@
 #[cfg(all(feature = "keys-from-the-bridge", not(debug_assertions)))]
 compile_error!("keys from the bridge are only for the proof and never ship");
-#[cfg(all(feature = "relay-trusts-the-system", not(debug_assertions)))]
-compile_error!("a relay trusted by the system list is only for the proof and never ships");
 
 pub mod about_you;
 pub mod account;
@@ -62,5 +60,6 @@ pub mod starting_again;
 pub mod terminal;
 pub mod told_names;
 pub mod touch;
+pub mod trust;
 pub mod visits;
 pub mod vouching;

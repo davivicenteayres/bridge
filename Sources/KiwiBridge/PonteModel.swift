@@ -61,6 +61,20 @@ extension AppModel {
         }
     }
 
+    var sharingOnWindows: [String] {
+        let coming = plan.coming.map(\.agent)
+        let moving = plan.coming.filter { !$0.filesStay }.map { SameFolder.One(name: $0.name, folder: $0.agent.cwd) }
+        let others = SameFolder.others(windowsSessions?.sessions ?? [], besides: Set(coming.map(\.claudeSessionID)))
+        return SameFolder.lines(moving, others: others, from: "Windows", comes: true)
+    }
+
+    var sharingOnMac: [String] {
+        let going = migrated
+        let moving = going.filter { !$0.record.agent.filesStay }.map { SameFolder.One(name: $0.agent.name, folder: $0.record.agent.macFolder) }
+        let others = SameFolder.others(macSessions?.sessions ?? [], besides: Set(going.map(\.record.agent.sessionID)))
+        return SameFolder.lines(moving, others: others, from: "Mac", comes: false)
+    }
+
     func bringHere() {
         guard busy.canCross, liveRefusal == nil else { return }
         let coming = plan.coming.filter { agent in
@@ -68,7 +82,7 @@ extension AppModel {
         }
         guard !coming.isEmpty else { return }
         let store = DefaultFolderStore()
-        let consent = BringConsent.asking(coming) { !isDemo && store.trustable() }
+        let consent = BringConsent.asking(coming, sharing: sharingOnWindows) { !isDemo && store.trustable() }
         let approved = crossingAgents.compactMapValues { try? $0.get() }
         bringNotice = nil
         bringAsk = consent

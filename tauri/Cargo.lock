@@ -476,6 +476,7 @@ dependencies = [
  "reqwest",
  "rustix",
  "rustls",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "tokio",

@@ -76,7 +76,7 @@ public struct MacCrossingSide: Sendable {
         if !existing.isEmpty { throw .refused("O Mac já tem uma cópia da conversa \(a.sessionID): nunca duas cópias.", twin: false) }
     }
 
-    func cleanRepo(_ a: CrossingAgent) async throws(CrossingError) {
+    func cleanRepo(_ a: CrossingAgent, orHas same: () async -> Bool) async throws(CrossingError) {
         let fm = FileManager.default
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: a.macFolder, isDirectory: &isDir), isDir.boolValue else {
@@ -84,7 +84,8 @@ public struct MacCrossingSide: Sendable {
         }
         let status = await git(a, ["status", "--porcelain"])
         guard status.succeeded else { throw .refused("\(a.macFolder) não é um repo git: \(Self.why(status))", twin: false) }
-        guard status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        if status.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        guard await same() else {
             throw .refused("O repo no Mac tem mudanças sem commit em \(a.macFolder): o código que vem do Windows precisa de um checkout limpo.", twin: false)
         }
     }
@@ -96,7 +97,7 @@ public struct MacCrossingSide: Sendable {
     }
 
     func placeCode(
-        _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult
+        _ a: CrossingAgent, _ code: CodeSnapshot, fetch: () async throws(CrossingError) -> CommandResult, orHas same: () async -> Bool
     ) async throws(CrossingError) -> MacCheckout {
         let fetched = try await fetch()
         guard fetched.succeeded else { throw .failed(.bringCode, "não consegui buscar o código do Windows: \(Self.why(fetched))") }
@@ -129,6 +130,10 @@ public struct MacCrossingSide: Sendable {
         let status = await git(a, ["status", "--porcelain"])
         guard status.succeeded, status.stdout.isEmpty else {
             _ = await git(a, ["update-ref", "-d", incomingRef(a)])
+            if status.succeeded, let untouched = checkout.untouched(by: code), await same() {
+                _ = await git(a, ["update-ref", "-d", parkedRef(a)])
+                return untouched
+            }
             let changed = "a pasta do projeto no Mac ganhou mudanças sem commit no meio da ida, e a Bridge não mexeu nelas"
             throw .failed(.bringCode, status.succeeded ? changed : Self.why(status))
         }
@@ -148,6 +153,7 @@ public struct MacCrossingSide: Sendable {
     }
 
     func undoBringCode(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(CrossingError) -> String? {
+        guard was.isUntouched != true else { return nil }
         let kept: String?
         do { kept = try await ProjectFolder(place: "Mac") { await git(a, $0) }.keepBeforeUndoing(a, code, was) } catch {
             throw .failed(.bringCode, "não desfiz o código no Mac, pra não apagar nada: \(error.why)")

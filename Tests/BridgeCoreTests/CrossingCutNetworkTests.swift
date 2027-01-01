@@ -19,8 +19,10 @@ final class CutWire: Sendable {
     let cut: Cut
     let isBlip: Bool
     let groups: [Int]?
+    let first: String?
 
-    init(at: Int = .max, _ cut: Cut = .beforeItArrives, isBlip: Bool = false, groups: [Int]? = nil) {
+    init(at: Int = .max, _ cut: Cut = .beforeItArrives, isBlip: Bool = false, groups: [Int]? = nil, first: String? = nil) {
+        self.first = first
         self.groups = groups
         self.at = at
         self.cut = cut
@@ -47,7 +49,7 @@ final class CutWire: Sendable {
         let (isDown, isNow) = state.withLock { s in
             if s.isDown { return (true, false) }
             s.count += 1
-            guard s.hitOn == nil, s.count == at else { return (false, false) }
+            guard s.hitOn == nil, s.count == at || first.map({ "\(what) ".hasPrefix("\($0) ") }) == true else { return (false, false) }
             s.hitOn = what
             s.isDown = !isBlip
             return (false, true)
@@ -270,23 +272,18 @@ struct WindowsOverWire: NativeWindows {
     }
 
     @Test(arguments: ["remove", "git update-ref"]) func leavingWindowsOneHalfThatFailsDoesNotStopTheOther(cut: String) async throws {
-        var found = false
-        for at in 1...12 where !found {
-            let wire = CutWire(at: at, .beforeItArrives, isBlip: true)
-            let world = try await NativeWorld { WindowsOverWire(windows: $0, wire: wire) }
-            defer { try? FileManager.default.removeItem(atPath: world.root) }
-            let base = try await world.windowsGit("git rev-parse HEAD")
-            _ = try await world.windowsGit("git add -A && git commit -qm wip")
-            let wip = CodeSnapshot(branch: "t12-fix", base: base, wip: try await world.windowsGit("git rev-parse HEAD"))
-            _ = await world.windows.stop("7f3c2a10")
-            let said = await world.ops.releaseWindows(world.agent, wip)
-            guard let hit = wire.hitOn, hit == cut || hit.hasPrefix("\(cut) ") else { continue }
-            found = true
-            let keepsTalk = cut == "remove"
-            #expect(world.onWindows(nativeConversation) == keepsTalk)
-            #expect((try await world.windowsGit("git rev-parse HEAD") == base) == keepsTalk)
-            #expect(said.count == 1 && said[0].contains(keepsTalk ? "A conversa ficou também no Windows" : "ficou com o commit WIP"), "\(said)")
-        }
-        #expect(found)
+        let wire = CutWire(.beforeItArrives, isBlip: true, first: cut)
+        let world = try await NativeWorld { WindowsOverWire(windows: $0, wire: wire) }
+        defer { try? FileManager.default.removeItem(atPath: world.root) }
+        let base = try await world.windowsGit("git rev-parse HEAD")
+        _ = try await world.windowsGit("git add -A && git commit -qm wip")
+        let wip = CodeSnapshot(branch: "t12-fix", base: base, wip: try await world.windowsGit("git rev-parse HEAD"))
+        _ = await world.windows.stop("7f3c2a10")
+        let said = await world.ops.releaseWindows(world.agent, wip)
+        #expect(wire.hitOn != nil)
+        let keepsTalk = cut == "remove"
+        #expect(world.onWindows(nativeConversation) == keepsTalk)
+        #expect((try await world.windowsGit("git rev-parse HEAD") == base) == keepsTalk)
+        #expect(said.count == 1 && said[0].contains(keepsTalk ? "A conversa ficou também no Windows" : "ficou com o commit WIP"), "\(said)")
     }
 }

@@ -43,9 +43,6 @@ use iroh::{RelayUrl, SecretKey};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 const ACCOUNTS: Option<&str> = option_env!("KIWIBRIDGE_ACCOUNTS");
-const NO_TRUST_LIST: &str = "falta a lista de certificados de confiança deste sistema, e sem ela \
-                             não chego ao servidor. Instale o pacote ca-certificates e abra \
-                             outra vez.";
 
 pub fn run() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -191,11 +188,6 @@ async fn serve(
     closed: impl Future<Output = ExitCode>,
 ) -> ExitCode {
     let relays = relays_for(mode, ACCOUNTS);
-    if let Some(place) = relays.first()
-        && !can_ask(place.as_str())
-    {
-        say(NO_TRUST_LIST);
-    }
     let Some(data) = data_folder() else {
         eprintln!("bridge-host: não achei a pasta de dados deste usuário.");
         return ExitCode::FAILURE;
@@ -432,10 +424,6 @@ fn relays_for(mode: Mode, accounts: Option<&str>) -> Vec<RelayUrl> {
     one.into_iter().collect()
 }
 
-fn can_ask(place: &str) -> bool {
-    Web::new(place).is_some()
-}
-
 fn first_public_relay() -> Option<RelayUrl> {
     let all: Vec<RelayUrl> = iroh::defaults::prod::default_relay_map().urls();
     all.into_iter().min()
@@ -565,10 +553,7 @@ mod terminal {
         why_not, yes,
     };
 
-    use super::{
-        ACCOUNTS, NO_TRUST_LIST, ask_the_logins, by_the_bridge, can_ask, list_folder, now, open,
-        say,
-    };
+    use super::{ACCOUNTS, ask_the_logins, by_the_bridge, list_folder, now, open, say};
 
     const CLOSES_IN: usize = 100;
     const LOOKS_EVERY: Duration = Duration::from_millis(200);
@@ -640,12 +625,8 @@ mod terminal {
                 ExitCode::FAILURE
             };
         }
-        let Some(accounts) = ACCOUNTS else {
+        if ACCOUNTS.is_none() {
             eprintln!("bridge-host: esta versão ainda não tem login.");
-            return ExitCode::FAILURE;
-        };
-        if command != Command::StartOver && !can_ask(accounts) {
-            eprintln!("bridge-host: {NO_TRUST_LIST}");
             return ExitCode::FAILURE;
         }
         let place = match place() {
