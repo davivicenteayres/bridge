@@ -1136,7 +1136,7 @@ if ($Demo) {
   }
   $tight = Open-Bridge @("--demo", "--section", "bridge", "--demo-computer", "hubFull", "--demo-text-size", "maximo")
   try {
-    $bring = "Trazer o @exp pra c$([char]0xE1)"
+    $bring = "Trazer o web-server-exp pra c$([char]0xE1)"
     $page = Wait-Page $tight { param($seen) $seen -contains $bring -and @($seen | Where-Object { $_.Contains("batem") }).Count -gt 0 } "com seis computadores e um aviso, no texto Máximo"
     $box = Set-ShotFrame $tight "com seis computadores e um aviso, no texto Máximo" 916 600
     Save-Screen (Join-Path $shots "bridge-windows-computer-hubFull-maximo-900-$sha.png") $box
