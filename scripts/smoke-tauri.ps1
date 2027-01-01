@@ -1101,6 +1101,8 @@ if ($Demo) {
       @{ Word = "hub"; Says = "Juntar computador" },
       @{ Word = "hubOther"; Says = "docs-b2" },
       @{ Word = "hubFull"; Says = "Loja" },
+      @{ Word = "hubThree"; Says = "Torre" },
+      @{ Word = "hubFive"; Says = "Ligado a Torre" },
       @{ Word = "hubForget"; Says = "Vai vender ou dar" },
       @{ Word = "hubOne"; Says = "na sua conta" },
       @{ Word = "hubAway"; Says = "docs-b2" },
