@@ -121,7 +121,6 @@ fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
 #[ignore = "opens a real Windows program and a real Linux one in two networks: only the CI runs it"]
 fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
     let (home, server) = (the_windows(), the_linux());
-    same_project(&home, &server);
     let (mut home, mut server) = (home.opens(), server.opens());
 
     step("entrar na mesma conta, e um número errado não junta");
@@ -196,6 +195,14 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         &json!({"sendAway": {"to": on, "agent": first, "landing": there}}),
     );
     assert_eq!(home.agent("docs-1"), None);
+    assert_eq!(server.id_of("docs-1"), first);
+
+    step("com commits que só existem no Linux, trazer só a conversa é recusado");
+    same_project(&home.place, &server.place);
+    let alone = home.wants(&json!({"bringHere": {"from": on, "agent": first, "landing": here}}));
+    let (word, said) = asks_first(&mut home, alone);
+    assert_eq!(word, "ended", "{said}");
+    assert_eq!(said["moved"]["stayed"]["refused"], "codeToSend", "{said}");
     assert_eq!(server.id_of("docs-1"), first);
 
     step("trazer com o código: abre numa pasta à parte, e o projeto daqui fica como estava");
