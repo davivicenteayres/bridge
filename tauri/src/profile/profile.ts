@@ -190,7 +190,8 @@ const refusals: Partial<Record<AccountWhy, string>> = {
   mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar.",
   noServer: "Sem ligação com o servidor. Confira a internet e tente de novo.",
   noAnswer: "O servidor não respondeu. Tente de novo.",
-  moving: "Há um agente mudando de computador. Espere ele chegar e tente de novo.",
+  moving:
+    "Há um agente mudando de computador. Espere ele chegar ou, se ele parou, resolva no cartão dele, e tente de novo.",
   busy: "Outro pedido está em andamento. Espere ele acabar.",
 };
 

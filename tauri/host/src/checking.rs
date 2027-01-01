@@ -21,6 +21,7 @@ mod tests;
 #[derive(Debug, PartialEq, Eq)]
 pub enum NotYet {
     DoesNotRead(String),
+    JournalTorn,
     NotNow(&'static str),
 }
 
@@ -44,13 +45,16 @@ pub fn reads_all(folder: &Path, crossings: &Path) -> Result<Roster<Keyring>, Not
         Err(LedgerError::AlreadyOpen) => Err(NotYet::NotNow(
             "outro bridge-host tem abertas as mudanças de agentes",
         )),
-        _ => Err(NotYet::DoesNotRead(
-            "não li as mudanças de agentes guardadas".to_owned(),
-        )),
+        _ => Err(NotYet::JournalTorn),
     }
 }
 
 pub fn reads_a_copy(folder: &Path, crossings: &Path, aside: &Path) -> Result<(), NotYet> {
+    copies_and_reads(folder, crossings, aside)
+        .or_else(|_| copies_and_reads(folder, crossings, aside))
+}
+
+fn copies_and_reads(folder: &Path, crossings: &Path, aside: &Path) -> Result<(), NotYet> {
     let failed = |_| NotYet::NotNow("não consegui copiar os dados para os conferir");
     drop_the_copy(aside).map_err(failed)?;
     let (list, moves) = (aside.join("computers"), aside.join("crossings"));

@@ -186,7 +186,7 @@ public struct AccountProfile: Sendable {
         case .mayNotCancel: "Só um dos computadores mais antigos da conta pode cancelar."
         case .noServer: "Sem ligação com o servidor. Confira a internet e tente de novo."
         case .noAnswer: "O servidor não respondeu. Tente de novo."
-        case .moving: "Há um agente mudando de computador. Espere ele chegar e tente de novo."
+        case .moving: "Há um agente mudando de computador. Espere ele chegar ou, se ele parou, resolva no cartão dele, e tente de novo."
         case .busy: "Outro pedido está em andamento. Espere ele acabar."
         default: "Não deu certo, e nada mudou. Tente de novo."
         }

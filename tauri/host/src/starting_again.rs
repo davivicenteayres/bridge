@@ -151,3 +151,15 @@ fn unless_missing(done: io::Result<()>) -> io::Result<()> {
         done => done,
     }
 }
+
+#[cfg(test)]
+mod kept_by_earlier {
+    use super::*;
+    use crate::frozen;
+
+    #[test]
+    fn who_was_to_be_let_go_by_every_earlier_bridge_still_reads() {
+        let now = ["a", "b"].map(|it| CrossingId::new(&it.repeat(32)).unwrap());
+        frozen::still_reads("let-go", &now.to_vec());
+    }
+}

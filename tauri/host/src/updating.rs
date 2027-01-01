@@ -44,6 +44,7 @@ pub enum Done {
 pub enum Refused {
     Busy,
     DoesNotRead,
+    JournalTorn,
     Older,
     Crossing,
     NotOurs,
@@ -64,6 +65,7 @@ pub trait World {
     fn looks_at(&self, program: &Path) -> Result<(), Refused>;
     fn closes_the_door(&self) -> Result<(), Refused>;
     fn stops(&self) -> bool;
+    fn is_still_free(&self) -> Result<(), Refused>;
     fn starts(&self) -> bool;
     fn answers(&self, sum: &str) -> bool;
     fn runs(&self, sum: &str) -> bool;
@@ -184,6 +186,25 @@ fn opens(world: &impl World, sum: &str) -> bool {
     world.starts() && world.answers(sum)
 }
 
+pub fn alone(places: &Places) -> Result<File, Refused> {
+    let lock = File::create(places.ours.join(LOCK)).map_err(|_| Refused::NotWritten)?;
+    lock_soon(&lock).map_err(|_| Refused::Busy)?;
+    Ok(lock)
+}
+
+fn clears(world: &impl World) -> Result<(), Refused> {
+    world.closes_the_door()?;
+    let cleared = if world.stops() {
+        world.is_still_free()
+    } else {
+        Err(Refused::System)
+    };
+    if cleared.is_err() {
+        let _ = world.starts();
+    }
+    cleared
+}
+
 pub fn install(
     world: &impl World,
     places: &Places,
@@ -196,8 +217,7 @@ pub fn install(
     if let Some(folder) = places.unit.parent() {
         fs::create_dir_all(folder).map_err(|_| Refused::NotWritten)?;
     }
-    let lock = File::create(places.ours.join(LOCK)).map_err(|_| Refused::NotWritten)?;
-    lock_soon(&lock).map_err(|_| Refused::Busy)?;
+    let _alone = alone(places)?;
     let new = sum_of(from).map_err(|_| Refused::Unknown)?;
     let went_back = finish_the_last(world, places)?;
     let here = sum_if_there(&places.program())?;
@@ -246,7 +266,11 @@ fn adopt(world: &impl World, places: &Places, unit: &str, sum: &str) -> Result<D
         settle(places, sum)?;
         return Ok(Done::AlreadyThere);
     }
-    world.closes_the_door()?;
+    if places.unit.exists() {
+        clears(world)?;
+    } else {
+        world.closes_the_door()?;
+    }
     if !is_same {
         write(&places.unit, unit.as_bytes(), 0o644).map_err(|_| Refused::NotWritten)?;
         after(world, Step::UnitWritten)?;
@@ -292,13 +316,11 @@ fn replace(
         after(world, Step::Swapped)?;
         return adopt(world, places, unit, new);
     };
-    world.closes_the_door()?;
-    if !world.stops() {
-        return Err(Refused::System);
-    }
+    clears(world)?;
     after(world, Step::Stopped)?;
-    if let Err(why) = swap(world, places, unit, before, new) {
-        if why != Refused::Cut && places.read_note().is_ok_and(|it| it.is_none()) {
+    if let Err(why) = swap(world, places, unit, before.clone(), new) {
+        if why != Refused::Cut && sum_of(&places.program()).is_ok_and(|it| it == before) {
+            let _ = delete(&places.note());
             let _ = world.starts();
         }
         return Err(why);
