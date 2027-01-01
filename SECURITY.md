@@ -96,7 +96,7 @@ The accounts server only exists so your computers can find each other. The relay
 - The conversation and its saved results may contain what the agent read, secrets included.
 - **The same agent can end up running on both computers, if you tell it to.** "Start here anyway" is for when the other one doesn't answer, and the screen says beforehand what may happen.
 - An agent that couldn't leave Claude's list may still wake between the last check and its start on the other computer. Bridge checks again at the end and names it.
-- When undoing a return to the home Windows, Bridge restores the repository there with `git reset --hard` and `git clean -fd`. A file created there during the move is lost.
+- **What someone changes in the project folder during a move is not deleted,** between the Mac and the home Windows. In the folder the agent leaves, if anything changed meanwhile, Bridge cleans nothing and says so. Before undoing in the folder where it arrived, Bridge keeps everything there in a commit under `refs/kiwibridge/guardado/` and says which; if it can't, it doesn't undo the code. Two gaps remain: what is written between that check and the next command, and a file that git both tracks and ignores, deleted by the agent and created again by someone else.
 - The record of a move made by an old version may hold a token from that version. Bridge gives it back once, never on the command line, when the agent returns or the move is undone. New versions write no token.
 
 ## The Mac and the home Windows

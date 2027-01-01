@@ -49,6 +49,8 @@ final class FakeNativeWindows: NativeWindows {
         var refusesToLeave = false
         var isDead = false
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
+        var onStop: (@Sendable () async -> Void)?
         var cut = CutAfterCommit()
     }
 
@@ -225,6 +227,7 @@ final class FakeNativeWindows: NativeWindows {
 
     func stop(_ shortID: String) async -> SessionError? {
         guard goes("stop") else { return .failed("o Windows não respondeu") }
+        await state.withLock { $0.onStop }?()
         note("stop \(shortID)")
         if shortID == copyShortID { return state.withLock { $0.copyWontStop } ? .failed("a cópia não parou") : nil }
         state.withLock { s in
@@ -236,6 +239,7 @@ final class FakeNativeWindows: NativeWindows {
     }
 
     func resume(_ request: SessionResume) async -> Result<StartedSession, SessionError> {
+        await state.withLock { $0.meanwhile }?()
         guard goes("resume") else { return .failure(.failed("o Windows não respondeu")) }
         let job = FileManager.default.fileExists(atPath: jobFolder)
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
@@ -270,6 +274,8 @@ final class FakeMac: CommandRunner {
         var worktree: String?
         var cut = CutAfterCommit()
         var pulse: (@Sendable (String) -> Bool)?
+        var meanwhile: (@Sendable () async -> Void)?
+        var onStop: (@Sendable () async -> Void)?
         var isDead = false
     }
 
@@ -294,6 +300,8 @@ final class FakeMac: CommandRunner {
         }
         guard executable == "/bin/zsh", arguments.count > 6 else { return CommandResult(exitCode: 99, stderr: "sem regra: \(executable)") }
         let claude = arguments.dropFirst(6).map(plainWord)
+        if claude.first == "--resume" { await state.withLock { $0.meanwhile }?() }
+        if claude.first == "stop" { await state.withLock { $0.onStop }?() }
         guard state.withLock({ $0.pulse })?("mac \(claude.first ?? "")") ?? true else { return CommandResult(exitCode: 1, stderr: "a Bridge fechou") }
         switch claude.first {
         case "agents":

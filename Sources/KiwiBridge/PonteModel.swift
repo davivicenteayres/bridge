@@ -137,7 +137,9 @@ extension AppModel {
         case .step(let step): crossing?.states[agent.id] = .crossing(step.title)
         case .stepDone: break
         case .undoing: crossing?.states[agent.id] = .returning
-        case .arrived: crossing?.states[agent.id] = .arrived
+        case .arrived(let record):
+            crossing?.states[agent.id] = .arrived
+            crossing?.undoProblems += record.warnings
         case .returned(let error, let problems):
             crossing?.states[agent.id] = .returned(error.description)
             crossing?.undoProblems += problems
