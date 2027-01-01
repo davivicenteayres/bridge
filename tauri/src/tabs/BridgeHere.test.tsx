@@ -6,7 +6,14 @@ import type { AgentLine, AgentsState } from "../agents.ts";
 import type { AgentCount } from "../bridge/windowsMode.ts";
 import { demo } from "../demo.ts";
 import type { Here } from "../here.ts";
-import { BridgeTab, herePlace, inTerminalHere, isOnThePonte, looking } from "./BridgeTab.tsx";
+import {
+  BridgeTab,
+  herePlace,
+  inTerminalHere,
+  isOnThePonte,
+  looking,
+  SameFolderCard,
+} from "./BridgeTab.tsx";
 import { unlinked, type MacView } from "../mac/macView.ts";
 import { nameParts } from "../shell/MiddleName.tsx";
 
@@ -310,6 +317,27 @@ test("with the Mac linked only through the account, the buttons of this Windows 
   expect(html.indexOf("data-mode-buttons")).toBeGreaterThan(html.indexOf("o painel do Mac"));
   expect(html).toContain("O Mac está ligado pela internet");
   expect(under(false)).not.toContain("data-mode-buttons");
+});
+
+test("before bringing, the bridge says who else works in that folder and asks", () => {
+  const terminal = { ...visitor, session: "", name: "b5", comes: false, inTerminal: true };
+  const near = (project: string) =>
+    renderToStaticMarkup(
+      <BridgeTab
+        here={windows}
+        demo={demo}
+        sessions={seen([])}
+        mac={{ ...busyMac, card: [visitor, { ...terminal, project }] }}
+        modeButtons={marked}
+      />,
+    );
+  const warning = `O b5 também trabalha na pasta do ${visitor.name} e fica no Mac. As mudanças sem commit dos dois vêm com o ${visitor.name}.`;
+  expect(near(visitor.project)).toContain(warning);
+  expect(near("outro")).not.toContain("também trabalha");
+  const asked = renderToStaticMarkup(
+    <SameFolderCard lines={[warning]} onBring={() => undefined} onCancel={() => undefined} />,
+  );
+  for (const word of [warning, "Cancelar", "Trazer mesmo assim"]) expect(asked).toContain(word);
 });
 
 test("away from home, nothing under the panel brings an agent over the bridge of home", () => {
