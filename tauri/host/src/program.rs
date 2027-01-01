@@ -667,6 +667,8 @@ mod terminal {
     const MAY_NEED_SUDO: &str = "Para continuar depois de sair do SSH, este sistema pode pedir \
                                  administrador. Se pedir, digo o comando.";
     const OPENS_IN: Duration = Duration::from_secs(45);
+    const HAS_NO_SERVER: &str = "Esta versão foi feita sem o endereço do servidor da Bridge, e por \
+                                 isso não se instala. Nada mudou.";
     const NEEDS_SUDO: &str = "Falta uma coisa: quando você sair, o sistema fecha a Bridge. Para \
                               ela continuar: sudo loginctl enable-linger \"$USER\"";
 
@@ -714,6 +716,10 @@ mod terminal {
         }
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if let Command::Install { sets_aside } = command {
+            if ACCOUNTS.is_none() {
+                Out.say(HAS_NO_SERVER);
+                return ExitCode::FAILURE;
+            }
             if !is_joined {
                 Out.say(NOT_JOINED);
                 return ExitCode::FAILURE;
