@@ -63,6 +63,12 @@ jobs:
           echo "RESULTADO owner:accepted: passou, como devia"
           if scripts/home-buttons-mac.sh out/kb-prova out/fake-claude clicks; then echo "RESULTADO owner:clicks: E NÃO DEVIA passar"; exit 1; fi
           echo "RESULTADO owner:clicks: falhou, como devia"
+          code=0
+          scripts/delete-asks-mac.sh >"$RUNNER_TEMP/delete.log" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/delete.log"
+          if [ "$code" = 0 ]; then echo "RESULTADO owner:delete: E NÃO DEVIA passar"; exit 1; fi
+          grep -q "o pedido de apagar seguiu antes de alguém confirmar" "$RUNNER_TEMP/delete.log" || { echo "RESULTADO owner:delete: falhou por outra razão, E NÃO DEVIA"; exit 1; }
+          echo "RESULTADO owner:delete: falhou, como devia"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -79,7 +85,7 @@ jobs:
       matrix:
         include:
           - name: bom
-            what: "bom:clicks bom:waits"
+            what: "bom:clicks bom:waits bom:delete"
           - name: cliques-estragados
             what: "marked:clicks worktree:clicks refresh:clicks resume:buttons"
           - name: esperas-estragadas
@@ -104,7 +110,7 @@ jobs:
             ditto -x -k "apps/$app.zip" build/app.noindex
             echo "=== $app, $half"
             code=0
-            if [ "$half" = buttons ]; then scripts/buttons-mac.sh; else scripts/home-buttons-mac.sh apps/kb-prova apps/fake-claude "$half"; fi || code=$?
+            if [ "$half" = buttons ]; then scripts/buttons-mac.sh; elif [ "$half" = delete ]; then scripts/delete-asks-mac.sh; else scripts/home-buttons-mac.sh apps/kb-prova apps/fake-claude "$half"; fi || code=$?
             mv build/prints "$RUNNER_TEMP/$app-$half"
             case "$app-$code" in
               bom-0) echo "RESULTADO $one: passou, como devia" ;;
@@ -113,7 +119,7 @@ jobs:
             esac
           done
           mkdir -p fotos
-          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons fotos/ 2>/dev/null || true
+          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons "$RUNNER_TEMP"/*-delete fotos/ 2>/dev/null || true
           exit "$wrong"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
