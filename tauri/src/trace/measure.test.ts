@@ -334,3 +334,9 @@ test("a drag goes from the first place to the last, and a window that barely mov
   expect(handRests(places, last + 299)).toBe(false);
   expect(handRests(places, last + 300)).toBe(true);
 });
+
+test("o núcleo conhece cada aquecimento que a página mede, ou recusaria o relatório inteiro", () => {
+  const core = readFileSync(new URL("../../core/src/trace.rs", import.meta.url), "utf8");
+  for (const name of Object.keys(NO_WARM).filter((key) => key !== "firstFrameMs"))
+    expect(core).toContain(`pub ${name}: Option<WarmMark>,`);
+});
