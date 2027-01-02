@@ -83,12 +83,30 @@ def plain(text):
     return re.sub(r"[^\w]", "", text.lower().translate(ALIKE))
 
 
-def cuts(lines, seen):
+def given(token, names):
+    before, after = (plain(part) for part in DOTS.split(token, maxsplit=1))
+    return len(before) > 1 and any(name.startswith(before) and name.endswith(after) for name in names)
+
+
+def unnoised(line, seen, ends):
+    line = DOTS.sub("…", line)
+    for text in sorted((DOTS.sub("…", one) for one in seen if DOTS.search(one)), key=len, reverse=True):
+        line = line.replace(text, " ")
+    names = {plain(text) for text in seen if "-" in text and " " not in text}
+    line = " ".join(token for token in line.split() if "…" not in token or not given(token, names))
+    if "…" not in line or len(plain(line)) < 2 or (line.endswith("…") and plain(line) in ends):
+        return None
+    return line
+
+
+def cuts(lines, seen, ends=frozenset()):
     dotted = [[plain(part) for part in DOTS.split(text)] for text in seen if DOTS.search(text)]
     for line in lines:
         if "\t" in line:
             text, *about = line.split("\t")
             yield text, " · ".join(about)
+            continue
+        if (line := unnoised(line, seen, ends)) is None:
             continue
         before, after = (plain(part) for part in DOTS.split(line, maxsplit=1))
         if any(one[at].endswith(before[-12:]) and one[at + 1].startswith(after[:12]) for one in dotted for at in range(len(one) - 1)):
@@ -111,10 +129,11 @@ def main():
     if len(seen) < 5:
         sys.exit(f"find-portuguese: em {screen} só li {len(seen)} texto(s): assim não provo nada.")
     why, kept = finder(phrases()), allowed()
+    ends = {plain(en) for _, en in phrases() if en.endswith(".")}
     left = {text: reason for text in dict.fromkeys(seen) if (reason := why(text, kept))}
     for text, reason in left.items():
         print(f"{screen}: '{text}' {reason}")
-    short = list(cuts([line for one in cut for line in pathlib.Path(one).read_text(encoding="utf-8").splitlines() if line.strip()], seen))
+    short = list(cuts([line for one in cut for line in pathlib.Path(one).read_text(encoding="utf-8").splitlines() if line.strip()], seen, ends))
     for text, about in short:
         print(f"{screen}: '{text}' está cortado: {about}")
     sys.exit(1 if left or short else 0)

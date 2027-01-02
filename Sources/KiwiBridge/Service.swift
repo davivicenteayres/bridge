@@ -185,8 +185,8 @@ final class DemoService: BridgeService {
                     if Task.isCancelled { break }
                     let state: StepState =
                         switch step {
-                        case .listSessions: .done("4 rodando, 1 dormindo")
-                        case .stopSessions: .done("4 parados")
+                        case .listSessions: .done(Words.ModeRun.counts(running: "4", sleeping: "1"))
+                        case .stopSessions: .done(Words.ModeRun.stopped(total: "4"))
                         case .resumeSessions: .done("5 de 5")
                         default: .done(nil)
                         }

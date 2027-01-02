@@ -160,6 +160,24 @@ struct ComputerSection: View {
 
     private var nameWidth: Double { NameColumn.width(of: (agents + inTerminal).map(\.name), scale: scale) }
 
+    @State private var room = Double.infinity
+    @State private var wanted = 0.0
+
+    private var probes: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(agents + inTerminal) { AgentRow(agent: $0, computer: computer, presets: presets, nameWidth: nameWidth, isProbe: true) }
+        }
+        .fixedSize()
+        .onGeometryChange(for: Double.self) {
+            $0.size.width
+        } action: {
+            wanted = $0
+        }
+        .hidden()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+
     private var background: [BackgroundSession] {
         groups.others
             .sorted { ($0.label.localizedLowercase, $0.startedAt) < ($1.label.localizedLowercase, $1.startedAt) }
@@ -236,6 +254,13 @@ struct ComputerSection: View {
                 }
             }
         }
+        .onGeometryChange(for: Double.self) {
+            $0.size.width
+        } action: {
+            room = $0
+        }
+        .background(alignment: .topLeading) { Color.clear.frame(width: 0, height: 0).overlay(alignment: .topLeading) { probes } }
+        .environment(\.saysButtons, wanted <= room)
         .cardGlass(in: .rect(cornerRadius: 18))
     }
 
@@ -248,13 +273,34 @@ struct ComputerSection: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var saysButtons = true
+}
+
+private struct RowButtonWords: LabelStyle {
+    let saysIt: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon
+            if saysIt { configuration.title }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
 struct AgentRow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.textScale) private var scale
+    @Environment(\.saysButtons) private var saysButtons
     let agent: Agent
     let computer: Computer
     let presets: [Preset]
     let nameWidth: Double
+    var isProbe = false
+
+    private var words: RowButtonWords { RowButtonWords(saysIt: isProbe || saysButtons) }
 
     private var preset: Preset? { model.preset(of: agent, on: computer, among: presets) }
     private var role: AgentRole? { preset?.character ?? agent.role }
@@ -262,7 +308,7 @@ struct AgentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             line
-            if let notice = model.terminalNotices[agent.id] {
+            if !isProbe, let notice = model.terminalNotices[agent.id] {
                 Label(notice, systemImage: "info.circle")
                     .scaledFont(.caption)
                     .foregroundStyle(.secondary)
@@ -282,7 +328,7 @@ struct AgentRow: View {
     private var line: some View {
         HStack(spacing: NameColumn.gap) {
             AgentAvatar(role: role, asleep: agent.isResting, alert: agent.needsPerson)
-            AgentName(name: agent.name, width: nameWidth, hint: nil)
+            AgentName(name: agent.name, width: nameWidth, hint: nil).frame(width: isProbe ? nameWidth : nil)
             Text(preset?.name ?? role?.presetName ?? "–").foregroundStyle(.secondary).lineLimit(1)
                 .frame(width: NameColumn.role * scale, alignment: .leading)
             Text(agent.project).scaledFont(.callout) { $0.monospaced() }.foregroundStyle(.secondary).lineLimit(1)
@@ -304,7 +350,9 @@ struct AgentRow: View {
                 } label: {
                     Label(
                         computer == .mac ? Words.AgentList.openInTerminal : Words.MacAgentList.copyCommand,
-                        systemImage: computer == .mac ? "terminal" : "doc.on.doc")
+                        systemImage: computer == .mac ? "terminal" : "doc.on.doc"
+                    )
+                    .labelStyle(words)
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
@@ -318,14 +366,23 @@ struct AgentRow: View {
                 Button {
                     Task { await model.goToTerminal(agent) }
                 } label: {
-                    Label(Words.AgentList.goToTerminal, systemImage: "terminal")
+                    Label(Words.AgentList.goToTerminal, systemImage: "terminal").labelStyle(words)
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
                 .accessibilityLabel(Words.AgentList.goToTerminal)
                 .help(Words.MacAgentList.goesHelp)
             }
-            if let session = model.session(of: agent, on: computer) {
+            if isProbe, let session = model.session(of: agent, on: computer) {
+                ForEach(SessionEnd.canEnd(session) ? ["paperplane", "stop.circle"] : ["paperplane"], id: \.self) { symbol in
+                    Button {
+                    } label: {
+                        Image(systemName: symbol)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                }
+            } else if let session = model.session(of: agent, on: computer) {
                 MessageButton(session: session, computer: computer)
                 if SessionEnd.canEnd(session) {
                     EndSessionButton(session: session, computer: computer)

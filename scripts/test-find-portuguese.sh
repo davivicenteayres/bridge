@@ -26,6 +26,11 @@ check "'Pause all the agents' está cortado" "as reticências que o macOS pôs" 
 check "'Pause all the agents' está cortado" "as reticências a meio" "Pause all the agents" 'Pause…agents\n'
 check "'Pause all the agents' está cortado" "de dois textos que começam igual, o mais curto" $'Pause all the agents, 3 running\nPause all the agents' 'Pause all th...\n'
 check nada "as reticências que são do texto" "Pause all" 'Add folder...\n'
+check nada "dois botões com reticências do texto, lidos numa linha só" "Forget" 'Add folder... Forget\n'
+check nada "o nome que a pessoa deu a um agente, encurtado ao meio" $'side-project-b1\nweb-server-rev' 'side...ct-b1 web..r-rev\n'
+check "'Pause all' está cortado" "um botão cortado ao lado de um nome encurtado" $'side-project-b1\nPause all' 'side...ct-b1 Pause a...\n'
+check nada "o ponto final ao lado de um ponto do desenho" "Agents" 'No agents running..\n'
+check nada "uma letra só, à beira de uma folha que tapa o resto" "Left" 'L...\n'
 check nada "uma letra que a leitura da imagem confunde" "Pause all" 'Add fo1der…\n'
 python3 scripts/find-portuguese.py --phrases
 cp -R Resources/words "$work/words"
