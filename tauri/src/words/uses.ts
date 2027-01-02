@@ -1,6 +1,6 @@
 import { now } from "./language.ts";
 
-export const useLines = {
+export const usedLines = {
   usedAgo: ({ when }: { when: string }): string =>
     now() === "pt" ? `Usou este computador ${when}` : `Used this computer ${when}`,
   triedAgo: ({ when }: { when: string }): string =>
@@ -33,7 +33,7 @@ export const useLines = {
   internet: (): string => (now() === "pt" ? "pela internet" : "over the internet"),
 };
 
-export const useWhat = {
+export const usedWhat = {
   opened: (): string => (now() === "pt" ? "Abriu um agente" : "Started an agent"),
   stopped: (): string => (now() === "pt" ? "Parou um agente" : "Stopped an agent"),
   wrote: (): string => (now() === "pt" ? "Enviou uma mensagem" : "Sent a message"),
@@ -43,7 +43,7 @@ export const useWhat = {
     now() === "pt" ? "Viu o código de uma pasta" : "Looked at the code in a folder",
 };
 
-export const useWent = {
+export const usedWent = {
   done: (): string => (now() === "pt" ? "feito" : "done"),
   notDone: (): string => (now() === "pt" ? "não deu certo" : "didn't work"),
   refused: (): string => (now() === "pt" ? "recusado" : "refused"),
@@ -53,7 +53,7 @@ export const useWent = {
       : "Bridge closed before it knew how this ended",
 };
 
-export const useHoles = {
+export const usedHoles = {
   cut: (): string =>
     now() === "pt"
       ? "Falta o mais antigo: foram pedidos demais para guardar todos."
@@ -68,9 +68,11 @@ export const useHoles = {
       : `What came before is missing: Bridge couldn't read the list ${when} and started a new one.`,
 };
 
-export const useNotice = {
+export const usedNotice = {
   title: ({ name }: { name: string }): string =>
     now() === "pt" ? `${name} usou este computador` : `${name} used this computer`,
+  someone: (): string =>
+    now() === "pt" ? "Outro computador usou este" : "Another computer used this one",
   body: (): string =>
     now() === "pt"
       ? "Se não foi você, abra a Bridge e esqueça esse computador."

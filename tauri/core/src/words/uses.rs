@@ -1,4 +1,4 @@
-pub mod use_lines {
+pub mod used_lines {
     use crate::language::{self, Language};
 
     #[must_use]
@@ -87,7 +87,7 @@ pub mod use_lines {
     }
 }
 
-pub mod use_what {
+pub mod used_what {
     use crate::language::{self, Language};
 
     #[must_use]
@@ -134,7 +134,7 @@ pub mod use_what {
     }
 }
 
-pub mod use_went {
+pub mod used_went {
     use crate::language::{self, Language};
 
     #[must_use]
@@ -167,7 +167,7 @@ pub mod use_went {
     }
 }
 
-pub mod use_holes {
+pub mod used_holes {
     use crate::language::{self, Language};
 
     #[must_use]
@@ -201,7 +201,7 @@ pub mod use_holes {
     }
 }
 
-pub mod use_notice {
+pub mod used_notice {
     use crate::language::{self, Language};
 
     #[must_use]
@@ -209,6 +209,13 @@ pub mod use_notice {
         match language::now() {
             Language::Pt => format!("{name} usou este computador"),
             Language::En => format!("{name} used this computer"),
+        }
+    }
+    #[must_use]
+    pub fn someone() -> &'static str {
+        match language::now() {
+            Language::Pt => "Outro computador usou este",
+            Language::En => "Another computer used this one",
         }
     }
     #[must_use]

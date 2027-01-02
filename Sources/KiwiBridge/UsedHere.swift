@@ -23,8 +23,8 @@ struct UsedLine: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help(Words.UseLines.see)
-                .accessibilityHint(Words.UseLines.see)
+                .help(Words.UsedLines.see)
+                .accessibilityHint(Words.UsedLines.see)
             }
             .transformPreference(PanelAsks.self) { [isOpen] in $0 = $0 || isOpen }
             .task { if opensNow { isOpen = true } }
@@ -40,7 +40,7 @@ struct UsedByGone: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(name).bold().lineLimit(1)
-            Text(Words.UseLines.noLonger).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Words.UsedLines.noLonger).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             UsedLine(used: used, name: name)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,7 +56,7 @@ struct UsedSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(Words.UseLines.didHere(name: name)).scaledFont(.title2) { $0.bold() }.fixedSize(horizontal: false, vertical: true)
+            Text(Words.UsedLines.didHere(name: name)).scaledFont(.title2) { $0.bold() }.fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(used.holes { Format.ago($0) }, id: \.self) { hole in
@@ -77,7 +77,7 @@ struct UsedSheet: View {
             }
             .frame(maxHeight: 320)
             .fixedSize(horizontal: false, vertical: true)
-            Text(Words.UseLines.staysHere).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Words.UsedLines.staysHere).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer(minLength: 0)
                 GrowingButton(Words.Buttons.close) { dismiss() }.keyboardShortcut(.cancelAction)

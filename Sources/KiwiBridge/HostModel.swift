@@ -309,13 +309,15 @@ struct HostWarning: Equatable, Identifiable {
 
     private func heard(_ used: HostUsed) {
         uses[used.machine] = used.isEmpty ? nil : used
-        tellsUse?(used, name(of: used)) { [weak self] in self?.say { await $0.toldOfUse(used.machine) } }
+        let title = known(used).map { Words.UsedNotice.title(name: $0) } ?? Words.UsedNotice.someone
+        tellsUse?(used, title) { [weak self] in self?.say { await $0.toldOfUse(used.machine) } }
     }
 
-    func name(of used: HostUsed) -> String {
-        let listed = computers.first { $0.machine == used.machine }?.name ?? used.name
-        return listed.map(HostShown.clean) ?? HostComputer.another
+    private func known(_ used: HostUsed) -> String? {
+        (computers.first { $0.machine == used.machine }?.name ?? used.name).map(HostShown.clean)
     }
+
+    func name(of used: HostUsed) -> String { known(used) ?? HostComputer.another }
 
     var usedByGone: [HostUsed] {
         let listed = Set(computers.map(\.machine))

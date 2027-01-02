@@ -284,10 +284,10 @@ struct ComputersHubTests {
         let demo = try #require(DemoHub(word: "hubUsed"))
         let used = try #require(demo.news.compactMap { if case .used(let used) = $0 { used } else { nil } }.first)
         var told: [String] = []
-        host.tellsUse = { used, name, _ in told.append("\(name) \(used.times.count)") }
+        host.tellsUse = { used, title, _ in told.append("\(title) \(used.times.count)") }
         #expect(!host.isGone(used.machine))
         for event in [.computers(demo.computers)] + demo.news { host.hear(event) }
-        #expect(told == ["\(Words.DemoNames.server) 5"] && host.usedByGone.isEmpty && !host.isGone(used.machine))
+        #expect(told == ["\(Words.UsedNotice.title(name: Words.DemoNames.server)) 5"] && host.usedByGone.isEmpty && !host.isGone(used.machine))
         host.hear(.computers([try #require(DemoHub.laptop.map { HostComputer(machine: $0, name: nil, system: .mac, controls: false, waiting: false) })]))
         #expect(host.usedByGone == [used] && host.isGone(used.machine))
         host.hear(.used(HostUsed(machine: used.machine, name: nil, times: [])))

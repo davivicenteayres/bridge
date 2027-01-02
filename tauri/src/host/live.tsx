@@ -49,6 +49,7 @@ const words = [
   "hubStopped",
   "hubNew",
   "hubAwake",
+  "hubUsed",
   "startAgain",
   "startAgainAll",
   "startAgainServer",

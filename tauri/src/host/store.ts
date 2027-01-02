@@ -1,3 +1,4 @@
+import type { Used } from "./uses.ts";
 import { people } from "../words/shared.ts";
 import {
   documentPage,
@@ -72,6 +73,8 @@ export type HostView = {
   names: Readonly<Record<string, Who>>;
   drafts: Readonly<Record<string, string>>;
   paths: Readonly<Record<string, Path>>;
+  uses: Readonly<Record<string, Used>>;
+  asksToShow: string | null;
   reach: Reach | null;
   codes: Readonly<Record<string, CodeSeen>>;
   stuck: readonly Stuck[];
@@ -178,6 +181,18 @@ export function warningsOf(view: HostView): { crossing: string; line: string }[]
 export const nameOf = (view: HostView, machine: string) =>
   view.computers.find((one) => one.machine === machine)?.name ?? another();
 
+export const usedByGone = (view: Pick<HostView, "uses" | "computers">): Used[] =>
+  Object.values(view.uses)
+    .filter(
+      (used) =>
+        (used.times.length > 0 ||
+          used.cut !== null ||
+          used.lost !== null ||
+          used.unread !== null) &&
+        !view.computers.some(({ machine }) => machine === used.machine),
+    )
+    .toSorted((one, other) => (other.times[0]?.last ?? 0) - (one.times[0]?.last ?? 0));
+
 const draftKey = (machine: string, agent: string) => `${machine} ${agent}`;
 
 export const draftOf = (view: HostView, machine: string, agent: string) =>
@@ -216,6 +231,8 @@ const nothing: HostView = {
   looking: [],
   twoAwake: [],
   paths: {},
+  uses: {},
+  asksToShow: null,
   reach: null,
   codes: {},
   stuck: [],
@@ -367,6 +384,10 @@ export class HostStore {
     };
   }
 
+  showedUse(): void {
+    if (this.view.asksToShow !== null) this.put({ asksToShow: null });
+  }
+
   keepDraft(machine: string, agent: string, text: string): void {
     this.put({ drafts: { ...this.view.drafts, [draftKey(machine, agent)]: text } });
   }
@@ -383,6 +404,10 @@ export class HostStore {
         return this.put({ paths: { ...this.view.paths, [event.path.machine]: event.path } });
       case "reach":
         return this.put({ reach: event.reach });
+      case "used":
+        return this.put({ uses: { ...this.view.uses, [event.used.machine]: event.used } });
+      case "showsUse":
+        return this.put({ asksToShow: event.machine });
       case "crosses":
         return this.crosses(event.errand, event.crossing);
       case "confirming":

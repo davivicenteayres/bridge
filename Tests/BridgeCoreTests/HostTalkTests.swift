@@ -61,6 +61,7 @@ extension HostTalk {
         let news: [News]
         let others: [HostLine]
         let newer: [Newer]
+        let toldOfUse: [[String: String]]
     }
 
     private struct Newer: Decodable {
@@ -178,8 +179,7 @@ extension HostTalk {
     func whatItAnswersIsWhatTheHostReads() async throws {
         let bridge = await Bridge()
         await bridge.talk.toldOfUse(there)
-        let shared = try #require(try JSONSerialization.jsonObject(with: Self.shared()) as? [String: Any])
-        let expected = try #require(shared["toldOfUse"] as? [[String: String]])
+        let expected = try JSONDecoder().decode(Shared.self, from: Self.shared()).toldOfUse
         let said = try bridge.pipe.lines.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
         #expect(said == expected)
     }

@@ -1,5 +1,5 @@
 extension Words {
-    public enum UseLines {
+    public enum UsedLines {
         public static func usedAgo(when: String) -> String { Language.now == .pt ? "Usou este computador \(when)" : "Used this computer \(when)" }
         public static func triedAgo(when: String) -> String {
             Language.now == .pt ? "Tentou usar este computador \(when)" : "Tried to use this computer \(when)"
@@ -23,7 +23,7 @@ extension Words {
 }
 
 extension Words {
-    public enum UseWhat {
+    public enum UsedWhat {
         public static var opened: String { Language.now == .pt ? "Abriu um agente" : "Started an agent" }
         public static var stopped: String { Language.now == .pt ? "Parou um agente" : "Stopped an agent" }
         public static var wrote: String { Language.now == .pt ? "Enviou uma mensagem" : "Sent a message" }
@@ -34,7 +34,7 @@ extension Words {
 }
 
 extension Words {
-    public enum UseWent {
+    public enum UsedWent {
         public static var done: String { Language.now == .pt ? "feito" : "done" }
         public static var notDone: String { Language.now == .pt ? "não deu certo" : "didn't work" }
         public static var refused: String { Language.now == .pt ? "recusado" : "refused" }
@@ -43,7 +43,7 @@ extension Words {
 }
 
 extension Words {
-    public enum UseHoles {
+    public enum UsedHoles {
         public static var cut: String {
             Language.now == .pt
                 ? "Falta o mais antigo: foram pedidos demais para guardar todos." : "The oldest requests are missing: there were too many to keep."
@@ -61,8 +61,9 @@ extension Words {
 }
 
 extension Words {
-    public enum UseNotice {
+    public enum UsedNotice {
         public static func title(name: String) -> String { Language.now == .pt ? "\(name) usou este computador" : "\(name) used this computer" }
+        public static var someone: String { Language.now == .pt ? "Outro computador usou este" : "Another computer used this one" }
         public static var body: String {
             Language.now == .pt ? "Se não foi você, abra a Bridge e esqueça esse computador." : "If this wasn't you, open Bridge and forget that computer."
         }

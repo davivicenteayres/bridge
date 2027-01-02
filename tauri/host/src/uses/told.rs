@@ -1,32 +1,32 @@
 use bridge_core::mac_view::ago;
-use bridge_core::words::uses::{use_holes, use_lines, use_went, use_what};
+use bridge_core::words::uses::{used_holes, used_lines, used_went, used_what};
 
 use super::{Road, Times, Used, Went, What};
 
 const fn what(of: What) -> fn() -> &'static str {
     match of {
-        What::Opened => use_what::opened,
-        What::Stopped => use_what::stopped,
-        What::Wrote => use_what::wrote,
-        What::Took => use_what::took,
-        What::Brought => use_what::brought,
-        What::SawCode => use_what::saw_code,
+        What::Opened => used_what::opened,
+        What::Stopped => used_what::stopped,
+        What::Wrote => used_what::wrote,
+        What::Took => used_what::took,
+        What::Brought => used_what::brought,
+        What::SawCode => used_what::saw_code,
     }
 }
 
 const fn road(of: Road) -> fn() -> &'static str {
     match of {
-        Road::Direct => use_lines::direct,
-        Road::Internet => use_lines::internet,
+        Road::Direct => used_lines::direct,
+        Road::Internet => used_lines::internet,
     }
 }
 
 const fn went(of: Went) -> fn() -> &'static str {
     match of {
-        Went::Done => use_went::done,
-        Went::NotDone => use_went::not_done,
-        Went::Refused => use_went::refused,
-        Went::Unknown => use_went::unknown,
+        Went::Done => used_went::done,
+        Went::NotDone => used_went::not_done,
+        Went::Refused => used_went::refused,
+        Went::Unknown => used_went::unknown,
     }
 }
 
@@ -42,7 +42,7 @@ fn line(one: &Times, now: u64) -> String {
         went(one.went)().to_owned(),
     ];
     if one.count > 1 {
-        parts.push(use_lines::times(
+        parts.push(used_lines::times(
             usize::try_from(one.count).unwrap_or(usize::MAX),
         ));
     }
@@ -51,24 +51,24 @@ fn line(one: &Times, now: u64) -> String {
 
 pub fn lines(all: &[Used], now: u64) -> Vec<String> {
     if all.is_empty() {
-        return vec![use_lines::nobody().to_owned()];
+        return vec![used_lines::nobody().to_owned()];
     }
     let mut told = Vec::new();
     for used in all {
         let name = used.name.clone().unwrap_or_else(|| {
             let start: String = used.machine.to_string().chars().take(10).collect();
-            format!("{} ({start})", use_lines::a_computer())
+            format!("{} ({start})", used_lines::a_computer())
         });
-        told.push(use_lines::did_here(&name));
+        told.push(used_lines::did_here(&name));
         told.extend(used.times.iter().map(|it| line(it, now)));
         let missed = |at: u64| since(at, now);
         let holes = [
-            used.cut.map(|_| use_holes::cut().to_owned()),
-            used.lost.map(|at| use_holes::lost(&missed(at))),
-            used.unread.map(|at| use_holes::unread(&missed(at))),
+            used.cut.map(|_| used_holes::cut().to_owned()),
+            used.lost.map(|at| used_holes::lost(&missed(at))),
+            used.unread.map(|at| used_holes::unread(&missed(at))),
         ];
         told.extend(holes.into_iter().flatten().map(|it| format!("  {it}")));
     }
-    told.push(use_lines::stays_here().to_owned());
+    told.push(used_lines::stays_here().to_owned());
     told
 }

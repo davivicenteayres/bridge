@@ -2,6 +2,7 @@ import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
 import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
+import { UsedLine } from "./UsedHere.tsx";
 import { stopOf } from "./stopped.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
@@ -652,6 +653,7 @@ type PanelProps = {
   cut?: string | null;
   stopped?: Stopped | null;
   leaves?: readonly string[];
+  showsUse?: boolean;
 };
 
 export function nobodyLine(isListed: boolean, answers: boolean): string {
@@ -695,6 +697,7 @@ function OnePanel({
   cut = null,
   stopped = null,
   leaves,
+  showsUse = false,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
@@ -838,6 +841,7 @@ function OnePanel({
           <p className="secondary">{nobodyLine(list !== undefined, !problem)}</p>
         ) : null}
       </Glass>
+      <UsedLine used={view.uses[machine]} name={there} startsOpen={showsUse} onAsk={onAsk} />
       {isForgetting && onForget ? (
         <ForgetAsk
           name={there}

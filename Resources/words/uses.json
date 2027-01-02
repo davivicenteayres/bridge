@@ -1,5 +1,5 @@
 {
-  "useLines": {
+  "usedLines": {
     "usedAgo": {
       "pt": "Usou este computador {when}",
       "en": "Used this computer {when}"
@@ -51,7 +51,7 @@
       "en": "over the internet"
     }
   },
-  "useWhat": {
+  "usedWhat": {
     "opened": {
       "pt": "Abriu um agente",
       "en": "Started an agent"
@@ -77,7 +77,7 @@
       "en": "Looked at the code in a folder"
     }
   },
-  "useWent": {
+  "usedWent": {
     "done": {
       "pt": "feito",
       "en": "done"
@@ -95,7 +95,7 @@
       "en": "Bridge closed before it knew how this ended"
     }
   },
-  "useHoles": {
+  "usedHoles": {
     "cut": {
       "pt": "Falta o mais antigo: foram pedidos demais para guardar todos.",
       "en": "The oldest requests are missing: there were too many to keep."
@@ -109,10 +109,14 @@
       "en": "What came before is missing: Bridge couldn't read the list {when} and started a new one."
     }
   },
-  "useNotice": {
+  "usedNotice": {
     "title": {
       "pt": "{name} usou este computador",
       "en": "{name} used this computer"
+    },
+    "someone": {
+      "pt": "Outro computador usou este",
+      "en": "Another computer used this one"
     },
     "body": {
       "pt": "Se não foi você, abra a Bridge e esqueça esse computador.",

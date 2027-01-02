@@ -44,6 +44,7 @@ pub mod themes;
 pub mod trace;
 pub mod tray_menu;
 pub mod tunnel;
+pub mod use_notice;
 pub mod waiting_notice;
 pub mod window;
 pub mod words;

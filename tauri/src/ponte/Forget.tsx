@@ -1,3 +1,5 @@
+import { UsedLine } from "../host/UsedHere.tsx";
+import type { Used } from "../host/uses.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Computer } from "../computer.ts";
 import { list } from "../words/lists.ts";
@@ -114,6 +116,7 @@ export function AlsoInTheAccount({
   isCut = false,
   asksToForget = false,
   leaves = [],
+  used,
 }: {
   name: string;
   home: Leaving | null;
@@ -123,17 +126,21 @@ export function AlsoInTheAccount({
   onShow?: () => void;
   isCut?: boolean;
   leaves?: readonly string[];
+  used?: Used | undefined;
 }) {
   const [isAsking, setAsking] = useState(asksToForget);
   return (
     <Glass className="card profile-line also-in-account" label={forgetting.inAccount({ name })}>
-      <p>
-        {doing
-          ? doingLine(name, doing)
-          : isCut
-            ? forgetting.isCut({ name })
-            : forgetting.alsoThere({ name })}
-      </p>
+      <div>
+        <p>
+          {doing
+            ? doingLine(name, doing)
+            : isCut
+              ? forgetting.isCut({ name })
+              : forgetting.alsoThere({ name })}
+        </p>
+        <UsedLine used={used} name={name} />
+      </div>
       <span className="profile-buttons">
         {doing ? (
           <button type="button" className="capsule" onClick={onShow}>

@@ -23,10 +23,10 @@ struct HostUsesTests {
     @Test("a linha diz quando foi usado, e não chama uso a um pedido recusado")
     func theLineSaysWhenItWasUsed() {
         let refused = once(.opened, .refused, 30)
-        #expect(used([refused, once(.wrote, .done, 20)]).line(ago: ago) == Words.UseLines.usedAgo(when: "@20"))
-        #expect(used([refused, once(.wrote, .unknown, 20)]).line(ago: ago) == Words.UseLines.usedAgo(when: "@20"))
-        #expect(used([refused]).line(ago: ago) == Words.UseLines.triedAgo(when: "@30"))
-        #expect(used([], cut: 9).line(ago: ago) == Words.UseHoles.cut)
+        #expect(used([refused, once(.wrote, .done, 20)]).line(ago: ago) == Words.UsedLines.usedAgo(when: "@20"))
+        #expect(used([refused, once(.wrote, .unknown, 20)]).line(ago: ago) == Words.UsedLines.usedAgo(when: "@20"))
+        #expect(used([refused]).line(ago: ago) == Words.UsedLines.triedAgo(when: "@30"))
+        #expect(used([], cut: 9).line(ago: ago) == Words.UsedHoles.cut)
         #expect(used([]).isEmpty && used([]).line(ago: ago) == nil)
     }
 
