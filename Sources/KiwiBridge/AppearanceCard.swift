@@ -154,7 +154,8 @@ struct ThemeSwatch: View {
                 preview
                     .frame(height: 46)
                     .clipShape(.rect(cornerRadius: 8))
-                Text(name).scaledFont(.callout) { [chosen] in $0.weight(chosen ? .semibold : .regular) }.lineLimit(1)
+                Text(name).scaledFont(.callout) { [chosen] in $0.weight(chosen ? .semibold : .regular) }
+                    .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 if let caption {
                     Text(caption).scaledFont(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
