@@ -24,6 +24,7 @@ const LONGEST: Duration = Duration::from_secs(90);
 const SLOW: Duration = Duration::from_secs(400);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
+type IsSo = fn(&Value) -> bool;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Guard {
@@ -615,7 +616,7 @@ impl Proof {
         Ok(is_right)
     }
 
-    fn until(&self, name: &str, place: &Path, is_so: fn(&Value) -> bool) -> Answer<Value> {
+    fn until(&self, name: &str, place: &Path, is_so: IsSo) -> Answer<Value> {
         let until = Instant::now() + Duration::from_secs(30);
         loop {
             let one = self.listed(name, place)?;
@@ -631,7 +632,7 @@ impl Proof {
             .into_iter()
             .find(|case| case.act == Act::Write && !case.is_on)
             .ok_or("sem casos")?;
-        let wants: [(&str, fn(&Value) -> bool); 5] = [
+        let wants: [(&str, IsSo); 5] = [
             ("trabalha", |one| {
                 one["state"] == "working" && one["status"] == "busy"
             }),
