@@ -42,7 +42,10 @@
     "hold": 7.6
   },
   {
-    "press": "Windows"
+    "press": {
+      "en": "See it here",
+      "pt": "Ver aqui"
+    }
   },
   {
     "hold": 2.2
