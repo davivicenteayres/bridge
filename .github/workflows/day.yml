@@ -10,7 +10,7 @@ jobs:
   windows:
     name: day / a team of agents on Windows
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 355
     permissions:
       contents: read
       actions: read
@@ -32,7 +32,7 @@ jobs:
       - name: open, work, stop and come back, for hours, and lose nobody
         shell: pwsh
         env:
-          MINUTES: '12'
+          MINUTES: '300'
         run: |
           $fake = @(Get-ChildItem tauri/target/fake -Recurse -Filter fake-claude.exe)[0].FullName
           ./scripts/day-windows.ps1 -Claude $fake -Shots tauri/target/day -Minutes ([int]$env:MINUTES)
