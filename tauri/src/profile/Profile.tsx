@@ -11,6 +11,7 @@ import { Face } from "./Face.tsx";
 import { photoProblems, readPhoto, type PhotoProblem } from "./photo.ts";
 import {
   deletingWords,
+  type AsksPresence,
   markedOf,
   notToldLine,
   providerName,
@@ -19,7 +20,7 @@ import {
   sitesOf,
   type ProfileRow,
 } from "./profile.ts";
-import { DeleteProof, type AsksPresence } from "./DeleteProof.tsx";
+import { DeleteProof } from "./DeleteProof.tsx";
 import { profileAsks, profileMarked, profilePage } from "../words/profile.ts";
 import { buttons, tabs } from "../words/shared.ts";
 

@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { deleteProof } from "./profile.ts";
-
-export type AsksPresence = () => Promise<boolean>;
+import { deleteProof, type AsksPresence } from "./profile.ts";
 
 export function DeleteProof({ asks }: { asks: AsksPresence | undefined }) {
   const [isMissing, setIsMissing] = useState(false);
