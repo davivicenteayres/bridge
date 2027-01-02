@@ -86,16 +86,24 @@ export function Drawing({
   useEffect(() => {
     const element = canvas.current;
     if (!element) return undefined;
+    let first: number | null = null;
+    const draw = () => {
+      hasSize.current = true;
+      look.current.fonts = fontsNow();
+      paint(shown.current);
+    };
     const watcher = new ResizeObserver(() => {
       const density = window.devicePixelRatio;
       element.width = Math.round(element.clientWidth * density);
       element.height = Math.round(element.clientHeight * density);
-      hasSize.current = true;
-      look.current.fonts = fontsNow();
-      paint(shown.current);
+      if (hasSize.current) draw();
+      else first ??= requestAnimationFrame(draw);
     });
     watcher.observe(element);
-    return () => watcher.disconnect();
+    return () => {
+      watcher.disconnect();
+      if (first !== null) cancelAnimationFrame(first);
+    };
   }, [paint]);
   useEffect(() => {
     if (at !== null) {
