@@ -37,6 +37,7 @@ use crate::roads::{Addresses, Settler, Ways};
 use crate::roster::{Roster, has_a_list};
 use crate::starting_again::Again;
 use crate::touch::{AT_REST, State, Touch};
+use crate::uses::Uses;
 use crate::visits::Visits;
 use crate::vouching::giving::{self, Vouches};
 use crate::vouching::going::GoesWith;
@@ -364,6 +365,7 @@ async fn serve(
     }
     if let Some(folder) = &folder {
         host.keep_names(Names::at(folder)).await;
+        host.keep_uses(Uses::at(folder, Box::new(now)));
     }
     let inside = folder.as_deref().zip(bridges.clone());
     let inside = inside.map(|(folder, bridges)| {
@@ -506,6 +508,11 @@ async fn serve(
         reaches = Some(Arc::clone(&link));
         let tells = move |what| telling.unasked(&what);
         tokio::spawn(keep_telling(Arc::clone(&host), bridges.seen(), tells));
+        if let Some(uses) = host.uses() {
+            let tells = Arc::clone(&link);
+            let heard = link.told_of_use();
+            tokio::spawn(uses.keep_telling(move |what| tells.unasked(&what), heard));
+        }
         if let Some(inside) = inside.clone() {
             let tells = Arc::clone(&link);
             tokio::spawn(inside.keep_telling(move |what| tells.unasked(&what)));
@@ -719,6 +726,7 @@ mod terminal {
         say_search, start_over, why_not, yes,
     };
     use crate::updating::{self, Done, Refused};
+    use crate::uses;
     use bridge_core::words::linux::{
         linux_account, linux_install, linux_not, linux_program, linux_start_over, linux_status,
         linux_uninstall,
@@ -771,6 +779,17 @@ mod terminal {
         }
         if let Command::Allow { .. } | Command::Folder(_) = command {
             return chosen_here(command);
+        }
+        if command == Command::Used {
+            let Some(folder) = list_folder() else {
+                eprintln!("bridge-host: {}", linux_program::no_data_folder());
+                return ExitCode::FAILURE;
+            };
+            let all = uses::read(&folder, now());
+            uses::lines(&all, now())
+                .iter()
+                .for_each(|line| Out.say(line));
+            return ExitCode::SUCCESS;
         }
         let is_joined = list_folder().is_some_and(|folder| has_a_list(&folder));
         if let Command::Install { sets_aside } = command {

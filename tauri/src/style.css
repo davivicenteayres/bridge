@@ -2136,6 +2136,55 @@ dialog > .window-buttons {
   white-space: nowrap;
 }
 
+.used-line {
+  justify-self: start;
+  padding: 2px 16px;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.used-line:hover {
+  text-decoration: underline;
+}
+
+.also-in-account .used-line,
+.used-gone .used-line {
+  padding-inline: 0;
+}
+
+.used-gone {
+  display: grid;
+  gap: 4px;
+  width: calc(100% - 64px);
+  max-width: 976px;
+  margin: 0 auto 24px;
+}
+
+.used-gone > p {
+  margin: 0;
+}
+
+.used-list {
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.used-list > ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.used-list .secondary {
+  display: block;
+}
+
 .host-choices {
   display: grid;
   gap: 8px;

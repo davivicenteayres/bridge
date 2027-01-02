@@ -10,7 +10,10 @@ import { coreSettings } from "../settings/settings.ts";
 import { HostNotices, HostPanel, useHost, type HostHere } from "../host/HostPanel.tsx";
 import { useNeverHadMac } from "../mac/newMac.ts";
 import { useAway, useHeld, useHomeComputer } from "../host/homeComputer.ts";
-import { doingWith, type HostStore } from "../host/store.ts";
+import { doingWith, usedByGone, type HostStore } from "../host/store.ts";
+import { UsedByGone } from "../host/UsedHere.tsx";
+import { calledOf } from "../host/uses.ts";
+import { another } from "../host/words.ts";
 import { other as otherOf } from "../shell/places.ts";
 import { useSharedMacView } from "../mac/MacViewProvider.tsx";
 import { usePresets } from "../presets/presets.ts";
@@ -88,6 +91,7 @@ export function LivePonte({
   const awake = useAwakeNote(people.guests);
   const { account, joining, isIn } = people;
   const [chosen, setChosen] = useState(HOME);
+  const [shown, setShown] = useState<string | null>(null);
   const [isAsking, setAsking] = useState(false);
   const mine = hereComputer(here) ?? "windows";
   const ours = useMine();
@@ -105,6 +109,16 @@ export function LivePonte({
       hosts.look({ machine: line.slice(0, at), name: line.slice(at + 1) });
     }
   }, [hosts, names]);
+  const { asksToShow } = view;
+  if (asksToShow !== null && asksToShow !== shown) {
+    setShown(asksToShow);
+    const isGone = usedByGone(view).some(({ machine }) => machine === asksToShow);
+    setChosen(isGone ? HOME : asksToShow);
+  }
+  if (asksToShow === null && shown !== null) setShown(null);
+  useEffect(() => {
+    if (asksToShow !== null) hosts.showedUse();
+  }, [hosts, asksToShow]);
   const heard = useHomeComputer(mac);
   const twin = road.isClosed
     ? null
@@ -292,9 +306,13 @@ export function LivePonte({
           doing={doing}
           isCut={cut !== null}
           leaves={leaves(same)}
+          used={view.uses[same.machine]}
           onShow={showAgain}
         />
       ) : null}
+      {usedByGone(view).map((used) => (
+        <UsedByGone key={used.machine} used={used} name={calledOf(used, null, another())} />
+      ))}
     </>
   );
 }

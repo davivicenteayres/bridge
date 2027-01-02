@@ -30,6 +30,7 @@ use crate::order::{Action, Base64Bytes};
 use crate::peers::MachineId;
 use crate::signing::UnsignedPass;
 use crate::touch::{Answers, Reach};
+use crate::uses::{Road, Times, Used, Went, What};
 use crate::visits::{How, Path};
 use crate::vouching::VouchAsked;
 
@@ -659,6 +660,13 @@ fn the_bridge_says_whether_its_screen_is_seen() {
 }
 
 #[test]
+fn the_bridge_says_it_told_the_person_of_a_use() {
+    let said = shared("toldOfUse").into_iter();
+    let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
+    assert_eq!(said, [FromBridge::ToldOfUse(TO)]);
+}
+
+#[test]
 fn the_bridge_says_what_it_opened() {
     let said = shared("opened").into_iter();
     let said: Vec<FromBridge> = said.map(|it| serde_json::from_value(it).unwrap()).collect();
@@ -831,6 +839,41 @@ fn the_bridge_reads_every_line_as_the_host_says_it() {
     ];
     others.extend([asked, Vec::new()].map(ToBridge::VouchAsked));
     others.extend([2, 0].map(ToBridge::Guests));
+    others.push(ToBridge::Used(Used {
+        machine: TO,
+        name: Some("Some Computer".to_owned()),
+        times: vec![
+            Times {
+                what: What::Brought,
+                road: Road::Internet,
+                went: Went::Unknown,
+                first: 1_798_000_060,
+                last: 1_798_000_060,
+                count: 1,
+            },
+            Times {
+                what: What::Wrote,
+                road: Road::Direct,
+                went: Went::Done,
+                first: 1_798_000_000,
+                last: 1_798_000_030,
+                count: 2,
+            },
+        ],
+        cut: Some(1_797_000_000),
+        lost: Some(1_797_000_001),
+        unread: Some(1_797_000_002),
+        owes_notice: true,
+    }));
+    others.push(ToBridge::Used(Used {
+        machine: FROM,
+        name: None,
+        times: Vec::new(),
+        cut: None,
+        lost: None,
+        unread: None,
+        owes_notice: false,
+    }));
     let you = [
         You {
             machine: TO,

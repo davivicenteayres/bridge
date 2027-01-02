@@ -166,6 +166,7 @@ impl Host {
         bridge_folder: &Path,
         home: Arc<EloLink>,
         changed: impl Fn() + Send + Sync + 'static,
+        used: impl Fn(&Value) + Send + Sync + 'static,
     ) -> Self {
         let screen = Arc::<Mutex<Screen>>::default();
         let answering = Arc::<Answering>::default();
@@ -185,6 +186,9 @@ impl Host {
             let keeper = HostKeeper::new(folder, Pace::default(), open, accounts, move |told| {
                 if let Told::You(you) = &told {
                     home.we_are(you["machine"].as_str());
+                }
+                if let Told::Used(one) = &told {
+                    used(one);
                 }
                 awake.hear(&told);
                 if answers.hear(&told) {
@@ -219,6 +223,18 @@ impl Host {
 
     pub fn waits(&self) -> Option<Waits> {
         self.answering.waits()
+    }
+
+    pub fn told_of_use(&self, machine: &str) {
+        if let Some(keeper) = &self.keeper {
+            keeper.told_of_use(machine);
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn shows_use(&self, machine: &str) {
+        let machine = machine.to_owned();
+        held(&self.screen).hear(Told::ShowsUse { machine });
     }
 
     pub fn stop(&self) {

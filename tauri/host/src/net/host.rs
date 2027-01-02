@@ -35,6 +35,7 @@ use crate::roster::{RosterError, is_of_the_disk};
 use crate::signing::{Confirmer, NoYes, ToConfirm};
 use crate::starting_again::Again;
 use crate::told_names::ToldNames;
+use crate::uses::{Begun, Road, Uses, Went, What};
 use crate::vouching::going::GoesWith;
 use crate::vouching::{Doorbell, Landed, Petitions};
 
@@ -69,6 +70,7 @@ pub struct Host {
     told_names: ToldNames,
     bell: Doorbell,
     goes_with: OnceLock<Arc<GoesWith>>,
+    uses: OnceLock<Arc<Uses>>,
     door: Mutex<()>,
     seen_at: watch::Sender<BTreeMap<MachineId, u64>>,
     #[cfg(test)]
@@ -111,6 +113,7 @@ impl Host {
             told_names: ToldNames::default(),
             bell: Doorbell::default(),
             goes_with: OnceLock::new(),
+            uses: OnceLock::new(),
             door: Mutex::default(),
         })
     }
@@ -636,6 +639,27 @@ impl Host {
         drop(self.goes_with.set(goes_with));
     }
 
+    pub fn keep_uses(&self, uses: Arc<Uses>) {
+        drop(self.uses.set(uses));
+    }
+
+    pub fn uses(&self) -> Option<Arc<Uses>> {
+        self.uses.get().map(Arc::clone)
+    }
+
+    async fn notes<T: Send + 'static>(
+        self: &Arc<Self>,
+        from: MachineId,
+        note: impl FnOnce(&Uses, Option<String>) -> T + Send + 'static,
+    ) -> Option<T> {
+        let uses = self.uses()?;
+        let listed = self.listed().await;
+        let name = listed.into_iter().find(|it| it.machine == from);
+        let name = name.and_then(|it| it.name);
+        let noted = tokio::task::spawn_blocking(move || note(&uses, name));
+        noted.await.ok()
+    }
+
     pub fn goes_with(&self) -> Option<Arc<GoesWith>> {
         self.goes_with.get().map(Arc::clone)
     }
@@ -1002,7 +1026,11 @@ impl Host {
                     .await
                     .ok()?
                 {
-                    Ok(rest) => self.answer(&[&mark[..], &rest].concat(), line).await,
+                    Ok(rest) => {
+                        let road = road_of(connection);
+                        let said = [&mark[..], &rest].concat();
+                        self.answer(&said, line, road).await
+                    }
                     Err(ReadToEndError::TooLong) => None,
                     Err(ReadToEndError::Read(_)) => return None,
                 }
@@ -1072,7 +1100,7 @@ impl Host {
         }
     }
 
-    async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line) -> Option<Reply> {
+    async fn answer(self: &Arc<Self>, bytes: &[u8], line: Line, road: Road) -> Option<Reply> {
         let asked = Asked::read(bytes)?;
         #[cfg(test)]
         if matches!(&asked, Asked::Order(order) if order.action == Action::Code)
@@ -1109,10 +1137,18 @@ impl Host {
         Some(Reply::Words(match self.check(&asked, line) {
             Ok(Next::Say(answer)) => answer,
             Ok(Next::Act(action, data, standing)) => {
-                self.act(line.peer, action, data, standing).await
+                self.act(line.peer, action, data, standing, road).await
             }
             Err(why) => {
                 self.guests.miss(|tally| tally.orders.count_of(why));
+                if let Asked::Order(order) = &asked
+                    && let Some(what) = What::of(order.action, &order.data)
+                    && !is_part_of_asking(why)
+                {
+                    let from = line.peer;
+                    self.notes(from, move |uses, name| uses.refused(from, name, what, road))
+                        .await;
+                }
                 match why {
                     Refusal::Expired => Answer::Expired,
                     Refusal::NeedsPass => Answer::NeedsPass,
@@ -1206,8 +1242,15 @@ impl Host {
         action: Action,
         data: String,
         standing: (u64, u64),
+        road: Road,
     ) -> Answer {
+        let mut begun = None;
+        if let Some(what) = What::of(action, &data) {
+            let begins = move |uses: &Uses, name| uses.begins(from, name, what, road);
+            begun = self.notes(from, begins).await;
+        }
         let Some(place) = Place::take(self, from) else {
+            self.ends(begun, Went::NotDone).await;
             return Answer::Outcome(Outcome::NotDone(Why::TooManyOrders));
         };
         let host = Arc::clone(self);
@@ -1219,10 +1262,33 @@ impl Host {
                 let _stopped = host.worker.change(from);
             }
             drop(place);
+            host.ends(begun, Went::of(&outcome)).await;
             outcome
         });
         Answer::Outcome(doing.await.unwrap_or(Outcome::NotDone(Why::Failed)))
     }
+
+    async fn ends(&self, begun: Option<Begun>, went: Went) {
+        if let Some((uses, begun)) = self.uses().zip(begun) {
+            let ends = move || uses.ends(begun, went);
+            drop(tokio::task::spawn_blocking(ends).await);
+        }
+    }
+}
+
+fn road_of(connection: &Connection) -> Road {
+    if super::is_direct_now(connection) {
+        Road::Direct
+    } else {
+        Road::Internet
+    }
+}
+
+const fn is_part_of_asking(why: Refusal) -> bool {
+    matches!(
+        why,
+        Refusal::Expired | Refusal::NeedsPass | Refusal::NeedsConfirmation
+    )
 }
 
 struct Place(Arc<Host>, MachineId);
