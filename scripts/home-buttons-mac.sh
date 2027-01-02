@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "home-buttons-mac: liga um sshd, muda a senha da conta e carrega em botões, só corre no CI." >&2; exit 2; }
+cd "$(dirname "$0")/.."
+[ $# = 2 ] || { echo "home-buttons-mac.sh KB_PROVA CLAUDE_IMITADO" >&2; exit 2; }
+prova=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
+fake=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
+app="$PWD/build/app.noindex/Bridge.app"
+shots="$PWD/build/prints"
+data="$HOME/Library/Application Support/KiwiBridge"
+claude="$HOME/.local/bin/claude"
+here="$HOME/kb-code"
+port=22022
+step="preparar"
+pid=
+ready=
+work=$(cd "$(mktemp -d)" && pwd -P)
+there="$work/windows-home"
+asked="$work/asked.log"
+finish() {
+  code=$?
+  if [ "$code" != 0 ]; then
+    screencapture -x "$shots/failed-home-buttons.png" || true
+    echo "--- o que a Bridge pediu ao Windows" >&2
+    tail -n 30 "$asked" >&2 2>/dev/null || true
+    echo "--- o sshd" >&2
+    tail -n 15 "$work/sshd.log" >&2 2>/dev/null || true
+    echo "--- a Bridge" >&2
+    tail -n 40 "$HOME/Library/Logs/Bridge/bridge.log" >&2 2>/dev/null || true
+  fi
+  [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
+  [ ! -s "$work/sshd.pid" ] || kill "$(cat "$work/sshd.pid")" 2>/dev/null || true
+  if [ -n "$ready" ]; then
+    rm -rf "${data:?}" "${here:?}" "${claude:?}" "$HOME/.claude" "$HOME/.ssh/config"
+    [ ! -e "$work/ssh-config" ] || mv "$work/ssh-config" "$HOME/.ssh/config"
+    defaults delete "$bundle" >/dev/null 2>&1 || true
+  fi
+  rm -rf "${work:?}"
+}
+trap finish EXIT
+fail() {
+  echo "home-buttons-mac: em '$step', $1" >&2
+  exit 1
+}
+press() {
+  "$work/press" "$pid" "$@" && return 0
+  kill -0 "$pid" 2>/dev/null || fail "o app fechou sozinho antes de: $*"
+  fail "não foi possível: $*"
+}
+picture() { screencapture -x "$shots/bridge-mac-home-$1.png" || true; }
+until_true() { for _ in {1..120}; do "$@" && return 0; sleep 0.5; done; return 1; }
+on_mac() { "$claude" "$@"; }
+on_windows() { "$work/claude-windows" "$@"; }
+about() {
+  "$1" agents --json --all | python3 -c '
+import json, sys
+for one in json.load(sys.stdin):
+    if one["sessionId"] == sys.argv[1]:
+        print("vivo" if one.get("pid") else "parado", one["cwd"], one.get("status"))' "$2"
+}
+lives_on() { [[ "$(about "$1" "$2")" == vivo* ]]; }
+gone_from() { [[ "$(about "$1" "$2")" != vivo* ]]; }
+talks_in() { find "$1/.claude/projects" -name "$2.jsonl" 2>/dev/null; }
+git_in() { git -C "$1" -c user.name=kb-prova -c user.email=kb-prova@example.invalid "${@:2}"; }
+start() {
+  open -n --env BRIDGE_LANGUAGE=pt "$app" --args --section "$1"
+  pid=
+  for _ in {1..50}; do
+    pid=$(pgrep -n -f "Contents/MacOS/KiwiBridge --section $1" || true)
+    [ -z "$pid" ] || return 0
+    sleep 0.1
+  done
+  fail "o app não abriu"
+}
+everything_known() { ! grep DESCONHECIDO "$asked" >&2 || fail "a Bridge pediu ao Windows o que a prova não conhece: ensina-o em Tests/Prova/Door.swift"; }
+
+[ -x "$app/Contents/MacOS/KiwiBridge" ] || fail "falta o app"
+for used in "$data" "$claude" "$HOME/.claude" "$here"; do [ ! -e "$used" ] || fail "já há $used"; done
+bundle=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
+ready=1
+mkdir -p "$shots" "$(dirname "$claude")" "$HOME/.ssh" "$data" "$here" "$there/code" "$work/keys"
+swiftc -O scripts/press.swift -o "$work/press"
+printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="$HOME" exec "%s" "$@"\n' "$fake" >"$claude"
+printf '#!/bin/sh\nKB_FAKE_CLAUDE_SHOWN_HOME='"'"'C:\\Users\\dev'"'"' KB_FAKE_CLAUDE_HOME="%s" exec "%s" "$@"\n' "$there" "$fake" >"$work/claude-windows"
+printf '#!/bin/sh\nexec "%s" --windows-door "%s" "%s" "%s"\n' "$prova" "$there" "$work/claude-windows" "$asked" >"$work/windows"
+chmod +x "$claude" "$work/claude-windows" "$work/windows"
+
+step="um sshd só desta máquina"
+for key in host person; do ssh-keygen -q -t ed25519 -N "" -C kb-prova -f "$work/keys/$key"; done
+cat >"$work/sshd.conf" <<C
+Port $port
+ListenAddress 127.0.0.1
+HostKey $work/keys/host
+AuthorizedKeysFile $work/keys/person.pub
+PidFile $work/sshd.pid
+StrictModes no
+UsePAM no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+MaxStartups 100
+MaxSessions 100
+Subsystem sftp /usr/libexec/sftp-server
+ForceCommand $work/windows
+C
+/usr/sbin/sshd -f "$work/sshd.conf" -E "$work/sshd.log" || fail "o sshd não abriu: $(cat "$work/sshd.log")"
+[ ! -e "$HOME/.ssh/config" ] || mv "$HOME/.ssh/config" "$work/ssh-config"
+cat >"$HOME/.ssh/config" <<C
+Host windows
+  HostName 127.0.0.1
+  Port $port
+  User $(id -un)
+  IdentityFile $work/keys/person
+  IdentitiesOnly yes
+  UserKnownHostsFile $work/keys/known
+  StrictHostKeyChecking accept-new
+C
+chmod 600 "$HOME/.ssh/config"
+ssh -o BatchMode=yes windows exit || fail "o Windows imitado não respondeu: $(cat "$work/sshd.log")"
+! ssh -o BatchMode=yes windows whoami 2>/dev/null || fail "o Windows imitado aceitou um comando que não conhece"
+grep -q DESCONHECIDO "$asked" || fail "um comando desconhecido não ficou escrito"
+: >"$asked"
+
+step="um projeto nos dois lados, e um agente no Windows"
+git init -q --bare -b main "$work/github.git"
+git clone -q "$work/github.git" "$here/side-project" 2>/dev/null
+echo um >"$here/side-project/um.txt"
+git_in "$here/side-project" add -A
+git_in "$here/side-project" commit -qm "um"
+git_in "$here/side-project" push -q origin HEAD:main
+git clone -q "$work/github.git" "$there/code/side-project"
+for folder in "$here/side-project" "$there/code/side-project"; do
+  git -C "$folder" config user.name kb-prova
+  git -C "$folder" config user.email kb-prova@example.invalid
+done
+(cd "$there/code/side-project" && yes "" | head -2 | on_windows --settings '{}' >/dev/null)
+(cd "$here/side-project" && yes "" | head -2 | on_mac --settings '{}' >/dev/null)
+(cd "$there/code/side-project" && on_windows --bg --name b-1 "a minha conversa [kb:diz feito]" >/dev/null)
+agent=$(on_windows agents --json --all | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["sessionId"])')
+echo dois >"$there/code/side-project/dois.txt"
+git_in "$there/code/side-project" add -A
+git_in "$there/code/side-project" commit -qm "dois, por enviar"
+head=$(git -C "$there/code/side-project" rev-parse HEAD)
+printf '{"side-project": "%s"}' "$here/side-project" >"$data/project-folders.json"
+defaults write "$bundle" aceitaAvisos -bool true
+defaults write "$bundle" ponteAoVivo -bool true
+secret=$(openssl rand -hex 12)
+sudo dscl . -passwd "/Users/$(id -un)" "$secret" || fail "não mudei a senha da conta desta máquina"
+dscl . -authonly "$(id -un)" "$secret" >/dev/null || fail "a senha nova da conta não serve"
+
+step="a Bridge vê o Windows"
+start bridge
+press says "Trazer o b-1 pra cá"
+picture 1-windows
+
+step="liberar o Windows, e cancelar"
+press menu "Só liberar o Windows" "Estacionar quem está lá e liberar"
+press says "Liberar o Windows?"
+press click "Cancelar"
+press gone "Liberar o Windows?"
+lives_on on_windows "$agent" || fail "cancelar parou o agente"
+
+step="liberar o Windows"
+press menu "Só liberar o Windows" "Estacionar quem está lá e liberar"
+press click "Liberar o Windows"
+press says "Religar o Windows"
+until_true gone_from on_windows "$agent" || fail "o Windows está livre, e o agente continua ligado"
+picture 2-free
+
+step="religar o Windows"
+press click "Religar o Windows"
+press says "Trazer o b-1 pra cá"
+until_true lives_on on_windows "$agent" || fail "religado, o agente não voltou"
+everything_known
+
+step="nunca sai daqui"
+press click "Ajustes"
+press click "Marcar pasta…"
+press folder "Marcar" "$here/side-project"
+press says "marcado "
+picture 3-marked
+press click "Ponte"
+press says "nunca sai daqui"
+press gone "Trazer o b-1 pra cá"
+picture 4-stays
+press click "Ajustes"
+press click "Tirar a marca de *"
+press click "Tirar a marca"
+press says "Nenhuma pasta marcada."
+press click "Ponte"
+
+step="trazer, com a confirmação da pessoa"
+press click "Trazer o b-1 pra cá"
+press says "Confirme com o Touch ID"
+sleep 3
+picture 5-asks
+"$work/press" "$pid" password <<<"$secret" || fail "não escrevi a senha"
+press says "1 agente chegou no Mac."
+picture 6-arrived
+until_true lives_on on_mac "$agent" || fail "o agente não vive no Mac"
+gone_from on_windows "$agent" || fail "o agente vive nos dois lados"
+[ "$(git -C "$here/side-project" rev-parse HEAD)" = "$head" ] || fail "o commit por enviar não veio"
+grep -q "a minha conversa" "$(talks_in "$HOME" "$agent")" || fail "a conversa não veio"
+
+step="devolver"
+press click "Ok"
+press click "Mandar o b-1 pro Windows"
+press says "1 agente chegou no Windows."
+picture 7-back
+until_true lives_on on_windows "$agent" || fail "o agente não voltou ao Windows"
+gone_from on_mac "$agent" || fail "o agente ficou nos dois lados"
+everything_known
+echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, trazer, devolver, marcar, liberar e religar fazem o que dizem."

@@ -51,15 +51,25 @@ func key(_ code: CGKeyCode, typing text: String) {
     }
 }
 
+func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    for isDown in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+        event?.flags = flags
+        event?.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+}
+
 let arguments = CommandLine.arguments
-let usage = "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO"
+let usage =
+    "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | password"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
-guard arguments.count >= 4, let pid = Int32(arguments[1]) else { stop(usage) }
+guard arguments.count >= 4 || arguments.dropFirst(2).first == "password", let pid = Int32(arguments[1]) else { stop(usage) }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
 let app = AXUIElementCreateApplication(pid)
-let (verb, name) = (arguments[2], arguments[3])
+let (verb, name) = (arguments[2], arguments.dropFirst(3).first ?? "")
 let patience = 30.0
 
 func shown() -> [AXUIElement] {
@@ -134,5 +144,36 @@ case "keeps":
 case "chosen":
     let isChosen = { shown().contains { role($0) == kAXRadioButtonRole && words($0).contains(name) && read($0, kAXValueAttribute) as? Int == 1 } }
     guard wait(patience, { isChosen() ? true : nil }) != nil else { stop("'\(name)' devia estar escolhido. O que se vê:\n\(seen())") }
+case "password":
+    guard let secret = readLine(), !secret.isEmpty else { stop("falta a senha na entrada.") }
+    for letter in secret { key(0, typing: String(letter)) }
+    stroke(36)
+case "menu":
+    guard arguments.count == 5 else { stop(usage) }
+    let openers = [kAXMenuButtonRole, kAXPopUpButtonRole, kAXButtonRole]
+    guard let opener = wait(patience, { shown().first { openers.contains(role($0)) && isNamed($0, name) && isOn($0) } }) else {
+        stop("não achei o menu '\(name)'. O que se vê:\n\(seen())")
+    }
+    AXUIElementSetMessagingTimeout(opener, 1)
+    AXUIElementPerformAction(opener, kAXPressAction as CFString)
+    let item = {
+        all(opener).first { role($0) == kAXMenuItemRole && isNamed($0, arguments[4]) }
+            ?? shown().first { role($0) == kAXMenuItemRole && isNamed($0, arguments[4]) }
+    }
+    guard let item = wait(patience, item) else { stop("o menu '\(name)' não tem '\(arguments[4])'. O que se vê:\n\(seen())") }
+    AXUIElementPerformAction(item, kAXPressAction as CFString)
+case "folder":
+    guard arguments.count == 5 else { stop(usage) }
+    let chooses = { shown().contains { role($0) == kAXButtonRole && isNamed($0, name) } }
+    guard wait(patience, { chooses() ? true : nil }) != nil else { stop("a escolha de pasta não abriu. O que se vê:\n\(seen())") }
+    Thread.sleep(forTimeInterval: 1)
+    stroke(5, [.maskCommand, .maskShift])
+    Thread.sleep(forTimeInterval: 1)
+    for letter in arguments[4] { key(0, typing: String(letter)) }
+    Thread.sleep(forTimeInterval: 1)
+    stroke(36)
+    Thread.sleep(forTimeInterval: 1)
+    stroke(36)
+    guard wait(patience, { chooses() ? nil : true }) != nil else { stop("a escolha de pasta não fechou. O que se vê:\n\(seen())") }
 default: stop(usage)
 }
