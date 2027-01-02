@@ -43,6 +43,7 @@ struct HostWarning: Equatable, Identifiable {
     private(set) var lists: [HostMachine: HostAgentList] = [:]
     private(set) var listedAt: [HostMachine: Date] = [:]
     private(set) var lookProblems: [HostMachine: String] = [:]
+    private(set) var silent: Set<HostMachine> = []
     private(set) var withoutClaude: Set<HostMachine> = []
     private(set) var paths: [HostMachine: HostPath] = [:]
     private(set) var reach: HostReach?
@@ -356,6 +357,7 @@ struct HostWarning: Equatable, Identifiable {
             }
             if let machine = errand.request.machine {
                 withoutClaude.remove(machine)
+                silent.remove(machine)
                 if case .done(.notDone(let why)) = errand.ended, why.isNoClaude { withoutClaude.insert(machine) }
                 if case .done(.agents(let list)) = errand.ended {
                     lists[machine] = list
@@ -363,6 +365,7 @@ struct HostWarning: Equatable, Identifiable {
                     lookProblems[machine] = nil
                 } else {
                     lookProblems[machine] = line(errand)
+                    if errand.ended?.isSilence == true { silent.insert(machine) }
                 }
             }
             if case .crossings(let known) = errand.ended {

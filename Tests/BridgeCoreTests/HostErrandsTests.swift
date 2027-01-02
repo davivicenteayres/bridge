@@ -77,7 +77,10 @@ import Testing
         for ended in [HostEnded.unsure, .refused(.unsure), .done(.notDone(.unsure))] {
             #expect(phrases.end(ended, of: stop, shown)?.hasPrefix("Não sei se foi feito") == true)
         }
-        #expect(phrases.end(.unsure, of: .agents(on: there), shown) == "escritório não respondeu.")
+        for ended in [HostEnded.unsure, .refused(.unsure), .done(.notDone(.unsure)), .noRoad, .notSent] {
+            #expect(phrases.end(ended, of: .agents(on: there), shown) == "escritório não respondeu.")
+        }
+        #expect(phrases.end(.notSent, of: stop, shown) == "Não consegui mandar o pedido a escritório. Nada mudou.")
     }
 
     @Test func theBoxSaysWhatWasAskedAndThePassWhatItAllows() {

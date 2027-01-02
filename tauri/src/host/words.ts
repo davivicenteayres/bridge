@@ -683,9 +683,15 @@ const withoutClaude = new Set<Why>(["noClaude", "noClaudeOnServer", "noClaudeHer
 export const isWithoutClaude = (end: Ended | null) =>
   typeof end === "object" && end !== null && "refused" in end && withoutClaude.has(end.refused);
 
+export const isSilence = (end: Ended | null): boolean =>
+  end === "unsure" ||
+  end === "noRoad" ||
+  end === "notSent" ||
+  (typeof end === "object" && end !== null && "refused" in end && end.refused === "unsure");
+
 export function endLine(end: Ended, request: Request, shown: HostShown): string {
+  if (isLook(request) && isSilence(end)) return fill(ends.notAnswered, shown);
   if (typeof end === "string") {
-    if (end === "unsure" && isLook(request)) return fill(ends.notAnswered, shown);
     return fill(ends[end], shown);
   }
   if ("moved" in end) return movedLine(end.moved, request, shown);
