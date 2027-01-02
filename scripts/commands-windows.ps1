@@ -263,13 +263,14 @@ try {
   $alone = Move-OwnToMac
   Assert-Here "b-vem", "b-ouve", "b-novo"
   Push-Button "Ponte"
-  $null = Assert-Order "Trazer $own pra cá" "crossing.toWindows" $alone { Push-Button "Trazer o $own pra cá" }
+  $only = @{ sessions = @(($alone | ConvertFrom-Json).session) } | ConvertTo-Json -Compress
+  $null = Assert-Order "Trazer $own pra cá" "crossing.toWindowsBatch" $only { Push-Button "Trazer o $own pra cá" }
   Wait-Says "Veio pra cá."
   Assert-Here "b-vem", "b-ouve", "b-novo", $own
   Save-Window "commands-10-one-back"
 
   $all = @(Get-Orders "fez").action -join ", "
-  $want = "session.start, session.message, session.stop, mac.park, mac.resume, mac.park, mac.resume, mac.park, mac.resume, crossing.toMac, crossing.toWindowsBatch, crossing.toMac, crossing.toWindows"
+  $want = "session.start, session.message, session.stop, mac.park, mac.resume, mac.park, mac.resume, mac.park, mac.resume, crossing.toMac, crossing.toWindowsBatch, crossing.toMac, crossing.toWindowsBatch"
   if ($all -cne $want) { throw "o Mac imitado fez '$all' em vez de '$want'." }
   if (@(Get-Orders "recusou").Count -ne 0) { throw "o Mac imitado recusou um pedido." }
   Stop-Bridge
