@@ -9,6 +9,7 @@ import { firstTheme, sayFirstTheme } from "./design/firstTheme.ts";
 import { afterFirstFrame, warmPresets } from "./presets/presets.ts";
 import { warmPresetsScreen } from "./presets/warmScreen.tsx";
 import { warmNewSessionSheet } from "./sessions/warmSheet.tsx";
+import { findPace } from "./design/windowPace.ts";
 import "./design/tokens.css";
 import { startFollowing, warmAppearance } from "./settings/appearance.ts";
 import { coreGlass, markRoot } from "./settings/windowGlass.ts";
@@ -52,6 +53,7 @@ if (root) {
         .then(async (presets) => {
           const presetsSpan = await warmPresetsScreen(presets, false);
           const sheetSpan = await warmNewSessionSheet(presets);
+          await findPace();
           done({ presets: presetsSpan, sheet: sheetSpan, firstFrameMs });
         })
         .catch(() => done({ ...NO_WARM, firstFrameMs }));

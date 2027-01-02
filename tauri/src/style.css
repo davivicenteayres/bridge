@@ -79,13 +79,25 @@ small {
 }
 
 .over {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
   padding: 32px;
+  color: inherit;
   background: var(--scrim);
   backdrop-filter: blur(6px);
+}
+
+.over[open] {
+  display: grid;
+  place-items: center;
+}
+
+.over::backdrop {
+  background: transparent;
 }
 
 .over-card {
@@ -1200,7 +1212,8 @@ dialog > .window-buttons {
 
 .session-info {
   display: grid;
-  grid-template-columns: auto minmax(0, 200px) 90px minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 200px) 90px minmax(0, 1fr) auto;
+  grid-auto-flow: column;
   flex: 1 1 auto;
   align-items: center;
   gap: 12px;

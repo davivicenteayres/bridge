@@ -1,14 +1,7 @@
 import { DemoVouch, isVouchWord } from "./ponte/DemoVouch.tsx";
 import { Vouch } from "./ponte/Vouch.tsx";
 import { demoNoticesOff } from "./settings/NoticesRow.tsx";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  useSyncExternalStore,
-} from "react";
+import { useCallback, useEffect, useState, type ReactNode, useSyncExternalStore } from "react";
 import { MacViewProvider, useSharedMacView } from "./mac/MacViewProvider.tsx";
 import { useNeverHadMac } from "./mac/newMac.ts";
 import { thisComputer } from "./computer.ts";
@@ -46,7 +39,7 @@ import { arrived, chose, opening } from "./shell/opening.ts";
 import { WindowCorner } from "./shell/WindowButtons.tsx";
 import { WindowRow } from "./shell/WindowRow.tsx";
 import { drawsOwnFrame } from "./shell/windowFrame.ts";
-import { coverLayer } from "./shell/windowLayer.ts";
+import { Cover } from "./shell/Cover.tsx";
 import { RefreshButton } from "./shell/RefreshButton.tsx";
 import { RefreshContext, refresher } from "./shell/refresh.ts";
 import { noTrayAsks, trayAsks, useTrayAsks, type TrayAsks } from "./shell/trayAsk.ts";
@@ -189,16 +182,8 @@ export function Shell({
   const { you, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;
-  const card = useRef<HTMLDivElement>(null);
   const covered = over !== undefined && over !== null;
   const [isAway, setAway] = useState(false);
-
-  const cover = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (covered) card.current?.focus();
-  }, [covered]);
-  // The cover makes the frame inert: the window buttons move onto it (WindowCorner, T11306).
-  useEffect(() => (covered && cover.current ? coverLayer(cover.current) : undefined), [covered]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -216,7 +201,7 @@ export function Shell({
   const ownFrame = typeof document !== "undefined" && drawsOwnFrame(document.documentElement);
   return (
     <div className="shell">
-      <div className="frame" inert={covered}>
+      <div className="frame">
         <WindowRow own={ownFrame}>
           <Tabs
             selected={tab}
@@ -273,13 +258,7 @@ export function Shell({
           }}
         />
       ) : null}
-      {covered ? (
-        <div className="over" ref={cover}>
-          <div className="glass over-card" role="dialog" aria-modal="true" tabIndex={-1} ref={card}>
-            {over}
-          </div>
-        </div>
-      ) : null}
+      {covered ? <Cover>{over}</Cover> : null}
     </div>
   );
 }

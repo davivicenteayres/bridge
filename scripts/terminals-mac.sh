@@ -166,6 +166,8 @@ if [ "$second_tab" = yes ]; then
   ! heard "antes do clique $which" || fail "a aba da sessão já estava à frente: não prova nada"
 fi
 
+step="$name: aberto e à frente"
+until_true in_front "$bundle" || fail "devia estar à frente, e está $(front)"
 step="$name: Ir pro terminal"
 open "$app"
 until_true in_front "$bridge" || fail "a Bridge devia estar à frente, e está $(front)"

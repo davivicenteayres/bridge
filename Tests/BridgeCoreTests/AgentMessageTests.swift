@@ -25,7 +25,7 @@ private func session(pid: Int? = 60552, status: String? = "idle", waitingFor: St
 }
 
 private func mac(_ runner: any CommandRunner, claude: String = "/Users/dev/.local/bin/claude") -> BackgroundSessions {
-    var config = BackgroundSessionsConfig()
+    var config = BackgroundSessionsConfig.lookingOnce
     config.macClaudePath = claude
     config.accepts = []
     return BackgroundSessions(device: .mac, config: config, runner: runner)

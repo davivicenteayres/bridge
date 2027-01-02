@@ -31,14 +31,14 @@ struct AccountProfileTests {
 
     private func profile(
         _ machines: [HostAccount.Computer]? = nil, hasNoOwner: Bool = false, deletesNow: Bool = false, mayCancel: Bool = false,
-        deletion: HostAccount.Deletion? = nil, notDelivered: [UInt64] = [], controls: Bool = true
+        deletion: HostAccount.Deletion? = nil, notDelivered: [UInt64] = [], controls: Bool = true, waiting: Bool = false
     ) throws -> AccountProfile {
         let usual = [try one(1, isYou: true, isLinked: true), try one(2, isLinked: true), try one(9, isMet: false, today: true)]
         return AccountProfile(
             account: HostAccount(
                 hasNoOwner: hasNoOwner, deletesNow: deletesNow, mayCancel: mayCancel, deletion: deletion, notDelivered: notDelivered,
                 machines: machines ?? usual),
-            computers: [HostComputer(machine: try machine(2), name: "Torre", system: .windows, controls: controls, waiting: false)],
+            computers: [HostComputer(machine: try machine(2), name: "Torre", system: .windows, controls: controls, waiting: waiting)],
             owner: AccountOwner(name: "Ana", provider: .github), now: try at(2026, 12, 30, 15, 0), calendar: calendar)
     }
 
@@ -49,6 +49,16 @@ struct AccountProfileTests {
         #expect(rows.map(\.tag) == ["você está aqui", "com ponte", "sem ponte"])
         #expect(rows.map(\.mayRemove) == [false, false, true])
         #expect(rows.last?.line == "Diz ser um Mac. Entrou hoje, 14:20")
+    }
+
+    @Test("a conta só está atrasada quando falta lá uma ponte daqui, e há um estranho que pode ser ela")
+    func theAccountIsBehindOnlyWhileABridgeIsMissing() throws {
+        let (you, stranger) = (try one(1, isYou: true), try one(9, isMet: false))
+        #expect(try profile([you, stranger]).isBehind)
+        #expect(try !profile().isBehind)
+        #expect(try !profile([you]).isBehind)
+        #expect(try !profile([you, stranger], waiting: true).isBehind)
+        #expect(try !profile([you, one(9, isForgotten: true, isMet: false)]).isBehind)
     }
 
     @Test("um tipo de computador que ainda não conhecemos aparece, e pode sair")

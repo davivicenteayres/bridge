@@ -85,6 +85,12 @@ function tagOf(machine: AccountMachine, hasBridge: boolean): ProfileRow["tag"] {
   };
 }
 
+export const isBehind = (account: Account, computers: readonly HostListed[]): boolean =>
+  account.machines.some((one) => !one.isYou && !one.isForgotten && one.machine === null) &&
+  computers.some(
+    (one) => !one.waiting && !account.machines.some(({ machine }) => machine === one.machine),
+  );
+
 export function rowsOf(
   account: Account,
   computers: readonly HostListed[],

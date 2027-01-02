@@ -1,6 +1,12 @@
 [
   {"name": "a queued message read inside the same turn", "over": true, "job": {"state": "working", "tempo": "idle", "inFlight": {"tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0}}},
   {"name": "no children", "over": true, "job": {"state": "working", "tempo": "idle", "inFlight": {"tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0}, "children": []}},
+  {"name": "resumed with no message", "over": true, "job": {"state": "running", "tempo": "idle", "inFlight": {"tasks": 0, "queued": 0, "kinds": []}}},
+  {"name": "a count is missing, and nothing else is in flight", "over": true, "job": {"state": "working", "tempo": "idle", "inFlight": {"queued": 0, "kinds": []}}},
+  {"name": "a count is missing, and a message is queued", "over": false, "job": {"state": "working", "tempo": "idle", "inFlight": {"queued": 1, "kinds": []}}},
+  {"name": "resumed, and a monitor is running", "over": false, "job": {"state": "running", "tempo": "idle", "inFlight": {"tasks": 1, "queued": 0, "kinds": ["monitor"]}}},
+  {"name": "back after Resume, and the count of monitors is not written", "over": true, "job": {"state": "running", "detail": "", "tempo": "idle", "inFlight": {"tasks": 0, "queued": 0, "kinds": []}, "children": null}},
+  {"name": "no count of monitors, and a command runs", "over": false, "job": {"state": "running", "tempo": "idle", "inFlight": {"tasks": 1, "queued": 0, "kinds": ["local_bash"]}}},
   {"name": "still in its turn", "over": false, "job": {"state": "working", "tempo": "active", "inFlight": {"tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0}}},
   {"name": "a wakeup is scheduled", "over": false, "job": {"state": "working", "tempo": "idle", "inFlight": {"tasks": 1, "queued": 0, "kinds": ["session_cron"], "drainableMonitors": 0}}},
   {"name": "a monitor is running", "over": false, "job": {"state": "working", "tempo": "idle", "inFlight": {"tasks": 1, "queued": 0, "kinds": ["monitor"], "drainableMonitors": 0}}},

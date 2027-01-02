@@ -69,7 +69,7 @@ extension Agent {
 
     public var isResting: Bool {
         switch shown {
-        case .ready, .asleep, .stopped, .failed: true
+        case .ready, .leftWaiting, .asleep, .stopped, .failed: true
         case .working, .waiting, .needsYou, .unknown, nil: false
         }
     }

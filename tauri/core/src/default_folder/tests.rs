@@ -168,7 +168,7 @@ fn the_list_mixes_the_remembered_and_the_agents_without_the_standard_one() {
         pid: None,
         status: None,
         waiting_for: None,
-        started_at_ms: at,
+        started_at_ms: Some(at),
     };
     let sessions = [
         agent("C:\\code\\b", 1.0, Kind::Background),

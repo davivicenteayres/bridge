@@ -45,6 +45,7 @@ pub enum Shown {
     Working,
     Waiting,
     NeedsYou,
+    LeftWaiting,
     Asleep,
     Stopped,
     Failed,
@@ -57,11 +58,12 @@ pub fn shown(session: &Session) -> Shown {
     match session.state {
         Some(State::Failed) => Shown::Failed,
         Some(State::Stopped) => Shown::Stopped,
-        Some(State::Fresh) => Shown::Ready,
+        Some(State::Fresh) if alive => Shown::Ready,
         Some(State::Working) if alive => Shown::Working,
         Some(State::Blocked) if alive => Shown::NeedsYou,
         Some(State::Done) if alive => Shown::Waiting,
-        Some(State::Working | State::Blocked | State::Done) => Shown::Asleep,
+        Some(State::Blocked) => Shown::LeftWaiting,
+        Some(State::Fresh | State::Working | State::Done) => Shown::Asleep,
         Some(State::Other(_)) | None => Shown::Unknown,
     }
 }
@@ -85,6 +87,8 @@ pub struct AgentLine {
     pub goes_to_terminal: bool,
     pub parked: Option<String>,
     pub running_since_ms: Option<f64>,
+    #[serde(skip)]
+    pub is_alive: bool,
     pub role: Option<AgentRole>,
 }
 
@@ -95,6 +99,11 @@ pub struct AgentsView {
     pub background: Vec<AgentLine>,
     pub in_terminal: Vec<AgentLine>,
     pub problem: Option<String>,
+}
+
+pub fn said_on_resuming(session: &Session) -> Option<String> {
+    let waits_for_the_person = matches!(session.state, Some(State::Blocked | State::Fresh));
+    (!waits_for_the_person).then(|| paused_agents::resume_message().to_owned())
 }
 
 pub fn is_attach_id(id: &str) -> bool {
@@ -140,7 +149,13 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
         .session_id
         .clone()
         .or_else(|| session.short_id.clone())
-        .unwrap_or_else(|| format!("{label}\n{}\n{}", session.cwd, session.started_at_ms));
+        .unwrap_or_else(|| {
+            format!(
+                "{label}\n{}\n{}",
+                session.cwd,
+                session.started_at_ms.unwrap_or_default()
+            )
+        });
     AgentLine {
         id,
         label,
@@ -160,7 +175,8 @@ fn line(session: &Session, computer: Computer) -> AgentLine {
         opens_terminal: computer == Computer::Windows && attach_id.is_some(),
         goes_to_terminal: crate::terminal_window::goes_to_terminal(session, computer),
         parked: None,
-        running_since_ms: session.is_alive().then_some(session.started_at_ms),
+        is_alive: session.is_alive(),
+        running_since_ms: session.started_at_ms.filter(|_| session.is_alive()),
         role: session.name.as_deref().and_then(AgentRole::from_name),
     }
 }
@@ -200,13 +216,17 @@ pub async fn listed(sessions: &Sessions) -> AgentsView {
     view(&sessions.list().await)
 }
 
+pub(crate) fn started(session: &Session) -> f64 {
+    session.started_at_ms.unwrap_or_default()
+}
+
 pub fn view(list: &SessionList) -> AgentsView {
     let mut sessions: Vec<&Session> = list
         .sessions
         .iter()
         .filter(|session| matches!(session.kind, Kind::Background | Kind::Interactive))
         .collect();
-    sessions.sort_by(|a, b| b.started_at_ms.total_cmp(&a.started_at_ms));
+    sessions.sort_by(|a, b| started(b).total_cmp(&started(a)));
     let (in_terminal, background): (Vec<AgentLine>, Vec<AgentLine>) = sessions
         .into_iter()
         .map(|session| line(session, list.computer))
@@ -222,7 +242,8 @@ pub fn view(list: &SessionList) -> AgentsView {
 #[cfg(test)]
 mod tests {
     use super::{
-        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command, shown, view,
+        AgentRole, AgentsView, Shown, attach_command, mark_parked, resume_command,
+        said_on_resuming, shown, view,
     };
     use crate::computer::Computer;
     use crate::session_end::EndAction;
@@ -240,14 +261,28 @@ mod tests {
             pid,
             status: None,
             waiting_for: None,
-            started_at_ms: 1.0,
+            started_at_ms: Some(1.0),
+        }
+    }
+
+    #[test]
+    fn an_agent_that_waits_for_the_person_is_resumed_without_a_word() {
+        for (state, speaks) in [
+            (State::Blocked, false),
+            (State::Fresh, false),
+            (State::Working, true),
+            (State::Done, true),
+            (State::Stopped, true),
+        ] {
+            let one = session(Kind::Background, Some(state), None);
+            assert_eq!(said_on_resuming(&one).is_some(), speaks);
         }
     }
 
     #[test]
     fn a_running_session_says_since_when_and_a_stopped_one_does_not() {
         let mut alive = session(Kind::Background, Some(State::Working), Some(10));
-        alive.started_at_ms = 1_797_268_338_669.0;
+        alive.started_at_ms = Some(1_797_268_338_669.0);
         assert_eq!(
             super::line(&alive, Computer::Windows).running_since_ms,
             Some(1_797_268_338_669.0)
@@ -272,7 +307,8 @@ mod tests {
             (Some(State::Blocked), Some(10), Shown::NeedsYou),
             (Some(State::Done), Some(10), Shown::Waiting),
             (Some(State::Working), None, Shown::Asleep),
-            (Some(State::Blocked), None, Shown::Asleep),
+            (Some(State::Blocked), None, Shown::LeftWaiting),
+            (Some(State::Fresh), None, Shown::Asleep),
             (Some(State::Done), None, Shown::Asleep),
             (Some(State::Stopped), None, Shown::Stopped),
             (Some(State::Failed), Some(10), Shown::Failed),
@@ -294,7 +330,7 @@ mod tests {
         old.session_id = Some("a-1".to_owned());
         let mut new = session(Kind::Background, Some(State::Done), None);
         new.session_id = Some("a-2".to_owned());
-        new.started_at_ms = 5.0;
+        new.started_at_ms = Some(5.0);
         let terminal = session(Kind::Interactive, Some(State::Working), Some(2));
         let other = session(Kind::Other("cron".to_owned()), None, None);
         let shown = view(&SessionList {

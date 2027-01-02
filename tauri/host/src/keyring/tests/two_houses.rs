@@ -22,7 +22,7 @@ fn relayed() -> u64 {
     said.trim().parse().unwrap()
 }
 
-fn the_windows() -> Place {
+pub(super) fn the_windows(name: &'static str, home: &str) -> Place {
     let folder = given("KB_TWO_WINDOWS");
     let seen = given("KB_TWO_WINDOWS_SEEN").to_str().unwrap().to_owned();
     let programs = Programs {
@@ -31,11 +31,11 @@ fn the_windows() -> Place {
         windows: Some(Windows {
             opener: folder.join("bin/person.exe"),
             killer: PathBuf::from("/mnt/c/Windows/System32/taskkill.exe"),
-            folder: format!("{seen}\\home"),
+            folder: format!("{seen}\\{home}"),
         }),
         mac_opener: None,
     };
-    Place::with("windows", folder.join("home"), true, programs)
+    Place::with(name, folder.join(home), true, programs)
 }
 
 fn the_mac() -> Place {
@@ -49,15 +49,23 @@ fn the_mac() -> Place {
     Place::with("mac", folder.join("home"), true, programs)
 }
 
-fn the_linux() -> Place {
+pub(super) fn the_linux(name: &'static str) -> Place {
+    linux(name, false)
+}
+
+pub(super) fn a_linux_that_controls(name: &'static str) -> Place {
+    linux(name, true)
+}
+
+fn linux(name: &'static str, controls: bool) -> Place {
     let programs = Programs {
         host: given("KB_REAL_HOST"),
         claude: given("KB_FAKE_CLAUDE"),
         windows: None,
         mac_opener: None,
     };
-    let folder = given("KB_TWO_FOLDER").join("linux");
-    Place::with("linux", folder, false, programs)
+    let folder = given("KB_TWO_FOLDER").join(name);
+    Place::with(name, folder, controls, programs)
 }
 
 fn heavy(seed: u32) -> Vec<u8> {
@@ -155,13 +163,16 @@ fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
 #[test]
 #[ignore = "opens a real Windows program and a real Linux one in two networks: only the CI runs it"]
 fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
-    they_join_and_use_each_other_until_one_forgets(the_windows(), the_linux());
+    they_join_and_use_each_other_until_one_forgets(
+        the_windows("windows", "home"),
+        the_linux("linux"),
+    );
 }
 
 #[test]
 #[ignore = "opens a real Mac program and a real Linux one in two networks: only the CI runs it"]
 fn a_mac_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
-    they_join_and_use_each_other_until_one_forgets(the_mac(), the_linux());
+    they_join_and_use_each_other_until_one_forgets(the_mac(), the_linux("linux"));
 }
 
 fn they_join_and_use_each_other_until_one_forgets(home: Place, server: Place) {

@@ -330,7 +330,6 @@ test("the question sits over every tab, and the rest of the window waits for it"
       over={<FirstQuestion saving={false} problem={null} onAnswer={() => {}} />}
     />,
   );
-  expect(html).toContain('role="dialog"');
-  expect(html).toMatch(/<div class="frame" inert="">/);
+  expect(html).toContain('<dialog class="over">');
   expect(html).toContain(acceptsAlone.question());
 });

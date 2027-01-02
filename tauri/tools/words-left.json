@@ -6,6 +6,11 @@
       "A abertura anterior (pid {}, desde {}) não fechou direito: nenhum fechamento registrado.",
       "Ela travou, foi morta com kill -9, ou o Mac desligou sem avisar."
     ],
+    "Sources/BridgeCore/BackgroundSessions.swift": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
+    ],
     "Sources/BridgeCore/BridgeLog.swift": [
       "{} começou",
       "{} começou: {}",
@@ -202,6 +207,16 @@
       "outra versão do elo (OtherVersion)",
       "resposta num formato desconhecido (BadResult)",
       "pedido que não dá pra assinar (NotSignable)"
+    ],
+    "tauri/core/src/sessions/checks.rs": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
+    ],
+    "tauri/core/src/sheets.rs": [
+      "As folhas abrem logo: o navegador não mostrou uma placa gráfica.",
+      "A primeira folha com mola: {late} quadros tarde em {frames}.",
+      "As folhas passam a abrir logo até a Bridge fechar: {first} e {second} quadros tarde em duas seguidas"
     ],
     "tauri/core/src/tray_menu.rs": ["Liberar o Windows", "Religar o Windows"],
     "tauri/core/src/tunnel.rs": [
@@ -410,13 +425,13 @@
       "ink sobre bg-2",
       "ink-2 sobre bg-2",
       "ink-3 sobre bg-2",
-      "selo {}: nem o ink chega a 3,00:1",
+      "selo {}: nem o ink chega a {}",
       "{} sobre accent",
       "{}: matiz {}°, fora da faixa {}°–{}°",
       "dois estados a {}° um do outro, abaixo de {}°",
       "cor de estado sobre o cartão: {}, abaixo de 3,00:1",
-      "texto de selo sobre o cartão: {}, abaixo de 3,00:1",
-      "texto de selo sobre o selo: {}, abaixo de 3,00:1",
+      "texto de selo sobre o cartão: {}, abaixo de {}",
+      "texto de selo sobre o selo: {}, abaixo de {}",
       "texto sobre o destaque: {}, abaixo de 4,50:1"
     ],
     "tauri/src/presets/fixtures.ts": ["Escreve código e roda testes"],
