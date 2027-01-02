@@ -4,7 +4,7 @@ whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "home-buttons-mac: liga um sshd e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 half=${3:-}
-case "$#-$half" in 3-clicks | 3-waits) ;; *) echo "uso: scripts/home-buttons-mac.sh KB_PROVA CLAUDE_IMITADO clicks|waits" >&2; exit 2 ;; esac
+case "$#-$half" in 3-clicks | 3-waits | 3-accepted) ;; *) echo "uso: scripts/home-buttons-mac.sh KB_PROVA CLAUDE_IMITADO clicks|waits" >&2; exit 2 ;; esac
 prova=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
 fake=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
 app="$PWD/build/app.noindex/Bridge.app"
@@ -299,6 +299,17 @@ waits() {
   until_true gone_from on_windows "$agent" || fail "Parar mesmo assim não parou o agente"
   press click "Religar o Windows"
   until_true lives_on on_windows "$agent" || fail "o agente parado a meio não voltou"
+}
+
+accepted() {
+  step="trazer até ao fim, com a confirmação aceite pelo app estragado"
+  press click "Trazer o b-1 pra cá"
+  press says "1 agente chegou no Mac."
+  picture 12-brought
+  until_true lives_on on_mac "$agent" || fail "o agente não vive no Mac"
+  gone_from on_windows "$agent" || fail "o agente vive nos dois lados"
+  grep -q "a minha conversa" "$(talks_in "$HOME" "$agent")" || fail "a conversa não veio"
+  git -C "$here/side-project" cat-file -e "$head" || fail "o commit por enviar não veio"
 }
 
 "$half"

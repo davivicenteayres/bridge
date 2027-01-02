@@ -47,7 +47,7 @@ jobs:
       matrix:
         include:
           - name: bom
-            what: "bom:clicks bom:waits"
+            what: "bom:clicks bom:waits owner:accepted"
           - name: cliques-estragados
             what: "marked:clicks owner:clicks worktree:clicks refresh:clicks resume:buttons"
           - name: esperas-estragadas
@@ -75,13 +75,13 @@ jobs:
             if [ "$half" = buttons ]; then scripts/buttons-mac.sh; else scripts/home-buttons-mac.sh apps/kb-prova apps/fake-claude "$half"; fi || code=$?
             mv build/prints "$RUNNER_TEMP/$app-$half"
             case "$app-$code" in
-              bom-0) echo "RESULTADO $one: passou, como devia" ;;
+              bom-0 | owner-0) [ "$app-$half" != owner-clicks ] && echo "RESULTADO $one: passou, como devia" || { echo "RESULTADO $one: passou, E NÃO DEVIA"; wrong=1; } ;;
               bom-* | *-0) echo "RESULTADO $one: saiu $code, E NÃO DEVIA"; wrong=1 ;;
-              *) echo "RESULTADO $one: falhou, como devia" ;;
+              *) if [ "$half" = accepted ]; then echo "RESULTADO $one: falhou, E NÃO DEVIA"; wrong=1; else echo "RESULTADO $one: falhou, como devia"; fi ;;
             esac
           done
           mkdir -p fotos
-          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons fotos/ 2>/dev/null || true
+          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons "$RUNNER_TEMP"/*-accepted fotos/ 2>/dev/null || true
           exit "$wrong"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
