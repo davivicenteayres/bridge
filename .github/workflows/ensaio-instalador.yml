@@ -1,0 +1,33 @@
+name: ensaio-instalador
+on:
+  push:
+    branches: [ensaio-instalador]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53239623014 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          gh run download 53239623014 -R "$GITHUB_REPOSITORY" -p 'fake-claude-windows-*' -D fake
+          find tauri/target/installer fake -type f
+          mv "$(find fake -name fake-claude.exe)" fake-claude.exe
+      - shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/first-agent-windows.ps1 -Claude fake-claude.exe -Shots shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 2
