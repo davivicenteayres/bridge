@@ -192,10 +192,12 @@ catch {
 }
 finally {
   if ($null -ne $setup -and -not $setup.HasExited) { Stop-Process -Id $setup.Id -Force -ErrorAction SilentlyContinue }
-  foreach ($name in "KB_FAKE_CLAUDE_HOME", "BRIDGE_LANGUAGE") { [Environment]::SetEnvironmentVariable($name, $null, "User") }
+  foreach ($name in "KB_FAKE_CLAUDE_HOME", "BRIDGE_LANGUAGE") { [Environment]::SetEnvironmentVariable($name, [NullString]::Value, "User") }
   Get-Process -Name bridge, bridge-host, claude -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 1
   $uninstaller = Join-Path $place "uninstall.exe"
   if (Test-Path -LiteralPath $uninstaller) { Start-Process -FilePath $uninstaller -ArgumentList "/S", "_?=$place" -Wait }
   foreach ($folder in $work, $place, $data, $program) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
 }
+$left = @((Get-Item -LiteralPath "HKCU:\Environment").GetValueNames() | Where-Object { $_ -in "KB_FAKE_CLAUDE_HOME", "BRIDGE_LANGUAGE" })
+if ($left.Count -gt 0) { throw "a prova deixou na conta da pessoa: $($left -join ', ')" }
