@@ -508,6 +508,18 @@ test("in the demo, the agent that leaves there arrives here, and a message puts 
   stop();
 });
 
+test("in the film each computer has agents of its own", async () => {
+  const store = new HostStore(demoDesk(() => Promise.resolve(), "film"));
+  store.follow();
+  const far = "07".repeat(32);
+  store.look(computer);
+  store.look({ ...computer, machine: far });
+  await settled();
+  const names = (machine: string) => store.read().lists[machine]?.agents.map(({ name }) => name);
+  expect(names(far)).toEqual(["docs-b1", "side-project-rev"]);
+  expect(names(on)).toEqual(demoList.agents.map(({ name }) => name));
+});
+
 test("with nobody there, it is said to be on only while the other answers, and one can still open", async () => {
   const { store, end } = fakeDesk();
   const here = { agents: [], presets: demoList.presets, projects: [] };

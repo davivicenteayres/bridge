@@ -417,6 +417,7 @@ public struct DemoHub: Sendable {
             case "hubOrders": .orders
             case "hubNoClaude": .noClaude
             case "hubNobody": .nobody
+            case "film": .film
             default: nil
             }
         showsAllStuck = word == "hubStuckAll"

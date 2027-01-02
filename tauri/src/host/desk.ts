@@ -1,6 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import {
   isMove,
+  machineOf,
   readComputers,
   readMoved,
   readNews,
@@ -228,6 +229,15 @@ export const demoList: HostList = {
   projects: ["docs", "web-server"],
 };
 
+const farList: HostList = {
+  ...demoList,
+  agents: [
+    agentOf("5", "docs-b1", "docs", "waiting"),
+    agentOf("6", "side-project-rev", "side-project", "working"),
+  ],
+  projects: ["docs", "side-project"],
+};
+
 const sleep = (ms: number) =>
   new Promise<void>((done) => {
     setTimeout(done, ms);
@@ -300,7 +310,16 @@ const demoStuck: readonly Stuck[] = (
 
 export function demoDesk(
   pause: (ms: number) => Promise<void> = sleep,
-  shows: "stuck" | "big" | "box" | "orders" | "noClaude" | "nobody" | "silent" | null = null,
+  shows:
+    | "stuck"
+    | "big"
+    | "box"
+    | "orders"
+    | "noClaude"
+    | "nobody"
+    | "silent"
+    | "film"
+    | null = null,
   arrived: (agent: HostList["agents"][number], preset: string) => void = () => {},
 ): HostDesk {
   let stuck = shows === "stuck" ? demoStuck : [];
@@ -311,13 +330,19 @@ export function demoDesk(
   };
   let tell = unheard;
   let last = 0;
-  let known = shows === "nobody" ? { ...demoList, agents: [] } : demoList;
+  const lists = new Map<string | null, HostList>();
+  const start = (on: string | null): HostList => {
+    if (shows === "nobody") return { ...demoList, agents: [] };
+    return shows === "film" && on?.startsWith("07") ? farList : demoList;
+  };
+  const knownOn = (on: string | null) => lists.get(on) ?? start(on);
   const going = new Set<number>();
   let hasAnswered = false;
-  const without = (gone: string) => {
-    known = { ...known, agents: known.agents.filter((agent) => agent.id !== gone) };
-  };
   const happens = (request: Request): Ended => {
+    const on = machineOf(request);
+    const known = knownOn(on);
+    const without = (gone: string) =>
+      lists.set(on, { ...known, agents: known.agents.filter((agent) => agent.id !== gone) });
     switch (request.kind) {
       case "agents":
         if (shows === "silent" && hasAnswered) return "noRoad";
@@ -337,12 +362,12 @@ export function demoDesk(
       case "open":
         return { opened: { name: request.opening.name, withoutReading: false } };
       case "say":
-        known = {
+        lists.set(on, {
           ...known,
           agents: known.agents.map((one) =>
             one.id === request.agent ? { ...one, shown: "working" } : one,
           ),
-        };
+        });
         return { said: "delivered" };
       case "code":
         return { code: demoCode };

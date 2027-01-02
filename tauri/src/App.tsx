@@ -178,7 +178,7 @@ export function Shell({
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
   const isNew = useNeverHadMac(useSharedMacView());
-  const isAlone = (isNew || demoComputer === "hubNew") && !mac;
+  const isAlone = (isNew || demoComputer === "hubNew" || demoComputer === "film") && !mac;
   const { you, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;

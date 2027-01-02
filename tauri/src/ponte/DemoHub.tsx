@@ -128,7 +128,9 @@ const shows = (word: DemoComputer) =>
           ? "noClaude"
           : word === "hubNobody"
             ? "nobody"
-            : null;
+            : word === "film"
+              ? "film"
+              : null;
 
 const homeOff = {
   isClosed: true,

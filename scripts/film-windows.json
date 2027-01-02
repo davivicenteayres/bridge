@@ -1,0 +1,112 @@
+[
+  {
+    "scene": "ponte",
+    "hold": 3
+  },
+  {
+    "scene": "mover",
+    "press": {
+      "en": "Server",
+      "pt": "Servidor"
+    }
+  },
+  {
+    "hold": 1.2
+  },
+  {
+    "press": {
+      "en": "Move “web-server-rev” here",
+      "pt": "Trazer “web-server-rev” pra cá"
+    }
+  },
+  {
+    "hold": 1.2
+  },
+  {
+    "choose": {
+      "en": "Preset",
+      "pt": "Preset"
+    },
+    "option": "Reviewer"
+  },
+  {
+    "hold": 1.6
+  },
+  {
+    "press": {
+      "en": "Move here",
+      "pt": "Trazer"
+    }
+  },
+  {
+    "hold": 7.6
+  },
+  {
+    "press": "Windows"
+  },
+  {
+    "hold": 2.2
+  },
+  {
+    "scene": "mensagem",
+    "press": {
+      "en": "Work Mac",
+      "pt": "Mac do trabalho"
+    }
+  },
+  {
+    "hold": 0.8
+  },
+  {
+    "press": {
+      "en": "Send “docs-b1” a message",
+      "pt": "Mandar mensagem a “docs-b1”"
+    }
+  },
+  {
+    "hold": 0.4
+  },
+  {
+    "type": {
+      "en": "Check the links in the guide.",
+      "pt": "Confira os links do guia."
+    }
+  },
+  {
+    "hold": 0.4
+  },
+  {
+    "press": {
+      "en": "Send",
+      "pt": "Enviar"
+    }
+  },
+  {
+    "hold": 2.6
+  },
+  {
+    "scene": "juntar",
+    "press": {
+      "en": "+ Add computer",
+      "pt": "+ Juntar computador"
+    }
+  },
+  {
+    "hold": 3.4
+  },
+  {
+    "type": "482915"
+  },
+  {
+    "hold": 0.5
+  },
+  {
+    "press": {
+      "en": "Continue",
+      "pt": "Continuar"
+    }
+  },
+  {
+    "hold": 6.2
+  }
+]

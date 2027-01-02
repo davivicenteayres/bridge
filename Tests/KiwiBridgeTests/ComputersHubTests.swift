@@ -155,6 +155,12 @@ struct ComputersHubTests {
         try await wait("o agente sair de lá") {
             host.look(at: server); return shown("2") == nil
         }
+        let far = try #require(demo.computers.first)
+        let itsOwn = HostModel(desk: DemoHostDesk(shows: demo.shows), phrases: phrases)
+        let hearing = Task { await itsOwn.follow() }
+        defer { hearing.cancel() }
+        itsOwn.look(at: far)
+        try await wait("a lista do outro") { itsOwn.lists[far.machine]?.agents.map(\.name) == ["docs-b1", "side-project-rev"] }
         let here = await DemoService().backgroundSessions(on: .mac).sessions.map(\.name)
         #expect(here.contains("trazido-do-filme"))
     }

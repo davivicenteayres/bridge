@@ -25,7 +25,7 @@ extension HostKeeper: HostDesk {}
 public actor DemoHostDesk: HostDesk {
     public nonisolated let events: AsyncStream<HostEvent>
     private let told: AsyncStream<HostEvent>.Continuation
-    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody, silent }
+    public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody, silent, film }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
         HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plan.md"], others: 2))
     }
@@ -52,7 +52,7 @@ public actor DemoHostDesk: HostDesk {
     private let pause: @Sendable (Duration) async -> Void
     private var last: UInt64 = 0
     private var going: [UInt64: Task<Void, Never>] = [:]
-    private var list = DemoHostDesk.agents
+    private var lists: [HostMachine?: HostAgentList] = [:]
     private var hasAnswered = false
     private let arrived: @Sendable (HostAgentList.Agent, HostLanding) async -> Void
 
@@ -64,9 +64,6 @@ public actor DemoHostDesk: HostDesk {
         self.arrived = arrived
         stuck = shows == .stuck ? Self.stuckOnes : []
         unreadable = shows == .stuck ? 2 : 0
-        if shows == .nobody {
-            list = HostAgentList(agents: [], leftOut: 0, presets: list.presets, projects: list.projects, lastMessages: [])
-        }
         self.pause = pause
         (events, told) = AsyncStream.makeStream()
     }
@@ -101,7 +98,7 @@ public actor DemoHostDesk: HostDesk {
         if case .agents = request {
             if shows == .silent, hasAnswered { return end(errand, .noRoad) }
             hasAnswered = true
-            return end(errand, .done(shows == .noClaude ? .notDone(.noClaudeOnServer) : .agents(list)))
+            return end(errand, .done(shows == .noClaude ? .notDone(.noClaudeOnServer) : .agents(list(on: request.machine))))
         }
         if case .code = request { return end(errand, Self.code ?? .noRoad) }
         if request == .crossings { return end(errand, happens(request)) }
@@ -117,30 +114,39 @@ public actor DemoHostDesk: HostDesk {
             }
         }
         guard !Task.isCancelled else { return }
-        if case .bringHere(_, let agent, let landing, _) = request, let gone = list.agents.first(where: { $0.id == agent }) { await arrived(gone, landing) }
+        if case .bringHere(_, let agent, let landing, _) = request, let gone = list(on: request.machine).agents.first(where: { $0.id == agent }) {
+            await arrived(gone, landing)
+        }
         end(errand, happens(request))
+    }
+
+    private func list(on machine: HostMachine?) -> HostAgentList {
+        if let known = lists[machine] { return known }
+        let all = Self.agents
+        if shows == .nobody { return HostAgentList(agents: [], leftOut: 0, presets: all.presets, projects: all.projects, lastMessages: []) }
+        return shows == .film && machine?.text.hasPrefix("07") == true ? Self.far : all
     }
 
     private var asks: HostNews? {
         switch shows {
         case .big: .isBig(HostBig(bytes: Self.big))
         case .orders: .ordersClaude(Self.orders)
-        case .stuck, .box, .noClaude, .nobody, .silent, nil: nil
+        case .stuck, .box, .noClaude, .nobody, .silent, .film, nil: nil
         }
     }
 
     private func happens(_ request: HostRequest) -> HostEnded {
         switch request {
         case .stop(_, let agent):
-            list = list.without(agent)
+            lists[request.machine] = list(on: request.machine).without(agent)
             return .done(.stopped(.init(stillListed: false)))
         case .bringHere(_, let agent, _, _):
-            list = list.without(agent)
+            lists[request.machine] = list(on: request.machine).without(agent)
             return .moved(.arrived(.awake))
         case .sendAway: return .moved(shows == .box ? .stayed(.boxFailed) : .arrived(.awake))
         case .open(_, let opening): return .done(.opened(.init(name: opening.name, withoutReading: false)))
         case .say(_, let agent, _):
-            list = list.working(agent)
+            lists[request.machine] = list(on: request.machine).working(agent)
             return .done(.said(.delivered))
         case .crossings:
             return .crossings(.init(known: [], unreadable: unreadable, stuck: stuck))
@@ -180,13 +186,18 @@ public actor DemoHostDesk: HostDesk {
         }
     }()
 
+    private static func agent(_ id: String, _ name: String, _ project: String, _ shown: HostAgentList.Shown, terminal: Bool = false) -> HostAgentList.Agent {
+        HostAgentList.Agent(
+            kind: .claude, id: id, name: name, project: project, shown: shown, inTerminal: terminal, canStop: !terminal, runningSinceMs: nil,
+            messagesWaiting: shown == .working ? 1 : 0, isMoving: false)
+    }
+
+    private static let far = HostAgentList(
+        agents: [agent("5", "docs-b1", "docs", .waiting), agent("6", "side-project-rev", "side-project", .working)], leftOut: 0,
+        presets: agents.presets, projects: ["docs", "side-project"], lastMessages: [])
+
     private static let agents: HostAgentList = {
-        func agent(_ id: String, _ name: String, _ project: String, _ shown: HostAgentList.Shown, terminal: Bool = false) -> HostAgentList.Agent {
-            HostAgentList.Agent(
-                kind: .claude, id: id, name: name, project: project, shown: shown, inTerminal: terminal, canStop: !terminal, runningSinceMs: nil,
-                messagesWaiting: shown == .working ? 1 : 0, isMoving: false)
-        }
-        return HostAgentList(
+        HostAgentList(
             agents: [
                 agent("1", "web-server-b1", "web-server", .working), agent("2", "web-server-rev", "web-server", .waiting),
                 agent("3", "docs-b2", "docs", .needsYou), agent("4", "docs-notes", "docs", .waiting, terminal: true),
