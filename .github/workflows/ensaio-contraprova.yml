@@ -25,8 +25,9 @@ jobs:
           mkdir -p out
           cp tauri/target/debug/fake-claude .build/debug/kb-prova out/
           scripts/build-app.sh release
+          scripts/check-owner-answer.sh
           ditto -c -k --keepParent build/app.noindex/Bridge.app out/bom.zip
-          for one in resume keep stop marked owner worktree refresh; do
+          for one in resume keep stop marked worktree refresh; do
             python3 scripts/breaks.py "$one"
             echo "TROCA $one:"
             git --no-pager diff -U0 -- Sources
@@ -40,6 +41,35 @@ jobs:
           path: out
           if-no-files-found: error
           retention-days: 2
+      - name: o app que responde pela pessoa, so nesta maquina
+        timeout-minutes: 20
+        run: |
+          python3 scripts/breaks.py owner
+          echo "TROCA owner:"
+          git --no-pager diff -U0 -- Sources
+          scripts/build-app.sh release
+          swapped="$RUNNER_TEMP/Bridge Estragada.app"
+          trap 'rm -rf "${swapped:?}"' EXIT
+          mv build/app.noindex/Bridge.app "$swapped"
+          for name in CFBundleName CFBundleDisplayName; do plutil -replace "$name" -string "Bridge Estragada" "$swapped/Contents/Info.plist"; done
+          plutil -replace CFBundleIdentifier -string com.kiwiinit.kiwibridge.estragada "$swapped/Contents/Info.plist"
+          codesign --force --sign - "$swapped"
+          if scripts/check-owner-answer.sh "$swapped"; then echo "RESULTADO guarda: E NÃO DEVIA passar com a fonte trocada"; exit 1; fi
+          git checkout -q -- Sources
+          if scripts/check-owner-answer.sh "$swapped"; then echo "RESULTADO guarda: E NÃO DEVIA passar com a marca no app"; exit 1; fi
+          echo "RESULTADO guarda: recusou as duas vezes, como devia"
+          export KB_SWAPPED_APP="$swapped"
+          scripts/home-buttons-mac.sh out/kb-prova out/fake-claude accepted
+          echo "RESULTADO owner:accepted: passou, como devia"
+          if scripts/home-buttons-mac.sh out/kb-prova out/fake-claude clicks; then echo "RESULTADO owner:clicks: E NÃO DEVIA passar"; exit 1; fi
+          echo "RESULTADO owner:clicks: falhou, como devia"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: fotos-owner
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 2
   prova:
     needs: monta
     runs-on: macos-26
@@ -49,9 +79,9 @@ jobs:
       matrix:
         include:
           - name: bom
-            what: "bom:clicks bom:waits owner:accepted"
+            what: "bom:clicks bom:waits"
           - name: cliques-estragados
-            what: "marked:clicks owner:clicks worktree:clicks refresh:clicks resume:buttons"
+            what: "marked:clicks worktree:clicks refresh:clicks resume:buttons"
           - name: esperas-estragadas
             what: "keep:waits stop:waits"
     steps:
@@ -77,13 +107,13 @@ jobs:
             if [ "$half" = buttons ]; then scripts/buttons-mac.sh; else scripts/home-buttons-mac.sh apps/kb-prova apps/fake-claude "$half"; fi || code=$?
             mv build/prints "$RUNNER_TEMP/$app-$half"
             case "$app-$code" in
-              bom-0 | owner-0) [ "$app-$half" != owner-clicks ] && echo "RESULTADO $one: passou, como devia" || { echo "RESULTADO $one: passou, E NÃO DEVIA"; wrong=1; } ;;
+              bom-0) echo "RESULTADO $one: passou, como devia" ;;
               bom-* | *-0) echo "RESULTADO $one: saiu $code, E NÃO DEVIA"; wrong=1 ;;
-              *) if [ "$half" = accepted ]; then echo "RESULTADO $one: falhou, E NÃO DEVIA"; wrong=1; else echo "RESULTADO $one: falhou, como devia"; fi ;;
+              *) echo "RESULTADO $one: falhou, como devia" ;;
             esac
           done
           mkdir -p fotos
-          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons "$RUNNER_TEMP"/*-accepted fotos/ 2>/dev/null || true
+          mv "$RUNNER_TEMP"/*-clicks "$RUNNER_TEMP"/*-waits "$RUNNER_TEMP"/*-buttons fotos/ 2>/dev/null || true
           exit "$wrong"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

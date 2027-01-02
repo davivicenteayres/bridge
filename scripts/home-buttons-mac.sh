@@ -7,7 +7,7 @@ half=${3:-}
 case "$#-$half" in 3-clicks | 3-waits | 3-accepted) ;; *) echo "uso: scripts/home-buttons-mac.sh KB_PROVA CLAUDE_IMITADO clicks|waits" >&2; exit 2 ;; esac
 prova=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
 fake=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
-app="$PWD/build/app.noindex/Bridge.app"
+app="${KB_SWAPPED_APP:-$PWD/build/app.noindex/Bridge.app}"
 shots="$PWD/build/prints"
 data="$HOME/Library/Application Support/KiwiBridge"
 claude="$HOME/.local/bin/claude"
