@@ -145,7 +145,7 @@ try {
       Start-Sleep -Seconds 1
       $null = Push-Seen "Perfil"
       Start-Sleep -Seconds 3
-      @(Get-Words | Where-Object { "$_" -ceq "com ponte" }).Count -eq 1
+      Test-Words { "$_" -cmatch "^linux-so-terminalEntrou hoje.*com ponte$" }
     }
     (Save-Window "join-8-profile").Dispose()
     Write-Host "join-windows: o apelido mudado na janela do Windows chega a outro computador que manda. Esse outro é o programa da Bridge num Linux, que na prova faz de computador com janela."
