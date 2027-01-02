@@ -38,7 +38,7 @@ export const helloKey = {
   compare: (): string =>
     now() === "pt"
       ? "Confira no Mac: o cartão da Bridge de lá mostra o mesmo código. Se for igual, aceite no Mac."
-      : "Check your Mac: the card in Bridge there shows the same code. If it matches, accept it on your Mac.",
+      : "Check your Mac: the card in Bridge there shows the same code. If it matches, approve it on your Mac.",
   noAnswer: (): string =>
     now() === "pt"
       ? "O Mac não avisa este Windows: a chave vale a partir do aceite lá."
