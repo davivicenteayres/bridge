@@ -281,8 +281,7 @@ struct ForgetSheet: View {
                     dismiss()
                     forget()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Tone.alert)
+                .buttonStyle(.filled(.alert))
                 .disabled(home.waits != nil)
             }
         }

@@ -35,7 +35,7 @@ struct MenuBarPanel: View {
                         Button(Words.MenuBar.confirm) {
                             model.switchMode(to: confirm); confirmGame = nil
                         }
-                        .buttonStyle(.glassProminent).tint(Tone.alert)
+                        .buttonStyle(.filled(.alert))
                     }
                 }
             } else if !model.isHomeNew {

@@ -350,7 +350,7 @@
       "as cores não são os tokens do arquivo",
       "{} não é uma cor",
       "{} tem de ser #rrggbb",
-      "o derived não tem as quatro cores",
+      "o derived não tem as seis cores",
       "uma cor do derived não é #rrggbb"
     ],
     "Sources/BridgeCore/WindowsCommands.swift": [
@@ -382,7 +382,7 @@
       "as cores não são os tokens do arquivo",
       "{token} não é uma cor",
       "{token} tem de ser #rrggbb",
-      "o derived não tem as quatro cores",
+      "o derived não tem as seis cores",
       "uma cor do derived não é #rrggbb",
       "Tema na primeira pintura",
       "{FIRST_PAINT_LINE}: nenhum (o visual da Bridge).",

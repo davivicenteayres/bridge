@@ -48,7 +48,7 @@
   --on-accent: light-dark(#fff, #000);
   --switch-thumb: #fff;
   --switch-thumb-shadow: rgb(0 0 0 / 0.25);
-  --green: light-dark(#1f8f3a, #30d158);
+  --green: light-dark(#1a7f37, #30d158);
   --orange: light-dark(#c25e00, #ff9f0a);
   --red: light-dark(#d1342a, #ff6b6b);
   --purple: light-dark(#af52de, #bf5af2);
@@ -218,8 +218,10 @@
   --accent: var(--theme-accent);
   --on-accent: var(--theme-on-accent);
   --green: var(--theme-live);
+  --on-green: var(--theme-on-live);
   --orange: var(--theme-decide);
   --red: var(--theme-alert);
+  --on-red: var(--theme-on-alert);
   --badge-red: var(--theme-alert);
   --green-text: var(--theme-live-text);
   --orange-text: light-dark(

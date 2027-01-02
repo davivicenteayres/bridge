@@ -697,7 +697,7 @@ extension Words {
         public static func bringNote(agent: String, there: String) -> String {
             Language.now == .pt
                 ? "“\(agent)” vai parar em \(there) e continuar aqui, na mesma conversa."
-                : "“\(agent)” stops on \(there) and goes on here, in the same conversation."
+                : "“\(agent)” stops on \(there) and continues here, in the same conversation."
         }
         public static func sendNote(agent: String, there: String) -> String {
             Language.now == .pt
