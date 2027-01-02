@@ -1,0 +1,50 @@
+name: ensaio-janelas
+on:
+  push:
+    branches: [ensaio-janelas]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  janelas:
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      SMOKE_SHA: 2e2a93c11eca54af0746ad2691dd821239d74f14
+      BRIDGE_LANGUAGE: pt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-to-print-2e2a93c11eca54af0746ad2691dd821239d74f14
+          path: build/to-print
+          run-id: 53255119249
+          github-token: ${{ github.token }}
+      - name: o app
+        id: app
+        run: |
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - name: presets
+        run: scripts/presets-mac.sh build/to-print/fake-claude
+      - name: botoes
+        if: ${{ !cancelled() }}
+        run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks
+      - name: terminais
+        if: ${{ !cancelled() }}
+        run: |
+          failed=0
+          for terminal in terminal iterm2 ghostty rex ghostty ghostty; do
+            [ ! -e /Applications/Ghostty.app ] || [ "$terminal" != ghostty ] || rm -rf /Applications/Ghostty.app
+            scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ensaio-janelas
+          path: build/prints
+          retention-days: 3
