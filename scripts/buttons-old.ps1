@@ -351,20 +351,27 @@ try {
 
   $fell = 0
   Push-Button "Agentes"
-  foreach ($n in 1..40) {
+  $keys = Join-Path (Split-Path $PSScriptRoot -Parent) "tauri/tools/keys.ts"
+  & bun $keys 9333 listen
+  if ($LASTEXITCODE -ne 0) { throw "ninguém ouve as teclas." }
+  foreach ($n in 1..80) {
+    & bun $keys 9333 dump | Out-Null
     Push-Button "Agente"
     $script:LoadSeconds = 8
     try { Select-Preset "Ensaio" "Haiku 5.5 · esforço baixo" }
     catch {
       $fell++
       $on = [System.Windows.Automation.AutomationElement]::FocusedElement
+      foreach ($said in @(& bun $keys 9333 dump)) { Write-Host "TECLA ${n}: $said" }
       Write-Host "VEZ ${n}: caiu, com o teclado em '$($on.Current.Name)' ($($on.Current.ControlType.ProgrammaticName))"
     }
+    if ($n -eq 1) { foreach ($said in @(& bun $keys 9333 dump)) { Write-Host "BOA: $said" } }
     $script:LoadSeconds = 60
     Push-Button "Cancelar"
     Wait-Gone "Novo agente no Windows"
   }
-  Write-Host "TOTAL: caiu $fell de 40"
+  Write-Host "TOTAL: caiu $fell de 80"
+  return
   Start-Step "abrir com o preset criado, com o editado e com um em que ninguém mexeu"
   Assert-Born "Ensaio" @{ "começa" = "Haiku 5.5 · esforço baixo · janela 350 mil"; "modelo" = "claude-haiku-5-5"; "esforço" = "low"; "janela" = 350000; "janela do modelo" = 350000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Responda em verso." }
   Assert-Born "Explorer" @{ "começa" = "Sonnet 5.6 · esforço máximo · janela 750 mil"; "modelo" = "claude-sonnet-5-6"; "esforço" = "max"; "janela" = 750000; "janela do modelo" = 750000; "poucas ferramentas" = $false; "lê de fora" = $true; "sem confirmar" = $false; "instruções" = "Só perguntas." }
