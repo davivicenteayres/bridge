@@ -21,6 +21,7 @@ use crate::roster::tests::Folder;
 
 pub(crate) struct Paper {
     types: RefCell<VecDeque<&'static str>>,
+    leaves: bool,
     pub(crate) said: RefCell<Vec<String>>,
 }
 
@@ -28,6 +29,7 @@ impl Paper {
     pub(crate) fn that_types(types: &[&'static str]) -> Self {
         Self {
             types: RefCell::new(types.iter().copied().collect()),
+            leaves: types.contains(&"leaves"),
             said: RefCell::default(),
         }
     }
@@ -42,9 +44,16 @@ impl Screen for Paper {
         self.say(line);
         let typed = self.types.borrow_mut().pop_front();
         match typed {
-            Some("never") => pending().await,
+            Some("never" | "leaves") => pending().await,
             typed => typed.map(str::to_owned),
         }
+    }
+
+    async fn leaves(&self) {
+        if !self.leaves {
+            pending::<()>().await;
+        }
+        sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -211,6 +220,14 @@ async fn a_closed_input_gives_up_and_joins_nothing() {
 }
 
 #[tokio::test]
+async fn whoever_leaves_halfway_gives_up_and_the_other_is_told() {
+    let (ended, paper, people) = joining(&[joined()], &["leaves"], true).await;
+    assert_eq!(ended, Ended::Not);
+    assert!(people.typed.borrow().is_empty());
+    assert_eq!(paper.said.borrow().last().unwrap(), "Desistiu. Nada mudou.");
+}
+
+#[tokio::test]
 async fn the_end_is_said_even_with_the_person_still_to_type() {
     let wrong = Done::NotDone(Why::OtherStopped);
     let (ended, paper, _) = joining(&[wrong], &["never"], false).await;
@@ -223,6 +240,7 @@ async fn the_end_is_said_even_with_the_person_still_to_type() {
 async fn with_nobody_at_the_door_it_says_so() {
     let paper = Paper {
         types: RefCell::default(),
+        leaves: false,
         said: RefCell::default(),
     };
     let ended = join(Path::new("/nowhere/door"), async || BOTH.to_vec(), &paper).await;
@@ -241,6 +259,7 @@ async fn only_a_whole_yes_starts_over() {
     ] {
         let paper = Paper {
             types: RefCell::new(typed.into()),
+            leaves: false,
             said: RefCell::default(),
         };
         assert_eq!(agrees_to_start_over(&paper).await, agrees);
@@ -267,6 +286,7 @@ async fn starting_over_says_what_is_left_to_do() {
         };
         let paper = Paper {
             types: RefCell::default(),
+            leaves: false,
             said: RefCell::default(),
         };
         let both = async {

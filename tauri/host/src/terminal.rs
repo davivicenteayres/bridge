@@ -1,6 +1,8 @@
 use std::future::pending;
 use std::io::{BufRead, Write, stdin, stdout};
 use std::path::Path;
+use std::pin::pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::{Mutex, mpsc};
@@ -14,8 +16,11 @@ use crate::login::Provider;
 use bridge_core::words::erasing::erase_terminal;
 use bridge_core::words::linux::{linux_account, linux_not, linux_start_over, linux_status};
 
+mod leaving;
 #[cfg(test)]
 pub(crate) mod tests;
+
+use leaving::Leaving;
 
 const TRIES: usize = 20;
 const TRIES_EVERY: Duration = Duration::from_millis(100);
@@ -25,9 +30,15 @@ const ASKS_AGAIN: usize = 5;
 pub trait Screen {
     fn say(&self, line: &str);
     fn ask(&self, line: &str) -> impl Future<Output = Option<String>>;
+    fn leaves(&self) -> impl Future<Output = ()> {
+        pending()
+    }
 }
 
-pub struct Terminal(Mutex<mpsc::Receiver<String>>);
+pub struct Terminal {
+    typed: Mutex<mpsc::Receiver<String>>,
+    leaving: Arc<Leaving>,
+}
 
 impl Terminal {
     pub fn open() -> Self {
@@ -40,7 +51,10 @@ impl Terminal {
                 }
             }
         });
-        Self(Mutex::new(typed))
+        Self {
+            typed: Mutex::new(typed),
+            leaving: Leaving::watches(),
+        }
     }
 }
 
@@ -51,7 +65,11 @@ impl Screen for Terminal {
 
     async fn ask(&self, line: &str) -> Option<String> {
         drop(write!(stdout(), "{line} ").and_then(|()| stdout().flush()));
-        self.0.lock().await.recv().await
+        self.typed.lock().await.recv().await
+    }
+
+    async fn leaves(&self) {
+        self.leaving.asked().await;
     }
 }
 
@@ -300,9 +318,17 @@ async fn talk(
     screen: &impl Screen,
 ) -> Option<Done> {
     let mut asks = false;
+    let mut is_leaving = false;
+    let mut leaves = pin!(screen.leaves());
     loop {
         let what = tokio::select! {
             what = told.recv() => what?,
+            () = &mut leaves, if !is_leaving => {
+                (asks, is_leaving) = (false, true);
+                screen.say("");
+                speaks.say(&Says::GivesUp).await;
+                continue;
+            }
             number = number(screen), if asks => {
                 asks = false;
                 match number {
@@ -334,7 +360,7 @@ async fn talk(
                 screen.say(&linux_account::met(system));
                 screen.say(&linux_account::type_there(&number));
                 screen.say(linux_account::type_only_yours());
-                asks = true;
+                asks = !is_leaving;
             }
             Tells::WaitsForTheirYes => screen.say(linux_account::waits_for_their_yes()),
             Tells::WaitsForAVouch => screen.say(linux_account::waits_for_a_vouch()),
