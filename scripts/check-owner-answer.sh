@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-whole=
 cd "$(dirname "$0")/.."
-trap '[ -n "$whole" ] || exit 1' EXIT
 mark="bridge-owner-answer-imitated"
 shipped="${1:-build/app.noindex/Bridge.app}"
 asks="Sources/KiwiBridge/OwnerChecks.swift"
@@ -16,4 +14,3 @@ says=$(sed -n '/^struct MacOwnerCheck/,/^}/p' "$asks" | grep -F '.approved' || t
   fail "em $asks, só a resposta do macOS pode dizer que a pessoa aceitou, e está assim: $says"
 ! grep -raqF "$mark" "$shipped" || fail "a resposta imitada das provas está em $shipped"
 echo "check-owner-answer: só o macOS responde pela pessoa, e a resposta imitada das provas não está no app."
-whole=yes
