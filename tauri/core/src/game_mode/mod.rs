@@ -436,6 +436,7 @@ impl GameMode {
                 cwd: session.cwd.clone(),
                 seat: None,
                 options: self.sessions.kept_options(session, &instructions),
+                left: Some(self.sessions.left_when_parked(session)),
             });
         }
         if cancel.load(Ordering::SeqCst) {
@@ -649,7 +650,7 @@ impl GameMode {
                     .clone()
                     .filter(|name| kept_name_problem(name).is_none()),
             };
-            let woken = self.sessions.wake_parked(&request).await;
+            let woken = self.sessions.wake_parked(&request, session.left).await;
             let left_at = woken.as_ref().map_or(Left::Going, |woken| woken.left);
             match woken.map(|woken| woken.woken) {
                 Ok(Woken::AlreadyRunning(copy)) => {

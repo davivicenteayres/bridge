@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::history::ParkedEntry;
+use crate::sessions::Left;
 use crate::stamp::Stamp;
 use crate::words::asking::paused_list;
 
@@ -43,6 +44,8 @@ pub struct ParkedSession {
     pub seat: Option<ParkedSeat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Left>,
 }
 
 impl ParkedSession {
@@ -400,6 +403,7 @@ mod tests {
                     cwd: r"C:\Users\dev\code\side-project".to_owned(),
                     seat: Some(seat),
                     options: None,
+                    left: None,
                 },
                 ParkedSession {
                     session_id: "7d1e2f30-1111-4222-8333-944455556666".to_owned(),
@@ -408,6 +412,7 @@ mod tests {
                     cwd: r"C:\Users\dev\code\web-server".to_owned(),
                     seat: None,
                     options: None,
+                    left: None,
                 },
             ],
         )
@@ -686,6 +691,7 @@ mod kept_by_earlier {
                     token: Some("token-inventado".to_owned()),
                 }),
                 options: Some(vec!["--model".to_owned(), "haiku".to_owned()]),
+                left: Some(Left::Asking),
             }],
             version: PARKED_VERSION,
         };

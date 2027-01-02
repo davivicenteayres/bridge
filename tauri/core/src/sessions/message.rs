@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use super::pty::PtyTerminal;
 use super::{
-    Kind, Lifetime, MAX_WINDOWS_COMMAND_LINE, Session, SessionError, Sessions, Status, checks,
-    error_of,
+    Kind, Lifetime, MAX_WINDOWS_COMMAND_LINE, NotUp, Session, SessionError, Sessions, Status,
+    checks, error_of,
 };
 use crate::claude::windows_command_line;
 use crate::command::CommandRequest;
@@ -232,7 +232,7 @@ impl Sessions {
         }
         let turn = turn_of(session_id);
         let _mine = turn.lock().await;
-        let listed = self.list().await;
+        let listed = self.list_once_settled(session_id).await;
         if let Some(problem) = listed.problem {
             return MessageOutcome::NotDelivered(problem);
         }
@@ -300,6 +300,7 @@ impl Sessions {
         if self.too_long(&arguments.map(str::to_owned)) {
             return not_delivered(message_failures::too_big());
         }
+        let before = Some(self.last_moment(session));
         let result = self
             .claude(
                 &arguments,
@@ -327,7 +328,12 @@ impl Sessions {
             .to_ascii_lowercase()
             .starts_with(&started.short_id.to_ascii_lowercase())
         {
-            return MessageOutcome::Delivered;
+            let id = session.session_id.as_deref().unwrap_or(session_id);
+            return match self.came_back(id, started, before).await {
+                Ok(_) => MessageOutcome::Delivered,
+                Err(NotUp::Seen(why)) => not_delivered(why),
+                Err(NotUp::Unread(why)) => MessageOutcome::Unsure(why),
+            };
         }
         MessageOutcome::NotDelivered(match self.stop(&started.short_id).await {
             Ok(()) => message_reasons::copy_stopped().to_owned(),
@@ -484,6 +490,41 @@ mod tests {
             runner.calls().last().unwrap().arguments,
             ["stop", "c9f0f45b"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_message_to_a_sleeping_agent_arrived_only_if_the_agent_stands() {
+        let asleep = || listed(None, "", "background");
+        let unread = || CommandResult::failure(1, "supervisor did not respond");
+        for (after, arrived) in [
+            (listed(Some(7), "busy", "background"), Some(true)),
+            (asleep(), Some(false)),
+            (CommandResult::success("[]"), Some(false)),
+            (unread(), None),
+        ] {
+            let woken = AtomicBool::new(false);
+            let (sessions, runner, _) = agent(SAID, move |call| {
+                if !is_list(call) {
+                    woken.store(true, Ordering::SeqCst);
+                    return CommandResult::success("backgrounded · 4c86d518\n");
+                }
+                if woken.load(Ordering::SeqCst) {
+                    after.clone()
+                } else {
+                    asleep()
+                }
+            });
+            let outcome = sessions.send("oi", ID).await;
+            let found = match &outcome {
+                MessageOutcome::Delivered => Some(true),
+                MessageOutcome::NotDelivered(_) => Some(false),
+                _ => None,
+            };
+            assert_eq!(found, arrived, "{outcome:?}");
+            assert_eq!(outcome.answer().keeps_text, arrived != Some(true));
+            let woke = runner.calls().iter().filter(|call| !is_list(call)).count();
+            assert_eq!(woke, 1);
+        }
     }
 
     #[tokio::test]

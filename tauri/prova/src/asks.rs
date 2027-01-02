@@ -990,6 +990,7 @@ impl Proof {
                 name: Some(fell.name.to_owned()),
                 cwd: inside.to_string_lossy().into_owned(),
                 options: None,
+                left: None,
                 seat: None,
             });
         }

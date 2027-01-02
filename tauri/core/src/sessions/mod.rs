@@ -130,6 +130,10 @@ impl Session {
             .is_some_and(|what| what.contains("permission"))
     }
 
+    fn has_ended(&self) -> bool {
+        matches!(self.state, Some(State::Done | State::Stopped))
+    }
+
     pub fn is_asleep(&self) -> bool {
         self.kind == Kind::Background
             && self.pid.is_none()
@@ -282,6 +286,20 @@ impl Default for SessionsConfig {
 }
 
 const CAME_BACK_LOOKS: usize = 5;
+
+enum NotUp {
+    Seen(&'static str),
+    Unread(String),
+}
+
+impl From<NotUp> for SessionError {
+    fn from(why: NotUp) -> Self {
+        Self::NotBack(match why {
+            NotUp::Seen(why) => why.to_owned(),
+            NotUp::Unread(why) => why,
+        })
+    }
+}
 
 type Opened<'a> = &'a (dyn Fn(&Session) -> bool + Send + Sync);
 
@@ -525,7 +543,8 @@ impl Sessions {
                 },
             )
             .await?;
-        self.came_back(&request.session_id, started, before).await
+        let back = self.came_back(&request.session_id, started, before);
+        Ok(back.await?)
     }
 
     pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
@@ -533,8 +552,13 @@ impl Sessions {
         self.settled(resumed, &request.session_id).await
     }
 
-    pub async fn wake_parked(&self, request: &SessionResume) -> Result<WokenByHand, SessionError> {
-        let (resumed, left) = self.resume_unless_asking(request).await;
+    pub async fn wake_parked(
+        &self,
+        request: &SessionResume,
+        left: Option<Left>,
+    ) -> Result<WokenByHand, SessionError> {
+        let parked = left.unwrap_or(Left::Unsure);
+        let (resumed, left) = self.resume_unless_asking(request, parked).await;
         let woken = self.settled(resumed, &request.session_id).await?;
         Ok(WokenByHand { woken, left })
     }
@@ -564,7 +588,7 @@ impl Sessions {
             options: Vec::new(),
             name: None,
         };
-        let (resumed, left) = self.resume_unless_asking(&request).await;
+        let (resumed, left) = self.resume_unless_asking(&request, Left::Going).await;
         let woken = match resumed {
             Ok(started) if started.is_copy() => match self.is_running(session_id).await {
                 Ok(true) => self.without_the_copy(started).await,
@@ -585,16 +609,33 @@ impl Sessions {
     async fn resume_unless_asking(
         &self,
         request: &SessionResume,
+        before: Left,
     ) -> (Result<StartedSession, SessionError>, Left) {
-        let found = Mutex::new(Left::Going);
+        let found = Mutex::new(before);
         let says = |known: Option<&Session>| {
-            let left = known.map_or(Left::Going, |session| self.what_it_left(session));
+            let left = match known {
+                Some(session) if !session.has_ended() => self.what_it_left(session),
+                _ => before,
+            };
             *found.lock().unwrap_or_else(PoisonError::into_inner) = left;
             request.message.clone().filter(|_| left == Left::Going)
         };
         let resumed = self.resume_saying(request, &says).await;
         let left = *found.lock().unwrap_or_else(PoisonError::into_inner);
         (resumed, left)
+    }
+
+    pub fn left_when_parked(&self, session: &Session) -> Left {
+        let listed = self.what_it_left(session);
+        let saved = self.last_moment(session).map(|last| last.left());
+        let is_waiting = session.status == Some(Status::Waiting) || session.waiting_for.is_some();
+        if listed == Left::New || saved == Some(Left::New) {
+            Left::New
+        } else if is_waiting || listed == Left::Asking || saved == Some(Left::Asking) {
+            Left::Asking
+        } else {
+            listed
+        }
     }
 
     fn what_it_left(&self, session: &Session) -> Left {
@@ -643,16 +684,14 @@ impl Sessions {
         asked: &str,
         started: StartedSession,
         before: Option<Option<LastMoment>>,
-    ) -> Result<StartedSession, SessionError> {
+    ) -> Result<StartedSession, NotUp> {
         let same = asked.starts_with(started.short_id.as_str());
         let mut looks = 0;
         loop {
             looks += 1;
             let listed = self.list().await;
             if let Some(problem) = listed.problem {
-                return Err(SessionError::NotBack(session_errors::list_unchecked(
-                    &problem,
-                )));
+                return Err(NotUp::Unread(session_errors::list_unchecked(&problem)));
             }
             let opened = listed.sessions.into_iter().find(|session| {
                 if same {
@@ -676,7 +715,7 @@ impl Sessions {
                         now.is_some_and(|now| now.fell_since(before.as_ref()))
                     };
                     if !same || before.as_ref().is_none_or(fell_now) {
-                        return Err(SessionError::NotBack(why.to_owned()));
+                        return Err(NotUp::Seen(why));
                     }
                     why
                 }
@@ -684,7 +723,7 @@ impl Sessions {
                 None => session_errors::not_listed(),
             };
             if looks >= CAME_BACK_LOOKS {
-                return Err(SessionError::NotBack(why.to_owned()));
+                return Err(NotUp::Seen(why));
             }
             tokio::time::sleep(self.config.came_back_wait).await;
         }

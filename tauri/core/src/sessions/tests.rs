@@ -871,6 +871,59 @@ async fn resuming_right_after_the_fall_waits_for_the_list_to_say_it() {
     assert_eq!(asked_after(30, vec![KILLED]).await, 2);
 }
 
+#[tokio::test]
+async fn what_was_kept_when_parking_decides_once_the_list_no_longer_knows() {
+    let gone = r#"{"id":"00000000","cwd":"C:\\x","kind":"background","sessionId":"00000000-0000-4000-8000-000000000000","state":"done"}"#;
+    for (listed, kept, left) in [
+        (WIN_STOPPED, Some(Left::Asking), Left::Asking),
+        (WIN_ASLEEP, Some(Left::Asking), Left::Asking),
+        (gone, Some(Left::Asking), Left::Asking),
+        (gone, Some(Left::New), Left::New),
+        (gone, None, Left::Unsure),
+        (WIN_STOPPED, None, Left::Unsure),
+        (gone, Some(Left::Going), Left::Going),
+        (WIN_FAILED, Some(Left::Going), Left::Asking),
+    ] {
+        let fallen = fallen_from(listed, Some(ASKED), &[&[WIN_IDLE]], Some(COMING));
+        let mut request = resume_of(WIN_SESSION, Some("C:\\Users\\dev\\code"));
+        request.message = Some("volta".to_owned());
+        let woken = fallen.sessions.wake_parked(&request, kept).await.unwrap();
+        assert_eq!(woken.left, left, "{listed} {kept:?}");
+        let has_spoken = fallen.said().iter().any(|word| word == "volta");
+        assert_eq!(has_spoken, left == Left::Going, "{listed} {kept:?}");
+    }
+}
+
+#[tokio::test]
+async fn parking_keeps_whether_the_agent_was_asking() {
+    let idle = r#"{"state":"working","tempo":"idle"}"#;
+    let fresh = r#"{"state":"working","tempo":"blocked","needs":"send a prompt to start"}"#;
+    let waiting = WIN_IDLE.replace(
+        r#""status":"idle""#,
+        r#""status":"waiting","waitingFor":"permission prompt""#,
+    );
+    assert_ne!(waiting, WIN_IDLE);
+    let waiting: &'static str = waiting.leak();
+    for (listed, saved, left) in [
+        (WIN_IDLE, Some(idle), Left::Going),
+        (WIN_IDLE, Some(ASKED), Left::Asking),
+        (WIN_IDLE, Some(fresh), Left::New),
+        (WIN_IDLE, None, Left::Going),
+        (waiting, Some(idle), Left::Asking),
+        (waiting, None, Left::Asking),
+        (KILLED, None, Left::Asking),
+        (WIN_FAILED, None, Left::Unsure),
+    ] {
+        let fallen = fallen_from(listed, saved, &[&[WIN_IDLE]], None);
+        let session = &fallen.sessions.list().await.sessions[0];
+        assert_eq!(
+            fallen.sessions.left_when_parked(session),
+            left,
+            "{listed} {saved:?}"
+        );
+    }
+}
+
 const ASKED: &str = r#"{"state":"working","tempo":"blocked","needs":"answer: Qual?","detail":"Qual?","updatedAt":"2027-01-02T07:33:57.696Z"}"#;
 const WORKED: &str = r#"{"state":"working","tempo":"active","detail":"Lendo","updatedAt":"2027-01-02T07:33:58.271Z"}"#;
 

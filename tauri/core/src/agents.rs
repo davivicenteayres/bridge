@@ -444,6 +444,7 @@ mod tests {
                 cwd: "C:\\Users\\dev\\code\\side-project".to_owned(),
                 seat: Some(crate::parked::ParkedSeat::new("side-project", "b1")),
                 options: None,
+                left: None,
             })
             .collect();
         Ok(Some(crate::parked::ParkedSessions::new(
