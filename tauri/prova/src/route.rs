@@ -110,6 +110,14 @@ fn ask_to_read(path: &str) -> String {
     )
 }
 
+fn standard(place: &Place, computer: Computer) -> DefaultFolder {
+    DefaultFolder::at(
+        place.data.join("pasta-padrao.json"),
+        computer,
+        Some(text(&place.base)),
+    )
+}
+
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
@@ -143,12 +151,7 @@ impl<'a> Route<'a> {
         let runner: Arc<dyn CommandRunner> = Arc::new(LoggingRunner::new(ProcessRunner, log));
         let sessions = Sessions::new(host.clone(), Arc::clone(&runner))
             .with_accepter(Arc::new(PtyAccepter::new(host.clone())));
-        let folder = DefaultFolder::at(
-            place.data.join("pasta-padrao.json"),
-            computer,
-            Some(text(&place.base)),
-        )
-        .ready()?;
+        let folder = standard(place, computer).ready()?;
         Ok(Self {
             place,
             ours: Ours::new(sessions, place.data.join("agentes.json"))?,
@@ -198,6 +201,16 @@ impl<'a> Route<'a> {
             since,
             &opened,
         ) {
+            return;
+        }
+        let since = Instant::now();
+        let changed = self.changes_default_folder().await;
+        lines.say(
+            "trocar a pasta padrão em Ajustes: o agente seguinte abre na nova; se ela sumir, a Bridge diz; repor volta à de fábrica",
+            since,
+            &changed,
+        );
+        if !self.goes_on(lines, &changed).await {
             return;
         }
         let since = Instant::now();
@@ -299,6 +312,38 @@ impl<'a> Route<'a> {
         .await?;
         let word = "KB-PRIMEIRA";
         self.says(&agent, word).await?;
+        self.ours.close(&agent.short_id).await
+    }
+
+    async fn changes_default_folder(&mut self) -> Step {
+        let standard = standard(self.place, Computer::current());
+        let factory = standard.ready()?;
+        let chosen = self.place.base.join("outra-pasta");
+        std::fs::create_dir_all(&chosen).map_err(|error| error.to_string())?;
+        let chosen = text(&chosen);
+        if standard.choose(Some(&text(&self.place.base))).is_ok() {
+            return Err("aceitou a pasta pessoal inteira".to_owned());
+        }
+        standard.choose(Some(&chosen))?;
+        self.opens_in(standard.ready()?, &chosen).await?;
+        std::fs::remove_dir_all(&chosen).map_err(|error| error.to_string())?;
+        if let Ok(folder) = standard.ready() {
+            return Err(format!(
+                "a pasta escolhida sumiu, e a Bridge ia abrir em {folder}"
+            ));
+        }
+        standard.choose(None)?;
+        self.opens_in(standard.ready()?, &factory).await
+    }
+
+    async fn opens_in(&mut self, ready: String, wanted: &str) -> Step {
+        self.folder = ready;
+        let agent = self.open("kb-prova-pasta", "", &preset(false)).await?;
+        let listed = self.ours.look(&agent.session_id).await?;
+        let cwd = listed.map(|session| session.cwd).unwrap_or_default();
+        if cwd != wanted {
+            return Err(format!("abriu em {cwd}, e a pasta padrão é {wanted}"));
+        }
         self.ours.close(&agent.short_id).await
     }
 
