@@ -91,6 +91,22 @@ import Testing
         #expect(await shown(.windows, Self.working.replacing(#""status":"idle""#, with: #""status":"busy""#), jobs: none, before: over) == .working)
     }
 
+    struct Kept: Decodable {
+        var answer: String
+        var shown: [String]
+    }
+
+    @Test func whatTheRealClaudeCodeAnsweredOnWindowsIsShownLikeTheWindowsWindowDid() async throws {
+        let file = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../shared/windows-list.json")
+        let kept = try JSONDecoder().decode(Kept.self, from: Data(contentsOf: file))
+        let runner = CallRunner { _ in CommandResult(exitCode: 0, stdout: kept.answer) }
+        let list = await BackgroundSessions(device: .windows, config: .lookingOnce, runner: runner).list()
+        #expect(list.problem == nil)
+        let lines = list.sessions.map { "\($0.name ?? "?"): \($0.shown.title)" }
+        #expect(lines.sorted() == kept.shown.sorted())
+        #expect(Set(list.sessions.map(\.shown)) == [.working, .waiting, .needsYou, .stopped])
+    }
+
     @Test func onlyTheListAsksForTheReadyOnes() throws {
         #expect(!String(decoding: try #require(BackgroundSessions.windowsJob(commandLine: "stop x", folder: nil)), as: UTF8.self).isEmpty)
         #expect(BackgroundSession.Shown.ready.title == "pronto")
