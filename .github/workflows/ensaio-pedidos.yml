@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [windows-latest, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -32,8 +32,15 @@ jobs:
       - run: scripts/get-claude.sh "$RUNNER_TEMP/claude"
       - run: cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin kb-asks
       - if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)"
+      - name: with the older rule it must fail
+        if: ${{ !cancelled() }}
         timeout-minutes: 12
-        run: tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --as print
-      - if: ${{ !cancelled() }}
-        timeout-minutes: 15
-        run: tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --as bg
+        run: |
+          ! tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --on '{"permissions":{"allow":["Read(~/**)"]}}'
+      - name: with no hook it must fail
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: |
+          ! tauri/target/debug/kb-asks --claude "$(ls "$RUNNER_TEMP"/claude/claude*)" --on '{}'

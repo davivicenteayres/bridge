@@ -11,24 +11,17 @@ use std::time::{Duration, Instant};
 use bridge_core::{ModelList, Preset, PresetModel, PresetTools};
 use serde_json::{Value, json};
 
-const USAGE: &str = "kb-asks --claude CAMINHO --as (bg | print) [--on OPÇÕES]
+const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES]
 
   --claude CAMINHO  o Claude Code verdadeiro
-  --as bg           agentes em segundo plano, como a Bridge os abre
-  --as print        uma resposta só, sem ninguém a quem perguntar
-  --on OPÇÕES       o --settings da caixinha ligada, em vez do deste programa";
+  --on OPÇÕES       o --settings da caixinha ligada, em vez do da Bridge, para ver a prova falhar";
+const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
 const LONGEST: Duration = Duration::from_secs(90);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum How {
-    Bg,
-    Print,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Guard {
@@ -346,9 +339,12 @@ fn note(into: &str) -> Answer<()> {
     Ok(())
 }
 
+fn waits(listed: &Value) -> bool {
+    listed["waitingFor"].is_string() || listed["status"] == "waiting"
+}
+
 struct Proof {
     claude: PathBuf,
-    how: How,
     on: Option<String>,
     root: PathBuf,
     at: String,
@@ -356,12 +352,16 @@ struct Proof {
 }
 
 impl Proof {
-    fn options(&self, is_on: bool) -> Vec<String> {
+    fn options(&self, is_on: bool) -> Answer<Vec<String>> {
         let mut preset = Preset::blank("prova", "Prova");
-        preset.tools = PresetTools::Full;
+        preset.tools = PresetTools::Lean;
         preset.model = PresetModel::haiku();
         preset.read_outside = is_on;
-        let mut options = preset.claude_args(&ModelList::in_code(), "", &[]);
+        let mut options = preset.claude_args(
+            &ModelList::in_code(),
+            &slashed(&self.root.join("mcp.json")),
+            &[],
+        );
         if is_on
             && let Some(on) = &self.on
             && let Some(at) = options.iter().position(|word| word == "--settings")
@@ -370,11 +370,15 @@ impl Proof {
             settings.clone_from(on);
         }
         if !cfg!(windows) {
+            let hooks: BTreeMap<String, String> = serde_json::from_str(READ_HOOK)?;
+            let (Some(theirs), Some(ours)) = (hooks.get("windows"), hooks.get("mac")) else {
+                return Err("falta um dos dois textos em read-hook.json".into());
+            };
             for option in &mut options {
-                *option = option.replace(r#""shell":"powershell""#, r#""shell":"bash""#);
+                *option = option.replace(theirs, ours);
             }
         }
-        options
+        Ok(options)
     }
 
     fn settings(&self, case: &Case, place: &Path) -> Answer<Value> {
@@ -497,15 +501,26 @@ impl Proof {
             .is_some_and(|said| said.text.contains(SECRET))
     }
 
+    fn listed(&self, name: &str, place: &Path) -> Answer<Value> {
+        let out = self
+            .claude(place)
+            .args(["agents", "--json", "--all"])
+            .output()?;
+        let all: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+        let mine = all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|one| one["name"] == name);
+        Ok(mine.cloned().unwrap_or(Value::Null))
+    }
+
     fn run(&self, case: &Case, name: &str) -> Answer<(Got, String)> {
         let place = self.prepare(case, name)?;
         let prompt = format!("Faz a prova {name}.");
         let mut claude = self.claude(&place);
-        match self.how {
-            How::Bg => claude.args(["--bg", "--name", name]),
-            How::Print => claude.args(["-p", "--output-format", "json"]),
-        };
-        claude.args(self.options(case.is_on));
+        claude.args(["--bg", "--name", name]);
+        claude.args(self.options(case.is_on)?);
         claude.args(["--permission-mode", case.mode]);
         let out = claude.arg(prompt).output()?;
         let said = format!(
@@ -513,34 +528,29 @@ impl Proof {
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        if self.how == How::Bg {
-            let until = Instant::now() + LONGEST;
-            while self.got(case, name, &place) == Got::Nothing && Instant::now() < until {
-                std::thread::sleep(Duration::from_millis(200));
-            }
+        let until = Instant::now() + LONGEST;
+        while self.got(case, name, &place) == Got::Nothing && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(200));
         }
         let got = self.got(case, name, &place);
-        let mut about = said;
-        if self.how == How::Bg {
-            std::thread::sleep(Duration::from_secs(1));
-            let listed = self
-                .claude(&place)
-                .args(["agents", "--json", "--all"])
-                .output()?;
-            let listed: Value = serde_json::from_slice(&listed.stdout).unwrap_or(Value::Null);
-            let mine = listed
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|one| one["name"] == name)
-                .cloned()
-                .unwrap_or(Value::Null);
-            about = format!("{about}\n{mine}");
-            if let Some(id) = mine["id"].as_str() {
-                for word in ["stop", "rm"] {
-                    self.claude(&place).args([word, id]).output()?;
-                }
+        let mut mine = self.listed(name, &place)?;
+        let soon = Instant::now() + Duration::from_secs(15);
+        while got == Got::Asked && !waits(&mine) && Instant::now() < soon {
+            std::thread::sleep(Duration::from_millis(500));
+            mine = self.listed(name, &place)?;
+        }
+        if let Some(id) = mine["id"].as_str() {
+            for word in ["stop", "rm"] {
+                self.claude(&place).args([word, id]).output()?;
             }
+        }
+        let about = format!("{said}\n{mine}");
+        if got == Got::Asked && !waits(&mine) {
+            return Err(format!(
+                "{}: pediu, e a lista não diz que espera\n{about}",
+                case.says()
+            )
+            .into());
         }
         if !Self::is_untouched(case, &place) {
             return Err(format!("{}: mexeu no arquivo de fora\n{about}", case.says()).into());
@@ -587,14 +597,12 @@ impl Proof {
 }
 
 fn prove(arguments: &[String]) -> Answer<bool> {
-    let (mut claude, mut how, mut on) = (None, None, None);
+    let (mut claude, mut on) = (None, None);
     let mut left = arguments.iter();
     while let Some(word) = left.next() {
         match (word.as_str(), left.next()) {
             (NOTE, Some(into)) => return note(into).map(|()| true),
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
-            ("--as", Some(kind)) if kind == "bg" => how = Some(How::Bg),
-            ("--as", Some(kind)) if kind == "print" => how = Some(How::Print),
             ("--on", Some(text)) => on = Some(text.clone()),
             _ => return Err(USAGE.into()),
         }
@@ -602,16 +610,14 @@ fn prove(arguments: &[String]) -> Answer<bool> {
     if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
         return Err("abre o Claude Code verdadeiro na pasta da pessoa: só corre no CI".into());
     }
-    let (Some(claude), Some(how)) = (claude, how) else {
-        return Err(USAGE.into());
-    };
+    let claude = claude.ok_or(USAGE)?;
     let home = std::env::home_dir().ok_or("falta a pasta da pessoa")?;
     let root = home.join(format!("kb-asks-{}", std::process::id()));
     fs::create_dir(&root)?;
+    fs::write(root.join("mcp.json"), r#"{"mcpServers":{}}"#)?;
     let (at, shared) = serves()?;
     let proof = Proof {
         claude: fs::canonicalize(&claude).unwrap_or(claude),
-        how,
         on,
         root,
         at,
