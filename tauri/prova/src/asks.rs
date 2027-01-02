@@ -580,7 +580,9 @@ impl Proof {
         self.claude(&place)
             .args(["--resume", session, "--bg"])
             .output()?;
-        let woken = self.until(name, &place, |one| one["pid"].is_u64())?;
+        let woken = self.until(name, &place, |one| {
+            one["pid"].is_u64() && one["status"].is_string()
+        })?;
         for word in ["stop", "rm"] {
             self.claude(&place).args([word, id]).output()?;
         }
