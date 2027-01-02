@@ -317,6 +317,10 @@ jobs:
             scripts/terminals-mac.sh "$terminal" build/to-print/fake-claude || failed=1
           done
           exit "$failed"
+      - name: the app as it comes from the internet, blocked by macOS, up to the password it asks for
+        if: ${{ !cancelled() && steps.prints_rest.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.prints_rest.outcome == 'success' || steps.prints_rest.outcome == 'failure')
         with:
@@ -382,6 +386,10 @@ jobs:
         if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
         timeout-minutes: 8
         run: scripts/join-mac.sh
+      - name: deleting the account opens the macOS box, and cancelling it asks the server nothing
+        if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: scripts/delete-asks-mac.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -870,6 +878,10 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/trace-tauri.ps1 -Glass acrylic -TurnOnMotion
+      - name: the sheets with the spring by force, a number that fails nothing
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Spring -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:
@@ -918,7 +930,7 @@ jobs:
     needs: [changes, tauri-smoke]
     if: needs.changes.outputs.tauri == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 32
     permissions:
       contents: read
       actions: read
@@ -963,7 +975,7 @@ jobs:
       - name: from the installer to the first agent, on a clean Windows
         if: ${{ !cancelled() }}
         shell: pwsh
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: ./scripts/first-agent-windows.ps1 -Claude tauri/target/fake/fake-claude.exe -Shots tauri/target/first-agent
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -991,6 +1003,20 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: tauri/target/fake/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+      - name: the window lists what the real Claude Code lists, with an agent in each state
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 6
+        run: |
+          claude=$(scripts/get-claude.sh "$RUNNER_TEMP/claude")
+          pwsh -File scripts/real-list-windows.ps1 -Claude "$(cygpath -w "$claude")" -Asks tauri/target/fake/kb-asks.exe -Shots tauri/target/list
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: real-list-windows-${{ env.SMOKE_SHA }}
+          path: tauri/target/list
+          if-no-files-found: ignore
+          retention-days: 7
 
   tauri-weigh:
     name: tauri / weigh ${{ matrix.name }}

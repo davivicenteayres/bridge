@@ -1026,7 +1026,56 @@
       "done": {
        "opened": {
         "name": "b1",
-        "withoutReading": true
+        "withoutReading": true,
+        "seen": "running"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "opened": {
+        "name": "b1",
+        "withoutReading": false,
+        "seen": "notYet"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "opened": {
+        "name": "b1",
+        "withoutReading": false,
+        "seen": "failed"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "news": {
+    "errand": 7,
+    "what": {
+     "ended": {
+      "done": {
+       "opened": {
+        "name": "b1",
+        "withoutReading": false,
+        "seen": "unseen"
        }
       }
      }

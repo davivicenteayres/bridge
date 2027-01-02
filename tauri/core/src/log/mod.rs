@@ -306,7 +306,7 @@ mod tests {
     use crate::command::{CommandRequest, CommandResult, CommandRunner, Secret};
     use crate::computer::Computer;
     use crate::fake::{Call, FakeRunner};
-    use crate::sessions::{SessionStart, Sessions};
+    use crate::sessions::{SessionStart, Sessions, SessionsConfig};
 
     const TOKEN: &str = "kst_9fQ2xLm7Zp4Rt8Vb3Nc6Hd1Ja5Ke0Wy";
     const INVITE: &str =
@@ -357,6 +357,13 @@ mod tests {
     impl Drop for Written {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.folder).ok();
+        }
+    }
+
+    fn looking_once() -> SessionsConfig {
+        SessionsConfig {
+            seen_within: std::time::Duration::ZERO,
+            ..SessionsConfig::default()
         }
     }
 
@@ -517,7 +524,8 @@ mod tests {
         let sessions = Sessions::new(
             host,
             written.runner(move |_| CommandResult::success(started)),
-        );
+        )
+        .with_config(looking_once());
         sessions
             .start(&start_with_invite("/Users/dev/code/side-project"))
             .await
@@ -530,7 +538,8 @@ mod tests {
         let sessions = Sessions::new(
             host,
             written.runner(move |_| CommandResult::success(started)),
-        );
+        )
+        .with_config(looking_once());
         sessions
             .start(&start_with_invite("C:\\Users\\dev\\code\\side-project"))
             .await

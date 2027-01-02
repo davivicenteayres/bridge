@@ -7,13 +7,13 @@ use bridge_core::log::{BridgeLog, LoggingRunner};
 use bridge_core::session_end::{self, Confirmation, EndNotice};
 use bridge_core::sessions::{
     self, CopyStop, MessageAnswer, MessageOutcome, OpenAsk, OpenOutcome, OpenRequest, PtyAccepter,
-    Session, SessionResume, Sessions, Woken,
+    Session, Sessions, Woken,
 };
 use bridge_core::terminal::{
     self, NewConsole, NoTerminal, OpenTerminals, TerminalAsk, TerminalLauncher,
 };
 use bridge_core::terminal_window::{self, Desktop, WindowAsk};
-use bridge_core::words::opening::{paused_agents, session_errors, session_errors_on_windows};
+use bridge_core::words::opening::{session_errors, session_errors_on_windows};
 use bridge_core::{ClaudeHost, ClaudeModels, CommandRunner, Computer, ProcessRunner};
 use bridge_core::{
     DefaultFolder, DefaultFolderView, FolderChoices, FolderChosen, OpenedFolders, OpenedPresets,
@@ -218,16 +218,11 @@ pub async fn resume_agent(
     agents: State<'_, Agents>,
     game: State<'_, WindowsGameMode>,
     session_id: String,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     refuse_parked(&game, Some(&session_id))?;
-    let request = SessionResume {
-        session_id,
-        folder: None,
-        message: Some(paused_agents::resume_message().to_owned()),
-        options: Vec::new(),
-        name: None,
-    };
-    match agents.sessions.wake(&request).await {
+    let by_hand = agents.sessions.wake_by_hand(&session_id).await;
+    let was_asking = by_hand.as_ref().is_ok_and(|by_hand| by_hand.was_asking);
+    match by_hand.map(|by_hand| by_hand.woken) {
         Ok(Woken::AlreadyRunning(Some(CopyStop {
             short_id,
             problem: Some(error),
@@ -235,7 +230,15 @@ pub async fn resume_agent(
             &short_id,
             &error.to_string(),
         )),
-        Ok(_) => Ok(()),
+        Ok(Woken::Back(copy)) if copy.is_copy() => {
+            let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
+            Ok(Some(session_errors::copy_opened(&agent, &copy.short_id)))
+        }
+        Ok(Woken::Back(_)) if was_asking => {
+            let agent = agents.label_of(&session_id).await.unwrap_or(session_id);
+            Ok(Some(session_errors::back_unasked(&agent)))
+        }
+        Ok(_) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
 }

@@ -9,9 +9,15 @@ case "$(uname -s)-$(uname -m)" in
   *) echo "get-claude: não sei que Claude Code serve aqui." >&2; exit 2 ;;
 esac
 mkdir -p "$to"
-curl -fsSL --retry 3 -o "$to/$name" "https://downloads.claude.ai/claude-code-releases/$version/$at/$name"
-if command -v sha256sum >/dev/null; then got=$(sha256sum "$to/$name"); else got=$(shasum -a 256 "$to/$name"); fi
-got=${got#\\}
-[ "${got%% *}" = "$sum" ] || { echo "get-claude: o Claude Code $version não tem a soma esperada." >&2; exit 1; }
+is_right() {
+  local got
+  if command -v sha256sum >/dev/null; then got=$(sha256sum "$to/$name"); else got=$(shasum -a 256 "$to/$name"); fi
+  got=${got#\\}
+  [ "${got%% *}" = "$sum" ]
+}
+if ! { [ -s "$to/$name" ] && is_right; }; then
+  curl -fsSL --retry 3 -o "$to/$name" "https://downloads.claude.ai/claude-code-releases/$version/$at/$name"
+  is_right || { echo "get-claude: o Claude Code $version não tem a soma esperada." >&2; exit 1; }
+fi
 chmod +x "$to/$name"
 echo "$to/$name"

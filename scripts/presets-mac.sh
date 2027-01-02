@@ -7,8 +7,10 @@ app="$PWD/build/app.noindex/Bridge.app"
 fake=${1:-$PWD/tauri/target/debug/fake-claude}
 claude="$HOME/.local/bin/claude"
 shots="$PWD/build/prints"
+data="$HOME/Library/Application Support/KiwiBridge"
 step="preparar"
 pid=
+bridge=
 fail() {
   echo "presets-mac: em '$step', $1" >&2
   exit 1
@@ -29,6 +31,10 @@ finish() {
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   for id in $(field id); do "$claude" rm "$id" >/dev/null || true; done
   rm -rf "${work:?}" "$claude"
+  if [ -n "$bridge" ]; then
+    rm -rf "${data:?}"
+    defaults delete "$bridge" >/dev/null 2>&1 || true
+  fi
   [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
@@ -81,7 +87,7 @@ opens_with() {
 
 step="abrir a Bridge"
 bridge=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
-rm -rf "$HOME/Library/Application Support/KiwiBridge"
+rm -rf "${data:?}"
 defaults delete "$bridge" >/dev/null 2>&1 || true
 open -n --env BRIDGE_LANGUAGE=pt "$app" --args --section agents
 for _ in {1..50}; do

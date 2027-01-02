@@ -1,5 +1,5 @@
 import pairs from "../../../Resources/words/host.json";
-import { shownValues, type Shown } from "../agents.ts";
+import { shownValues, upValues, type Shown, type Up } from "../agents.ts";
 import { clock, day, spokenOf } from "../words/language.ts";
 import { sessionErrors } from "../words/opening.ts";
 import { people } from "../words/shared.ts";
@@ -127,7 +127,7 @@ export type Ended =
   | { agents: HostList }
   | { code: HostCode }
   | { stopped: { stillListed: boolean } }
-  | { opened: { name: string; withoutReading: boolean } }
+  | { opened: { name: string; withoutReading: boolean; seen: Up } }
   | { said: "delivered" | "queued" | "queuedBehindPermission" }
   | "noRoad"
   | "notSent"
@@ -367,7 +367,10 @@ function outcome(value: unknown): Ended {
     }
     case "opened": {
       const read = fields(inside);
-      return { opened: { name: text(read["name"]), withoutReading: flag(read["withoutReading"]) } };
+      const seen = read["seen"] === undefined ? "running" : among(upValues, read["seen"]);
+      return {
+        opened: { name: text(read["name"]), withoutReading: flag(read["withoutReading"]), seen },
+      };
     }
     case "said":
       return { said: among(["delivered", "queued", "queuedBehindPermission"], inside) };
@@ -593,6 +596,11 @@ function fill(phrase: string, shown: HostShown, more: Record<string, string> = {
 }
 
 const { steps, ends, leftOut: left, because: reasons, bits } = bundled;
+const notSeen = {
+  notYet: ends.openedNotYet,
+  failed: ends.openedFailed,
+  unseen: ends.openedUnseen,
+};
 
 const nobody = shownAs("", "");
 const counted = (phrase: { one: string; other: string }, howMany: number) =>
@@ -709,7 +717,9 @@ export function endLine(end: Ended, request: Request, shown: HostShown): string 
   }
   if ("opened" in end) {
     const named = shownAs(end.opened.name, shown.there);
-    return fill(end.opened.withoutReading ? ends.openedNotRead : ends.opened, named);
+    const { seen, withoutReading } = end.opened;
+    if (seen !== "running") return fill(notSeen[seen], named);
+    return fill(withoutReading ? ends.openedNotRead : ends.opened, named);
   }
   if ("setAside" in end) return fill(ends.setAside, shown);
   if ("said" in end) return fill(ends[end.said], shown);

@@ -774,6 +774,10 @@
       "pt": "O agente {agent} abriu em segundo plano no {computer}.",
       "en": "The agent {agent} started in the background on {computer}."
     },
+    "resumed": {
+      "pt": "O agente {agent} voltou a rodar no {computer}, na mesma conversa.",
+      "en": "Agent {agent} is running again on {computer}, in the same conversation."
+    },
     "demoNothing": {
       "pt": "Na demonstração nada abre.",
       "en": "Nothing opens in the demo."
