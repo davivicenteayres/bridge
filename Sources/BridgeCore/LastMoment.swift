@@ -31,8 +31,8 @@ struct LastMoment: Decodable, Sendable, Equatable {
         state == "failed" && detail != nil && detail == before.detail
     }
 
-    func fell(since before: LastMoment?) -> Bool {
-        guard state != "starting", state != "running", let updatedAt, let before, let old = before.updatedAt else { return false }
+    func fell(since before: LastMoment) -> Bool {
+        guard state != "starting", state != "running", let updatedAt, let old = before.updatedAt else { return false }
         return updatedAt != old && !wasMarked(after: before)
     }
 }
@@ -86,6 +86,11 @@ extension BackgroundSessions {
     private static func lastMoment(_ state: KeptOptions.State?) -> LastMoment? {
         guard case .saved(let data)? = state else { return nil }
         return try? JSONDecoder().decode(LastMoment.self, from: data)
+    }
+
+    func fell(_ session: BackgroundSession, since before: LastMoment?) async -> Bool {
+        guard let before else { return false }
+        return await lastMoment(of: session)?.fell(since: before) == true
     }
 
     func lastMoment(of session: BackgroundSession) async -> LastMoment? {

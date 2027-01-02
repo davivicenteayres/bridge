@@ -674,13 +674,12 @@ extension SessionStart {
         }
         let request = SessionResume(sessionID: sid, message: "Volte ao trabalho.", options: ["--model", "claude-opus-5-5"], name: "side-project-rev")
         let resumed = await bg.resume(request)
-        #expect(
-            resumed
-                == .success(
-                    StartedSession(
-                        shortID: "4c86d518", name: "side-project-rev", note: "woke session 4c86d518 with its saved options (--name, --model).",
-                        sessionID: sid)))
+        var expected = StartedSession(
+            shortID: "4c86d518", name: "side-project-rev", note: "woke session 4c86d518 with its saved options (--name, --model).", sessionID: sid)
+        expected.fallen = Fallen()
+        #expect(resumed == .success(expected))
         #expect((try? resumed.get())?.isCopy == false)
+        #expect(runner.recorded.count == 2)
         let job = try windowsJob(runner.recorded[1])
         #expect(job.dir == #"C:\Users\dev\code\side-project"#)
         #expect(windowsArgv(job.cmdline) == ["--resume", sid, "--bg", "Volte ao trabalho."])
