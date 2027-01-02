@@ -138,6 +138,9 @@ extension Words {
         public static var receiving: String { Language.now == .pt ? "recebendo os agentes" : "receiving the agents" }
         public static var onBattery: String { Language.now == .pt ? "na bateria" : "on battery" }
         public static var pluggedIn: String { Language.now == .pt ? "na tomada" : "plugged in" }
+        public static var lidOpen: String { Language.now == .pt ? "tampa aberta" : "lid open" }
+        public static var lidClosed: String { Language.now == .pt ? "tampa fechada" : "lid closed" }
+        public static func seen(when: String) -> String { Language.now == .pt ? "visto \(when)" : "last seen \(when)" }
         public static var staysAwake: String { Language.now == .pt ? "não dorme sozinho" : "won't sleep by itself" }
         public static var searching: String { Language.now == .pt ? "procurando…" : "searching…" }
         public static var silent: String { Language.now == .pt ? "sem resposta" : "no answer" }

@@ -76,6 +76,6 @@ extension Agent {
 
     public var name: String {
         if let tab = sessionName, !tab.isEmpty { return tab }
-        return args.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "agente"
+        return args.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? Words.OpeningRefused.nameless
     }
 }

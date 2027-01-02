@@ -22,7 +22,7 @@ function opening(word: VouchWord, here: Computer): Vouching {
     answered: false,
     endsAt: Date.now() + 240_000,
   };
-  const said = saidOf({ notDone: "wrongNumber" }, here, "“Servidor”");
+  const said = saidOf({ notDone: "wrongNumber" }, here, `“${demoNames.server()}”`);
   return word === "vouchWrong" && said ? { asked, at: "over", said } : { asked, at: "asking" };
 }
 

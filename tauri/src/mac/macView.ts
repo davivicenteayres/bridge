@@ -5,7 +5,8 @@ import { parseLine, type AgentLine } from "../agents.ts";
 import { roles, type Mood, type Role } from "../characters/characters.ts";
 import { documentPage, lookWhileShown, type Page } from "../shell/looking.ts";
 import { useRefresh } from "../shell/refresh.ts";
-import { onMac } from "../words/computers.ts";
+import { card as cardWords, onMac } from "../words/computers.ts";
+import { locale } from "../words/language.ts";
 import type { Agent } from "../shell/places.ts";
 
 export const notLinked = onMac.notLinked;
@@ -266,14 +267,16 @@ export function parseMacView(value: unknown): MacView | null {
 export function statusWords(status: MacStatus | null): string[] {
   if (!status) return [];
   const words: string[] = [];
-  if (status.onPower !== null) words.push(status.onPower ? "na tomada" : "na bateria");
-  if (status.lidOpen !== null) words.push(status.lidOpen ? "tampa aberta" : "tampa fechada");
+  if (status.onPower !== null)
+    words.push(status.onPower ? cardWords.pluggedIn() : cardWords.onBattery());
+  if (status.lidOpen !== null)
+    words.push(status.lidOpen ? cardWords.lidOpen() : cardWords.lidClosed());
   return words;
 }
 
 export function seenLine(view: MacView): string | null {
   if (view.link === "notLinked") return view.problem ?? notLinked();
-  const seen = view.seen ? `visto ${view.seen}` : null;
+  const seen = view.seen ? cardWords.seen({ when: view.seen }) : null;
   if (view.link === "live") return seen;
   return [seen, view.problem].filter((part) => part !== null).join(" · ");
 }
@@ -292,14 +295,13 @@ export function comingAgents(view: MacView): Agent[] {
 
 const gigabyte = 1_073_741_824;
 
-const oneDecimal = new Intl.NumberFormat("pt-BR", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
 export function freeMemory(status: MacStatus | null): string | null {
   if (status?.availableBytes === null || status?.availableBytes === undefined) return null;
-  return `${oneDecimal.format(status.availableBytes / gigabyte)} GB livres`;
+  const size = new Intl.NumberFormat(locale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(status.availableBytes / gigabyte);
+  return cardWords.gbFree({ size: `${size} GB` });
 }
 
 export type MacSource = () => Promise<unknown>;

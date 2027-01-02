@@ -46,7 +46,7 @@ extension AppModel {
                 guard
                     try await context.evaluatePolicy(
                         .deviceOwnerAuthenticationWithBiometrics,
-                        localizedReason: "registrar a chave do Windows Hello com o código \(EloPairCode.shown(request.code))")
+                        localizedReason: Words.KeyRegistered.reason(code: EloPairCode.shown(request.code)))
                 else { return }
             } catch {
                 // A cancel or a failed finger keeps the card open: the person can try again or decline.
