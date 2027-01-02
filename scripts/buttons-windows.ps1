@@ -143,7 +143,11 @@ function Select-Preset([string]$name, [string]$startsWith) {
     $script:list = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Preset" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox })[0]
     $null -ne $script:list
   }
-  $script:list.SetFocus()
+  $script:held = 0
+  Wait-Until "a lista de presets ficar com o teclado" {
+    if ($script:list.Current.HasKeyboardFocus) { $script:held++ } else { $script:held = 0; $script:list.SetFocus() }
+    $script:held -ge 3
+  }
   [System.Windows.Forms.SendKeys]::SendWait($name)
   Wait-Says $startsWith
 }
