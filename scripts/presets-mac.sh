@@ -28,7 +28,7 @@ finish() {
   fi
   [ -z "$pid" ] || kill -9 "$pid" 2>/dev/null || true
   for id in $(field id); do "$claude" rm "$id" >/dev/null || true; done
-  rm -rf "${work:?}" "$claude"
+  rm -rf "${work:?}" "$claude" "${HOME:?}/Library/Application Support/KiwiBridge"
   [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
