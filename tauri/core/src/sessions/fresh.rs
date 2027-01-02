@@ -8,6 +8,13 @@ use crate::agents::is_attach_id;
 
 const FIRST_NEED: &str = "send a prompt to start";
 
+pub(super) fn without_the_need(said: &str) -> &str {
+    said.strip_suffix(')')
+        .and_then(|text| text.strip_suffix(FIRST_NEED))
+        .and_then(|text| text.rfind('('))
+        .map_or(said, |at| said[..at].trim_end())
+}
+
 #[derive(Deserialize)]
 struct Asking {
     needs: Option<String>,
@@ -24,15 +31,17 @@ struct Job {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InFlight {
-    tasks: u64,
-    queued: u64,
-    drainable_monitors: u64,
+    tasks: Option<u64>,
+    queued: Option<u64>,
+    drainable_monitors: Option<u64>,
 }
 
 impl Job {
     fn is_over(&self) -> bool {
         let nothing_left = self.in_flight.as_ref().is_some_and(|left| {
-            left.tasks == 0 && left.queued == 0 && left.drainable_monitors == 0
+            [left.tasks, left.queued, left.drainable_monitors]
+                .iter()
+                .all(|count| count.unwrap_or(0) == 0)
         });
         let no_children = self
             .children
@@ -54,6 +63,9 @@ fn read<T: DeserializeOwned>(home: &Path, short_id: &str) -> Option<T> {
 }
 
 fn may_differ(session: &Session) -> bool {
+    if session.kind == Kind::Background && !session.is_alive() {
+        return session.state == Some(State::Blocked);
+    }
     session.kind == Kind::Background
         && session.is_alive()
         && matches!(session.state, Some(State::Blocked | State::Working))
@@ -97,7 +109,7 @@ mod tests {
             pid: Some(10),
             status: Some(Status::Idle),
             waiting_for: None,
-            started_at_ms: 1.0,
+            started_at_ms: Some(1.0),
         }
     }
 
@@ -117,7 +129,13 @@ mod tests {
                 format!(r#"{{"detail":"x","needs":"{needs}","inFlight":"another shape"}}"#),
             )
             .unwrap();
-            assert_eq!(state(idle()), Some(expected));
+            assert_eq!(state(idle()), Some(expected.clone()));
+            let gone = Session {
+                pid: None,
+                status: None,
+                ..idle()
+            };
+            assert_eq!(state(gone), Some(expected));
         }
         let asking = Session {
             status: Some(Status::Waiting),

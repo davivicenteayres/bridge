@@ -219,6 +219,12 @@ impl Fake {
             "tempo": if agent.status == "busy" { "active" } else { "idle" },
             "inFlight": { "tasks": 0, "queued": 0, "kinds": [], "drainableMonitors": 0 },
         });
+        if agent.state == "working"
+            && agent.status == "idle"
+            && let Some(left) = state["inFlight"].as_object_mut()
+        {
+            left.remove("drainableMonitors");
+        }
         if let Some(path) = &agent.worktree {
             state["worktreePath"] = json!(path);
         }
@@ -372,11 +378,17 @@ impl Fake {
     }
 
     fn first(&self, mut agent: Agent, text: Option<String>) -> Answer {
-        match text {
-            Some(text) => self.work(&mut agent, &text)?,
-            None => self.keep(&agent)?,
-        }
-        Ok(format!("backgrounded · {} · {}\n", agent.id, agent.name))
+        let idle = if let Some(text) = text {
+            self.work(&mut agent, &text)?;
+            String::new()
+        } else {
+            self.keep(&agent)?;
+            format!(" (idle — {FIRST_NEED})")
+        };
+        Ok(format!(
+            "backgrounded · {} · {}{idle}\n",
+            agent.id, agent.name
+        ))
     }
 
     fn conversation(&self, agent: &Agent) -> PathBuf {
@@ -443,7 +455,7 @@ impl Fake {
             "busy".clone_into(&mut agent.status);
             "working".clone_into(&mut agent.state);
             self.keep(&agent)?;
-            spawn_apart(&["--works", &agent.id, text])?;
+            spawn_to_last(&["--works", &agent.id, text])?;
         } else {
             let read_in_the_same_turn = agent.status == "busy";
             self.work(&mut agent, text)?;
@@ -603,29 +615,32 @@ impl Fake {
     }
 }
 
-fn spawn_apart(arguments: &[&str]) -> Result<u32, Refusal> {
+#[cfg(unix)]
+fn spawn_to_last(arguments: &[&str]) -> Result<u32, Refusal> {
     let mut apart = Command::new(std::env::current_exe()?);
     apart
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut apart, 0);
     Ok(apart.spawn()?.id())
 }
 
-#[cfg(unix)]
-fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
-    spawn_apart(&["--lives", id])
-}
-
 #[cfg(windows)]
-fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
+fn spawn_to_last(arguments: &[&str]) -> Result<u32, Refusal> {
     let us = std::env::current_exe()?;
+    let words: Vec<String> = arguments
+        .iter()
+        .map(|word| {
+            let word = word.replace('"', "\\\"").replace('\'', "''");
+            format!("'\"{word}\"'")
+        })
+        .collect();
     let line = format!(
-        "(Start-Process -FilePath '{}' -ArgumentList '--lives','{id}' -WindowStyle Hidden -PassThru).Id",
-        us.display()
+        "(Start-Process -FilePath '{}' -ArgumentList {} -WindowStyle Hidden -PassThru).Id",
+        us.display(),
+        words.join(",")
     );
     let ran = Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", &line])
@@ -636,7 +651,7 @@ fn spawn_to_last(id: &str) -> Result<u32, Refusal> {
 
 fn process_of(id: &str) -> Result<u32, Refusal> {
     match std::env::var_os(LIVES) {
-        Some(_) => spawn_to_last(id),
+        Some(_) => spawn_to_last(&["--lives", id]),
         None => Ok(std::process::id()),
     }
 }

@@ -764,6 +764,63 @@ pub mod session_errors {
             Language::En => "The name has a character that can't be used.",
         }
     }
+    #[must_use]
+    pub fn not_back(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("O agente não voltou: {why}."),
+            Language::En => format!("The agent didn't come back: {why}."),
+        }
+    }
+    #[must_use]
+    pub fn back_unasked(agent: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O agente {agent} voltou a rodar, mas o Claude Code não repete a pergunta. Mande uma mensagem pra ele continuar."
+            ),
+            Language::En => format!(
+                "Agent {agent} is running again, but Claude Code won't repeat its question. Send a message to let it continue."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn copy_opened(agent: &str, id: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O Claude Code abriu uma cópia de {agent} ({id}) em vez de o retomar, e o original continua na lista, sem rodar. Continue na cópia e tire o original da lista."
+            ),
+            Language::En => format!(
+                "Claude Code started a copy of {agent} ({id}) instead of resuming it, and the original is still in the list, not running. Continue in the copy and remove the original from the list."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn list_unchecked(why: &str) -> String {
+        match language::now() {
+            Language::Pt => format!("não deu pra conferir na lista ({why})"),
+            Language::En => format!("Bridge couldn't check the list ({why})"),
+        }
+    }
+    #[must_use]
+    pub fn marked_failed() -> &'static str {
+        match language::now() {
+            Language::Pt => "o Claude Code marcou o agente como falha",
+            Language::En => "Claude Code marked the agent as failed",
+        }
+    }
+    #[must_use]
+    pub fn not_up() -> &'static str {
+        match language::now() {
+            Language::Pt => "ele não ficou de pé depois de retomar",
+            Language::En => "it didn't stay up after resuming",
+        }
+    }
+    #[must_use]
+    pub fn not_listed() -> &'static str {
+        match language::now() {
+            Language::Pt => "ele não apareceu na lista depois de retomar",
+            Language::En => "it didn't show in the list after resuming",
+        }
+    }
 }
 
 pub mod session_errors_on_mac {
@@ -813,41 +870,6 @@ pub mod session_errors_on_mac {
 pub mod session_errors_on_windows {
     use crate::language::{self, Language};
 
-    #[must_use]
-    pub fn not_back(why: &str) -> String {
-        match language::now() {
-            Language::Pt => format!("O agente não voltou: {why}."),
-            Language::En => format!("The agent didn't come back: {why}."),
-        }
-    }
-    #[must_use]
-    pub fn list_unchecked(why: &str) -> String {
-        match language::now() {
-            Language::Pt => format!("não deu pra conferir na lista ({why})"),
-            Language::En => format!("Bridge couldn't check the list ({why})"),
-        }
-    }
-    #[must_use]
-    pub fn marked_failed() -> &'static str {
-        match language::now() {
-            Language::Pt => "o Claude Code marcou o agente como falha",
-            Language::En => "Claude Code marked the agent as failed",
-        }
-    }
-    #[must_use]
-    pub fn not_up() -> &'static str {
-        match language::now() {
-            Language::Pt => "ele não ficou de pé depois de retomar",
-            Language::En => "it didn't stay up after resuming",
-        }
-    }
-    #[must_use]
-    pub fn not_listed() -> &'static str {
-        match language::now() {
-            Language::Pt => "ele não apareceu na lista depois de retomar",
-            Language::En => "it didn't show in the list after resuming",
-        }
-    }
     #[must_use]
     pub fn stop_first(id: &str) -> String {
         match language::now() {
@@ -1031,6 +1053,44 @@ pub mod own_failures {
                 "O Mac não conseguiu responder. Atualize a Bridge no Mac e tente de novo."
             }
             Language::En => "Your Mac couldn't answer. Update Bridge on your Mac and try again.",
+        }
+    }
+}
+
+pub mod after_opening {
+    use crate::language::{self, Language};
+
+    #[must_use]
+    pub fn not_yet(name: &str, there: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O agente {name} está na lista do {there}, mas ainda não começou a rodar. Se continuar assim, use Retomar na linha dele."
+            ),
+            Language::En => format!(
+                "Agent {name} is in the list on {there}, but it isn't running yet. If it stays that way, use Resume on its row."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn failed(name: &str, there: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O agente {name} está na lista do {there}, mas o Claude Code o marcou como falha. Tire-o da lista antes de abrir outro."
+            ),
+            Language::En => format!(
+                "Agent {name} is in the list on {there}, but Claude Code marked it as failed. Remove it from the list before starting another one."
+            ),
+        }
+    }
+    #[must_use]
+    pub fn unseen(name: &str, there: &str) -> String {
+        match language::now() {
+            Language::Pt => format!(
+                "O Claude Code disse que abriu o agente {name}, mas a Bridge não conseguiu confirmar na lista do {there}. Veja a lista antes de abrir outro."
+            ),
+            Language::En => format!(
+                "Claude Code said it started agent {name}, but Bridge couldn't confirm it in the list on {there}. Check the list before starting another one."
+            ),
         }
     }
 }

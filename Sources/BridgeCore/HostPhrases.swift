@@ -50,7 +50,8 @@ public struct HostPhrases: Sendable, Decodable {
     enum Step: String, CaseIterable { case asking, askingFirst, confirming, going, coming, big, slow, claude }
     enum End: String, CaseIterable {
         case arrived, arrivedAsleep, arrivedCopy, stillListed, stayed, stayedAsleep, unsettled, twoAwake, onHere, onHereAsleep, onHereCopy
-        case cancelledComing, setAside, stopped, stoppedListed, opened, openedNotRead, delivered, queued, queuedBehindPermission, refused, noRoad
+        case cancelledComing, setAside, stopped, stoppedListed, opened, openedNotRead, openedNotYet, openedFailed, openedUnseen, delivered, queued,
+            queuedBehindPermission, refused, noRoad
         case notSent, notConfirmed, boxFailed, cancelled, unsure, forgotten, joinAgain, notAnswered, tooLong, notOpen
     }
     enum Because: String, CaseIterable { case notConfirmed, boxFailed, lineLost, cancelled, twoAwake, forgotten, joinAgain, noAnswer }
@@ -172,6 +173,15 @@ public struct HostPhrases: Sendable, Decodable {
         return said
     }
 
+    private static func told(_ opened: HostOutcome.Opened) -> End {
+        switch opened.seen {
+        case .running: opened.withoutReading ? .openedNotRead : .opened
+        case .notYet: .openedNotYet
+        case .failed: .openedFailed
+        case .unseen: .openedUnseen
+        }
+    }
+
     public func end(_ ended: HostEnded, of request: HostRequest, _ shown: HostShown) -> String? {
         switch ended {
         case .moved(let moved): self.moved(moved, of: request, shown)
@@ -184,7 +194,7 @@ public struct HostPhrases: Sendable, Decodable {
             why.isNoClaude ? Self.sentence(word(why, shown)) : say(.refused, shown, ["why": word(why, shown)])
         case .done(.stopped(let stopped)): say(stopped.stillListed ? .stoppedListed : .stopped, shown)
         case .done(.opened(let opened)):
-            say(opened.withoutReading ? .openedNotRead : .opened, HostShown(agent: opened.name, there: shown.there))
+            say(Self.told(opened), HostShown(agent: opened.name, there: shown.there))
         case .done(.said(let said)): say(said == .delivered ? .delivered : said == .queued ? .queued : .queuedBehindPermission, shown)
         case .noRoad: say(.noRoad, shown)
         case .notSent: say(.notSent, shown)

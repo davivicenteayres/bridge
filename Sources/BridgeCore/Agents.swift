@@ -44,7 +44,7 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         self.init(
             pid: session.pid ?? 0, block: prefix + (session.shortID ?? sessionID), claudeSessionID: sessionID,
             cwd: session.cwd, args: "", source: "claude --bg",
-            runningSeconds: session.pid == nil ? nil : max(0, Int(Date().timeIntervalSince(session.startedAt))), sessionName: session.name)
+            runningSeconds: session.pid == nil ? nil : session.runningSeconds, sessionName: session.name)
         shown = session.shown
     }
 
@@ -52,10 +52,12 @@ public struct Agent: Sendable, Codable, Equatable, Identifiable {
         guard session.kind == .interactive, let pid = session.pid, session.state != .failed, session.state != .stopped else { return nil }
         self.init(
             pid: pid, block: Self.terminalSessionPrefix + (session.shortID ?? String(pid)), claudeSessionID: session.sessionID ?? "",
-            cwd: session.cwd, args: "", source: "terminal", runningSeconds: max(0, Int(Date().timeIntervalSince(session.startedAt))),
+            cwd: session.cwd, args: "", source: "terminal", runningSeconds: session.runningSeconds,
             sessionName: session.name)
         shown = session.shown
     }
+
+    public var isRunning: Bool { pid != 0 }
 
     public var isInTerminal: Bool { block.hasPrefix(Self.terminalSessionPrefix) }
 

@@ -19,7 +19,7 @@ import Testing
             try FileManager.default.createDirectory(at: jobs.appending(path: shortID), withIntermediateDirectories: true)
             try Data(state.utf8).write(to: jobs.appending(path: "\(shortID)/state.json"))
         }
-        var config = BackgroundSessionsConfig()
+        var config = BackgroundSessionsConfig.lookingOnce
         config.macJobs = jobs
         let bg = BackgroundSessions(device: device, config: config, runner: runner)
         let session = try #require(await bg.list().sessions.first { $0.shortID == id })

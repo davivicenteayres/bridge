@@ -247,7 +247,7 @@ final class FakeNativeWindows: NativeWindows {
         let watched = state.withLock { $0.watched }.map { FileManager.default.fileExists(atPath: $0) ? " mac=1" : " mac=0" } ?? ""
         note("resume windows \(request.options.isEmpty ? "sem opções" : "com opções") \(job ? "com" : "sem") jobs\(watched)")
         return state.withLock { s in
-            s.resumedWith = (request.name.map { ["--name", $0] } ?? []) + request.options + [request.message]
+            s.resumedWith = (request.name.map { ["--name", $0] } ?? []) + request.options + [request.message].compactMap(\.self)
             guard !s.failsResume else { return .failure(.failed("o Claude não abriu no Windows")) }
             if s.copiesOnResume { return .success(StartedSession(shortID: copyShortID, copyOf: request.sessionID)) }
             guard s.session.pid == nil || !job else { return .failure(.stillRunning(request.sessionID)) }
@@ -429,7 +429,7 @@ struct NativeWorld {
     private static func ops(_ windows: any NativeWindows, root: String, mac: FakeMac) -> NativeCrossingOps {
         var config = BridgeConfig()
         config.historyStore = nil
-        var sessions = BackgroundSessionsConfig()
+        var sessions = BackgroundSessionsConfig.lookingOnce
         sessions.macClaudePath = "/fake/claude"
         sessions.macJobs = URL(filePath: mac.home).appending(path: ".claude/jobs")
         var ops = NativeCrossingOps(windows: windows, bridge: config, runner: mac, mac: MacPaths(home: mac.home), sessions: sessions, scratch: root)

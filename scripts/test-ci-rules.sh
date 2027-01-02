@@ -104,10 +104,10 @@ changed false "pasta com nome parecido" $'docs/tauri/notas.md\nSources/tauri.swi
 changed true "um arquivo do tauri" $'README.md\ntauri/core/src/lib.rs\n'
 changed true "última linha sem fim de linha" 'tauri/package.json'
 for file in .github/workflows/ci.yml scripts/login-windows.ps1 scripts/window-hands.ps1 scripts/first-agent-windows.ps1 scripts/get-caddy.sh scripts/ci-accounts.sh scripts/smoke-tauri.ps1 scripts/test-console-of.ps1 scripts/trace-tauri.ps1 scripts/weigh-tauri.ps1 scripts/warm-tauri.ps1 scripts/test-weigh.ps1 \
-  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/update-alive-windows.ps1 scripts/get-claude.sh scripts/test-ruler.ps1 scripts/regua-windows.json \
+  scripts/ruler.ps1 scripts/glass-line.ps1 scripts/test-glass-line.ps1 scripts/page-wait.ps1 scripts/test-page-wait.ps1 scripts/windows-clear.ps1 scripts/test-windows-clear.ps1 scripts/size-tauri.ps1 scripts/erase-windows.ps1 scripts/english-windows.ps1 scripts/find-portuguese.py scripts/demo-in-portuguese.json scripts/update-windows.ps1 scripts/update-alive-windows.ps1 scripts/real-list-windows.ps1 scripts/get-claude.sh scripts/test-ruler.ps1 scripts/regua-windows.json \
   scripts/check-forbidden.sh scripts/ci-tauri-changed.sh scripts/ci-ok.sh scripts/test-ci-rules.sh \
   scripts/check-test-login.sh scripts/ci-cargo-deny.sh scripts/pack-installer.sh scripts/check-app-commands.sh scripts/side-by-side.py scripts/prints-app.sh scripts/ci-mac-prints.sh scripts/ci-mac-proof.sh scripts/fixtures/deny-forbidden-license/Cargo.toml \
-  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/words/host.json Tests/shared/first-open.tsv; do
+  Tests/shared/log-scrub.tsv Resources/demo-story.json Resources/themes.json Resources/text-sizes.json Resources/first-open.json Resources/open-on-windows.md Resources/words/host.json Tests/shared/first-open.tsv; do
   changed true "$file" "$file"$'\n'
 done
 changed false "outro recurso do app do Mac" $'Resources/menubar.png\n'
@@ -228,6 +228,7 @@ in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/relea
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
 in_job mac 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
+in_job mac-prints 'run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg'
 in_job mac-prints 'run: scripts/presets-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude clicks'
 in_job mac-english 'run: scripts/home-buttons-mac.sh build/to-print/kb-prova build/to-print/fake-claude waits'
@@ -406,8 +407,8 @@ if [ -d "$box/out-none" ] || [ -d "$box/out-two" ]; then
   echo "  - pack-installer criou a pasta de saída sem instalador"
   failed=$((failed + 1))
 fi
-if [ "$(ls "$box/out" 2>/dev/null | tr '\n' ' ')" != "Bridge_0.1.0_x64-setup.exe Bridge_0.1.0_x64-setup.exe.sha256 " ]; then
-  echo "  - pack-installer devia deixar só o instalador e o .sha256: $(ls "$box/out" 2>/dev/null | tr '\n' ' ')"
+if [ "$(ls "$box/out" 2>/dev/null | tr '\n' ' ')" != "Bridge_0.1.0_x64-setup.exe Bridge_0.1.0_x64-setup.exe.sha256 open-on-windows.md " ]; then
+  echo "  - pack-installer devia deixar só o instalador, o .sha256 e o texto de como abrir: $(ls "$box/out" 2>/dev/null | tr '\n' ' ')"
   failed=$((failed + 1))
 fi
 if ! (cd "$box/out" && { sha256sum -c Bridge_0.1.0_x64-setup.exe.sha256 2>/dev/null || shasum -a 256 -c Bridge_0.1.0_x64-setup.exe.sha256; } >/dev/null 2>&1); then
