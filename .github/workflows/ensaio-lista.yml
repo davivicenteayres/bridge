@@ -50,12 +50,14 @@ jobs:
       - run: |
           cargo build --locked -p bridge-prova --bin kb-asks --bin fake-claude
           mkdir -p target/installer && cp target/release/bundle/nsis/*-setup.exe target/installer/
-      - working-directory: .
-        timeout-minutes: 12
-        run: tauri/target/debug/kb-asks.exe --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
-      - working-directory: .
-        if: ${{ !cancelled() }}
-        run: if [ -e ~/.claude ]; then echo "RESULTADO a kb-asks deixou a pasta da pessoa"; ls -la ~/.claude; else echo "RESULTADO a pasta da pessoa está limpa"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: montado
+          path: |
+            tauri/target/installer
+            tauri/target/debug/kb-asks.exe
+            tauri/target/debug/fake-claude.exe
+          retention-days: 2
       - working-directory: .
         if: ${{ !cancelled() }}
         timeout-minutes: 8
