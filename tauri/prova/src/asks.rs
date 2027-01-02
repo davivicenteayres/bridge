@@ -561,6 +561,89 @@ impl Proof {
         Ok((got, about))
     }
 
+    fn says_where(&self, when: &str, name: &str, place: &Path) -> Answer<Value> {
+        let one = self.listed(name, place)?;
+        let pid = one["pid"].as_u64();
+        let lives = pid.map(|pid| {
+            let mut asks = if cfg!(windows) {
+                let mut asks = Command::new("tasklist");
+                asks.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
+                asks
+            } else {
+                let mut asks = Command::new("ps");
+                asks.args(["-o", "comm=", "-p", &pid.to_string()]);
+                asks
+            };
+            asks.output().is_ok_and(|out| {
+                let said = String::from_utf8_lossy(&out.stdout);
+                !said.trim().is_empty() && !said.contains("No tasks")
+            })
+        });
+        println!(
+            "MEDIDA {when}: state={} status={} pid={} vive={lives:?} waitingFor={} kind={}",
+            one["state"],
+            one["status"],
+            pid.is_some(),
+            one["waitingFor"],
+            one["kind"]
+        );
+        Ok(one)
+    }
+
+    fn resumed(&self) -> Answer<()> {
+        let case = cases().into_iter().next().ok_or("sem casos")?;
+        let name = "retomar";
+        let place = self.prepare(&case, name)?;
+        held(&self.shared).calls.insert(name.to_owned(), Vec::new());
+        let mut opens = self.claude(&place);
+        opens
+            .args(["--bg", "--name", name])
+            .args(self.options(false)?);
+        let out = opens.arg("Faz a prova retomar.").output()?;
+        println!("MEDIDA abrir: {out:?}");
+        let waits = |seconds| std::thread::sleep(Duration::from_secs(seconds));
+        waits(8);
+        let one = self.says_where("aberto, ha 8 s", name, &place)?;
+        let (id, session) = (
+            one["id"].as_str().unwrap_or_default().to_owned(),
+            one["sessionId"].as_str().unwrap_or_default().to_owned(),
+        );
+        for message in [None, Some("Faz outra vez a prova retomar.")] {
+            let how = if message.is_some() {
+                "com mensagem"
+            } else {
+                "sem mensagem"
+            };
+            let out = self.claude(&place).args(["stop", &id]).output()?;
+            println!("MEDIDA parar ({how}): {out:?}");
+            waits(3);
+            self.says_where(&format!("parado, antes de retomar {how}"), name, &place)?;
+            let mut wakes = self.claude(&place);
+            wakes.args(["--resume", &session, "--bg"]);
+            if let Some(message) = message {
+                wakes.arg(message);
+            }
+            let out = wakes.output()?;
+            println!("MEDIDA retomar {how}: {out:?}");
+            for seconds in [0, 2, 8, 20] {
+                waits(seconds);
+                self.says_where(&format!("retomado {how}, mais {seconds} s"), name, &place)?;
+            }
+        }
+        for word in ["stop", "rm"] {
+            self.claude(&place).args([word, &id]).output()?;
+        }
+        let out = self
+            .claude(&place)
+            .args(["agents", "--json", "--all"])
+            .output()?;
+        println!(
+            "MEDIDA no fim: {}",
+            String::from_utf8_lossy(&out.stdout).trim()
+        );
+        Ok(())
+    }
+
     fn all(&self) -> Answer<usize> {
         let mut wrong = 0;
         for (at, case) in cases().iter().enumerate() {
@@ -629,6 +712,10 @@ fn prove(arguments: &[String]) -> Answer<bool> {
         "Claude Code {}",
         String::from_utf8_lossy(&version.stdout).trim()
     );
+    if std::env::var_os("KB_RESUMED").is_some() {
+        proof.resumed()?;
+        return Ok(true);
+    }
     let wrong = proof.all()?;
     println!("kb-asks: {wrong} fora do que a tela promete");
     Ok(wrong == 0)
