@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 const HOME: &str = "KB_FAKE_CLAUDE_HOME";
 const VERSION: &str = "KB_FAKE_CLAUDE_VERSION";
 const ONLY_MODE: &str = "KB_FAKE_CLAUDE_ONLY_MODE";
+const LIVES: &str = "KB_FAKE_CLAUDE_LIVES";
 const FIRST_NEED: &str = "send a prompt to start";
 const TAKES_A_VALUE: [&str; 11] = [
     "--name",
@@ -154,6 +155,7 @@ impl Fake {
             ["--resume", session, "--bg", ..] => self.wake(session, &arguments[3..]),
             ["--resume", session, "--", text] => self.say(session, text),
             ["--works", id, text] => self.work_slowly(id, text),
+            ["--lives", id] => self.live(id),
             ["--bg", ..] => self.open(&arguments[1..]),
             ["--settings", _] => self.ask_for_trust(),
             _ => refuse("fake-claude: não conheço esse comando."),
@@ -289,7 +291,7 @@ impl Fake {
             worktree,
             settings: asked.values.get("--settings").cloned(),
             mode: self.mode(&asked),
-            pid: Some(std::process::id()),
+            pid: Some(process_of(&id)?),
             state: "blocked".to_owned(),
             status: "idle".to_owned(),
             waiting_for: None,
@@ -360,7 +362,7 @@ impl Fake {
         if !self.conversation(&agent).is_file() {
             return refuse(format!("No conversation found with session ID: {session}"));
         }
-        agent.pid = Some(std::process::id());
+        agent.pid = Some(process_of(&agent.id)?);
         self.first(agent, asked.text)
     }
 
@@ -383,15 +385,7 @@ impl Fake {
             "busy".clone_into(&mut agent.status);
             "working".clone_into(&mut agent.state);
             self.keep(&agent)?;
-            let mut worker = Command::new(std::env::current_exe()?);
-            worker
-                .args(["--works", &agent.id, text])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            #[cfg(unix)]
-            std::os::unix::process::CommandExt::process_group(&mut worker, 0);
-            worker.spawn()?;
+            spawn_apart(&["--works", &agent.id, text])?;
         } else {
             let read_in_the_same_turn = agent.status == "busy";
             self.work(&mut agent, text)?;
@@ -404,6 +398,20 @@ impl Fake {
             "Sent your prompt to the background session ({})\r\n",
             agent.id
         ))
+    }
+
+    fn live(&self, id: &str) -> Answer {
+        let us = Some(std::process::id());
+        let mut is_known = false;
+        for turn in 0_u32.. {
+            let is_ours = self.by_id(id).is_ok_and(|agent| agent.pid == us);
+            if !is_ours && (is_known || turn > 100) {
+                break;
+            }
+            is_known |= is_ours;
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        Ok(String::new())
     }
 
     fn work_slowly(&self, id: &str, text: &str) -> Answer {
@@ -534,6 +542,25 @@ impl Fake {
             .filter(|ran| ran.status.success())
             .and_then(|ran| serde_json::from_slice::<Value>(&ran.stdout).ok())
             .is_some_and(|said| said["hookSpecificOutput"]["permissionDecision"] == "allow")
+    }
+}
+
+fn spawn_apart(arguments: &[&str]) -> Result<u32, Refusal> {
+    let mut apart = Command::new(std::env::current_exe()?);
+    apart
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut apart, 0);
+    Ok(apart.spawn()?.id())
+}
+
+fn process_of(id: &str) -> Result<u32, Refusal> {
+    match std::env::var_os(LIVES) {
+        Some(_) => spawn_apart(&["--lives", id]),
+        None => Ok(std::process::id()),
     }
 }
 

@@ -1,0 +1,58 @@
+name: ensaio-atualizar
+on:
+  push:
+    branches: [ensaio-atualizar]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_INCREMENTAL: 0
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        before: ['53144562503', '53211688242']
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          gh run download ${{ matrix.before }} -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/before
+          gh run download 53220835637 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
+      - shell: pwsh
+        timeout-minutes: 8
+        run: ./scripts/update-alive-windows.ps1 -Claude tauri/target/debug/fake-claude.exe -Shots tauri/target/alive -Before tauri/target/before
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: alive-windows-${{ matrix.before }}
+          path: tauri/target/alive
+          if-no-files-found: ignore
+          retention-days: 2
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download 53144562503 -R "$GITHUB_REPOSITORY" -p 'mac-app-*' -D "$RUNNER_TEMP/before"
+          gh run download 53211688242 -R "$GITHUB_REPOSITORY" -p 'mac-app-*' -D "$RUNNER_TEMP/now"
+          for one in before now; do ditto -x -k "$RUNNER_TEMP/$one"/*/*.zip "$RUNNER_TEMP/$one/app.noindex"; done
+          cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
+      - timeout-minutes: 8
+        run: scripts/update-alive-mac.sh "$RUNNER_TEMP/before/app.noindex/Bridge.app" "$RUNNER_TEMP/now/app.noindex/Bridge.app" tauri/target/debug/fake-claude
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: alive-mac
+          path: build/prints
+          if-no-files-found: ignore
+          retention-days: 2
