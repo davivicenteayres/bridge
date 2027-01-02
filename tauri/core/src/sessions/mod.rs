@@ -495,9 +495,7 @@ impl Sessions {
             arguments.extend(request.options.iter().cloned());
         }
         arguments.extend(says(known));
-        let fallen = known
-            .filter(|session| session.state == Some(State::Failed))
-            .map(|session| self.last_moment(session));
+        let before = known.map(|session| self.last_moment(session));
         let id = request.session_id.clone();
         let started = self
             .launch(
@@ -509,7 +507,7 @@ impl Sessions {
                 },
             )
             .await?;
-        self.came_back(&request.session_id, started, fallen).await
+        self.came_back(&request.session_id, started, before).await
     }
 
     pub async fn wake(&self, request: &SessionResume) -> Result<Woken, SessionError> {
@@ -626,7 +624,7 @@ impl Sessions {
         &self,
         asked: &str,
         started: StartedSession,
-        mut fallen: Option<Option<LastMoment>>,
+        before: Option<Option<LastMoment>>,
     ) -> Result<StartedSession, SessionError> {
         let same = asked.starts_with(started.short_id.as_str());
         let mut looks = 0;
@@ -646,17 +644,6 @@ impl Sessions {
                 }
             });
             let why = match opened {
-                Some(session) if session.state == Some(State::Failed) => {
-                    let why = session_errors::marked_failed();
-                    let fell_now = |before: &Option<LastMoment>| {
-                        let now = self.last_moment(&session);
-                        now.is_some_and(|now| now.fell_since(before.as_ref()))
-                    };
-                    if !same || fallen.as_ref().is_none_or(fell_now) {
-                        return Err(SessionError::NotBack(why.to_owned()));
-                    }
-                    why
-                }
                 Some(session) if session.is_alive() => {
                     return Ok(StartedSession {
                         session_id: session.session_id,
@@ -664,10 +651,18 @@ impl Sessions {
                         ..started
                     });
                 }
-                Some(_) => {
-                    fallen = None;
-                    session_errors::not_up()
+                Some(session) if session.state == Some(State::Failed) => {
+                    let why = session_errors::marked_failed();
+                    let fell_now = |before: &Option<LastMoment>| {
+                        let now = self.last_moment(&session);
+                        now.is_some_and(|now| now.fell_since(before.as_ref()))
+                    };
+                    if !same || before.as_ref().is_none_or(fell_now) {
+                        return Err(SessionError::NotBack(why.to_owned()));
+                    }
+                    why
                 }
+                Some(_) => session_errors::not_up(),
                 None => session_errors::not_listed(),
             };
             if looks >= CAME_BACK_LOOKS {

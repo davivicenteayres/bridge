@@ -195,7 +195,6 @@ export type Note = {
 const upStates: readonly Shown[] = ["ready", "working", "waiting", "needsYou", "stopped"];
 
 function cameUp(line: AgentLine): boolean {
-  if (line.shown === "failed") return false;
   return upStates.includes(line.shown) || line.runningSinceMs !== null;
 }
 

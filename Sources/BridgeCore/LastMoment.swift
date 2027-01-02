@@ -32,8 +32,8 @@ struct LastMoment: Decodable, Sendable, Equatable {
     }
 
     func fell(since before: LastMoment?) -> Bool {
-        guard state != "starting", state != "running", let updatedAt, let old = before?.updatedAt else { return false }
-        return updatedAt != old
+        guard state != "starting", state != "running", let updatedAt, let before, let old = before.updatedAt else { return false }
+        return updatedAt != old && !wasMarked(after: before)
     }
 }
 

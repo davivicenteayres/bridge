@@ -127,8 +127,8 @@ test("the state says whether it is running, even when the list gives no hour", (
     const note = waits("notYet");
     expect(stillTrue(note, seenAs({ shown, runningSinceMs: null }))).toEqual(note);
   }
-  const failed = seenAs({ shown: "failed", runningSinceMs: 5 });
-  expect(stillTrue(waits("failed"), failed)).toEqual(waits("failed"));
+  const marked = seenAs({ shown: "failed", runningSinceMs: 5 });
+  expect(stillTrue(waits("failed"), marked)).toBeNull();
 });
 
 test("a list that could not be read takes back nothing that was said", () => {

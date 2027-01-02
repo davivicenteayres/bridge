@@ -298,7 +298,7 @@ public struct BackgroundSessions: Sendable {
         guard case .success(let started) = result else { return result }
         let clock = ContinuousClock()
         let end = clock.now + config.backWithin
-        var fallen = started.isCopy ? nil : started.fallen
+        let fallen = started.isCopy ? nil : started.fallen
         while true {
             let listed = await list()
             let found = listed.sessions.first { $0.shortID == started.shortID }
@@ -306,8 +306,6 @@ public struct BackgroundSessions: Sendable {
             if let found, found.state == .failed {
                 let fellNow = if let fallen { await lastMoment(of: found)?.fell(since: fallen.before) == true } else { true }
                 if fellNow { return Self.notBack(Words.SessionErrors.markedFailed) }
-            } else if found != nil {
-                fallen = nil
             }
             if clock.now >= end || Task.isCancelled {
                 if let problem = listed.problem { return Self.notBack(Words.SessionErrors.listUnchecked(why: problem)) }
@@ -368,7 +366,7 @@ public struct BackgroundSessions: Sendable {
         let named = request.name.map { ["--name", $0] } ?? []
         let flags = known == nil ? named + request.options : []
         var fallen: Fallen?
-        if let known, known.state == .failed { fallen = Fallen(before: await lastMoment(of: known)) }
+        if let known { fallen = Fallen(before: await lastMoment(of: known)) }
         let left = unlessAsking ? known.map { left($0, fallen?.before) } ?? .going : .going
         let message = left == .going ? request.message : nil
         let arguments = ["--resume", request.sessionID, "--bg"] + flags + (message.map { [$0] } ?? [])

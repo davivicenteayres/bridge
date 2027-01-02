@@ -478,6 +478,12 @@ fn falls(ours: &[u32]) -> Answer<()> {
         return Err(format!("não mato estes processos: {ours:?}").into());
     }
     let out = if cfg!(windows) {
+        if let Some(service) = ours.first() {
+            let service = service.to_string();
+            Command::new("taskkill")
+                .args(["/F", "/PID", &service])
+                .output()?;
+        }
         let named = ours
             .iter()
             .flat_map(|pid| ["/PID".to_owned(), pid.to_string()]);
@@ -943,7 +949,7 @@ impl Proof {
         held(&self.shared).slow.clear();
         let config = self.config.as_deref().ok_or("sem a pasta da prova")?;
         let mut parked = Vec::new();
-        for (fell, place, one) in &open {
+        for (fell, place, one) in &mut open {
             let left = self.until(fell.name, place, |one| one["state"] == "failed")?;
             if left["state"] != "failed" || !left["pid"].is_null() {
                 return Err(format!("{}: não ficou caído: {left}", fell.name).into());
@@ -951,6 +957,10 @@ impl Proof {
             let id = one["id"].as_str().ok_or("sem id")?;
             let state = config.join("jobs").join(id).join("state.json");
             let saved: Value = serde_json::from_slice(&fs::read(&state)?)?;
+            if saved["state"] == "crashed" {
+                fell.speaks = false;
+                fell.needs = true;
+            }
             println!(
                 "caiu {}: state {}, tempo {}, needs {}",
                 fell.left, saved["state"], saved["tempo"], saved["needs"]
@@ -998,6 +1008,9 @@ impl Proof {
                     .collect()
             })
             .unwrap_or_default();
+        for (fell, place, _) in &open {
+            println!("no fim, {}: {}", fell.name, self.listed(fell.name, place)?);
+        }
         println!("continua na lista do Religar: {kept:?}");
         for (_, _, one) in &open {
             let id = one["id"].as_str().unwrap_or_default();
@@ -1007,7 +1020,13 @@ impl Proof {
                     .output()?;
             }
         }
-        Ok(is_right && kept == ["caiu-sem-pasta"])
+        let has_spoken = open.iter().any(|(fell, ..)| fell.speaks);
+        if !has_spoken {
+            println!(
+                "FALHA ninguém caiu a trabalhar ou parado, e sem isso a mensagem não fica provada"
+            );
+        }
+        Ok(is_right && has_spoken && kept == ["caiu-sem-pasta"])
     }
 
     fn came_back(&self, fell: Fell, before: &Value, told: &str) -> Answer<bool> {

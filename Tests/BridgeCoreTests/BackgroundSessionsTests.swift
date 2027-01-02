@@ -526,14 +526,15 @@ extension SessionStart {
     }
 
     static func wakeFallen(
-        _ device: SessionDevice, kept: Data?, after: [String], rewritten: Data? = coming, marked: Data? = nil, within: Duration = .seconds(60)
+        _ device: SessionDevice, kept: Data?, after: [String], rewritten: Data? = coming, marked: Data? = nil, before: String = "failed",
+        within: Duration = .seconds(60)
     ) async throws -> (woken: BackgroundSessions.Woken, sent: [String], looks: Int) {
         let jobs = FileManager.default.temporaryDirectory.appending(path: "kb-fallen-\(UUID().uuidString)")
         let state = jobs.appending(path: "4c86d518/state.json")
         try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: jobs) }
         try kept?.write(to: state)
-        let fell = device == .mac ? asleep("failed") : asleep("failed").replacing("/private/tmp/work", with: #"C:\\Users\\dev\\code"#)
+        let fell = device == .mac ? asleep(before) : asleep(before).replacing("/private/tmp/work", with: #"C:\\Users\\dev\\code"#)
         let looks = Mutex(-1)
         let runner = CallRunner { call in
             let argv = argv(call, device)
@@ -592,8 +593,8 @@ extension SessionStart {
         }
     }
 
-    static func moment(_ state: String, _ tempo: String, _ detail: String, needs: String = "") -> Data {
-        Data(#"{"state":"\#(state)","tempo":"\#(tempo)","needs":"\#(needs)","detail":"\#(detail)","updatedAt":"2027-01-02T07:33:57.696Z"}"#.utf8)
+    static func moment(_ state: String, _ tempo: String, _ detail: String, needs: String = "", at time: String = "07:33:57") -> Data {
+        Data(#"{"state":"\#(state)","tempo":"\#(tempo)","needs":"\#(needs)","detail":"\#(detail)","updatedAt":"2027-01-02T\#(time).696Z"}"#.utf8)
     }
 
     static let asked = moment("working", "blocked", "Qual?", needs: "answer: Qual?")
@@ -621,13 +622,20 @@ extension SessionStart {
         #expect(found.woken == (kept == nil ? .backUnsure : .back) && found.looks == 3)
     }
 
+    @Test(arguments: ["failed", "done"])
+    func whoeverHasAProcessCameBackEvenIfTheServiceMarkedItAsFallen(before: String) async throws {
+        let old = Self.asleep("failed")
+        let alive = Sample.winIdle.replacing(#""state":"done""#, with: #""state":"failed""#)
+        let marked = Self.moment("failed", "idle", "Lendo", at: "07:34:05")
+        let found = try await Self.wakeFallen(.mac, kept: Self.worked, after: [old, old, alive], rewritten: marked, before: before)
+        #expect(found.woken == .back && found.looks == 3)
+    }
+
     @Test func whoeverFallsAgainDidNotComeBackAndNobodyKeepsTrying() async throws {
         let old = Self.asleep("failed")
         let notBack = BackgroundSessions.Woken.notBack(.failed("O agente não voltou: o Claude Code marcou o agente como falha."))
         let atOnce = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old, Sample.winIdle], rewritten: Self.fellAgain)
         #expect(atOnce.woken == notBack && atOnce.looks == 1)
-        let later = try await Self.wakeFallen(.mac, kept: Self.fell, after: [Self.asleep("working"), old, Sample.winIdle])
-        #expect(later.woken == notBack && later.looks == 2)
         let never = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old], within: .milliseconds(300))
         #expect(never.woken == notBack && never.looks > 1)
     }

@@ -622,8 +622,13 @@ async fn a_copy_is_told_by_the_id_and_brings_the_new_id_from_the_list() {
 
 #[tokio::test]
 async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
+    let quick = SessionsConfig {
+        came_back_wait: std::time::Duration::ZERO,
+        ..SessionsConfig::default()
+    };
     let (sessions, _) = windows(resuming(&[WIN_ASLEEP], &[WIN_FAILED], WOKE));
     let error = sessions
+        .with_config(quick.clone())
         .resume(&resume_of(WIN_SESSION, None))
         .await
         .unwrap_err();
@@ -632,10 +637,6 @@ async fn a_resume_that_exits_well_counts_only_if_the_session_stays_up() {
         "O agente não voltou: o Claude Code marcou o agente como falha."
     );
 
-    let quick = SessionsConfig {
-        came_back_wait: std::time::Duration::ZERO,
-        ..SessionsConfig::default()
-    };
     let (sessions, runner) = windows(resuming(&[WIN_ASLEEP], &[WIN_ASLEEP], WOKE));
     let sessions = sessions.with_config(quick.clone());
     assert_eq!(
@@ -737,6 +738,15 @@ fn fallen(
     after: &'static [&'static [&'static str]],
     rewritten: Option<&'static str>,
 ) -> Fallen {
+    fallen_from(WIN_FAILED, kept, after, rewritten)
+}
+
+fn fallen_from(
+    before: &'static str,
+    kept: Option<&str>,
+    after: &'static [&'static [&'static str]],
+    rewritten: Option<&'static str>,
+) -> Fallen {
     static HOMES: AtomicUsize = AtomicUsize::new(0);
     let number = HOMES.fetch_add(1, Ordering::SeqCst);
     let home = std::env::temp_dir().join(format!("kb-fallen-{}-{number}", std::process::id()));
@@ -757,7 +767,7 @@ fn fallen(
             return CommandResult::success(WOKE);
         }
         if !resumed.load(Ordering::SeqCst) {
-            return list_of(&[WIN_FAILED]);
+            return list_of(&[before]);
         }
         let look = looks.fetch_add(1, Ordering::SeqCst);
         list_of(after[look.min(after.len() - 1)])
@@ -828,6 +838,9 @@ async fn whoever_fell_comes_back_without_a_word_unless_it_surely_was_not_asking(
 const ASKED: &str = r#"{"state":"working","tempo":"blocked","needs":"answer: Qual?","detail":"Qual?","updatedAt":"2027-01-02T07:33:57.696Z"}"#;
 const WORKED: &str = r#"{"state":"working","tempo":"active","detail":"Lendo","updatedAt":"2027-01-02T07:33:58.271Z"}"#;
 
+const MARKED: &str =
+    r#"{"state":"failed","tempo":"idle","detail":"Lendo","updatedAt":"2027-01-02T07:34:05.760Z"}"#;
+
 fn marked(detail: &str) -> String {
     format!(
         r#"{{"state":"failed","tempo":"idle","detail":"{detail}","updatedAt":"2027-01-02T07:34:05.760Z"}}"#
@@ -897,6 +910,22 @@ async fn the_fall_from_before_is_not_taken_for_a_new_one() {
 }
 
 #[tokio::test]
+async fn whoever_has_a_process_came_back_even_if_the_service_marked_it_as_fallen() {
+    const MARKED_ALIVE: &str = r#"{"pid":13196,"id":"4c86d518","cwd":"C:\\Users\\dev\\code\\side-project","kind":"background","startedAt":1797261269617,"sessionId":"4c86d518-b982-4015-a022-6f47f914e501","name":"side-project-rev","status":"idle","state":"failed"}"#;
+    for before in [WIN_FAILED, WIN_ASLEEP] {
+        let fallen = fallen_from(
+            before,
+            Some(WORKED),
+            &[&[WIN_FAILED], &[WIN_FAILED], &[MARKED_ALIVE]],
+            Some(MARKED),
+        );
+        let woken = fallen.sessions.wake_by_hand(WIN_SESSION).await.unwrap();
+        assert!(matches!(woken.woken, Woken::Back(_)), "{before}");
+        assert_eq!(fallen.looks(), 3);
+    }
+}
+
+#[tokio::test]
 async fn whoever_falls_again_did_not_come_back_and_nobody_keeps_trying() {
     let not_back = Err(SessionError::NotBack(
         "o Claude Code marcou o agente como falha".to_owned(),
@@ -904,17 +933,6 @@ async fn whoever_falls_again_did_not_come_back_and_nobody_keeps_trying() {
     let at_once = fallen(Some(FELL), &[&[WIN_FAILED]], Some(FELL_AGAIN));
     assert_eq!(at_once.sessions.wake_by_hand(WIN_SESSION).await, not_back);
     assert_eq!((at_once.looks(), at_once.said().len()), (1, 1));
-
-    let after_a_moment = fallen(
-        Some(FELL),
-        &[&[WIN_ASLEEP], &[WIN_FAILED], &[WIN_IDLE]],
-        Some(COMING),
-    );
-    assert_eq!(
-        after_a_moment.sessions.wake_by_hand(WIN_SESSION).await,
-        not_back
-    );
-    assert_eq!(after_a_moment.looks(), 2);
 
     let never = fallen(Some(FELL), &[&[WIN_FAILED]], Some(COMING));
     assert_eq!(never.sessions.wake_by_hand(WIN_SESSION).await, not_back);

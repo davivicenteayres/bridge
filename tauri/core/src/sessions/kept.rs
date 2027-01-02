@@ -61,7 +61,8 @@ impl LastMoment {
     pub(super) fn fell_since(&self, before: Option<&Self>) -> bool {
         let is_coming = matches!(self.state.as_deref(), Some("starting" | "running"));
         let was = before.and_then(|before| before.updated_at.as_ref());
-        !is_coming && self.updated_at.is_some() && was.is_some() && was != self.updated_at.as_ref()
+        let is_new = self.updated_at.is_some() && was.is_some() && was != self.updated_at.as_ref();
+        is_new && !is_coming && !before.is_some_and(|before| self.was_marked_after(before))
     }
 }
 
