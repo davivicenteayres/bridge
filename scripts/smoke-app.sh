@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 seconds=${1:-10}
 scripts/build-app.sh release
@@ -11,7 +12,7 @@ rmdir "$home"
 log=$(mktemp -t kiwibridge-smoke)
 "$bin" --demo >"$log" 2>&1 &
 pid=$!
-trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"' EXIT
+trap 'kill -9 "$pid" 2>/dev/null || true; rm -f "$log"; [ -n "$whole" ] || exit 1' EXIT
 for ((i = 1; i <= seconds; i++)); do
   sleep 1
   if ! kill -0 "$pid" 2>/dev/null; then
@@ -33,3 +34,4 @@ if kill -0 "$pid" 2>/dev/null; then
 fi
 wait "$pid" 2>/dev/null || true
 echo "o app abriu no --demo, ficou de pé ${seconds} s e fechou (pid $pid)."
+whole=yes

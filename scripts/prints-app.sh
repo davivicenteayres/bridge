@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 cd "$(dirname "$0")/.."
 part=${1:-all}
 only_names=${2:-}
@@ -46,7 +47,7 @@ if [ -z "$only_names" ]; then
   mkdir -p "$shots"
   log=$(mktemp -t kiwibridge-prints)
   tools=$(mktemp -d -t kiwibridge-prints-tools)
-  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"' EXIT
+  trap 'if [ -n "$pid" ]; then kill -9 "$pid" 2>/dev/null || true; fi; rm -f "$log"; rm -rf "$tools"; [ -n "$whole" ] || exit 1' EXIT
   swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
   swiftc -O scripts/open-list.swift -o "$tools/open-list"
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
@@ -285,3 +286,4 @@ if [ -n "$wrong" ]; then
   exit 1
 fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."
+whole=yes
