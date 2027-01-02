@@ -21,9 +21,12 @@ func texts(_ element: AXUIElement, _ depth: Int = 0) -> [String] {
 
 guard CommandLine.arguments.count == 2, let pid = Int32(CommandLine.arguments[1]) else { stop("uso: read-window PID") }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
-let windows = read(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement] ?? []
+let app = AXUIElementCreateApplication(pid)
+let windows = read(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
 guard !windows.isEmpty else { stop("o app \(pid) não mostra janela nenhuma.") }
-for text in windows.flatMap({ texts($0) }) {
+let menus = (read(app, kAXChildrenAttribute) as? [AXUIElement] ?? []).filter { read($0, kAXRoleAttribute) as? String == kAXMenuBarRole }
+guard !menus.isEmpty else { stop("o app \(pid) não mostra os menus dele.") }
+for text in (windows + menus).flatMap({ texts($0) }) {
     let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     if !line.isEmpty { print(line) }
 }

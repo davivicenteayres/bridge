@@ -17,7 +17,7 @@ func plant(_ words: String, on picture: CGImage) -> CGImage? {
     style.lineBreakMode = .byTruncatingTail
     NSGraphicsContext.current = NSGraphicsContext(cgContext: page, flipped: false)
     NSColor.white.setFill()
-    box.insetBy(dx: -12, dy: -12).fill()
+    NSRect(x: 0, y: box.minY - 24, width: CGFloat(picture.width), height: box.height + 48).fill()
     (words as NSString).draw(in: box, withAttributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.black, .paragraphStyle: style])
     return page.makeImage()
 }
