@@ -63,7 +63,7 @@ func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
 
 let arguments = CommandLine.arguments
 let usage =
-    "uso: press PID click NOME [JANELA] | below NOME TITULO | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
+    "uso: press PID click NOME [JANELA] | below NOME TITULO | chosen NOME | says TEXTO | both TEXTO TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape | write TEXTO | turn NOME on|off | slide TEXTO | pick CAMPO OPCAO"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
@@ -133,6 +133,10 @@ case "click", "below":
     print("press: '\(name)' carregado (\(pressed.rawValue)); quem diz se fez alguma coisa é o passo a seguir.")
 case "says":
     guard wait(patience, { has(name) ? true : nil }) != nil else { stop("a janela devia dizer '\(name)'. O que se vê:\n\(seen())") }
+case "both":
+    guard arguments.count == 5 else { stop(usage) }
+    let both = { shown().contains { Set([name, arguments[4]]).isSubset(of: words($0)) } }
+    guard wait(patience, { both() ? true : nil }) != nil else { stop("'\(name)' devia dizer também '\(arguments[4])'. O que se vê:\n\(seen())") }
 case "gone":
     guard wait(patience, { isOpen() && !has(name) && isOpen() ? true : nil }) != nil else {
         stop(isOpen() ? "'\(name)' devia ter saído da janela. O que se vê:\n\(seen())" : "não há janela da Bridge para dizer se '\(name)' saiu.")
