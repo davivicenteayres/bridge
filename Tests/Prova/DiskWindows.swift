@@ -7,6 +7,7 @@ struct DiskWindows: NativeWindows, Computer {
 
     let home: String
     let claude: BackgroundSessions
+    var namesAreWindows = false
 
     func real(_ folder: String) -> String {
         guard folder.hasPrefix(Self.user) else { return folder }
@@ -19,6 +20,7 @@ struct DiskWindows: NativeWindows, Computer {
     }
 
     func path(_ relative: String) -> String {
+        if namesAreWindows { return "\(home)/\(relative)" }
         let there = MacCrossingSide.claudeProjectFolder(Self.user), here = MacCrossingSide.claudeProjectFolder(home)
         return "\(home)/\(relative.replacingOccurrences(of: ".claude/projects/\(there)", with: ".claude/projects/\(here)"))"
     }
