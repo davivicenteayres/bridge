@@ -1,0 +1,10 @@
+{
+  "shown": [
+    "espera: esperando",
+    "parado: parado",
+    "precisa: precisa de você",
+    "trabalha: trabalhando",
+    "volta: esperando"
+  ],
+  "answer": "kb-first:\nkb-over:0ce3f6ae,56a0898f\n[\n  {\n    \"pid\": 3376,\n    \"id\": \"d6e4ee6f\",\n    \"cwd\": \"C:\\\\Users\\\\dev\\\\prova\\\\trabalha\\\\dentro\",\n    \"kind\": \"background\",\n    \"startedAt\": 1798871520112,\n    \"sessionId\": \"d6e4ee6f-3578-40c7-8220-ae2f96513b10\",\n    \"name\": \"trabalha\",\n    \"status\": \"busy\",\n    \"state\": \"working\"\n  },\n  {\n    \"pid\": 6064,\n    \"id\": \"56a0898f\",\n    \"cwd\": \"C:\\\\Users\\\\dev\\\\prova\\\\espera\\\\dentro\",\n    \"kind\": \"background\",\n    \"startedAt\": 1798871521640,\n    \"sessionId\": \"56a0898f-bcb9-4798-b572-64e6e78e32d7\",\n    \"name\": \"espera\",\n    \"status\": \"idle\",\n    \"state\": \"working\"\n  },\n  {\n    \"pid\": 8304,\n    \"id\": \"b7c9ad8e\",\n    \"cwd\": \"C:\\\\Users\\\\dev\\\\prova\\\\precisa\\\\dentro\",\n    \"kind\": \"background\",\n    \"startedAt\": 1798871523319,\n    \"sessionId\": \"b7c9ad8e-ff0e-4874-9c9e-c24ae2a69d75\",\n    \"name\": \"precisa\",\n    \"status\": \"waiting\",\n    \"waitingFor\": \"permission prompt\",\n    \"state\": \"blocked\"\n  },\n  {\n    \"id\": \"0b13986e\",\n    \"cwd\": \"C:\\\\Users\\\\dev\\\\prova\\\\parado\\\\dentro\",\n    \"kind\": \"background\",\n    \"startedAt\": 1798871524339,\n    \"sessionId\": \"0b13986e-af2f-499f-8c1b-34a52980e5fd\",\n    \"name\": \"parado\",\n    \"state\": \"stopped\"\n  },\n  {\n    \"pid\": 4440,\n    \"id\": \"0ce3f6ae\",\n    \"cwd\": \"C:\\\\Users\\\\dev\\\\prova\\\\volta\\\\dentro\",\n    \"kind\": \"background\",\n    \"startedAt\": 1798871528808,\n    \"sessionId\": \"0ce3f6ae-fb57-4c37-860a-840a022c3398\",\n    \"name\": \"volta\",\n    \"status\": \"idle\",\n    \"state\": \"working\"\n  }\n]"
+}
