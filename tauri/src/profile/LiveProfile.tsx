@@ -11,12 +11,12 @@ import type {
 import type { Provider, You } from "../host/people.ts";
 import type { HostListed } from "../host/words.ts";
 import { Glass, Page } from "../shell/Glass.tsx";
-import { documentPage, lookWhileShown } from "../shell/looking.ts";
+import { atMost, documentPage, lookWhileShown } from "../shell/looking.ts";
 import { Face } from "./Face.tsx";
 import { Profile, SwitchAsk } from "./Profile.tsx";
 import { standingLine } from "../ponte/hub.ts";
 import { offeredUntold, useLogins } from "../host/logins.ts";
-import { closedLine, loginLines, providerName, refusalLine } from "./profile.ts";
+import { closedLine, isBehind, loginLines, providerName, refusalLine } from "./profile.ts";
 import { profileAsks, profilePage } from "../words/profile.ts";
 import { buttons, tabs } from "../words/shared.ts";
 
@@ -160,6 +160,7 @@ export function Away({
 }
 
 const LOOKS_AGAIN = 15_000;
+const LOOKS_FOR_THE_BRIDGE = 8;
 
 type EnterProps = Parameters<typeof Enter>[0];
 
@@ -186,6 +187,12 @@ export function LiveProfile({
     if (view.silent === null) return;
     return lookWhileShown(() => store.look(), documentPage, LOOKS_AGAIN);
   }, [store, view.silent]);
+  const behind = view.account !== null && isBehind(view.account, computers);
+  useEffect(() => {
+    if (!behind) return;
+    const look = atMost(LOOKS_FOR_THE_BRIDGE, () => store.look());
+    return lookWhileShown(look, documentPage, LOOKS_AGAIN);
+  }, [store, behind]);
   if (view.account === null && view.isIn !== false && view.silent !== null)
     return (
       <Away
