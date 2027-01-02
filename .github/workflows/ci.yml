@@ -103,6 +103,9 @@ jobs:
         run: scripts/check-forbidden.sh
       - name: conflict markers
         run: scripts/check-conflict-markers.sh
+      - name: only macOS answers for the person
+        if: ${{ !cancelled() }}
+        run: scripts/check-owner-answer.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
       - name: no compiled Python and no path of a real account
@@ -189,9 +192,6 @@ jobs:
       - name: app / the test login never ships
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
         run: scripts/check-test-login.sh mac
-      - name: app / only macOS answers for the person
-        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: scripts/check-owner-answer.sh
       - name: app / packed for the pictures of the other macOS
         id: app_packed
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}

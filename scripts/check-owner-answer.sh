@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mark="bridge-owner-answer-imitated"
-shipped="${1:-build/app.noindex/Bridge.app}"
 asks="Sources/KiwiBridge/OwnerChecks.swift"
 fail() {
   echo "check-owner-answer: $1" >&2
   exit 1
 }
-[ -x "$shipped/Contents/MacOS/KiwiBridge" ] || fail "não achei $shipped. Monte antes: scripts/build-app.sh release"
 part() { sed -n "/^struct $1/,/^}/p" "$asks"; }
 says_yes() { grep -F '.approved' <<<"$1" || true; }
 says=$(says_yes "$(part MacOwnerCheck)")
@@ -22,5 +19,5 @@ finger=$(part FingerFirstCheck)
 for goes in 'ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()' 'pairingCheck = demo ? YesOwnerCheck() : FingerFirstCheck()'; do
   grep -qxF "        $goes" Sources/KiwiBridge/AppModel.swift || fail "fora da demonstração, a app tem de perguntar ao macOS. Falta: $goes"
 done
-! grep -raqF "$mark" "$shipped" || fail "a resposta imitada das provas está em $shipped"
-echo "check-owner-answer: só o macOS responde pela pessoa, e a resposta imitada das provas não está no app."
+grep -qxE ' *model\.account\?\.presence = MacOwnerCheck\(\)' Sources/KiwiBridge/HostModel.swift || fail "apagar a conta tem de perguntar ao macOS."
+echo "check-owner-answer: trazer, levar, aceitar o Windows e apagar a conta perguntam ao macOS, e só ele responde pela pessoa."

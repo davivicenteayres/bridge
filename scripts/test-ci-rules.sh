@@ -226,7 +226,7 @@ for run in ./scripts/test-console-of.ps1 "./scripts/smoke-tauri.ps1 10 -Demo -Tr
 done
 in_job tauri-buttons 'run: ./scripts/buttons-windows.ps1 -App tauri/target/release/bridge.exe -Fake tauri/target/fake/fake-claude.exe -Shots tauri/target/buttons'
 in_job tauri-buttons 'run: ./scripts/awake-windows.ps1 -App tauri/target/release/bridge.exe -FakeHost tauri/target/fake/fake-host.exe -Shots tauri/target/buttons'
-in_job mac 'run: scripts/check-owner-answer.sh'
+in_job static 'run: scripts/check-owner-answer.sh'
 in_job mac-prints 'run: scripts/quiet-mac.sh build/to-print/fake-claude'
 in_job mac-prints 'run: scripts/downloaded-mac.sh build/to-print/Bridge_*.dmg'
 [[ "$(job mac-prints | grep -oE 'scripts/[a-z-]+-mac\.sh' | tail -1)" = scripts/downloaded-mac.sh ]] || broken "a downloaded-mac deixa o pedido de senha do macOS na tela: é a última prova do mac / prints (T20555)"
