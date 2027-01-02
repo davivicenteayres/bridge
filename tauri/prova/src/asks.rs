@@ -516,6 +516,16 @@ fn falls_service_first(ours: &[u32]) -> Answer<()> {
     falls(ours)
 }
 
+fn removed_when_let_go(folder: &Path) -> Answer<()> {
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        match fs::remove_dir_all(folder) {
+            Err(_) if Instant::now() < until => std::thread::sleep(Duration::from_millis(100)),
+            ended => return Ok(ended?),
+        }
+    }
+}
+
 fn gone(ours: &[u32]) -> Answer<bool> {
     if !cfg!(windows) {
         return Ok(false);
@@ -980,7 +990,7 @@ impl Proof {
             );
             let inside = place.join("dentro");
             if !fell.comes_back() {
-                fs::remove_dir_all(&inside)?;
+                removed_when_let_go(&inside)?;
             }
             parked.push(ParkedSession {
                 session_id: one["sessionId"].as_str().ok_or("sem conversa")?.to_owned(),
