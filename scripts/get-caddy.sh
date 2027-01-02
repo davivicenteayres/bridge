@@ -2,8 +2,12 @@
 set -euo pipefail
 version=2.11.9
 to=${1:?"diz a pasta"}
-case $(uname -s) in
-  Linux)
+case $(uname -s)-$(uname -m) in
+  Linux-aarch64)
+    name="caddy_${version}_linux_arm64.tar.gz"
+    sum=9e5e76d7888542924de2c25353ae87c5f77e2a22c5b1198633cae13688922282e05383d142599205c88d8d80eee5e967d291214d7abce4835329a191b20dd6e0
+    ;;
+  Linux-x86_64)
     name="caddy_${version}_linux_amd64.tar.gz"
     sum=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
     ;;

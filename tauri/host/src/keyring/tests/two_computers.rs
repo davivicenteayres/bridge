@@ -29,11 +29,12 @@ pub(super) struct Programs {
     pub(super) host: PathBuf,
     pub(super) claude: PathBuf,
     pub(super) windows: Option<Windows>,
+    pub(super) mac_opener: Option<PathBuf>,
 }
 
 pub(super) struct Place {
     pub(super) root: PathBuf,
-    name: &'static str,
+    pub(super) name: &'static str,
     controls: bool,
     bridge: Bridge,
     pub(super) preset: String,
@@ -72,6 +73,7 @@ impl Place {
             host,
             claude: given("KB_FAKE_CLAUDE"),
             windows: None,
+            mac_opener: None,
         };
         Self::with(name, root, controls, programs)
     }
@@ -94,9 +96,19 @@ impl Place {
         place.makes(&project);
         let claude = place.claude_program();
         place.makes(claude.parent().unwrap());
-        if place.programs.windows.is_some() {
-            std::fs::write(&claude, std::fs::read(&place.programs.claude).unwrap()).unwrap();
-            let ours = place.root.join("AppData/Roaming/KiwiBridge");
+        let data = if place.programs.mac_opener.is_some() {
+            Some("Library/Application Support/KiwiBridge")
+        } else {
+            let windows = place.programs.windows.as_ref();
+            windows.map(|_| "AppData/Roaming/KiwiBridge")
+        };
+        if let Some(data) = data {
+            if place.programs.windows.is_some() {
+                std::fs::write(&claude, std::fs::read(&place.programs.claude).unwrap()).unwrap();
+            } else {
+                std::fs::copy(&place.programs.claude, &claude).unwrap();
+            }
+            let ours = place.root.join(data);
             place.makes(&ours);
             let projects = json!({PROJECT: place.sees(&project)}).to_string();
             std::fs::write(ours.join("project-folders.json"), projects).unwrap();
@@ -108,6 +120,10 @@ impl Place {
         }
         place.claude(&["--settings", "{}"]);
         place
+    }
+
+    pub(super) fn has_a_window(&self) -> bool {
+        self.programs.windows.is_some()
     }
 
     fn claude_program(&self) -> PathBuf {
@@ -148,6 +164,13 @@ impl Place {
 
     fn sets(&self) -> Vec<(&'static str, String)> {
         let root = self.sees(&self.root);
+        if self.programs.mac_opener.is_some() {
+            return vec![
+                ("HOME", root.clone()),
+                ("KB_FAKE_CLAUDE_HOME", root),
+                ("BRIDGE_LANGUAGE", "pt".to_owned()),
+            ];
+        }
         if self.programs.windows.is_some() {
             return vec![
                 ("USERPROFILE", root.clone()),
@@ -173,13 +196,14 @@ impl Place {
         sets: &[(&str, String)],
         folder: &Path,
     ) -> Command {
-        let Some(windows) = &self.programs.windows else {
+        let windows = self.programs.windows.as_ref().map(|it| &it.opener);
+        let Some(opener) = windows.or(self.programs.mac_opener.as_ref()) else {
             let mut plain = Command::new(program);
             let sets = sets.iter().map(|(name, value)| (name, value));
             plain.args(words).envs(sets).current_dir(folder);
             return plain;
         };
-        let mut opener = Command::new(&windows.opener);
+        let mut opener = Command::new(opener);
         opener.arg(self.sees(folder)).arg(sets.len().to_string());
         opener.args(sets.iter().map(|(name, value)| format!("{name}={value}")));
         opener.arg(self.sees(program)).args(words);
@@ -629,6 +653,11 @@ impl Computer {
             let mut kills = Command::new(&windows.killer);
             kills.args(["/F", "/IM", "bridge-host.exe"]);
             assert!(output(kills).status.success());
+        } else if self.place.programs.mac_opener.is_some() {
+            let words = ["-KILL", "-x", "bridge-host"];
+            let (kills, root) = (Path::new("/usr/bin/pkill"), &self.place.root);
+            let killed = output(self.place.runs(kills, &words, &[], root));
+            assert!(killed.status.success());
         } else {
             self.program.kill().unwrap();
         }

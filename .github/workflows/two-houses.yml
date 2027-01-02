@@ -9,6 +9,7 @@ on:
       - scripts/long-away.sh
       - scripts/person.cs
       - scripts/ponte-windows.ps1
+      - scripts/two-houses-net.sh
       - scripts/two-houses.*
       - scripts/window-hands.ps1
       - tauri/Cargo.lock

@@ -33,8 +33,20 @@ fn the_windows() -> Place {
             killer: PathBuf::from("/mnt/c/Windows/System32/taskkill.exe"),
             folder: format!("{seen}\\home"),
         }),
+        mac_opener: None,
     };
     Place::with("windows", folder.join("home"), true, programs)
+}
+
+fn the_mac() -> Place {
+    let folder = given("KB_TWO_MAC");
+    let programs = Programs {
+        host: folder.join("bin/bridge-host"),
+        claude: folder.join("bin/fake-claude"),
+        windows: None,
+        mac_opener: Some(given("KB_TWO_MAC_OPENER")),
+    };
+    Place::with("mac", folder.join("home"), true, programs)
 }
 
 fn the_linux() -> Place {
@@ -42,6 +54,7 @@ fn the_linux() -> Place {
         host: given("KB_REAL_HOST"),
         claude: given("KB_FAKE_CLAUDE"),
         windows: None,
+        mac_opener: None,
     };
     let folder = given("KB_TWO_FOLDER").join("linux");
     Place::with("linux", folder, false, programs)
@@ -142,7 +155,17 @@ fn only_goes_by_the_relay(home: &mut Computer, on: &str) {
 #[test]
 #[ignore = "opens a real Windows program and a real Linux one in two networks: only the CI runs it"]
 fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
-    let (home, server) = (the_windows(), the_linux());
+    they_join_and_use_each_other_until_one_forgets(the_windows(), the_linux());
+}
+
+#[test]
+#[ignore = "opens a real Mac program and a real Linux one in two networks: only the CI runs it"]
+fn a_mac_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets() {
+    they_join_and_use_each_other_until_one_forgets(the_mac(), the_linux());
+}
+
+fn they_join_and_use_each_other_until_one_forgets(home: Place, server: Place) {
+    let (here_is, has_a_window) = (home.name, home.has_a_window());
     let (mut home, mut server) = (home.opens(), server.opens());
 
     step("entrar na mesma conta, e um número errado não junta");
@@ -178,7 +201,7 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     assert_eq!(home.was_asked("confirm"), once_a_day);
     becomes_direct(&mut home, &on);
 
-    step("marcar os presets no Linux, e abrir do Windows");
+    step(&format!("marcar os presets no Linux, e abrir do {here_is}"));
     server.place.types(&["allow"], "s\ns\n");
     let preset = server.place.preset.clone();
     let list = home.reaches(&on);
@@ -312,16 +335,23 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
         assert!(server.place.talk(&first).contains(&format!("olá de {to}")));
     }
 
-    step("a janela verdadeira do Windows mostra o Linux e o agente dele, e deixa de o contar");
-    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
-    let [mut home, server] = home.shows_in_the_window(server, name.trim(), "docs-1");
+    let (mut home, server) = if has_a_window {
+        step("a janela verdadeira do Windows mostra o Linux e o agente dele, e deixa de o contar");
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap();
+        let [home, server] = home.shows_in_the_window(server, name.trim(), "docs-1");
+        (home, server)
+    } else {
+        (home, server)
+    };
     assert!(is_listed(&home.reaches(&on), &first));
 
     step("fechar e reabrir os dois, e parar");
     let (mut home, server) = (home.reopens(), server.reopens());
     assert!(is_listed(&home.reaches(&on), &first));
 
-    step("o programa do Windows fechado à força a meio de trazer: o agente fica só no Linux");
+    step(&format!(
+        "o programa do {here_is} fechado à força a meio de trazer: o agente fica só no Linux"
+    ));
     server.place.write(".claude/settings.json", "{}\n");
     let code = seen(&mut home, &json!(on), &first);
     let bring = json!({"bringHere": {"from": on, "agent": first, "landing": here, "code": code}});
@@ -375,7 +405,9 @@ fn a_windows_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets
     let opening = json!({"kind": "claude", "preset": preset, "project": PROJECT, "name": "depois", "message": "olá"});
     let open = json!({"open": {"on": on, "opening": opening}});
 
-    step("esquecer no Linux: o Windows deixa de lhe chegar");
+    step(&format!(
+        "esquecer no Linux: o {here_is} deixa de lhe chegar"
+    ));
     assert_eq!(server.does(&json!({"forget": {"machine": ours}})), "forgot");
     assert_eq!(home.does(&open), "forgotten");
     let (mut home, server) = (home.reopens(), server.reopens());

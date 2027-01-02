@@ -32,7 +32,7 @@ try {
   Invoke-Checked "o icacls da casa" { icacls "$place\home" /grant "${name}:(OI)(CI)M" /Q | Out-Null }
   $csc = Join-Path $env:SystemRoot "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
   Invoke-Checked "o csc" { & $csc /nologo "/out:$place\bin\person.exe" (Join-Path $PSScriptRoot "person.cs") }
-  foreach ($file in "two-houses.sh", "two-houses.caddy") {
+  foreach ($file in "two-houses.sh", "two-houses-net.sh", "two-houses.caddy") {
     $text = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot $file)) -replace "`r", ""
     [System.IO.File]::WriteAllText("$place\linux\$file", $text)
   }
