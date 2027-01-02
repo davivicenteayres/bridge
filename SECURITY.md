@@ -2,6 +2,8 @@
 
 What Bridge protects, how, and what it does **not** protect. Each part states its own limits.
 
+**How much this has been checked:** changes to the connection between computers are read by a second AI agent before they go in, and come with tests. Nobody outside the project has reviewed it, and nobody has searched it for ways to break in.
+
 **Found a problem?** Please don't open a public issue. Use **Report a vulnerability**, in this repository's Security tab, and say what you saw and how to repeat it.
 
 ## Who decides
@@ -39,6 +41,8 @@ This is the job of `bridge-host`. It only starts when a computer has been joined
 - **Whoever orders a forgetting, with their own confirmation, stays in the Linux machine that only receives,** even if the forgotten computer had let it in there. For that, the order has to arrive before another computer's notice. If a fourth computer hears of it from a third and reaches the Linux machine first, whoever gave the order loses that bridge too. It comes back from the Linux terminal, with `bridge-host join`; if another controlling computer is still there, with its approval. You confirm once for each such machine. On Windows the Hello box carries no words of ours, so with two of them you see two identical boxes: the names are in the sheet before. And a lost computer that convinces one that still controls can, through it, remove another.
 - Switching accounts gives this computer a new identity, and the others aren't told: forget the old one there.
 - **Starting over doesn't pass in the middle of a move.** An agent whose move advanced in the last 10 minutes always refuses it. For one that left and was never confirmed, the terminal asks, naming the agent. With a yes, the agent may be opened here again; Bridge doesn't open it, and can't tell whether it is also open on the other computer.
+- **The computer that receives doesn't tell you when an order arrives,** and has no record of orders you can look at. Refused orders are only counted, by reason.
+- **On Linux, an agent can do whatever your user can.** If your user has `sudo` without a password, common on rented machines, that is everything, and Bridge doesn't warn you when you join it.
 - A message to an agent sits for a moment on the `claude` command line, where other users of that computer may read it, and then in the conversation.
 
 ## The account, the server and the relay
@@ -57,9 +61,9 @@ The accounts server only exists so your computers can find each other. The relay
 
 - **Only accounts we let in can sign in for now.** Anyone else is told it isn't open yet.
 - **The relay slows down:** past 200 GB in a month, the account drops to 256 KB/s per computer. It is never cut off.
-- **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "Não fui eu" ("It wasn't me").
+- **Whoever gets into your GitHub or Google account gets into your Bridge account.** They don't gain a bridge. They show up in the list, with "This wasn't me".
 - **A sign-in code sent to you by someone else puts their computer in your account.** Only type a code that appeared on a computer of yours.
-- **Any computer in the account can ask to delete it.** It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
+- **Any computer in the account can ask to delete it.** That needs a new sign-in with GitHub or Google, and no Touch ID or Windows Hello. It goes 7 days later: the others are told, and the oldest ones can cancel. Only an account that never had a second computer is deleted right away.
 - **A computer that only receives has no say in the account.** It can't cancel a deletion or take anyone out, and if it forgets another computer, only the bridge between them ends. To join again, it starts over as a new computer. This also holds for one that joined by code and later signed in with the browser.
 - If one that only receives joined the account before your Mac or Windows, a computer that came in between them is older than yours, and yours can't take it out. Check the list when you join.
 - Whoever controls the server knows which computers have a bridge to each other, can hide one from another, or can stop answering.
@@ -146,13 +150,19 @@ Your list of commands was in `/usr/local/etc/kiwibridge/commands.json`: copy it 
 
 - **Bridge neither keeps nor asks for** passwords, `ssh` keys or API tokens.
 - **What comes from outside** is checked before it goes into a command or a path.
-- **Its files** stay in your user folder, closed to other users. On Windows, the system and administrators can read them too. None holds a password or a key. Only the record of a move made by an old version may hold a token, until it is given back.
+- **Its files** stay in your user folder, closed to other users. On Windows, the system and administrators can read them too. None holds a password. Two kinds hold a key: `identity`, which proves which computer this is and, on Linux, also signs for it; and, on a Mac, the signing keys, which only open in that Mac's chip. Only the record of a move made by an old version may hold a token, until it is given back.
 - **The log** keeps the shape of commands, not their content. Messages, invites and tokens don't go in, and the name of your folder is removed.
 - **The Windows app's window** only loads what came inside the app and has no plugin permissions. It opens no debugging port.
 - **On Windows,** Bridge writes a single registry value, to start with the system, and only if you turn that on.
 - **Dependencies** have fixed versions. CI refuses RustSec advisories and licenses outside the list in `tauri/deny.toml`. There is one exception today: RUSTSEC-2026-0543, for `chrono`, which has no maintainer and comes with iroh. It has no known flaw, and the exception goes when iroh replaces it.
 
-**Limit:** the Windows installer is not signed yet.
+- **Erasing Bridge's data,** in Settings, in the Windows uninstaller or with `bridge-host erase` on Linux, deletes the keys, the list of computers, presets, settings, history and the log, and takes this computer out of the account. It stops before deleting anything if an agent is halfway through a move, paused and waiting to come back, or came from Windows and hasn't gone back, or if work of yours is kept in that folder. Agents, conversations and code stay.
+
+**Limits:**
+
+- **No version is signed with a paid certificate yet.** The Mac and Windows say they don't know who made it. The SHA-256 that comes with each one shows a damaged download, not who made it.
+- After you erase, your other computers still list this one, with no connection, until you forget it there. If the server didn't answer, it also stays in the account until you remove it from another computer. Bridge says so when it happens.
+- Dragging Bridge to the Trash on a Mac leaves its data behind: erase it first, in Settings.
 
 ## Licenses outside the list
 

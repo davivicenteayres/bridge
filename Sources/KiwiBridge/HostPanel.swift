@@ -33,6 +33,8 @@ struct HostPanel: View {
 
     var isOld: Bool { list != nil && (problem != nil || model.paths[computer.machine]?.how == .noAnswer) }
 
+    var warning: String? { isOld && cut == nil && model.silent.contains(computer.machine) ? nil : problem }
+
     private var nameWidth: Double { NameColumn.width(of: (list?.agents ?? []).map(\.name), scale: scale) }
 
     private var movable: [BackgroundSession] { Self.movable(mine) }
@@ -43,11 +45,11 @@ struct HostPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ThemeLine()
-                if let problem {
+                if let warning {
                     HStack(spacing: 12) {
                         Label {
                             VStack(alignment: .leading, spacing: 6) {
-                                if stopped == nil { WithCommand(problem) } else { Text(problem) }
+                                if stopped == nil { WithCommand(warning) } else { Text(warning) }
                                 if let next = stopped?.next { HostCommand.marked(next).foregroundStyle(.primary).textSelection(.enabled) }
                             }
                             .fixedSize(horizontal: false, vertical: true)
@@ -56,7 +58,7 @@ struct HostPanel: View {
                         }
                         .foregroundStyle(.decideText)
                         Spacer(minLength: 0)
-                        if stopped == nil { CopyCommand(problem) }
+                        if stopped == nil { CopyCommand(warning) }
                         if cut == nil, stopped?.triesAgain != false, !isOld { again }
                     }
                     .padding(16)

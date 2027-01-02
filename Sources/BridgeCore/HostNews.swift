@@ -608,6 +608,15 @@ public enum HostEnded: Sendable, Equatable, Decodable {
     }
 }
 
+extension HostEnded {
+    public var isSilence: Bool {
+        switch self {
+        case .noRoad, .notSent, .unsure, .refused(.unsure), .done(.notDone(.unsure)): true
+        default: false
+        }
+    }
+}
+
 public enum HostNews: Sendable, Equatable, Decodable {
     case goes(at: UInt64, of: UInt64)
     case opensWithout(HostLeftOut)

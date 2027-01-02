@@ -254,7 +254,7 @@ test("the list stays through a failure and is asked again when something changes
   expect(looks().length).toBe(2);
   end(latest(), "noRoad");
   expect(store.read().lists[on]).toEqual(demoList);
-  expect(store.read().problems[on]).toBe("Servidor não respondeu. Nada mudou.");
+  expect(store.read().problems[on]).toBe("Servidor não respondeu.");
   store.hear({ kind: "closed", left: [] });
   again();
   await settled();
@@ -906,6 +906,7 @@ test("a list of before says it is old, counts nobody and gives no orders, until 
   expect(old).toContain("Vistos há menos de 1 minuto. Podem ter mudado.");
   expect(old).not.toContain(` · ${demoList.agents.length} agentes`);
   expect(old.match(/Tentar de novo/g)).toHaveLength(1);
+  expect(old).not.toContain("⚠");
   const rows = old.slice(old.indexOf("host-rows"));
   expect(rows.match(/<button/g)?.length).toBe(rows.match(/disabled=""/g)?.length as number);
   store.look(computer);
@@ -914,6 +915,17 @@ test("a list of before says it is old, counts nobody and gives no orders, until 
   expect(draws()).toBe(fresh);
   store.hear({ kind: "path", path: { machine: on, how: "none", lastSeen: null } });
   expect(draws()).toContain("Podem ter mudado");
+  store.look(computer);
+  await settled();
+  end(4, { refused: "noClaudeOnServer" });
+  expect(draws()).toContain("⚠");
+  store.look(computer);
+  await settled();
+  end(5, "notSent");
+  expect(draws()).not.toContain("⚠");
+  await store.ask({ kind: "stop", on, agent }, shown);
+  end(6, "notSent");
+  expect(draws()).toContain("Não consegui mandar o pedido");
   const then = new Date(1_000_000_000);
   expect(oldLine(1_000_000 - 185, then)).toBe("Vistos há 3 minutos. Podem ter mudado.");
   expect(oldLine(1_000_000 - 7200, then)).toBe("Vistos há 2 horas. Podem ter mudado.");
