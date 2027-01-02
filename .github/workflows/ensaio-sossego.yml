@@ -1,0 +1,40 @@
+name: ensaio-sossego
+on:
+  push:
+    branches: [ensaio-sossego-2]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_INCREMENTAL: 0
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download 53230585851 -R "$GITHUB_REPOSITORY" -p 'mac-to-print-*' -D "$RUNNER_TEMP/got"
+          mkdir -p build/app.noindex
+          ditto -x -k "$RUNNER_TEMP"/got/*/*.zip build/app.noindex
+          cd tauri && rustup toolchain install && cargo build --locked -p bridge-prova --bin fake-claude --bin kb-asks
+      - run: scripts/quiet-mac.sh tauri/target/debug/fake-claude
+      - run: scripts/quiet-mac.sh tauri/target/debug/fake-claude
+      - timeout-minutes: 8
+        run: tauri/target/debug/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cd tauri && rustup toolchain install && cargo build --locked -p bridge-prova --bin kb-asks
+      - timeout-minutes: 10
+        run: tauri/target/debug/kb-asks --claude "$(scripts/get-claude.sh "$RUNNER_TEMP/claude")"
