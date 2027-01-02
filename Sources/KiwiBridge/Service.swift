@@ -178,7 +178,7 @@ final class DemoService: BridgeService {
                     if step == .resumeSessions {
                         for a in Self.sampleAgents {
                             try? await Task.sleep(for: .milliseconds(400))
-                            continuation.yield(.output(step, "retomado: \(a.sessionName ?? a.name)"))
+                            continuation.yield(.output(step, Words.ModeRun.resumed(agent: a.sessionName ?? a.name)))
                         }
                     }
                     try? await Task.sleep(for: .milliseconds(700))
@@ -187,7 +187,7 @@ final class DemoService: BridgeService {
                         switch step {
                         case .listSessions: .done(Words.ModeRun.counts(running: "4", sleeping: "1"))
                         case .stopSessions: .done(Words.ModeRun.stopped(total: "4"))
-                        case .resumeSessions: .done("5 de 5")
+                        case .resumeSessions: .done(Words.ModeRun.of(back: "5", total: "5"))
                         default: .done(nil)
                         }
                     continuation.yield(.step(step, state))
