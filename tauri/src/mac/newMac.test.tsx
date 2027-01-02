@@ -34,6 +34,8 @@ test("o Mac que respondeu uma vez fica lembrado, e desligado não volta a ser no
   expect(neverHadMac(unlinked, kept, none)).toBe(false);
 });
 
+const linux = (agents: number) => [{ name: "Servidor", agents }];
+
 const shown = (hasOthers: boolean, onJoin: (() => void) | null) =>
   renderToStaticMarkup(
     <AgentsTab
@@ -65,5 +67,15 @@ test("a aba Ponte convida em vez de procurar o Mac", () => {
     there: 0,
   };
   expect(ponteHeading(state).title).toBe(firstJoin.title());
+  const with0 = ponteHeading({ ...state, others: linux(0) });
+  expect(with0).toEqual({ title: "Nenhum agente rodando", line: firstJoin.choose() });
+  for (const [here, agents] of [
+    [0, 1],
+    [1, 0],
+    [1, 1],
+  ] as const) {
+    const { title } = ponteHeading({ ...state, here, others: linux(agents) });
+    expect(title).not.toMatch(/Mac|Nenhum/);
+  }
   expect(ponteHeading({ ...state, isAlone: false }).title).not.toBe(firstJoin.title());
 });

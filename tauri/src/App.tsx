@@ -91,8 +91,9 @@ function Content({
       return (
         <LiveAgentsTab
           here={here}
+          isNew={demoComputer === "hubNew"}
           hasOthers={computers.some(({ waiting }) => !waiting)}
-          onJoin={hasAccounts ? onJoin : null}
+          onJoin={hasAccounts || demoComputer === "hubNew" ? onJoin : null}
         />
       );
     case "bridge":
@@ -176,7 +177,8 @@ export function Shell({
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
   const mac = hereComputer(here) === "mac";
-  const isAlone = useNeverHadMac(useSharedMacView()) && !mac;
+  const isNew = useNeverHadMac(useSharedMacView());
+  const isAlone = (isNew || demoComputer === "hubNew") && !mac;
   const { you, isIn } = useAccount(accountStore);
   const isDemoProfile = isProfileWord(demoComputer);
   const hasProfile = isDemoProfile || hasAccounts;

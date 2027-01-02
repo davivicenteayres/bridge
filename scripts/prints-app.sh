@@ -140,6 +140,14 @@ done
 for word in hub hubOther hubFull hubThree hubFive hubForget hubOne hubAway hubCut hubForgot hubStuck hubStuckAll hubBig hubBox hubNoClaude hubNobody hubOpens hubHomeForget hubHomeOff hubStopped startAgain startAgainAll startAgainServer; do
   shoot bridge dark "bridge-mac-computer-$word-$sha.png" --demo-computer "$word" --demo-narrow
 done
+for theme in light dark; do
+  for section in agents bridge; do
+    shoot "$section" "$theme" "bridge-mac-new-$section-$theme-$sha.png" --demo-computer hubNew --demo-narrow
+  done
+done
+for section in agents bridge; do
+  shoot "$section" dark "bridge-mac-new-$section-dark-en-$sha.png" --demo-computer hubNew --demo-narrow --demo-language en
+done
 shoot bridge dark "bridge-mac-computer-orders-$sha.png" --demo-computer hubOrders --demo-narrow
 shoot bridge dark "bridge-mac-computer-hubOne-account-$sha.png" --demo-computer hubOne --demo-narrow --demo-scroll-to account
 shoot bridge light "bridge-mac-computer-hubFull-light-$sha.png" --demo-computer hubFull --demo-narrow

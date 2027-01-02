@@ -111,10 +111,10 @@ final class AppModel {
         for await machine in homeChanges { homeMachine = machine }
     }
 
-    static let isDemoNew = CommandLine.arguments.contains("--demo-new-mac")
+    var isDemoNew = CommandLine.arguments.contains("hubNew")
 
     var isHomeNew: Bool {
-        guard !isDemo else { return Self.isDemoNew }
+        guard !isDemo else { return isDemoNew }
         return HomeWindows.isNew(
             keys: registeredKeys, kept: homeKept, answersNow: status?.windows == .reachable, hasItsAgents: !migratedAgents.isEmpty || homeMachine != nil)
     }

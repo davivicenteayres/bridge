@@ -19,6 +19,11 @@ public enum WhereAgentsAre {
         return hasHere ? Words.WhereAgentsAre.here(computer: here) : Words.WhereAgentsAre.there(computer: there)
     }
 
+    public static func title(besides here: String, hasHere: Bool, others: [Place]) -> String {
+        guard hasHere || others.contains(where: { $0.agents > 0 }) else { return Words.Parking.nobody }
+        return title(here: here, hasHere: hasHere, there: "", hasThere: false, others: others)
+    }
+
     public static func others(_ spokes: [ComputerHub.Spoke], lists: [HostMachine: HostAgentList], besides twin: HostMachine?) -> [Place] {
         let counts = Dictionary(uniqueKeysWithValues: lists.map { ($0.key.text, $0.value.agents.count) })
         return spokes.filter { $0.opens == .panel && $0.id != twin?.text }.map { Place(name: $0.name, agents: $0.isWell ? counts[$0.id] ?? 0 : 0) }

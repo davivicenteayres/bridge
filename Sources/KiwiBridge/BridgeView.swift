@@ -82,10 +82,10 @@ struct BridgeView: View {
                 .id(other.id)
                 if isAway || staysOpen {
                     if scene.kind != .looking { BridgeColumn(scene: scene, plan: plan, top: 0, isAway: isAway).frame(maxWidth: 320).frame(maxWidth: .infinity) }
-                    ShutdownCard(isAway: isAway)
+                    ShutdownCard(pauses: scene.kind == .alone ? alone : isAway ? .windowsAway : .both)
                 }
             } else if model.isHomeClosed || scene.kind == .alone {
-                ShutdownCard(isAway: true)
+                ShutdownCard(pauses: scene.kind == .alone ? alone : .homeClosed)
             } else {
                 homeBridge(scene, plan)
                 if let hub, let forget = hub.forget, let same = hub.same(scene.asSpoke) {
@@ -118,6 +118,8 @@ struct BridgeView: View {
         guard hub?.twin == one.machine else { return .maybe(ComputerHub.mayBeHome(one, hasHome: model.hasHomeAccess)) }
         return .home(model.farewellFacts())
     }
+
+    private var alone: PausesHere { .alone(hasOthers: hub?.computers.contains { !$0.waiting } == true) }
 
     private var isHomeJoined: Bool { hub?.computers.contains { $0.machine.text == model.homeKept?.machine && !$0.waiting } == true }
 
@@ -201,7 +203,7 @@ struct PonteScene {
         case .offline: Words.Ponte.away
         case .alone:
             others.isEmpty
-                ? Words.FirstJoin.title : WhereAgentsAre.title(here: "Mac", hasHere: agentsHere > 0, there: "Windows", hasThere: false, others: others)
+                ? Words.FirstJoin.title : WhereAgentsAre.title(besides: "Mac", hasHere: agentsHere > 0, others: others)
         case .nobody: Words.Ponte.nobody
         case .free: Words.Ponte.free
         }

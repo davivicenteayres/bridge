@@ -54,6 +54,7 @@ const hubWords = [
   "hubHomeForget",
   "hubHomeOff",
   "hubStopped",
+  "hubNew",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -218,7 +219,8 @@ export function DemoHub({
       : twin
         ? [same, server]
         : [word === "hubStopped" ? copied : server];
-  const computers = forgets ? [] : rest;
+  const isNew = word === "hubNew";
+  const computers = forgets || isNew ? [] : rest;
   const inTheAccount =
     word === "hubFull"
       ? [
@@ -293,7 +295,8 @@ export function DemoHub({
         demo={demo}
         asks={asks}
         isAway={showsAway}
-        isHomeClosed={isHomeOff}
+        isHomeClosed={isHomeOff || isNew}
+        isAlone={isNew}
         keepsMine={showsAway}
         others={otherPlaces(
           spokesOf(null, { ...view, computers, paths, standing }),
@@ -319,7 +322,7 @@ export function DemoHub({
               spokes={withTies(
                 asOne(
                   spokesOf(
-                    isHomeOff ? null : isAway ? { ...home, ...away } : home,
+                    isHomeOff || isNew ? null : isAway ? { ...home, ...away } : home,
                     { ...view, computers, paths: word === "hubBig" ? slowPaths : paths, standing },
                     inTheAccount,
                   ),

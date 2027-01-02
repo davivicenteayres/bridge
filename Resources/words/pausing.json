@@ -449,6 +449,10 @@
         "pt": "{count} agentes abertos num terminal ficaram ligados.",
         "en": "{count} agents open in a terminal keep running."
       }
+    },
+    "othersGoOn": {
+      "pt": "Os agentes dos seus outros computadores continuam.",
+      "en": "The agents on your other computers keep running."
     }
   },
   "dayEnd": {

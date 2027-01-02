@@ -103,7 +103,7 @@ export function DayEndCard({
         </div>
         {dayEnd.running ? (
           <p className="secondary small" role="status">
-            {runningLine(dayEnd.running, dayEnd.progress?.mac !== null)}
+            {runningLine(dayEnd.running, dayEnd.progress?.mac !== null, Boolean(facts.alone))}
           </p>
         ) : null}
         {dayEnd.progress?.mac ? (

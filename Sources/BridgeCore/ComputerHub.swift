@@ -380,7 +380,7 @@ public struct DemoHub: Sendable {
             [
                 "hub", "hubOther", "hubFull", "hubThree", "hubFive", "hubForget", "hubOne", "hubAway", "hubCut", "hubForgot", "hubStuck",
                 "hubStuckAll", "hubBig", "hubBox", "hubOrders", "hubNoClaude", "hubNobody", "hubOpens", "hubHomeForget", "hubHomeOff", "hubStopped",
-                "startAgain", "startAgainAll", "startAgainServer",
+                "hubNew", "startAgain", "startAgainAll", "startAgainServer",
             ]
             .contains(word)
         else { return nil }
@@ -421,6 +421,10 @@ public struct DemoHub: Sendable {
         twin = same?.machine
         let server = one(2, Words.DemoNames.server, .linux)
         let direct = server.map { [HostEvent.path(HostPath(machine: $0.machine, how: word == "hubBig" ? .internet : .direct))] } ?? []
+        guard word != "hubNew" else {
+            (news, computers, links, account) = ([], [], [], [])
+            return
+        }
         guard word == "hubFull" else {
             news = direct + (same.map { [.path(HostPath(machine: $0.machine, how: .internet))] } ?? [])
             let cloud = word == "hubFive" ? one(8, Words.DemoNames.cloud, .linux) : nil

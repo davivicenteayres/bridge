@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { useCallback, useState } from "react";
 import { advance, parseEvent, startProgress, type Progress } from "../bridge/windowsMode.ts";
 import { parseStep, stepLine } from "../mac/moves.ts";
-import { dayEnd, parking } from "../words/pausing.ts";
+import { dayEnd, menuBar, parking } from "../words/pausing.ts";
 
 export type DayEndAsk = "park" | "parkNow" | "resume" | { stopAnyway: { knowing: string[] } };
 
@@ -18,6 +18,7 @@ export type DayEndFacts = {
   windowsParked: number;
   withMac: boolean;
   isMacAway?: boolean;
+  alone?: { hasOthers: boolean } | null;
 };
 
 export type DayEndResult = {
@@ -93,6 +94,8 @@ export function dayEndHeadline(facts: DayEndFacts): string {
 
 export function dayEndDetail(facts: DayEndFacts): string {
   if (facts.isMacAway) return dayEnd.awayHow();
+  if (facts.alone)
+    return facts.alone.hasOthers ? `${parking.how()} ${parking.othersGoOn()}` : parking.how();
   const mac = facts.withMac ? `Mac: ${facts.mac.length}` : parking.macSilent();
   const windows = facts.windowsFree ? parking.windowsFree() : `Windows: ${facts.windows.length}`;
   const open = facts.macTerminal.length;
@@ -105,15 +108,15 @@ export function dayEndDetail(facts: DayEndFacts): string {
 }
 
 export function offButton(facts: DayEndFacts): string {
-  return facts.withMac ? parking.all() : dayEnd.onlyWindows();
+  return facts.withMac || facts.alone ? parking.all() : dayEnd.onlyWindows();
 }
 
 export function offNowButton(facts: DayEndFacts): string {
-  return facts.withMac ? parking.now() : dayEnd.freeNow();
+  return facts.withMac || facts.alone ? parking.now() : dayEnd.freeNow();
 }
 
 export function confirmTitle(facts: DayEndFacts): string {
-  return facts.withMac ? parking.askAll() : dayEnd.askOnlyWindows();
+  return facts.withMac || facts.alone ? parking.askAll() : dayEnd.askOnlyWindows();
 }
 
 export function confirmMessage(facts: DayEndFacts): string {
@@ -128,9 +131,11 @@ export function confirmMessage(facts: DayEndFacts): string {
     parts.push(parking.terminals({ agents: names(facts.macTerminal) }));
   }
   parts.push(parking.picksUp());
-  parts.push(
-    facts.withMac ? dayEnd.macFirst() : facts.isMacAway ? parking.macAway() : parking.macQuiet(),
-  );
+  if (!facts.alone) {
+    parts.push(
+      facts.withMac ? dayEnd.macFirst() : facts.isMacAway ? parking.macAway() : parking.macQuiet(),
+    );
+  } else if (facts.alone.hasOthers) parts.push(parking.othersGoOn());
   return parts.join("\n\n");
 }
 
@@ -236,7 +241,8 @@ export function useDayEnd(source: DayEndSource = coreDayEnd, after: () => void =
   return { running, progress, message, ok, asks, run, forget };
 }
 
-export function runningLine(ask: DayEndAsk, withMac = true): string {
+export function runningLine(ask: DayEndAsk, withMac = true, isAlone = false): string {
+  if (isAlone && ask !== "resume") return `${menuBar.freeing()}…`;
   if (!withMac) return ask === "resume" ? dayEnd.resumesWindows() : dayEnd.freesWindows();
   return ask === "resume" ? dayEnd.resumesBoth() : dayEnd.pausesBoth();
 }

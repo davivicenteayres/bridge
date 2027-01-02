@@ -710,7 +710,7 @@ export function AgentsTab({
 }) {
   const computer = hereComputer(here) ?? (agents.state === "seen" ? agents.view.computer : null);
   const where = hereLine(here);
-  const lines = where?.problem ? [where] : countLines(computer, agents, mac);
+  const lines = where?.problem ? [where] : countLines(computer, agents, isAlone ? null : mac);
   return (
     <Page title={agentList.title()} lines={lines}>
       {computer ? (
@@ -756,10 +756,12 @@ export function AgentsTab({
 
 export function LiveAgentsTab({
   here,
+  isNew = false,
   hasOthers = false,
   onJoin = null,
 }: {
   here: Here;
+  isNew?: boolean;
   hasOthers?: boolean;
   onJoin?: (() => void) | null;
 }) {
@@ -797,7 +799,8 @@ export function LiveAgentsTab({
     [announce, computer],
   );
   const mac = useSharedMacView();
-  const isAlone = useNeverHadMac(mac) && computer === "windows";
+  const neverHad = useNeverHadMac(mac);
+  const isAlone = (isNew || neverHad) && computer === "windows";
   const moves = useMacMoves(mac?.link ?? null);
   const start = useMacStart();
   const opensSheet = start.open;

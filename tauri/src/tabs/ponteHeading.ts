@@ -2,7 +2,7 @@ import { homeTexts } from "../host/homeRoad.ts";
 import type { MacView } from "../mac/macView.ts";
 import { moving, ponte } from "../words/computers.ts";
 import { firstJoin } from "../words/joining.ts";
-import { whereAgentsAre, type OtherPlace } from "./whereAgentsAre.ts";
+import { besides, whereAgentsAre, type OtherPlace } from "./whereAgentsAre.ts";
 
 export type PonteHeading = { title: string; line: string };
 
@@ -48,10 +48,11 @@ export function ponteHeading({
       line: ponte.freeHere(),
     };
   }
+  if (isAlone && others.length === 0) return { title: firstJoin.title(), line: firstJoin.line() };
   if (isAlone)
     return {
-      title: firstJoin.title(),
-      line: others.length === 0 ? firstJoin.line() : firstJoin.choose(),
+      title: besides({ name: "Windows", has: here + hereInTerminal > 0 }, others),
+      line: firstJoin.choose(),
     };
   if (isHomeClosed) return { title: homeTexts.title, line: homeTexts.line };
   if (isAway) {

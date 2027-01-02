@@ -220,6 +220,7 @@ export function dayEndFacts(
   mode: WindowsModeControl | null,
   macParks: boolean,
   isMacAway = false,
+  alone: DayEndFacts["alone"] = null,
 ): DayEndFacts {
   const macAgents = mac?.agents ?? [];
   return {
@@ -230,6 +231,7 @@ export function dayEndFacts(
     windowsParked: mode?.view.state === "known" ? mode.view.mode.parked : 0,
     withMac: mac !== undefined && macParks && !isMacAway,
     isMacAway,
+    alone,
   };
 }
 
@@ -393,6 +395,7 @@ export function BridgeTab({
             mode,
             moves.can("park"),
             isAway,
+            isAlone ? { hasOthers: others.length > 0 } : null,
           )}
           dayEnd={dayEnd}
           busy={moves.running || (mode?.running ?? false)}
