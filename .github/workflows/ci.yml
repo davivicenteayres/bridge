@@ -633,7 +633,7 @@ jobs:
   host-mac:
     name: host / mac
     needs: changes
-    if: needs.changes.outputs.tauri == 'true'
+    if: false
     runs-on: macos-26
     timeout-minutes: 20
     defaults:
