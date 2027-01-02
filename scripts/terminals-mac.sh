@@ -154,6 +154,8 @@ esac
 step="$name: abrir a sessão"
 opens_session
 until_true one_session || fail "a sessão não abriu"
+until_true in_front "$bundle" || fail "o $name devia abrir à frente, e está $(front)"
+sleep 2
 if [ "$second_tab" = yes ]; then
   step="$name: outra aba à frente"
   opens_other
