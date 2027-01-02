@@ -62,11 +62,11 @@ func stroke(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
 
 let arguments = CommandLine.arguments
 let usage =
-    "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | password"
+    "uso: press PID click NOME | chosen NOME | says TEXTO | gone TEXTO | type CAMPO TEXTO | keeps CAMPO TEXTO | menu BOTÃO OPÇÃO | folder BOTÃO PASTA | escape"
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
     stop("carrega em botões e escreve no teclado de quem estiver aqui: só corre no CI.")
 }
-guard arguments.count >= 4 || arguments.dropFirst(2).first == "password", let pid = Int32(arguments[1]) else { stop(usage) }
+guard arguments.count >= 4 || arguments.dropFirst(2).first == "escape", let pid = Int32(arguments[1]) else { stop(usage) }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
 let app = AXUIElementCreateApplication(pid)
 let (verb, name) = (arguments[2], arguments.dropFirst(3).first ?? "")
@@ -144,10 +144,7 @@ case "keeps":
 case "chosen":
     let isChosen = { shown().contains { role($0) == kAXRadioButtonRole && words($0).contains(name) && read($0, kAXValueAttribute) as? Int == 1 } }
     guard wait(patience, { isChosen() ? true : nil }) != nil else { stop("'\(name)' devia estar escolhido. O que se vê:\n\(seen())") }
-case "password":
-    guard let secret = readLine(), !secret.isEmpty else { stop("falta a senha na entrada.") }
-    for letter in secret { key(0, typing: String(letter)) }
-    stroke(36)
+case "escape": stroke(53)
 case "menu":
     guard arguments.count == 5 else { stop(usage) }
     let openers = [kAXMenuButtonRole, kAXPopUpButtonRole, kAXButtonRole]

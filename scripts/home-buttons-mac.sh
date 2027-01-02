@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "home-buttons-mac: liga um sshd, muda a senha da conta e carrega em botões, só corre no CI." >&2; exit 2; }
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "home-buttons-mac: liga um sshd e carrega em botões, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 [ $# = 2 ] || { echo "home-buttons-mac.sh KB_PROVA CLAUDE_IMITADO" >&2; exit 2; }
 prova=$(cd "$(dirname "$1")" && pwd -P)/$(basename "$1")
@@ -61,6 +61,7 @@ for one in json.load(sys.stdin):
 lives_on() { [[ "$(about "$1" "$2")" == vivo* ]]; }
 gone_from() { [[ "$(about "$1" "$2")" != vivo* ]]; }
 newest() { "$1" agents --json --all | python3 -c 'import json, sys; print(max(json.load(sys.stdin), key=lambda one: one["startedAt"])["name"])'; }
+session_of() { "$1" agents --json --all | python3 -c 'import json, sys; print("".join(one["sessionId"] for one in json.load(sys.stdin) if one["name"] == sys.argv[1]))' "$2"; }
 where_is() { "$1" agents --json --all | python3 -c 'import json, sys; print("".join(one["cwd"] for one in json.load(sys.stdin) if one["name"] == sys.argv[1]))' "$2"; }
 talks_in() { find "$1/.claude/projects" -name "$2.jsonl" 2>/dev/null; }
 git_in() { git -C "$1" -c user.name=kb-prova -c user.email=kb-prova@example.invalid "${@:2}"; }
@@ -137,17 +138,13 @@ done
 (cd "$there/code/side-project" && printf '\n\n' | on_windows --settings '{}' >/dev/null)
 (cd "$here/side-project" && printf '\n\n' | on_mac --settings '{}' >/dev/null)
 (cd "$there/code/side-project" && on_windows --bg --name b-1 "a minha conversa [kb:diz feito]" >/dev/null)
-agent=$(on_windows agents --json --all | python3 -c 'import json, sys; print(json.load(sys.stdin)[0]["sessionId"])')
+agent=$(session_of on_windows b-1)
 echo dois >"$there/code/side-project/dois.txt"
 git_in "$there/code/side-project" add -A
 git_in "$there/code/side-project" commit -qm "dois, por enviar"
-head=$(git -C "$there/code/side-project" rev-parse HEAD)
 printf '{"side-project": "%s"}' "$here/side-project" >"$data/project-folders.json"
 defaults write "$bundle" aceitaAvisos -bool true
 defaults write "$bundle" ponteAoVivo -bool true
-secret=$(openssl rand -hex 12)
-sudo dscl . -passwd "/Users/$(id -un)" "$secret" || fail "não mudei a senha da conta desta máquina"
-dscl . -authonly "$(id -un)" "$secret" >/dev/null || fail "a senha nova da conta não serve"
 
 step="a Bridge vê o Windows"
 start bridge
@@ -190,26 +187,34 @@ press click "Tirar a marca"
 press says "Nenhuma pasta marcada."
 press click "Ponte"
 
-step="trazer, com a confirmação da pessoa"
+step="trazer, e cancelar a confirmação"
 press click "Trazer o b-1 pra cá"
 press says "Confirme com o Touch ID"
 sleep 3
 picture 5-asks
-"$work/press" "$pid" password <<<"$secret" || fail "não escrevi a senha"
-press says "1 agente chegou no Mac."
-picture 6-arrived
-until_true lives_on on_mac "$agent" || fail "o agente não vive no Mac"
-gone_from on_windows "$agent" || fail "o agente vive nos dois lados"
-[ "$(git -C "$here/side-project" rev-parse HEAD)" = "$head" ] || fail "o commit por enviar não veio"
-grep -q "a minha conversa" "$(talks_in "$HOME" "$agent")" || fail "a conversa não veio"
+"$work/press" "$pid" escape
+press says "Cancelado. Ninguém saiu do Windows."
+lives_on on_windows "$agent" || fail "cancelar a confirmação parou o agente"
+[ -z "$(about on_mac "$agent")" ] || fail "o agente veio sem a confirmação da pessoa"
+echo "home-buttons-mac: a confirmação aceite não se prova aqui: a senha desta máquina não é conhecida." >&2
 
-step="devolver"
-press click "Ok"
-press click "Mandar o b-1 pro Windows"
+step="mandar pro Windows"
+(cd "$here/side-project" && on_mac --bg --name b-2 "a conversa do Mac [kb:diz feito]" >/dev/null)
+mine=$(session_of on_mac b-2)
+git_in "$here/side-project" pull -q origin main
+echo tres >"$here/side-project/tres.txt"
+git_in "$here/side-project" add -A
+git_in "$here/side-project" commit -qm "três, por enviar"
+press click "Mandar o b-2 pro Windows"
 press says "1 agente chegou no Windows."
-picture 7-back
-until_true lives_on on_windows "$agent" || fail "o agente não voltou ao Windows"
-gone_from on_mac "$agent" || fail "o agente ficou nos dois lados"
+picture 6-arrived
+until_true lives_on on_windows "$mine" || fail "o agente não chegou ao Windows"
+gone_from on_mac "$mine" || fail "o agente ficou nos dois lados"
+grep -q "a conversa do Mac" "$(talks_in "$there" "$mine")" || fail "a conversa não foi"
+git -C "$there/code/side-project" cat-file -e "$(git -C "$here/side-project" rev-parse HEAD)" || fail "o commit por enviar não foi"
+press click "Ok"
+everything_known
+
 step="um agente novo no Windows, sem escolher a pasta"
 mkdir "$there/Bridge"
 (cd "$there/Bridge" && printf '\n\n' | on_windows --settings '{}' >/dev/null)
@@ -286,4 +291,4 @@ until_true gone_from on_windows "$agent" || fail "Parar mesmo assim não parou o
 press click "Religar o Windows"
 until_true lives_on on_windows "$agent" || fail "o agente parado a meio não voltou"
 everything_known
-echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, trazer, devolver, marcar, liberar e religar fazem o que dizem."
+echo "home-buttons-mac: no app que se entrega, com um Windows imitado ao fim do ssh, liberar, religar, marcar, mandar, abrir na pasta padrão, parar e tirar da lista fazem o que dizem, e trazer não traz sem a confirmação."
