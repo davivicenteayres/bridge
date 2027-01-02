@@ -200,7 +200,7 @@ import Testing
 
         let reopened = ParkedSessionsStore(url: macStore.url)
         #expect(try reopened.load() == nil, "o Mac não desligou ninguém, nem depois de reabrir")
-        #expect(await mac.parker(store: reopened).resume().isEmpty)
+        #expect(await mac.parker(store: reopened).resume() == MacReturn())
         #expect(!mac.log.contains { $0.hasPrefix("claude --resume") })
 
         let back = await free(windows, .code, ParkedSessionsStore(url: windowsStore.url))
