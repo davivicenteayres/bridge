@@ -110,7 +110,7 @@ The accounts server only exists so your computers can find each other. The relay
 
 - **The Mac calls Windows** over the `ssh` you already set up, and opens no port. Bridge doesn't change your keys or `known_hosts`, and trusts what is there.
 - **The link,** off by default, lets Bridge on Windows ask things of the Mac, from a closed list. Reading is free. Whatever changes the Mac needs Windows Hello, and the signature works once, for 2 minutes, and only for that action.
-- **Registering the Windows key on the Mac** needs Touch ID, after you compare a 6-digit code on both.
+- **Registering the Windows key on the Mac** needs Touch ID, after you compare a 6-digit code on both. The Mac's password is accepted only when Touch ID can't be used at all: no sensor, no finger registered, or the sensor out of reach, as with the lid closed. Too many failed tries don't count as that.
 - **Forgetting Windows** makes Bridge stop using `ssh` with it, also after reopening.
 
 **Limits:**

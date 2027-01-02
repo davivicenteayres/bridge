@@ -29,10 +29,12 @@ extension Words {
                 : "On the other computer, open Bridge and sign in with the same account. On each one, type the number shown on the other and confirm with \(locks). Then the other computer appears in the Computers tab, and starting an agent there is just like starting one here."
         }
         public static var macFirst: String {
-            Language.now == .pt ? "o Touch ID no Mac e o Windows Hello no Windows" : "Touch ID on your Mac and Windows Hello on Windows"
+            Language.now == .pt
+                ? "o Touch ID ou a senha no Mac e o Windows Hello no Windows" : "Touch ID or your password on your Mac and Windows Hello on Windows"
         }
         public static var windowsFirst: String {
-            Language.now == .pt ? "o Windows Hello no Windows e o Touch ID no Mac" : "Windows Hello on Windows and Touch ID on your Mac"
+            Language.now == .pt
+                ? "o Windows Hello no Windows e o Touch ID ou a senha no Mac" : "Windows Hello on Windows and Touch ID or your password on your Mac"
         }
     }
 }

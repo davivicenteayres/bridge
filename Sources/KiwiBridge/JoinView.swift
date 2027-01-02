@@ -60,7 +60,7 @@ struct JoinView: View {
             cancel(until: nil)
         case .numbers(let meeting): JoinNumbers(meeting: meeting, acts: acts)
         case .confirming(let meeting, let typed):
-            icons("touchid")
+            icons("lock")
             title(Words.Join.confirmTouch)
             line(Text(said: Words.Join.touchShows(number: Words.strong(Joining.spaced(typed)))))
             hint(Words.Join.nothingWithout)

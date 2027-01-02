@@ -45,11 +45,11 @@ export const join = {
       ? "Digite só um número que você está vendo num computador seu."
       : "Only type a number you can see on a computer of yours.",
   confirmTouch: (): string =>
-    now() === "pt" ? "Confirme com o Touch ID" : "Confirm with Touch ID",
+    now() === "pt" ? "Confirme no aviso do macOS" : "Confirm in the macOS prompt",
   touchShows: ({ number }: { number: string }): string =>
     now() === "pt"
-      ? `O Touch ID vai mostrar o número que você digitou: ${number}.`
-      : `Touch ID will show the number you typed: ${number}.`,
+      ? `O aviso do macOS vai mostrar o número que você digitou: ${number}.`
+      : `The macOS prompt will show the number you typed: ${number}.`,
   confirmHello: (): string =>
     now() === "pt" ? "Confirme com o Windows Hello" : "Confirm with Windows Hello",
   helloAsks: ({ twice, number }: { twice: string; number: string }): string =>
@@ -144,10 +144,10 @@ export const joinEnd = {
       ? "Os números venceram. Comece de novo nos dois."
       : "The numbers expired. Start again on both.",
   notConfirmed: (): string => (now() === "pt" ? "Você não confirmou" : "You didn't confirm"),
-  wasCanceled: ({ lock }: { lock: string }): string =>
+  wasCanceled: (): string =>
     now() === "pt"
-      ? `O ${lock} foi cancelado. Comece de novo nos dois.`
-      : `${lock} was canceled. Start again on both.`,
+      ? "A confirmação não foi feita. Comece de novo nos dois."
+      : "The confirmation wasn't completed. Start again on both.",
   twoOthers: (): string =>
     now() === "pt"
       ? "Há outros dois se juntando agora"
@@ -231,6 +231,10 @@ export const vouch = {
     now() === "pt"
       ? `O computador novo vai poder abrir e parar agentes em “${server}”.`
       : `The new computer will be able to start and stop agents on “${server}”.`,
+  confirmMac: ({ number }: { number: string }): string =>
+    now() === "pt"
+      ? `Confirme no aviso do macOS o número que você digitou: ${number}.`
+      : `In the macOS prompt, confirm the number you typed: ${number}.`,
   confirm: ({ lock, number }: { lock: string; number: string }): string =>
     now() === "pt"
       ? `Confirme com o ${lock} o número que você digitou: ${number}.`
@@ -274,10 +278,10 @@ export const vouch = {
     now() === "pt"
       ? "Se foi engano, comece de novo no computador novo. O número muda."
       : "If it was a typo, start again on the new computer. The number changes.",
-  wasCanceled: ({ lock }: { lock: string }): string =>
+  wasCanceled: (): string =>
     now() === "pt"
-      ? `O ${lock} foi cancelado. Nada foi ligado. Comece de novo no computador novo.`
-      : `${lock} was canceled. Nothing was linked. Start again on the new computer.`,
+      ? "A confirmação não foi feita. Nada foi ligado. Comece de novo no computador novo."
+      : "The confirmation wasn't completed. Nothing was linked. Start again on the new computer.",
   failed: (): string => (now() === "pt" ? "Não deu para autorizar" : "The approval didn't work"),
   onNamed: ({ name }: { name: string }): string =>
     now() === "pt" ? `em “${name}”` : `on “${name}”`,

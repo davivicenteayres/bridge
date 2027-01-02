@@ -1,6 +1,5 @@
 import BridgeCore
 import Foundation
-import LocalAuthentication
 
 extension AppModel {
     static let demoKeys = EloKeyStore(
@@ -40,19 +39,11 @@ extension AppModel {
 
     func acceptPairing(_ request: EloPairRequest) async {
         eloNotice = nil
-        if !isDemo {
-            let context = LAContext()
-            do {
-                guard
-                    try await context.evaluatePolicy(
-                        .deviceOwnerAuthenticationWithBiometrics,
-                        localizedReason: Words.KeyRegistered.reason(code: EloPairCode.shown(request.code)))
-                else { return }
-            } catch {
-                // A cancel or a failed finger keeps the card open: the person can try again or decline.
-                eloNotice = Words.KeyRegistered.notConfirmed
-                return
-            }
+        switch await pairingCheck.confirm(reason: Words.KeyRegistered.reason(code: EloPairCode.shown(request.code))) {
+        case .approved: break
+        case .cancelled: return eloNotice = Words.KeyRegistered.canceled
+        case .failed: return eloNotice = Words.KeyRegistered.notConfirmed
+        case .unavailable: return eloNotice = Words.KeyRegistered.noLock
         }
         switch await pairings.accept(request.id) {
         case .added: eloNotice = Words.KeyRegistered.added(key: request.key)

@@ -71,7 +71,7 @@ struct EloPairSheet: View {
                         working = false
                     }
                 } label: {
-                    Label(Words.SettingsPair.accept, systemImage: "touchid")
+                    Label(Words.SettingsPair.accept, systemImage: "lock")
                 }
                 .buttonStyle(.glassProminent)
             }

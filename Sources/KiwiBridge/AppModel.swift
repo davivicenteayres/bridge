@@ -57,6 +57,7 @@ final class AppModel {
     var bringAsk: BringConsent?
     var bringNotice: String?
     let ownerCheck: any OwnerCheck
+    @ObservationIgnored var pairingCheck: any OwnerCheck
     var recoveryProblems: [String] = []
     var stuckRecords: [CrossingRecord] = []
     var stuckProblems: [String: [String]] = [:]
@@ -92,6 +93,7 @@ final class AppModel {
         askedNames = AskedNames(suite: demo ? "kiwibridge-demo-\(ProcessInfo.processInfo.processIdentifier)" : nil)
         service = demo ? demoService ?? DemoService(onMac: demoOnMac) : WindowsBridge(config: .live())
         ownerCheck = demo ? DemoOwnerCheck.fromArguments : MacOwnerCheck()
+        pairingCheck = demo ? YesOwnerCheck() : FingerFirstCheck()
         eloKeys = demo ? Self.demoKeys : EloKeyStore()
         let (changes, changed) = AsyncStream.makeStream(of: EloPairCard?.self)
         pairChangesStream = changes

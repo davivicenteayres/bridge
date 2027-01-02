@@ -519,8 +519,8 @@ extension Words {
         }
         public static var otherStarted: String {
             Language.now == .pt
-                ? "Outra coisa começou enquanto o Touch ID esperava. Ninguém saiu do Windows."
-                : "Something else started while Touch ID was waiting. No agent left Windows."
+                ? "Outra coisa começou enquanto o aviso do macOS esperava. Ninguém saiu do Windows."
+                : "Something else started while the macOS prompt was waiting. No agent left Windows."
         }
         public static var windowsNotBack: String { Language.now == .pt ? "o Windows não voltou ao trabalho" : "Windows didn't resume" }
         public static var workOnTop: String {
@@ -579,7 +579,7 @@ extension Words {
 
 extension Words {
     public enum Bringing {
-        public static var confirm: String { Language.now == .pt ? "Confirme com o Touch ID" : "Confirm with Touch ID" }
+        public static var confirm: String { Language.now == .pt ? "Confirme no aviso do macOS" : "Confirm in the macOS prompt" }
         public static var footnote: String {
             Language.now == .pt
                 ? "Uma confirmação vale pra todos. Se cancelar, ninguém sai do Windows."
@@ -601,7 +601,7 @@ extension Words {
         }
         public static var canceled: String { Language.now == .pt ? "Cancelado. Ninguém saiu do Windows." : "Canceled. No agent left Windows." }
         public static var notConfirmed: String {
-            Language.now == .pt ? "O Touch ID não confirmou. Ninguém saiu do Windows." : "Touch ID didn't confirm. No agent left Windows."
+            Language.now == .pt ? "O Mac não confirmou que é você. Ninguém saiu do Windows." : "The Mac didn't confirm it's you. No agent left Windows."
         }
         public static var noLock: String {
             Language.now == .pt

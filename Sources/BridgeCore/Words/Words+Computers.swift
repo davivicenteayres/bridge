@@ -265,8 +265,8 @@ extension Words {
         }
         public static var bringHelp: String {
             Language.now == .pt
-                ? "Pede o Touch ID uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem"
-                : "Asks for Touch ID once, moves these agents to your Mac one at a time, and pauses all on Windows if they all arrive"
+                ? "Pede a confirmação uma vez, traz esses agentes pro Mac, um de cada vez, e libera o Windows se todos chegarem"
+                : "Asks you to confirm on your Mac once, moves these agents to your Mac one at a time, and pauses all on Windows if they all arrive"
         }
         public static var sendHelp: String {
             Language.now == .pt

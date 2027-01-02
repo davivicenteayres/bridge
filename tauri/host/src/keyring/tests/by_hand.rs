@@ -35,7 +35,7 @@ impl Terminal {
 
     fn is_cut(&mut self) {
         if let Some(open) = self.open.take() {
-            self.place = Some(open.is_cut());
+            self.place = Some(open.cuts());
         }
     }
 }

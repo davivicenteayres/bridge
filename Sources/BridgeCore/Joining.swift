@@ -120,17 +120,16 @@ public enum Joining: Equatable, Sendable {
 
     public static func failure(_ why: HostAccountWhy) -> Failure {
         typealias Said = Words.JoinEnd
-        let lock = "Touch ID"
         return switch why {
         case .wrongNumber: Failure(Said.notEqual, [Said.stopNow, Said.byMistake], first: .close, second: .again)
         case .otherStopped: Failure(Said.otherStopped, [Said.inBoth])
         case .expired: Failure(Said.expired, [Said.numbersExpired])
-        case .notAccepted: Failure(Said.notConfirmed, [Said.wasCanceled(lock: lock)])
+        case .notAccepted: Failure(Said.notConfirmed, [Said.wasCanceled])
         case .twoOthers: Failure(Said.twoOthers, [Said.oneAtATime], first: .account)
         case .tooManyTries, .tooManyToday: Failure(Said.enough, [Said.tomorrow], first: .close)
         case .noServer, .noAnswer: Failure(Said.noServer, [Said.stillLinked])
         case .moving: Failure(Said.moving, [Said.waitMove])
-        case .noKey: Failure(Said.noAnswer(lock: lock), [Said.checkLock])
+        case .noKey: Failure(Said.noAnswer(lock: "macOS"), [Said.checkLock])
         case .forgottenHere: Failure(Said.forgotten, [Said.forgottenBy], first: .close)
         case .wrongNumberThere: Failure(Said.wrongThere, [Said.typedRight, Said.byMistake], first: .close, second: .again)
         case .notVouched: Failure(Said.saidNo, [Said.nothing], first: .close, second: .again)

@@ -47,7 +47,7 @@ const closing = (title: string, lines: string[], second: After | null = null): F
 
 export function failureOf(ended: AccountEnded, here: Computer): Failure {
   const why = typeof ended === "object" && "notDone" in ended ? ended.notDone : null;
-  const lock = here === "mac" ? "Touch ID" : "Windows Hello";
+  const lock = here === "mac" ? "macOS" : "Windows Hello";
   switch (why) {
     case "wrongNumber":
       return closing(joinEnd.notEqual(), [joinEnd.stopNow(), joinEnd.byMistake()], "again");
@@ -60,7 +60,7 @@ export function failureOf(ended: AccountEnded, here: Computer): Failure {
     case "expired":
       return again(joinEnd.expired(), joinEnd.numbersExpired());
     case "notAccepted":
-      return again(joinEnd.notConfirmed(), joinEnd.wasCanceled({ lock }));
+      return again(joinEnd.notConfirmed(), joinEnd.wasCanceled());
     case "needsUpdate":
       return closing(joinEnd.oldHere(), [joinEnd.updateHere()]);
     case "twoOthers":
