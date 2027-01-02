@@ -127,11 +127,21 @@ fn a_person_joins_by_the_terminal_of_a_desktop_and_it_stays_after_they_leave() {
     step("desistir a meio não junta");
     desk.clears();
     desk.types("./bridge-host join");
-    let (here, _, shown_there) = meets(&mut home, &desk);
+    let (here, _, _) = meets(&mut home, &desk);
     desk.does("gives-up");
-    types(&home, here, &shown_there);
-    is_not_joined(&home.news(here, "ended"));
+    let ended = home.news(here, "ended");
+    assert_eq!(ended["notDone"], "otherStopped", "{ended}");
+    desk.shows("Desistiu. Nada mudou.");
     desk.picture("4-gave-up");
+
+    step("fechar o Terminal a meio também avisa o outro");
+    desk.clears();
+    desk.types("./bridge-host join");
+    let (here, _, _) = meets(&mut home, &desk);
+    desk.does("closes-halfway");
+    let ended = home.news(here, "ended");
+    assert_eq!(ended["notDone"], "otherStopped", "{ended}");
+    desk.does("terminal");
 
     step("o número certo junta, e a pessoa deixa a Bridge sempre aberta");
     desk.clears();

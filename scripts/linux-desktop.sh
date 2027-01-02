@@ -118,8 +118,9 @@ does() {
     picture) picture "$rest" ;;
     agent) sudo -u "$who" env HOME="$home" "$home/.local/bin/claude" agents --json --all | jq -r --arg name "$rest" '.[] | select(.name == $name) | .sessionId' ;;
     service) service ;;
-    closes)
+    closes | closes-halfway)
       as xdotool key alt+F4
+      if [ "$what" = closes-halfway ]; then sleep 2; picture 4-closes-halfway; as xdotool key Return; fi
       for _ in {1..40}; do pgrep -u "$who" -x bash >/dev/null || return 0; sleep 0.5; done
       picture still-open
       echo "FAILED o Terminal não fechou"
