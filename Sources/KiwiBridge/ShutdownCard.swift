@@ -117,7 +117,7 @@ private struct Weight: ViewModifier {
     let isQuiet: Bool
 
     func body(content: Content) -> some View {
-        if isQuiet { content.buttonStyle(.glass) } else { content.buttonStyle(.glassProminent).tint(Tone.alert) }
+        if isQuiet { content.buttonStyle(.glass) } else { content.buttonStyle(.filled(.alert)) }
     }
 }
 
@@ -142,8 +142,7 @@ struct ShutdownCard: View {
                     } label: {
                         Label(Words.Parking.resume, systemImage: "play.fill")
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(Tone.live)
+                    .buttonStyle(.filled(.live))
                 }
                 Button {
                     (asked, confirming) = (pauses, true)

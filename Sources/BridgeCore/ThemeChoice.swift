@@ -109,6 +109,8 @@ public struct ThemeTones: Equatable, Sendable {
     public let live: ThemeRGBA
     public let decide: ThemeRGBA
     public let alert: ThemeRGBA
+    public let onLive: ThemeRGBA
+    public let onAlert: ThemeRGBA
     public let liveText: ThemeRGBA
     public let decideText: ThemeRGBA
     public let alertText: ThemeRGBA
@@ -121,6 +123,7 @@ public struct ThemeTones: Equatable, Sendable {
         guard let bg = color("bg"), let card = color("bg-2"), let ink = color("ink"), let ink2 = color("ink-2"),
             let ink3 = color("ink-3"), let line = color("line"), let accent = color("accent"), let live = color("live"),
             let decide = color("decide"), let alert = color("alert"), let onAccent = derived("on-accent"),
+            let onLive = derived("on-live"), let onAlert = derived("on-alert"),
             let liveText = derived("live-text"), let decideText = derived("decide-text"), let alertText = derived("alert-text"),
             let blue = color("c-blue"), let violet = color("c-violet"), let pink = color("c-pink"), let green = color("c-green")
         else { return nil }
@@ -136,6 +139,8 @@ public struct ThemeTones: Equatable, Sendable {
         self.live = live
         self.decide = decide
         self.alert = alert
+        self.onLive = onLive
+        self.onAlert = onAlert
         self.liveText = liveText
         self.decideText = decideText
         self.alertText = alertText

@@ -6,11 +6,15 @@ import {
   contrast,
   contrastProblems,
   derivedOf,
+  hueGap,
+  hueOf,
   isColor,
   isThemeId,
   onAccent,
   parseThemeBook,
+  pillStates,
   pillText,
+  stateNumbers,
   type ColorTheme,
 } from "./themes.ts";
 
@@ -88,13 +92,13 @@ test("every bundled theme passes the contrast floors and carries what follows fr
   }
 });
 
-test("a pill text keeps the state color when it reads, and leans to the ink only as far as 3:1", () => {
+test("a pill text keeps the state color when it reads, and leans to the ink only as far as 4.5:1", () => {
   expect(pillText(theme("channels-dark"), "live")).toBe("#32d074");
-  expect(pillText(theme("channels-light"), "live")).toBe("#1f9352");
-  expect(pillText(theme("silver-point-light"), "live")).toBe("#1f8d4f");
+  expect(pillText(theme("channels-light"), "live")).toBe("#1d7344");
+  expect(pillText(theme("silver-point-light"), "live")).toBe("#1d6d40");
   const light = theme("channels-light");
   const pill = "#d7e9e0";
-  expect(contrast("#1f9352", pill)).toBeGreaterThanOrEqual(3);
+  expect(contrast("#1d7344", pill)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(light.colors["live"] ?? "", pill)).toBeLessThan(3);
 });
 
@@ -132,7 +136,7 @@ test("a theme under a floor is left out with each reason", () => {
     "ink sobre bg: 1,32:1, abaixo de 4,50:1",
     "ink sobre bg-2: 1,24:1, abaixo de 4,50:1",
     "ink-2 sobre bg-2: 1,24:1, abaixo de 4,50:1",
-    "selo alert: nem o ink chega a 3,00:1",
+    "selo alert: nem o ink chega a 4,50:1",
   ]);
   expect(derivedOf(murky)).toBeNull();
 });
@@ -194,6 +198,8 @@ test("every theme variable the tokens read comes in the first paint of every the
   const painted = new Set([
     ...(book?.tokens ?? []),
     "on-accent",
+    "on-live",
+    "on-alert",
     "live-text",
     "decide-text",
     "alert-text",
@@ -309,4 +315,73 @@ test("a warning on the page itself stands on a plate, and reads at 4.5:1 there, 
     }),
   );
   expect(dim).toEqual([]);
+});
+
+test("the text on a green or a red button reaches 4.5:1, in the Bridge's own look and in every theme", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const sides = (name: string): string[] => {
+    const found = new RegExp(`--${name}: light-dark\\((#[0-9a-f]+), (#[0-9a-f]+)\\);`).exec(css);
+    return [found?.[1] ?? "", found?.[2] ?? ""].map((color) =>
+      color === "#fff" ? "#ffffff" : color,
+    );
+  };
+  for (const name of ["green", "red"]) {
+    const [fills, inks] = [sides(name), sides(`on-${name}`)];
+    for (const side of [0, 1]) {
+      expect(contrast(inks[side] ?? "", fills[side] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const item of book?.themes ?? []) {
+    const derived = derivedOf(item);
+    for (const state of ["live", "alert"] as const) {
+      const ink = derived?.[`on-${state}`] ?? "";
+      expect(contrast(ink, item.colors[state] ?? "")).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+});
+
+const channels = (color: string) =>
+  [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16));
+
+const strength = (color: string) => {
+  const parts = channels(color);
+  return (Math.max(...parts) - Math.min(...parts)) / Math.max(...parts);
+};
+
+const over = (tint: string, card: string) => {
+  const under = channels(card);
+  const mixed = channels(tint).map((part, at) => Math.round(part * 0.15 + (under[at] ?? 0) * 0.85));
+  return `#${mixed.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+};
+
+test("a badge reads at 4.5:1 and keeps its color: green stays green and red stays red, in every theme", () => {
+  for (const item of book?.themes ?? []) {
+    const derived = derivedOf(item);
+    for (const state of pillStates) {
+      const color = item.colors[state] ?? "";
+      const text = derived?.[`${state}-text`] ?? "";
+      expect([item.id, state, hueGap(hueOf(color), hueOf(text)) <= 12]).toEqual([
+        item.id,
+        state,
+        true,
+      ]);
+      expect(strength(text)).toBeGreaterThanOrEqual(strength(color) * 0.6);
+    }
+    expect(stateNumbers(item).textOnPill).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("the Bridge's own badges read at 4.5:1 over white and over the dark card", () => {
+  const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+  const sides = (name: string) =>
+    new RegExp(`--${name}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`).exec(css)?.slice(1) ??
+    [];
+  for (const name of ["green", "orange", "red"]) {
+    const [texts, tints] = [sides(`${name}-text`), sides(name)];
+    for (const [side, card] of ["#ffffff", "#2a2a2a"].entries()) {
+      expect(contrast(texts[side] ?? "", over(tints[side] ?? "", card))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  }
 });

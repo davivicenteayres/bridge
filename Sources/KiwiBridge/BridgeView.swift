@@ -27,8 +27,7 @@ struct BridgeView: View {
             }
             if scene.kind == .alone, let hub, hub.computers.isEmpty {
                 GrowingButton(Words.FirstJoin.button, action: hub.join)
-                    .buttonStyle(.glassProminent)
-                    .tint(Tone.live)
+                    .buttonStyle(.filled(.live))
                     .controlSize(.extraLarge)
             }
             if let host = hub?.host ?? host, let opensWithMac, opensWithMac.mayAsk { OpensAtLoginQuestion(host: host, opens: opensWithMac) }
@@ -565,8 +564,7 @@ struct BridgeColumn: View {
             } label: {
                 Label(title, systemImage: "arrow.left").frame(maxWidth: .infinity)
             }
-            .buttonStyle(.glassProminent)
-            .tint(Tone.live)
+            .buttonStyle(.filled(.live))
             .controlSize(.extraLarge)
             .disabled(model.liveRefusal != nil || !model.busy.canCross)
             .help(Words.Moving.bringHelp)
@@ -717,8 +715,7 @@ struct BridgeColumn: View {
             .labelStyle(.titleAndIcon)
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
-        .tint(Tone.live)
+        .buttonStyle(.filled(.live))
         .controlSize(.extraLarge)
         .disabled(model.liveRefusal != nil || !model.busy.canCross || came.isEmpty)
         .help(Words.Moving.sendHelp)
@@ -805,8 +802,7 @@ struct BridgeColumn: View {
         } label: {
             Label(Words.Pausing.resume, systemImage: "power").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.glassProminent)
-        .tint(Tone.live)
+        .buttonStyle(.filled(.live))
         .controlSize(.large)
         .help(Words.Pausing.resumeHelp)
     }
@@ -842,8 +838,7 @@ struct ModeButtons: View {
                 } label: {
                     Label(Words.Pausing.all, systemImage: "pause.circle.fill").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Tone.alert)
+                .buttonStyle(.filled(.alert))
                 Button {
                     confirmGame = .game(now: true)
                 } label: {
@@ -857,8 +852,7 @@ struct ModeButtons: View {
                 } label: {
                     Label(Words.Pausing.resume, systemImage: "power").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(Tone.live)
+                .buttonStyle(.filled(.live))
             case .offline, .unknown, nil:
                 Text(model.mode == .offline ? Words.Card.turnOnWindows : Words.Card.waitingWindows)
                     .scaledFont(.callout)

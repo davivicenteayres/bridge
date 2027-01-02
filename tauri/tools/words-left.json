@@ -6,6 +6,11 @@
       "A abertura anterior (pid {}, desde {}) não fechou direito: nenhum fechamento registrado.",
       "Ela travou, foi morta com kill -9, ou o Mac desligou sem avisar."
     ],
+    "Sources/BridgeCore/BackgroundSessions.swift": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
+    ],
     "Sources/BridgeCore/BridgeLog.swift": [
       "{} começou",
       "{} começou: {}",
@@ -203,6 +208,11 @@
       "resposta num formato desconhecido (BadResult)",
       "pedido que não dá pra assinar (NotSignable)"
     ],
+    "tauri/core/src/sessions/checks.rs": [
+      "a lista do Claude Code traz um agente que não sei ler, e ele fica de fora",
+      "a lista do Claude Code traz um agente sem {}, e ele fica de fora",
+      "nem"
+    ],
     "tauri/core/src/sheets.rs": [
       "As folhas abrem logo: o navegador não mostrou uma placa gráfica.",
       "A primeira folha com mola: {late} quadros tarde em {frames}.",
@@ -355,7 +365,7 @@
       "as cores não são os tokens do arquivo",
       "{} não é uma cor",
       "{} tem de ser #rrggbb",
-      "o derived não tem as quatro cores",
+      "o derived não tem as seis cores",
       "uma cor do derived não é #rrggbb"
     ],
     "Sources/BridgeCore/WindowsCommands.swift": [
@@ -387,7 +397,7 @@
       "as cores não são os tokens do arquivo",
       "{token} não é uma cor",
       "{token} tem de ser #rrggbb",
-      "o derived não tem as quatro cores",
+      "o derived não tem as seis cores",
       "uma cor do derived não é #rrggbb",
       "Tema na primeira pintura",
       "{FIRST_PAINT_LINE}: nenhum (o visual da Bridge).",
@@ -415,13 +425,13 @@
       "ink sobre bg-2",
       "ink-2 sobre bg-2",
       "ink-3 sobre bg-2",
-      "selo {}: nem o ink chega a 3,00:1",
+      "selo {}: nem o ink chega a {}",
       "{} sobre accent",
       "{}: matiz {}°, fora da faixa {}°–{}°",
       "dois estados a {}° um do outro, abaixo de {}°",
       "cor de estado sobre o cartão: {}, abaixo de 3,00:1",
-      "texto de selo sobre o cartão: {}, abaixo de 3,00:1",
-      "texto de selo sobre o selo: {}, abaixo de 3,00:1",
+      "texto de selo sobre o cartão: {}, abaixo de {}",
+      "texto de selo sobre o selo: {}, abaixo de {}",
       "texto sobre o destaque: {}, abaixo de 4,50:1"
     ],
     "tauri/src/presets/fixtures.ts": ["Escreve código e roda testes"],

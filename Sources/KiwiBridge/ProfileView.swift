@@ -115,7 +115,7 @@ struct ProfileView: View {
             if let marked = profile.marked {
                 alert(marked.title, [marked.who, marked.cancel].compactMap(\.self)) {
                     if profile.account.mayCancel {
-                        GrowingButton(Words.ProfileMarked.keep, action: acts.keep).buttonStyle(.glassProminent).tint(Tone.live)
+                        GrowingButton(Words.ProfileMarked.keep, action: acts.keep).buttonStyle(.filled(.live))
                     }
                 }
             }
@@ -325,8 +325,7 @@ struct ProfileSheet: View {
             dismiss()
             act()
         }
-        .buttonStyle(.borderedProminent)
-        .tint(role == .destructive ? Tone.alert : Tone.live)
+        .buttonStyle(.filled(role == .destructive ? .alert : .live))
     }
 
     private func buttons(_ stay: String, @ViewBuilder act: () -> some View) -> some View {
