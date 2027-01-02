@@ -13,11 +13,13 @@ public protocol HostDesk: Sendable {
     func watch(_ isWatched: Bool) async
     func inSight(_ isInSight: Bool) async
     func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async
+    func toldOfUse(_ machine: HostMachine) async
 }
 
 extension HostDesk {
     public func inSight(_ isInSight: Bool) async {}
     public func openedPhoto(_ number: UInt64, _ pixels: HostPhoto?) async {}
+    public func toldOfUse(_ machine: HostMachine) async {}
 }
 
 extension HostKeeper: HostDesk {}

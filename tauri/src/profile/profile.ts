@@ -167,6 +167,11 @@ export function notToldLine(
   return names.length === 1 ? profileAsks.notToldOne({ who }) : profileAsks.notToldMany({ who });
 }
 
+export type AsksPresence = () => Promise<boolean>;
+
+export const deleteProof = (isMissing: boolean): string =>
+  isMissing ? profileAsks.noLockWindows() : profileAsks.confirmsWindows();
+
 export const deletingWords = (account: Account) =>
   account.deletesNow
     ? {
@@ -200,7 +205,9 @@ export const refusalLine = ({ kind, why }: Refused): string =>
   why === "unsure"
     ? profileRefusals.unsure()
     : why === "notConfirmed"
-      ? profileRefusals.notConfirmed()
+      ? kind === "deleteAccount"
+        ? profileAsks.notPresent()
+        : profileRefusals.notConfirmed()
       : why === "boxFailed"
         ? profileRefusals.boxFailed()
         : kind === "useAccountPhoto" && why === "notThere"

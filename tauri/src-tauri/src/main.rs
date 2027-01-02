@@ -16,8 +16,10 @@ mod log_place;
 mod mac_moves;
 mod mac_view;
 mod notice;
+mod presence;
 mod presets;
 mod settings;
+mod sheets;
 mod snap;
 mod trace;
 mod tray;
@@ -362,10 +364,16 @@ fn main() -> ExitCode {
                 host::Host::demo()
             } else {
                 let tray = app.handle().clone();
-                host::Host::at(&bridge_folder, link.link(), move || {
-                    tray::refresh_others_soon(&tray);
-                    notice::follow_soon(&tray);
-                })
+                let tells = app.handle().clone();
+                host::Host::at(
+                    &bridge_folder,
+                    link.link(),
+                    move || {
+                        tray::refresh_others_soon(&tray);
+                        notice::follow_soon(&tray);
+                    },
+                    move |used| notice::tell_use_soon(&tells, used),
+                )
             });
             let here = Computer::current();
             let standard = bridge_folder.join("default-folder.json");
@@ -460,8 +468,11 @@ fn main() -> ExitCode {
             glass::choose_glass,
             this_computer,
             trace::trace_wanted,
+            trace::trace_hands,
             trace::trace_report,
             trace::trace_failed,
+            sheets::sheets_forced,
+            sheets::sheets_say,
             start_section,
             demo_start,
             start_sheet,
@@ -484,6 +495,8 @@ fn main() -> ExitCode {
             host::come_to_front,
             host::power_here,
             host::open_provider,
+            presence::presence_is_missing,
+            presence::confirm_presence,
             first_open,
             first_open_passage,
             agents::list_agents,

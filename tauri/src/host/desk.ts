@@ -6,6 +6,8 @@ import {
   readMoved,
   readNews,
   wireOf,
+  fields,
+  text as wordIn,
   type Ended,
   type HostList,
   type HostListed,
@@ -19,6 +21,7 @@ import {
   type HostCode,
   isLook,
 } from "./words.ts";
+import { readUsed, type Used } from "./uses.ts";
 import {
   readAccountNews,
   readForgotten,
@@ -61,6 +64,8 @@ export type HostEvent =
   | { kind: "standing"; standing: Standing }
   | { kind: "vouchAsked"; all: VouchAsked[] }
   | { kind: "guests"; count: number }
+  | { kind: "used"; used: Used }
+  | { kind: "showsUse"; machine: string }
   | { kind: "you"; you: You }
   | { kind: "accountPhoto"; photo: Unopened }
   | { kind: "crosses"; errand: number; crossing: string }
@@ -114,6 +119,10 @@ export function readEvent(value: unknown): HostEvent | null {
         return { kind: "vouchAsked", all: readVouchAsked(inside) };
       case "guests":
         return isNumber(inside) ? { kind: "guests", count: inside } : null;
+      case "used":
+        return { kind: "used", used: readUsed(inside) };
+      case "showsUse":
+        return { kind: "showsUse", machine: wordIn(fields(inside)["machine"]) };
       case "path":
         return { kind: "path", path: readPath(inside) };
       case "reach":

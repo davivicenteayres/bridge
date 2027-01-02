@@ -2,7 +2,7 @@ use super::message::Message;
 use super::moves::{MacMove, MoveOutcome, unknown_answer};
 use super::say::plan_message;
 use super::start::{
-    BAD_NAME, StartAsked, answer_of, expired, no_start, not_offered, opened, plan_start, refused,
+    StartAsked, answer_of, bad_name, expired, no_start, not_offered, opened, plan_start, refused,
 };
 use crate::agents::{AgentLine, Shown};
 use crate::mac_view::{Link, MacPreset, MacSettings, MacView, ProjectFolder};
@@ -174,7 +174,7 @@ fn a_bad_name_or_message_is_said_in_words_without_the_message() {
         };
         assert_eq!(
             plan_start(&view(), &case).err().as_deref(),
-            Some(BAD_NAME),
+            Some(bad_name()),
             "{name}"
         );
     }

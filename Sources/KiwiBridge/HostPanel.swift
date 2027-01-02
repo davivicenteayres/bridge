@@ -21,6 +21,8 @@ struct HostPanel: View {
     var asksToForget = false
     var cut: String?
     var leaves: [String] = []
+    var opensUse = false
+    var seeHere: (() -> Void)?
     @State private var form: HostForm?
     @State private var isForgetting = false
 
@@ -40,7 +42,7 @@ struct HostPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ForEach(model.errands(with: computer.machine), id: \.number) { HostErrandRow(errand: $0, model: model) }
+            ForEach(model.errands(with: computer.machine), id: \.number) { HostErrandRow(errand: $0, model: model, seeHere: seeHere) }
             VStack(alignment: .leading, spacing: 0) {
                 header
                 ThemeLine()
@@ -93,6 +95,9 @@ struct HostPanel: View {
                 }
             }
             .cardGlass(in: .rect(cornerRadius: 18))
+            if let used = model.uses[computer.machine] {
+                UsedLine(used: used, name: ComputerHub.name(of: computer), opensNow: opensUse).padding(.horizontal, 16)
+            }
         }
         .task(id: computer.id) {
             await model.watch(computer) { NSApplication.shared.occlusionState.contains(.visible) }
@@ -205,16 +210,20 @@ struct AlsoInTheAccount: View {
     var show: () -> Void = {}
     var isCut = false
     var leaves: [String] = []
+    var used: HostUsed?
     @State private var isAsking = false
 
     var body: some View {
         HStack(spacing: 16) {
-            Text(
-                doing?.line
-                    ?? (isCut
-                        ? Words.Forgetting.isCut(name: "Windows") : Words.Forgetting.alsoThere(name: "Windows"))
-            )
-            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    doing?.line
+                        ?? (isCut
+                            ? Words.Forgetting.isCut(name: "Windows") : Words.Forgetting.alsoThere(name: "Windows"))
+                )
+                .fixedSize(horizontal: false, vertical: true)
+                if let used { UsedLine(used: used, name: "Windows") }
+            }
             Spacer(minLength: 0)
             if doing != nil { Button(Words.Forgetting.show, action: show).buttonStyle(.glass) }
             Button(Words.Forgetting.begin) { isAsking = true }.buttonStyle(.glass)
@@ -408,6 +417,7 @@ struct HostErrandRow: View {
     @Environment(\.palette) private var palette
     let errand: HostErrand
     let model: HostModel
+    var seeHere: (() -> Void)?
     @State private var isReading = false
 
     private var left: [String] {
@@ -437,6 +447,11 @@ struct HostErrandRow: View {
             Spacer(minLength: 0)
             CopyCommand(model.line(errand)).controlSize(.small)
             if errand.isOver {
+                if let seeHere, errand.isGood, case .bringHere = errand.request {
+                    GrowingButton(Words.Panel.seeHere) {
+                        model.dismiss(errand); seeHere()
+                    }.buttonStyle(.glassProminent).controlSize(.small)
+                }
                 if errand.mayTryAgain {
                     GrowingButton(Words.Buttons.again) { model.tryAgain(errand) }.buttonStyle(.glassProminent).controlSize(.small)
                 }

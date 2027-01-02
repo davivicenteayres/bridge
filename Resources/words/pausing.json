@@ -356,10 +356,6 @@
       "pt": "o diário de quem está estacionado no Windows",
       "en": "the record of paused agents on Windows"
     },
-    "notBuilt": {
-      "pt": "não consegui montar o pedido pro Windows",
-      "en": "Bridge couldn't build the request for Windows"
-    },
     "noConnection": {
       "pt": "sem conexão",
       "en": "no connection"

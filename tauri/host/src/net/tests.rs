@@ -24,6 +24,7 @@ use crate::hands::{Doing, Hands, Kept, Outcome, Piece, Still, Stopped, Why};
 use crate::order::{Action, Base64Bytes, MAX_ORDER_BYTES, Nonce, Order, signed_text};
 use crate::peers::{MachineId, OrderKey, Peer, Peers};
 use crate::signing::{Confirmer, NoYes, OrderSigner, ToConfirm, Unsigned};
+use crate::uses::{Road as Way, Uses, Went, What};
 
 struct TestKey(EcdsaKeyPair, Vec<u8>);
 
@@ -628,6 +629,40 @@ async fn on_a_computer_that_controls_each_open_needs_the_person() {
     assert_eq!(by_the_person, Ok(NOT_YET));
     let missed = house.host.guests().take_missed().orders;
     assert_eq!((missed.unconfirmed, missed.false_confirmation), (1, 1));
+}
+
+#[tokio::test]
+async fn what_another_computer_asks_is_written_before_it_is_done() {
+    let house = House::new().await;
+    let folder = crate::roster::tests::Folder::new();
+    let uses = Uses::at(&folder.0, Box::new(|| 1_798_000_000));
+    house.host.keep_uses(Arc::clone(&uses));
+    let endpoint = house.door(house.mac.clone()).await;
+    let caller = house.call(&endpoint).await.unwrap();
+    let data = "{\"preset\":\"b1\"}";
+    let (key, finger) = (&house.key, &house.finger);
+    let opened = caller.act_confirmed(key, finger, Action::Open, data).await;
+    assert_eq!(opened, Ok(NOT_YET));
+    let passed = caller.day_pass(finger, Allows::LookAndStop).await;
+    assert_eq!(passed, Ok(Answer::PassTaken));
+    assert_eq!(caller.act(key, Action::Agents, "").await, Ok(NOT_YET));
+    let went = || -> Vec<_> {
+        let all = crate::uses::read(&folder.0, 1_798_000_000);
+        let lines = all.into_iter().flat_map(|it| it.times);
+        lines.map(|it| (it.what, it.road, it.went)).collect()
+    };
+    let not_opened = (What::Opened, Way::Direct, Went::NotDone);
+    assert_eq!(went(), [not_opened]);
+    let (stopped, ()) = tokio::join!(caller.act(key, Action::Stop, "{}"), async {
+        house.work.began.notified().await;
+        assert!(went().contains(&(What::Stopped, Way::Direct, Went::Unknown)));
+        house.work.go.notify_one();
+    });
+    assert!(matches!(stopped, Ok(Answer::Outcome(_))));
+    let now = went();
+    assert_eq!(now.len(), 2);
+    assert!(now.contains(&not_opened));
+    assert!(now.iter().all(|it| it.2 != Went::Unknown));
 }
 
 #[tokio::test]

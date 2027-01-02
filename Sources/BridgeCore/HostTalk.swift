@@ -35,6 +35,7 @@ public enum HostEvent: Sendable, Equatable {
     case standing(HostStanding)
     case vouchAsked([HostVouchAsked])
     case guests(Int)
+    case used(HostUsed)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
     case closed(HostClosing, left: Set<UInt64> = [])
@@ -174,6 +175,7 @@ enum HostLine: Decodable {
     case standing(HostStanding)
     case vouchAsked([HostVouchAsked])
     case guests(Int)
+    case used(HostUsed)
     case you(HostYou)
     case accountPhoto(HostUnopenedPhoto)
 
@@ -196,6 +198,7 @@ enum HostLine: Decodable {
             case "standing": .standing(try one.read())
             case "vouchAsked": .vouchAsked(try one.read())
             case "guests": .guests(try one.read())
+            case "used": .used(try one.read())
             case "you": .you(try one.read())
             case "accountPhoto": .accountPhoto(try one.read())
             default: throw one.unknown
@@ -236,6 +239,7 @@ private struct HostSays: Encodable {
     var inSight: Bool?
     var typed: Typed?
     var openedPhoto: OpenedPhoto?
+    var toldOfUse: HostMachine?
 }
 
 private enum HostAnswer: Encodable {
@@ -338,6 +342,11 @@ public actor HostTalk {
         say(HostSays(openedPhoto: .init(number: number, pixels: pixels)))
     }
 
+    public func toldOfUse(_ machine: HostMachine) {
+        guard isReady, !isClosed else { return }
+        say(HostSays(toldOfUse: machine))
+    }
+
     public func typed(_ number: String, for errand: UInt64) -> Bool {
         let isNumber = number.utf8.count == 6 && number.utf8.allSatisfy { (48...57).contains($0) }
         guard isReady, !isClosed, isNumber, kept.types(number, for: errand) else { return false }
@@ -385,6 +394,7 @@ public actor HostTalk {
         case .standing(let standing): told.yield(.standing(standing))
         case .vouchAsked(let asked): told.yield(.vouchAsked(asked))
         case .guests(let count): told.yield(.guests(count))
+        case .used(let used): told.yield(.used(used))
         case .you(let you): told.yield(.you(you))
         case .accountPhoto(let photo): told.yield(.accountPhoto(photo))
         }

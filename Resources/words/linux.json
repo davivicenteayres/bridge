@@ -113,6 +113,10 @@
     "cutHalfway": {
       "pt": "A ligação caiu a meio e não sei se ficou feito. Veja na Bridge do outro computador.",
       "en": "The connection dropped halfway, and it may or may not be done. Check Bridge on the other computer."
+    },
+    "freeSudo": {
+      "pt": "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto aqui pode mudar tudo neste computador.",
+      "en": "Note: your user can run sudo without a password here. An agent started on this computer can change everything on it."
     }
   },
   "linuxNot": {

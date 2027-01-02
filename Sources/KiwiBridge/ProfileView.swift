@@ -7,6 +7,7 @@ struct ProfileActs {
     var change: (() -> Void)?
     var photo = PhotoActs()
     var remove: (UInt64) -> Void
+    var deleteProof: () -> String = { Words.ProfileAsks.confirmsMac }
     var delete: (HostProvider) -> Void
     var keep: () -> Void
     var openSite: (HostProvider) -> Void
@@ -283,6 +284,7 @@ struct ProfileSheet: View {
                 }
                 if let deleting = profile?.deleting {
                     text(Text("\(Text(deleting.first).bold()) \(deleting.rest)"))
+                    text(acts.deleteProof())
                     buttons(Words.Buttons.cancel) {
                         ForEach(owner.providers, id: \.self) { one in
                             act(owner.provider == nil ? deleting.yes(with: one.site) : deleting.yes, role: .destructive) {

@@ -3,6 +3,11 @@ import Foundation
 import LocalAuthentication
 
 struct MacOwnerCheck: OwnerCheck {
+    var canAsk: Bool {
+        var why: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &why) || (why as? LAError)?.code != .passcodeNotSet
+    }
+
     func confirm(reason: String) async -> OwnerAnswer {
         let context = LAContext()
         do {
@@ -19,6 +24,10 @@ struct MacOwnerCheck: OwnerCheck {
             return .failed
         }
     }
+}
+
+struct NoOwnerCheck: OwnerCheck {
+    func confirm(reason: String) async -> OwnerAnswer { .failed }
 }
 
 struct DemoOwnerCheck: OwnerCheck {

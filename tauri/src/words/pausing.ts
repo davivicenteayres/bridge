@@ -229,10 +229,6 @@ export const parking = {
     now() === "pt"
       ? "o diário de quem está estacionado no Windows"
       : "the record of paused agents on Windows",
-  notBuilt: (): string =>
-    now() === "pt"
-      ? "não consegui montar o pedido pro Windows"
-      : "Bridge couldn't build the request for Windows",
   noConnection: (): string => (now() === "pt" ? "sem conexão" : "no connection"),
   tookLong: (): string => (now() === "pt" ? "passou do tempo" : "it took too long"),
   agent: (): string => (now() === "pt" ? "agente" : "agent"),

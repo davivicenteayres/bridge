@@ -225,6 +225,17 @@ pub mod linux_account {
             }
         }
     }
+    #[must_use]
+    pub fn free_sudo() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Atenção: aqui o seu usuário usa o sudo sem senha. Um agente aberto aqui pode mudar tudo neste computador."
+            }
+            Language::En => {
+                "Note: your user can run sudo without a password here. An agent started on this computer can change everything on it."
+            }
+        }
+    }
 }
 
 pub mod linux_not {

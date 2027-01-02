@@ -30,6 +30,7 @@ struct HubAround {
     var showsAllStuck = false
     var standing = HostStanding.fine
     var demoGuests = 0
+    var opensUse = false
     var names: [HostMachine: String] = [:]
     var enter: () -> Void = {}
     let join: () -> Void
@@ -139,6 +140,7 @@ struct ComputersHub: View {
             }
             if isRowOnly || around.isFull {
                 HubRow(spacing: 6) {
+                    if isRowOnly, hasOthers { here(inRow: true) }
                     ForEach(isRowOnly ? around.seen + around.rest : around.rest) { button($0, inRow: true) }
                     empty
                 }
@@ -161,12 +163,7 @@ struct ComputersHub: View {
             FirstOpenCanvas(
                 layers: ComputerHub.layers(here: .note, around, chosen: chosen), view: ComputerHub.view,
                 colors: chosenColors.colors(KiwiBridgeApp.demoColors, book: book))
-            VStack(spacing: 1) {
-                Text("Mac").bold()
-                Text(Words.Card.youAreHere).scaledFont(.callout).foregroundStyle(.quietText)
-            }
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .accessibilityElement(children: .combine)
+            here(inRow: false).frame(maxHeight: .infinity, alignment: .bottom)
             ForEach(0..<around.places, id: \.self) { at in
                 let isLeft = at % 2 == 0
                 Group {
@@ -177,6 +174,29 @@ struct ComputersHub: View {
                     x: isLeft ? (size.width / 2 - beside) / 2 : size.width - (size.width / 2 - beside) / 2,
                     y: size.height * (at < 2 ? 0.29 : 0.71))
             }
+        }
+    }
+
+    private var hasOthers: Bool { !(around.seen + around.rest).isEmpty }
+
+    private var isHere: Bool { chosen == ComputerHub.home && !(around.seen + around.rest).contains { $0.id == ComputerHub.home } }
+
+    @ViewBuilder private func here(inRow: Bool) -> some View {
+        let layout = inRow ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8)) : AnyLayout(VStackLayout(spacing: 1))
+        let words = layout {
+            Text("Mac").bold()
+            Text(Words.Card.youAreHere).scaledFont(.callout).foregroundStyle(.quietText)
+        }
+        if hasOthers {
+            Button {
+                choose(ComputerHub.home)
+            } label: {
+                words
+            }
+            .buttonStyle(HubButton(isChosen: isHere))
+            .accessibilityAddTraits(isHere ? .isSelected : [])
+        } else {
+            words.accessibilityElement(children: .combine)
         }
     }
 
@@ -321,7 +341,7 @@ struct ComputersHubDemo: View {
                             demo.standing, host.reach, among: demo.computers, since: ComputerHub.since(demo.account)),
                     forget: { _ in forgets = true },
                     asksToForget: demo.asksToForget, twin: forgets ? nil : demo.twin, isDemoAway: demo.isAway, showsAllStuck: demo.showsAllStuck,
-                    standing: demo.standing, demoGuests: demo.guests
+                    standing: demo.standing, demoGuests: demo.guests, opensUse: demo.opensUse
                 ) { joins = .join }
             )
             .task { await host.follow() }

@@ -17,6 +17,7 @@ import {
 } from "./BridgeTab.tsx";
 import { unlinked, type MacView } from "../mac/macView.ts";
 import { nameParts } from "../shell/MiddleName.tsx";
+import type { OtherPlace } from "./whereAgentsAre.ts";
 
 const windows: Here = { state: "known", computer: "windows" };
 const mac: Here = { state: "known", computer: "mac" };
@@ -368,4 +369,31 @@ test("before bringing, the bridge says who else works in that folder and asks", 
 test("away from home, nothing under the panel brings an agent over the bridge of home", () => {
   expect(under(true, null)).toContain("Trazer");
   expect(under(true)).not.toContain("Trazer");
+});
+
+test("with no other computer, joining one is the main button, and freeing this one is quiet", () => {
+  const weights: boolean[] = [];
+  const page = (over: { isAlone: boolean; others?: readonly OtherPlace[] }) =>
+    renderToStaticMarkup(
+      <BridgeTab
+        here={windows}
+        demo={demo}
+        sessions={seen([line({})])}
+        modeButtons={(_, prominent) => {
+          weights.push(prominent);
+          return null;
+        }}
+        isHomeClosed
+        onJoin={() => {}}
+        {...over}
+      />,
+    );
+  const join = 'class="capsule primary big join-first">Juntar computador</button>';
+  const alone = page({ isAlone: true });
+  expect(alone).toContain(join);
+  expect(alone.indexOf(join)).toBeGreaterThan(alone.indexOf("Nenhum outro computador ainda"));
+  expect(page({ isAlone: false })).not.toContain(join);
+  const torre: OtherPlace = { name: "Torre", agents: 0 };
+  expect(page({ isAlone: true, others: [torre] })).not.toContain(join);
+  expect(weights).toEqual([false, true, true]);
 });

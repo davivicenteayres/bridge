@@ -176,6 +176,13 @@ export function Shell({
   );
 
   useEffect(() => asks.subscribe(() => setTab("bridge")), [asks, setTab]);
+  useEffect(
+    () =>
+      hostStore.subscribe(() => {
+        if (hostStore.read().asksToShow !== null) choose("bridge");
+      }),
+    [choose],
+  );
   const mac = hereComputer(here) === "mac";
   const isNew = useNeverHadMac(useSharedMacView());
   const isAlone = (isNew || demoComputer === "hubNew" || demoComputer === "film") && !mac;

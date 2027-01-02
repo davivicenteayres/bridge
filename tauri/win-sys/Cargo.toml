@@ -25,12 +25,16 @@ windows = { version = "0.62.2", features = [
     "Data_Xml_Dom",
     "Foundation",
     "Security_Credentials",
+    "Security_Credentials_UI",
     "Security_Cryptography",
     "Security_Cryptography_Core",
     "Storage_Streams",
     "UI_Notifications",
     "UI_ViewManagement",
+    "Win32_Foundation",
+    "Win32_System_WinRT",
 ] }
+windows-future = "0.3.2"
 windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Globalization",

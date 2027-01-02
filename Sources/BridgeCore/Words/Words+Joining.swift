@@ -705,6 +705,7 @@ extension Words {
                 : "“\(agent)” stops here and continues on \(there), in the same conversation."
         }
         public static var openGo: String { Language.now == .pt ? "Abrir" : "Start" }
+        public static var seeHere: String { Language.now == .pt ? "Ver aqui" : "See it here" }
         public static var bringGo: String { Language.now == .pt ? "Trazer" : "Move here" }
         public static var sendGo: String { Language.now == .pt ? "Levar" : "Move" }
         public static var preset: String { Language.now == .pt ? "Preset" : "Preset" }

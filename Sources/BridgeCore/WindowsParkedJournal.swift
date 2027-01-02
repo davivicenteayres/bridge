@@ -94,7 +94,7 @@ public struct WindowsParkedJournal: ParkedJournal {
     func script(_ job: [String: String]) async -> CommandResult {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        guard let json = try? encoder.encode(job) else { return CommandResult(exitCode: -1, stderr: Words.Parking.notBuilt) }
+        guard let json = try? encoder.encode(job) else { return WindowsCommands.notPrepared() }
         return await BridgeLog.doing(.ponte, "diário de quem está estacionado no Windows: \(job["op"] ?? "?")") {
             await bridge.ssh(bridge.config.windowsHost, Self.command, stdin: Data((json.base64EncodedString() + "\n").utf8), timeout: timeout)
         }

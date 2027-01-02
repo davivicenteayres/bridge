@@ -3,13 +3,14 @@ param(
   [ValidateSet("", "mica", "acrylic")]
   [string]$Glass = "",
   [switch]$TurnOnMotion,
-  [switch]$WarmUp
+  [switch]$WarmUp,
+  [switch]$Spring
 )
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "glass-line.ps1")
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "tauri\target\release\bridge.exe"
-$out = if ($WarmUp) { Join-Path $root "tauri\target\trace-warm" } elseif ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
+$out = if ($WarmUp) { Join-Path $root "tauri\target\trace-warm" } elseif ($Spring) { Join-Path $root "tauri\target\trace\mola" } elseif ($Glass) { Join-Path $root "tauri\target\trace\$Glass" } else { Join-Path $root "tauri\target\trace" }
 if (-not (Test-Path -LiteralPath $exe)) {
   throw "não achei $exe. Monte antes: cd tauri; bun run tauri build --bundles nsis --config src-tauri/installer.conf.json (depois do scripts/stage-host.sh)"
 }
@@ -22,6 +23,42 @@ if ($TurnOnMotion -and $env:GITHUB_ACTIONS -ne "true") {
 }
 $app = $null
 $log = $null
+Add-Type -Namespace Trace -Name Hand -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Box box);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, UIntPtr extra);
+'@
+function Move-ByHand($app) {
+  $app.Refresh()
+  $window = $app.MainWindowHandle
+  $was = New-Object Trace.Hand+Box
+  if (-not [Trace.Hand]::GetWindowRect($window, [ref]$was)) { throw "não achei a janela da Bridge para a arrastar." }
+  [void][Trace.Hand]::SetForegroundWindow($window)
+  $x = $was.Left + [int](($was.Right - $was.Left) * 0.2)
+  $y = $was.Top + 24
+  $far = 0
+  [void][Trace.Hand]::SetCursorPos($x, $y)
+  Start-Sleep -Milliseconds 200
+  [Trace.Hand]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+  try {
+    Start-Sleep -Milliseconds 150
+    foreach ($step in (1..60) + (59..1)) {
+      [void][Trace.Hand]::SetCursorPos($x + 2 * $step, $y + $step)
+      Start-Sleep -Milliseconds 12
+      if ($step -eq 60) {
+        $now = New-Object Trace.Hand+Box
+        [void][Trace.Hand]::GetWindowRect($window, [ref]$now)
+        $far = $now.Left - $was.Left
+      }
+    }
+  } finally {
+    [Trace.Hand]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }
+  if ($far -lt 80) { throw "arrastei a janela pela fila das abas e ela andou $far px, e devia andar uns 120." }
+  Write-Output "a janela andou $far px com o rato e voltou."
+}
 function Get-Tail {
   if ($log -and (Test-Path -LiteralPath $log)) { return (Get-Content -LiteralPath $log -Encoding UTF8 -Tail 25) -join "`n" }
   return "nem o log ($log) existe."
@@ -45,31 +82,39 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
     Write-Output "as animações do Windows estavam $(if ($was -ne 0) { 'ligadas' } else { 'desligadas' }); ficam ligadas durante o trace."
   }
 
-  $arguments = @("--demo", "--demo-trace")
+  $arguments = @("--demo", "--demo-trace", "--demo-computer", "hubFive")
   # Sem -Glass, o trace mede a janela sem vidro: o padrão da Bridge é o Acrylic (T11254), então o "nenhum" vai dito.
   $arguments += @("--demo-glass", $(if ($Glass) { $Glass } else { "nenhum" }))
+  if ($Spring) { $arguments += "--demo-spring" }
   $app = Start-Process -FilePath $exe -ArgumentList $arguments -PassThru
   $folder = Join-Path ([System.IO.Path]::GetTempPath()) "bridge-demo-$($app.Id)"
   $log = Join-Path $folder "Logs\bridge.log"
   if ($Glass) { Write-Output "vidro $($Glass): $(Assert-Glass $app $Glass)" }
   $found = $false
+  $moved = $false
   for ($i = 0; $i -lt $WaitSeconds * 2 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 500
     if ($app.HasExited) { throw "a demonstração fechou sozinha durante o trace (saída $($app.ExitCode)). O fim do log:`n$(Get-Tail)" }
     if (Test-Path -LiteralPath $log) {
+      if (-not $moved -and (Select-String -LiteralPath $log -SimpleMatch "Fluidez pede a mão: " -Quiet)) { $moved = $true; Move-ByHand $app }
       $stopped = Select-String -LiteralPath $log -SimpleMatch "Fluidez parou: " | Select-Object -Last 1
       if ($stopped) { throw "o trace de fluidez não terminou. $($stopped.Line)`nO fim do log:`n$(Get-Tail)" }
       $found = Select-String -LiteralPath $log -SimpleMatch "Fluidez: " -Quiet
     }
   }
   if (-not $found) { throw "em $WaitSeconds s a página não escreveu a linha 'Fluidez:' no log. O fim dele:`n$(Get-Tail)" }
+  if (-not $moved) { throw "o trace acabou sem pedir para arrastar a janela." }
   Copy-Item -LiteralPath $log -Destination (Join-Path $out "bridge.log")
+  $sheets = @(Select-String -LiteralPath $log -SimpleMatch "As folhas abrem logo: " | ForEach-Object { $_.Line })
+  if ($Spring -and $sheets.Count -gt 0) { throw "a mola foi pedida à força e a Bridge abriu as folhas logo: $($sheets[0])" }
+  if ($TurnOnMotion -and -not $Spring -and $sheets.Count -ne 1) { throw "a máquina do CI não tem placa gráfica, e a Bridge devia dizer uma vez que abre as folhas logo. Disse $($sheets.Count)." }
   Select-String -LiteralPath $log -SimpleMatch "Guardar o tema levou" | ForEach-Object { Write-Output $_.Line }
   Push-Location (Join-Path $root "tauri")
   try {
     $judgeArgs = @((Join-Path $out "bridge.log"), (Join-Path $out "numeros.json"))
     if ($TurnOnMotion) { $judgeArgs += "--needs-motion" }
     if ($WarmUp) { $judgeArgs += "--warm-up" }
+    if ($Spring) { $judgeArgs += "--spring" }
     $judgeArgs += @("--glass", $(if ($Glass) { $Glass } else { "nenhum" }))
     & bun trace/judge.ts @judgeArgs
     $code = $LASTEXITCODE
@@ -79,6 +124,7 @@ public static extern bool Write(uint action, uint param, IntPtr value, uint flag
   if ($code -ne 0) { throw "o trace de fluidez recusou a Bridge$(if ($Glass) { " com o vidro $Glass" }) (saída $code): o motivo está nas linhas acima." }
   $which = if ($Glass) { " com o vidro $Glass" } else { "" }
   if ($WarmUp) { Write-Output "o trace de aquecimento percorreu o roteiro inteiro. Os tempos dele não reprovam e estão no resumo do run." }
+  elseif ($Spring) { Write-Output "o trace com a mola forçada escreveu os números. Não reprova por eles: a mola não foi medida numa placa gráfica." }
   else { Write-Output "o trace de fluidez passou$($which): a página mediu a si mesma na demonstração e escreveu os números no log. O numeros.json está em $out." }
 } finally {
   if ($null -ne $app -and -not $app.HasExited) {

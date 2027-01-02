@@ -42,6 +42,8 @@ export type Refused = {
   why: AccountWhy | "unsure" | "notConfirmed" | "boxFailed";
 };
 
+export type Present = "confirmed" | "canceled" | "failed" | "missing";
+
 export type Silent = "server" | "here";
 
 export type AccountView = {
@@ -56,6 +58,7 @@ export type AccountView = {
   joining: Joining | null;
   doing: AccountRequest["kind"] | null;
   isInBrowser: boolean;
+  isConfirming: boolean;
   done: Done | null;
   refused: Refused | null;
   forgotten: readonly Forgotten[];
@@ -89,6 +92,7 @@ const nothing: AccountView = {
   joining: null,
   doing: null,
   isInBrowser: false,
+  isConfirming: false,
   done: null,
   refused: null,
   forgotten: [],
@@ -123,6 +127,7 @@ export class AccountStore {
     private readonly open: typeof openOfAccount = openOfAccount,
     private readonly comeToFront: () => void = () => {},
     private readonly patience = 5000,
+    private readonly confirms: () => Promise<Present> = () => Promise.resolve("failed"),
   ) {}
 
   readonly read = () => this.view;
@@ -169,7 +174,19 @@ export class AccountStore {
   ): void {
     if (this.view.doing !== null) return;
     this.put({ doing: request.kind, isInBrowser: false, done: null, refused: null });
-    void this.ask(request);
+    if (request.kind === "deleteAccount") void this.confirmFirst(request);
+    else void this.ask(request);
+  }
+
+  private async confirmFirst(request: AccountRequest): Promise<void> {
+    this.put({ isConfirming: true });
+    const said = await this.confirms().catch((): Present => "failed");
+    this.put({ isConfirming: false });
+    if (said === "confirmed" || said === "missing") return void this.ask(request);
+    this.put({
+      doing: null,
+      refused: said === "failed" ? { kind: request.kind, why: "notConfirmed" } : null,
+    });
   }
 
   type(number: string): void {

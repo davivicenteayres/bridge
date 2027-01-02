@@ -303,6 +303,14 @@
     "noticesOnlyWindows": {
       "pt": "Isto é das Configurações do Windows.",
       "en": "This is in Windows Settings."
+    },
+    "logNotMade": {
+      "pt": "Não deu para criar a pasta do log. Veja se há espaço no disco e tente de novo.",
+      "en": "Bridge couldn't create the log folder. Make sure the disk has free space and try again."
+    },
+    "logNotOpened": {
+      "pt": "Não deu para abrir a pasta do log. Abra-a pelo Explorador de Arquivos: o caminho está aqui em cima.",
+      "en": "Bridge couldn't open the log folder. Open it in File Explorer: the path is shown above."
     }
   },
   "settingsFolders": {

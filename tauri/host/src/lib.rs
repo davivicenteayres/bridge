@@ -24,6 +24,8 @@ pub mod door;
 pub mod erasing;
 pub mod errands;
 pub mod forgetting;
+#[cfg(unix)]
+pub mod free_sudo;
 #[cfg(test)]
 mod frozen;
 pub mod hands;
@@ -71,5 +73,6 @@ pub mod touch;
 pub mod trust;
 #[cfg(unix)]
 pub mod updating;
+pub mod uses;
 pub mod visits;
 pub mod vouching;

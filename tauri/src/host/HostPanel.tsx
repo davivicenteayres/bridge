@@ -2,6 +2,7 @@ import { documentPage, lookWhileShown } from "../shell/looking.ts";
 import { CodeField, Field, ReadOrders } from "./HostCode.tsx";
 import { CopyCommand, WithCommand } from "./Command.tsx";
 import { useAsking, type Asks } from "./homeComputer.ts";
+import { UsedLine } from "./UsedHere.tsx";
 import { stopOf } from "./stopped.ts";
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { shownTint, shownWords } from "../agents.ts";
@@ -73,14 +74,40 @@ export function firstPreset(presets: readonly HostPreset[]): string {
   return presets.length === 1 && only ? only.id : "";
 }
 
+export function SeeHere({
+  errand,
+  store,
+  onHere,
+}: {
+  errand: Errand;
+  store: Pick<HostStore, "dismiss">;
+  onHere: () => void;
+}) {
+  if (!isGood(errand) || errand.request.kind !== "bringHere") return null;
+  return (
+    <button
+      type="button"
+      className="capsule primary"
+      onClick={() => {
+        store.dismiss(errand.number);
+        onHere();
+      }}
+    >
+      {panel.seeHere()}
+    </button>
+  );
+}
+
 function ErrandCard({
   errand,
   store,
   startsReading,
+  onHere,
 }: {
   errand: Errand;
   store: HostStore;
   startsReading: boolean;
+  onHere?: (() => void) | undefined;
 }) {
   const over = isOver(errand);
   const { step } = errand;
@@ -112,6 +139,7 @@ function ErrandCard({
             {buttons.goOn()}
           </button>
         ) : null}
+        {onHere ? <SeeHere errand={errand} store={store} onHere={onHere} /> : null}
         {mayTryAgain(errand) ? (
           <button
             type="button"
@@ -652,6 +680,8 @@ type PanelProps = {
   cut?: string | null;
   stopped?: Stopped | null;
   leaves?: readonly string[];
+  showsUse?: boolean;
+  onHere?: () => void;
 };
 
 export function nobodyLine(isListed: boolean, answers: boolean): string {
@@ -695,6 +725,8 @@ function OnePanel({
   cut = null,
   stopped = null,
   leaves,
+  showsUse = false,
+  onHere,
 }: PanelProps) {
   const [isForgetting, setForgetting] = useState(asksToForget);
   const view = useHost(store);
@@ -730,6 +762,7 @@ function OnePanel({
             errand={errand}
             store={store}
             startsReading={startsReading}
+            onHere={onHere}
           />
         ))}
       <Glass label={there}>
@@ -840,6 +873,7 @@ function OnePanel({
           <p className="secondary">{nobodyLine(list !== undefined, !problem)}</p>
         ) : null}
       </Glass>
+      <UsedLine used={view.uses[machine]} name={there} startsOpen={showsUse} onAsk={onAsk} />
       {isForgetting && onForget ? (
         <ForgetAsk
           name={there}

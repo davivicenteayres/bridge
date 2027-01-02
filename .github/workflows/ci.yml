@@ -844,6 +844,10 @@ jobs:
         shell: pwsh
         working-directory: .
         run: ./scripts/trace-tauri.ps1 -Glass acrylic -TurnOnMotion
+      - name: the sheets with the spring by force, a number that fails nothing
+        shell: pwsh
+        working-directory: .
+        run: ./scripts/trace-tauri.ps1 -Spring -TurnOnMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && (steps.trace.outcome == 'success' || steps.trace.outcome == 'failure')
         with:

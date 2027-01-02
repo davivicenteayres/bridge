@@ -218,6 +218,16 @@ extension Words {
             Language.now == .pt ? "Não deu pra abrir as Configurações do Windows: \(why)" : "Windows Settings couldn't be opened: \(why)"
         }
         public static var noticesOnlyWindows: String { Language.now == .pt ? "Isto é das Configurações do Windows." : "This is in Windows Settings." }
+        public static var logNotMade: String {
+            Language.now == .pt
+                ? "Não deu para criar a pasta do log. Veja se há espaço no disco e tente de novo."
+                : "Bridge couldn't create the log folder. Make sure the disk has free space and try again."
+        }
+        public static var logNotOpened: String {
+            Language.now == .pt
+                ? "Não deu para abrir a pasta do log. Abra-a pelo Explorador de Arquivos: o caminho está aqui em cima."
+                : "Bridge couldn't open the log folder. Open it in File Explorer: the path is shown above."
+        }
     }
 }
 

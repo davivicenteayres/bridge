@@ -10,6 +10,7 @@ import {
   HostFormCard,
   HostNotices,
   HostPanel,
+  SeeHere,
   type HostForm,
   oldLine,
 } from "./HostPanel.tsx";
@@ -463,6 +464,25 @@ test("the form says what the preset does and what a name lacks", () => {
     expect(nameProblem(bad, false)).not.toBeNull();
 });
 
+test("an agent that came takes the person to it and clears its notice; one that did not offers nothing", async () => {
+  const store = new HostStore(demoDesk(() => Promise.resolve()));
+  store.follow();
+  await store.ask({ kind: "bringHere", on, agent: "2", landing }, shown);
+  await settled();
+  const [come] = store.read().errands;
+  if (!come) throw new Error("the move left no notice");
+  const did: string[] = [];
+  const press = (errand: typeof come) =>
+    SeeHere({
+      errand,
+      store: { dismiss: (number) => did.push(`dismiss ${number}`) },
+      onHere: () => did.push("here"),
+    });
+  press(come)?.props.onClick();
+  expect(did).toEqual([`dismiss ${come.number}`, "here"]);
+  expect(press({ ...come, ended: null })).toBeNull();
+});
+
 test("the panel shows the agents of the demo, and the move ends in a shorter list", async () => {
   const store = new HostStore(demoDesk(() => Promise.resolve()));
   store.follow();
@@ -479,6 +499,15 @@ test("the panel shows the agents of the demo, and the move ends in a shorter lis
   await settled();
   expect(drawn()).toContain("3 agentes");
   expect(drawn()).toContain("chegou aqui e já está ligado");
+  expect(drawn()).not.toContain("Ver aqui");
+  const leading = () =>
+    renderToStaticMarkup(
+      <HostPanel computer={computer} store={store} here={here} onHere={() => undefined} />,
+    );
+  expect(leading().split(">Ver aqui<").length).toBe(2);
+  await store.ask({ kind: "stop", on, agent: "1" }, shown);
+  await settled();
+  expect(leading().split(">Ver aqui<").length).toBe(2);
   stop();
 });
 

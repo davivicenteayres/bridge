@@ -773,6 +773,7 @@ export const panel = {
       ? `“${agent}” vai parar aqui e continuar em ${there}, na mesma conversa.`
       : `“${agent}” stops here and continues on ${there}, in the same conversation.`,
   openGo: (): string => (now() === "pt" ? "Abrir" : "Start"),
+  seeHere: (): string => (now() === "pt" ? "Ver aqui" : "See it here"),
   bringGo: (): string => (now() === "pt" ? "Trazer" : "Move here"),
   sendGo: (): string => (now() === "pt" ? "Levar" : "Move"),
   preset: (): string => (now() === "pt" ? "Preset" : "Preset"),

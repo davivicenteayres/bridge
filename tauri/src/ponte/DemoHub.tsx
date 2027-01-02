@@ -1,3 +1,5 @@
+import { UsedByGone } from "../host/UsedHere.tsx";
+import type { Times, Used } from "../host/uses.ts";
 import { awakeNote } from "../host/awake.ts";
 import { useEffect, useState } from "react";
 import { computerName } from "../computer.ts";
@@ -9,7 +11,7 @@ import { HostNotices, HostPanel, useHost } from "../host/HostPanel.tsx";
 import { OpensQuestion } from "../host/OpensAtLogin.tsx";
 import { demoHere, type DemoComputer } from "../host/live.tsx";
 import type { AccountMachine, Path, Reach } from "../host/people.ts";
-import { HostStore } from "../host/store.ts";
+import { HostStore, usedByGone } from "../host/store.ts";
 import { shownAs, type HostListed } from "../host/words.ts";
 import type { Agent } from "../shell/places.ts";
 import type { TrayAsks } from "../shell/trayAsk.ts";
@@ -59,6 +61,7 @@ const hubWords = [
   "hubNew",
   "hubAwake",
   "film",
+  "hubUsed",
   "startAgain",
   "startAgainAll",
   "startAgainServer",
@@ -132,6 +135,36 @@ const shows = (word: DemoComputer) =>
               ? "film"
               : null;
 
+const hour = 3600;
+const nowSeconds = Math.floor(Date.now() / 1000);
+
+function usedBy(isCut: boolean): Used {
+  const at = (
+    what: Times["what"],
+    road: Times["road"],
+    went: Times["went"],
+    hours: number,
+    count = 1,
+  ): Times => {
+    const last = nowSeconds - hours * hour;
+    return { what, road, went, first: last - (count - 1) * 600, last, count };
+  };
+  return {
+    machine: server.machine,
+    name: server.name,
+    times: [
+      at("wrote", "direct", "done", 3, 3),
+      at("opened", "direct", "done", 4),
+      at("stopped", "internet", "notDone", 26),
+      at("brought", "internet", "done", 27),
+      at("opened", "internet", "refused", 49, 2),
+    ],
+    cut: isCut ? nowSeconds - 60 * hour : null,
+    lost: null,
+    unread: null,
+  };
+}
+
 const homeOff = {
   isClosed: true,
   isWaiting: false,
@@ -190,6 +223,7 @@ export function DemoHub({
       "hubNoClaude",
       "hubNobody",
       "hubStopped",
+      "hubUsed",
     ].includes(word)
       ? server.machine
       : HOME,
@@ -198,6 +232,7 @@ export function DemoHub({
   useEffect(() => {
     store.follow();
     store.hear({ kind: "computers", all: [server] });
+    store.hear({ kind: "used", used: usedBy(word === "hubUsed") });
     store.hear({ kind: "ready" });
     if (word === "hubBig" || word === "hubBox") {
       const landing = {
@@ -322,6 +357,7 @@ export function DemoHub({
         isAway={showsAway}
         isHomeClosed={isHomeOff || isNew}
         isAlone={isNew}
+        onJoin={() => setJoins("join")}
         keepsMine={showsAway}
         arrived={arrived}
         awake={awakeNote(word === "hubAwake" ? 2 : 0, "pluggedIn")}
@@ -374,7 +410,9 @@ export function DemoHub({
               asksToForget={word === "hubForget"}
               cut={cutWord(standing)}
               stopped={picked.stopped ?? null}
+              showsUse={word === "hubUsed"}
               onForget={() => setForgets(true)}
+              onHere={() => setChosen(HOME)}
             />
           ) : null
         }
@@ -391,6 +429,11 @@ export function DemoHub({
           onForget={() => setForgets(true)}
         />
       ) : null}
+      {forgets
+        ? usedByGone({ ...view, computers }).map((used) => (
+            <UsedByGone key={used.machine} used={used} name={used.name ?? ""} />
+          ))
+        : null}
     </>
   );
 }
