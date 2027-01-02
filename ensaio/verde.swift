@@ -40,7 +40,7 @@ struct Grid1: View {
         self.window = window
     }
 }
-let keeper = Keeper()
+let keeper = MainActor.assumeIsolated { Keeper() }
 NSApplication.shared.setActivationPolicy(.regular)
 NSApplication.shared.delegate = keeper
 NSApplication.shared.run()
