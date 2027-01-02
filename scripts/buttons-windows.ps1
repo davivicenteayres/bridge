@@ -150,12 +150,8 @@ function Select-Preset([string]$name, [string]$startsWith) {
     $script:list = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Preset" -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::ComboBox })[0]
     $null -ne $script:list
   }
-  foreach ($try in 1..4) {
-    $script:list.SetFocus()
-    [System.Windows.Forms.SendKeys]::SendWait($name)
-    foreach ($look in 1..12) { if (Test-Says $startsWith) { return }; Start-Sleep -Milliseconds 400 }
-    Write-Host "buttons-windows: à $($try)ª vez, as teclas não escolheram o preset $name."
-  }
+  $script:list.SetFocus()
+  [System.Windows.Forms.SendKeys]::SendWait($name)
   Wait-Says $startsWith
 }
 
