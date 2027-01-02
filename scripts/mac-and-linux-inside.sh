@@ -124,5 +124,5 @@ in_casa setpriv --reuid kb --regid kb --init-groups env "${env[@]}" timeout -k 1
   keyring::tests::two_houses::a_mac_and_a_linux_in_two_houses_join_and_use_each_other_until_one_forgets 2>&1 | tee "$work/log/said.log" \
   || fail "a prova falhou"
 grep -q "1 passed" "$work/log/said.log" || fail "a prova não correu"
-step "um Mac e um Linux verdadeiros, em duas redes, juntam-se, usam-se e esquecem-se. O código passou pelo caminho direto, contado nele; o começo de cada ligação vai também pelo relé. Imitados: o Claude, a conta, o roteador e a internet; os dois estão na mesma máquina."
+step "um Mac e um Linux verdadeiros, em duas redes, juntam-se, usam-se e esquecem-se. O código passou pelo caminho direto, contado nele; o começo de cada ligação vai também pelo relé. Imitados: o Claude, a conta, o roteador e a internet; os dois estão na mesma máquina. Só o Linux está atrás do roteador; o Mac tem uma firewall."
 whole=yes
