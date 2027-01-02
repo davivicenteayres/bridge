@@ -26,7 +26,7 @@ import {
 import { demoDesk } from "../host/desk.ts";
 import { HostStore, type Doing } from "../host/store.ts";
 import { AlsoInTheAccount } from "./Forget.tsx";
-import { Hub } from "./Hub.tsx";
+import { Hub, OwnButton } from "./Hub.tsx";
 
 const home: Home = { name: "Mac", drawn: "note", line: "1 agente", isWell: true, isLinked: true };
 const one = (at: number, rest: Partial<HostListed> = {}): HostListed => ({
@@ -268,6 +268,14 @@ test("this computer is a button that brings its own card back, lit only while th
   const withHome = spokesOf(home, { ...quiet, computers: [one(1)] });
   expect(center(withHome, HOME)).toContain('aria-pressed="false"');
   expect(center([], HOME)).toBe('<p class="hub-here">');
+  const chosen: string[] = [];
+  OwnButton({
+    here: { name: "Windows", line: "você está aqui", drawn: "desk" },
+    className: "hub-here",
+    isHere: false,
+    onChoose: (key) => chosen.push(key),
+  }).props.onClick();
+  expect(chosen).toEqual([HOME]);
 });
 
 const twin = one(1).machine;

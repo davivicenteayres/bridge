@@ -74,6 +74,30 @@ export function firstPreset(presets: readonly HostPreset[]): string {
   return presets.length === 1 && only ? only.id : "";
 }
 
+export function SeeHere({
+  errand,
+  store,
+  onHere,
+}: {
+  errand: Errand;
+  store: Pick<HostStore, "dismiss">;
+  onHere: () => void;
+}) {
+  if (!isGood(errand) || errand.request.kind !== "bringHere") return null;
+  return (
+    <button
+      type="button"
+      className="capsule primary"
+      onClick={() => {
+        store.dismiss(errand.number);
+        onHere();
+      }}
+    >
+      {panel.seeHere()}
+    </button>
+  );
+}
+
 function ErrandCard({
   errand,
   store,
@@ -115,18 +139,7 @@ function ErrandCard({
             {buttons.goOn()}
           </button>
         ) : null}
-        {onHere && isGood(errand) && errand.request.kind === "bringHere" ? (
-          <button
-            type="button"
-            className="capsule primary"
-            onClick={() => {
-              store.dismiss(errand.number);
-              onHere();
-            }}
-          >
-            {panel.seeHere()}
-          </button>
-        ) : null}
+        {onHere ? <SeeHere errand={errand} store={store} onHere={onHere} /> : null}
         {mayTryAgain(errand) ? (
           <button
             type="button"

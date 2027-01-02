@@ -35,6 +35,38 @@ function Words({ spoke, isInRow }: { spoke: Spoke; isInRow: boolean }) {
   );
 }
 
+function OwnWords({ here }: { here: HubHere }) {
+  return (
+    <>
+      <MiddleName name={here.name} />
+      <span className="secondary">{here.line}</span>
+    </>
+  );
+}
+
+export function OwnButton({
+  here,
+  className,
+  isHere,
+  onChoose,
+}: {
+  here: HubHere;
+  className: string;
+  isHere: boolean;
+  onChoose: (key: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-pressed={isHere}
+      onClick={() => onChoose(HOME)}
+    >
+      <OwnWords here={here} />
+    </button>
+  );
+}
+
 export function Hub({
   here,
   spokes,
@@ -55,21 +87,8 @@ export function Hub({
   const isFull = places === seen.length;
   const layers = () => hubLayers(here.drawn, seen, places, chosen, 0, true);
   const isHere = chosen === HOME && !spokes.some(({ key }) => key === HOME);
-  const own = (
-    <>
-      <MiddleName name={here.name} />
-      <span className="secondary">{here.line}</span>
-    </>
-  );
   const ownButton = (className: string) => (
-    <button
-      type="button"
-      className={className}
-      aria-pressed={isHere}
-      onClick={() => onChoose(HOME)}
-    >
-      {own}
-    </button>
+    <OwnButton here={here} className={className} isHere={isHere} onChoose={onChoose} />
   );
   const press = (spoke: Spoke) => (spoke.opens === "join" ? onJoin() : onChoose(spoke.key));
   const button = (spoke: Spoke, className: string) => (
@@ -95,7 +114,13 @@ export function Hub({
           still={0}
           at={0}
         />
-        {spokes.length === 0 ? <p className="hub-here">{own}</p> : ownButton("hub-here")}
+        {spokes.length === 0 ? (
+          <p className="hub-here">
+            <OwnWords here={here} />
+          </p>
+        ) : (
+          ownButton("hub-here")
+        )}
         {PLACES.slice(0, places).map((_, at) => {
           const spoke = seen[at];
           const side = sides[at] ?? "";
