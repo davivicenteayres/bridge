@@ -37,6 +37,25 @@ function Assert-Nothing([string]$why) {
   if ($done.Count -ne 0) { throw "$why E o Mac imitado fez: $($done.action -join ', ')." }
 }
 
+function Assert-EscapeKeeps {
+  $refuse = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Recusar" })[0]
+  $box = $refuse.Current.BoundingRectangle
+  $row = $box.Y + $box.Height / 2
+  $window = [System.Windows.Automation.AutomationElement]::FromHandle($bridge.MainWindowHandle).Current.BoundingRectangle
+  $places = [ordered]@{
+    "no botão Recusar"    = { $refuse.SetFocus() }
+    "no fundo"            = { Push-Mouse ($window.X + 40) $row }
+    "no branco do cartão" = { Push-Mouse $box.X ($box.Y + $box.Height + 7) }
+  }
+  foreach ($place in $places.Keys) {
+    & $places[$place]
+    Start-Sleep -Milliseconds 300
+    foreach ($time in 1, 2, 3) { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Milliseconds 500 }
+    if (-not (Test-Says $approve)) { throw "com o foco $place, a tecla Esc escondeu o pedido de aprovação, e ele continua à espera." }
+    Write-Host "  três Esc com o foco ${place}: o pedido continua à vista"
+  }
+}
+
 function Assert-Order([string]$card, [string]$action, [scriptblock]$click, [string]$shot = "") {
   $before = @(Get-Orders "fez").Count
   & $click
@@ -143,9 +162,7 @@ try {
     Set-Field "Nome" "b-novo"
     Push-Button "Abrir"
     Wait-Says $approve
-    $null = @(Get-Elements | Where-Object { $_.Current.Name -ceq "Recusar" })[0].SetFocus()
-    foreach ($time in 1, 2) { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep -Milliseconds 700 }
-    if (-not (Test-Says $approve)) { throw "a tecla Esc escondeu o pedido de aprovação." }
+    Assert-EscapeKeeps
   } "commands-card-over-sheet"
   if ($asked.name -cne "b-novo" -or $asked.preset -cne "builder") { throw "o Mac recebeu outro pedido: $($asked | ConvertTo-Json -Compress)." }
   Wait-Gone "Novo agente no Mac"

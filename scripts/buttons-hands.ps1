@@ -1,4 +1,8 @@
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Bridge -Name Hand -MemberDefinition @"
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+"@
 . (Join-Path $PSScriptRoot "windows-clear.ps1")
 $programs = @("bridge", "bridge-host", "bridge-de-prova")
 
@@ -55,6 +59,12 @@ function Find-Button([string]$name, [switch]$Starts, [switch]$Last) {
     catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
   return $found
+}
+
+function Push-Mouse([double]$x, [double]$y) {
+  $null = [Bridge.Hand]::SetCursorPos([int]$x, [int]$y)
+  Start-Sleep -Milliseconds 200
+  foreach ($flag in 2, 4) { [Bridge.Hand]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }
 }
 
 function Push-Button([string]$name, [switch]$Starts, [switch]$Last) {
