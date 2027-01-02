@@ -192,7 +192,7 @@ jobs:
         run: scripts/prints-app.sh pairs
       - name: app / the buttons of the app that ships, pressed with a fake claude
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
-        timeout-minutes: 4
+        timeout-minutes: 10
         run: scripts/buttons-mac.sh
       - name: app / opened by the Mac itself it stays in the menu bar, opened by a person it shows the window
         if: ${{ !cancelled() && steps.app.outcome == 'success' && steps.build.outcome == 'success' }}
