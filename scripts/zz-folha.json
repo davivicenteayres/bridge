@@ -1,0 +1,7 @@
+[
+  { "press": { "en": "Server", "pt": "Servidor" } }, { "hold": 0.5 },
+  { "press": { "en": "Move “web-server-b1” here", "pt": "Trazer “web-server-b1” pra cá" } }, { "hold": 1.2 },
+  { "press": { "en": "Cancel", "pt": "Cancelar" } }, { "hold": 0.9 },
+  { "press": { "en": "Move “docs-b2” here", "pt": "Trazer “docs-b2” pra cá" } }, { "hold": 0.1 },
+  { "press": { "en": "Cancel", "pt": "Cancelar" } }, { "hold": 0.9 }
+]

@@ -1,0 +1,48 @@
+name: ensaio folha
+on:
+  push:
+    branches: [T21328-ensaio-v]
+permissions:
+  contents: read
+  actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
+  SHA: 54fb710bd80255ce1ee25f39d41822139f267dbb
+  RUN: "53250604800"
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          gh run download $env:RUN -R $env:GITHUB_REPOSITORY -n "tauri-windows-app-$env:SHA" -D app
+          Get-ChildItem app
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Select-Object -Last 3 }
+          Get-CimInstance Win32_VideoController | Format-List Name, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate
+          Get-CimInstance Win32_Processor | Format-List Name, NumberOfLogicalProcessors
+          New-Item -ItemType Directory film | Out-Null
+      - shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          node --version
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name "bridge.exe" -Value "--remote-debugging-port=9333 --remote-allow-origins=*"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333 --remote-allow-origins=*"
+          foreach ($theme in "dark", "light") {
+            $app = Start-Process app/bridge.exe -ArgumentList @("--demo", "--demo-$theme", "--demo-language", "en", "--section", "bridge", "--demo-computer", "hubFive", "--demo-sessions", "5", "--demo-glass", "nenhum", "--demo-spring") -PassThru
+            Start-Sleep 7
+            node scripts/zz-film.mjs 9333 scripts/zz-folha.json en inteiro "frames/$theme"
+            ffmpeg -hide_banner -loglevel error -y -framerate 60 -i "frames/$theme/%05d.jpg" -vf scale=1280:-2 -c:v libx264 -crf 16 -pix_fmt yuv420p "film/folha-$theme.mp4"
+            ffmpeg -hide_banner -loglevel error -y -framerate 15 -i "frames/$theme/%05d.jpg" -vf scale=1280:-2 -c:v libx264 -crf 18 -pix_fmt yuv420p "film/folha-$theme-4x-devagar.mp4"
+            Stop-Process -Id $app.Id -Force
+            Start-Sleep 3
+          }
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: folha, path: film, retention-days: 3}
