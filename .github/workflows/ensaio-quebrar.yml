@@ -1,0 +1,62 @@
+name: ensaio-quebrar
+on:
+  push:
+    branches: [ensaio-quebrar]
+permissions:
+  contents: read
+  actions: read
+env:
+  CARGO_INCREMENTAL: 0
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          gh run download 53220835637 -R "$GITHUB_REPOSITORY" -p 'tauri-windows-installer-*' -D tauri/target/installer
+          cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
+          cd ../scripts
+          at='^  Install-Bridge .now$'
+          sed "s/$at/&; Get-Process claude | Select-Object -First 1 | Stop-Process -Force/" update-alive-windows.ps1 >broken-agents.ps1
+          sed "s/$at/&; Add-Content -LiteralPath (Join-Path \$data 'presets.json') ' '/" update-alive-windows.ps1 >broken-presets.ps1
+          for one in agents presets; do ! cmp -s update-alive-windows.ps1 broken-$one.ps1; done
+      - shell: pwsh
+        timeout-minutes: 12
+        run: |
+          foreach ($one in @(@("agents", "os agentes são os mesmos processos"), @("presets", "presets, histórico, ajustes e computadores"))) {
+            $said = $null
+            try { & "./scripts/broken-$($one[0]).ps1" -Claude tauri/target/debug/fake-claude.exe -Shots "tauri/target/alive-$($one[0])" } catch { $said = "$_" }
+            Write-Host "QUEBRADO $($one[0]): $said"
+            if ("$said" -notlike "$($one[1])*") { throw "não falhou pelo motivo certo" }
+          }
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          gh run download 53211688242 -R "$GITHUB_REPOSITORY" -p 'mac-app-*' -D "$RUNNER_TEMP/now"
+          ditto -x -k "$RUNNER_TEMP"/now/*/*.zip "$RUNNER_TEMP/now/app.noindex"
+          cd tauri && rustup toolchain install && cargo build -p bridge-prova --bin fake-claude
+      - timeout-minutes: 12
+        run: |
+          app="$RUNNER_TEMP/now/app.noindex/Bridge.app"
+          at='^mv "$work\/Bridge.app" "$installed"$'
+          sed "s/$at/&; pkill -n -f -- --lives; sleep 1/" scripts/update-alive-mac.sh >scripts/broken-agents.sh
+          sed "s/$at/&; echo >>\"\$data\/presets.json\"/" scripts/update-alive-mac.sh >scripts/broken-presets.sh
+          chmod +x scripts/broken-*.sh
+          see() {
+            ! cmp -s scripts/update-alive-mac.sh "scripts/broken-$1.sh"
+            if said=$("scripts/broken-$1.sh" "$app" "$app" tauri/target/debug/fake-claude 2>&1); then echo "não falhou"; exit 1; fi
+            echo "QUEBRADO $1: $(grep 'update-alive-mac: em' <<<"$said")"
+            grep -q "$2" <<<"$said"
+          }
+          see agents 'em .*, os agentes são os mesmos processos'
+          see presets 'em .*, presets, histórico e computadores juntados estão iguais'

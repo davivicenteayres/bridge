@@ -69,17 +69,21 @@ function Test-Says([string]$Words) {
   return @(Get-Words | Where-Object { "$_".Contains($Words) }).Count -gt 0
 }
 
-function Set-Field([string]$Name, [string]$Text) {
-  Wait-Until "o campo '$Name'" {
-    $value = $null
-    $field = Get-Elements | Where-Object {
-      $_.Current.Name -ceq $Name -and $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $_.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)
-    } | Select-Object -First 1
-    if ($null -eq $field) { return $false }
-    $null = $field.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)
-    if ($value.Current.Value -cne $Text) { $value.SetValue($Text) }
-    return $value.Current.Value -ceq $Text
+function Find-Field([string]$Name) {
+  foreach ($element in @(Get-Elements)) {
+    try {
+      $value = $null
+      if ($element.Current.Name -ceq $Name -and $element.Current.ControlType -eq [System.Windows.Automation.ControlType]::Edit -and $element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) { return $value }
+    }
+    catch [System.Windows.Automation.ElementNotAvailableException] { continue }
   }
+  return $null
+}
+
+function Set-Field([string]$Name, [string]$Text) {
+  Wait-Until "haver o campo '$Name'" { $null -ne (Find-Field $Name) }
+  (Find-Field $Name).SetValue($Text)
+  Wait-Until "o campo '$Name' ter '$Text'" { $field = Find-Field $Name; $null -ne $field -and $field.Current.Value -ceq $Text }
 }
 
 function Open-Agent([int]$Count) {
