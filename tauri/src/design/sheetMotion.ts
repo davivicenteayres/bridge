@@ -1,6 +1,8 @@
 import { motionIsReduced } from "./motion.ts";
 import { alongTrip, stops, turnTo, type Trip } from "./slide.ts";
+import { countFrames, type SheetPace } from "./sheetPace.ts";
 import { springs } from "./spring.ts";
+import { sheetPace } from "./windowPace.ts";
 
 type Moving = { trip: Trip; runs: Animation[] };
 
@@ -35,17 +37,33 @@ function turned({ trip, runs }: Moving, to: number): Trip {
   return turnTo(trip, Number(runs[0]?.currentTime ?? trip.spring.ms) / 1000, to);
 }
 
-function play(sheet: HTMLElement, trip: Trip): Animation[] {
+let count: (() => number[]) | null = null;
+
+function measure(run: Animation | undefined, pace: SheetPace): void {
+  count?.();
+  const mine = countFrames();
+  count = mine;
+  run?.addEventListener("finish", () => {
+    if (count !== mine) return;
+    count = null;
+    pace.ran(mine());
+  });
+  run?.addEventListener("cancel", () => mine());
+}
+
+function play(sheet: HTMLElement, trip: Trip, pace: SheetPace): Animation[] {
   const frames = sheetFrames(trip);
   const timing: KeyframeAnimationOptions = {
     duration: trip.spring.ms,
     easing: "linear",
     fill: trip.to === 0 ? "forwards" : "none",
   };
-  return [
+  const runs = [
     sheet.animate(frames.backdrop, { ...timing, pseudoElement: "::backdrop" }),
     ...cards(sheet).map((card) => card.animate(frames.card, timing)),
   ];
+  measure(runs[0], pace);
+  return runs;
 }
 
 function dropGhost(): void {
@@ -54,11 +72,11 @@ function dropGhost(): void {
   was?.ghost.remove();
 }
 
-export function enterSheet(sheet: HTMLElement): void {
+export function enterSheet(sheet: HTMLElement, pace: SheetPace = sheetPace): void {
   const from = leaving ? turned(leaving, 1) : turnTo(shut, 0, 1);
   dropGhost();
-  if (isReduced()) return;
-  const moving = { trip: from, runs: play(sheet, from) };
+  if (isReduced() || !pace.moves()) return;
+  const moving = { trip: from, runs: play(sheet, from, pace) };
   entering.set(sheet, moving);
   moving.runs[0]?.addEventListener("finish", () => entering.delete(sheet));
 }
@@ -86,17 +104,17 @@ function ghostOf(sheet: HTMLElement): HTMLElement {
   return ghost;
 }
 
-export function leaveSheet(sheet: HTMLDialogElement): void {
+export function leaveSheet(sheet: HTMLDialogElement, pace: SheetPace = sheetPace): void {
   const was = entering.get(sheet);
   entering.delete(sheet);
-  if (!sheet.open || isReduced()) return;
+  if (!sheet.open || isReduced() || !pace.moves()) return;
   const trip = was ? turned(was, 0) : turnTo(open, 0, 0);
   if (alongTrip(trip, 0).position <= 0) return;
   dropGhost();
   const ghost = ghostOf(sheet);
   document.body.append(ghost);
   ghost.showPopover();
-  const moving = { ghost, trip, runs: play(ghost, trip) };
+  const moving = { ghost, trip, runs: play(ghost, trip, pace) };
   leaving = moving;
   for (const end of ["finish", "cancel"])
     moving.runs[0]?.addEventListener(end, () => {

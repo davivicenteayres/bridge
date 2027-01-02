@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { enterSheet, leaveSheet, sheetFrames } from "./sheetMotion.ts";
+import { enterSheet as enter, leaveSheet as leave, sheetFrames } from "./sheetMotion.ts";
+import { SheetPace, type SheetWord } from "./sheetPace.ts";
 import { springs } from "./spring.ts";
 
 type Run = { on: string; currentTime: number; frames: Keyframe[]; end: (how: string) => void };
@@ -7,7 +8,25 @@ type Run = { on: string; currentTime: number; frames: Keyframe[]; end: (how: str
 let runs: Run[] = [];
 let inBody: FakeNode[] = [];
 let isReduced = false;
-const real = { document: globalThis.document, window: globalThis.window };
+let waiting: ((at: number) => void)[] = [];
+let said: SheetWord[] = [];
+let pace = new SheetPace(() => undefined);
+
+const enterSheet = (one: HTMLElement) => enter(one, pace);
+const leaveSheet = (one: HTMLDialogElement) => leave(one, pace);
+
+function draw(gaps: number[]) {
+  let at = 0;
+  for (const gap of [0, ...gaps]) {
+    at += gap;
+    for (const run of waiting.splice(0)) run(at);
+  }
+}
+const real = {
+  document: globalThis.document,
+  window: globalThis.window,
+  requestAnimationFrame: globalThis.requestAnimationFrame,
+};
 
 class FakeNode {
   children: FakeNode[] = [];
@@ -77,12 +96,17 @@ beforeEach(() => {
   runs = [];
   inBody = [];
   isReduced = false;
+  waiting = [];
+  said = [];
+  pace = new SheetPace((word) => said.push(word));
+  pace.found(true);
   Object.assign(globalThis, {
     document: {
       documentElement: { dataset: {} },
       body: { append: (one: FakeNode) => inBody.push(one) },
       createElement: () => new FakeNode("ghost"),
     },
+    requestAnimationFrame: (run: (at: number) => void) => waiting.push(run),
     window: { matchMedia: () => ({ matches: isReduced }) },
   });
 });
@@ -178,4 +202,56 @@ test("a sheet that never opened leaves nothing behind", () => {
   fake.open = false;
   leaveSheet(all);
   expect(inBody).toEqual([]);
+});
+
+const slow = [16, 30, 30, 30, 30, 30];
+const fine = [16, 30, 30, 30, 30, 16];
+
+function openAndRest(gaps: number[]) {
+  const { all } = sheet();
+  enterSheet(all);
+  draw(gaps);
+  for (const run of runs) run.end("finish");
+}
+
+test("two slow sheets in a row, and the next ones open at once until the Bridge closes", () => {
+  openAndRest(slow);
+  expect(pace.moves()).toBe(true);
+  openAndRest(slow);
+  expect(pace.moves()).toBe(false);
+  expect(said).toEqual([
+    { how: "first", late: 5, frames: 6 },
+    { how: "off", late: [5, 5], most: 4 },
+  ]);
+  runs = [];
+  waiting = [];
+  const { all } = sheet();
+  enterSheet(all);
+  leaveSheet(all);
+  expect([runs, inBody, waiting]).toEqual([[], [], []]);
+});
+
+test("one slow sheet between good ones changes nothing", () => {
+  for (const gaps of [slow, fine, slow, fine]) openAndRest(gaps);
+  expect(pace.moves()).toBe(true);
+  expect(said).toEqual([{ how: "first", late: 5, frames: 6 }]);
+});
+
+test("closing counts too, and a sheet turned midway is not counted twice", () => {
+  const { all } = sheet();
+  enterSheet(all);
+  draw(slow);
+  const [coming] = runs;
+  if (coming) coming.currentTime = 60;
+  leaveSheet(all);
+  draw(slow);
+  for (const run of runs) run.end("finish");
+  expect(said).toEqual([{ how: "first", late: 5, frames: 6 }]);
+  expect(pace.moves()).toBe(true);
+});
+
+test("at rest, the sheet asks for no frame", () => {
+  openAndRest(fine);
+  waiting.splice(0).forEach((run) => run(0));
+  expect(waiting).toEqual([]);
 });
