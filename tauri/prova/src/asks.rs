@@ -657,6 +657,7 @@ impl Proof {
             let mut opens = self.claude(&place);
             opens.args(["--bg", "--name", name]);
             opens.args(self.options(false)?);
+            opens.args(["--permission-mode", case.mode]);
             opens.arg(format!("Faz a prova {name}.")).output()?;
             if name == "parado" || name == "volta" {
                 let opened = self.until(name, &place, |one| {
