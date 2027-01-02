@@ -39,9 +39,11 @@ test("every layer that makes the rest of the page inert gives the window buttons
   // Elements that make only themselves inert, covering nothing: they need no window buttons.
   const selfOnly: Record<string, string> = {
     [join("presets", "warmScreen.tsx")]: "the hidden warm-up box under the body, never on screen",
+    [join("design", "sheetMotion.ts")]: "the copy of a sheet already closed, which slides away",
   };
   const proof: Record<string, string> = {
     [join("presets", "warmScreen.tsx")]: "box.inert = true;",
+    [join("design", "sheetMotion.ts")]: "ghost.inert = true;",
   };
   for (const file of Object.keys(selfOnly)) {
     expect(readFileSync(join(source, file), "utf8")).toContain(proof[file] ?? "");
