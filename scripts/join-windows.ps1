@@ -182,10 +182,8 @@ try {
 
   Push-Button "Ver na Ponte"
   Push-Button "Perfil"
-  if ((Invoke-Terminal "knows").Contains($nickname)) { throw "o Linux já sabia o apelido, e assim a prova não prova nada." }
   Set-Edit "Apelido" $nickname
   [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
-  Wait-Until "o apelido chegar ao Linux" { (Invoke-Terminal "knows").Contains($nickname) }
   (Save-Window "join-5-nickname").Dispose()
   Close-Bridge
   $app = Open-Bridge
@@ -195,7 +193,9 @@ try {
   Wait-Until "o Linux continuar na Ponte" { Test-Words { $_.Contains("linux-so-terminal") } }
   Clear-OtherWindows $app.Id
   (Save-Window "join-6-again").Dispose()
-  Write-Host "join-windows: o apelido mudado na janela chega ao Linux, e fica depois de fechar e abrir."
+  Start-Sleep -Seconds 75
+  if ((Invoke-Terminal "knows").Contains($nickname)) { throw "o Linux entrou só por código e não manda, e mesmo assim recebeu o apelido da pessoa." }
+  Write-Host "join-windows: o apelido mudado na janela fica depois de fechar e abrir, e não vai para o Linux, que entrou só por código."
   Write-Host "join-windows: pelos botões da Bridge verdadeira e por um terminal Linux verdadeiro, desistir, errar e recusar não juntam, e acertar junta. As chaves do Windows Hello são respondidas pela prova."
 }
 catch {
