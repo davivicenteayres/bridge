@@ -9,8 +9,6 @@ env:
   CARGO_INCREMENTAL: 0
   GH_TOKEN: ${{ github.token }}
 jobs:
-  windows:
-jobs:
   mac:
     runs-on: macos-26
     timeout-minutes: 30
