@@ -203,6 +203,7 @@ public struct BackgroundSessionsConfig: Sendable {
     public var seenWithin: Duration = .seconds(10)
     public var backWithin: Duration = .seconds(5)
     public var accepts: Set<SessionLaunch.PersonStep> = AutoAccept.steps()
+    public var falls = Falls.shared
     public var instructions: @Sendable () -> [String] = { ((try? PresetStore().load()) ?? []).map(\.extraInstructions) }
 
     public init() {}
@@ -251,6 +252,7 @@ public struct BackgroundSessions: Sendable {
         guard let sessions = Self.parseList(result.stdout) else {
             return BackgroundSessionList(device: device, problem: Words.SessionSteps.strangeList(there: device.label))
         }
+        await rememberFalls(among: sessions)
         return BackgroundSessionList(device: device, sessions: corrected(sessions, output: result.stdout))
     }
 
@@ -367,7 +369,7 @@ public struct BackgroundSessions: Sendable {
         let flags = known == nil ? named + request.options : []
         var fallen: Fallen?
         if let known, known.state == .failed { fallen = Fallen(before: await lastMoment(of: known)) }
-        let left = unlessAsking ? known.map { Self.left($0, fallen?.before) } ?? .going : .going
+        let left = unlessAsking ? known.map { left($0, fallen?.before) } ?? .going : .going
         let message = left == .going ? request.message : nil
         let arguments = ["--resume", request.sessionID, "--bg"] + flags + (message.map { [$0] } ?? [])
         let result = await launch(arguments, in: folder, doing: Words.SessionSteps.resuming) { $0.sessionID == request.sessionID && $0.isAlive }

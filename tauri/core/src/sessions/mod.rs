@@ -1,5 +1,6 @@
 mod accept;
 pub(crate) mod checks;
+mod falls;
 mod fresh;
 mod kept;
 mod launch;
@@ -31,6 +32,7 @@ use crate::words::opening::{
 
 pub use accept::{Marked, Outcome, PromptTerminal, Timing, answer_prompt, look};
 pub use checks::{folder_problem, is_valid_short_id};
+use falls::Falls;
 pub use kept::Left;
 use kept::Touched;
 pub use launch::{
@@ -288,6 +290,7 @@ pub struct Sessions {
     accepter: Arc<dyn WarningAccepter>,
     typer: Arc<dyn MessageTyper>,
     config: SessionsConfig,
+    falls: Falls,
 }
 
 impl Sessions {
@@ -298,6 +301,7 @@ impl Sessions {
             accepter: Arc::new(NoAccepter),
             typer: Arc::new(PtyTyper),
             config: SessionsConfig::default(),
+            falls: Falls::default(),
         }
     }
 
@@ -361,7 +365,10 @@ impl Sessions {
         let sessions = checks::parse_list(&result.stdout).ok_or_else(|| {
             SessionError::Failed(session_steps::strange_list(self.computer().name()))
         })?;
-        Ok(fresh::marked(sessions, self.host.home.as_deref()))
+        let home = self.host.home.as_deref();
+        self.falls
+            .remember(home.map(std::path::Path::new), &sessions);
+        Ok(fresh::marked(sessions, home))
     }
 
     pub(crate) async fn models(&self, timeout: Duration) -> Option<ModelList> {
@@ -580,7 +587,7 @@ impl Sessions {
             Some(State::Fresh) => Left::New,
             Some(State::Failed) => self
                 .saved_state(session)
-                .map_or(Left::Unsure, |(home, id)| kept::left(home, id)),
+                .map_or(Left::Unsure, |(home, id)| self.falls.left(home, id)),
             Some(State::Working | State::Done | State::Stopped) => Left::Going,
             Some(State::Other(_)) | None => Left::Unsure,
         }

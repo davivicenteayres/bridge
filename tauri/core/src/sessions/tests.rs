@@ -825,6 +825,49 @@ async fn whoever_fell_comes_back_without_a_word_unless_it_surely_was_not_asking(
     }
 }
 
+const ASKED: &str = r#"{"state":"working","tempo":"blocked","needs":"answer: Qual?","detail":"Qual?","updatedAt":"2027-01-02T07:33:57.696Z"}"#;
+const WORKED: &str = r#"{"state":"working","tempo":"active","detail":"Lendo","updatedAt":"2027-01-02T07:33:58.271Z"}"#;
+
+fn marked(detail: &str) -> String {
+    format!(
+        r#"{{"state":"failed","tempo":"idle","detail":"{detail}","updatedAt":"2027-01-02T07:34:05.760Z"}}"#
+    )
+}
+
+#[tokio::test]
+async fn what_the_service_erases_when_another_comes_back_was_read_before() {
+    for (kept, then, left) in [
+        (Some(ASKED), marked("Qual?"), Left::Asking),
+        (Some(WORKED), marked("Lendo"), Left::Going),
+        (Some(WORKED), marked("Outra coisa"), Left::Unsure),
+        (Some(WORKED), ASKED.to_owned(), Left::Asking),
+        (None, marked("Lendo"), Left::Unsure),
+    ] {
+        let fallen = fallen(kept, &[&[WIN_IDLE]], Some(COMING));
+        let state = fallen.home.join(".claude/jobs/4c86d518/state.json");
+        fallen.sessions.list().await;
+        std::fs::write(&state, &then).unwrap();
+        fallen.sessions.list().await;
+        let woken = fallen.sessions.wake_by_hand(WIN_SESSION).await.unwrap();
+        assert_eq!(woken.left, left, "{kept:?} {then}");
+    }
+}
+
+#[tokio::test]
+async fn a_fall_is_forgotten_when_the_agent_comes_back() {
+    let fallen = fallen(
+        Some(WORKED),
+        &[&[WIN_IDLE], &[WIN_FAILED], &[WIN_FAILED], &[WIN_IDLE]],
+        Some(COMING),
+    );
+    let state = fallen.home.join(".claude/jobs/4c86d518/state.json");
+    let first = fallen.sessions.wake_by_hand(WIN_SESSION).await.unwrap();
+    std::fs::write(&state, marked("Lendo")).unwrap();
+    fallen.sessions.list().await;
+    let second = fallen.sessions.wake_by_hand(WIN_SESSION).await.unwrap();
+    assert_eq!((first.left, second.left), (Left::Going, Left::Unsure));
+}
+
 #[tokio::test]
 async fn the_fall_from_before_is_not_taken_for_a_new_one() {
     for (kept, rewritten) in [

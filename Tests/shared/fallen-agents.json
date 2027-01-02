@@ -9,6 +9,7 @@
   {"name": "it crashed on its own, and the question may be lost", "left": "unsure", "job": {"state": "crashed", "tempo": "idle", "detail": "exit 1; respawning"}},
   {"name": "it had come back without a word, and fell again", "left": "unsure", "job": {"state": "running", "tempo": "idle", "detail": ""}},
   {"name": "it fell while coming back", "left": "unsure", "job": {"state": "starting", "tempo": "idle", "detail": ""}},
+  {"name": "the service marked it when another one came back, and the question is gone", "left": "unsure", "job": {"state": "failed", "tempo": "idle", "detail": "Qual?"}},
   {"name": "a time nobody knows", "left": "unsure", "job": {"state": "working", "tempo": "paused"}},
   {"name": "another shape", "left": "unsure", "job": {"state": "working", "tempo": 3}},
   {"name": "it says nothing", "left": "unsure", "job": {}}

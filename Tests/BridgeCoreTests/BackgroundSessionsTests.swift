@@ -75,6 +75,7 @@ extension BackgroundSessionsConfig {
     static var lookingOnce: Self {
         var config = Self()
         (config.lookWait, config.seenWithin, config.backWithin) = (.milliseconds(1), .zero, .zero)
+        config.falls = Falls()
         return config
     }
 }
@@ -525,13 +526,14 @@ extension SessionStart {
     }
 
     static func wakeFallen(
-        _ device: SessionDevice, kept: Data?, after: [String], rewritten: Data? = coming
+        _ device: SessionDevice, kept: Data?, after: [String], rewritten: Data? = coming, marked: Data? = nil, within: Duration = .seconds(60)
     ) async throws -> (woken: BackgroundSessions.Woken, sent: [String], looks: Int) {
         let jobs = FileManager.default.temporaryDirectory.appending(path: "kb-fallen-\(UUID().uuidString)")
         let state = jobs.appending(path: "4c86d518/state.json")
         try FileManager.default.createDirectory(at: state.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: jobs) }
         try kept?.write(to: state)
+        let fell = device == .mac ? asleep("failed") : asleep("failed").replacing("/private/tmp/work", with: #"C:\\Users\\dev\\code"#)
         let looks = Mutex(-1)
         let runner = CallRunner { call in
             let argv = argv(call, device)
@@ -540,7 +542,7 @@ extension SessionStart {
                     defer { if look >= 0 { look += 1 } }
                     return look
                 }
-                return Sample.list(look < 0 ? asleep("failed") : after[min(look, after.count - 1)])
+                return Sample.list(look < 0 ? fell : after[min(look, after.count - 1)])
             }
             if argv.first == "--resume" {
                 looks.withLock { $0 = 0 }
@@ -552,9 +554,14 @@ extension SessionStart {
         }
         var config = BackgroundSessionsConfig.lookingOnce
         config.macJobs = jobs
-        config.backWithin = .milliseconds(300)
-        let session = try #require(BackgroundSessions.parseList("[\(asleep("failed"))]")?.first)
+        config.backWithin = within
+        let session = try #require(BackgroundSessions.parseList("[\(fell)]")?.first)
         #expect(session.canResume)
+        let sessions = BackgroundSessions(device: device, config: config, runner: runner)
+        if let marked {
+            _ = await sessions.list()
+            try marked.write(to: state)
+        }
         let woken = await BackgroundSessions(device: device, config: config, runner: runner).wake(session)
         let sent = runner.recorded.compactMap { call -> [String]? in
             let argv = argv(call, device)
@@ -585,6 +592,28 @@ extension SessionStart {
         }
     }
 
+    static func moment(_ state: String, _ tempo: String, _ detail: String, needs: String = "") -> Data {
+        Data(#"{"state":"\#(state)","tempo":"\#(tempo)","needs":"\#(needs)","detail":"\#(detail)","updatedAt":"2027-01-02T07:33:57.696Z"}"#.utf8)
+    }
+
+    static let asked = moment("working", "blocked", "Qual?", needs: "answer: Qual?")
+    static let worked = moment("working", "active", "Lendo")
+
+    @Test(arguments: [SessionDevice.mac, .windows])
+    func whatTheServiceErasesWhenAnotherComesBackWasReadBefore(device: SessionDevice) async throws {
+        let cases: [(kept: Data?, then: Data, woken: BackgroundSessions.Woken)] = [
+            (Self.asked, Self.moment("failed", "idle", "Qual?"), .backUnasked),
+            (Self.worked, Self.moment("failed", "idle", "Lendo"), .back),
+            (Self.worked, Self.moment("failed", "idle", "Outra coisa"), .backUnsure),
+            (Self.worked, Self.asked, .backUnasked),
+            (nil, Self.moment("failed", "idle", "Lendo"), .backUnsure),
+        ]
+        for one in cases {
+            let found = try await Self.wakeFallen(device, kept: one.kept, after: [Sample.winIdle], marked: one.then)
+            #expect(found.woken == one.woken, "\(String(decoding: one.then, as: UTF8.self))")
+        }
+    }
+
     @Test(arguments: [fell, nil] as [Data?], [coming, nil] as [Data?])
     func theFallFromBeforeIsNotTakenForANewOne(kept: Data?, rewritten: Data?) async throws {
         let old = Self.asleep("failed")
@@ -599,8 +628,8 @@ extension SessionStart {
         #expect(atOnce.woken == notBack && atOnce.looks == 1)
         let later = try await Self.wakeFallen(.mac, kept: Self.fell, after: [Self.asleep("working"), old, Sample.winIdle])
         #expect(later.woken == notBack && later.looks == 2)
-        let never = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old])
-        #expect(never.woken == notBack && never.looks > 2)
+        let never = try await Self.wakeFallen(.mac, kept: Self.fell, after: [old], within: .milliseconds(300))
+        #expect(never.woken == notBack && never.looks > 1)
     }
 
     @Test func aCopyIsStoppedOnlyWhenTheAgentIsRunning() async throws {

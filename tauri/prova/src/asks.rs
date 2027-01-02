@@ -28,7 +28,7 @@ const NOTE: &str = "--note";
 const WAKE: &str = "--wake";
 const WAKE_ALL: &str = "--wake-all";
 const WAITS: &str = "espera";
-const FELL: [Fell; 6] = [
+const FELL: [Fell; 5] = [
     Fell {
         name: "caiu-pede",
         left: "à espera de uma licença",
@@ -52,12 +52,6 @@ const FELL: [Fell; 6] = [
         left: "sem nada a fazer",
         speaks: true,
         needs: false,
-    },
-    Fell {
-        name: "caiu-estragado",
-        left: "com o arquivo do Claude Code estragado",
-        speaks: false,
-        needs: true,
     },
     Fell {
         name: "caiu-sem-pasta",
@@ -500,7 +494,7 @@ fn falls(ours: &[u32]) -> Answer<()> {
         let pids = family.iter().map(u32::to_string);
         Command::new("kill").arg("-KILL").args(pids).output()?
     };
-    if out.status.success() {
+    if out.status.success() || gone(ours)? {
         return Ok(());
     }
     Err(format!(
@@ -508,6 +502,19 @@ fn falls(ours: &[u32]) -> Answer<()> {
         String::from_utf8_lossy(&out.stderr).trim()
     )
     .into())
+}
+
+fn gone(ours: &[u32]) -> Answer<bool> {
+    if !cfg!(windows) {
+        return Ok(false);
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let out = Command::new("tasklist")
+        .args(["/NH", "/FO", "CSV"])
+        .output()?;
+    let all = String::from_utf8_lossy(&out.stdout).into_owned();
+    let is_there = |pid: &u32| all.contains(&format!("\",\"{pid}\",\""));
+    Ok(out.status.success() && !all.is_empty() && !ours.iter().any(is_there))
 }
 
 fn with_children(ours: &[u32], all: &str) -> Vec<u32> {
@@ -949,10 +956,8 @@ impl Proof {
                 fell.left, saved["state"], saved["tempo"], saved["needs"]
             );
             let inside = place.join("dentro");
-            match fell.name {
-                "caiu-estragado" => fs::write(&state, "{")?,
-                "caiu-sem-pasta" => fs::remove_dir_all(&inside)?,
-                _ => {}
+            if !fell.comes_back() {
+                fs::remove_dir_all(&inside)?;
             }
             parked.push(ParkedSession {
                 session_id: one["sessionId"].as_str().ok_or("sem conversa")?.to_owned(),

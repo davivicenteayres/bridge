@@ -27,27 +27,33 @@ pub enum Left {
 }
 
 #[derive(Deserialize)]
-struct LastMoment {
+pub(super) struct LastMoment {
     state: Option<String>,
     tempo: Option<String>,
     needs: Option<String>,
+    detail: Option<String>,
 }
 
-pub(super) fn left(home: &Path, short_id: &str) -> Left {
-    std::fs::read(state_of(home, short_id))
-        .ok()
-        .and_then(|text| serde_json::from_slice::<LastMoment>(&text).ok())
-        .map_or(Left::Unsure, |last| left_by(&last))
-}
+impl LastMoment {
+    pub(super) fn read(home: &Path, short_id: &str) -> Option<Self> {
+        let text = std::fs::read(state_of(home, short_id)).ok()?;
+        serde_json::from_slice(&text).ok()
+    }
 
-fn left_by(last: &LastMoment) -> Left {
-    let needs = last.needs.as_deref().map(str::trim).unwrap_or_default();
-    match last.tempo.as_deref() {
-        _ if needs == FIRST_NEED => Left::New,
-        Some("blocked") => Left::Asking,
-        _ if !needs.is_empty() => Left::Asking,
-        Some("active" | "idle") if last.state.as_deref() == Some("working") => Left::Going,
-        _ => Left::Unsure,
+    pub(super) fn left(&self) -> Left {
+        let needs = self.needs.as_deref().map(str::trim).unwrap_or_default();
+        match self.tempo.as_deref() {
+            _ if needs == FIRST_NEED => Left::New,
+            Some("blocked") => Left::Asking,
+            _ if !needs.is_empty() => Left::Asking,
+            Some("active" | "idle") if self.state.as_deref() == Some("working") => Left::Going,
+            _ => Left::Unsure,
+        }
+    }
+
+    pub(super) fn was_marked_after(&self, before: &Self) -> bool {
+        let is_marked = self.state.as_deref() == Some("failed");
+        is_marked && self.detail.is_some() && self.detail == before.detail
     }
 }
 
