@@ -82,7 +82,7 @@ test("the preset row rules reach only the rows, not a list inside a row like the
   expect(style).toContain("\n.preset-rows > li {");
 });
 
-test("the chosen preset and the chosen window mark are choices: they take the accent, not green", () => {
+test("the chosen preset takes the accent, not green, and the chosen window mark is bold in the main ink, that reads in every theme", () => {
   const style = readFileSync(new URL("../style.css", import.meta.url), "utf8");
   const rule = (selector: string) => {
     const start = style.indexOf(`\n${selector} {`);
@@ -92,8 +92,10 @@ test("the chosen preset and the chosen window mark are choices: they take the ac
   const chosen = rule('.preset-card[aria-pressed="true"]');
   expect(chosen).toContain("border-color: color-mix(in srgb, var(--accent) 70%, transparent);");
   expect(chosen).toContain("background: color-mix(in srgb, var(--accent) 18%, var(--glass));");
-  expect(rule(".window-marks .chosen,\n.window-value")).toContain("color: var(--accent);");
-  expect(rule(".tool-chip")).toContain("color: var(--green);");
+  const mark = rule(".window-marks .chosen,\n.window-value");
+  expect(mark).toContain("color: var(--ink);");
+  expect(mark).toContain("font-weight: 700;");
+  expect(rule(".tool-chip")).toContain("color: var(--green-text);");
   expect(rule(".preset-new")).toContain("border: 1px dashed var(--secondary);");
   expect(rule(".preset-card:focus-visible,\n.preset-new:focus-visible")).toContain(
     "outline: 2px solid var(--accent);",
