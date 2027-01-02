@@ -86,6 +86,7 @@ function Send-Words($agent) {
   Push-Button "Enviar"
   Wait-Until "o recado ser entregue" { Test-Says "Entregue." }
   Push-Button "Fechar"
+  Wait-Until "a caixa de $($agent.Name) fechar" { -not (Test-Says "Mensagem pra $($agent.Name)") }
   Wait-Until "$($agent.Name) acabar o trabalho" { @(Get-Agents | Where-Object { $_.sessionId -ceq $agent.Session -and $_.status -ceq "idle" }).Count -eq 1 }
   $talk = @(Get-ChildItem -LiteralPath (Join-Path $work ".claude\projects") -Recurse -File -Filter "$($agent.Session).jsonl")
   if ($talk.Count -ne 1) { throw "devia haver uma conversa de $($agent.Name), e há $($talk.Count)." }
