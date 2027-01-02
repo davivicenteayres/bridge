@@ -72,7 +72,9 @@ for result in failure cancelled; do
   ok falha "as telas do Mac em inglês deram $result" "$(english true "$result")"
 done
 rehearsed() {
-  needs success true success skipped success "$1" | jq --arg asked "$2" --arg result "$3" '(if $asked == "" then del(.changes.outputs["host-mac"]) else .changes.outputs["host-mac"] = $asked end) | ."host-mac".result = $result'
+  local mac=success
+  [ "$1" = true ] || mac=skipped
+  needs success true success "$mac" success "$1" | jq --arg asked "$2" --arg result "$3" '(if $asked == "" then del(.changes.outputs["host-mac"]) else .changes.outputs["host-mac"] = $asked end) | ."host-mac".result = $result'
 }
 ok passa "ensaio sem Mac: o host / mac pulado porque o changes disse" "$(rehearsed false false skipped)"
 ok falha "o host / mac pulado, e o changes disse que rodava" "$(rehearsed false true skipped)"
