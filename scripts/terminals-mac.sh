@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+whole=
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "terminals-mac: abre terminais, carrega em botões e escreve no teclado, só corre no CI." >&2; exit 2; }
 cd "$(dirname "$0")/.."
 app="$PWD/build/app.noindex/Bridge.app"
@@ -11,7 +12,6 @@ case "$which" in terminal | iterm2 | ghostty | rex) ;; *) echo "uso: scripts/ter
 step="preparar"
 pid=
 owner=
-ended=no
 fail() {
   echo "terminals-mac: em '$step', $1" >&2
   exit 1
@@ -25,8 +25,7 @@ cp "$fake" "$work/fake-claude"
 chmod +x "$work/fake-claude"
 finish() {
   code=$?
-  [ "$ended" = yes ] || [ "$code" != 0 ] || code=1
-  if [ "$code" != 0 ]; then
+  if [ "$code" != 0 ] || [ -z "$whole" ]; then
     screencapture -x "$shots/failed-terminal-$which.png" || true
     tail -n 30 "$HOME/Library/Logs/Bridge/bridge.log" >&2 || true
   fi
@@ -34,7 +33,7 @@ finish() {
   [ -z "$owner" ] || pkill -f "$owner" 2>/dev/null || true
   for id in $(field id); do "$claude" rm "$id" >/dev/null || true; done
   rm -rf "${work:?}" "$claude"
-  exit "$code"
+  [ -n "$whole" ] || exit 1
 }
 trap finish EXIT
 printf '#!/bin/sh\nKB_FAKE_CLAUDE_HOME="%s" exec "%s" "$@"\n' "$work/casa" "$work/fake-claude" >"$claude"
@@ -185,4 +184,4 @@ fi
 step="$name: a sessão fecha"
 for id in $(field id); do "$claude" rm "$id" >/dev/null; done
 press gone "Ir pro terminal"
-ended=yes
+whole=yes
