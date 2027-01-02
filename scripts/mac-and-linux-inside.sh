@@ -12,7 +12,12 @@ fail() {
   tail -n 60 "$work"/log/*.log >&2 || true
   exit 1
 }
-trap 'pkill -f "$work/bin/" || true; [ -n "$whole" ] || exit 1' EXIT
+stop() {
+  pkill -f "$work/bin/" || true
+  ssh -q -S /run/kb-mac/line -O exit mac 2>/dev/null || true
+  for job in $(jobs -p); do kill "$job" 2>/dev/null || true; done
+}
+trap 'stop; [ -n "$whole" ] || exit 1' EXIT
 mkdir -p "$work/bin" "$work/log" "$work/caddy" "$work/computers"
 cp /opt/kb-mac/linux/* "$work/bin/"
 chmod 755 "$work" "$work/computers" "$work/bin" "$work/bin/"*
@@ -33,7 +38,7 @@ step "mandar no Mac, por fora das duas redes"
 install -d -o kb -g kb -m 700 /run/kb-mac
 install -o kb -g kb -m 600 /opt/kb-mac/linux/mac-key /run/kb-mac/key
 runs_here=(setpriv --reuid kb --regid kb --init-groups env HOME=/home/kb)
-"${runs_here[@]}" ssh -q -f -N -M -S /run/kb-mac/line -i /run/kb-mac/key -p 2200 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$(cat /opt/kb-mac/linux/mac-user)@10.0.2.2" || fail "o Linux não manda no Mac"
+"${runs_here[@]}" ssh -q -f -N -M -S /run/kb-mac/line -i /run/kb-mac/key -p 2200 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$(cat /opt/kb-mac/linux/mac-user)@10.0.2.2" </dev/null >/dev/null 2>&1 || fail "o Linux não manda no Mac"
 on_mac() { "${runs_here[@]}" "$work/bin/on-the-mac.sh" "$mac/home" 0 "$@"; }
 [ "$(on_mac uname -s)" = Darwin ] || fail "quem responde não é um Mac"
 
