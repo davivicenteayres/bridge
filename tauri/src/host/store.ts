@@ -35,6 +35,7 @@ import {
   type Step,
   type Stuck,
   type Unasked,
+  isSilence,
   noCodeLine,
   type HostCode,
   type KeptAside,
@@ -66,6 +67,7 @@ export type HostView = {
   lists: Readonly<Record<string, HostList>>;
   listedAt: Readonly<Record<string, number>>;
   problems: Readonly<Record<string, string>>;
+  silent: readonly string[];
   withoutClaude: readonly string[];
   looking: readonly string[];
   twoAwake: readonly string[];
@@ -212,6 +214,7 @@ const nothing: HostView = {
   lists: {},
   listedAt: {},
   problems: {},
+  silent: [],
   withoutClaude: [],
   looking: [],
   twoAwake: [],
@@ -544,6 +547,10 @@ export class HostStore {
             problems,
           }
         : { problems: { ...problems, [machine]: lineOf(errand) } }),
+      silent: [
+        ...this.view.silent.filter((one) => one !== machine),
+        ...(isSilence(errand.ended) ? [machine] : []),
+      ],
       withoutClaude: [
         ...this.view.withoutClaude.filter((one) => one !== machine),
         ...(isWithoutClaude(errand.ended) ? [machine] : []),
