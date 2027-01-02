@@ -225,6 +225,14 @@ export const settingsWindows = {
       : `Windows Settings couldn't be opened: ${why}`,
   noticesOnlyWindows: (): string =>
     now() === "pt" ? "Isto é das Configurações do Windows." : "This is in Windows Settings.",
+  logNotMade: (): string =>
+    now() === "pt"
+      ? "Não deu para criar a pasta do log. Veja se há espaço no disco e tente de novo."
+      : "The log folder couldn't be created. Make sure the disk has free space and try again.",
+  logNotOpened: (): string =>
+    now() === "pt"
+      ? "Não deu para abrir a pasta do log. Abra-a pelo Explorador de Arquivos: o caminho está aqui em cima."
+      : "The log folder couldn't be opened. Open it in File Explorer: the path is right above.",
 };
 
 export const settingsFolders = {

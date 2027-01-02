@@ -620,6 +620,28 @@ pub mod settings_windows {
             Language::En => "This is in Windows Settings.",
         }
     }
+    #[must_use]
+    pub fn log_not_made() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Não deu para criar a pasta do log. Veja se há espaço no disco e tente de novo."
+            }
+            Language::En => {
+                "The log folder couldn't be created. Make sure the disk has free space and try again."
+            }
+        }
+    }
+    #[must_use]
+    pub fn log_not_opened() -> &'static str {
+        match language::now() {
+            Language::Pt => {
+                "Não deu para abrir a pasta do log. Abra-a pelo Explorador de Arquivos: o caminho está aqui em cima."
+            }
+            Language::En => {
+                "The log folder couldn't be opened. Open it in File Explorer: the path is right above."
+            }
+        }
+    }
 }
 
 pub mod settings_folders {

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use bridge_core::log::place::{open_outcome, open_request, shown_folder};
 use bridge_core::log::{self, Area, BridgeLog, Level, LoggingRunner, PageFont, page_font_line};
+use bridge_core::words::settings::settings_windows;
 use bridge_core::{CommandRunner, Computer, ProcessRunner};
 use tauri::State;
 
@@ -77,13 +78,19 @@ pub fn log_folder(place: State<'_, LogPlace>) -> Option<String> {
 #[tauri::command]
 pub async fn open_log(place: State<'_, LogPlace>) -> Result<(), String> {
     let Some(file) = place.log.file() else {
-        return Err("A Bridge não achou onde gravar o log neste computador.".to_owned());
+        return Err(settings_windows::no_log().to_owned());
     };
     let Some(runner) = &place.runner else {
         return Ok(());
     };
-    std::fs::create_dir_all(file.folder())
-        .map_err(|error| format!("Não deu pra criar a pasta do log: {error}"))?;
+    std::fs::create_dir_all(file.folder()).map_err(|error| {
+        log::write(
+            Level::Error,
+            Area::App,
+            &format!("Não deu pra criar a pasta do log: {error}"),
+        );
+        settings_windows::log_not_made().to_owned()
+    })?;
     let computer = Computer::current();
     let root = std::env::var("SystemRoot").ok();
     let request = open_request(computer, file, root.as_deref())?;

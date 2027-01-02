@@ -1,9 +1,10 @@
 use std::path::Path;
 use std::time::Duration;
 
-use super::{Area, LogFile, text};
+use super::{Area, Level, LogFile, text, write};
 use crate::command::{CommandRequest, CommandResult};
 use crate::computer::Computer;
+use crate::words::settings::settings_windows;
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -50,7 +51,12 @@ pub fn open_request(
                 .filter(|root| !root.is_empty())
                 .unwrap_or(r"C:\Windows");
             if folder.contains('"') {
-                return Err("A pasta do log tem aspas no caminho: não dá pra abrir.".to_owned());
+                write(
+                    Level::Error,
+                    Area::App,
+                    "A pasta do log tem aspas no caminho.",
+                );
+                return Err(settings_windows::log_not_opened().to_owned());
             }
             let folder = match folder.trim_end_matches('\\') {
                 trimmed if trimmed.ends_with(':') => folder.as_str(),
@@ -75,7 +81,9 @@ pub fn open_outcome(computer: Computer, result: &CommandResult) -> Result<(), St
     }
     let why = text::first_line(&result.stderr);
     let why = why.as_deref().unwrap_or("sem mensagem de erro");
-    Err(format!("Não deu pra abrir a pasta do log: {why}"))
+    let line = format!("Não deu pra abrir a pasta do log: {why}");
+    write(Level::Error, Area::App, &line);
+    Err(settings_windows::log_not_opened().to_owned())
 }
 
 #[cfg(test)]
@@ -88,6 +96,7 @@ mod tests {
     use crate::command::CommandResult;
     use crate::computer::Computer;
     use crate::log::{Area, LogFile};
+    use crate::words::settings::settings_windows;
 
     #[test]
     fn the_folder_is_shown_the_way_a_person_can_paste_it() {
@@ -185,7 +194,7 @@ mod tests {
         assert_eq!(raw(r"D:\"), Ok(r#""D:\""#.to_owned()));
         assert_eq!(
             raw(r#"C:\Users\dev" /select,C:\Windows"#),
-            Err("A pasta do log tem aspas no caminho: não dá pra abrir.".to_owned())
+            Err(settings_windows::log_not_opened().to_owned())
         );
     }
 
@@ -199,10 +208,7 @@ mod tests {
                 -1,
                 "não consegui rodar explorer.exe: não achei\nmais"
             )),
-            Err(
-                "Não deu pra abrir a pasta do log: não consegui rodar explorer.exe: não achei"
-                    .to_owned()
-            )
+            Err(settings_windows::log_not_opened().to_owned())
         );
         assert_eq!(
             open_outcome(Computer::Mac, &CommandResult::success("")),
@@ -210,7 +216,7 @@ mod tests {
         );
         assert_eq!(
             open_outcome(Computer::Mac, &CommandResult::failure(1, "")),
-            Err("Não deu pra abrir a pasta do log: sem mensagem de erro".to_owned())
+            Err(settings_windows::log_not_opened().to_owned())
         );
     }
 }

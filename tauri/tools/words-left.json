@@ -160,6 +160,11 @@
       "A página carregou ({address}).",
       "A página começou a carregar ({address})."
     ],
+    "tauri/core/src/log/place.rs": [
+      "A pasta do log tem aspas no caminho.",
+      "sem mensagem de erro",
+      "Não deu pra abrir a pasta do log: {why}"
+    ],
     "tauri/core/src/log/run.rs": [
       "{what} abriu (pid {pid}).",
       "Fechando: {reason}.",
@@ -269,6 +274,7 @@
       "a segunda instância do pipe do elo não abriu: {error:?}",
       "não existe neste computador"
     ],
+    "tauri/src-tauri/src/log_place.rs": ["Não deu pra criar a pasta do log: {error}"],
     "tauri/src-tauri/src/main.rs": [
       "(demonstração)",
       "Bridge {} no {place}{mode}",
@@ -364,11 +370,6 @@
       "Agente inválido: {session_id}",
       "Devolver o assento de @{}"
     ],
-    "tauri/core/src/log/place.rs": [
-      "A pasta do log tem aspas no caminho: não dá pra abrir.",
-      "sem mensagem de erro",
-      "Não deu pra abrir a pasta do log: {why}"
-    ],
     "tauri/core/src/stamp.rs": ["data fora do ISO 8601: {text}"],
     "tauri/core/src/themes.rs": [
       "um token se repete",
@@ -401,10 +402,6 @@
       "a página do login não abriu: {why}",
       "a tela não ouviu o bridge-host: {why}",
       "não conheço essa conta."
-    ],
-    "tauri/src-tauri/src/log_place.rs": [
-      "A Bridge não achou onde gravar o log neste computador.",
-      "Não deu pra criar a pasta do log: {error}"
     ],
     "tauri/src-tauri/src/mac_moves.rs": ["o andamento da ação no Mac não chegou à tela: {error}"],
     "tauri/src/design/themes.ts": [
@@ -445,7 +442,7 @@
   },
   "code": {
     "Sources/BridgeCore/AgentMessage.swift": ["Sent your prompt to the background session ({})"],
-    "Sources/BridgeCore/AgentRole.swift": ["nome", "lançador"],
+    "Sources/BridgeCore/AgentRole.swift": ["nome", "lançador", "explorador"],
     "Sources/BridgeCore/BackgroundSessions.swift": [
       "$ErrorActionPreference = 'Stop' [Console]::OutputEncoding = [Text.Encoding]::UTF8 $job = [Text.Encod"
     ],
@@ -512,7 +509,7 @@
     "tauri/core/src/language.rs": ["pt"],
     "tauri/core/src/log/mod.rs": ["ponte", "elo"],
     "tauri/core/src/log/run.rs": ["sair"],
-    "tauri/core/src/roles.rs": ["nome", "lançador"],
+    "tauri/core/src/roles.rs": ["nome", "lançador", "explorador"],
     "tauri/core/src/sessions/message.rs": ["Sent your prompt to the background session"],
     "tauri/core/src/settings.rs": ["movimento"],
     "tauri/core/src/text_size.rs": ["pequeno", "grande", "maior", "completo", "reduzido"],
