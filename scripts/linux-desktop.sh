@@ -19,6 +19,7 @@ fail() {
 ns() { sudo ip netns exec "$@"; }
 finish() {
   sudo pkill -f "$bin/" || true
+  [ -n "$whole" ] || [ -z "${session:-}" ] || picture at-the-fall || true
   [ -n "$whole" ] || sudo journalctl -b --no-pager _UID="$(id -u "$who" 2>/dev/null || echo 0)" | grep -iE 'bridge|polkit|keyring|gcr' | tail -n 40 >&2 || true
   rm -rf "${work:?}" || true
   [ -n "$whole" ] || exit 1
@@ -47,12 +48,13 @@ if sudo -l -U "$who" | grep -q 'may run'; then fail "a pessoa da prova tem sudo"
 sessions() { loginctl list-sessions --no-legend | awk -v who="$who" '$3 == who {print $1}' | while read -r it; do [ "$(loginctl show-session "$it" -p Class --value)" != user ] || echo "$it"; done; }
 as() { sudo -u "$who" env -i "${session[@]}" "$@"; }
 enters() {
+  local shell=
   sudo systemctl restart gdm3
   for _ in {1..90}; do
     [ -n "$(sessions)" ] && shell=$(pgrep -u "$who" -n -x gnome-shell) && break
     sleep 1
   done
-  [ -n "${shell:-}" ] || return 1
+  [ -n "$shell" ] || return 1
   sleep 10
   mapfile -d '' -t session < <(sudo cat "/proc/$(pgrep -u "$who" -n -x gnome-shell)/environ")
   as gsettings set org.gnome.desktop.interface toolkit-accessibility true
@@ -88,7 +90,6 @@ for it in under(Atspi.get_desktop(0)):
     if it.get_role() == Atspi.Role.TERMINAL:
         print(Atspi.Text.get_text(it, 0, Atspi.Text.get_character_count(it)))
 P
-chmod 644 "$work/reads.py"
 picture() { as import -window root png:- >"$shots/linux-$1.png"; }
 service() {
   local all
@@ -112,7 +113,7 @@ does() {
       as xdotool key Return
       ;;
     gives-up) as xdotool key ctrl+c ;;
-    reads) as python3 "$work/reads.py" ;;
+    reads) as python3 - <"$work/reads.py" ;;
     picture) picture "$rest" ;;
     agent) sudo -u "$who" env HOME="$home" "$home/.local/bin/claude" agents --json --all | jq -r --arg name "$rest" '.[] | select(.name == $name) | .sessionId' ;;
     service) service ;;
