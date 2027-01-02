@@ -1,4 +1,5 @@
-use crate::words::asking::approval;
+use crate::words::asking::{approval, asks};
+use crate::words::demo::{demo_cards, demo_says};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -76,10 +77,10 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
     ApprovalAsk {
         action: "mac.park",
         agents: 2,
-        what: "Desligar tudo no Mac".to_owned(),
+        what: asks::park().to_owned(),
         summary: vec![
-            "Estaciona 2 agentes: @b1 e @rev.".to_owned(),
-            "O Mac fica livre até você religar.".to_owned(),
+            demo_cards::parks("@b1, @rev"),
+            demo_cards::stays_free().to_owned(),
         ],
         confirms: Vec::new(),
         message: None,
@@ -89,41 +90,39 @@ pub fn demo_ask(deadline: Instant) -> ApprovalAsk {
 }
 
 pub fn demo_message_ask(deadline: Instant) -> ApprovalAsk {
+    let said = demo_says::check_the_test();
     ApprovalAsk {
         action: "session.message",
         agents: 1,
-        what: "Enviar uma mensagem pra web-server-exp no Mac".to_owned(),
+        what: asks::message("web-server-exp"),
         summary: vec![
-            "Enviar uma mensagem ao agente web-server-exp no Mac".to_owned(),
-            "Pasta: web-server".to_owned(),
-            "Preset: Explorer (age sem pedir confirmação)".to_owned(),
-            "Mensagem de 35 caracteres".to_owned(),
+            demo_cards::to_agent("web-server-exp"),
+            demo_cards::folder("web-server"),
+            demo_cards::skips("Explorer"),
+            demo_cards::size(&said.chars().count().to_string()),
         ],
         confirms: Vec::new(),
-        message: Some(Message::new("Confere o teste e me diz se passou.")),
+        message: Some(Message::new(said)),
         text: "kiwibridge-elo-action-v1\naction:session.message\nnonce:demonstracao\n".to_owned(),
         deadline,
     }
 }
 
 pub fn demo_start_ask(deadline: Instant) -> ApprovalAsk {
-    let mut message = String::from("Oi! Revisa o projeto e me diz o que falta.\n");
+    let mut message = format!("{}\n", demo_cards::review());
     for step in 1..=20 {
-        message.push_str(&format!(
-            "\n{step}. Confere a parte {step} e anota o que achar."
-        ));
+        message.push('\n');
+        message.push_str(&demo_cards::review_step(&step.to_string()));
     }
-    message.push_str("\n\nFim da mensagem.");
+    message.push_str("\n\n");
+    message.push_str(demo_cards::message_end());
     ApprovalAsk {
         action: "session.start",
         agents: 1,
-        what: "Abrir um agente Builder na pasta padrão do Mac".to_owned(),
+        what: asks::start_preset("Builder", asks::in_default()),
         summary: vec![
-            "Nome: b-1".to_owned(),
-            format!(
-                "Com mensagem inicial, de {} caracteres",
-                message.chars().count()
-            ),
+            demo_cards::named("b-1"),
+            demo_cards::first_message(&message.chars().count().to_string()),
         ],
         confirms: vec![trust_words().to_owned()],
         message: Some(Message::new(message)),

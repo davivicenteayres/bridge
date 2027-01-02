@@ -24,13 +24,12 @@ enum ReadOutsideGate {
 
     static func problem(_ version: [Int]?, on device: SessionDevice) -> String? {
         guard let version else {
-            return "Não deu pra saber a versão do Claude Code do \(device.label), então ele abriu sem poder consultar arquivos fora da pasta."
+            return Words.SessionErrorsOnWindows.versionUnknown(there: device.place)
         }
         guard version.lexicographicallyPrecedes(oldest) else { return nil }
         let has = version.map(String.init).joined(separator: ".")
         let needs = oldest.map(String.init).joined(separator: ".")
-        return
-            "Ele abriu sem poder consultar arquivos fora da pasta: isso pede o Claude Code \(needs) ou mais novo, e o do \(device.label) é o \(has)."
+        return Words.SessionErrorsOnWindows.versionOld(needs: needs, there: device.place, has: has)
     }
 }
 

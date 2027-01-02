@@ -12,7 +12,7 @@
     },
     {
       "session": "9c8d7e6f-0000-4000-8000-00000000a002",
-      "name": "notas",
+      "name": "notes",
       "project": "side-project",
       "kind": "interactive",
       "state": "working",
@@ -96,7 +96,7 @@
   "macSettings": {
     "liveCrossing": true,
     "stayHere": [
-      "notas-pessoais"
+      "personal-notes"
     ],
     "projectFolders": {
       "side-project": "side-project",

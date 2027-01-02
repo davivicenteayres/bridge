@@ -27,7 +27,7 @@ public actor DemoHostDesk: HostDesk {
     private let told: AsyncStream<HostEvent>.Continuation
     public enum Shows: Sendable { case stuck, big, box, orders, noClaude, nobody, silent }
     private static let code = HostTree(String(repeating: "ab", count: 20)).map {
-        HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plano.md"], others: 2))
+        HostEnded.code(HostCode(branch: "main", seen: $0, new: ["docs/plan.md"], others: 2))
     }
     private static let big: UInt64 = 180 * 1024 * 1024
     public static let orders = HostOrdersAsked(
@@ -41,7 +41,7 @@ public actor DemoHostDesk: HostDesk {
             HostClaudeChange(
                 path: ".mcp.json", kind: .added,
                 lines: [
-                    .init(.comes, "{"), .init(.comes, "  \"mcpServers\": { \"notas\": { \"command\": \"notas-mcp\" } }"), .init(.comes, "}"),
+                    .init(.comes, "{"), .init(.comes, "  \"mcpServers\": { \"notes\": { \"command\": \"notes-mcp\" } }"), .init(.comes, "}"),
                 ], come: 3, go: 0, isCut: false),
         ], secondsLeft: 600)
 
@@ -181,7 +181,7 @@ public actor DemoHostDesk: HostDesk {
         return HostAgentList(
             agents: [
                 agent("1", "web-server-b1", "web-server", .working), agent("2", "web-server-rev", "web-server", .waiting),
-                agent("3", "docs-b2", "docs", .needsYou), agent("4", "docs-notas", "docs", .waiting, terminal: true),
+                agent("3", "docs-b2", "docs", .needsYou), agent("4", "docs-notes", "docs", .waiting, terminal: true),
             ], leftOut: 0,
             presets: [
                 HostAgentList.Preset(id: "builder", name: "Builder", skipsPermissions: true),

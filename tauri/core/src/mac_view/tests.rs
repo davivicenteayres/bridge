@@ -910,7 +910,7 @@ fn a_mac_session_has_the_same_role_on_the_agents_tab_as_on_the_ponte() {
     let notes = view
         .in_terminal
         .iter()
-        .find(|line| line.label == "notas")
+        .find(|line| line.label == "notes")
         .expect("the demo Mac has notas in a terminal");
     assert_eq!(notes.role, None);
 }

@@ -6,6 +6,8 @@ struct ProjectFolder: Sendable {
     let place: String
     let git: @Sendable ([String]) async -> CommandResult
 
+    private var there: String { place == "Mac" ? Words.Places.mac : place }
+
     func leave(_ base: String) async -> Left {
         let status = await git(["status", "--porcelain", "--no-renames"])
         let gone = status.stdout.split(whereSeparator: \.isNewline).contains { $0.prefix(2).contains("D") }
@@ -14,13 +16,11 @@ struct ProjectFolder: Sendable {
     }
 
     func stayed(_ handle: String) -> String {
-        "A pasta do projeto no \(place) mudou durante a travessia, e a Bridge não apagou nada lá: as mudanças do \(handle) e as novas continuam na pasta, sem commit. "
-            + "Antes de mudar ele de computador outra vez, guarde ou descarte o que está lá."
+        Words.ProjectFolder.stayed(place: there, agent: handle)
     }
 
     func committed(over wip: String) -> String {
-        "Entrou um commit na pasta do projeto no \(place) durante a travessia. A Bridge não apagou nada: ele continua lá, "
-            + "por cima do commit dela (\(wip.prefix(10)))."
+        Words.ProjectFolder.committed(place: there, commit: "\(wip.prefix(10))")
     }
 
     func keepBeforeUndoing(_ a: CrossingAgent, _ code: CodeSnapshot, _ was: MacCheckout) async throws(Unsaved) -> String? {
@@ -36,8 +36,7 @@ struct ProjectFolder: Sendable {
                 "kiwibridge: guardado antes de desfazer \(a.sessionID)",
             ])
         _ = try await lines(["update-ref", "refs/kiwibridge/guardado/\(a.sessionID)/\(kept.prefix(10))", kept])
-        return "A pasta do projeto no \(place) mudou durante a travessia. Antes de desfazer, a Bridge guardou tudo o que estava nela: "
-            + "pra ver, rode `git show \(kept.prefix(10))` nessa pasta."
+        return Words.ProjectFolder.kept(place: there, commit: "\(kept.prefix(10))")
     }
 
     static func joined(_ why: String, _ kept: String?) -> String { kept.map { "\(why). \($0)" } ?? why }
@@ -49,7 +48,7 @@ struct ProjectFolder: Sendable {
     struct Unsaved: Error { let why: String }
 
     private func one(_ arguments: [String]) async throws(Unsaved) -> String {
-        guard let first = try await lines(arguments).first, MacCrossingSide.isSHA(first) else { throw Unsaved(why: "saída inesperada do git") }
+        guard let first = try await lines(arguments).first, MacCrossingSide.isSHA(first) else { throw Unsaved(why: Words.ProjectFolder.oddGit) }
         return first
     }
 

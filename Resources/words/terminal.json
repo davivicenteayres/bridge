@@ -41,6 +41,10 @@
     "notWritten": {
       "pt": "Não consegui gravar o arquivo que abre o terminal: {why}",
       "en": "Bridge couldn't save the file that opens the terminal: {why}"
+    },
+    "allow": {
+      "pt": "Pra levar você até a aba do terminal onde um agente roda.",
+      "en": "To take you to the terminal tab where an agent is running."
     }
   },
   "toTerminalOnWindows": {

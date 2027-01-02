@@ -884,5 +884,23 @@
       "pt": "A Bridge tentou te levar de volta pro Windows, mas não deu e desfez tudo: você continua no Mac, em {folder}, com o código como estava. Continue de onde parou.",
       "en": "Bridge tried to move you back to Windows, but it didn't work and everything was undone: you are still on the Mac, in {folder}, with the code as it was. Pick up where you left off."
     }
+  },
+  "projectFolder": {
+    "stayed": {
+      "pt": "A pasta do projeto no {place} mudou durante a travessia, e a Bridge não apagou nada lá: as mudanças do {agent} e as novas continuam na pasta, sem commit. Antes de mudar ele de computador outra vez, guarde ou descarte o que está lá.",
+      "en": "The project folder on {place} changed during the move, and Bridge deleted nothing there: {agent}'s changes and the new ones are still in the folder, not committed. Before you move this agent again, save or discard what is there."
+    },
+    "committed": {
+      "pt": "Entrou um commit na pasta do projeto no {place} durante a travessia. A Bridge não apagou nada: ele continua lá, por cima do commit dela ({commit}).",
+      "en": "A commit was added to the project folder on {place} during the move. Bridge deleted nothing: it is still there, on top of Bridge's own commit ({commit})."
+    },
+    "kept": {
+      "pt": "A pasta do projeto no {place} mudou durante a travessia. Antes de desfazer, a Bridge guardou tudo o que estava nela: pra ver, rode `git show {commit}` nessa pasta.",
+      "en": "The project folder on {place} changed during the move. Before undoing, Bridge saved everything in it: to see it, run `git show {commit}` in that folder."
+    },
+    "oddGit": {
+      "pt": "saída inesperada do git",
+      "en": "unexpected output from git"
+    }
   }
 }

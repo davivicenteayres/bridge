@@ -38,6 +38,9 @@ extension Words {
         public static func notWritten(why: String) -> String {
             Language.now == .pt ? "Não consegui gravar o arquivo que abre o terminal: \(why)" : "Bridge couldn't save the file that opens the terminal: \(why)"
         }
+        public static var allow: String {
+            Language.now == .pt ? "Pra levar você até a aba do terminal onde um agente roda." : "To take you to the terminal tab where an agent is running."
+        }
     }
 }
 

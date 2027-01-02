@@ -10,6 +10,10 @@ on:
         description: Rodar também o job do Mac. Sem ele é um ensaio, que não vale pra merge
         type: boolean
         default: true
+      english:
+        description: Ler também todas as telas do Mac em inglês, nos dois tamanhos de texto. É para o commit que vai ser publicado, e precisa do Mac
+        type: boolean
+        default: false
       accounts:
         description: O servidor de contas do instalador do Windows, como https://bridge.exemplo.com. Fica à vista no log. Vazio, o app sai sem login
         type: string
@@ -40,6 +44,7 @@ jobs:
     outputs:
       tauri: ${{ steps.decide.outputs.tauri }}
       mac: ${{ steps.mac.outputs.mac }}
+      english: ${{ github.event_name == 'workflow_dispatch' && inputs.english }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +96,10 @@ jobs:
         run: scripts/check-conflict-markers.sh
       - name: ci rules
         run: scripts/test-ci-rules.sh
+      - name: no compiled Python and no path of a real account
+        run: scripts/test-check-private-paths.sh && scripts/check-private-paths.sh
+      - name: the reader of the English screens catches Portuguese
+        run: scripts/test-find-portuguese.sh
       - name: version
         run: scripts/test-version.sh
       - name: page waits
@@ -279,6 +288,47 @@ jobs:
           path: ${{ runner.temp }}/mac-tree.txt
           if-no-files-found: error
           retention-days: 7
+
+  mac-english:
+    name: mac / english
+    needs: [changes, mac]
+    if: ${{ !cancelled() && needs.changes.outputs.english == 'true' && needs.mac.outputs.app == 'success' }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-to-print-${{ env.SMOKE_SHA }}
+          path: build/to-print
+      - name: the app the Mac job built
+        run: |
+          (cd build/to-print && shasum -a 256 -c ./*.sha256)
+          mkdir -p build/app.noindex
+          ditto -x -k build/to-print/*.zip build/app.noindex
+          codesign --verify --deep --strict build/app.noindex/Bridge.app
+      - name: every screen of the demo in English, no Portuguese and nothing cut
+        id: english
+        env:
+          PRINTS_LANGUAGE: en
+        run: scripts/prints-app.sh all
+      - name: the same with the largest text
+        if: ${{ !cancelled() && steps.english.outcome != 'skipped' }}
+        env:
+          PRINTS_LANGUAGE: en
+          PRINTS_TEXT_SIZE: maximo
+        run: scripts/prints-app.sh all
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: prints-mac-english-${{ env.SMOKE_SHA }}
+          path: build/prints-en*
+          if-no-files-found: ignore
+          retention-days: 30
 
   tauri-build:
     name: tauri / build
@@ -625,6 +675,40 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  tauri-english:
+    name: tauri / english ${{ matrix.size }}
+    needs: [changes, tauri-build]
+    if: needs.changes.outputs.tauri == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [padrao, maximo]
+    env:
+      SMOKE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tauri-windows-app-${{ env.SMOKE_SHA }}
+          path: tauri/target/release
+      - name: every screen of the demo in English, no Portuguese and nothing cut
+        shell: pwsh
+        run: ./scripts/english-windows.ps1 -App tauri/target/release/bridge.exe -Shots tauri/target/english -Size ${{ matrix.size }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: tauri-windows-english-${{ matrix.size }}-${{ env.SMOKE_SHA }}
+          path: tauri/target/english
+          if-no-files-found: ignore
+          retention-days: 30
+
   tauri-smoke:
     name: tauri / smoke
     needs: [changes, tauri-build]
@@ -926,7 +1010,7 @@ jobs:
 
   ci-ok:
     name: ${{ github.event_name == 'workflow_dispatch' && !inputs.mac && 'ensaio sem Mac, não vale pra merge' || 'ci-ok' }}
-    needs: [changes, static, mac, mac-prints, tauri-build, tauri-buttons, tauri-checks, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
+    needs: [changes, static, mac, mac-prints, mac-english, tauri-build, tauri-buttons, tauri-checks, tauri-english, tauri-login, tauri-smoke, tauri-update, tauri-weigh, prints, host, host-mac]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

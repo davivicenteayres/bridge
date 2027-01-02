@@ -95,6 +95,7 @@ test("nobody keeps a phrase that no screen says", () => {
     rust: sources("tauri/core", "tauri/src-tauri", "tauri/host"),
     typed: sources("tauri/src"),
   };
+  const packed = sources("scripts/build-app.sh");
   for (const [area, all] of Object.entries(targets)) {
     for (const [section, phrases] of Object.entries(read(area))) {
       for (const key of Object.keys(phrases)) {
@@ -102,7 +103,8 @@ test("nobody keeps a phrase that no screen says", () => {
           if (target === "swift") return code.swift.includes(`${swiftName(section)}.${key}`);
           return code[target].includes(target === "rust" ? `::${snake(key)}(` : `.${key}`);
         });
-        expect(said, `${area}.${section}.${key}`).toBe(true);
+        const isPacked = packed.includes(`"${section}.${key}.$1"`);
+        expect(said || isPacked, `${area}.${section}.${key}`).toBe(true);
       }
     }
   }

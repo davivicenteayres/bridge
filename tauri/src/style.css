@@ -947,6 +947,10 @@ dialog > .window-buttons {
   text-overflow: ellipsis;
 }
 
+.preset-who > span:nth-child(2) > .secondary {
+  white-space: normal;
+}
+
 .dot.orange {
   background: var(--orange);
 }
@@ -1668,7 +1672,7 @@ dialog > .window-buttons {
 
 .history-agents {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(210px * var(--text-scale))), 1fr));
   gap: 8px;
 }
 

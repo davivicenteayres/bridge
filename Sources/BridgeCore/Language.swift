@@ -33,6 +33,20 @@ public enum Language: String, Sendable, Codable, CaseIterable {
         try $asked.withValue(language, operation: say)
     }
 
+    public static let macPrefers = Locale.preferredLanguages
+
+    static func first(_ language: Language, of preferred: [String]) -> [String] {
+        let same = preferred.filter { $0.lowercased().split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) == language.rawValue }
+        return (same.isEmpty ? [language == .pt ? "pt-BR" : "en"] : same) + preferred.filter { !same.contains($0) }
+    }
+
+    public func speaksForTheMac(_ defaults: UserDefaults = .standard) {
+        let wanted = Self.first(self, of: Self.macPrefers)
+        var told = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        told["AppleLanguages"] = wanted
+        defaults.setVolatileDomain(told, forName: UserDefaults.argumentDomain)
+    }
+
     public var locale: Locale { Locale(identifier: self == .pt ? "pt_BR" : "en_US") }
 
     public static func clock(_ at: Date, _ calendar: Calendar = .current) -> String {
@@ -76,11 +90,11 @@ public enum LanguageChoice: String, Sendable, CaseIterable {
 
     public static var folder: URL { URL.applicationSupportDirectory.appending(path: "KiwiBridge") }
 
-    public func speaks(preferred: [String] = Locale.preferredLanguages) -> Language {
+    public func speaks(preferred: [String] = Language.macPrefers) -> Language {
         Language.speaks(saved: rawValue, hadBridge: false, preferred: preferred)
     }
 
-    public func choose(_ defaults: UserDefaults = .standard, preferred: [String] = Locale.preferredLanguages) {
+    public func choose(_ defaults: UserDefaults = .standard, preferred: [String] = Language.macPrefers) {
         Language.speak(speaks(preferred: preferred))
         defaults.set(rawValue, forKey: Self.key)
     }

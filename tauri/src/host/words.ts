@@ -1,6 +1,7 @@
 import pairs from "../../../Resources/words/host.json";
 import { shownValues, type Shown } from "../agents.ts";
 import { clock, day, spokenOf } from "../words/language.ts";
+import { sessionErrors } from "../words/opening.ts";
 import { people } from "../words/shared.ts";
 
 const bundled = spokenOf(pairs);
@@ -831,12 +832,10 @@ export const keptAsideLine = ({ name, folder, commit }: KeptAside) =>
 
 export const twoAwakeLine = (shown: HostShown) => fill(ends.twoAwake, shown);
 
-export const shortName =
-  "Nome de agente inválido: use letras, números, ponto, - e _ (até 64), começando com letra ou número.";
-
 export function nameProblem(name: string, isOpening: boolean): string | null {
-  if (isOpening) return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) ? null : shortName;
-  if (name.startsWith("-")) return "O nome não pode começar com “-”.";
-  if ([...name].length > 80) return "O nome pode ter até 80 caracteres.";
-  return /\p{Cc}/u.test(name) ? "O nome tem um caractere que não dá pra usar." : null;
+  if (isOpening)
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name) ? null : sessionErrors.invalidName();
+  if (name.startsWith("-")) return sessionErrors.nameDash();
+  if ([...name].length > 80) return sessionErrors.nameLong();
+  return /\p{Cc}/u.test(name) ? sessionErrors.nameControl() : null;
 }

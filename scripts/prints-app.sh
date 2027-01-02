@@ -10,6 +10,21 @@ esac
 app="build/app.noindex/Bridge.app"
 bin="$app/Contents/MacOS/KiwiBridge"
 shots="build/prints"
+language=${PRINTS_LANGUAGE:-pt}
+case $language in
+  pt) ;;
+  en) shots="build/prints-en" ;;
+  *) echo "prints-app: PRINTS_LANGUAGE é pt ou en, e veio '$language'." >&2; exit 2 ;;
+esac
+larger=${PRINTS_TEXT_SIZE:-}
+case $larger in
+  "") ;;
+  maximo) shots+="-maximo" ;;
+  *) echo "prints-app: PRINTS_TEXT_SIZE é maximo ou nada, e veio '$larger'." >&2; exit 2 ;;
+esac
+planted="Esquecer este computador para sempre, sem deixar nada guardado"
+wrong=
+taken=
 sha=${SMOKE_SHA:-$(git rev-parse HEAD)}
 if ! [[ $sha =~ ^[0-9a-f]{7,40}$ ]]; then
   echo "prints-app: SMOKE_SHA devia ser um sha do git, e é '$sha'." >&2
@@ -35,10 +50,47 @@ if [ -z "$only_names" ]; then
   swiftc -O scripts/window-fits.swift -o "$tools/window-fits"
   swiftc -O scripts/open-list.swift -o "$tools/open-list"
   swiftc -O scripts/choose-photo.swift -o "$tools/choose-photo"
+  swiftc -O scripts/read-window.swift -o "$tools/read-window"
+  swiftc -O scripts/read-picture.swift -o "$tools/read-picture"
   cp Resources/AppIcon-flat.png "$tools/photo.png"
 fi
 list=
 photo=
+says() {
+  "$tools/read-window" "$pid" >"$1.txt"
+  "$tools/read-picture" "$1" ${2:+"$2"} >"$1.cut.txt"
+  python3 scripts/find-portuguese.py "$name" "$1.txt" "$1.cut.txt" 2>&1
+}
+counterproof() {
+  swiftc -O scripts/press.swift -o "$tools/press"
+  "$tools/press" "$pid" type Name "$planted"
+  plant="$shots/counterproof.png"
+  screencapture -x "$plant"
+  if caught=$(says "$plant" "$planted") || [[ $caught != *"'$planted' tem palavras em português"* || $caught != *"'$planted' está cortado"* ]]; then
+    echo "prints-app: pus '$planted' no nome de um preset e, cortada, na imagem, e a prova não apanhou as duas coisas. Disse: $caught" >&2
+    wrong+="contraprova "
+    return 0
+  fi
+  echo "prints-app: a frase em português posta de propósito foi apanhada, e cortada também."
+}
+system_speaks() {
+  open -n "$app" --args --demo --section agents --demo-light --demo-language pt
+  pid=
+  speaks=
+  for ((i = 0; i < 100; i++)); do
+    pid=$(pgrep -n -f "$bin.*--demo-language pt$" || true)
+    [ -z "$pid" ] || "$tools/read-window" "$pid" >"$shots/system-pt.txt" 2>/dev/null || true
+    if grep -qx "Editar" "$shots/system-pt.txt" 2>/dev/null; then speaks=1 && break; fi
+    sleep 0.2
+  done
+  [ -z "$pid" ] || kill "$pid"
+  if [ -z "$speaks" ]; then
+    echo "prints-app: com a Bridge em português num macOS em inglês, os menus deviam estar em português." >&2
+    wrong+="menus-em-português "
+  else
+    echo "prints-app: com a Bridge em português num macOS em inglês, os menus estão em português."
+  fi
+}
 shoot() {
   section=$1
   theme=$2
@@ -48,10 +100,17 @@ shoot() {
     pairs) in_pairs "$name" || return 0 ;;
     rest) ! in_pairs "$name" || return 0 ;;
   esac
+  if [ -n "$larger" ]; then
+    key="|$section $* $list$photo|"
+    [[ $* != *--demo-color-theme* && $* != *--demo-text-size* && $taken != *"$key"* ]] || return 0
+    taken+=$key
+    set -- "$@" --demo-text-size "$larger"
+  fi
   if [ -n "$only_names" ]; then
     echo "$name"
     return 0
   fi
+  [ "$language" = pt ] || set -- "$@" --demo-language "$language"
   extra=${*:+ $*}
   open -n --stdout "$log" --stderr "$log" "$app" --args --demo --section "$section" "--demo-$theme" "$@"
   pid=
@@ -97,6 +156,10 @@ shoot() {
   if ! screencapture -x "$shot" || [ ! -s "$shot" ]; then
     echo "prints-app: o screencapture não gravou $shot (falta a permissão de gravar a tela no runner?)." >&2
     exit 1
+  fi
+  if [ "$language" = en ]; then
+    said=$(says "$shot") || { wrong+="$name "; echo "$said" >&2; }
+    [ "$name" != "bridge-mac-presets-light-$sha.png" ] || counterproof
   fi
   kill "$pid"
   for ((i = 0; i < 50; i++)); do
@@ -180,6 +243,7 @@ for theme in light dark; do
   shoot settings "$theme" "bridge-mac-erase-ask-$theme-$sha.png" --demo-scroll-to erase --demo-erase
 done
 list="Pasta padrão"
+[ "$language" = pt ] || list="Default folder"
 for computer in mac windows; do
   shoot agents light "bridge-mac-new-agent-$computer-$sha.png" --demo-new-agent "$computer"
 done
@@ -215,4 +279,9 @@ for word in joinNumbers joinConfirm joinDone; do
 done
 shoot agents dark "bridge-mac-first-welcome-dark-maximo-$sha.png" --demo-narrow --demo-text-size maximo --demo-first-open film --demo-first-open-at 24
 [ -z "$only_names" ] || exit 0
+[ "$language" = pt ] || system_speaks
+if [ -n "$wrong" ]; then
+  echo "prints-app: em inglês, a demonstração do Mac ainda mostra português ou texto cortado, ou a contraprova falhou, em: $wrong" >&2
+  exit 1
+fi
 echo "prints-app: $(find "$shots" -name "*.png" | wc -l | tr -d ' ') prints da Bridge do Mac em $shots ($part), no macOS $(sw_vers -productVersion)."

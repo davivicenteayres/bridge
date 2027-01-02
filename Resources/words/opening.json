@@ -353,6 +353,18 @@
     "inWorktree": {
       "pt": "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá",
       "en": "it works in a Claude Code worktree, and removing it from the list could delete what is there"
+    },
+    "nameDash": {
+      "pt": "O nome não pode começar com “-”.",
+      "en": "The name can't start with “-”."
+    },
+    "nameLong": {
+      "pt": "O nome pode ter até 80 caracteres.",
+      "en": "The name can have up to 80 characters."
+    },
+    "nameControl": {
+      "pt": "O nome tem um caractere que não dá pra usar.",
+      "en": "The name has a character that can't be used."
     }
   },
   "sessionErrorsOnMac": {
@@ -371,6 +383,14 @@
     "noWindowsJob": {
       "pt": "não consegui montar o pedido pro Windows",
       "en": "Bridge couldn't build the request for Windows"
+    },
+    "inTime": {
+      "pt": "sem resposta em tempo",
+      "en": "no answer in time"
+    },
+    "powerShell": {
+      "pt": "O PowerShell do Windows saiu com erro {code}",
+      "en": "PowerShell on Windows ended with error {code}"
     }
   },
   "sessionErrorsOnWindows": {

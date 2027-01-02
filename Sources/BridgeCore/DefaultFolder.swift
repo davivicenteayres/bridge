@@ -19,7 +19,7 @@ public enum DefaultFolderProblem: Error, Sendable, Equatable, CustomStringConver
 }
 
 extension SessionDevice {
-    fileprivate var place: String { self == .mac ? Words.Places.mac : Words.Places.windows }
+    var place: String { self == .mac ? Words.Places.mac : Words.Places.windows }
 }
 
 public struct DefaultFolderStore: Sendable {

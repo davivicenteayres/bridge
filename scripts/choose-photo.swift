@@ -49,15 +49,16 @@ guard arguments.count == 3, let pid = Int32(arguments[1]) else { stop("uso: choo
 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else { stop("escreve no teclado de quem estiver aqui: só corre no CI.") }
 guard AXIsProcessTrusted() else { stop("este processo não tem a permissão de Acessibilidade.") }
 let app = AXUIElementCreateApplication(pid)
-func button(_ name: String) -> AXUIElement? {
+func button(_ names: [String]) -> AXUIElement? {
     find(app) { element in
-        role(element) == kAXButtonRole && [kAXTitleAttribute, kAXDescriptionAttribute].contains { read(element, $0) as? String == name }
+        role(element) == kAXButtonRole && [kAXTitleAttribute, kAXDescriptionAttribute].contains { (read(element, $0) as? String).map(names.contains) == true }
     }
 }
 func panel() -> AXUIElement? { find(app) { role($0) == kAXSheetRole || read($0, kAXSubroleAttribute) as? String == kAXDialogSubrole } }
 
-guard button("Tirar a foto") == nil else { stop("a demonstração já começou com uma foto, e assim a prova não prova nada.") }
-guard let swap = button("Trocar foto…") else { stop("não achei o botão 'Trocar foto…'.") }
+let (change, remove) = (["Trocar foto…", "Change photo…"], ["Tirar a foto", "Remove photo"])
+guard button(remove) == nil else { stop("a demonstração já começou com uma foto, e assim a prova não prova nada.") }
+guard let swap = button(change) else { stop("não achei o botão 'Trocar foto…'.") }
 let pressed = AXUIElementPerformAction(swap, kAXPressAction as CFString)
 guard pressed == .success || pressed == .cannotComplete else { stop("o 'Trocar foto…' não se deixou apertar (\(pressed.rawValue)).") }
 guard wait(20, { panel() != nil }) else { stop("o 'Trocar foto…' devia abrir a janela de escolher um arquivo, e em 20 s não abriu.") }
@@ -69,7 +70,7 @@ Thread.sleep(forTimeInterval: 1)
 press(36)
 Thread.sleep(forTimeInterval: 2)
 press(36)
-guard wait(20, { button("Tirar a foto") != nil && panel() == nil }) else {
+guard wait(20, { button(remove) != nil && panel() == nil }) else {
     stop("a foto escolhida não apareceu no Perfil em 20 s (janela de escolher aberta: \(panel() != nil)).")
 }
 print("a foto escolhida na janela do Mac está no Perfil.")

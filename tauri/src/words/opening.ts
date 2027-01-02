@@ -258,6 +258,16 @@ export const sessionErrors = {
     now() === "pt"
       ? "ele trabalha num worktree do Claude, e tirá-lo da lista podia apagar o que está lá"
       : "it works in a Claude Code worktree, and removing it from the list could delete what is there",
+  nameDash: (): string =>
+    now() === "pt" ? "O nome não pode começar com “-”." : "The name can't start with “-”.",
+  nameLong: (): string =>
+    now() === "pt"
+      ? "O nome pode ter até 80 caracteres."
+      : "The name can have up to 80 characters.",
+  nameControl: (): string =>
+    now() === "pt"
+      ? "O nome tem um caractere que não dá pra usar."
+      : "The name has a character that can't be used.",
 };
 
 export const sessionErrorsOnMac = {
@@ -275,6 +285,11 @@ export const sessionErrorsOnMac = {
     now() === "pt"
       ? "não consegui montar o pedido pro Windows"
       : "Bridge couldn't build the request for Windows",
+  inTime: (): string => (now() === "pt" ? "sem resposta em tempo" : "no answer in time"),
+  powerShell: ({ code }: { code: string }): string =>
+    now() === "pt"
+      ? `O PowerShell do Windows saiu com erro ${code}`
+      : `PowerShell on Windows ended with error ${code}`,
 };
 
 export const sessionErrorsOnWindows = {
