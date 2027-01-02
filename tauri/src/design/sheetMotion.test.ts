@@ -123,7 +123,8 @@ test("what slides out is a copy nobody can reach, with what was typed, and it go
   expect(ghost?.marks["aria-hidden"]).toBe("true");
   expect(ghost?.style.cssText).toContain("pointer-events:none");
   expect(ghost?.children.map(({ name }) => name)).toEqual(["card"]);
-  expect(ghost?.querySelectorAll()[0]).toMatchObject({ value: "web-server-b1", marks: {} });
+  expect(ghost?.querySelectorAll()[0]?.value).toBe("web-server-b1");
+  expect(ghost?.querySelectorAll()[0]?.marks).toEqual({});
   expect(runs[0]?.frames.at(-1)).toEqual({ opacity: 0 });
   runs[0]?.end("finish");
   expect(inBody).toEqual([]);
