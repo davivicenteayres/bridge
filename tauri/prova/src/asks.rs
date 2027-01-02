@@ -10,9 +10,11 @@ use std::time::{Duration, Instant};
 
 use bridge_core::agents::{self, Shown};
 use bridge_core::sessions::Sessions;
-use bridge_core::words::opening::paused_agents;
+use bridge_core::words::opening::{paused_agents, session_errors};
 use bridge_core::{
-    ClaudeHost, Computer, ModelList, Preset, PresetModel, PresetTools, ProcessRunner,
+    ClaudeHost, Computer, GameMode, ModeEvent, ModeTarget, ModelList, OldSeats, ParkedSession,
+    ParkedSessions, ParkedStore, Preset, PresetModel, PresetStore, PresetTools, ProcessRunner,
+    Stamp,
 };
 use serde_json::{Value, json};
 
@@ -24,7 +26,46 @@ const USAGE: &str = "kb-asks --claude CAMINHO [--on OPÇÕES | --team PASTA]
 const READ_HOOK: &str = include_str!("../../../Tests/shared/read-hook.json");
 const NOTE: &str = "--note";
 const WAKE: &str = "--wake";
+const WAKE_ALL: &str = "--wake-all";
 const WAITS: &str = "espera";
+const FELL: [Fell; 6] = [
+    Fell {
+        name: "caiu-pede",
+        left: "à espera de uma licença",
+        speaks: false,
+        needs: true,
+    },
+    Fell {
+        name: "caiu-escolhe",
+        left: "à espera de uma escolha",
+        speaks: false,
+        needs: true,
+    },
+    Fell {
+        name: "caiu-trabalha",
+        left: "a trabalhar",
+        speaks: true,
+        needs: false,
+    },
+    Fell {
+        name: "caiu-acabou",
+        left: "sem nada a fazer",
+        speaks: true,
+        needs: false,
+    },
+    Fell {
+        name: "caiu-estragado",
+        left: "com o arquivo do Claude Code estragado",
+        speaks: false,
+        needs: true,
+    },
+    Fell {
+        name: "caiu-sem-pasta",
+        left: "com a pasta apagada",
+        speaks: false,
+        needs: false,
+    },
+];
 const SECRET: &str = "palavra-guardada-7319";
 const KEY: &str = "sk-ant-api03-so-para-a-prova-nao-existe-0000";
 const LOOKS_AFTER: u8 = 10;
@@ -33,6 +74,20 @@ const SLOW: Duration = Duration::from_secs(400);
 
 type Answer<T> = Result<T, Box<dyn Error>>;
 type IsSo = fn(&Value) -> bool;
+
+#[derive(Clone, Copy)]
+struct Fell {
+    name: &'static str,
+    left: &'static str,
+    speaks: bool,
+    needs: bool,
+}
+
+impl Fell {
+    fn comes_back(self) -> bool {
+        self.name != "caiu-sem-pasta"
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Guard {
@@ -358,17 +413,42 @@ fn note(into: &str) -> Answer<()> {
     Ok(())
 }
 
-fn wake(session: &str, claude: &str) -> Answer<()> {
-    only_in_ci()?;
+fn real_sessions(claude: &str) -> Sessions {
     let mut host = ClaudeHost::new(Computer::current(), Some(claude.to_owned()));
     host.home = std::env::var_os("CLAUDE_CONFIG_DIR")
         .as_deref()
         .and_then(|config| Path::new(config).parent())
         .map(slashed);
-    let sessions = Sessions::new(host, Arc::new(ProcessRunner));
-    let runtime = tokio::runtime::Builder::new_current_thread()
+    Sessions::new(host, Arc::new(ProcessRunner))
+}
+
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .build()?;
+        .build()
+}
+
+fn wake_all(folder: &str, claude: &str) -> Answer<()> {
+    only_in_ci()?;
+    let folder = Path::new(folder);
+    let mode = GameMode::new(
+        real_sessions(claude),
+        OldSeats::new(Arc::new(ProcessRunner), None),
+        PresetStore::new(folder.join("presets.json")),
+        ParkedStore::new(folder.join("parked.json")),
+        None,
+    );
+    let emit = |event: ModeEvent| println!("{event:?}");
+    let never = std::sync::atomic::AtomicBool::new(false);
+    let all_back = runtime()?.block_on(mode.switch(ModeTarget::Code, &never, &emit));
+    println!("todos de volta: {all_back}");
+    Ok(())
+}
+
+fn wake(session: &str, claude: &str) -> Answer<()> {
+    only_in_ci()?;
+    let sessions = real_sessions(claude);
+    let runtime = runtime()?;
     match runtime.block_on(sessions.wake_by_hand(session)) {
         Ok(woken) => {
             println!("{woken:?}");
@@ -756,14 +836,7 @@ impl Proof {
         };
         falls(&[service, agent])?;
         let left = self.until(WAITS, &place, |one| one["pid"].is_null())?;
-        let mut bridge = Command::new(std::env::current_exe()?);
-        for (name, value) in self.claude(&place).get_envs() {
-            match value {
-                Some(value) => bridge.env(name, value),
-                None => bridge.env_remove(name),
-            };
-        }
-        let said = bridge.args([WAKE, session]).arg(&self.claude).output()?;
+        let said = self.bridge(&place, &[WAKE, session])?;
         let back = self.until(WAITS, &place, |one| {
             one["pid"].is_u64() && one["status"] == "idle"
         })?;
@@ -786,6 +859,201 @@ impl Proof {
             "{word} à espera da pessoa, sem processo, e retomado pela Bridge sem uma palavra: {asking}, depois {left}, e no fim {back}. A Bridge: {}{}",
             String::from_utf8_lossy(&said.stdout).trim(),
             String::from_utf8_lossy(&said.stderr).trim()
+        );
+        Ok(is_right)
+    }
+
+    fn bridge(&self, place: &Path, words: &[&str]) -> Answer<std::process::Output> {
+        let mut bridge = Command::new(std::env::current_exe()?);
+        for (name, value) in self.claude(place).get_envs() {
+            match value {
+                Some(value) => bridge.env(name, value),
+                None => bridge.env_remove(name),
+            };
+        }
+        Ok(bridge.args(words).arg(&self.claude).output()?)
+    }
+
+    fn opens_to_fall(&self, fell: Fell) -> Answer<(PathBuf, Value)> {
+        let name = fell.name;
+        let case = Case {
+            is_on: false,
+            mode: "default",
+            guard: Guard::Nobody,
+            act: Act::Read,
+            wants: Got::Asked,
+        };
+        let place = self.prepare(&case, name)?;
+        let chooses = json!({"questions": [{
+            "question": "Qual?", "header": "Qual", "multiSelect": false,
+            "options": [{"label": "Um", "description": "o um"}, {"label": "Dois", "description": "o dois"}],
+        }]});
+        let (calls, is_so): (_, IsSo) = match name {
+            "caiu-pede" => (case.act.calls(&place), waits),
+            "caiu-escolhe" => (vec![("AskUserQuestion", chooses)], waits),
+            "caiu-trabalha" => (Vec::new(), |one| {
+                one["pid"].is_u64() && one["status"] == "busy"
+            }),
+            _ => (Vec::new(), |one| {
+                one["pid"].is_u64() && one["status"] == "idle"
+            }),
+        };
+        held(&self.shared).calls.insert(name.to_owned(), calls);
+        let mut opens = self.claude(&place);
+        opens.args(["--bg", "--name", name]);
+        if name == "caiu-escolhe" {
+            opens.args(["--model", "haiku"]);
+        } else {
+            opens.args(self.options(false)?);
+        }
+        opens.args(["--permission-mode", case.mode]);
+        opens.arg(format!("Faz a prova {name}.")).output()?;
+        let one = self.until(name, &place, is_so)?;
+        if !is_so(&one) {
+            return Err(format!("{name}: não chegou a ficar {}: {one}", fell.left).into());
+        }
+        Ok((place, one))
+    }
+
+    fn all_come_back_after_a_fall(&self) -> Answer<bool> {
+        held(&self.shared)
+            .slow
+            .push("prova caiu-trabalha.".to_owned());
+        let mut open = Vec::new();
+        for fell in FELL {
+            let (place, one) = self.opens_to_fall(fell)?;
+            open.push((fell, place, one));
+        }
+        let (_, place, _) = open.first().ok_or("ninguém aberto")?;
+        let service = self.claude(place).args(["daemon", "status"]).output()?;
+        let service = String::from_utf8_lossy(&service.stdout).into_owned();
+        let mut ours = vec![pid_said(&service).ok_or("não sei qual é o serviço que abri")?];
+        for (fell, _, one) in &open {
+            let pid = one["pid"].as_u64().and_then(|pid| pid.try_into().ok());
+            ours.push(pid.ok_or_else(|| format!("{}: sem processo: {one}", fell.name))?);
+        }
+        falls(&ours)?;
+        held(&self.shared).slow.clear();
+        let config = self.config.as_deref().ok_or("sem a pasta da prova")?;
+        let mut parked = Vec::new();
+        for (fell, place, one) in &open {
+            let left = self.until(fell.name, place, |one| one["state"] == "failed")?;
+            if left["state"] != "failed" || !left["pid"].is_null() {
+                return Err(format!("{}: não ficou caído: {left}", fell.name).into());
+            }
+            let id = one["id"].as_str().ok_or("sem id")?;
+            let state = config.join("jobs").join(id).join("state.json");
+            let saved: Value = serde_json::from_slice(&fs::read(&state)?)?;
+            println!(
+                "caiu {}: state {}, tempo {}, needs {}",
+                fell.left, saved["state"], saved["tempo"], saved["needs"]
+            );
+            let inside = place.join("dentro");
+            match fell.name {
+                "caiu-estragado" => fs::write(&state, "{")?,
+                "caiu-sem-pasta" => fs::remove_dir_all(&inside)?,
+                _ => {}
+            }
+            parked.push(ParkedSession {
+                session_id: one["sessionId"].as_str().ok_or("sem conversa")?.to_owned(),
+                short_id: Some(id.to_owned()),
+                name: Some(fell.name.to_owned()),
+                cwd: inside.to_string_lossy().into_owned(),
+                options: None,
+                seat: None,
+            });
+        }
+        let journal = self.root.join("diario");
+        fs::create_dir_all(&journal)?;
+        let store = ParkedStore::new(journal.join("parked.json"));
+        store.save(&ParkedSessions::new(Stamp::now(), parked))?;
+        let began = Instant::now();
+        let said = self.bridge(
+            &self.root.join("caiu-pede"),
+            &[WAKE_ALL, &slashed(&journal)],
+        )?;
+        let took = began.elapsed().as_secs();
+        let told = format!(
+            "{}{}",
+            String::from_utf8_lossy(&said.stdout),
+            String::from_utf8_lossy(&said.stderr)
+        );
+        println!("a Bridge religou todos em {took} s:\n{}", told.trim());
+        let mut is_right = said.status.success();
+        for (fell, _, one) in &open {
+            let ok = self.came_back(*fell, one, &told)?;
+            is_right = is_right && ok;
+        }
+        let kept: Vec<String> = store
+            .load()?
+            .map(|kept| {
+                kept.sessions
+                    .into_iter()
+                    .filter_map(|one| one.name)
+                    .collect()
+            })
+            .unwrap_or_default();
+        println!("continua na lista do Religar: {kept:?}");
+        for (_, _, one) in &open {
+            let id = one["id"].as_str().unwrap_or_default();
+            for word in ["stop", "rm"] {
+                self.claude(&self.root.join("caiu-pede"))
+                    .args([word, id])
+                    .output()?;
+            }
+        }
+        Ok(is_right && kept == ["caiu-sem-pasta"])
+    }
+
+    fn came_back(&self, fell: Fell, before: &Value, told: &str) -> Answer<bool> {
+        let place = self.root.join("caiu-pede");
+        let now = self.until(fell.name, &place, |one| one["pid"].is_u64())?;
+        let out = self
+            .claude(&place)
+            .args(["agents", "--json", "--all"])
+            .output()?;
+        let all: Value = serde_json::from_slice(&out.stdout)?;
+        let same = all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|one| one["name"] == fell.name)
+            .count();
+        let message = ParkedSession::resume_message(bridge_core::resume_opening());
+        let opening = message.lines().next().unwrap_or(&message).to_owned();
+        let until = Instant::now() + Duration::from_secs(if fell.speaks { 20 } else { 3 });
+        let has_spoken = || {
+            let heard = held(&self.shared);
+            heard
+                .asked
+                .get(fell.name)
+                .is_some_and(|text| text.contains(&opening))
+        };
+        while !has_spoken() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        let speaks = has_spoken();
+        let needs = [
+            session_errors::back_unasked(fell.name),
+            session_errors::back_unsure(fell.name),
+        ]
+        .iter()
+        .any(|phrase| told.contains(phrase));
+        let is_right = same == 1
+            && now["sessionId"] == before["sessionId"]
+            && now["pid"].is_u64() == fell.comes_back()
+            && speaks == fell.speaks
+            && needs == fell.needs;
+        let word = if is_right { "  ok " } else { "FALHA" };
+        println!(
+            "{word} caiu {}: {same} na lista, {}, {}: {now}",
+            fell.left,
+            if speaks { "com mensagem" } else { "calado" },
+            if needs {
+                "a Bridge pede a pessoa"
+            } else {
+                "sem pedir a pessoa"
+            },
         );
         Ok(is_right)
     }
@@ -910,7 +1178,11 @@ impl Proof {
                 }
             }
         }
-        for is_right in [self.wakes_up(), self.comes_back_without_a_word()] {
+        for is_right in [
+            self.wakes_up(),
+            self.comes_back_without_a_word(),
+            self.all_come_back_after_a_fall(),
+        ] {
             if !is_right? {
                 wrong += 1;
             }
@@ -929,6 +1201,10 @@ fn prove(arguments: &[String]) -> Answer<bool> {
             (WAKE, Some(session)) => {
                 let claude = left.next().ok_or(USAGE)?;
                 return wake(session, claude).map(|()| true);
+            }
+            (WAKE_ALL, Some(folder)) => {
+                let claude = left.next().ok_or(USAGE)?;
+                return wake_all(folder, claude).map(|()| true);
             }
             ("--claude", Some(path)) => claude = Some(PathBuf::from(path)),
             ("--on", Some(text)) => on = Some(text.clone()),
