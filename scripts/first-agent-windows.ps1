@@ -27,6 +27,7 @@ foreach ($used in $place, $data, $program) {
 }
 $installers = @(Get-ChildItem -LiteralPath (Join-Path $root "tauri\target\installer") -Filter "*-setup.exe" -File -Recurse)
 if ($installers.Count -ne 1) { throw "devia haver um instalador, e há $($installers.Count)." }
+if (-not (Test-Path -LiteralPath (Join-Path $installers[0].DirectoryName "open-on-windows.md"))) { throw "falta o texto de como abrir, ao lado do instalador." }
 New-Item -ItemType Directory -Force -Path $Shots, $work, (Split-Path $program -Parent) | Out-Null
 $Shots = (Resolve-Path -LiteralPath $Shots).Path
 
