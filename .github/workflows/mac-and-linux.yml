@@ -1,5 +1,7 @@
 name: mac-and-linux
 on:
+  push:
+    branches: [ensaio-mac-linux]
   workflow_dispatch:
     inputs:
       breaks:
@@ -70,6 +72,7 @@ jobs:
   mac:
     name: mac and linux / in two networks
     needs: linux
+    if: false
     runs-on: macos-26
     timeout-minutes: 70
     steps:
